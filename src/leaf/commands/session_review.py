@@ -40,7 +40,7 @@ from leaf.source.registry.kernel import kinds_declaring
 
 _OBS_TYPES = (
     *TIMING_OBSERVATIONS,
-    "session_start",
+    "tab_start",
     "click",
     "wheel",
     "error",
@@ -231,13 +231,13 @@ def _read_page(
     )
 
     headless = {
-        row["session"]
+        row["tab"]
         for row in rows
-        if row["type"] == "session_start" and "Headless" in row.get("userAgent", "")
+        if row["type"] == "tab_start" and "Headless" in row.get("userAgent", "")
     }
     harnesses: set[str] = set()
     sessions: dict[str, dict[str, Any]] = {}
-    human_browsers: set[str] = set()
+    human_tabs: set[str] = set()
     lifetime_user_events = 0
     window_rows = 0
 
@@ -307,10 +307,10 @@ def _read_page(
                 counts["detached_reanchors"] += 1
             elif kind == "error":
                 counts["page_errors"] += 1
-        elif rtype in ("session_start", "click", "wheel"):
-            bsess = row.get("session")
-            if bsess and bsess not in headless:
-                human_browsers.add(bsess)
+        elif rtype in ("tab_start", "click", "wheel"):
+            tab = row.get("tab")
+            if tab and tab not in headless:
+                human_tabs.add(tab)
                 if in_window:
                     window_rows += 1
         elif not in_window:
@@ -329,11 +329,11 @@ def _read_page(
                 counts["cli_refusals"] += 1
         else:
             window_rows += 1
-            if rtype == "error" and row.get("session") not in headless:
+            if rtype == "error" and row.get("tab") not in headless:
                 counts["browser_error_notices"] += 1
                 if msg := str(row.get("message") or "").splitlines()[:1]:
                     browser_errors[msg[0]] += 1
-            elif rtype == "offline" and row.get("session") not in headless:
+            elif rtype == "offline" and row.get("tab") not in headless:
                 counts["offline_events"] += 1
             elif rtype == "watch" and row["source"] == "cli":
                 watches.append(row)
@@ -390,7 +390,7 @@ def _read_page(
         "engaged"
         if lifetime_user_events > 0
         else "read_only"
-        if human_browsers
+        if human_tabs
         else "unopened"
     )
     return {
@@ -399,7 +399,7 @@ def _read_page(
             "engagement": engagement,
             "harnesses": sorted(harnesses),
             "sessions": sorted(sessions),
-            "human_visits": len(human_browsers),
+            "human_visits": len(human_tabs),
             "max_opened_s": round(max(opened_s), 1) if opened_s else None,
             "counts": {k: v for k, v in counts.items() if v},
         },
@@ -832,7 +832,7 @@ def review_sessions(
         "exclusions": {
             "preview_pages": preview_pages,
             "outside_window_pages": outside_window,
-            "headless_browser_sessions": sum(item["headless"] for item in kept),
+            "headless_browser_tabs": sum(item["headless"] for item in kept),
             "excluded_deliveries": excluded_deliveries,
             "unreadable_pages": unreadable_pages,
             "unreadable_deliveries": unreadable_deliveries,

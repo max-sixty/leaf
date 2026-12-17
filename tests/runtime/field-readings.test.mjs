@@ -139,7 +139,7 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
     ["turn", "Reply to reopen…", true],
   );
   assert.equal(said(facts({ ...finger, writing: true })), "Reply to reopen…");
-  // In a stance the box takes no reply, so it says nothing.
+  // In a mode the box takes no reply, so it says nothing.
   assert.equal(said(facts({ ...finger, still: true })), "");
   // The page's field says the status to a finger as to a keyboard.
   assert.equal(said(facts({ keys: false })), "Running the browser suite");
@@ -158,14 +158,14 @@ test("a notice leads with nothing, a walk's step with where the user stands", ()
   assert.equal(said(behind), "v1 of 2 · “the queue fills”");
 });
 
-test("while a stance stands the field's end offers its Close, on the page and in a thread", () => {
+test("while a mode stands the field's end offers its Close, on the page and in a thread", () => {
   const still = { still: true, close: () => CLOSE, pagePress: () => NEXT_ON_ME };
   const page = readField(facts(still));
   assert.deepEqual(
     [wordsText(page.words), page.end],
     ["Running the browser suite", CLOSE],
   );
-  // Where Escape would close something over the stance first, nothing stands there.
+  // Where Escape would close something over the mode first, nothing stands there.
   assert.equal(readField(facts({ ...still, close: () => null })).end, null);
   const thread = readField(facts({ ...still, thread: true }));
   assert.deepEqual(

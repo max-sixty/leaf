@@ -2,13 +2,13 @@
 
 Open a thread when the answer depends on the user. Add `--obligation` to put the message
 on their On Me list until they answer (or offer a choice widget when answers are listable,
-per "Ask for a pick"). Anchor it to a quoted passage, a section id, a visual part, or the
-page as a whole:
+per "Ask for a pick"). Anchor it to a quoted passage, an element id, a visual part, or the
+page as a whole, a page comment:
 
 ```bash
 leaf thread create <page> --quote "<passage in the current page>" --title "…" --obligation --text "…?"
-leaf thread create <page> --section <element-id> --title "…" --text "…"
-leaf thread create <page> --section <visual-id> --part <part-id> --title "…" --text "…"
+leaf thread create <page> --element <element-id> --title "…" --text "…"
+leaf thread create <page> --element <visual-id> --part <part-id> --title "…" --text "…"
 leaf thread create <page> --title "…" --obligation --text "…?"
 ```
 
@@ -23,8 +23,8 @@ per the widget's guidance.
 
 `leaf thread create` anchors in the active revision as the user sees it: quote exact
 unique words within one widget part (including script- or data-drawn words inside
-`--section`). Unresolved or duplicate quotes fall back to `--section` or a page-level
-thread (reported in the command's note), and missing or retired `--section` ids are
+`--element`). Unplaced or duplicate quotes fall back to `--element` or a page comment
+(reported in the command's note), and missing or retired `--element` ids are
 refused. The opening comment's `id` is the thread id; `leaf page state <page> <message>`,
 `reply`, `edit`, `resolve`, and `reopen` accept any message id in the thread.
 
@@ -41,7 +41,7 @@ thread, Leaf titles it automatically (falling back to the opening words or quote
 needed).
 
 ```bash
-leaf thread create <page> --section <element-id> --title "Afternoon workshop" --text "…"
+leaf thread create <page> --element <element-id> --title "Afternoon workshop" --text "…"
 ```
 
 Keep titles stable; rename only when the subject moves on via
@@ -79,7 +79,7 @@ sentence or two, with separate short paragraphs or bullets for multiple points a
 paragraph of its own for a question. Record decisions, results, and deferred work on the
 page and link elsewhere on the page with fragment links (`[the decision](#decision)`, or
 `[the retry](#client:12-18)` for a widget's addressed line or part), which preview on hover
-and reveal closed disclosures, views, popovers, or on-demand widget parts. Because the thread already reaches its own passage or section, describe edits
+and reveal closed disclosures, views, popovers, or on-demand widget parts. Because the thread already reaches its own passage or element, describe edits
 there in words rather than linking back to it; keep threads anchored where their reasoning
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
@@ -110,12 +110,12 @@ to a command hub worker per its coordinator instructions.
 ## Preserve revised anchors
 
 When a revision rewrites or cuts a thread's words, move the thread onto the replacement
-(or the words carrying its point) in the reply reporting the change, using `--section`
+(or the words carrying its point) in the reply reporting the change, using `--element`
 narrowed by `--quote` or `--part` (the thread head keeps the original quote marked as
 changed):
 
 ```bash
-leaf thread reply <answer.ref> --done --section <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
+leaf thread reply <answer.ref> --done --element <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
 ```
 
 Check every open thread a revision or an edit to a bound file affects, not only ones you
@@ -125,7 +125,7 @@ and can later move to a real replacement (open a new thread for a different subj
 Don't resolve a thread to clear a broken anchor: resolved threads keep their old anchor if
 reopened.
 
-Every answer declares whose move it leaves:
+Every answer declares whose turn it leaves:
 
 - `--obligation`: the user's (a decision, something to try/review, or an answer/permission),
   putting the reply on On Me. Include a choice widget when answers are listable ("Ask for a
@@ -214,14 +214,15 @@ their thread at "Your turn" until answered; opening a thread waits on the user o
 The user comes back to a thread to learn where its subject stands, so leave each of yours
 ending there, with no answer standing that you have since found wrong. Edit a message
 that was wrong when you wrote it, such as a miscount or a misquoted result, so the thread
-reads right from the top; Leaf labels it `edited`, marks it unread and keeps the old
-wording in the log. A correction posted as a reply leaves the wrong words above it for the
-user to reconcile. Reply instead with news: work that moved on after the message, which
-stays true of its time, or a correction that changes something the user has already
-answered. Fold settled exchanges under a summary ("Summarize a long discussion").
+reads right from the top. Write it as you would now; Leaf labels it `edited`, marks it
+unread and keeps the old wording in the log. A correction posted as a reply leaves the
+wrong words above it for the user to reconcile. Reply instead with news: work that moved
+on after the message, which stays true of its time, or a correction that changes something
+the user has already answered. Fold settled exchanges under a summary ("Summarize a long
+discussion").
 
 ```bash
-leaf thread edit <page> <message> --text "Corrected wording."
+leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
 ```
 
 Edits may update message HTML too (user answers stay attached to kept widget ids; later

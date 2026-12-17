@@ -75,6 +75,8 @@ import {
   hex,
   pageRoute,
   releaseAssetRoute,
+  sampleCorsHeaders,
+  sampleObjectId,
   sessionCookie,
   sessionFromCookie,
   sessionReference,
@@ -458,7 +460,7 @@ export class LeafSession extends DurableObject<Env> {
     // the request, so a request Python answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
     // started, rather than showing the visitor a 500: a read, or a view report,
-    // which replaces only an older report of its session (`leaf.serving.user_views`).
+    // which replaces only an older report of its tab (`leaf.serving.user_views`).
     // Any other write may already have reached Python, so its loss reaches the
     // caller instead.
     const replay =
@@ -503,6 +505,14 @@ export class LeafSession extends DurableObject<Env> {
     if (!this.ctx.container?.running) {
       const route = pageRoute(url.pathname, manifest);
       if (route !== null) {
+        // Live samples exist only inside a running container, so a stopped one
+        // holds none and answers 404 with CORS headers instead of waking.
+        if (sampleObjectId(route.inside) !== null) {
+          return new Response("not found", {
+            status: 404,
+            headers: sampleCorsHeaders(request.headers),
+          });
+        }
         // Optional viewport observations are useful only to a running agent.
         // Like captured previews, a dormant page acknowledges them without work.
         if (request.method === "POST" && route.inside === "api/user-view") {
@@ -920,13 +930,17 @@ export default {
     // An opaque sample has no session cookie. The first sample segment carries a
     // namespace object ID for routing; Python admits only the independent random
     // sample capability. Nested samples retain this first routing reference.
-    const sample = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/.exec(
-      route.inside,
-    );
-    if (sample) {
+    const sampleTarget = sampleObjectId(route.inside);
+    if (sampleTarget !== null) {
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: sampleCorsHeaders(request.headers),
+        });
+      }
       let id: DurableObjectId;
       try {
-        id = env.PAGES.idFromString(sample[1]);
+        id = env.PAGES.idFromString(sampleTarget);
       } catch {
         return new Response("not found", { status: 404 });
       }
@@ -938,7 +952,9 @@ export default {
           : null;
       const interaction =
         sampleReference === null ? null : { request: request.clone(), sampleReference };
-      const fetched = await env.PAGES.get(id).fetch(request);
+      const forwarded = new Request(request);
+      forwarded.headers.delete("Cookie");
+      const fetched = await env.PAGES.get(id).fetch(forwarded);
       const response = new Response(fetched.body, fetched);
       response.headers.delete("Set-Cookie");
       // Only the container can admit this capability. After admission, retain the

@@ -1027,7 +1027,7 @@ export function createVersionContinuity({
     // earlier visible `aria-details` subject's start when both fit the band — taken in the
     // geometry of that step, so an already-aligned target stays where it is. The fragment
     // is read before widgets upgrade, since the page's open view is then named in the URL
-    // (records/views.js, as a root tab set's open panel), and that is display state, not a
+    // (records/views.js, as a root view holder's open panel), and that is display state, not a
     // destination. A reload or history traversal returns to its entry's record instead (records/history.js), and input during the arrival ends it. However
     // the page arrived, a URL naming a widget's key asks the widget to draw the key's
     // part (`revealAddressed`) where the page doesn't show it once widgets upgrade

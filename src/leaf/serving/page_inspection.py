@@ -137,7 +137,7 @@ def _words(artifact: RevisionArtifact) -> dict:
         "coverage": [
             f"shown and collapsed count words in blocks of {_SENTENCE} or more, such as paragraphs and table cells or list items that hold sentences; scanned counts the words shown on arrival in shorter blocks, such as headings, labels and short cells.",
             "Code in a <pre> isn't counted, nor are a widget's drawn labels and data notation.",
-            "A widget that hides content, such as a tab set's other tabs, counts it as shown.",
+            "A widget that hides content, such as a view holder's other tabs, counts it as shown.",
         ],
     }
 
@@ -317,7 +317,7 @@ def inspection_views(page_dir: Path, artifact_digest: str) -> dict:
             and read_revision(page_dir, revision).digest == artifact_digest
         )
 
-    for view in views["sessions"]:
+    for view in views["tabs"]:
         view["matches_source"] = matches(view["revision"])
         if view["checks"] is not None:
             view["checks"]["matches_source"] = matches(view["checks"]["revision"])

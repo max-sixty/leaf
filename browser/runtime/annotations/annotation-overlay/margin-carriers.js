@@ -32,12 +32,11 @@ import {
   anchorFor,
   anchorReading,
   carriedAnchor,
-  cutFrames,
+  cutFrameStyle,
   headerLevels,
   nameAnchor,
   scrollsWith,
 } from "../../dom/css-anchors.js";
-import { move } from "../../dom/dom-move.js";
 import {
   clippedRect,
   scrollsContent,
@@ -46,7 +45,7 @@ import {
 } from "../../dom/geometry.js";
 import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
-import { inlineStyle, layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/keeps.js";
 import { isText, renderedParent } from "../../lib/shadow-tree.js";
 
 
@@ -54,6 +53,29 @@ import { isText, renderedParent } from "../../lib/shadow-tree.js";
 
 
 
+// The rail's root lane, drawn as its toolbar, and a lane for each bounded region, keyed
+// by its scroller (`lanes`).
+export const ROOT_LANE = "root";
+
+
+
+
+
+
+
+
+
+
+
+
+/* Where each row stands, which the rail draws (margin-rail.js): the root lane, then each
+   region's lane, each a chain of frames cut where its region is cut, outermost first,
+   holding its rows, its carriers and its runs of header frames in document order. Each
+   frame, run and carrier keeps its key from pass to pass, so the rail keeps its box. The
+   rail draws the boxes; the layout writes where each stands, as it measures it each pass,
+   on the box the rail draws for its key (`standHome`), so a scroll that moves no row to
+   another home redraws nothing. */
+// Each home names its rows by `R`: the layout by their elements, the rail by their keys.
 
 
 
@@ -72,6 +94,33 @@ import { isText, renderedParent } from "../../lib/shadow-tree.js";
 
 
 
+
+
+
+
+
+
+// The style each frame and carrier stands at, as the last pass measured it, and the box
+// the rail draws for each, which takes it as the rail draws it and as each pass writes it.
+const homeStyles = new Map                                          ();
+const homeBoxes = new Map                     ();
+function writeHomeStyle(key        ) {
+  const box = homeBoxes.get(key);
+  const style = homeStyles.get(key);
+  if (box && style) Object.assign(box.style, style);
+}
+/** Stands `box` as the frame or carrier `key` names, until the release it returns. */
+export function standHome(key        , box             ) {
+  homeBoxes.set(key, box);
+  writeHomeStyle(key);
+  return () => {
+    if (homeBoxes.get(key) === box) homeBoxes.delete(key);
+  };
+}
+const setHomeStyle = (key        , style                                  ) => {
+  homeStyles.set(key, style);
+  writeHomeStyle(key);
+};
 
 
 
@@ -121,96 +170,72 @@ export const targetBox = (target         ) => shownParts(target)[0] ?? target;
 // carriers; a second run on the same anchor takes a second carrier. Carriers are kept
 // by what holds them, a lane or the frames a header cuts, so a row never takes over a
 // carrier another holder's withheld row keeps.
-const carriers = new Map
-
-
- (); // holder → anchor → its carriers by axes
+let made = 0;
+const carriers = new Map                                                    (); // holder → anchor → its carriers by axes
 const carrierDirections                          = ["xy", "y"];
-const carrierAxes = new WeakMap                     ();
-function carrierFor(holder         , anchor        , axes            , run        ) {
+const carrierAxes = new Map                    ();
+function carrierFor(holder        , anchor        , axes            , run        ) {
   let byAnchor = carriers.get(holder);
   if (!byAnchor) carriers.set(holder, (byAnchor = new Map()));
   let held = byAnchor.get(anchor);
   if (!held) byAnchor.set(anchor, (held = { xy: [], y: [] }));
   let carrier = held[axes][run];
   if (!carrier) {
-    carrier = document.createElement("div");
-    carrier.className = "lf-ui lf-margin-carrier";
+    carrier = `carrier-${++made}`;
     carrierAxes.set(carrier, axes);
     held[axes][run] = carrier;
   }
   return carrier;
 }
-export const isCarrier = (node                ) =>
-  node?.classList.contains("lf-margin-carrier");
 
 // Each run of rows the same headers cut stands in one chain of frames cut where those
 // headers stand (`headerLevels`), keyed by the lane and the cuts, its innermost frame
 // holding the run's carriers.
 const idOf = objectIds();
-const cutFramesByKey = new Map                       (); // lane id + cut key → innermost frame of each run
-const chains = new WeakMap                                                           (); // innermost frame → its chain, outermost first
-const outerFrame = new WeakMap                      (); // innermost frame → outermost
-const makeCutFrame = () => {
-  const frame = document.createElement("div");
-  frame.className = "lf-margin-cut";
-  return frame;
-};
+const cutRunsByKey = new Map                  (); // lane + cut key → each run's innermost frame
+const chains = new Map                           (); // a run's or lane's frames, outermost first
+// The frames cut at `levels`, outermost first, the innermost keyed `key`: an outer
+// frame's key counts out from it, so the innermost keeps its box as the levels around it
+// come and go.
+const frameChain = (key        , levels                     ) =>
+  levels.map((level, i) => {
+    const frame = i === levels.length - 1 ? key : `${key}.${levels.length - 1 - i}`;
+    setHomeStyle(frame, cutFrameStyle(level));
+    return frame;
+  });
 function cutRun(
-  lane             ,
+  lane        ,
   read                                                           ,
   run        ,
 ) {
-  const key = `${idOf(lane)}|${read.cutKey}`;
-  let held = cutFramesByKey.get(key);
-  if (!held) cutFramesByKey.set(key, (held = []));
-  const prior = held[run];
-  const chain = cutFrames(
-    read.cuts,
-    (prior ? (chains.get(prior) ?? []) : []).map(({ frame }) => frame),
-    makeCutFrame,
-  );
-  const inner = chain.at(-1) .frame;
-  if (prior && prior !== inner) chains.delete(prior);
-  held[run] = inner;
-  chains.set(inner, chain);
-  outerFrame.set(inner, chain[0].frame);
+  const key = `${lane}|${read.cutKey}`;
+  let held = cutRunsByKey.get(key);
+  if (!held) cutRunsByKey.set(key, (held = []));
+  const inner = (held[run] ??= `cut-${++made}`);
+  chains.set(inner, frameChain(inner, read.cuts));
   return inner;
 }
 
-// A bounded region's lane is the innermost of the frames its region is cut by
-// (`cutFrames`), each a lane box too, so the lane holding the pointer or focus rises
-// through every frame around it (annotation-chrome.css).
-const laneFrames = new Map
-
-
- (); // lane → its frames, outermost first, itself last
-const makeLaneFrame = () => {
-  const frame = document.createElement("div");
-  frame.className = "lf-margin-lane";
-  return frame;
-};
+// A bounded region's lane is the innermost of the frames its region is cut by, each a
+// lane box too, so the lane holding the pointer or focus rises through every frame
+// around it (annotation-chrome.css).
 function laneFor(scroller         , layer       ) {
-  if (scroller === pageScroller) return layer.root;
+  if (scroller === pageScroller) return ROOT_LANE;
   let lane = layer.lanes.get(scroller);
   if (!lane) {
-    lane = makeLaneFrame();
-    // Keep every materialized lane beside the root margin layer, before the native
-    // foreground whose key chips may anchor to these rows.
-    layer.root.after(lane);
+    lane = `lane-${idOf(scroller)}`;
     layer.lanes.set(scroller, lane);
   }
   return lane;
 }
 
-// The lane a box of the margin stands in: itself, or the lane holding its frames.
-export const laneOf = (box                , layer       ) => {
-  for (let at = box; at; at = at.parentElement) {
-    if (at === layer.root) return layer.root;
-    for (const lane of layer.lanes.values()) if (at === lane) return lane;
-  }
-  return layer.root;
-};
+// Where each row stood after the last pass: its lane, the run of frames or lane holding
+// it, and its carrier or that same box. A withheld row keeps it.
+const stood = new WeakMap
+
+
+ ();
+export const stoodAt = (row             ) => stood.get(row) ?? null;
 
 // Every actual scrollport, including an inner table and a shadow root's scroller.
 // Reading-region identity decides the clip lane, not which ancestors can move words.
@@ -276,7 +301,6 @@ export function hasVerticalCarriers() {
 export function readCarriersAndRegions(
   reads                        ,
   keeping                                   ,
-  root             ,
   {
     bands,
     shell,
@@ -305,7 +329,7 @@ export function readCarriersAndRegions(
       .join("|");
     if (read.cuts.length)
       read.carrier ??= carriedAnchor(pageScroller) ?? anchorElement(targetBox(subject));
-    read.lane = read.scroller === pageScroller ? root : null;
+    read.lane = read.scroller === pageScroller ? ROOT_LANE : null;
     if (read.carrier) {
       const reading = carrierNames.get(read.carrier) ?? anchorReading(read.carrier);
       carrierNames.set(read.carrier, reading);
@@ -368,20 +392,17 @@ export function readCarriersAndRegions(
   return regions;
 }
 
-// Mounts and orders lanes, header cut frames, carriers and rows in document order,
-// then removes carriers, cut frames and lanes left empty.
+// Where each row stands this pass (`LaneHome`), from `reads` in the rows' order: each
+// lane's frames, and its rows, carriers and runs of header frames in document order.
+// Carriers, runs and lanes no row stands in any more are forgotten.
 export function arrangeLanesAndCarriers(
   layer       ,
   reads                        ,
   regions                                    ,
-) {
-  // Lanes, in the order the rows are given, moving only what is out of place; each lane
-  // after the last, so the tab order runs the lanes as the rows run.
+)             {
   for (const read of reads)
     if (read.target) read.lane ??= laneFor(read.scroller, layer);
-  const orderedReads = [...reads].sort((a, b) => a.options.order - b.options.order);
-  // Retain each lane's outer frame beside the chain it owns, including a withheld
-  // lane whose existing frames this pass leaves in place.
+  // Each region's lane frames, which a withheld lane keeps from the pass that drew them.
   for (const [scroller, lane] of layer.lanes) {
     const levels = regions.get(scroller);
     const hidden = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -389,76 +410,49 @@ export function arrangeLanesAndCarriers(
       ...level,
       band: level.band ?? hidden,
     }));
-    if (!first) continue;
-    const frames = cutFrames(
-      [first, ...more],
-      laneFrames.get(lane)?.frames.map(({ frame }) => frame) ?? [lane],
-      makeLaneFrame,
-    );
-    laneFrames.set(lane, { root: frames[0].frame, frames });
+    if (first) chains.set(lane, frameChain(lane, [first, ...more]));
   }
-  // Each lane's rows in one pass over them, the lanes in the order of their first rows: the
-  // root lane, and each pane lane that has frames this pass.
-  const roots = new Map                          ([[layer.root, layer.root]]);
-  for (const [lane, { root }] of laneFrames) roots.set(lane, root);
-  const lanes = new Map                            ();
-  for (const read of orderedReads) {
-    if (!read.lane || !roots.has(read.lane)) continue;
+  // The root lane, then each region's lane in the order of its first row.
+  const lanes = new Map                       ([[ROOT_LANE, []]]);
+  for (const read of reads) {
+    if (!read.lane || (read.lane !== ROOT_LANE && !chains.has(read.lane))) continue;
     let members = lanes.get(read.lane);
     if (!members) lanes.set(read.lane, (members = []));
     members.push(read);
   }
-  const byLane = [...lanes].map(([lane, members]) => ({
-    lane,
-    root: roots.get(lane) ,
-    members,
+  const used = new Set        ();
+  const homes = [...lanes].map(([lane, members])           => ({
+    key: lane,
+    frames: lane === ROOT_LANE ? [] : chains.get(lane) ,
+    items: arrangeLaneMembers(lane, members, used),
   }));
-  let lastLane = layer.root;
-  for (const { lane, root, members } of byLane) {
-    if (lane !== layer.root) {
-      if (lastLane.nextElementSibling !== root)
-        move(layer.projection, root, lastLane.nextSibling);
-      lastLane = root;
-    }
-    arrangeLaneMembers(lane, members);
-  }
-  pruneCarriersAndLanes(layer, byLane);
+  forgetUnused(layer, used, new Set(lanes.keys()));
+  return homes;
 }
 
-function arrangeLaneMembers(lane             , members                        ) {
-  // Each home's next place: the lane's own, each run of header frames', which stands
-  // in the lane where its run of rows comes, and each carrier's, which stands in the
-  // lane or those frames where its run comes.
-  const cursors = new Map                                     ([
-    [lane, lane.firstElementChild],
-  ]);
-  // A row can leave this lane for a cut or carrier before we reach the next
-  // row in it. Advance its cursor while the departing row still has a sibling.
-  const place = (
-    holder         ,
-    node         ,
-    before                            ,
-  ) => {
-    const oldHome = node.parentElement;
-    if (oldHome && cursors.get(oldHome) === node)
-      cursors.set(oldHome, node.nextElementSibling);
-    move(holder, node, before ?? null);
-  };
+function arrangeLaneMembers(
+  lane        ,
+  members                        ,
+  used             ,
+) {
+  const items                    = [];
+  const carriersHere = new Map                     ();
+  const cutsHere = new Map                 ();
   // A withheld row keeps its carrier and frames where they stand. A shown row starting a
   // run keeps the frame and carrier it stood in, unless a withheld row keeps them or an
   // earlier row took them this pass, and otherwise takes the first one left free. Frames
   // of one key draw alike and seating puts them in document order, so a row that took
   // another one, as when a withheld row before it leaves, would move boxes only to draw
   // what already stood.
-  const taken = new Set         (
+  const taken = new Set        (
     members
       .filter((read) => !read.target)
       .flatMap(({ home, container }) => [home, container])
-      .filter((node)                  => Boolean(node)),
+      .filter((key)                => Boolean(key)),
   );
-  const freeRun = (held                    , own                ) => {
+  const freeRun = (held                   , own               ) => {
     if (own && held.includes(own) && !taken.has(own)) return held.indexOf(own);
-    const free = held.findIndex((node) => !taken.has(node));
+    const free = held.findIndex((key) => !taken.has(key));
     return free < 0 ? held.length : free;
   };
   const previous
@@ -477,20 +471,18 @@ function arrangeLaneMembers(lane             , members                        ) 
   for (const read of members) {
     const { row } = read;
     if (read.target) {
-      // Where the row stands from the last pass: its carrier, if any, and its frame.
-      const stoodHome = row.parentElement;
-      const stoodIn =
-        stoodHome && isCarrier(stoodHome) ? stoodHome.parentElement : stoodHome;
+      // Where the row stood after the last pass: its carrier, if any, and its frame.
+      const was = stood.get(row);
       const [firstCut, ...moreCuts] = read.cuts;
       if (!firstCut) read.container = lane;
       else if (previous.cutKey === read.cutKey && previous.container !== lane)
         read.container = previous.container;
       else {
-        const held = cutFramesByKey.get(`${idOf(lane)}|${read.cutKey}`) ?? [];
+        const held = cutRunsByKey.get(`${lane}|${read.cutKey}`) ?? [];
         read.container = cutRun(
           lane,
           { cutKey: read.cutKey, cuts: [firstCut, ...moreCuts] },
-          freeRun(held, stoodIn),
+          freeRun(held, was?.container ?? null),
         );
         taken.add(read.container);
       }
@@ -502,7 +494,7 @@ function arrangeLaneMembers(lane             , members                        ) 
       // it until the next pass, an accepted cost.
       const axes             =
         read.place === "rail" || (read.preformatted && read.words) ? "y" : "xy";
-      if (!read.carrier) read.home = lane;
+      if (!read.carrier) read.home = container;
       else if (
         previous.carrier === read.carrier &&
         previous.axes === axes &&
@@ -511,13 +503,18 @@ function arrangeLaneMembers(lane             , members                        ) 
         read.home = previous.home;
       else {
         const held = carriers.get(container)?.get(read.carrier)?.[axes] ?? [];
-        read.home = carrierFor(container, read.carrier, axes, freeRun(held, stoodHome));
+        read.home = carrierFor(
+          container,
+          read.carrier,
+          axes,
+          freeRun(held, was?.home ?? null),
+        );
         taken.add(read.home);
       }
       read.axes = axes;
     }
-    const container          = read.container ?? lane;
-    const home          = read.home ?? lane;
+    const container = read.container ?? lane;
+    const home = read.home ?? container;
     Object.assign(previous, {
       cutKey: read.cutKey,
       carrier: read.carrier,
@@ -525,84 +522,94 @@ function arrangeLaneMembers(lane             , members                        ) 
       container,
       home,
     });
+    used.add(container).add(home);
+    stood.set(row, { lane, container, home });
+    // Each box takes its place where its first row comes; a later row in it joins it.
+    let holder                                      = items;
+    if (container !== lane) {
+      let cut = cutsHere.get(container);
+      if (!cut) {
+        cut = {
+          kind: "cut",
+          key: container,
+          frames: chains.get(container) ?? [container],
+          items: [],
+        };
+        cutsHere.set(container, cut);
+        items.push(cut);
+      }
+      holder = cut.items;
+    }
+    if (home === container) {
+      holder.push({ kind: "row", row });
+      continue;
+    }
+    let carrier = carriersHere.get(home);
+    if (!carrier) {
+      carrier = { kind: "carrier", key: home, rows: [] };
+      carriersHere.set(home, carrier);
+      holder.push(carrier);
+    }
+    carrier.rows.push(row);
     if (read.target && read.carrierStand)
       read.carrierPaint = {
-        node: home,
+        key: home,
         box: read.carrierStand.box,
         reading: read.carrierStand.reading,
       };
-    // Each box takes its place in the one holding it at that box's cursor.
-    const seat = (holder         , box         , outer          = box) => {
-      if (cursors.has(box)) return;
-      let at = cursors.get(holder);
-      if (at && at.parentElement !== holder) at = null;
-      if (at === outer) cursors.set(holder, outer.nextElementSibling);
-      else place(holder, outer, at);
-      cursors.set(box, box.firstElementChild);
-    };
-    if (container !== lane) seat(lane, container, outerFrame.get(container));
-    if (home !== container) seat(container, home);
-    let before = cursors.get(home);
-    // A row this pass moved to another home no longer marks a place in this one.
-    if (before && before.parentElement !== home) before = null;
-    if (before === row) {
-      cursors.set(home, row.nextElementSibling);
-      continue;
-    }
-    place(home, row, before);
-    cursors.set(home, before);
   }
+  return items;
 }
 
-function pruneCarriersAndLanes(layer       , byLane                                  ) {
+function forgetUnused(
+  layer       ,
+  used                     ,
+  lanes                     ,
+) {
   for (const [holder, byAnchor] of carriers) {
     for (const [anchor, held] of byAnchor) {
       for (const axes of carrierDirections)
         held[axes] = held[axes].filter((carrier) => {
-          if (carrier.isConnected && carrier.childElementCount) return true;
-          carrier.remove();
+          if (used.has(carrier)) return true;
+          carrierAxes.delete(carrier);
+          homeStyles.delete(carrier);
           return false;
         });
       if (!held.xy.length && !held.y.length) byAnchor.delete(anchor);
     }
     if (!byAnchor.size) carriers.delete(holder);
   }
-  for (const [key, held] of cutFramesByKey) {
-    const kept = held.filter((inner) => inner.isConnected && inner.childElementCount);
-    for (const inner of held)
-      if (!kept.includes(inner)) {
-        outerFrame.get(inner)?.remove();
-        outerFrame.delete(inner);
-        chains.delete(inner);
-      }
-    if (kept.length) cutFramesByKey.set(key, kept);
-    else cutFramesByKey.delete(key);
+  for (const [key, held] of cutRunsByKey) {
+    const kept = held.filter((inner) => used.has(inner));
+    for (const inner of held) if (!kept.includes(inner)) forgetChain(inner);
+    if (kept.length) cutRunsByKey.set(key, kept);
+    else cutRunsByKey.delete(key);
   }
-  for (const [lane, { root }] of laneFrames)
-    if (!byLane.some((group) => group.lane === lane)) {
-      root.remove();
-      laneFrames.delete(lane);
-      for (const [scroller, owned] of layer.lanes)
-        if (owned === lane) layer.lanes.delete(scroller);
+  for (const [scroller, lane] of layer.lanes)
+    if (!lanes.has(lane)) {
+      layer.lanes.delete(scroller);
+      forgetChain(lane);
     }
+}
+function forgetChain(key        ) {
+  for (const frame of chains.get(key) ?? []) homeStyles.delete(frame);
+  chains.delete(key);
 }
 
 // Writes CSS anchor placement for one carrier box (`position-anchor`, `top`, `left`).
 export function paintCarrier(carrierPaint              ) {
   // The carrier stands at the window's origin as this pass measured its anchor,
   // so the row's spot is its client coordinates.
-  const { node: carrier, box: carrierBox, reading } = carrierPaint;
+  const { key, box: carrierBox, reading } = carrierPaint;
   const from = (side                , at        ) =>
     `calc(anchor(${side}, -9999px) - ${layoutPx(at)})`;
   if (reading.write) {
     nameAnchor(reading);
     delete reading.write;
   }
-  const style = inlineStyle(carrier);
-  style.setProperty("position-anchor", reading.name);
-  style.setProperty("top", from("top", carrierBox.top));
-  style.setProperty(
-    "left",
-    carrierAxes.get(carrier) === "xy" ? from("left", carrierBox.left) : "0px",
-  );
+  setHomeStyle(key, {
+    positionAnchor: reading.name,
+    top: from("top", carrierBox.top),
+    left: carrierAxes.get(key) === "xy" ? from("left", carrierBox.left) : "0px",
+  });
 }

@@ -2,7 +2,7 @@
    its explanation adds, and a row of All pages. Both are worded here from the one
    `activity` reading the server sends, and from the page's queues, so a fact the seats
    share changes in one place. Nothing here reads or writes the document; panel/page-status.js
-   and host/live-leaves.js read what these return, the floating panel draws it, and
+   and host/live-pages.js read what these return, the floating panel draws it, and
    `tests/runtime/activity-words.test.mjs` holds each sentence. A wording that dates a
    silence reads its age through `get` (state/clock.js, `ago`), so a reader follows
    the clock only as far as those words. */

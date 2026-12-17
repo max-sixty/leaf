@@ -6,7 +6,7 @@
 :where(:root),
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
-:where(.lf-chrome [part~="composer"]) {
+:where(.lf-chrome [part~="comment-box"]) {
   --wa-font-family-body: var(--lf-sans);
   --wa-color-surface-raised: var(--lf-card);
   --wa-color-surface-default: var(--lf-field);

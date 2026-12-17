@@ -146,7 +146,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
 ):
     tab = "1" * 32
     payload = {
-        "session": tab,
+        "tab": tab,
         "entries": [
             browser_observation(
                 "click", target="#approve", source="forged", ts="forged"
@@ -161,7 +161,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/interaction",
-            data=json.dumps({"session": tab, "entries": []}).encode(),
+            data=json.dumps({"tab": tab, "entries": []}).encode(),
         )[0]
         == 400
     )
@@ -176,7 +176,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
         assert (
             fetch(
                 f"{server}/api/interaction",
-                data=json.dumps({"session": tab, "entries": [entry]}).encode(),
+                data=json.dumps({"tab": tab, "entries": [entry]}).encode(),
             )[0]
             == 400
         )
@@ -185,13 +185,13 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/interaction",
-            data=json.dumps({"session": tab, "entries": [missing_time]}).encode(),
+            data=json.dumps({"tab": tab, "entries": [missing_time]}).encode(),
         )[0]
         == 400
     )
     # A clock past a double's range, which the browser and the Worker read as infinity.
     overflowing = json.dumps(
-        {"session": tab, "entries": [browser_observation("x")]}
+        {"tab": tab, "entries": [browser_observation("x")]}
     ).replace('"monotonic_ms": 10', '"monotonic_ms": 1e400')
     assert "1e400" in overflowing
     assert fetch(f"{server}/api/interaction", data=overflowing.encode())[0] == 400
@@ -207,7 +207,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/user-view",
-            data=json.dumps(user_view_report(session=tab, revision=1)).encode(),
+            data=json.dumps(user_view_report(tab=tab, revision=1)).encode(),
         )[0]
         == 204
     )
@@ -221,7 +221,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     ]
     client = [row for row in rows if row["source"] == "client"]
     assert len(client) == 2
-    assert [(row["session"], row["type"]) for row in client] == [
+    assert [(row["tab"], row["type"]) for row in client] == [
         (tab, "click"),
         (tab, "input"),
     ]
@@ -277,14 +277,14 @@ def test_interaction_trace_is_writable_from_a_read_only_page_preview(page_dir):
         status, body = fetch(
             f"{preview.origin}/api/interaction",
             data=json.dumps(
-                {"session": "2" * 32, "entries": [browser_observation("click")]}
+                {"tab": "2" * 32, "entries": [browser_observation("click")]}
             ).encode(),
         )
         assert (status, body) == (204, b"")
         assert fetch(f"{preview.origin}/api/event", data=b"{}")[0] == 403
     assert event_model.read_events(page_dir) == before
     assert any(
-        row["source"] == "client" and row["session"] == "2" * 32
+        row["source"] == "client" and row["tab"] == "2" * 32
         for row in map(
             json.loads,
             (page_dir / interaction_model.INTERACTIONS_FILE).read_text().splitlines(),
@@ -424,7 +424,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert fetch(
         child + "/api/interaction",
         data=json.dumps(
-            {"session": "c" * 32, "entries": [browser_observation("click")]}
+            {"tab": "c" * 32, "entries": [browser_observation("click")]}
         ).encode(),
     ) == (204, b"")
     # The parent's log as the child's comment finds it: recording the interaction in the
@@ -439,7 +439,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
                 "kind": "comment",
                 "revision": 1,
                 "text": "A child comment",
-                "anchor": {"section": "child-copy"},
+                "anchor": {"element": "child-copy"},
                 "attempt": "child-sample-comment",
             }
         ).encode(),
@@ -484,7 +484,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert fetch(child + "/api/state")[0] == 404
     assert any(
         row["source"] == "client"
-        and row["session"] == "c" * 32
+        and row["tab"] == "c" * 32
         and row["page"] == allocated["page"]
         for row in map(
             json.loads,
@@ -584,7 +584,7 @@ def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
                 "author": "agent",
                 "agent": "Example",
                 "revision": 1,
-                "anchor": {"section": "plan"},
+                "anchor": {"element": "plan"},
                 "text": text,
                 "id": identity,
             },
@@ -993,7 +993,7 @@ def test_a_visual_comment_requires_its_sections_inventory(server, page_dir):
         "kind": "comment",
         "revision": 1,
         "text": "where does this retry?",
-        "anchor": {"section": "flow", "visual": "node:A"},
+        "anchor": {"element": "flow", "part": "node:A"},
     }
     assert fetch(f"{server}/api/event", data=json.dumps(valid).encode())[0] == 200
 
@@ -1005,17 +1005,17 @@ def test_a_visual_comment_requires_its_sections_inventory(server, page_dir):
         }
         status, body = fetch(f"{server}/api/event", data=json.dumps(mixed).encode())
         assert status == 400
-        assert refused_on(body).code == "visual-with-passage"
+        assert refused_on(body).code == "part-with-passage"
 
     invalid = {
         **valid,
         "text": "not a box",
-        "anchor": {**valid["anchor"], "visual": "edge:A"},
+        "anchor": {**valid["anchor"], "part": "edge:A"},
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(invalid).encode())
     assert status == 400
     undeclared = refused_on(body)
-    assert undeclared.code == "undeclared-visual"
+    assert undeclared.code == "undeclared-part"
     assert undeclared.values["prefixes"] == ["node:"]
 
 
@@ -1042,7 +1042,7 @@ def test_a_datum_comment_names_the_source_revision_its_section_displayed(
         "revision": 1,
         "text": "This line needs a guard.",
         "anchor": {
-            "section": "patch",
+            "element": "patch",
             "datum": '["app.py","new",2]',
             "source": "review-patch",
             "source_revision": first,
@@ -1072,7 +1072,7 @@ def test_a_datum_comment_names_the_source_revision_its_section_displayed(
 
     unsupplied = {
         **event,
-        "anchor": {**event["anchor"], "section": "other", "source": "other-patch"},
+        "anchor": {**event["anchor"], "element": "other", "source": "other-patch"},
         "attempt": "datum_revision_unsupplied_1",
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(unsupplied).encode())
@@ -1088,7 +1088,7 @@ def test_a_datum_comment_names_the_source_revision_its_section_displayed(
     status, body = fetch(f"{server}/api/event", data=json.dumps(wrong_source).encode())
     assert status == 400
     unbound = refused_on(body)
-    assert (unbound.code, unbound.values["section"]) == (
+    assert (unbound.code, unbound.values["element"]) == (
         "datum-unbound-source",
         "patch",
     )
@@ -1162,7 +1162,7 @@ def test_the_door_takes_a_passage_anchor_the_runtime_already_resolved(server, pa
             "kind": "comment",
             "revision": 1,
             "text": name,
-            "anchor": {"section": "plan", "quote": quote},
+            "anchor": {"element": "plan", "quote": quote},
         }
         status, body = fetch(f"{server}/api/event", data=json.dumps(sent).encode())
         assert status == 200, body
@@ -1186,7 +1186,7 @@ def test_the_door_takes_a_passage_anchor_the_runtime_already_resolved(server, pa
         "kind": "comment",
         "revision": 1,
         "text": "a passage only the rendering holds",
-        "anchor": {"section": "flow", "quote": "graph LR A --> B"},
+        "anchor": {"element": "flow", "quote": "graph LR A --> B"},
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(source_quote).encode())
     assert status == 200, body
@@ -1529,7 +1529,7 @@ def test_state_validation_follows_css_edits_and_recovers_cached_readings(
         "kind": "comment",
         "revision": initial["active"]["revision"],
         "text": "Keep the readable width.",
-        "anchor": {"section": "plan"},
+        "anchor": {"element": "plan"},
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(comment).encode())
     assert status == 200, body
@@ -1911,7 +1911,7 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     draft = {
         "kind": "comment",
         "revision": 2,
-        "anchor": {"section": "plan", "quote": "The cutoff lives in"},
+        "anchor": {"element": "plan", "quote": "The cutoff lives in"},
         "text": "The words a user typed before the version moved.",
         "attempt": "attempt-draft-0001",
     }
@@ -2118,14 +2118,14 @@ def test_undo_candidates_keep_only_user_gestures_in_force():
             "id": "r1",
             "kind": "resolve",
             "author": "user",
-            "parent": "c1",
+            "thread": "c1",
         },
         {"id": "u1", "kind": "undo", "author": "user", "undoes": "r1"},
         {
             "id": "r2",
             "kind": "resolve",
             "author": "user",
-            "parent": "c1",
+            "thread": "c1",
         },
         {"id": "rx1", "kind": "comment", "author": "user", "emoji": "👍"},
         {
@@ -2177,10 +2177,10 @@ def test_undo_walk_ends_at_the_users_newest_gesture():
     not paint ends the walk."""
     events = [
         {"id": "c1", "kind": "comment", "author": "user", "text": "question"},
-        {"id": "r1", "kind": "resolve", "author": "user", "parent": "c1"},
+        {"id": "r1", "kind": "resolve", "author": "user", "thread": "c1"},
         {"id": "read", "kind": "read", "author": "user", "messages": ["c1"]},
         {"id": "c2", "kind": "comment", "author": "user", "text": "another"},
-        {"id": "r2", "kind": "resolve", "author": "user", "parent": "c2"},
+        {"id": "r2", "kind": "resolve", "author": "user", "thread": "c2"},
         {"id": "u2", "kind": "undo", "author": "user", "undoes": "r2"},
         {"id": "a1", "kind": "action", "author": "user", "widget": "gone"},
     ]
@@ -2935,6 +2935,34 @@ def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
     assert json.loads(fetch(f"{server}/api/state")[1])["reading"] == alone["reading"]
 
 
+def test_sample_hides_other_live_pages(server, page_dir):
+    """A live sample answers with wildcard CORS under a scoped capability URL, so its
+    neighbor endpoints report no other live pages even when the host has some."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            '<template id="practice" data-sample><h1>Practice</h1></template></main>',
+        )
+    )
+    publish(page_dir)
+    neighbor = cleanup_model.state_home() / "pages" / "neighbor"
+    neighbour_page(neighbor, title="Neighbor")
+    assert _news(server)["pages"] is not None
+    assert json.loads(fetch(f"{server}/api/pages")[1])
+
+    generation = json.loads(fetch(f"{server}/api/state")[1])["layer"]["generation"]
+    status, raw = fetch(
+        f"{server}/api/samples",
+        data=b'{"template":"practice"}',
+        layer=generation,
+        headers={"Leaf-View-Revision": "1"},
+    )
+    assert status == 200, raw
+    child = server + json.loads(raw)["url"].rstrip("/")
+    assert json.loads(fetch(f"{child}/api/news", token=None)[1])["pages"] is None
+    assert json.loads(fetch(f"{child}/api/pages", token=None)[1]) == []
+
+
 def test_admitted_event_nudges_row_publisher_immediately(page_dir, monkeypatch):
     """Admitting a browser event wakes the serving page's RowPublisher immediately
     instead of waiting for the next presence-cache tick."""
@@ -3036,7 +3064,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     monkeypatch.setattr(artifact_model, "read_revision", no_fold)
     monkeypatch.setattr(vocabulary_model, "read_revision", no_fold)
     monkeypatch.setattr(event_model, "read_events", no_fold)
-    [row] = presence_model.other_leaves(page_dir)
+    [row] = presence_model.other_pages(page_dir)
     assert row["activity"] == expected
     assert "detail_source" not in row["activity"]
     assert "obligations" not in row["activity"]
@@ -3044,7 +3072,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     assert row["session_cwd"] == "/work/neighbor"
     assert reads == [neighbor / "service.json"]
     declare(neighbor)
-    assert presence_model.other_leaves(page_dir) == [row]
+    assert presence_model.other_pages(page_dir) == [row]
     # A row of another shape in place of the producer's reads as none, and stays
     # as its Leaf left it.
     row = rows_model.ROW.file(publisher.path)
@@ -3053,13 +3081,13 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     row.unlink()
     cleanup_model.write_json(other, {**record, "format": "leaf-row/0"})
     held = other.read_bytes()
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
     assert other.read_bytes() == held
     other.unlink()
     cleanup_model.write_json(row, record)
     service = read_record(neighbor / "service.json")
     write_record(neighbor / "service.json", {**service, "server_id": "replacement"})
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
 
 
 def test_a_pages_own_row_publications_do_not_rescan_its_neighbors(
@@ -3079,13 +3107,13 @@ def test_a_pages_own_row_publications_do_not_rescan_its_neighbors(
     # isn't the subject here.
     monkeypatch.setattr(presence_model, "PRESENCE_CACHE_S", STATED_TIMEOUT)
     calls = []
-    read = presence_model.other_leaves
+    read = presence_model.other_pages
 
     def observe(page):
         calls.append(page)
         return read(page)
 
-    monkeypatch.setattr(presence_model, "other_leaves", observe)
+    monkeypatch.setattr(presence_model, "other_pages", observe)
     presence_model.neighbor_reading(page_dir)
     for n in range(20):
         declare(page_dir)
@@ -5238,7 +5266,7 @@ def test_a_hold_comment_can_only_hold_the_widget_it_is_about(server, page_dir):
         "kind": "comment",
         "revision": revision,
         "text": "Finish the current pass, then pause here.",
-        "anchor": {"section": "goal"},
+        "anchor": {"element": "goal"},
         "holds": "goal",
         "attempt": "hold_comment_good_1",
     }
@@ -5248,7 +5276,7 @@ def test_a_hold_comment_can_only_hold_the_widget_it_is_about(server, page_dir):
 
     ambiguous = {
         **event,
-        "anchor": {"section": "goal", "quote": "Goal"},
+        "anchor": {"element": "goal", "quote": "Goal"},
         "attempt": "hold_comment_bad_quote",
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(ambiguous).encode())
@@ -5264,7 +5292,7 @@ def test_a_hold_comment_can_only_hold_the_widget_it_is_about(server, page_dir):
     ):
         bad = {
             **event,
-            "anchor": {"section": anchor},
+            "anchor": {"element": anchor},
             "holds": target,
             "attempt": f"hold_comment_bad_{target.replace('-', '_')}_{anchor}",
         }
@@ -5276,7 +5304,7 @@ def test_a_hold_comment_can_only_hold_the_widget_it_is_about(server, page_dir):
     # of threads or holds may hold it.
     undeclared = {
         **event,
-        "anchor": {"section": "work"},
+        "anchor": {"element": "work"},
         "holds": "work",
         "attempt": "hold_comment_undeclared",
     }
@@ -5293,7 +5321,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
             "id": "aabb0011",
             "kind": "comment",
             "text": "Review the room",
-            "anchor": {"section": "room"},
+            "anchor": {"element": "room"},
         },
         {
             "id": "aabb0012",

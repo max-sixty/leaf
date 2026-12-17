@@ -1,4 +1,4 @@
-/* Compiled from region-capture.ts by build/typescript.mjs; edit that file. */ /* Area capture is a bounded targeting mode. It stands, with the panel's stance and its
+/* Compiled from region-capture.ts by build/typescript.mjs; edit that file. */ /* Area capture is a bounded targeting mode. It stands, with its chip in the panel and its
  * overlay, in the task of the press that opens it, so the selector loads with the page;
  * the rasterizer loads on demand (host/page-image.js).
  * Its own pointer/touch listeners claim page input, while the shared page-mode slot
@@ -184,11 +184,11 @@ export function createRegionCapture({
         ? [
             door,
             {
-              scope: "region capture",
+              scope: "region-capture",
               stands: "over",
               title: "Drag an area to capture",
               claims: "all",
-              stance: { says: "Capture", exit: "capture.region.cancel" },
+              mode: { says: "Capture", exit: "capture.region.cancel" },
               rows: selector.keys(get),
             },
           ]

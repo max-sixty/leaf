@@ -644,8 +644,8 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     message's HTML is fixed. Moving a card can require no answer; the
                     agent still receives the event. Resolving a thread takes it off the
                     user's list and leaves a comment the agent has not answered owed its
-                    reply, which goes into the closed thread; the agent may reopen it. A
-                    multi-select obligation submits the choice when the user presses
+                    reply, which goes into the resolved thread; the agent may reopen it.
+                    A multi-select obligation submits the choice when the user presses
                     Done.
                   </p>
                   <p id="delivery-envelope">
@@ -796,10 +796,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <h3>Wait for updates or finish</h3>
                 <p id="waiting-flow">
                   <code>leaf server start ./review</code> activates the source and
-                  leaves the page available for feedback. Questions that need an answer
-                  go in thread messages with <code>--obligation</code>, which puts them
-                  in On Me. The harness integration keeps watching after the turn ends
-                  and sends later updates back to the same session.
+                  leaves the page open to updates. Questions that need an answer go in
+                  thread messages with <code>--obligation</code>, which puts them in On
+                  Me. The harness integration keeps watching after the turn ends and
+                  sends later updates back to the same session.
                 </p>
                 <p id="page-ending">
                   <code>leaf page close ./review</code> drops this session’s claim and
@@ -1079,8 +1079,7 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Close a page or report progress</strong><br />Close a
-                        page for feedback, or report a widget’s declared state
-                        transition.
+                        page to updates, or report a widget’s declared state transition.
                       </td>
                       <td>
                         <code>leaf page close</code><br /><code>leaf page report</code>
@@ -2186,7 +2185,7 @@ flowchart TD
                   <tr id="ontology-attention">
                     <th scope="row">Attention</th>
                     <td>
-                      Whose move a thread waits on (user, agent, or neither) and why.
+                      Whose turn a thread waits on (user, agent, or neither) and why.
                     </td>
                     <td>one per thread</td>
                   </tr>
@@ -2248,15 +2247,15 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Work records determine attention
-  accDescr: An update has a workflow, an answer request creates an obligation, and the agent's promise or task creates a to-do. These records determine whose move is next and which work is finished, supplying thread attention and the page's work lists.
+  accDescr: An update has a workflow, an answer request creates an obligation, and the agent's promise or task creates a to-do. These records determine whose turn is next and which work is finished, supplying each thread's leading record and the page's work lists.
   subgraph Records["Record creation"]
     direction LR
     Update["Update"] --&gt; Workflow["Workflow"]
     Request["Answer&lt;br/&gt;request"] --&gt; Obligation["Obligation"]
     Promise["Promise&lt;br/&gt;or task"] --&gt; Todo["To-do"]
   end
-  Records --&gt;|records| Reading["Whose move is next?&lt;br/&gt;Which work is finished?"]
-  Reading --&gt; Views["Thread attention&lt;br/&gt;On Me · On agent · Done"]
+  Records --&gt;|records| Reading["Whose turn is next?&lt;br/&gt;Which work is finished?"]
+  Reading --&gt; Views["Thread leading record&lt;br/&gt;On Me · On agent · Done"]
 </pre>
                 </lf-diagram>
                 <figcaption>
@@ -3919,13 +3918,13 @@ EOF</code></pre>
               <p id="anchors-agent">
                 An agent opens threads with the same anchors, using
                 <code>leaf thread create</code> with <code>--quote</code>,
-                <code>--section</code>, <code>--part</code>, or none of them.
+                <code>--element</code>, <code>--part</code>, or none of them.
               </p>
             </section>
             <section id="passages">
               <h2>Finding a passage</h2>
               <p id="passage-resolution" class="gist">
-                On each render, Leaf searches the anchor’s section for the quoted words:
+                On each render, Leaf searches the anchor’s element for the quoted words:
                 if one match carries the stored prefix and suffix—or if the quote
                 appears only once—that match is the passage. Leaf never guesses between
                 two identical copies.
@@ -5902,8 +5901,8 @@ sequenceDiagram
                     <td>Threads closed</td>
                     <td>
                       The walk follows open threads in page order, revealing hidden tabs
-                      and disclosures as needed. A general or detached thread opens in
-                      Threads.
+                      and disclosures as needed. A page comment or detached thread opens
+                      in Threads.
                     </td>
                   </tr>
                   <tr>
@@ -6037,14 +6036,14 @@ sequenceDiagram
           <section id="navigation-other-contexts">
             <h2>Panels and Escape</h2>
             <p id="navigation-escape-summary">
-              Escape unwinds one layer at a time from wherever focus stands—composer to
-              its target, search to its list, then covering panels—leaving unfinished
+              Escape unwinds one layer at a time from wherever focus stands—comment box
+              to its target, search to its list, then covering panels—leaving unfinished
               drafts intact.
             </p>
             <details id="navigation-escape-cases">
               <summary>Escape's next step depends on focus</summary>
               <p id="navigation-escape-rule">
-                A comment composer returns to its element; a reply box returns to its
+                A new comment's box returns to its element; a reply box returns to its
                 thread. In Threads, Escape clears a search before leaving it. Page-side
                 selections, targets and margin cards can unwind while a desktop panel
                 stays open. A covering panel must close before the page behind it is
@@ -6151,8 +6150,9 @@ sequenceDiagram
                 coarse pointer.
               </li>
               <li id="phone-gap-exits">
-                <strong>Exits.</strong> The panel’s ✕ leaves an active mode, search or
-                target picker. Within the picker it first removes a typed hint prefix.
+                <strong>Exits.</strong> The panel’s ✕ leaves an active mode, such as
+                search or Select mode. In Select mode it first removes a typed hint
+                prefix.
               </li>
               <li id="phone-gap-hover">
                 <strong>Hover detail.</strong> Authored hover explanations need a
@@ -6206,7 +6206,7 @@ flowchart TD
   accTitle: One state feeds every renderer
   accDescr: Authored initial values, the server's reading and this tab's pending gestures combine into one current state. Renderers select the parts they read and draw the interface.
   Inputs["Authored initial values&lt;br/&gt;Server’s recorded state&lt;br/&gt;This tab’s pending gestures"] --&gt; State["Current state&lt;br/&gt;Values · threads · obligations"]
-  State --&gt;|selectors| Renderers["Widgets · threads&lt;br/&gt;Leaf panel · page marks"]
+  State --&gt;|selectors| Renderers["Widgets · threads&lt;br/&gt;Floating panel · page marks"]
 </pre>
               </lf-diagram>
               <figcaption>
@@ -6533,7 +6533,7 @@ flowchart TD
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Composer open</th>
+                  <th scope="row">Comment box open</th>
                   <td>
                     Only a user action—Send, Cancel, Escape or a press elsewhere—or
                     removal of its passage closes it. Scroll, resize, panel closure and

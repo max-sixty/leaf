@@ -280,6 +280,32 @@ def test_a_pin_with_no_room_for_its_actions_stands_folded_and_unfolds_in_place(
     expect(keyboard.locator("#s")).to_have_attribute("data-lf-state", "accept")
 
 
+def test_a_pin_unfolded_then_widened_stays_put_away_once_the_user_presses_away(
+    browser, serve
+):
+    """Options a user opened and then left stay put away: a press away from a pin
+    whose actions a wider window showed inline lets go of its unfolding, so narrowing
+    the window again shows the pin folded."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, serve(FOLDING_PAGE), context=context)
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="s"]')
+    toggle = row.locator(".lf-margin-more")
+    toggle.tap()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    resized(page, 900, 844)
+    margins_laid_out(page)
+    expect(row).not_to_have_attribute("data-lf-folded", "")
+    page.locator("#t").tap()
+    resized(page, 390, 844)
+    margins_laid_out(page)
+    expect(row).to_have_attribute("data-lf-folded", "")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(row.locator("[data-lf-margin-entry-key=accept]")).not_to_be_visible()
+
+
 @pytest.mark.parametrize(
     "options",
     [
@@ -1104,7 +1130,7 @@ def test_a_pin_by_a_card_full_of_controls_stands_on_it_clear_of_them(browser, se
             "author": "user",
             "revision": 1,
             "text": "Can we inspect the source here?",
-            "anchor": {"section": "card1"},
+            "anchor": {"element": "card1"},
         },
     )
     context = browser.new_context(

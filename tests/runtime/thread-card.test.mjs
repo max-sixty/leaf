@@ -25,7 +25,7 @@ const cardCommands = {
   },
   reply: { actions: {} },
   reaction: { actions: {} },
-  settlement: {},
+  resolution: {},
 };
 // The user's comment `text` opening the thread `id` about the element `section` names.
 const opening = (id, section, text = "Why this?") => ({
@@ -33,7 +33,7 @@ const opening = (id, section, text = "Why this?") => ({
   kind: "comment",
   author: "user",
   text,
-  anchor: { section },
+  anchor: { element: section },
   seq: 1,
   ts: "2026-12-02T12:00:00+00:00",
 });
@@ -42,7 +42,7 @@ const pagePart = (id, heading = "Part", words = "Words") => {
   document.body.innerHTML = `<main><section id="${id}"><h2>${heading}</h2><p>${words}</p></section></main>`;
 };
 
-test("a thread card keeps the user on its settlement as the thread resolves and reopens", async () => {
+test("a thread card keeps the user on its resolution control as the thread resolves and reopens", async () => {
   pagePart("card-settle");
   const [thread] = serveThreads("card-settle", [
     { messages: [opening("settle", "card-settle")] },
@@ -130,7 +130,7 @@ test("a thread card's quote follows placement as the quoted words leave the page
   const [thread] = serveThreads("quoted-words", [
     {
       messages: [opening("placed", "quoted-words", "Why Alpha?")],
-      anchor: { section: "quoted-words", quote: "Alpha" },
+      anchor: { element: "quoted-words", quote: "Alpha" },
     },
   ]);
   const card = mountCard(thread.key, cardCommands);
@@ -163,7 +163,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     author,
     text,
     ts: "2026-12-02T12:00:00+00:00",
-    ...(seq === 1 ? { anchor: { section: "card-folds" } } : { parent: "f1" }),
+    ...(seq === 1 ? { anchor: { element: "card-folds" } } : { parent: "f1" }),
   });
   const [thread] = serveThreads("card-folds", [
     {
@@ -230,7 +230,7 @@ const previewCommands = {
     afterPass: () => {},
   },
   reaction: { actions: {} },
-  settlement: {},
+  resolution: {},
   openThread() {},
   showTodo() {},
 };
@@ -241,7 +241,14 @@ const previewCommands = {
 // (annotations/margin-chrome.js), with the card's feature provided.
 const mountPreview = async (preview) => {
   const { MarginChrome } = await import("/runtime/annotations/margin-chrome.js");
-  const { Component, Html, Schema } = await import("/vendor/effect-ui.js");
+  const { Component, Html, Layer, Schema } = await import("/vendor/effect-ui.js");
+  // The margin's chrome draws the rail after the card; these tests draw the card alone.
+  const NoRail = Html.component({
+    name: "TestRail",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({ init: () => null, update: {}, view: (h) => h.span });
   const Margin = Html.component({
     name: "TestMargin",
     props: Schema.Struct({}),
@@ -256,7 +263,7 @@ const mountPreview = async (preview) => {
   const host = document.createElement("div");
   document.body.append(host);
   const view = mountChrome(
-    Component.provide(Margin, preview.chrome),
+    Component.provide(Margin, preview.chrome(NoRail, Layer.empty)),
     host,
     Atom.make({}),
   );
@@ -344,11 +351,11 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
 });
 
 test("a thread preview mounts with no thread's commands before any conversation is selected", async (t) => {
-  const { createThreadPreview } =
-    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createMarginCard } =
+    await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const inventoryAtom = createStateAtom([]);
-  const preview = createThreadPreview({
+  const preview = createMarginCard({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
@@ -383,13 +390,13 @@ test("a thread preview mounts with no thread's commands before any conversation 
 });
 
 test("the card's selection tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
-  const { createThreadPreview } =
-    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createMarginCard } =
+    await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const control = document.createElement("button");
   document.body.append(control);
   const inventoryAtom = createStateAtom([]);
-  const preview = createThreadPreview({
+  const preview = createMarginCard({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
@@ -527,8 +534,8 @@ test("a card no box scrolls places no answer while another surface's New reply w
 });
 
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
-  const { createThreadPreview } =
-    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createMarginCard } =
+    await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const first = document.createElement("button");
   const second = document.createElement("button");
@@ -546,7 +553,7 @@ test("what the card shows follows it as it opens, hangs from another control and
     choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
   };
   const inventoryAtom = createStateAtom([entry]);
-  const preview = createThreadPreview({
+  const preview = createMarginCard({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
@@ -586,8 +593,8 @@ test("what the card shows follows it as it opens, hangs from another control and
 // (`openerRows`): a card opened on the entry the user is on, focus staying there, offers
 // the step into it at once.
 test("the entry under an opening card offers the step into it", async (t) => {
-  const { createThreadPreview } =
-    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createMarginCard } =
+    await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
@@ -604,7 +611,7 @@ test("the entry under an opening card offers the step into it", async (t) => {
     choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
   };
   const inventoryAtom = createStateAtom([entry]);
-  const preview = createThreadPreview({
+  const preview = createMarginCard({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,
@@ -645,8 +652,8 @@ test("the entry under an opening card offers the step into it", async (t) => {
 // A card opened again while the last one fades out stands inert until it is shown, and
 // the step into it is offered from the entry it now hangs from.
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
-  const { createThreadPreview } =
-    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { createMarginCard } =
+    await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { focusDestination } = await import("/runtime/dom/focus.js");
   const control = document.createElement("button");
@@ -664,7 +671,7 @@ test("a card opened again as the last one fades offers the step into it once sho
     choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
   };
   const inventoryAtom = createStateAtom([entry]);
-  const preview = createThreadPreview({
+  const preview = createMarginCard({
     inventory: {
       targetFor: () => null,
       entryPoint: () => null,

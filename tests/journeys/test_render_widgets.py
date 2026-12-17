@@ -77,7 +77,7 @@ MOTION_SAMPLE_CONTENT = """
 
 
 def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
-    """`list="side"` stands a tab set's list beside its panels: a queue whose items open
+    """`list="side"` stands a view holder's list beside its panels: a queue whose items open
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
@@ -198,7 +198,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
           return firstTab === queue.querySelector('[role=tab]');
         }"""
     )
-    assert moved, "moving the tab set replaced its retained answer row"
+    assert moved, "moving the view holder replaced its retained answer row"
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
 
@@ -1257,7 +1257,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         for event in reversed(events_model.read_events(serve.page_dir))
         if event["kind"] == "comment" and event.get("emoji")
     )
-    assert reaction["anchor"]["section"] == owner
+    assert reaction["anchor"]["element"] == owner
     assert reaction["anchor"]["datum"] == datum
     assert reaction["anchor"]["value"] == value
 
@@ -1520,7 +1520,7 @@ body { font-family: system-ui, sans-serif; }
         if event["kind"] == "comment"
     )
     # The receipt stands in a card the page's script drew, which carries an id.
-    assert comment["anchor"]["section"] == "format-banner-1"
+    assert comment["anchor"]["element"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
     logged_comment = next(
         event

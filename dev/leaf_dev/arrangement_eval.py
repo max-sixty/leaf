@@ -202,7 +202,7 @@ def open_as_user(run: Run, url: str) -> None:
         )
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while not read_user_views(run.authored_page, None)["sessions"]:
+        while not read_user_views(run.authored_page, None)["tabs"]:
             if time.monotonic() > deadline:
                 raise RuntimeError(f"the page recorded no view of {url}")
             view.wait_for_timeout(250)
@@ -403,13 +403,15 @@ def capture(run: Run) -> dict[int, dict]:
 def comment_answer(run: Run, reply: str, page: Path) -> str:
     """What the author told the user about their comment, where it was asked: its
     replies on the comment's thread in Leaf, its chat reply in HTML. The judge reads
-    it from the retained comment phase together with the final page."""
+    it from the latest retained phase in Leaf and the comment phase in HTML."""
     if not run.leaf_condition:
         return reply
     thread = run.recorded("comment").get("event")
     answers = successful_replies(read_events(page), thread) if thread else []
     return "\n\n".join(
-        f"{answer.get('title', '')}\n{answer['text']}".strip() for answer in answers
+        f"{answer.get('title', '')}\n{body}".strip()
+        for answer in answers
+        if (body := answer.get("text") or answer.get("emoji", ""))
     )
 
 
@@ -592,8 +594,8 @@ def execute_scenario(
         }
         if page:
             row["page"] = str(page)
-            if phase == 3:
-                answer = comment_answer(run, summary["reply"], page)
+            if phase == 3 or (run.leaf_condition and 3 in order and phase > 3):
+                answer = comment_answer(run, session[3]["reply"], page)
         diagnostics["phases"][phase] = row
     checks["completed"] = all(session[phase]["completed"] for phase in order)
     checks["page"] = run.page(order[-1]) is not None

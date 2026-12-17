@@ -42,7 +42,7 @@ import {
 } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
-import { marginEntry, threadMarks } from "./margin-model.js";
+import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -112,7 +112,7 @@ import {
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { scrollToElement } from "./anchor-travel.js";
-import type { AnnotationItem, MarginEntry, MarginGroup } from "./margin-model.js";
+import type { AnnotationItem, MarginRow, MarginGroup } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
@@ -143,7 +143,7 @@ const inProgressAtom = selectPart(
       ),
     ),
 ).atom;
-export type InventoryEntry = MarginEntry<ContributionOffer>;
+export type InventoryRow = MarginRow<ContributionOffer>;
 type EntryGroup = MarginGroup<ContributionOffer>;
 /** A collection: its entries, in the page's reading order, the comparison's changes it
  *  read, which a change's item names by place (`ItemAct`), and, by each entry's key,
@@ -152,7 +152,7 @@ type EntryGroup = MarginGroup<ContributionOffer>;
  *  passage a quoting entry stands by (`passages`), with the group each entry was made
  *  from, which the next collection keeps the entry by (`keptEntry`). */
 export type Inventory = Readonly<{
-  entries: readonly InventoryEntry[];
+  entries: readonly InventoryRow[];
   changes: readonly Change[];
   targets: ReadonlyMap<string, Element>;
   points: ReadonlyMap<string, Element>;
@@ -160,7 +160,7 @@ export type Inventory = Readonly<{
   passages: ReadonlyMap<string, Placement>;
   made: Made;
 }>;
-type Made = ReadonlyMap<string, { group: EntryGroup; entry: InventoryEntry }>;
+type Made = ReadonlyMap<string, { group: EntryGroup; entry: InventoryRow }>;
 type Pointed = {
   key: string | null;
   element?: Element | null;
@@ -186,12 +186,18 @@ type Collecting = {
   groups: Map<string | Element, Group>;
   kindOf: (target: Element) => string;
 };
+/** The first option a margin cluster's spill holds, which the Page Map opens on: a
+ *  contribution's entry by its key and owner, or a reading by its items' keys
+ *  (base/contribution-model.js, `contributionItemKey`). */
+export type SpilledOption =
+  | { readonly kind: "contribution"; readonly key: string; readonly owner: string }
+  | { readonly kind: "reading"; readonly items: readonly string[] };
 /** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
 export type PageMapCommands = {
   leavePageMap: () => unknown;
   openPageMap: (
-    entry?: InventoryEntry | null,
-    options?: { invoker?: Element | null; focusSpill?: boolean },
+    entry?: InventoryRow | null,
+    options?: { invoker?: Element | null; spilled?: SpilledOption | null },
   ) => unknown;
   pageMapDialogContains: (candidate: Element | null, node: Node | null) => boolean;
 };
@@ -488,14 +494,14 @@ export function createAnnotationInventory({
   const marginThreadItem = (thread: ThreadRecord): string =>
     `comment:${threadKey(thread)}`;
 
-  // An entry is a function of its group (`marginEntry`). Array fields hold items
+  // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while
   // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
   // A group holding what the last collection's entry under its key was made from keeps
   // that entry.
-  function keptEntry(group: EntryGroup, previous: Made): InventoryEntry {
+  function keptEntry(group: EntryGroup, previous: Made): InventoryRow {
     const last = previous.get(group.key);
-    if (!last) return marginEntry(group);
+    if (!last) return marginRow(group);
     const held = (field: keyof EntryGroup) => {
       const [was, now] = [last.group[field], group[field]];
       if (field === "title")
@@ -506,7 +512,7 @@ export function createAnnotationInventory({
     };
     return (Object.keys(group) as (keyof EntryGroup)[]).every(held)
       ? last.entry
-      : marginEntry(group);
+      : marginRow(group);
   }
 
   // A command's subject does not depend on whether an overlay or exact widget seat
@@ -564,11 +570,11 @@ export function createAnnotationInventory({
     // it is about where the user stands, null where it is about another part, and
     // undefined for any other thread.
     const partRank = ({ anchor }: ThreadRecord, element: Element) => {
-      if (!anchor?.visual || element === target) return undefined;
+      if (!anchor?.part || element === target) return undefined;
       if (under(place, element)) return 3;
       if (place !== target) return null;
       if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
-      return standsOn === anchor.visual ? 3 : null;
+      return standsOn === anchor.part ? 3 : null;
     };
     let best = null;
     for (const { thread, placement } of filed) {
@@ -688,8 +694,8 @@ export function createAnnotationInventory({
             element: point,
             name: pointName(placement.pointWords),
           }
-        : anchor.visual
-          ? partRow(target, placement, anchor.visual)
+        : anchor.part
+          ? partRow(target, placement, anchor.part)
           : passage
             ? {
                 key: rows.get(target)?.shift() as string,
@@ -778,7 +784,7 @@ export function createAnnotationInventory({
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
         // What the receipt is about, which its marker names after the receipt's word
-        // (margin-projection.js, `markerName`).
+        // (margin-rail.js, `markerName`).
         subject: labelWords(account),
         workflowFace: Object.freeze({
           ...KINDS[face.kind],
@@ -948,7 +954,7 @@ export function createAnnotationInventory({
     const points = new Map<string, Element>();
     const parts = new Map<string, Element>();
     const passages = new Map<string, Placement>();
-    const made = new Map<string, { group: EntryGroup; entry: InventoryEntry }>();
+    const made = new Map<string, { group: EntryGroup; entry: InventoryRow }>();
     const contextOf = perTarget(outlineContexts(subjects));
     // Each group's place read once for the sort, and each node's climb once in it.
     const places = new Map(collected.map((group) => [group, placeIn(group)]));
@@ -1025,7 +1031,7 @@ export function createAnnotationInventory({
     ),
   ).pipe(Atom.keepAlive);
   const read = () => readAtom(atom);
-  type Keyed = Pick<InventoryEntry, "key"> | null | undefined;
+  type Keyed = Pick<InventoryRow, "key"> | null | undefined;
   const targetFor = (entry: Keyed) =>
     entry ? (read().targets.get(entry.key) ?? null) : null;
   // The row a pointed entry stands by (groupFor), as anchor-placement last placed it,
@@ -1085,7 +1091,7 @@ export function createItemActs({
   goToObligation: (record: AnswerableObligation) => Promise<boolean>;
   resumeDraft: (context: string, route?: { travel?: boolean }) => Promise<void>;
 }) {
-  function reveal(entry: InventoryEntry, account: string) {
+  function reveal(entry: InventoryRow, account: string) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
     scrollToElement(target, scrollBehavior(), "nearest");
@@ -1097,7 +1103,7 @@ export function createItemActs({
   }
   return (
     item: AnnotationItem,
-    entry: InventoryEntry,
+    entry: InventoryRow,
     route: { travel?: boolean } = {},
   ): unknown => {
     const { act } = item;

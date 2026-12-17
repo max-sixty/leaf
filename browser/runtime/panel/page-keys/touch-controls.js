@@ -1,7 +1,7 @@
 /* Compiled from touch-controls.ts by build/typescript.mjs; edit that file. */ /* The page's commands a finger reaches, as rows of the page's controls
  * (base/page-controls.ts), read from the keyboard's reading: each row an owner reports
  * with `touch` (dom/keyboard/key-reading.ts) is a row of the menu, in the part of the
- * menu it names, and stands in the floating panel's menu. The innermost stance the
+ * menu it names, and stands in the floating panel's menu. The innermost mode the
  * reading names, such as page search or Draw mode, is the panel's way out of it, drawn as
  * Close's ✕, and the panel names it beside the ✕ by its words (status-context.ts).
  * Words, availability and the press all come from the same reports as the keys, and a
@@ -108,22 +108,22 @@ function place(command        ) {
   });
 }
 
-// The stance the user is in now, whose way out this row is, named by that row's title.
-const stance = (get          ) => keyReading(get)?.reading.stance ?? null;
-let stanceRegistered = false;
-function placeStanceExit() {
-  stanceRegistered = true;
+// The mode the user is in now, whose way out this row is, named by that row's title.
+const mode = (get          ) => keyReading(get)?.reading.mode ?? null;
+let modeRegistered = false;
+function placeModeExit() {
+  modeRegistered = true;
   registerPageControl({
-    key: "stance:exit",
+    key: "mode:exit",
     rank: PAGE_CONTROL_RANK.exit,
     exit: true,
-    label: (get) => capitalized(stance(get)?.title ?? ""),
+    label: (get) => capitalized(mode(get)?.title ?? ""),
     action: "close",
     group: "page",
-    offered: (get) => Boolean(stance(get)),
-    disabled: (get) => !stance(get)?.runs,
+    offered: (get) => Boolean(mode(get)),
+    disabled: (get) => !mode(get)?.runs,
     press: () => {
-      const held = stance(readAtom);
+      const held = mode(readAtom);
       if (held?.runs) askKey(held.exit);
     },
   });
@@ -133,7 +133,7 @@ function placeStanceExit() {
 export function paintTouchControls() {
   const reading = keyReading(readAtom)?.reading;
   if (!reading) return;
-  if (!stanceRegistered) placeStanceExit();
+  if (!modeRegistered) placeModeExit();
   for (const { at } of reading.touch)
     if (!registered.has(at.command)) place(at.command);
 }

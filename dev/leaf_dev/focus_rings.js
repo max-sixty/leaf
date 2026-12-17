@@ -29,7 +29,7 @@
 
   // The focus ring where a box casts it as a shadow rather than drawing it as an outline,
   // and how far past its edge that band reaches. Two rules in the layer draw it that way —
-  // the anchored response bar, which writes `outline: none` so its states keep one
+  // the anchored comment box, which writes `outline: none` so its states keep one
   // silhouette, and the target hint the keyboard is browsing, a chip in a layer nothing can
   // focus — and to a user they are the same band as every other ring (--lf-focus-shadow,
   // base.css).
@@ -117,7 +117,7 @@
   //
   // Both carriers of the band are read. Most of the layer's rules draw it as an outline;
   // two cast it as a shadow instead, and a reading that knew only the outline would report
-  // the response bar and the browsed target hint as boxes with no ring on them at all.
+  // the comment box and the browsed target hint as boxes with no ring on them at all.
   // A box drawing the ring for the focused element as its own mark (element-marks.css,
   // "Every runtime mark on a box is drawn by the box itself"): the target painter's focus
   // state or the proxy ring round what a focused stop stands for.
@@ -143,7 +143,7 @@
     // the element computes them to.
     //
     // Or the same band cast as a shadow, which is the same ring to the user and so the
-    // same ring here: the anchored response bar and the browsed target hint draw it that
+    // same ring here: the anchored comment box and the browsed target hint draw it that
     // way. Left out, the bar's own controls would come back drawn by the floor rule whose
     // outline this one takes away, and the hint's band would go unmeasured wherever it
     // stood.
@@ -820,7 +820,7 @@
   // focusable passage. Its hover and current-thread contours are written out rather
   // than drawn with the ring's token, so they cannot be mistaken for focus.
   //
-  // The band cast as a shadow is the third. The anchored response bar draws it that way —
+  // The band cast as a shadow is the third. The anchored comment box draws it that way —
   // its focused states take the outline off so the field and its choices keep one
   // silhouette — and to a user that is the same ring. It is the sweep's own reading
   // (shadowBand), so the paint and keyboard-stop readings agree on a shadow ring

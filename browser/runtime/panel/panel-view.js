@@ -17,14 +17,14 @@
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
 import {
-  SettleThread,
+  ResolutionPress,
   ThreadCard,
 
 } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
-  Settlement,
+  Resolution,
   nextUnreadView,
   headNewsView,
   ThreadHead,
@@ -225,7 +225,7 @@ const PanelStageBody = Schema.Union([
     props: VersionsListProps,
   }),
   Schema.Struct({
-    kind: Schema.Literal("leaves"),
+    kind: Schema.Literal("pages"),
     props: PagesListProps,
   }),
   Schema.Struct({
@@ -603,7 +603,7 @@ export function panelWalkModel(stage                        , searchMode = "") {
     }
     case "versions":
       return versionsWalkModel(body.props);
-    case "leaves": {
+    case "pages": {
       const stops = pagesWalkStops(body.props);
       return { ...empty, stops, rovingKeys: stops };
     }
@@ -724,13 +724,13 @@ const fieldScope           = {
 };
 
 // The open thread's commands, from what the panel draws of it: Enter goes to its reply,
-// `r` settles it and `Shift+r` reopens it, `p` presses Show on page, and its held news
+// `r` resolves it and `Shift+r` reopens it, `p` presses Show on page, and its held news
 // shows from `?`. The thread stands in two places, its view and the head line that holds
 // its controls, which both carry the scope's name. An unavailable one stays declared,
 // so `R` on an open thread runs no outer command. Its messages' copy keys are its
 // transcript's, under the second name those places carry (records/thread/thread-keys.ts).
 const threadScope = ({ head, stage, field }                    )                  => {
-  const settlement = head?.threadHead?.settlement ?? null;
+  const resolution = head?.threadHead?.resolution ?? null;
   if (stage?.body.kind !== "thread" || stage.threadId === null) return null;
   const onPage = head?.onPage && !head.onPage.inMessage;
   return {
@@ -740,7 +740,7 @@ const threadScope = ({ head, stage, field }                    )                
     stands: "around",
     rows: threadRows({
       reply: field?.reply ? "runs" : "unavailable",
-      settlement: { reopen: settlement?.reopen ?? false, drawn: Boolean(settlement) },
+      resolution: { reopen: resolution?.reopen ?? false, drawn: Boolean(resolution) },
       move: onPage ? "Show on page" : null,
       news: Boolean(head?.threadHead?.news),
     }),
@@ -1423,18 +1423,18 @@ const headView = (h   , head                , expanded         ) => {
                       .on("click", emit(FloatingPanelEvents.ToggledExpand())),
                 )
               : null,
-            head.threadHead?.settlement
-              ? Settlement(h, {
-                  key: `settlement:${head.threadKey}`,
+            head.threadHead?.resolution
+              ? Resolution(h, {
+                  key: `resolution:${head.threadKey}`,
                   props: {
                     at: { scope: PANEL_THREAD_SCOPE, of: head.threadId ?? undefined },
-                    reopen: head.threadHead.settlement.reopen,
-                    label: head.threadHead.settlement.label,
+                    reopen: head.threadHead.resolution.reopen,
+                    label: head.threadHead.resolution.label,
                   },
                   onEmit: {
                     Pressed: () =>
                       FloatingPanelMessage.AskedOfThread({
-                        command: head.threadHead?.settlement?.reopen
+                        command: head.threadHead?.resolution?.reopen
                           ? "thread.resolution.reopen"
                           : "thread.resolution.resolve",
                       }),
@@ -1482,7 +1482,7 @@ const stageView = (
     return base.children(errorsListView(h, body.props, onErrorsEvent));
   if (body.kind === "versions")
     return base.children(versionsListView(h, body.props, onVersionsEvent));
-  if (body.kind === "leaves") return base.children(pagesListView(h, body.props));
+  if (body.kind === "pages") return base.children(pagesListView(h, body.props));
   if (body.kind === "menu")
     return base.children(
       menuView(h, body.props, onMenuEvent, {
@@ -2091,15 +2091,15 @@ export const FloatingPanelView = Html.component({
           return threadHead?.news && threadId !== null
             ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
             : $.model;
-        // Resolve or Reopen settles the thread as its head line draws it, as a press of
-        // a card's settlement does (records/thread/card.ts, `SettleThread`).
+        // Resolve or Reopen resolves or reopens the thread as its head line draws it, as a press of
+        // a card's resolution does (records/thread/card.ts, `ResolutionPress`).
         default:
-          return threadHead?.settlement && threadId !== null && threadKey !== null
+          return threadHead?.resolution && threadId !== null && threadKey !== null
             ? $.run(
-                SettleThread.make({
+                ResolutionPress.make({
                   key: threadKey,
                   id: threadId,
-                  reopen: threadHead.settlement.reopen,
+                  reopen: threadHead.resolution.reopen,
                   surface: PANEL,
                 }),
               )

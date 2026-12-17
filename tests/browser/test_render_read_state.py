@@ -406,7 +406,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     ]
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    expect(mark).to_have_attribute("aria-label", re.compile(r"^Page menu · "))
+    expect(mark).to_have_attribute("aria-label", re.compile(r"^Menu · "))
     expect(mark.locator(".lf-fp-news-dot")).to_be_hidden()
     assert abs(mark.bounding_box()["width"] - thread_control_width) < 1
     page.reload()
@@ -612,7 +612,7 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
             "author": "user",
             "revision": 1,
             "text": "Which of these can wait until spring?",
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
         },
     )["id"]
     page = open_page(request.getfixturevalue(engine), url)

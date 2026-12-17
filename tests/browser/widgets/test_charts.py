@@ -594,7 +594,7 @@ def test_a_chart_in_a_closed_thread_draws_at_its_visible_width_when_opened(
 def test_a_chart_in_a_shut_tab_draws_when_the_tab_opens(browser, serve):
     """A shut tab's panel draws nothing, so a chart there has no room to read: it waits
     for the user to open the tab, and its bundle waits with it, whichever of its module
-    and the tab set's upgrades first."""
+    and the view holder's upgrades first."""
     url = serve(
         leaf_page(
             "chart in a shut tab",
@@ -606,7 +606,7 @@ def test_a_chart_in_a_shut_tab_draws_when_the_tab_opens(browser, serve):
     )
     context = browser.new_context()
 
-    # The chart's module is held until the tab set has hidden its panel, so the chart
+    # The chart's module is held until the view holder has hidden its panel, so the chart
     # first meets its panel shut.
     def late(route):
         expect(route.request.frame.page.locator("#numbers[hidden]")).to_be_attached()
@@ -1076,9 +1076,9 @@ def test_after_a_click_on_the_chart_the_next_point_shows_its_preview(
 def test_a_chart_s_author_picks_which_marks_say_their_values_and_their_words(
     browser, serve
 ):
-    """Where an author gives some marks Plot's `tip`, only those say their values, and
-    a mark's `title` channel says its own words, its first line as the name and the rest
-    beneath, with no platform tooltip beside them."""
+    """Where an author gives some marks Plot's `tip`, only those and marks with a `title`
+    channel say their values; a mark's `title` channel says its own words, its first line
+    as the name and the rest beneath, with no platform tooltip beside them."""
     picked = chart_markup(
         "picked",
         """{
@@ -1488,7 +1488,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
         if event["kind"] == "comment"
     ]
     assert anchors == [
-        {"section": chart, "visual": POINT_IDS[chart]}
+        {"element": chart, "part": POINT_IDS[chart]}
         for chart in ("p-dots", "p-bins", "p-line")
     ]
 
@@ -1524,7 +1524,7 @@ def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    assert anchors == [{"section": "p-dots"}]
+    assert anchors == [{"element": "p-dots"}]
 
 
 def test_alt_inside_a_stacked_bar_takes_that_bar(browser, serve):
@@ -1658,7 +1658,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
         if event["kind"] == "comment"
     ]
     assert anchors == [
-        {"section": "p-parts", "visual": visual}
+        {"element": "p-parts", "part": visual}
         for visual in ("axis:x", "text:peak", "text:hours", "legend:frontend")
     ]
 
@@ -1704,7 +1704,7 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": "Why here?",
-                "anchor": {"section": chart, "visual": visual},
+                "anchor": {"element": chart, "part": visual},
             },
         )
     page = open_page(browser, url)
@@ -1772,7 +1772,7 @@ def test_a_comment_on_a_point_in_a_shut_tab_stands_on_its_chart_until_it_draws(
             "author": "user",
             "revision": 1,
             "text": "Why week 3?",
-            "anchor": {"section": "p-dots", "visual": POINT_IDS["p-dots"]},
+            "anchor": {"element": "p-dots", "part": POINT_IDS["p-dots"]},
         },
     )
     page = open_page(browser, url)
@@ -1812,7 +1812,7 @@ def test_going_to_a_point_in_a_shut_tab_lands_there_at_once(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Why week 3?",
-            "anchor": {"section": "p-dots", "visual": POINT_IDS["p-dots"]},
+            "anchor": {"element": "p-dots", "part": POINT_IDS["p-dots"]},
         },
     )
     page = open_page(browser, url)
@@ -1856,7 +1856,7 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, s
             "author": "user",
             "revision": 1,
             "text": "Why week 3?",
-            "anchor": {"section": "p-dots", "visual": POINT_IDS["p-dots"]},
+            "anchor": {"element": "p-dots", "part": POINT_IDS["p-dots"]},
         },
     )
     page = open_page(browser, url)
@@ -1994,8 +1994,8 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
     whole chart, so `c` continues it rather than starting a second on the point."""
     url = _seeded(
         serve,
-        {"section": "p-dots"},
-        {"section": "p-dots", "visual": POINT_IDS["p-dots"]},
+        {"element": "p-dots"},
+        {"element": "p-dots", "part": POINT_IDS["p-dots"]},
     )
     page = open_page(browser, url)
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
@@ -2029,7 +2029,7 @@ def _c_title_names_the_thread(page, on_thread):
 def _on_week_one_beside_a_commented_week_three(browser, serve):
     """A focused points chart whose third point holds a thread, its keys on the first."""
     page = open_page(
-        browser, _seeded(serve, {"section": "p-dots", "visual": POINT_IDS["p-dots"]})
+        browser, _seeded(serve, {"element": "p-dots", "part": POINT_IDS["p-dots"]})
     )
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     page.locator("#before").focus()

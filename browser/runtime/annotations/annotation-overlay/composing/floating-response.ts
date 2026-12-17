@@ -1,4 +1,4 @@
-/* Floating presentation of the response bar, for as long as the floating bar stands.
+/* Floating presentation of the comment box, for as long as the floating comment box stands.
 
    Composition owns its durable target and native editor; the bar the floating home draws
    (annotations/composing/comment-bar.js) makes one of these as it stands and lets it go
@@ -25,7 +25,7 @@
    An attached editing field follows its passage out of view. The existing Resume writing route
    reveals that same field; no window seat or duplicate input stands in for it.
 
-   The floating bar shows while a placement stands it (`data-lf-placement`) and no lack of
+   The floating comment box shows while a placement stands it (`data-lf-placement`) and no lack of
    room withholds it (`data-lf-withheld`); annotation-chrome.css hides it otherwise. This
    presenter writes those attributes and never the bar's visibility, and composition
    writes only whether the bar stands inline (`data-lf-presentation`), so neither leaves
@@ -218,12 +218,12 @@ export function createFloatingResponsePlacement({
       ),
       placement: fabPlacement.capture(),
       // The frame's width in its own CSS pixels, which the card Send opens starts at
-      // (thread-preview.js, `size-width`), whatever scales the page after Send.
+      // (margin-card.js, `size-width`), whatever scales the page after Send.
       width,
-      // The field the card grows out of on Send (`thread-preview.js`).
+      // The field the card grows out of on Send (`margin-card.js`).
       field,
       // How far the words stand above their end: where the user was reading them,
-      // which the card Send opens keeps (thread-preview.js, `showArrival`).
+      // which the card Send opens keeps (margin-card.js, `showArrival`).
       fromEnd: fromEnd(response.input()),
     };
   };

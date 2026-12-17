@@ -56,7 +56,7 @@ def test_a_thread_card_is_unseen_until_its_first_placement_lands(browser, serve)
                     {
                         **COMMENT_ON_OBLIGATION,
                         "text": "Check the tools separately.",
-                        "anchor": {"section": "tools"},
+                        "anchor": {"element": "tools"},
                     },
                 ],
             ),
@@ -178,7 +178,7 @@ def test_a_card_on_a_widget_stands_its_gap_past_the_ring_round_its_decision(
         "author": "user",
         "revision": 1,
         "text": "Does the banner wrap?",
-        "anchor": {"section": "choice"},
+        "anchor": {"element": "choice"},
     }
     page = open_page(browser, serve(decision, events=[comment]))
     resized(page, 1440, 900)
@@ -203,7 +203,7 @@ def test_a_pick_under_an_open_card_leaves_the_card_where_it_stands(browser, serv
     """The pick's receipt stands on the option group, whose top is level with the first
     option's, and it was seated above the option's thread row, pushing that row and the
     card standing on it down under the reader."""
-    root = {**LONG_THREAD_ROOT, "anchor": {"section": "row"}}
+    root = {**LONG_THREAD_ROOT, "anchor": {"element": "row"}}
     page = open_page(browser, serve(PICK_UNDER_A_CARD, events=[root]))
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1400, 900)
@@ -231,7 +231,7 @@ def test_a_row_arriving_takes_the_room_below_the_markers_already_seated(browser,
     """A pick's receipt is news to the thread marker beside the options: it lands in the
     room below that marker rather than seating itself first, from the top, and pushing
     the marker out from beside the option the user may press next."""
-    root = {**LONG_THREAD_ROOT, "anchor": {"section": "row"}}
+    root = {**LONG_THREAD_ROOT, "anchor": {"element": "row"}}
     page = open_page(browser, serve(PICK_UNDER_A_CARD, events=[root]))
     resized(page, 1400, 900)
     rendered(page)
@@ -298,7 +298,7 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
             "author": "user",
             "revision": 1,
             "text": "Make the banner quieter",
-            "anchor": {"section": "h-how"},
+            "anchor": {"element": "h-how"},
         },
     )["id"]
     append_carried_log_record(
@@ -308,7 +308,7 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
         ),
     )
     first = append_agent_reply(serve.page_dir, root, "Quieter how?")
-    panel_comment(serve.page_dir, "Keep the logo where it is", {"section": "h-how"})
+    panel_comment(serve.page_dir, "Keep the logo where it is", {"element": "h-how"})
     page = open_page(browser, url)
     resized(page, 1200, 900)
     page.locator(".lf-margin-marker").first.click()
@@ -391,7 +391,7 @@ def test_a_card_s_head_line_holds_a_whole_notice_and_its_presses(
             "author": "user",
             "revision": 1,
             "text": "Keep the logo where it is",
-            "anchor": {"section": "h-how"},
+            "anchor": {"element": "h-how"},
             "ts": (datetime.now().astimezone() - timedelta(days=51)).isoformat(),
         },
     )["id"]
@@ -402,7 +402,7 @@ def test_a_card_s_head_line_holds_a_whole_notice_and_its_presses(
         )
         page = open_page(browser, url, context=context)
     else:
-        panel_comment(serve.page_dir, "Make the banner quieter", {"section": "h-how"})
+        panel_comment(serve.page_dir, "Make the banner quieter", {"element": "h-how"})
         page = open_page(browser, url)
         resized(page, 1200, 900)
     page.locator(".lf-margin-marker").first.click()
@@ -561,7 +561,7 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
             "kind": "resolve",
             "author": "agent",
             "agent": "Codex",
-            "parent": comment["id"],
+            "thread": comment["id"],
         },
     )
     page = open_page(browser, page_dir_url)
@@ -579,7 +579,7 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
 
     with sending(page, "the reopen"):
         page.keyboard.press("Shift+r")
-    assert event_log.read_events(serve.page_dir)[-1]["kind"] == "unresolve"
+    assert event_log.read_events(serve.page_dir)[-1]["kind"] == "reopen"
     expect(card).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     expect(card.locator(".lf-page-thread")).to_be_focused()
@@ -687,7 +687,7 @@ def test_a_card_under_a_containing_block_stands_beside_its_cluster(
 
 QUOTED_ON_OBLIGATION = {
     **COMMENT_ON_OBLIGATION,
-    "anchor": {"section": "sec-mounts", "quote": "one came down in January"},
+    "anchor": {"element": "sec-mounts", "quote": "one came down in January"},
 }
 
 
@@ -799,7 +799,7 @@ def test_news_while_a_card_s_row_is_scrolled_away_leaves_the_card_open(browser, 
                 "author": "user",
                 "revision": 1,
                 "text": "Why did tenant 2 retry?",
-                "anchor": {"section": "row-2"},
+                "anchor": {"element": "row-2"},
             }
         ],
     )
@@ -852,7 +852,7 @@ def test_tab_reaching_a_card_the_page_carried_away_brings_it_back(
                 "author": "user",
                 "revision": 1,
                 "text": "Does this paragraph need a source?",
-                "anchor": {"section": "p2"},
+                "anchor": {"element": "p2"},
             }
         ],
     )
@@ -904,7 +904,7 @@ def test_a_card_beside_an_element_scrolled_past_its_top_waits_at_the_windows_top
     thread shook its card. Once the element's foot passes the window's top, the card
     leaves with it. On an obligation's options, the binding badge held at the window's top
     stands in the window's plane too, for the same reason."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"section": target}}
+    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": target}}
     # Give the last obligation room to pass above the viewport before scroll reaches the
     # document's end; the fixture otherwise stops with #bracket still visible.
     source = OBLIGATION_PAGE.replace(
@@ -1002,7 +1002,7 @@ def test_a_card_a_panes_edge_holds_stays_put_as_the_pane_scrolls(
     side, which the pane's size holds rather than where the page shows it. Where a box
     that contains its paint cuts the pane off above the pane's foot, the box's foot
     holds the card in, so the card stands in that box's plane."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"section": "pane-sec"}}
+    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": "pane-sec"}}
     page = open_page(browser, serve(source, events=[comment]))
     resized(page, 1440, 900)
     page.evaluate("() => document.getElementById('pane-sec').scrollIntoView()")
@@ -1065,7 +1065,7 @@ def test_a_card_an_outer_panes_edge_holds_stands_in_that_panes_plane(browser, se
     """Inside a bounded block that itself scrolls inside a pane, the edge holding the
     card in can be the outer pane's, which clips the inner block. The card is anchored
     to the box whose edge holds it, so the outer pane's scroll writes nothing to it."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"section": "pane-sec"}}
+    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": "pane-sec"}}
     page = open_page(browser, serve(NESTED_PANE_PAGE, events=[comment]))
     resized(page, 1440, 900)
     page.evaluate(
@@ -1111,7 +1111,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
     writes nothing to the element: drawn in the document's plane from the element's box
     as the panes cut it, the marks were rewritten on every scroll step, a frame behind
     the words."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"section": "pane-sec"}}
+    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": "pane-sec"}}
     page = open_page(browser, serve(NESTED_PANE_PAGE, events=[comment]))
     resized(page, 1440, 900)
     page.evaluate(
@@ -1148,7 +1148,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
 
 
 def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
-    """The response bar a selection raises rides a scroll with its passage in the same
+    """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""
     page = open_page(browser, serve(OBLIGATION_PAGE, events=[QUOTED_ON_OBLIGATION]))
     resized(page, 1440, 600)
@@ -1205,7 +1205,7 @@ def test_a_thread_card_on_a_bounded_block_or_its_first_row_stays_uncut(browser, 
                     "revision": 1,
                     "id": "c-log",
                     "text": "Comment on log itself",
-                    "anchor": {"section": "log"},
+                    "anchor": {"element": "log"},
                 },
                 {
                     "kind": "reply",
@@ -1221,7 +1221,7 @@ def test_a_thread_card_on_a_bounded_block_or_its_first_row_stays_uncut(browser, 
                     "revision": 1,
                     "id": "c-row0",
                     "text": "Comment on first row",
-                    "anchor": {"section": "row-0"},
+                    "anchor": {"element": "row-0"},
                 },
                 {
                     "kind": "reply",
@@ -1237,7 +1237,7 @@ def test_a_thread_card_on_a_bounded_block_or_its_first_row_stays_uncut(browser, 
                     "revision": 1,
                     "id": "c-doc",
                     "text": "Comment on preview tab itself",
-                    "anchor": {"section": "doc--preview"},
+                    "anchor": {"element": "doc--preview"},
                 },
                 {
                     "kind": "reply",
@@ -1347,7 +1347,7 @@ The regression came from cache drag across six months of shared incremental buil
                     "revision": 1,
                     "id": "c-drag",
                     "text": "Name the slowdown plainly.",
-                    "anchor": {"section": "prose", "quote": "cache drag"},
+                    "anchor": {"element": "prose", "quote": "cache drag"},
                 }
             ],
         ),
@@ -1420,7 +1420,7 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
             "revision": 1,
             "id": "c-toolbar",
             "text": "Why does this toolbar control open such a short thread card?",
-            "anchor": {"section": "bar-scenario"},
+            "anchor": {"element": "bar-scenario"},
         },
         {
             "kind": "reply",
@@ -1508,7 +1508,7 @@ def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, se
                 ]
                 * 6
             ),
-            "anchor": {"section": "col-b"},
+            "anchor": {"element": "col-b"},
         }
     ]
     page = open_page(browser, serve(source, events=events))

@@ -1,4 +1,4 @@
-/* Compiled from current-target.ts by build/typescript.mjs; edit that file. */ /* The semantic target a comment or reaction at current browser focus acts on.
+/* Compiled from comment-target.ts by build/typescript.mjs; edit that file. */ /* The semantic target a comment or reaction at current browser focus acts on.
 
    Pointer and focus share aimTargetAt, which reads the deepest focus: a datum is in the
    shadow tree, while its host is only the enclosing addressable element. Focus on a
@@ -63,7 +63,7 @@ function groupHolding(get          , node         ) {
   return answering ? null : group;
 }
 
-export function createCurrentTarget({
+export function createCommentTarget({
   currentLocationIn,
 }
 
@@ -82,8 +82,7 @@ export function createCurrentTarget({
     const working = held.matches(OBLIGATION_CONTROL) ? currentLocationIn(get) : null;
     if (working) return aimTargetAt(working);
     const aim = focusTargetAt(held);
-    if (!aim || aim.anchor.datum || aim.anchor.visual || aim.element === held)
-      return aim;
+    if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;
     const group = groupHolding(get, held);
     return group ? aimTargetAt(group) : aim;
   }

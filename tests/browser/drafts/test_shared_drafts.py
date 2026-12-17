@@ -72,7 +72,7 @@ def seated_reply_page(serve):
             "id": SEAT_THREAD,
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Which job should come first?",
         },
     )
@@ -388,7 +388,7 @@ def test_a_question_reply_appends_one_event_across_tabs(browser, serve, one_user
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Which job should come first?",
         },
     )
@@ -936,7 +936,7 @@ def test_an_intentional_later_identical_reply_gets_a_fresh_attempt(browser, serv
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Repeat the confirmation if it remains true.",
         },
     )
@@ -974,7 +974,7 @@ def test_an_unsent_draft_outlives_the_tab_it_was_typed_in(browser, serve, one_us
 
 def _open_box(page, box):
     """Open the `box` the user writes in on the obligation page's one thread and its
-    page, with the caret in it, and return its field: the comment bar on a passage,
+    page, with the caret in it, and return its field: the comment box on a passage,
     the thread's reply, or a rewrite of the user's own message."""
     if box == "comment":
         compose(page, "#mounts-p")
@@ -1017,7 +1017,7 @@ def test_a_save_no_write_carries_outlives_the_box_it_was_typed_in(
                     "kind": "comment",
                     "author": "user",
                     "revision": 1,
-                    "anchor": {"section": "bracket"},
+                    "anchor": {"element": "bracket"},
                     "text": "Fit the north bracket.",
                 }
             ],

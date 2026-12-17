@@ -97,7 +97,7 @@ import { readAtom,               } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
- *  marks"): what it is (`mark`), one waiting on the user, an open thread whose move is
+ *  marks"): what it is (`mark`), one waiting on the user, an open thread whose turn is
  *  the agent's or no one's, a draft the user hasn't sent, a settled thread a draft
  *  keeps on the walk, or a stop with no standing, as a search's match has (`plain`);
  *  whether it holds news the user hasn't read; and whether the agent works on it now. */
@@ -359,7 +359,7 @@ export function walkPosition() {
     about: walking.about,
     press: walking.press,
     jump: walking.jump,
-    stance: walking.stance,
+    mode: walking.mode,
   };
 }
 
@@ -410,7 +410,7 @@ function stepTo(walk         , ends                             ) {
 // is over (panel/field-controller.ts, `standing`), as "comparison" does for its changes.
 // `press` names the action and keyboard route that steps the walk forward, which the
 // floating panel's field offers at its end while the walk stays live over more than one
-// stop, recording the active stance so a walk begun before a mode yields to Close
+// stop, recording the active mode so a walk begun before a mode yields to Close
 // (panel/field-readings.ts).
 export function beginWalk(
   key        ,
@@ -429,7 +429,7 @@ export function beginWalk(
       about,
       press,
       jump,
-      stance: keyReading(readAtom)?.reading.stance?.exit.command ?? null,
+      mode: keyReading(readAtom)?.reading.mode?.exit.command ?? null,
     },
     list?.(),
   );
@@ -458,7 +458,7 @@ const WalkPlace = Schema.Struct({
 // The place a widget's walk stands at, for as long as the widget applies the part,
 // whether or not the panel says it, and past the step's moment. A reading of what a
 // widget names on its focused element follows it, as the comment target follows a
-// chart's keys (annotations/composing/current-target.ts).
+// chart's keys (annotations/composing/comment-target.ts).
 const standingPlace = Atom.make                  (null).pipe(Atom.keepAlive);
 /** The place a widget's walk stands at now, or null where none does. */
 export const widgetPlace = (get          ) => get(standingPlace);
@@ -520,7 +520,7 @@ export const WalkStop = Mount.make(
         about: null,
         press: null,
         jump: null,
-        stance: null,
+        mode: null,
       };
       said = { walk, held: currentLocationIn(readAtom, node) };
       stepTo(walk, endsOf(node, place.list));

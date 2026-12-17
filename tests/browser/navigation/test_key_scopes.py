@@ -95,7 +95,7 @@ def test_a_walked_thread_leaves_through_what_holds_it(browser, serve):
     asked = panel_comment(
         serve.page_dir,
         "Is this the passage you meant?",
-        {"section": "p2", "quote": "neighbouring block"},
+        {"element": "p2", "quote": "neighbouring block"},
         "agent",
     )
     page = open_page(browser, url)
@@ -188,7 +188,7 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     panel_comment(
         serve.page_dir,
         "Is this the passage you meant?",
-        {"section": "p2", "quote": "neighbouring block"},
+        {"element": "p2", "quote": "neighbouring block"},
         "agent",
     )
     page = open_page(browser, url)
@@ -220,11 +220,11 @@ def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, s
     the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in On Me
     goes on to the next thread rather than back into it."""
     url = serve(SEATED_THEN_BLOCK)
-    seated = panel_comment(serve.page_dir, "On the task", {"section": "jobs"}, "agent")
+    seated = panel_comment(serve.page_dir, "On the task", {"element": "jobs"}, "agent")
     after = panel_comment(
         serve.page_dir,
         "On the block",
-        {"section": "p2", "quote": "neighbouring block"},
+        {"element": "p2", "quote": "neighbouring block"},
         "agent",
     )
     page = open_page(browser, url)
@@ -1216,7 +1216,7 @@ def test_an_image_opened_from_a_popover_closes_it_and_the_viewer_lets_go(
     page.get_by_role("button", name="Image options", exact=True).click()
     original = page.get_by_role("link", name="Open original", exact=True)
     original.click()
-    viewer = page.get_by_role("dialog", name="Image preview", exact=True)
+    viewer = page.get_by_role("dialog", name="Image viewer", exact=True)
     expect(viewer).to_be_visible()
     expect(page.locator("#component-options")).to_be_hidden()
     preparations_settled = (
@@ -1607,7 +1607,7 @@ def test_native_controls_need_no_generic_space_binding(browser, serve):
 
 
 def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
-    browser, serve, live_leaf
+    browser, serve, live_page
 ):
     """A held key repeats keydown where a real button fires once. A walk wants that — t
     down threads, q down obligations, arrows down a panel view — and a press that toggles or
@@ -1620,7 +1620,7 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     and the handler under test is the one the page installed; the tap below it,
     dispatched the same way and answered, is what says so rather than leaving the held
     press to pass for want of reaching anything."""
-    live_leaf("second", "A second leaf")
+    live_page("second", "A second leaf")
     page = open_page(browser, serve_obligations(serve, comments=3))
     press = """([key, repeat, shiftKey = false]) =>
       (document.activeElement ?? document.body).dispatchEvent(
@@ -1640,13 +1640,13 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     page.evaluate(press, ["m", True])  # the same grammar repeats for obligations
     expect(page.locator("#sug-refill[data-lf-obligation]")).to_have_count(1)
 
-    leaves = page.locator(panel_view("leaves"))
+    pages = page.locator(panel_view("pages"))
     all_pages_offered(page)
     page.keyboard.press("g")
     page.evaluate(press, ["l", True, True])  # a panel destination does not repeat
-    expect(leaves).to_be_hidden()
+    expect(pages).to_be_hidden()
     page.evaluate(press, ["l", False, True])  # the same event, answered
-    expect(leaves).to_be_visible()
+    expect(pages).to_be_visible()
 
 
 def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
@@ -1680,7 +1680,7 @@ def test_an_offline_walk_says_its_list_cannot_be_had(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": "Walk to me.",
-                "anchor": {"section": "said"},
+                "anchor": {"element": "said"},
             }
         ],
     )
@@ -1789,7 +1789,7 @@ def test_enter_and_space_at_a_margin_marker_scrolled_away_press_nothing(
                     "author": "user",
                     "revision": 1,
                     "text": "Worth a second look.",
-                    "anchor": {"section": "noted"},
+                    "anchor": {"element": "noted"},
                 }
             ],
         ),

@@ -124,10 +124,10 @@ export function createThreadPresentation({
       section != null && outletsOf(get, section).size > 0;
     const ids = new Set(
       get(threadCollectionAtom)
-        .threads.filter((thread) => offered(thread.anchor?.section))
+        .threads.filter((thread) => offered(thread.anchor?.element))
         .map(({ id }) => id),
     );
-    return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.section) });
+    return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.element) });
   });
   // The saved comment drafts, each by its context, the words it is about, which
   // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
@@ -179,8 +179,8 @@ export function createThreadPresentation({
   function offeredOutlets(get: AtomRead) {
     const sections = new Set<string>();
     for (const thread of get(threadCollectionAtom).threads)
-      if (thread.anchor?.section) sections.add(thread.anchor.section);
-    const composing = get(composingAtom)?.anchor.section;
+      if (thread.anchor?.element) sections.add(thread.anchor.element);
+    const composing = get(composingAtom)?.anchor.element;
     if (composing) sections.add(composing);
     return [...sections].flatMap((section) => [...outletsOf(get, section).values()]);
   }

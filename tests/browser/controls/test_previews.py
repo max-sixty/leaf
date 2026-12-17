@@ -64,10 +64,10 @@ def test_a_tooltip_in_a_modal_takes_escape_before_the_modal(engine, request, ser
         ),
     )
     page.get_by_role("link", name="A chart").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
-    viewer.get_by_role("button", name="Close image preview").hover()
-    expect(page.locator(NAME)).to_have_text("Close image preview")
+    viewer.get_by_role("button", name="Close image viewer").hover()
+    expect(page.locator(NAME)).to_have_text("Close image viewer")
     page.keyboard.press("Escape")
     expect(page.locator(PREVIEW)).to_have_count(0)
     expect(viewer).to_be_visible()
@@ -93,8 +93,8 @@ def test_a_placed_focus_opens_no_tooltip_and_tab_does(engine, request, serve):
         ),
     )
     picture = page.get_by_role("link", name="A chart")
-    viewer = page.get_by_role("dialog", name="Image preview")
-    close = viewer.get_by_role("button", name="Close image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
+    close = viewer.get_by_role("button", name="Close image viewer")
     tip = page.locator(PREVIEW)
 
     def opened():
@@ -117,12 +117,12 @@ def test_a_placed_focus_opens_no_tooltip_and_tab_does(engine, request, serve):
     expect(tip).to_have_count(0)
     close.hover()
     dwelt(page)
-    expect(page.locator(NAME)).to_have_text("Close image preview")
+    expect(page.locator(NAME)).to_have_text("Close image viewer")
     put_preview_away(page)
     expect(viewer).to_be_visible()
     page.mouse.move(60, 520)
     tab_onto(close)
-    expect(page.locator(NAME)).to_have_text("Close image preview")
+    expect(page.locator(NAME)).to_have_text("Close image viewer")
 
 
 def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
@@ -133,7 +133,7 @@ def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
     panel_comment(
         serve.page_dir,
         "Which day suits the launch?",
-        {"section": "lede"},
+        {"element": "lede"},
         author="agent",
         obligation=True,
     )
@@ -218,7 +218,7 @@ def test_a_row_cut_short_says_its_words_whole(browser, serve):
     words = "Should the rollout wait for " + " and ".join(
         f"the {n} region's sign-off" for n in ("first", "second", "third", "fourth")
     )
-    panel_comment(serve.page_dir, f"{words}?", {"section": "lede"})
+    panel_comment(serve.page_dir, f"{words}?", {"element": "lede"})
     page = open_page(clocked(browser), url)
     page.locator(".lf-fp-leaf").click()
     page.locator(".lf-fp-tab[data-lf-tab=agent]").click()
@@ -287,7 +287,7 @@ def _thread_on_a_passage(serve, more=12):
             "author": "user",
             "ts": then,
             "text": "Why ship with that?",
-            "anchor": {"section": "passage", "quote": MARKED},
+            "anchor": {"element": "passage", "quote": MARKED},
         },
     )["id"]
     append_carried_log_record(
@@ -433,7 +433,7 @@ def test_a_thread_that_lands_under_a_still_pointer_previews_nothing(
             "kind": "comment",
             "revision": 1,
             "text": "Why ship with that?",
-            "anchor": {"section": "passage", "quote": MARKED},
+            "anchor": {"element": "passage", "quote": MARKED},
         },
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
@@ -459,7 +459,7 @@ def test_overlapping_passages_list_their_threads_in_reading_order(browser, serve
         ("About the phrase?", "marked phrase"),
         ("About the longer words?", "short marked phrase near"),
     ):
-        panel_comment(serve.page_dir, text, {"section": "passage", "quote": quote})
+        panel_comment(serve.page_dir, text, {"element": "passage", "quote": quote})
     page = open_page(browser, url)
     line = page.evaluate(MARK_LINE, "marked")
     rendered(page)
@@ -483,7 +483,7 @@ def test_a_threads_row_says_its_thread(browser, serve):
     url = serve(PANEL_PAGE)
     # Started last, question one leads Threads, which lists the newest first.
     for n in ("two", "one"):
-        panel_comment(serve.page_dir, f"Question {n} on the lede?", {"section": "lede"})
+        panel_comment(serve.page_dir, f"Question {n} on the lede?", {"element": "lede"})
     page = open_page(browser, url)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
@@ -505,7 +505,7 @@ def test_a_threads_row_on_it_leaves_its_age_to_the_row(browser, serve):
     opens leaves both out of where the thread stands, rather than opening that line
     with an age that says nothing of what it dates."""
     url = serve(PANEL_PAGE)
-    asked = panel_comment(serve.page_dir, "Question on the lede?", {"section": "lede"})
+    asked = panel_comment(serve.page_dir, "Question on the lede?", {"element": "lede"})
     record_claim(serve.page_dir, id="s")
     declare_work(serve.page_dir, "Reading the lede", item=asked, session="s")
     page = open_page(browser, url)
@@ -627,7 +627,7 @@ def test_go_to_reads_an_age_and_an_activity_row_says_its_time(browser, serve):
             "revision": 1,
             "ts": "2026-11-21T17:05:00Z",
             "text": "What failed last week?",
-            "anchor": {"section": "ran"},
+            "anchor": {"element": "ran"},
         },
     )["id"]
     page = open_page(browser, url, context=_reader(browser))
@@ -782,7 +782,7 @@ def _comment_on(page_dir, anchors):
             {
                 "kind": "comment",
                 "author": "user",
-                "text": f"On {anchor['section']}",
+                "text": f"On {anchor['element']}",
                 "anchor": anchor,
             },
         )
@@ -830,11 +830,11 @@ WIDGET_WORDS = (
     "<p>The list once it is trimmed.</p></section>"
 )
 WIDGET_THREADS = {
-    "code": {"section": "code", "quote": "marked_code"},
-    "chip": {"section": "o1", "quote": "small cohort"},
-    "link": {"section": "o2", "quote": "trim the list"},
-    "old": {"section": "old", "quote": "every feeder"},
-    "preview": {"section": "pg-words", "quote": "candidate banner"},
+    "code": {"element": "code", "quote": "marked_code"},
+    "chip": {"element": "o1", "quote": "small cohort"},
+    "link": {"element": "o2", "quote": "trim the list"},
+    "old": {"element": "old", "quote": "every feeder"},
+    "preview": {"element": "pg-words", "quote": "candidate banner"},
 }
 
 
@@ -858,7 +858,7 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
     panel_comment(
         serve.page_dir,
         "Should this wait for the vendor's release?",
-        {"section": "stall"},
+        {"element": "stall"},
         author="agent",
         obligation=True,
     )
@@ -889,7 +889,7 @@ def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):
     thread = panel_comment(
         serve.page_dir,
         "## Original heading\n\nOriginal paragraph.",
-        {"section": "stall"},
+        {"element": "stall"},
     )
     page = open_page(browser, url)
     page.locator('[data-lf-margin-for="stall"] .lf-margin-marker').click()
@@ -978,13 +978,13 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
     thread_id = panel_comment(
         serve.page_dir,
         "Why does `page check --render` differ?",
-        {"section": "fig-render"},
+        {"element": "fig-render"},
     )
     passage_thread_id = panel_comment(
         serve.page_dir,
         "Quoted inline code",
         {
-            "section": "fig-render",
+            "element": "fig-render",
             "quote": "what page check --render shows",
         },
     )
@@ -1031,7 +1031,7 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
 
     # 2. Image lightbox top bar + details popover (`MediaViewer`)
     page.locator("#img-render").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-caption .lf-phrasing code")).to_have_text(
         "page check --render"

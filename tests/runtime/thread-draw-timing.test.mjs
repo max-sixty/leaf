@@ -49,7 +49,7 @@ test("a reply read twice before its first draw still arrives in its tint", async
   const question = said("question", {
     kind: "comment",
     author: "user",
-    anchor: { section: "tinted" },
+    anchor: { element: "tinted" },
   });
   const answer = said("answer", { seq: 2, parent: "question" });
   const [thread] = serveThreads("tinted", [{ messages: [question] }]);
@@ -62,7 +62,7 @@ test("a reply read twice before its first draw still arrives in its tint", async
     },
     reply: { actions: {} },
     reaction: { actions: {} },
-    settlement: {},
+    resolution: {},
   });
   t.after(() => {
     card.end();

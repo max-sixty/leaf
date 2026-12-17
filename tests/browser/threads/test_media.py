@@ -68,11 +68,11 @@ def test_a_draft_s_image_closes_back_to_the_draft(browser, serve, editor):
     write(box, "See the fault")
     paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
     thumbnail = page.get_by_role("button", name="View image", exact=True)
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
 
     for dismiss in (
         lambda: page.keyboard.press("Escape"),
-        lambda: viewer.get_by_role("button", name="Close image preview").click(),
+        lambda: viewer.get_by_role("button", name="Close image viewer").click(),
         lambda: page.mouse.click(8, 400),
     ):
         thumbnail.click()
@@ -172,7 +172,7 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
         context=context,
     )
     page.locator("#image").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-caption")).to_be_hidden()
     neighbours = viewer.locator(".lf-media-viewer-actions > *")
@@ -238,7 +238,7 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
         ),
         context=context,
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     shown = viewer.locator("img.pswp__img")
     place = viewer.locator(".lf-media-viewer-place")
     caption = viewer.locator(".lf-media-viewer-caption")
@@ -344,7 +344,7 @@ def test_a_step_to_a_captioned_image_clamps_in_the_top_bar_with_details_popover(
         ),
         context=browser.new_context(viewport={"width": 1280, "height": 800}),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     shown = viewer.locator("img.pswp__img")
     page.locator("#plain").click()
     expect(shown).to_have_attribute("alt", "Plain")
@@ -364,7 +364,7 @@ def test_a_step_to_a_captioned_image_clamps_in_the_top_bar_with_details_popover(
     rendered(page)
     head_after = viewer.locator(".lf-media-viewer-head").bounding_box()
     image = shown.bounding_box()
-    close_box = viewer.get_by_role("button", name="Close image preview").bounding_box()
+    close_box = viewer.get_by_role("button", name="Close image viewer").bounding_box()
     assert head_after["height"] == pytest.approx(head_before["height"], abs=1)
     assert head_after["width"] == pytest.approx(1280, abs=1)
     assert close_box["x"] + close_box["width"] <= 1280
@@ -427,7 +427,7 @@ def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
         ),
         context=browser.new_context(viewport={"width": 520, "height": 480}),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     place = viewer.locator(".lf-media-viewer-place")
     zoom = viewer.locator(".lf-media-viewer-zoom")
     page.locator("#drawn").click()
@@ -436,7 +436,7 @@ def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
     expect(zoom).to_have_text("Fit")
     viewer.get_by_role("button", name="Next image").click()
     stage = viewer.locator(".lf-media-viewer-stage")
-    expect(stage).to_contain_text("Image preview unavailable")
+    expect(stage).to_contain_text("Image viewer unavailable")
     expect(stage.get_by_role("link", name="Open original")).to_have_attribute(
         "href", re.compile(re.escape(f"/media/{name}") + "$")
     )
@@ -480,9 +480,9 @@ def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
     first = page.locator("#before")
     second = page.locator("#after")
     second_url = second.evaluate("link => link.href")
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     image = viewer.locator("img.pswp__img")
-    close = viewer.get_by_role("button", name="Close image preview")
+    close = viewer.get_by_role("button", name="Close image viewer")
     preparations_settled = (
         "document.querySelector('script[data-lf-entry]')"
         ".lfRenderingState().preparationsSettled"
@@ -510,7 +510,7 @@ def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
 
 
 def test_a_capture_in_a_table_is_named_by_its_heads(browser, serve):
-    """Image preview keeps a table of captures' labels, which name each axis once.
+    """Image viewer keeps a table of captures' labels, which name each axis once.
 
     Heads count where they stand: spanning heads name every capture under or beside
     them, outer first, a header row needs no <thead>, and a repeated one names once."""
@@ -537,7 +537,7 @@ def test_a_capture_in_a_table_is_named_by_its_heads(browser, serve):
             )
         ),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     for link, caption in (
         ("dark-before", "Dark · Before"),
         ("light-after", "Light · After"),
@@ -575,7 +575,7 @@ def test_details_callout_shows_metadata_and_dismisses_before_viewer(browser, ser
         ),
         context=browser.new_context(viewport={"width": 640, "height": 480}),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     page.locator("#tbl-img").click()
     expect(viewer.locator("img.pswp__img")).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-title")).to_have_text("Prototype B")
@@ -664,7 +664,7 @@ def test_a_capture_in_a_reply_s_table_is_named_by_its_column_head(browser, serve
     page.keyboard.press("t")
     thread = page.locator(PANEL_THREAD)
     expect(thread).to_be_visible()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     for index, caption in enumerate(("Light", "Dark")):
         thread.locator('a[href="/media/051bee487bfb5d13.png"]').nth(index).click()
         expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(caption)
@@ -1146,7 +1146,7 @@ def test_a_region_capture_anchors_the_page_as_it_stands_at_confirmation(
         field.press("ControlOrMeta+Enter")
     comment = events_model.read_events(serve.page_dir)[-1]
     assert comment["kind"] == "comment"
-    assert comment["anchor"]["section"] == expected
+    assert comment["anchor"]["element"] == expected
 
 
 def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
@@ -1185,8 +1185,8 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
         if e["kind"] == "comment"
     )
     anchor = comment["anchor"]
-    assert anchor["section"] == "rows"
-    assert anchor["part"] == "Delete row"
+    assert anchor["element"] == "rows"
+    assert anchor["name"] == "Delete row"
     assert anchor["quote"] == "Remove"
     assert "web" in anchor.get("prefix", "") + anchor.get("suffix", "")
 
@@ -1211,7 +1211,7 @@ def test_the_viewer_s_keys_stand_at_its_own_scope(request, serve, engine):
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
         ),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     first = page.locator("#first")
     first.focus()
     page.keyboard.press("Enter")
@@ -1277,7 +1277,7 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
         ),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     hero = page.get_by_role("img", name="System layout")
     expect(hero).to_have_attribute("id", "hero")
     expect(hero).to_have_attribute("tabindex", "0")
@@ -1380,7 +1380,7 @@ def test_going_back_under_the_viewer_lands_where_going_back_does(
         media={f"media/{DIAGRAM}": DIAGRAM_SVG},
     )
     page = open_page(request.getfixturevalue(engine), url)
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     link = page.locator("#diagram a")
 
     def back(viewing):

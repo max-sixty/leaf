@@ -2142,7 +2142,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
                 "revision": 1,
                 "id": thread,
                 "text": f"Why {section}?",
-                "anchor": {"section": section},
+                "anchor": {"element": section},
             },
         )
     page = open_page(browser, url)
@@ -2505,7 +2505,7 @@ def writing_a_reply(browser, serve, form="", filled=None):
             "revision": 1,
             "id": "rows",
             "text": "Which rows?",
-            "anchor": {"section": "result"},
+            "anchor": {"element": "result"},
         },
     )
     page = open_page(browser, live_url(url))
@@ -2782,7 +2782,7 @@ def test_a_reload_into_another_runtime_keeps_the_panel_s_list_open(
             "revision": 1,
             "id": "rows",
             "text": "Which rows?",
-            "anchor": {"section": "result"},
+            "anchor": {"element": "result"},
         },
     )
     page = open_page(browser, live_url(url))

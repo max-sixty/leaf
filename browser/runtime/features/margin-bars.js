@@ -517,7 +517,7 @@ export function createMarginBars() {
       get(openedChangeAtom)
         ? [
             {
-              scope: "change card",
+              scope: "change-card",
               stands: "page",
               title: null,
               rows: [

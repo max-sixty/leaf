@@ -8,7 +8,7 @@
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, what opening a thread in the view shows
      (`showOpened`), what the view does once the card has drawn (`drawn`), and the head
-     line's settlement (`settle`).
+     line's resolution (`pressResolution`).
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
@@ -189,7 +189,7 @@ export function createPanelThreadController({
   // in the list's order, or before it at the end, standing on its view so `r`, `t` and
   // Escape go on from there; or, with none left, back to the list. A thread opened from
   // elsewhere goes back to where it came from. Taking the resolve back, or the log
-  // refusing it, opens the thread again (folding.js, `settleThread`).
+  // refusing it, opens the thread again (folding.js, `changeResolution`).
   const openThreads = () =>
     newestFirst(
       readAtom(threadCollectionAtom).threads.filter((candidate) => !candidate.resolved),
@@ -281,14 +281,14 @@ export function createPanelThreadController({
     showHeld(id);
   }
 
-  // The head line's Resolve and Reopen settle the thread as a press of a card's
-  // settlement does (records/thread/card.ts, `SettleThread`), which reads of the view
-  // the card it settles, after holding the view's height: resolving moves on to the
+  // The head line's Resolve and Reopen resolve or reopen the thread as a press of a card's
+  // resolution does (records/thread/card.ts, `ResolutionPress`), which reads of the view
+  // the card it resolves or reopens, after holding the view's height: resolving moves on to the
   // next thread (`resolveLanding`), and the way back reopens the thread here
   // (records/thread/folding.js); reopening lands where the card lands it, in the reply
   // in the field. Enter on Resolve runs the thread's command before any click, so the
   // press holds the view here as a pointer's does on the head line (`head`).
-  function settling(key: string, reopen: boolean) {
+  function resolving(key: string, reopen: boolean) {
     holdThread(heightOf(openView()), { immediate: true });
     return {
       node:
@@ -314,7 +314,7 @@ export function createPanelThreadController({
   // thread takes a reply, and Resolve; and the view itself as the thread whole. The
   // head line is the thread's own, as a card's head is, and the field's outlet holds its
   // reply, so both are drawings of the thread too, declaring the same parts: `r` on
-  // Resolve there settles the thread as on a card's, `e` there finds the messages in the
+  // Resolve there resolves the thread as on a card's, `e` there finds the messages in the
   // view above it, and Escape from the reply returns to the view, as a card's reply
   // returns to the card.
   const openIn = (view: Element) => {
@@ -324,7 +324,7 @@ export function createPanelThreadController({
   };
   const viewParts: ThreadParts = Object.freeze({
     reply: (view) => (openIn(view) ? replyInput() : null),
-    settlement: (view) =>
+    resolution: (view) =>
       openIn(view)
         ? head.querySelector(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
         : null,
@@ -388,7 +388,7 @@ export function createPanelThreadController({
   );
 
   // Where the page's package draws its conversations, a thread opens in its reader, in
-  // its reply as a row's opening does (`focusView`), or on the thread a send starts
+  // its reply as a row's opening does (floating-panel.js, `focusThread`), or on the thread a send starts
   // (`part`), and the view it was chosen from goes, uncovering the page.
   function openInPackage(
     key: string,
@@ -464,7 +464,7 @@ export function createPanelThreadController({
   }
 
   // A margin card's Open in panel hands its thread here, where a long thread reads
-  // wider than in the card's room beside the column (thread-preview.js). It chooses
+  // wider than in the card's room beside the column (margin-card.js). It chooses
   // this panel for the threads after it, offering this thread's Show on page back, and
   // asks for the thread here with the choice, so the reading moves it as the user's
   // act, not Leaf's, and the card goes as the panel takes it. It then lands the user by
@@ -628,7 +628,7 @@ export function createPanelThreadController({
     mountReplyOutlet,
     drawn,
     showNews,
-    settling,
+    resolving,
     showOpened,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader,

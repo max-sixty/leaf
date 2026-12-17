@@ -169,7 +169,7 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
         )
     serving(claimed, 1)
     server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
-    [(_, row)] = presence_model.live_leaves({claimed.resolve()})
+    [(_, row)] = presence_model.live_pages({claimed.resolve()})
     assert [item["title"] for item in row["on_user_items"]] == (
         [] if preview else ["Runner image"]
     )
@@ -225,7 +225,7 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
         serving(claimed, 1)
     else:
         monkeypatch.setattr(
-            presence_model, "live_leaves", lambda _held: [(claimed, leaf)]
+            presence_model, "live_pages", lambda _held: [(claimed, leaf)]
         )
 
     def release(_marks, _timeout):
@@ -1114,7 +1114,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
         claimed, {"kind": "comment", "author": "user", "text": "never mind"}
     )
     resolve = append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": withdrawn["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": withdrawn["id"]}
     )
     serving(claimed, 1)
     sessions_model.record_hook_seen("s1")

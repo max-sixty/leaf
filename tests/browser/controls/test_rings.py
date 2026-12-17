@@ -641,7 +641,7 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": "Say more about this.",
-                "anchor": {"section": ident},
+                "anchor": {"element": ident},
             },
         )
     page = open_page(browser, url, context=context)
@@ -695,7 +695,7 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
                 "author": "user",
                 "revision": 1,
                 "text": "Say more about this.",
-                "anchor": {"section": ident},
+                "anchor": {"element": ident},
             },
         )
     page = open_page(request.getfixturevalue(engine), url)
@@ -758,7 +758,9 @@ def test_the_ring_reading_names_every_way_a_box_can_draw_nothing_past_its_edge(
 
     plant = """(how) => {
       const el = document.activeElement;
-      const p = el.parentElement;
+      // The box holding the control, past any that draws no box of its own.
+      let p = el.parentElement;
+      while (getComputedStyle(p).display === 'contents') p = p.parentElement;
       p.style.overflow = p.style.contain = p.style.contentVisibility = '';
       // The ring past the parent's edge with the control still inside it. Moving the
       // control out instead takes its own edge out of the box too, and a box is held to

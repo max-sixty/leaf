@@ -703,7 +703,7 @@ export function createSelectionComposer({
     letGoOfFab();
   }
 
-  // The response bar's Comment action returns to this same compact field on the anchor
+  // The comment box's Comment action returns to this same compact field on the anchor
   // the bar is carrying. It remains a button only while the choices are visible.
 
   // The one place a stored composer record becomes an open box. Startup reopens the most
@@ -760,7 +760,7 @@ export function createSelectionComposer({
   async function sendComment(raw: string, alternate: boolean) {
     const owns = () => syncComposer.value() === raw;
     const anchor = structuredClone(pendingAnchor.peek());
-    const holds = alternate ? anchor?.section : null;
+    const holds = alternate ? anchor?.element : null;
     const revision = pendingRevision;
     const ctx = composerCtx(anchor);
     const suggestion = suggesting.peek();

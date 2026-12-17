@@ -160,7 +160,7 @@ def test_a_rewrite_at_the_foot_of_a_card_that_scrolls_keeps_its_whole_ring(
     transcript is a block. The ring stands whole there in each engine."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Opening turn. " + LANDING_WORDS * 3, {"section": "how-store"}
+        serve.page_dir, "Opening turn. " + LANDING_WORDS * 3, {"element": "how-store"}
     )
     for author, text in (
         ("agent", "An answer. " + LANDING_WORDS * 12),
@@ -375,7 +375,7 @@ def _rewrite_surface(
             "author": "user",
             "revision": 1,
             "text": text,
-            **({} if surface == "panel" else {"anchor": {"section": anchor}}),
+            **({} if surface == "panel" else {"anchor": {"element": anchor}}),
         },
     )
     answer = append_carried_log_record(
@@ -402,7 +402,7 @@ def _rewrite_surface(
         )
     if resolved:
         append_carried_log_record(
-            serve.page_dir, {"kind": "resolve", "author": "user", "parent": mine["id"]}
+            serve.page_dir, {"kind": "resolve", "author": "user", "thread": mine["id"]}
         )
     page = open_page(browser, url, init_script=init_script, context=context)
     resized(page, *size)
@@ -1262,7 +1262,7 @@ def test_a_long_rewrite_keeps_its_caret_in_view(browser, serve, subtests):
                 **place,
             },
         )["id"]
-        for place in ({"anchor": {"section": "cd-q"}}, {})
+        for place in ({"anchor": {"element": "cd-q"}}, {})
     )
     page = open_page(browser, url)
     resized(page, 1400, 900)
@@ -1421,7 +1421,7 @@ def test_opening_a_rewrite_after_a_shortened_message_leaves_no_gap(browser, serv
             "author": "user",
             "revision": 1,
             "text": "Fit the north bracket.",
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
         },
     )
     long = " ".join(["The steel pair held through the frost of February."] * 12)
@@ -1504,7 +1504,7 @@ def test_undoing_a_tall_rewrite_in_a_margin_card_collapses_the_card(browser, ser
     """Saving a taller rewrite in a margin card grows the card, and undoing that edit
     returns the card to its prior height with no empty band above the reply box."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why this cap?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why this cap?", {"element": "how-cap"})
     page = open_page(browser, url)
     resized(page, 1400, 900)
     page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker').click()
@@ -1689,7 +1689,7 @@ def test_a_card_at_the_windows_foot_grows_back_to_how_it_stood(
                 "author": "user",
                 "revision": 1,
                 "text": text,
-                "anchor": {"section": anchor},
+                "anchor": {"element": anchor},
             },
         )["id"]
         for anchor, text in (("p30", held), ("p40", long))
@@ -1822,7 +1822,7 @@ def test_saving_one_of_two_open_rewrites_leaves_no_gap(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Fit the north bracket.",
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
         },
     )
     answer = append_carried_log_record(

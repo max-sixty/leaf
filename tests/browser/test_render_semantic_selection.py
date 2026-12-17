@@ -19,6 +19,7 @@ from render_harness import (
     available_commands,
     expect_panel_says,
     leaf_page,
+    mode_exit,
     open_page,
     panel_control,
     preview_parts,
@@ -26,7 +27,6 @@ from render_harness import (
     scroll_settled,
     selection_field,
     sending,
-    stance_exit,
     write,
 )
 
@@ -102,7 +102,7 @@ def test_short_inline_code_selection_offers_comment(browser, serve):
 
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["anchor"] == {
-        "section": "code",
+        "element": "code",
         "quote": "id",
         "prefix": "Compare x with",
         "suffix": ".",
@@ -252,7 +252,7 @@ def test_the_picker_s_way_out_stays_available_across_pointer_changes(browser, se
     """The picker's way out, the ✕ at the panel row's end, stays in the row as the
     primary pointer changes under it."""
     page = open_page(browser, serve(TARGETS_PAGE))
-    cancel = stance_exit(page)
+    cancel = mode_exit(page)
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint")).to_have_count(3)
     expect(cancel).to_be_visible()
@@ -285,7 +285,7 @@ def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
     # The reference is a listbox, so each section is a group its heading names.
     expect(
         page.locator(".lf-command-reference")
-        .get_by_role("group", name="In the target picker", exact=True)
+        .get_by_role("group", name="In Select mode", exact=True)
         .first
     ).to_be_visible()
     page.keyboard.press("Escape")
@@ -414,7 +414,7 @@ def test_the_picker_s_way_out_ends_it_whatever_escape_would_take_back(browser, s
     page.keyboard.press("s")
     hints = page.locator(".lf-target-picker-hint")
     expect(hints).to_have_count(61)
-    close = stance_exit(page)
+    close = mode_exit(page)
     expect(close).to_have_attribute("aria-label", re.compile("."))
     codes = hints.evaluate_all("nodes => nodes.map(node => node.dataset.lfHintCode)")
     first = next(code for code in codes if len(code) == 2)[0]
@@ -668,7 +668,7 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
         if event["kind"] == "comment"
     ]
     assert [comment["anchor"] for comment in comments] == [
-        {"section": "flow", "visual": "node:S"}
+        {"element": "flow", "part": "node:S"}
     ]
 
 
@@ -1005,7 +1005,7 @@ def test_a_search_selection_keeps_the_response_bar_off_its_passage(browser, serv
         "() => Boolean(getSelection().anchorNode.parentElement.closest('.lf-draft-body'))"
     )
     assert response_bar_is_clear_of("#draft .lf-draft-body"), (
-        "the response bar covered the readable body of a widget-rendered passage"
+        "the comment box covered the readable body of a widget-rendered passage"
     )
 
 
@@ -1581,7 +1581,7 @@ def comment_on_element(page_dir, thread_id: str, section: str) -> None:
             "revision": 1,
             "id": thread_id,
             "text": "About this.",
-            "anchor": {"section": section},
+            "anchor": {"element": section},
         },
     )
 

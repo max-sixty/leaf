@@ -146,7 +146,7 @@ VIEWS: tuple[View, ...] = (
             DiscoveryTask(
                 id="close-card",
                 ask="Close this thread card without throwing away your edit",
-                target="Dismiss thread view",
+                target="Close thread card",
             ),
         ),
     ),
@@ -215,8 +215,8 @@ VIEWS: tuple[View, ...] = (
             ),
             DiscoveryTask(
                 id="page-menu",
-                ask="Open the page menu",
-                target="Page menu",
+                ask="Open the menu",
+                target="Menu",
             ),
         ),
     ),

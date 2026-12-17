@@ -115,7 +115,7 @@ DIFF_LINE_COMMENT = {
     "revision": 1,
     "text": "Why the address?",
     "anchor": {
-        "section": "patch",
+        "element": "patch",
         "datum": '["gateway/limits.py","old",39]',
         "quote": "return request.remote_addr",
     },
@@ -286,7 +286,7 @@ def _comment_on(passage, **fields):
         "kind": "comment",
         "author": "user",
         "revision": 1,
-        "anchor": {"section": section, "quote": quote},
+        "anchor": {"element": section, "quote": quote},
         **fields,
     }
 
@@ -438,7 +438,7 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
             "kind": "comment",
             "revision": 1,
             "text": "arriving mid-sentence",
-            "anchor": {"section": "p", "quote": "bold text"},
+            "anchor": {"element": "p", "quote": "bold text"},
         },
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
@@ -636,9 +636,9 @@ def test_the_page_marks_the_comment_the_user_is_located_in(browser, serve):
     page = open_page(browser, url)
     api = url.rsplit("/versions/", 1)[0] + "/api/event"
     for anchor, text in (
-        ({"section": "p", "quote": "bold text"}, "on the first"),
-        ({"section": "p2", "quote": "neighbouring block"}, "on the second"),
-        ({"section": "fig"}, "on the figure"),
+        ({"element": "p", "quote": "bold text"}, "on the first"),
+        ({"element": "p2", "quote": "neighbouring block"}, "on the second"),
+        ({"element": "fig"}, "on the figure"),
     ):
         post_event(
             page,
@@ -738,7 +738,7 @@ def test_the_mark_ramp_ranks_posted_pointed_and_current_location(browser, serve)
             "kind": "comment",
             "revision": 1,
             "text": "on the first",
-            "anchor": {"section": "p", "quote": "bold text"},
+            "anchor": {"element": "p", "quote": "bold text"},
         },
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 1")
@@ -828,7 +828,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
 
     c1 = comment({"quote": "first passage"}, "Sharpen this.")
     c2 = comment({"quote": "two separate remarks"}, "Second thought.")
-    comment({"section": "fig"}, "The figure too.")
+    comment({"element": "fig"}, "The figure too.")
     page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     # Two threads on one block count up, and leave one note rather than two.
@@ -874,7 +874,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
     expect(inline2).to_be_focused()
 
     # Once the first thread resolves, the same control enters the next one.
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": c1})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": c1})
     note.focus()
     told(page)
     expect(note).to_have_text("1 comment")
@@ -938,7 +938,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
 
     # A resolved thread takes its note with it, and gives the block back its own
     # attributes: the pass owns what it wrote.
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": c4})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": c4})
     told(page)
     expect_comment_notes(page, "#p2", 0)
     expect(page.locator("#p2")).not_to_have_attribute("aria-details", re.compile(".*"))
@@ -983,7 +983,7 @@ def test_any_focus_on_a_note_rings_its_block_and_follows_it_redrawn(browser, ser
             "author": "user",
             "revision": 1,
             "text": "Sharpen this.",
-            "anchor": {"section": "p1"},
+            "anchor": {"element": "p1"},
         },
     )
     page = open_page(browser, url)
@@ -1117,7 +1117,7 @@ def test_a_focused_note_rings_its_block_where_the_page_draws_its_own_annotations
             "author": "user",
             "revision": 1,
             "text": "Sharpen this.",
-            "anchor": {"section": "p1"},
+            "anchor": {"element": "p1"},
         },
     )
     page = open_page(browser, url)
@@ -1178,7 +1178,7 @@ def test_a_comment_leaves_its_block_as_the_page_wrote_it(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Is this list complete?",
-            "anchor": {"section": "list"},
+            "anchor": {"element": "list"},
         },
     )
     told(page)
@@ -1240,7 +1240,7 @@ def test_a_mark_in_a_shadow_tree_paints_there_and_hands_its_host_the_pointer(
         "author": "user",
         "revision": 1,
         "text": "Which words?",
-        "anchor": {"section": "staged", "quote": "stages in its shadow"},
+        "anchor": {"element": "staged", "quote": "stages in its shadow"},
     }
     url = serve(
         leaf_page(
@@ -1282,7 +1282,7 @@ def test_a_thread_on_a_tab_not_chosen_lights_once_the_tab_is_chosen(browser, ser
             "author": "user",
             "revision": 1,
             "text": "Which run is this?",
-            "anchor": {"section": "rehearsal-results"},
+            "anchor": {"element": "rehearsal-results"},
         },
     )
     page = open_page(browser, url)

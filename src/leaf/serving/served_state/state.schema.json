@@ -205,7 +205,7 @@
           "type": ["string", "null"]
         },
         "activity": {
-          "description": "Where the agent's work on the whole page stands (`activity.py`), which the Leaf panel reads.",
+          "description": "Where the agent's work on the whole page stands (`activity.py`), which the floating panel reads.",
           "$ref": "#/$defs/Activity"
         },
         "workflows": {
@@ -741,7 +741,7 @@
             "reply",
             "edit",
             "resolve",
-            "unresolve",
+            "reopen",
             "action",
             "report",
             "note"
@@ -801,7 +801,7 @@
           "required": ["thread"]
         },
         {
-          "properties": { "kind": { "const": "unresolve" } },
+          "properties": { "kind": { "const": "reopen" } },
           "required": ["thread"]
         },
         {
@@ -995,7 +995,7 @@
               "value": {
                 "description": "The record of the action as it stands, which the browser folds rather than the event's own detail: a version that rewrote a member of the set an `attribute` record holds leaves the set without that member."
               },
-              "scope": { "enum": ["document", "thread"] },
+              "scope": { "enum": ["page", "thread"] },
               "restated": { "type": "array", "items": { "type": "string" } },
               "rank": {
                 "description": "The rank a revision since this move's own translated it to (`projection.translated_ranks`), which places its unit in place of its detail's rank; null where none did.",
@@ -1426,7 +1426,7 @@
           "minItems": 1
         },
         "resolved": {
-          "description": "What closed the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
+          "description": "What resolved the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
           "anyOf": [
             {
               "anyOf": [
@@ -1439,8 +1439,8 @@
             { "type": "null" }
           ]
         },
-        "seat": {
-          "description": "The widget whose thread seat the root stands in (`events.seat_root`), or null.",
+        "outlet": {
+          "description": "The widget whose outlet holds the thread, where its root names that widget and nothing else (`events.thread_outlet`), or null.",
           "type": ["string", "null"]
         },
         "summaries": {
@@ -1466,8 +1466,8 @@
           "type": "object",
           "additionalProperties": { "type": "string" }
         },
-        "attention": {
-          "description": "Whose turn the thread is and where it stands: the id of the open obligation record that speaks for it (`standing.leading`), in the view's `obligations`, or null for nobody's (`served_state.browser._apply_thread_attention`).",
+        "leading": {
+          "description": "Whose turn the thread is and where it stands: the id of the open obligation record that speaks for it (`standing.leading`), in the view's `obligations`, or null for nobody's (`served_state.browser._apply_thread_leading`).",
           "type": ["string", "null"]
         }
       },
@@ -1478,10 +1478,10 @@
         "gone_element",
         "msgs",
         "resolved",
-        "seat",
+        "outlet",
         "summaries",
         "unread",
-        "attention"
+        "leading"
       ],
       "additionalProperties": false
     },
@@ -1687,7 +1687,7 @@
       "additionalProperties": false
     },
     "LivePage": {
-      "description": "One of the machine's other live pages, as its own server publishes its compact row (`server_rows.py`), named by `page_key` and linked by `url` (`presence.other_leaves`). A row is open: a neighbor's Leaf may publish fields this one ignores.",
+      "description": "One of the machine's other live pages, as its own server publishes its compact row (`server_rows.py`), named by `page_key` and linked by `url` (`presence.other_pages`). A row is open: a neighbor's Leaf may publish fields this one ignores.",
       "type": "object",
       "properties": {
         "page_key": { "type": "string" },

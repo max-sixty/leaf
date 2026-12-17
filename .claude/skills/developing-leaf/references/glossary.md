@@ -18,7 +18,13 @@ rule of the concept it names. Qualify a noun another web or Leaf concept also us
 
 A rename starts from the concept's row. Change the row first, then the name in every
 layer the row lists, and then search prose, CLI help and visible copy for the row's
-retired words, which a rename of identifiers leaves behind.
+retired words, which a rename of identifiers leaves behind. The rename and the search
+both cover the hand-written JavaScript in examples, page widgets, tests and dev tools:
+`rg --hidden` already skips the generated `.js` that `.rgignore` lists, so add no `.js`
+exclusion of your own. Python files hold JavaScript too, in the scripts they pass to
+`evaluate`, so search them for a renamed field's JavaScript forms (`.name`, `name:`) as
+well as its Python ones (`["name"]`): a stale read there returns `undefined` and fails
+far from the line, if at all.
 
 The register's tables give each concept's **Identity** and its name in each layer:
 
@@ -183,7 +189,7 @@ text into an agent's context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Agent session** | One harness session of the agent, the identity behind its events and claims | `session`, `agent` | `claim_session`, `session_name`, `session_alive` | | **Agent session** | |
-| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.sessions` | `page interactions --tab` | **this tab** | *user session*, *browser session*, *session*, *--session* |
+| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.tabs`, each view's `tab` | `page interactions --tab`, each row's `tab` | **this tab** | *user session*, *browser session*, *diagnostic session*, *view session*, *session*, *--session* |
 | **Claim** | A session's record that it holds a page | | `claim_session` | `page claim`, `page release`, `page close` | | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | | | `page list` | | *own* |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | | `activity.presence` | | **Away**, **Not on this page right now** | |
@@ -203,12 +209,12 @@ text into an agent's context.
 | **Comment** | The message that opens a thread, from either side | `comment` | the first of `msgs` | `thread create` | **Comment…** | |
 | **Reply** | A later message in a thread, from either side, answering or not | `reply` | | `thread reply` | **Reply**, **Reply…** | |
 | **Reaction** | A comment or reply whose content is one emoji | `emoji` | `emoji` | `--emoji` | **Add reaction**, **Other responses** | *response* |
-| **Anchor** | Where a thread stands on the page | `anchor` | `Thread.anchor` | `--quote`, `--section`, `--part` | **§ …** | *section*, for the element it names |
+| **Anchor** | Where a thread stands on the page | `anchor`, `anchor.element` | `Thread.anchor` | `--quote`, `--element`, `--part` | **§ …** | *section* and `--section`, for the element it names |
 | **Passage** | The text a comment points at, a list of `{node, start, end}` segments (`src/leaf/validation.md`) | `quote`, `prefix`, `suffix` | | `--quote` | | |
-| **Visual part** | A declared part of a picture that a comment can point at | `anchor.visual` | `parts` | `--part` | | *visual*, for the part |
+| **Visual part** | A declared part of a picture that a comment can point at | `anchor.part` | `parts` | `--part` | | *visual*, for the part |
 | **Resolution** | The closing in force on a thread: a `resolve` by either side, or a widget action whose answer names the thread | `resolve`; an `action`'s `meaning.answer` | `Thread.resolved` | `thread resolve`, `--resolve` | **Resolve**, **Resolved** | *close*, *settle* |
-| **Reopen** | Ending a thread's resolution, explicitly or by a substantive reply or the user's edit | `unresolve` | | `thread reopen` | **Reopen**, **Reply to reopen…** | *unresolve*, *settle* |
-| **Page comment** | A thread about the whole page, with no place on it | `comment` with no `anchor` | `anchor: null` | `thread create` with no `--quote` or `--section` | **Comment on the page**, **The page** | *general*, *page-level*, *unanchored* |
+| **Reopen** | Ending a thread's resolution, explicitly or by a substantive reply or the user's edit | `reopen` | | `thread reopen` | **Reopen**, **Reply to reopen…** | *unresolve*, *settle* |
+| **Page comment** | A thread about the whole page, with no place on it | `comment` with no `anchor` | `anchor: null` | `thread create` with no `--quote` or `--element` | **Comment on the page**, **The page** | *general*, *page-level*, *unanchored* |
 | **Detached thread** | A thread that claims no place on the page: detached by a reply or a revision, or quoting words that repeat | `anchor: null` on a `reply` or `reanchor`; `anchor.detached` | `anchor`, `gone_element` | `--detach` | **Not in the latest version**, **Not found** | |
 
 ## Page source and versions

@@ -218,7 +218,7 @@ export default defineWidget('lf-test-surface', TestSurface);
                         "author": "user",
                         "revision": 1,
                         "text": f"Discuss {section} {datum}",
-                        "anchor": {"section": section, "datum": datum},
+                        "anchor": {"element": section, "datum": datum},
                     }
                     for root, section, datum in zip(
                         roots,
@@ -488,7 +488,7 @@ export default defineWidget('lf-test-card', TestCard);
     )
     said = (
         "<lf-test-card> failed: a widget that shows threads needs an id on each"
-        " instance, and this one has none"
+        " element, and this one has none"
     )
     logged = wait_for(
         lambda: [
@@ -581,7 +581,7 @@ export default defineWidget('lf-test-seat', Seat);
                         "author": "user",
                         "revision": 1,
                         "text": "Seat this thread here.",
-                        "anchor": {"section": "seat"},
+                        "anchor": {"element": "seat"},
                     }
                 ],
             )
@@ -691,7 +691,7 @@ export default defineWidget('lf-test-seat', MoveSeat);
                     "author": "user",
                     "revision": 1,
                     "text": "Widget thread",
-                    "anchor": {"section": "seat", "datum": "row"},
+                    "anchor": {"element": "seat", "datum": "row"},
                 }
             ],
         ),
@@ -770,7 +770,7 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
         return page.evaluate("""async () => {
           const { readThreads } = await window.__lfThreadsApi();
           const { readAtom } = await window.__lfWidgetApi();
-          return readThreads(readAtom).composing?.anchor?.section ?? null;
+          return readThreads(readAtom).composing?.anchor?.element ?? null;
         }""")
 
     editor = page.locator(".lf-fab-input")
@@ -866,7 +866,7 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
       const { readAtom } = await window.__lfWidgetApi();
       return readThreads(readAtom).composing?.anchor ?? null;
     }""")
-    assert anchor and anchor.get("section") == "ship-q", anchor
+    assert anchor and anchor.get("element") == "ship-q", anchor
     assert not anchor.get("detached"), anchor
     assert "recordings" in (anchor.get("quote") or ""), anchor
     assert "regression" in (anchor.get("quote") or ""), anchor
@@ -907,7 +907,7 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
         return page.evaluate("""async () => {
           const { readThreads } = await window.__lfThreadsApi();
           const { readAtom } = await window.__lfWidgetApi();
-          return readThreads(readAtom).composing?.anchor?.section ?? null;
+          return readThreads(readAtom).composing?.anchor?.element ?? null;
         }""")
 
     editor = page.locator(".lf-fab-input")

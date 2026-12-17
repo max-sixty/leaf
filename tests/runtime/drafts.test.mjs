@@ -614,7 +614,7 @@ test("typing in a draft's box records its place by the box, however many boxes t
 test("a comment draft's words leave the drafts list as it stood, and its drawing or place moves it", () => {
   // The page's ink follows the list (records/thread/presentation.js), so words typed
   // here or in another tab repaint none of it.
-  const anchor = { section: "ink-list" };
+  const anchor = { element: "ink-list" };
   const ctx = composerCtx(anchor);
   /** @param {string} text @param {number[][]} strokes @param {object} [at] */
   const save = (text, strokes, at = anchor) =>
@@ -645,7 +645,7 @@ test("a comment draft's words leave the drafts list as it stood, and its drawing
       [0, 0, 1, 1],
       [1, 1, 2, 2],
     ],
-    { section: "ink-list-moved" },
+    { element: "ink-list-moved" },
   );
   assert.notEqual(readAtom(draftsAtom), drawn);
 });

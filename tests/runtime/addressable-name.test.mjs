@@ -318,7 +318,7 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
   const p = /** @type {Element} */ (document.getElementById("p"));
   const names = Atom.make((get) => [
     nameOf(get, p),
-    anchorLabel(get, { section: "p" }),
+    anchorLabel(get, { element: "p" }),
   ]);
   /** @type {string[] | undefined} */
   let latest;
@@ -371,7 +371,7 @@ test("a revision that rewords a suggestion renames its thread and its On Me row 
     prompt: { text: null, target: "swap" },
   };
   const names = Atom.make((get) => [
-    anchorLabel(get, { section: "swap" }),
+    anchorLabel(get, { element: "swap" }),
     queueTitleWith(get, /** @type {any} */ (record)),
   ]);
   /** @type {string[] | undefined} */
@@ -425,7 +425,7 @@ test("a design comment's place follows its subject as the page redraws it", asyn
   const { anchorLabel } = await import("/runtime/widget-api.js");
   assert.deepEqual(
     await followsThePage(
-      (get) => anchorLabel(get, { section: "x" }, "design"),
+      (get) => anchorLabel(get, { element: "x" }, "design"),
       '<p id="x">Words</p>',
       '<section id="x"><h2>Redrawn</h2></section>',
     ),
@@ -437,7 +437,7 @@ test("a thread's place on a section no Source holds follows the page as it draws
   const { anchorLabel } = await import("/runtime/widget-api.js");
   assert.deepEqual(
     await followsThePage(
-      (get) => anchorLabel(get, { section: "y" }),
+      (get) => anchorLabel(get, { element: "y" }),
       "<p>Before</p>",
       '<p id="y">Drawn later</p>',
     ),

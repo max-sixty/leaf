@@ -194,7 +194,7 @@ def test_a_margin_reply_stands_on_its_cards_face(browser, serve, scheme):
     field, no focus tint, and nothing over the field's ring.
     """
     url = serve(LONG_PAGE)
-    panel_comment(serve.page_dir, "Keep the first paragraph.", {"section": "p0"})
+    panel_comment(serve.page_dir, "Keep the first paragraph.", {"element": "p0"})
     page = open_page(browser, url, color_scheme=scheme)
     resized(page, 1440, 900)
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
@@ -210,7 +210,7 @@ def test_a_margin_reply_stands_on_its_cards_face(browser, serve, scheme):
             reply.click()
             expect(reply).to_be_focused()
         elif state == "outside":
-            preview.get_by_role("button", name="Dismiss thread").focus()
+            preview.get_by_role("button", name="Close thread card").focus()
         alpha = face.evaluate("""node => {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 1;
@@ -754,7 +754,7 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     url = serve(LONG_PAGE)
     if surface == "card":
         panel_comment(
-            serve.page_dir, "A thread on the page's middle.", {"section": "p40"}
+            serve.page_dir, "A thread on the page's middle.", {"element": "p40"}
         )
     page = open_page(request.getfixturevalue(engine), url)
     words = page.locator("#p40")
@@ -824,7 +824,7 @@ def test_more_room_for_a_draft_at_the_pages_end_leaves_the_page_still(
 def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
     engine, request, serve, subtests
 ):
-    """Where the caret stands in the response bar's field, and that it shows."""
+    """Where the caret stands in the comment box's field, and that it shows."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -932,12 +932,12 @@ def test_page_thread_dismiss_and_resolve_share_the_metadata_row(
     )
     url = serve(LONG_PAGE)
     for index in range(thread_count):
-        panel_comment(serve.page_dir, f"Comment {index}.", {"section": "p0"})
+        panel_comment(serve.page_dir, f"Comment {index}.", {"element": "p0"})
     page = open_page(browser, url, context=context)
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').first.click()
     preview = page.locator(".lf-margin-preview:not([hidden])")
     resolve = preview.get_by_role("button", name="Resolve thread")
-    dismiss = preview.get_by_role("button", name="Dismiss thread view")
+    dismiss = preview.get_by_role("button", name="Close thread card")
     expect(resolve).to_be_visible()
     expect(dismiss).to_be_visible()
     assert dismiss.evaluate(
@@ -1297,7 +1297,7 @@ def test_message_markdown_reads_a_link_scheme_as_the_attribute_resolves_it(
         " and <https://example.com/?a=1&amp;b=2>"
         ' and ![Q&amp;A *chart* with [details](https://example.com/)](/chart.png "Sales &amp; revenue")'
         f" and ![A **media** chart]({media})",
-        {"section": "p0"},
+        {"element": "p0"},
     )
     prepared = primed(
         browser,
@@ -1333,7 +1333,7 @@ def test_message_markdown_reads_a_link_scheme_as_the_attribute_resolves_it(
     expect(media_button.locator("img")).to_have_attribute("alt", "A media chart")
     media_button.focus()
     page.keyboard.press("Enter")
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator("img")).to_have_attribute("alt", "A media chart")
     page.keyboard.press("Escape")
@@ -1384,7 +1384,7 @@ def test_words_in_a_threaded_page_element_stay_selectable_beside_threads(
     resulting passage, rather than that selected thread, is what c comments on.
     """
     url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, "Discuss this paragraph.", {"section": "p0"})
+    root = panel_comment(serve.page_dir, "Discuss this paragraph.", {"element": "p0"})
     page = open_page(browser, url)
     resized(page, 1440, 900)
     open_panel_thread(page, root)
@@ -1510,7 +1510,7 @@ def test_a_dialog_a_script_closes_stays_closed(browser, serve):
     )
 
     page.locator("#image").click()
-    closes(page.get_by_role("dialog", name="Image preview"), "#lf-media-viewer")
+    closes(page.get_by_role("dialog", name="Image viewer"), "#lf-media-viewer")
 
 
 def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
@@ -1584,7 +1584,7 @@ def test_the_pages_rules_for_its_body_leave_the_chrome_as_it_was(
 
     def chrome(source):
         url = serve(source)
-        panel_comment(serve.page_dir, "Beside its paragraph.", {"section": "p2"})
+        panel_comment(serve.page_dir, "Beside its paragraph.", {"element": "p2"})
         page = open_page(request.getfixturevalue(engine), url)
         marker = page.locator('[data-lf-margin-for="p2"] .lf-margin-marker')
         expect(marker).to_be_visible()
@@ -1693,7 +1693,7 @@ def test_a_thread_joining_page_map_above_the_row_the_user_is_on_leaves_it_still(
             panel_comment(
                 serve.page_dir,
                 f"Question {index:02d}?",
-                {"section": f"place-{index}"},
+                {"element": f"place-{index}"},
                 author="agent",
             )
     page = open_page(request.getfixturevalue(engine), url)
@@ -1716,7 +1716,7 @@ def test_a_thread_joining_page_map_above_the_row_the_user_is_on_leaves_it_still(
     top = row.evaluate("node => node.getBoundingClientRect().top")
 
     panel_comment(
-        serve.page_dir, "Question 14?", {"section": "place-14"}, author="agent"
+        serve.page_dir, "Question 14?", {"element": "place-14"}, author="agent"
     )
     told(page)
     expect(rows.filter(has_text="Question 14?")).to_have_count(1)
@@ -1916,14 +1916,14 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
 """,
         )
         anchor = {
-            "section": "patch",
+            "element": "patch",
             "datum": '["app.py","new",1]',
             "source": "review-patch",
             "value": patch_value(serve.page_dir, "review-patch", '["app.py","new",1]'),
         }
     else:
         url = serve(LONG_PAGE)
-        anchor = {"section": "p0"}
+        anchor = {"element": "p0"}
     panel_comment(serve.page_dir, MARKDOWN, anchor)
     page = open_page(browser, url, color_scheme=scheme)
     if surface == "outlet":
@@ -2076,7 +2076,7 @@ def test_a_draft_nests_its_blocks_as_its_sent_message_does(browser, serve):
     next block rise on sending. A list
     in a quote kept its source markers as words, where the message draws bullets."""
     url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, NESTED, {"section": "p0"})
+    root = panel_comment(serve.page_dir, NESTED, {"element": "p0"})
     page = open_page(browser, url, init_script=KEEP_ROOTS)
     view = open_panel_thread(page, root)
     words = [
@@ -2145,7 +2145,7 @@ def test_a_draft_draws_what_its_message_shows_for_the_source(browser, serve):
     brackets, which then show, as a press on any drawn source does: in Chromium the
     disabled box took the press, and nothing happened."""
     url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, SPELLED, {"section": "p0"})
+    root = panel_comment(serve.page_dir, SPELLED, {"element": "p0"})
     page = open_page(browser, url, init_script=KEEP_ROOTS)
     view = open_panel_thread(page, root)
     words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"]
@@ -2700,7 +2700,7 @@ BANDED_EVENTS = [
         "author": "user",
         "revision": 1,
         "text": f"Band note {n}",
-        "anchor": {"section": f"band-{n}"},
+        "anchor": {"element": f"band-{n}"},
     }
     for n in range(1, 13)
 ]

@@ -333,7 +333,7 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
                 "revision": 1,
                 "text": f"About line {line}.",
                 "anchor": {
-                    "section": "patch",
+                    "element": "patch",
                     "datum": f'["app.py","new",{line}]',
                     "source": "review-patch",
                     "data_revision": 1,
@@ -903,7 +903,7 @@ def test_a_revision_s_reload_during_a_navigation_carries_its_mark(browser, serve
 
 
 def test_back_across_root_tabs_draws_the_key_the_entry_names(serve, browser):
-    """A root tab set takes Back to an entry in another of its views and opens that
+    """A root view holder takes Back to an entry in another of its views and opens that
     view; the widget inside it still draws the item the entry's key names, though the
     user picked another item before leaving the view."""
     url = live_url(
@@ -972,7 +972,7 @@ def test_back_returns_the_passage_chosen_between_trips(
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": target},
+                "anchor": {"element": target},
                 "text": f"A question about {target}.",
             },
         )["id"]
@@ -1453,7 +1453,7 @@ def test_reading_landmarks_use_drawn_segments_in_mixed_blocks(
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "destination"},
+            "anchor": {"element": "destination"},
             "text": "A question about the distant passage.",
         },
     )["id"]
@@ -1668,7 +1668,7 @@ def test_back_returns_from_an_obligation_the_walk_travelled_to(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "above"},
+            "anchor": {"element": "above"},
             "text": "A question about the filler.",
         },
     )

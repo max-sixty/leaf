@@ -329,6 +329,142 @@ test("a region's reading through get follows a revision that moves a widget to a
   }
 });
 
+test("a live DOM element's region reading follows revisions before lfDrawn updates and stays inside its scope", async () => {
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { reviseSource } = await import("/runtime/records/source-revision.js");
+  const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  const { dropSourceIndex, setSourceIndex } =
+    await import("/runtime/state/widget-output.js");
+  const { declareContainerScope, keyLocation } =
+    await import("/runtime/dom/keyboard/key-location.js");
+  const { questionScope } = await import("/runtime/state/obligations/source.js");
+  const { registry } = documentRuntime;
+  const roots = { held: null, arriving: null };
+  const parse = (/** @type {string} */ markup, scope) => {
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    return walkSource(template.content, scope ? { scope } : undefined);
+  };
+  const scopesOf = (loc) =>
+    loc.around.flatMap((entry) => ("scope" in entry ? [entry.scope] : []));
+  const v1 = parse(
+    '<section id="panel"><p>v1</p><div id="q1"></div></section>' +
+      '<section><p>a1</p><div id="anon-q"></div></section>',
+  );
+  const tab = document.createElement("button");
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-selected", "true");
+  const panel = document.createElement("section");
+  panel.id = "panel";
+  panel.lfDrawn = { source: v1[0] };
+  const anon = document.createElement("section");
+  anon.lfDrawn = { source: v1[1] };
+  tab.ariaControlsElements = [panel];
+  const msgScope = { kind: "message", thread: "t-1", message: "m-1" };
+  const msgV1 = parse('<section id="panel"><p>old</p></section>', msgScope);
+  const msgPanel = document.createElement("section");
+  msgPanel.id = "panel";
+  msgPanel.lfDrawn = { source: msgV1[0] };
+  document.body.append(tab, panel, anon, msgPanel);
+  registry.set(pageSourceAtom, v1);
+  publish([served("q1"), served("anon-q")]);
+  declareContainerScope((get, container) => {
+    const held = readObligations(get, container).all;
+    return held.length === 1 ? questionScope(held[0].id) : null;
+  });
+  let latest = [];
+  const stop = registry.subscribe(
+    keyLocation,
+    (loc) => {
+      latest = scopesOf(loc);
+    },
+    { immediate: true },
+  );
+  const expectScope = (/** @type {string | null} */ expected) => {
+    const want = expected ? [expected, "document"] : ["document"];
+    assert.deepEqual(latest, want);
+    assert.deepEqual(scopesOf(registry.get(keyLocation)), want);
+  };
+  let msgToken;
+  try {
+    tab.focus();
+    expectScope("question:widget:q1");
+
+    // Prose revision keeping the panel's Seat key: new SourceElement arrives before lfDrawn.
+    const v2 = reviseSource(
+      v1,
+      parse(
+        '<section id="panel"><p>v2</p><div id="q1"></div></section>' +
+          '<section><p>a2</p><div id="anon-q"></div></section>',
+      ),
+      roots,
+    );
+    registry.set(pageSourceAtom, v2);
+    expectScope("question:widget:q1");
+    assert.deepEqual(
+      readObligations(readAtom, anon).all.map((item) => item.id),
+      ["widget:anon-q"],
+    );
+    panel.lfDrawn = { source: v2[0] };
+    expectScope("question:widget:q1");
+
+    // 1 -> 2 -> 1 without moving focus or waiting for lfDrawn to flush.
+    const v3 = reviseSource(
+      v2,
+      parse('<section id="panel"><div id="q1"></div><div id="q2"></div></section>'),
+      roots,
+    );
+    publish([served("q1"), served("q2")]);
+    registry.set(pageSourceAtom, v3);
+    expectScope(null);
+    const v4 = reviseSource(
+      v3,
+      parse('<section id="panel"><div id="q1"></div></section>'),
+      roots,
+    );
+    publish([served("q1")]);
+    registry.set(pageSourceAtom, v4);
+    expectScope("question:widget:q1");
+    panel.lfDrawn = { source: v4[0] };
+    expectScope("question:widget:q1");
+
+    // Fresh Seat key (as when drawn anew) still resolves by id before lfDrawn updates.
+    const v5 = parse('<section id="panel"><div id="q2"></div></section>');
+    publish([served("q2"), served("q-msg", { thread: "t-1" })]);
+    registry.set(pageSourceAtom, v5);
+    expectScope("question:widget:q2");
+    panel.lfDrawn = { source: v5[0] };
+    expectScope("question:widget:q2");
+
+    // A message-scoped panel never falls back to a page element with the same id.
+    const msgHeld = () =>
+      readObligations(readAtom, msgPanel).all.map((item) => item.id);
+    assert.deepEqual(msgHeld(), []);
+    const msgV2 = reviseSource(
+      msgV1,
+      parse('<section id="panel"><div id="q-msg"></div></section>', msgScope),
+      roots,
+    );
+    msgToken = setSourceIndex(msgScope, indexSourceById(msgV2));
+    assert.deepEqual(msgHeld(), ["widget:q-msg"]);
+    dropSourceIndex(msgScope, msgToken);
+    msgToken = undefined;
+    assert.deepEqual(msgHeld(), []);
+
+    // Removing the panel clears the scope.
+    registry.set(pageSourceAtom, parse("<section></section>"));
+    expectScope(null);
+  } finally {
+    if (msgToken) dropSourceIndex(msgScope, msgToken);
+    stop();
+    declareContainerScope(() => null);
+    registry.set(pageSourceAtom, EMPTY_SOURCE);
+    publish([]);
+    document.body.replaceChildren();
+  }
+});
+
 test("a region of the Source holds a message's widget where the widget seating its thread stands", async () => {
   // Which surface draws an agent's message is state (records/thread/outlets.js): a widget
   // whose outlet seats the thread draws its messages, so a region over that widget holds
@@ -361,7 +497,7 @@ test("a region of the Source holds a message's widget where the widget seating i
             author: "user",
             revision: 1,
             text: "Look here.",
-            anchor: { section: "review" },
+            anchor: { element: "review" },
           },
           {
             id: "m-1",
@@ -372,7 +508,7 @@ test("a region of the Source holds a message's widget where the widget seating i
             text: "Choose.",
           },
         ],
-        { anchor: { section: "review" }, seat: "review" },
+        { anchor: { element: "review" }, outlet: "review" },
       ),
     ],
   );
@@ -542,7 +678,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     reason: "handed_back",
     outcome: null,
   });
-  const thread = (id, anchor, attention, resolved = null) =>
+  const thread = (id, anchor, leading, resolved = null) =>
     servedThread(
       [
         {
@@ -555,7 +691,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
           anchor,
         },
       ],
-      { anchor, attention, resolved },
+      { anchor, leading, resolved },
     );
   const proseMsg = messageItem("e-prose", "t-prose");
   const keepWidget = served("keep", { next_actor: null, state: "done" });
@@ -603,18 +739,18 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
       unanchoredMsg,
     ],
     [
-      thread("t-prose", { section: "prose-p" }, proseMsg.id),
-      thread("t-mixed", { section: "mixed-p" }, mixedMsg.id),
-      thread("t-joined", { section: "ask" }, joinedMsg.id),
-      thread("t-two", { section: "two-p" }, tw1.id),
+      thread("t-prose", { element: "prose-p" }, proseMsg.id),
+      thread("t-mixed", { element: "mixed-p" }, mixedMsg.id),
+      thread("t-joined", { element: "ask" }, joinedMsg.id),
+      thread("t-two", { element: "two-p" }, tw1.id),
       thread(
         "t-q-broad",
-        { section: "quoted", quote: "Unique quoted sentence here." },
+        { element: "quoted", quote: "Unique quoted sentence here." },
         quotedBroader.id,
       ),
       thread("t-q-only", { quote: "Unique quoted sentence here." }, quotedOnly.id),
-      thread("t-resend", { section: "resend-p" }, threadResend.id),
-      thread("t-agent", { section: "quiet-p" }, agentMsg.id),
+      thread("t-resend", { element: "resend-p" }, threadResend.id),
+      thread("t-agent", { element: "quiet-p" }, agentMsg.id),
       thread("t-unanchored", null, unanchoredMsg.id),
     ],
     [
@@ -664,8 +800,8 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
         messageItem("e-mixed", "t-mixed", null, "done"),
       ],
       [
-        thread("t-prose", { section: "prose-p" }, null),
-        thread("t-mixed", { section: "mixed-p" }, null),
+        thread("t-prose", { element: "prose-p" }, null),
+        thread("t-mixed", { element: "mixed-p" }, null),
       ],
       [],
     );
@@ -704,10 +840,10 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
             agent: "Claude",
             revision: 1,
             text: "Choose.",
-            anchor: { section: "outer-p" },
+            anchor: { element: "outer-p" },
           },
         ],
-        { anchor: { section: "outer-p" }, attention: mw1.id, resolved: null },
+        { anchor: { element: "outer-p" }, leading: mw1.id, resolved: null },
       ),
     ],
     [row(mw1), row(mw2)],
@@ -813,12 +949,12 @@ test("readThreads(region) and readObligations(region).places share canonical res
             agent: "Claude",
             revision: 1,
             text: "Broader section + quote.",
-            anchor: { section: "outer", quote: "Distinct inner quote phrase." },
+            anchor: { element: "outer", quote: "Distinct inner quote phrase." },
           },
         ],
         {
-          anchor: { section: "outer", quote: "Distinct inner quote phrase." },
-          attention: broadAsk.id,
+          anchor: { element: "outer", quote: "Distinct inner quote phrase." },
+          leading: broadAsk.id,
           resolved: null,
         },
       ),
@@ -836,7 +972,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
         ],
         {
           anchor: { quote: "Distinct inner quote phrase." },
-          attention: quoteAsk.id,
+          leading: quoteAsk.id,
           resolved: null,
         },
       ),
@@ -894,10 +1030,10 @@ test("readThreads(region) and readObligations(region).places share canonical res
       draft = { open: false, anchor: null, about: null, drawing: null },
     } = {}) => placeThreads({ threads, saved, draft });
     const readArgs = {
-      saved: [{ context: "draft-1", anchor: { section: "outer-p" } }],
+      saved: [{ context: "draft-1", anchor: { element: "outer-p" } }],
       draft: {
         open: true,
-        anchor: { section: "inner-p" },
+        anchor: { element: "inner-p" },
         about: null,
         drawing: null,
       },
@@ -911,7 +1047,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       ...readArgs,
       draft: {
         open: true,
-        anchor: { section: "outer-p" },
+        anchor: { element: "outer-p" },
         about: null,
         drawing: null,
       },
@@ -965,11 +1101,11 @@ test("readThreads(region) and readObligations(region).places share canonical res
           agent: "Claude",
           revision: 1,
           text: "Detached on outer.",
-          anchor: { section: "outer", quote: "No longer here.", detached: true },
+          anchor: { element: "outer", quote: "No longer here.", detached: true },
         },
       ],
       {
-        anchor: { section: "outer", quote: "No longer here.", detached: true },
+        anchor: { element: "outer", quote: "No longer here.", detached: true },
         resolved: null,
       },
     );

@@ -176,16 +176,16 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     )
     assert kinds(state["queues"]["on_agent"]) == [("todo", todo["id"])]
     assert state["queues"]["on_user"] == []
-    assert state["threads"][0]["attention"] == todo["id"]
+    assert state["threads"][0]["leading"] == todo["id"]
 
     append_command(
         page_dir,
-        {"kind": "resolve", "author": "user", "parent": comment["id"]},
+        {"kind": "resolve", "author": "user", "thread": comment["id"]},
     )
     # Resolving closes the thread for the user; the to-do stays the agent's, and the
     # panel names it from its served record.
     state = state_json(page_dir)
-    assert state["threads"][0]["attention"] is None
+    assert state["threads"][0]["leading"] is None
     assert kinds(state["queues"]["on_agent"]) == [("todo", todo["id"])]
     served = page_state(page_dir)
     assert [item["prompt"]["text"] for item in served_todos(served["browser"])] == [
@@ -851,7 +851,7 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     ]
     assert state["queues"]["on_agent"] == []
     [thread] = state["threads"]
-    assert thread["attention"] == f"message:{question['id']}"
+    assert thread["leading"] == f"message:{question['id']}"
 
 
 def test_working_names_a_move_until_its_answer_and_a_todo_until_its_end(page_dir):
@@ -993,7 +993,7 @@ def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
         # Another session's resolve answers for the thread; the user's own would
         # leave the update owed.
         append_admitted(
-            page, {"kind": "resolve", "author": "agent", "parent": comment["id"]}
+            page, {"kind": "resolve", "author": "agent", "thread": comment["id"]}
         )
     claiming.join(STATED_TIMEOUT)
     assert not claiming.is_alive()
@@ -1055,7 +1055,7 @@ def test_a_thread_todo_runs_under_its_start_line(page_dir, capsys, start):
         assert progress["start"] == {"item": todo["id"]}
     state = state_json(page_dir)
     [thread] = state["threads"]
-    assert thread["attention"] == todo["id"]
+    assert thread["leading"] == todo["id"]
     [record] = open_todos(state)
     assert (record["id"], record["start"]["text"]) == (
         todo["id"],
@@ -2246,11 +2246,11 @@ def test_reopening_a_thread_reveals_its_started_move(page_dir):
     assert _start(page_dir, comment["id"], "checking").exit_code == 0
     append_carried_log_record(
         page_dir,
-        {"kind": "resolve", "author": "agent", "parent": comment["id"]},
+        {"kind": "resolve", "author": "agent", "thread": comment["id"]},
     )
     append_carried_log_record(
         page_dir,
-        {"kind": "unresolve", "author": "user", "parent": comment["id"]},
+        {"kind": "reopen", "author": "user", "thread": comment["id"]},
     )
 
     [workflow] = page_state(page_dir)["workflows"]
@@ -2420,7 +2420,7 @@ def test_thread_task_preserves_its_reaction_root(page_dir, attach_first):
             "author": "user",
             "revision": 1,
             "emoji": "👍",
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
         },
     )
     task = {
@@ -2854,7 +2854,7 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "grp-a"},
+            "anchor": {"element": "grp-a"},
             "text": "Audit this first.",
         },
     )
@@ -2986,7 +2986,7 @@ def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "grp-m1"},
+            "anchor": {"element": "grp-m1"},
             "text": "Have a subagent review this process.",
         },
     )

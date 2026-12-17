@@ -729,7 +729,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                     "author": "user",
                     "revision": 1,
                     "text": "About this bit.",
-                    "anchor": {"section": section, "quote": quote},
+                    "anchor": {"element": section, "quote": quote},
                 },
             )
         if preview is not None:
@@ -1334,9 +1334,9 @@ def told(page):
 def all_pages_offered(page):
     """Wait until the page offers All pages: another page is live, and this one has
     read the list of them. It reads that list apart from its own state, once a news
-    look names it (host/live-leaves.js, `hearPages`), so a page that has taken in all its
+    look names it (host/live-pages.js, `hearPages`), so a page that has taken in all its
     own state may not hold it yet."""
-    wait_for_check_api(page, "(api) => api.leavesOffered(api.readAtom)")
+    wait_for_check_api(page, "(api) => api.pagesOffered(api.readAtom)")
 
 
 def nudge(page_dir):
@@ -2377,16 +2377,16 @@ def panel_field(page):
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
     (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a stance's Close, or the page's own, Open latest or Next On
+    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next On
     Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
     makes it the `kbd` after it."""
     return page.locator(".lf-fp-field .lf-compose-press")
 
 
-def stance_exit(page):
-    """The ✕ in the panel's row, before the leaf, that ends the stance standing, such as
+def mode_exit(page):
+    """The ✕ in the panel's row, before the leaf, that ends the mode standing, such as
     Draw mode or the target picker, named by its `aria-label`, beside the mode chip that
-    names the stance (panel/floating-panel.js, `fieldExit`)."""
+    names the mode (panel/floating-panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
 
@@ -2462,7 +2462,7 @@ def fresh_taps():
     states its own count, but a touch tap takes Chromium's. So two taps a test sends
     back to back near one spot are a double tap wherever the page answers fast
     enough, and the floating panel presses nothing for a run's later press on a
-    control its first press drew there (panel/floating-panel.js, `runOfClicks`): a test that
+    control its first press drew there (panel/floating-panel.js, its `mousedown` listener): a test that
     taps the menu open and then the row that opened under the finger would pass only on
     a host slow enough to space them. So each tap through `Locator.tap` or
     `Touchscreen.tap`, the suite's Playwright tap routes, waits until `TAP_RUN_S` has
@@ -3307,7 +3307,7 @@ def one_user(browser):
 
 
 @pytest.fixture
-def live_leaf(tmp_path, monkeypatch):
+def live_page(tmp_path, monkeypatch):
     """Stands up a live leaf for All pages to find: published, served by
     a real handler, and written down under the state home the way `server run` writes
     it — which is the whole of how one page learns another exists. Each claims to be
@@ -3349,8 +3349,8 @@ def live_leaf(tmp_path, monkeypatch):
         # The address is announced before the row producer starts. All pages can
         # discover this neighbour only after that producer publishes its first row.
         wait_for(
-            lambda: presence_model.live_leaves({d.resolve()}),
-            lambda leaves: len(leaves) == 1,
+            lambda: presence_model.live_pages({d.resolve()}),
+            lambda rows: len(rows) == 1,
             failure=f"{name} never published its live neighbour row",
         )
         return url.split("?")[0].rstrip("/"), d
@@ -3363,8 +3363,8 @@ def live_leaf(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def other_leaf(live_leaf):
-    return live_leaf("other", "The other leaf")
+def other_leaf(live_page):
+    return live_page("other", "The other leaf")
 
 
 def margins_laid_out(page):
@@ -4259,7 +4259,7 @@ def select_words(page, passage):
     """Triple-click a passage's words, which is not the same point as its box.
 
     Playwright aims at the element's centre, and a short paragraph in a wide column is
-    mostly empty there. The response bar the user already opened on a neighbouring
+    mostly empty there. The comment box the user already opened on a neighbouring
     passage stands in that empty half — it is placed to keep its own target clear, not
     the page — so a gesture aimed at the centre lands on the field instead of on the
     words and never reaches the passage. The words are where a user aims, so the

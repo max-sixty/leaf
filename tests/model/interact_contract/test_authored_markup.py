@@ -224,7 +224,7 @@ def test_the_root_names_the_layout_of_a_child_of_a_main_without_one():
 
 def test_the_root_names_the_layouts_of_page_views():
     """Which view opens is the browser's, so every view's child Layout goes across,
-    while a boxed tab set with no child Layouts, or a box at the same depth under a
+    while a boxed view holder with no child Layouts, or a box at the same depth under a
     non-views child or under a holder's child that is none of its views, names none."""
     registry = {
         "lf-tabs": {
@@ -653,7 +653,7 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "author": "user",
             "ts": "t",
             "text": "Refill less often?",
-            "anchor": {"section": "sug-a"},
+            "anchor": {"element": "sug-a"},
         },
         {
             "kind": "action",
@@ -881,7 +881,7 @@ def test_a_fixture_anchor_keeps_the_context_it_gives(page_dir):
     from leaf.records.authored_checks.documents import initial_sample_events
     from leaf.source.vocabulary import read_page_registry
 
-    anchor = {"section": "child-p", "quote": "preflight", "prefix": "First"}
+    anchor = {"element": "child-p", "quote": "preflight", "prefix": "First"}
     history = json.dumps(
         [{"kind": "comment", "author": "user", "text": "x", "anchor": anchor}]
     )

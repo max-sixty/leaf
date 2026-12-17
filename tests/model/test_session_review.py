@@ -174,11 +174,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
             },
             {
                 "source": "client",
-                "session": "tab-human",
+                "tab": "tab-human",
                 "page": "/",
                 "sequence": 1,
                 "ts": "2026-12-01T10:00:00+00:00",
-                "type": "session_start",
+                "type": "tab_start",
                 "userAgent": "Mozilla/5.0 Chrome/130",
             },
             refused_command,
@@ -230,16 +230,16 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         obs=[
             {
                 "source": "client",
-                "session": "tab-read",
+                "tab": "tab-read",
                 "page": "/",
                 "sequence": 1,
                 "ts": "2026-12-01T11:00:00+00:00",
-                "type": "session_start",
+                "type": "tab_start",
                 "userAgent": "Mozilla/5.0 Safari/605",
             },
             {
                 "source": "client",
-                "session": "tab-read",
+                "tab": "tab-read",
                 "page": "/",
                 "sequence": 2,
                 "ts": "2026-12-01T11:00:05+00:00",
@@ -256,11 +256,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
             refused_command,
             {
                 "source": "client",
-                "session": "tab-bot",
+                "tab": "tab-bot",
                 "page": "/",
                 "sequence": 1,
                 "ts": "2026-12-01T12:00:00+00:00",
-                "type": "session_start",
+                "type": "tab_start",
                 "userAgent": "HeadlessChrome/130",
             },
             {
@@ -312,7 +312,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                         "author": "user",
                         "revision": 1,
                         "attention": True,
-                        "anchor": {"section": "intro"},
+                        "anchor": {"element": "intro"},
                         "text": big_text,
                         "subject": {"kind": "thread", "id": "m1"},
                         "threads": ["m1"],
@@ -378,7 +378,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     report = review_sessions(since=since, until=until)
 
     assert report["exclusions"]["preview_pages"] == 1
-    assert report["exclusions"]["headless_browser_sessions"] == 1
+    assert report["exclusions"]["headless_browser_tabs"] == 1
     assert report["exclusions"]["excluded_deliveries"] == 1
     assert report["pages"]["active"] == 3
     assert (
@@ -457,7 +457,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert filtered["automation"]["turn_end_check"]["counts"] == {}
     assert filtered["deliveries"]["count"] == 0
     assert filtered["deliveries"]["hook_offers"] == {}
-    assert filtered["exclusions"]["headless_browser_sessions"] == 0
+    assert filtered["exclusions"]["headless_browser_tabs"] == 0
     assert filtered["sessions"] == []
 
 
@@ -575,7 +575,7 @@ def test_session_review_cli_and_unreadable_page():
 
 
 def test_review_sessions_unanswered_aligns_with_thread_settlement():
-    """`unanswered_inputs` follows `events.settle` and `events.owed_turns`."""
+    """`unanswered_inputs` follows `events.settle` and `events.owed_updates`."""
     state_dir = state_home().resolve()
     page = state_dir / "pages" / "settlement-page"
     seq = 0
@@ -649,7 +649,7 @@ def test_review_sessions_unanswered_aligns_with_thread_settlement():
             ev("comment", "rx_quiet", 11, attention=False, emoji="👍"),
             # Thread 4: agent resolve answers for the thread.
             ev("comment", "c4", 12, text="Never mind."),
-            ev("resolve", "res4", 13, author="agent", attention=False, parent="c4"),
+            ev("resolve", "res4", 13, author="agent", attention=False, thread="c4"),
             # Thread 5: unanswered edited message counts once (the latest edit).
             ev("comment", "c5", 14, text="Initial draft."),
             ev("edit", "e5", 15, message="c5", base="c5", text="Revised ask."),
@@ -659,7 +659,7 @@ def test_review_sessions_unanswered_aligns_with_thread_settlement():
             ev("undo", "u6", 18, undoes="e6"),
             # Thread 7: user resolve does not settle what the agent owes.
             ev("comment", "c7", 19, text="Still waiting."),
-            ev("resolve", "res7", 20, attention=False, parent="c7"),
+            ev("resolve", "res7", 20, attention=False, thread="c7"),
         ],
         obs=[],
     )

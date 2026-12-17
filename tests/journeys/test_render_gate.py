@@ -192,7 +192,7 @@ def _layout_passes_batch_without_refolding_controls(page):
               const seen = [];
               const observer = new MutationObserver(list => seen.push(...list));
               observer.observe(document.body, {subtree: true, attributes: true,
-                attributeFilter: ['data-lf-margin-entry-primary', 'data-lf-margin-entry-overflow']});
+                attributeFilter: ['data-lf-margin-entry-primary']});
               window.__lfFinishMarginPasses = () => {
                 const mutations = seen.length + observer.takeRecords().length;
                 observer.disconnect();
@@ -1437,15 +1437,15 @@ def test_the_readiness_wait_names_the_stage_a_page_still_owes(browser, serve):
 
 
 def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
-    browser, serve, live_leaf
+    browser, serve, live_page
 ):
     """The gate's browser holds no key for another live Leaf page, so its frame
     would fail the page framing it with a fault that page's author can't fix.
     The gate shows a stand-in there, and a frame of any other server still
     reports. Only the frame stands in: a request the framing page itself makes
     to that server, such as a fetch, still reaches it."""
-    framed, _ = live_leaf("framed", "Framed")
-    named, _ = live_leaf("named", "Named", host="tail.example")
+    framed, _ = live_page("framed", "Framed")
+    named, _ = live_page("named", "Named", host="tail.example")
     named_loopback = f"http://127.0.0.1:{urlsplit(named).port}"
     other = urlsplit(
         serve(leaf_page("Other", "<h1>Other</h1>"), packages=(), token="other-secret")
@@ -1471,7 +1471,7 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
     ), failures
 
     page = browser.unwatched.new_page()
-    render_gate_scheme.stand_in_other_leaves(page)
+    render_gate_scheme.stand_in_other_pages(page)
     page.set_content(
         f'<iframe id="a" src="{framed}/"></iframe>'
         f'<iframe id="b" src="{named_loopback}/"></iframe>'

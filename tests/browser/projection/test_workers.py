@@ -59,7 +59,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     page = open_page(browser, live_url(url))
     # Nothing waits on the user.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
 
     sent = CliRunner().invoke(
@@ -84,7 +84,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     # hears the current state too.
     assert "review" in task.aria_snapshot()
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
 
     # A second report supersedes the first: absolute values fold.
@@ -98,7 +98,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     said = task.aria_snapshot()
     assert "done" in said and "review" not in said, said
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
 
     # The overruling version: its markup keeps `active` and publishes typed report
@@ -359,7 +359,7 @@ def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
     datum = page.locator('#proof [data-lf-datum="proof"]')
     seen = source_revision(serve.page_dir, "atlas-worktrees")
     anchor = {
-        "section": "proof",
+        "element": "proof",
         "datum": "proof",
         "source": "atlas-worktrees",
         "source_revision": seen,

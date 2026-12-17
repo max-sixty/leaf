@@ -22,13 +22,13 @@ from render_harness import (
     delivered,
     expect_design_mode,
     leaf_page,
+    mode_exit,
     open_page,
     open_threads,
     panel_settled,
     press_draft_control,
     resized,
     sending,
-    stance_exit,
     told,
     write,
 )
@@ -217,7 +217,7 @@ def test_a_drawing_uses_its_anonymous_svg_inside_its_semantic_figure(browser, se
     with sending(page, "the second anonymous sketch"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = events_model.read_events(serve.page_dir)[-1]
-    assert event["anchor"] == {"section": "visuals"}
+    assert event["anchor"] == {"element": "visuals"}
     assert event["drawing"]["box"] == [400, 160]
     assert event["drawing"]["frame"] == {
         "root": "figure",
@@ -491,7 +491,7 @@ def test_a_drawing_says_the_words_it_stands_over_and_the_box_it_was_drawn_in(
         "d", re.compile(r"^M[^M]*M[^M]*$")
     )
     event = sent("the drawing over two runs of words")
-    assert event["anchor"] == {"section": "line"}
+    assert event["anchor"] == {"element": "line"}
     drawing = event["drawing"]
     assert len(drawing["strokes"]) == 2
     assert drawing["says"] == "bravo charlie delta echo foxtrot"
@@ -702,7 +702,7 @@ def test_a_margin_start_uses_the_addressable_element_alongside_it_as_context(
             "button => button.click()"
         )
     event = events_model.read_events(serve.page_dir)[-1]
-    assert event["anchor"] == {"section": "prose"}
+    assert event["anchor"] == {"element": "prose"}
     assert "text" not in event
     expect(
         page.locator(f'.lf-drawing-posted[data-lf-thread="{event["id"]}"]')
@@ -893,7 +893,7 @@ def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("w")
 
-    exit_mode = stance_exit(page)
+    exit_mode = mode_exit(page)
     expect(exit_mode).to_be_visible()
     page.locator(".lf-fp-leaf").click()
     panel_settled(page, view="menu")
@@ -939,7 +939,7 @@ def test_draw_mode_leaves_inline_thread_controls_usable(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
             "text": "Can we discuss this line?",
         },
     )
@@ -1117,7 +1117,7 @@ def test_an_inline_thread_keeps_drawing_context_on_the_page(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
             "drawing": drawing,
         },
     )
@@ -1190,7 +1190,7 @@ def test_a_posted_drawing_stands_down_without_a_false_page_reference(browser, se
         if e["kind"] == "comment"
     ]
     # Out of Draw mode, by the ✕ at the panel row's end, to reach Threads.
-    stance_exit(page).click()
+    mode_exit(page).click()
     references = open_panel_thread(page, comment).locator(".lf-drawing-reference")
     expect(references.first).to_have_text("Drawing comment")
     assert set(references.all_text_contents()) == {"Drawing comment"}
@@ -1216,7 +1216,7 @@ def test_page_mode_keeps_visible_native_ink_and_exact_drawing_comment(browser, s
         page.keyboard.press("ControlOrMeta+Enter")
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"
-    assert event["anchor"] == {"section": "subject"}
+    assert event["anchor"] == {"element": "subject"}
     assert event["drawing"]["strokes"]
     expect(page.locator(".lf-drawing-pending")).to_have_count(0)
     expect(page.locator(".lf-drawing-posted")).to_have_count(0)
@@ -1444,7 +1444,7 @@ def test_sent_drawing_keeps_its_reference_in_the_transcript_after_the_text(
         " fromEnd:node.scrollHeight - node.clientHeight - node.scrollTop})"
     )
     # The sent transcript keeps how far the draft's words stood above their end
-    # (thread-preview.ts, `showArrival`), clamped to its own scroll range, whatever
+    # (margin-card.ts, `showArrival`), clamped to its own scroll range, whatever
     # height the card's placement gives it.
     assert after["fromEnd"] == pytest.approx(
         min(before["fromEnd"], after["limit"]), abs=1
@@ -1495,7 +1495,7 @@ def test_a_sent_drawing_keeps_its_pasted_photo_outside_the_text_viewport(
     )
     box = photo.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    expect(page.get_by_role("dialog", name="Image preview", exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog", name="Image viewer", exact=True)).to_be_visible()
 
 
 def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_replay(
@@ -1633,7 +1633,7 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
         )
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"
-    assert event["anchor"] == {"section": "fig"}
+    assert event["anchor"] == {"element": "fig"}
     assert "text" not in event and "at" not in event["drawing"]
     assert len(event["drawing"]["strokes"]) == 2
     expect(
@@ -1666,6 +1666,6 @@ def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
         page.keyboard.press("ControlOrMeta+Enter")
 
     event = events_model.read_events(serve.page_dir)[-1]
-    assert event["anchor"] == {"section": target}
+    assert event["anchor"] == {"element": target}
     assert page.locator("#map-street").get_attribute("selected") is None
     assert page.locator("#map-trail").get_attribute("selected") is None

@@ -3,7 +3,7 @@
 
    A drawing of a thread names two scopes on the element that stands for it
    (`threadScopes`): the thread's own, which its view reports from what it draws
-   (`threadRows`: Enter to its reply, `r` and `R` to its settlement, `p` to its move, and
+   (`threadRows`: Enter to its reply, `r` and `R` to its resolution, `p` to its move, and
    its held news), and its messages', which its transcript reports (`MessageKeys`): the
    platform's copy key and `y`, on the message the user is in by focus or by the caret
    (`messageHere`), else on the thread's latest message and its opening one, and `e` on
@@ -161,13 +161,13 @@ export const ThreadKeys = Html.component({
 });
 
 /** The rows of a thread's own commands, from what its drawing draws: whether it offers
- *  the thread's reply, whether it draws the settlement (`drawn`) and which way it says,
+ *  the thread's reply, whether it draws the resolution (`drawn`) and which way it says,
  *  the press that moves the thread to its other place and that press's words, and news
  *  it holds. A command the drawing doesn't offer is no row of its, as a thread whose
- *  head the floating panel draws apart offers no settlement of its own. */
+ *  head the floating panel draws apart offers no resolution of its own. */
 export function threadRows({
   reply,
-  settlement,
+  resolution,
   move,
   news,
 }
@@ -190,7 +190,7 @@ export function threadRows({
           }         ,
         ]
       : []),
-    ...(settlement ? settlementRows(settlement.reopen, settlement.drawn) : []),
+    ...(resolution ? resolutionRows(resolution.reopen, resolution.drawn) : []),
     // `p` presses the thread's press that moves it to Leaf's other place for it, a
     // card's Open in panel or the panel's Show on page, each of which also chooses where
     // the threads after it open (threads-in-panel.js), whose notice offers `p` to take
@@ -223,8 +223,8 @@ export function threadRows({
  *  one, so a reflexive `r` on a resolved thread never reopens it: it says "Already
  *  resolved" with a Reopen press instead (landing.ts, `sayAlreadyResolved`). Each keeps
  *  its key while the thread stands the other way, so `R` on an open thread runs no outer
- *  command. `drawn` says whether the settlement is drawn to press. */
-const settlementRows = (reopen         , drawn         )           => [
+ *  command. `drawn` says whether the resolution is drawn to press. */
+const resolutionRows = (reopen         , drawn         )           => [
   reopen
     ? {
         command: "thread.resolution.already-resolved",

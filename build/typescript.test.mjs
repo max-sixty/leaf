@@ -70,6 +70,28 @@ test("a module compiles to 1:1 line-preserving JavaScript without types, comment
     );
 });
 
+test("a non-ASCII character inside a type compiles to ASCII spaces under every Node", () => {
+  const source = [
+    "type Mark = {",
+    "  /** Shows ✕ while open. */",
+    "  open: boolean;",
+    "};",
+    'export const close = (mark: "✕") => "✕";',
+    "",
+  ].join("\n");
+  assert.equal(
+    compile(source, "browser/runtime/mark.ts"),
+    [
+      "/* Compiled from mark.ts by build/typescript.mjs; edit that file. */",
+      "",
+      "",
+      "",
+      'export const close = (mark     ) => "✕";',
+      "",
+    ].join("\n"),
+  );
+});
+
 test("syntax that doesn't erase is refused", () => {
   assert.throws(() => compile("enum Side { Left }\n", "browser/runtime/side.ts"));
 });

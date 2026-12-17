@@ -86,7 +86,7 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
-import { handBack, layerLanding } from "../../dom/focus-layers.js";
+import { handBack } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -613,7 +613,7 @@ export const commandReferenceLayer = Layer.mergeAll(
           yield* handOn(
             (atom) => registry.get(atom),
             DialogRef,
-            layerLanding(() => handBack(land)),
+            () => handBack(land),
           );
           return picked;
         });

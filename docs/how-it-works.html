@@ -479,7 +479,7 @@ sequenceDiagram
                 <h3>Write a page</h3>
                 <p id="instructions-skill">
                   The agent reads Leaf’s skill and the reference for each step: page
-                  authoring before writing, and its harness contract before handoff.
+                  authoring before writing, and its handoff reference before handoff.
                   These instructions set goals for the user’s experience and leave
                   wording and presentation to the agent.
                   <a href="#agent-guidance">Agent instructions and notices</a>
@@ -819,11 +819,11 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                   <p id="widget-completion">
                     <code>leaf task status ... running</code> names the task the agent
                     is handling in this turn, and a reply or a settled decision answers
-                    an update's task. Work that outlasts the turn, or that no update
-                    asked for, gets a task of the agent's own, a promise, which stays
-                    open across replies, revisions and sessions until the agent ends it.
-                    The agent opens it on a thread, a widget, or the whole page, and
-                    starts it with the id <code>leaf task create</code> prints:
+                    an update's task. Work that outlasts the turn gets a task of the
+                    agent's own, a promise, which stays open across replies, revisions
+                    and sessions until the agent ends it. The agent opens it on a
+                    thread, a widget, or the whole page, and starts it with the id
+                    <code>leaf task create</code> prints:
                   </p>
                   <pre
                     id="widget-completion-command"
@@ -1307,10 +1307,14 @@ flowchart TD
                   and the response loop.
                 </p>
                 <p id="contracts-hosts">
-                  Harness routes are specified in
+                  Serving and handoff live in
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/handoff.md"
+                    ><code>handoff.md</code></a
+                  >. Harness delivery and sandbox routes live in
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md"
-                    >Harness handoff and delivery</a
+                    ><code>harnesses.md</code></a
                   >
                   (<a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#claude-code"
@@ -2022,6 +2026,10 @@ flowchart TD
                   <a href="https://github.com/max-sixty/leaf/tree/main/sidecars/leaf"
                     ><code>sidecars/leaf/</code></a
                   >. Agent-facing handoff contracts live in
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/handoff.md"
+                    ><code>handoff.md</code></a
+                  >, and delivery and sandbox contracts live in
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md"
                     ><code>harnesses.md</code></a

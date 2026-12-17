@@ -1,6 +1,6 @@
 # Serving pages
 
-Serve and hand over a page as `harnesses.md` says, keeping the exact keyed URL
+Serve and hand over a page as `handoff.md` says, keeping the exact keyed URL
 `leaf server start` prints. This reference covers offline export, host binding, Leaf
 updates, lifetimes, and resuming a page.
 

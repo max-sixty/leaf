@@ -46,9 +46,11 @@ export const openerOf = (layer: object) => openers.get(layer) ?? null;
 // is the layer's own and no newer word to a hold. One the close hid them under and no
 // landing put right is a drop, as any is.
 //
-// A close inside another, as a card closing while the page map that holds it closes,
-// is part of that act: it lands nobody and tells nobody. The outer close's landing
-// takes the user on, or where it names none, the first inner landing does.
+// A close inside another, as the card closing inside the close a press on a margin
+// control makes, is part of that act: it lands nobody and tells nobody. The outer
+// close's landing takes the user on, or where it names none, the first inner landing
+// does. A layer a view draws closes by its draw instead, and lands the user from the
+// update that closed it (records/dialog-opening.js, `handOn`).
 let closing = 0;
 let deferredLanding: (() => unknown) | null = null;
 let landingLayer = false;
@@ -198,7 +200,12 @@ export function landAtReading(from: Element | null = null) {
   const held = focused(readAtom) as HTMLElement | null;
   const block = readingBlock(from);
   // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
-  // nothing, as a move.
+  // nothing, as a move. They hear neither half: let through, the passing arrival
+  // reaches every reader of where the user is, and the walk cursor
+  // (records/current-target.js) takes it for an arrival at a target and drops a parked
+  // walk, so the next `t` starts over. No platform call sets where Tab starts without a
+  // focus: a selection collapsed into the block moves it in Firefox alone, and drops
+  // the user's selection there.
   let landedAt: Element | null = null;
   try {
     withoutFocusEvents(() => {

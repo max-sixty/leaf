@@ -9,13 +9,17 @@
  * with this module's banner is its output; every other `.js` is written by hand.
  * Package authors still write plain JavaScript, which Leaf serves as written.
  *
- * Compiling strips the types (`stripTypeScriptTypes` in `strip` mode), so a source
- * holds only syntax that erases (`erasableSyntaxOnly`), trims trailing spaces, and
- * puts the banner inline on line 1. Every line of the output stands at its exact line
- * in the `.ts` source, so stack traces and breakpoints line up 1:1 with no source map,
- * and this module needs no npm dependencies. `oxfmt` (`oxfmt.config.ts`) and eslint
- * read the `.ts` sources and ignore the compiled `.js` outputs; knip and
- * dependency-cruiser read the compiled `.js`.
+ * Compiling strips the types (amaro's `transformSync` in `strip-only` mode), so a
+ * source holds only syntax that erases (`erasableSyntaxOnly`), trims trailing spaces,
+ * and puts the banner inline on line 1. Every line of the output stands at its exact
+ * line in the `.ts` source, so stack traces and breakpoints line up 1:1 with no source
+ * map. Node's own `stripTypeScriptTypes` runs the amaro bundled with that Node
+ * release, and amaro releases differ in how they blank a non-ASCII character inside a
+ * type, such as a `✕` in a field's doc comment: releases before 1.2 write non-ASCII
+ * whitespace of the same byte length, and later ones ASCII spaces. The lock pins
+ * amaro, so every Node that runs the build writes the same bytes. `oxfmt`
+ * (`oxfmt.config.ts`) and eslint read the `.ts` sources and ignore the compiled `.js`
+ * outputs; knip and dependency-cruiser read the compiled `.js`.
  *
  * Run `node build/typescript.mjs` to write every changed output after an edit, as the
  * pre-commit hook does; `node build/typescript.mjs --ensure [DIRECTORY]` updates stale
@@ -30,9 +34,9 @@
  * before rebuilding, since the rebuild would drop it.
  */
 import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "amaro";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -76,24 +80,15 @@ export const compiledModules = async (directory = root) =>
 const banner = (source) =>
   `/* Compiled from ${path.posix.basename(source)} by build/typescript.mjs; edit that file. */`;
 
-/** Strip `source`'s types without Node's notice that the API is experimental: its
- * output is fixed by the source alone, blanking each type where it stands. */
-function strip(source) {
-  const { emitWarning } = process;
-  process.emitWarning = () => {};
-  try {
-    return stripTypeScriptTypes(source, { mode: "strip" });
-  } finally {
-    process.emitWarning = emitWarning;
-  }
-}
-
 /** The JavaScript a page loads for the TypeScript module at `name`. Putting the
  * banner inline on line 1 preserves exact 1:1 line numbers with the `.ts` source;
  * trimming trailing spaces and trailing blank lines keeps the output clean for
  * whitespace hooks without moving any code line. */
 export function compile(source, name) {
-  const stripped = strip(source).replace(/[ \t]+$/gm, "");
+  const stripped = transformSync(source, { mode: "strip-only" }).code.replace(
+    /[ \t]+$/gm,
+    "",
+  );
   const newline = stripped.indexOf("\n");
   const first = newline === -1 ? stripped : stripped.slice(0, newline);
   const rest = newline === -1 ? "" : stripped.slice(newline);

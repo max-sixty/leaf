@@ -648,7 +648,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     assert live_done == {"state": "idle", "since": "2026-12-03T23:25:08.340641Z"}
     wake_model.wake_interrupted(page_dir, {"live_turn": live_done, "listening": False})
     assert nudges == []
-    [standing] = activity_reading(page_dir)["todos"]
+    [standing] = activity_reading(page_dir)["promises"]
     assert standing["state"] == "running"
 
     # 5. `agy` CLI (`GetConversation` returns None / 404): `conversation_summaries.db`
@@ -1084,7 +1084,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert retried[0][4] == "Leaf: reminder"
     assert retried[0][6].startswith(
         f"leaf wake: {page_dir}: Leaf sees no work of yours going on for "
-        f"1 waiting to-do: {todo['id']} "
+        f"1 waiting task: {todo['id']} "
     )
     claim = service_model.page_claim(page_dir)
     assert claim is not None
@@ -1131,7 +1131,7 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
 
     def standing(todo: str) -> str:
         [found] = [
-            item for item in activity_reading(page_dir)["todos"] if item["id"] == todo
+            item for item in activity_reading(page_dir)["promises"] if item["id"] == todo
         ]
         return found["state"]
 

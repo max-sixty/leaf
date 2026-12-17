@@ -368,13 +368,13 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
   );
 });
 
-// The records the server publishes for a question the agent asked and for what an
-// update of the user's is owed, so a record made from them carries every field the
+// The records the server publishes for a question the agent asked and for the task an
+// update of the user's opens, so a record made from them carries every field the
 // server sends.
-const ASKED = servedReading("question").browser.views["1"].obligations[0];
-const OWED = servedReading("on lists on both sides").browser.views[
+const ASKED = servedReading("question").browser.views["1"].questions[0];
+const UPDATE_TASK = servedReading("on lists on both sides").browser.views[
   "1"
-].obligations.find(
+].tasks.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
 );
 
@@ -399,9 +399,9 @@ test("the leading record names the outstanding question rather than the latest m
   const leading = threadLeading(thread, "Claude");
   assert.equal(thread.leading, asked);
   assert.equal(leading.word.text, "Your turn");
-  // The record an update in the thread publishes, and the workflow it stands by.
-  const owed = (id, subject, changes) => ({
-    ...OWED,
+  // The task an update in the thread opens, and the workflow it stands by.
+  const updateTask = (id, subject, changes) => ({
+    ...UPDATE_TASK,
     id: id,
     source: { kind: "update", id, subject },
     thread: "question",
@@ -421,7 +421,7 @@ test("the leading record names the outstanding question rather than the latest m
     ["move", { kind: "widget", id: "choice" }, "Try it again"],
   ])
     assert.equal(
-      said(owed(id, subject, handedBack), [
+      said(updateTask(id, subject, handedBack), [
         servedWorkflow({
           id,
           subject,
@@ -436,10 +436,10 @@ test("the leading record names the outstanding question rather than the latest m
   // Owed by the agent with no workflow in the thread to say how it stands.
   const inThread = { kind: "thread", id: "question" };
   assert.equal(
-    said(owed("gone", inThread, { state: "stalled", reason: "quiet" })),
+    said(updateTask("gone", inThread, { state: "stalled", reason: "quiet" })),
     "Uncertain",
   );
-  assert.equal(said(owed("gone", inThread, { state: "waiting" })), "Waiting");
+  assert.equal(said(updateTask("gone", inThread, { state: "waiting" })), "Waiting");
   assert.equal(threadLeading({ ...thread, leading: null }, "Claude"), null);
 });
 

@@ -1,4 +1,4 @@
-"""Widget actions and decisions: verbs local to their owning widget, declared obligation
+"""Widget actions and decisions: verbs local to their owning widget, declared question
 conditions, replay and undo, and suggestion settlements retiring their slots."""
 
 import json

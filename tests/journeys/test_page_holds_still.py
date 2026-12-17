@@ -302,7 +302,7 @@ def queue_page(serve):
             f"Ask {n}: which way should part {n} go?",
             {"element": f"ask-{n}"},
             "agent",
-            obligation=True,
+            question=True,
         )
     return Built(live_url(url), serve.page_dir, QUEUE_PAGE)
 

@@ -134,12 +134,12 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
     assert seeded, "no example ships a log; this gate is reading nothing"
     read = 0
     for example in seeded:
-        # Only messages carrying HTML or obligations exercise this door. Plain
+        # Only messages carrying HTML or questions exercise this door. Plain
         # threads are covered by the complete fixture check.
         fragments = [
             event
             for event in read_event_lines(seed_log(example))
-            if logged_fragment(event) or event.get("obligation")
+            if logged_fragment(event) or event.get("question")
         ]
         if not fragments:
             continue
@@ -162,7 +162,7 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
                     root,
                     "--text",
                     event["text"],
-                    *(["--question"] if event.get("obligation") else []),
+                    *(["--question"] if event.get("question") else []),
                 ],
             )
             assert posted.exit_code == 0, (
@@ -170,7 +170,7 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
                 f"{posted.output}"
             )
     assert read, (
-        "no seeded event carries HTML or an obligation, so this read nothing — see "
+        "no seeded event carries HTML or a question, so this read nothing — see "
         "examples/AGENTS.md on what a log is for"
     )
 

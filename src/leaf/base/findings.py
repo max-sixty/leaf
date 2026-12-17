@@ -2546,7 +2546,7 @@ _TEXT = {
     # The thread and task commands' refusals (`thread`, `tasks.cmd_create`), before or
     # beside the append door's. `held` is what the log holds a refused id as
     # (`authored_checks.admission.logged_id`), and `answer` the command that answers an
-    # owed update (`activity.answer_command`).
+    # update's task (`activity.answer_command`).
     "unknown-comment": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2658,7 +2658,7 @@ _TEXT = {
         _IN_THREAD,
         lambda at, v: (
             f"thread {v['thread']!r} has no unanswered update at that reference —"
-            " `--no-reply` only settles an owed update"
+            " `--no-reply` only settles an update you owe an answer"
         ),
     ),
     "not-a-reply": _refuses(

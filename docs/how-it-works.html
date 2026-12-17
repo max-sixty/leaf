@@ -363,7 +363,7 @@ sequenceDiagram
                 <strong>The user chooses “Pause the producer”.</strong> The browser
                 draws that choice immediately. The server validates the action against
                 the registry and appends its meaning to the event log. The server’s next
-                reading supplies the choice’s effect on obligations and work owed.
+                reading supplies the choice’s effect on questions and tasks.
               </li>
               <li id="exchange-delivery">
                 <strong>Leaf delivers the update.</strong> The harness brings the choice
@@ -382,12 +382,12 @@ sequenceDiagram
                 answers in its thread.
               </li>
             </ol>
-            <p id="exchange-obligations">
-              An <strong>obligation</strong> records an input or answer owed and whose
-              turn it is: first the user’s queue-policy choice, then the agent’s
-              incorporation of that choice. A <strong>to-do</strong> records work the
-              agent owes, such as measuring the importer’s throughput. Obligations and
-              to-dos supply the
+            <p id="exchange-questions-tasks">
+              A <strong>question</strong> records what the user is asked, here the
+              queue-policy choice, and a <strong>task</strong> records work the agent
+              owes: incorporating that choice, which the user’s pick opened, or work it
+              promised of its own accord, such as measuring the importer’s throughput.
+              Each records whose turn it is. Questions and tasks supply the
               <a href="#progress-on-lists">On Me and On agent lists</a>; threads keep
               the conversation, and workflows track the handling of updates.
             </p>
@@ -596,13 +596,14 @@ leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updat
 leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
-                  registry entry declares <code>awaits</code>, creates an
-                  <em>obligation</em> on the user’s On Me list, with a prompt, typed
+                  registry entry declares <code>awaits</code>, puts a
+                  <em>question</em> on the user’s On Me list, with a prompt, typed
                   answer, and lifecycle; the <code>lf-group</code> the author puts
                   around it supplies the prompt in its <code>label</code>. The log
-                  carries the user’s decision across revisions, and the agent settles
-                  the obligation with <code>leaf task status … done</code> once it has
-                  acted on it (stamping a new revision only when the page itself
+                  carries the user’s decision across revisions. The user’s pick answers
+                  the question and opens a <em>task</em> for the agent, which settles it
+                  with <code>leaf task status … done</code> once it has acted on the
+                  decision (stamping a new revision only when the page itself
                   changes).
                 </p>
                 <details id="decision-example">
@@ -639,13 +640,13 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     widget settles with
                     <code>leaf task status &lt;page&gt; &lt;event-id&gt; done</code>
                     once the agent has acted on it; the log keeps the pick across later
-                    revisions, so the revised HTML does not echo it. An obligation
-                    embedded in a thread message receives a thread reply, because that
+                    revisions, so the revised HTML does not echo it. A pick on a widget
+                    in a thread message receives a thread reply, because that
                     message's HTML is fixed. Moving a card can require no answer; the
                     agent still receives the event. Resolving a thread takes it off the
                     user's list and leaves a comment the agent has not answered owed its
                     reply, which goes into the resolved thread; the agent may reopen it.
-                    A multi-select obligation submits the choice when the user presses
+                    A multi-select question submits the choice when the user presses
                     Done.
                   </p>
                   <p id="delivery-envelope">
@@ -805,36 +806,36 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                   <code>leaf page close ./review</code> drops this session’s claim and
                   stops watching the page (a session server stops once no session holds
                   it). Leaf refuses it while an update awaits its ack or an answer, or
-                  an agent to-do is open. If the agent ends a turn with a delivered
+                  a task the agent opened is open. If the agent ends a turn with a delivered
                   update unanswered, the Stop hook tells it so (<a href="#turn-end"
                     >Stop hook checks</a
                   >).
                 </p>
                 <details id="turn-end-details">
-                  <summary>Background work and durable to-dos</summary>
+                  <summary>Background work and durable tasks</summary>
                   <p id="long-work">
                     Work longer than a few minutes runs in background workers, whose
                     results start another agent turn.
                   </p>
                   <p id="widget-completion">
-                    <code>leaf task status ... running</code> names the update or to-do
-                    the agent is handling in this turn, and a reply or stamped decision
-                    answers the update. Work that outlasts the turn, or that no update
-                    asked for, gets a to-do, which stays open across replies, revisions
-                    and sessions until the agent ends it. The agent opens it on a
-                    thread, a widget that takes to-dos, or the whole page, and starts it
-                    with the id <code>leaf task create</code> prints:
+                    <code>leaf task status ... running</code> names the task the agent
+                    is handling in this turn, and a reply or a settled decision answers
+                    an update's task. Work that outlasts the turn, or that no update
+                    asked for, gets a task of the agent's own, a promise, which stays
+                    open across replies, revisions and sessions until the agent ends it.
+                    The agent opens it on a thread, a widget, or the whole page, and
+                    starts it with the id <code>leaf task create</code> prints:
                   </p>
                   <pre
                     id="widget-completion-command"
                   ><code class="language-bash">leaf task create ./review page --title "Check the importer policy"
-leaf task status ./review &lt;todo-id&gt; running --text "Checking the importer under load"
+leaf task status ./review &lt;task-id&gt; running --text "Checking the importer under load"
 # Run the check and put its result on the page.
-leaf task status ./review &lt;todo-id&gt; done --text "The load check is recorded on the page"</code></pre>
-                  <p id="todo-completion">
-                    A to-do ends as <code>done</code>, <code>failed</code>, or
+leaf task status ./review &lt;task-id&gt; done --text "The load check is recorded on the page"</code></pre>
+                  <p id="promise-completion">
+                    A promise ends as <code>done</code>, <code>failed</code>, or
                     <code>dropped</code>, with a note saying where its result is or why
-                    there is none. Until then the to-do stays on the agent's list, On
+                    there is none. Until then it stays on the agent's list, On
                     Claude.
                   </p>
                 </details>
@@ -1088,9 +1089,8 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Track work</strong><br />Open work that outlasts a turn
-                        or answers no update, start an update or to-do with its current
-                        operation, end a to-do with its outcome, or arrange steps in the
-                        plan.
+                        or answers no update, start a task with its current operation,
+                        end a task with its outcome, or arrange steps in the plan.
                       </td>
                       <td>
                         <code>leaf task create</code><br /><code>leaf task status</code>
@@ -1305,7 +1305,7 @@ flowchart TD
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/conversation-loop.md"
                     >Conversation loop</a
                   >
-                  owns the delivery envelope, handling lookup, to-dos, starts, statuses,
+                  owns the delivery envelope, handling lookup, tasks, starts, statuses,
                   and the response loop.
                 </p>
                 <p id="contracts-hosts">
@@ -1523,7 +1523,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="harness-row-stop">
-                    <th scope="row">Turn-end obligation check</th>
+                    <th scope="row">Turn-end check for owed work</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
@@ -1826,7 +1826,7 @@ flowchart TD
               <h2>Delivery and idle wakes</h2>
               <p id="harness-delivery-summary">
                 Every harness injects page updates mid-turn and holds turn completion
-                when obligations remain (<a href="#delivery">ack rules</a>); they differ
+                while answers are owed (<a href="#delivery">ack rules</a>); they differ
                 in how Leaf wakes an idle session and reads live turn state between
                 hooks.
               </p>
@@ -2066,7 +2066,7 @@ flowchart TD
               <h2>Records</h2>
               <p id="ontology-lede">
                 The page directory holds the durable record. The server derives threads,
-                obligations, workflows and attention from it; the browser combines that
+                questions, tasks, workflows and attention from it; the browser combines that
                 reading with authored values and pending updates. The table
                 distinguishes stored facts, computed records and browser state.
               </p>
@@ -2102,7 +2102,7 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Kinds<span popover
                           >Comment, reply, reaction, widget action, undo, pickup, or
-                          to-do. Browser and agent commands pass through the same
+                          task. Browser and agent commands pass through the same
                           validation gate.</span
                         ></lf-gloss
                       >
@@ -2161,26 +2161,28 @@ flowchart TD
                     </td>
                     <td>update event id</td>
                   </tr>
-                  <tr id="ontology-obligation">
-                    <th scope="row">Obligation</th>
+                  <tr id="ontology-question">
+                    <th scope="row">Question</th>
                     <td>
-                      Input or answer owed by the user or agent
+                      What a widget or an agent's message asks the user
                       <lf-gloss class="note-cue"
                         >States<span popover
                           >Tracks source, typed answer, next actor, and standing:
-                          waiting, running, stalled, later, on hold, or ended.</span
+                          waiting, running, stalled, later, on hold, or ended. A task
+                          tracks the same.</span
                         ></lf-gloss
                       >
                     </td>
-                    <td>
-                      <code>widget:</code> or <code>message:</code> + source for a
-                      question; an update's event id
-                    </td>
+                    <td><code>widget:</code> or <code>message:</code> + source id</td>
                   </tr>
-                  <tr id="ontology-todo">
-                    <th scope="row">To-do</th>
-                    <td>Agent work owed until ended; holds its thread on the agent.</td>
-                    <td>event id</td>
+                  <tr id="ontology-task">
+                    <th scope="row">Task</th>
+                    <td>
+                      Work the agent owes: the answer to an update, or a promise it
+                      made, which stays owed until it ends it and holds its thread on
+                      the agent.
+                    </td>
+                    <td>id of the event that opened it</td>
                   </tr>
                   <tr id="ontology-attention">
                     <th scope="row">Attention</th>
@@ -2193,7 +2195,7 @@ flowchart TD
                     <th scope="row">On Me, On <em>agent</em>, Done</th>
                     <td>
                       User list, agent list, and finished work selected from
-                      obligations, to-dos, and workflows.
+                      questions, tasks, and workflows.
                     </td>
                     <td>one selection per reading</td>
                   </tr>
@@ -2247,12 +2249,13 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Work records determine attention
-  accDescr: An update has a workflow, an answer request creates an obligation, and the agent's promise or task creates a to-do. These records determine whose turn is next and which work is finished, supplying each thread's leading record and the page's work lists.
+  accDescr: An update has a workflow and opens a task, the agent's promise opens a task, and a widget or message that asks the user opens a question. These records determine whose turn is next and which work is finished, supplying each thread's leading record and the page's work lists.
   subgraph Records["Record creation"]
     direction LR
     Update["Update"] --&gt; Workflow["Workflow"]
-    Request["Answer&lt;br/&gt;request"] --&gt; Obligation["Obligation"]
-    Promise["Promise&lt;br/&gt;or task"] --&gt; Todo["To-do"]
+    Update --&gt; Task["Task"]
+    Promise["Agent's&lt;br/&gt;promise"] --&gt; Task
+    Ask["Widget or message&lt;br/&gt;that asks"] --&gt; Question["Question"]
   end
   Records --&gt;|records| Reading["Whose turn is next?&lt;br/&gt;Which work is finished?"]
   Reading --&gt; Views["Thread leading record&lt;br/&gt;On Me · On agent · Done"]
@@ -2260,9 +2263,10 @@ flowchart TD
                 </lf-diagram>
                 <figcaption>
                   Threads hold messages and anchor to a passage, widget or page.
-                  Workflows track an update’s delivery and work stage; obligations track
-                  the answer owed and its next actor; to-dos keep a promise owed until
-                  explicitly ended. The same records supply each thread’s attention and
+                  Workflows track an update’s delivery and work stage; questions track
+                  what the user is asked and its next actor; tasks track what the agent
+                  owes, which its answer settles for an update and only its explicit
+                  end settles for a promise. The same records supply each thread’s attention and
                   the page-wide lists, including widget questions.
                 </figcaption>
               </figure>
@@ -2757,7 +2761,7 @@ flowchart TD
                   and sends the word with the action.</lf-note
                 >
                 <lf-note at="16"
-                  >The obligation's typed answer comes from the current
+                  >The question's typed answer comes from the current
                   <code>choose</code> value.</lf-note
                 >
               </lf-code>
@@ -2946,7 +2950,7 @@ flowchart TD
                   >
                   <lf-note at="39"
                     >The widget said this pick answers its question, so it completes the
-                    obligation. <code>null</code> means it closes no thread; a widget
+                    question. <code>null</code> means it closes no thread; a widget
                     with a <code>resolves</code> attribute would name one here.</lf-note
                   >
                   <lf-note at="61"
@@ -3094,7 +3098,7 @@ flowchart TD
               A request to permit an action is an ordinary decision: an
               <code>lf-options</code> whose options take the action its question's
               heading and prose describe or keep things as they are, so declining is an
-              answer too. Its pick answers the widget's obligation on On Me, and
+              answer too. Its pick answers the widget's question on On Me, and
               choosing it again reopens it. Each request is independent of other
               unanswered widgets and page stamps, and the pick persists with the
               widget's id across unrelated edits. When the action or evidence changes
@@ -3258,7 +3262,7 @@ flowchart TD
               <p id="progress-lede" class="gist">
                 Leaf distinguishes <strong>progress on one update</strong> from
                 <strong>the page’s status</strong>. A busy agent has not necessarily
-                started every comment. The agent names the update or to-do it is
+                started every comment. The agent names the task it is
                 handling and the work it is doing, in one line. That line appears beside
                 the relevant thread or widget and in the panel; replies carry the
                 results.
@@ -3355,7 +3359,7 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >How<span popover
                           >Via a progress message in the thread,
-                          <code>leaf task status ... running</code>, a widget to-do, or
+                          <code>leaf task status ... running</code>, a task on a widget, or
                           a Claude Code line fork.</span
                         ></lf-gloss
                       >
@@ -3412,8 +3416,8 @@ flowchart TD
                 </tbody>
               </table>
               <p id="stages-owed">
-                A comment needs a thread reply; a page-widget obligation needs a stamped
-                revision.
+                A comment needs a thread reply; a press on a page widget needs
+                <code>leaf task status … done</code>.
               </p>
               <details id="stages-owed-details">
                 <summary>Draft edits, card moves, resolves, and Done buttons</summary>
@@ -3567,8 +3571,8 @@ flowchart TD
               <h2>The On lists</h2>
               <p id="progress-lists-meaning">
                 The panel's On view gathers outstanding work across the page, using the
-                <a href="#ontology-relations">obligations, to-dos and workflows</a>
-                defined under State. A status line alone creates no obligation.
+                <a href="#ontology-relations">questions, tasks and workflows</a>
+                defined under State. A status line alone puts nothing on either list.
               </p>
               <table id="progress-list-members">
                 <thead>
@@ -3581,7 +3585,7 @@ flowchart TD
                   <tr>
                     <td>On Me</td>
                     <td>
-                      Open obligations: each widget that asks, on the page or in a
+                      Open questions: each widget that asks, on the page or in a
                       thread message; each agent message sent with
                       <code>--question</code>; and each update the user needs to send
                       again.
@@ -3590,15 +3594,16 @@ flowchart TD
                   <tr>
                     <td>On Claude (or the attached agent’s name)</td>
                     <td>
-                      Updates still owed a reply or a stamped revision, and open agent
-                      to-dos.
+                      Open tasks: updates still owed a reply or
+                      <code>leaf task status … done</code>, and the agent's open
+                      promises.
                     </td>
                   </tr>
                   <tr>
                     <td>Done</td>
                     <td>
-                      Each list’s finished records: answered or withdrawn obligations
-                      and ended to-dos. User decisions appear under On Me; answered
+                      Each list’s finished records: answered or withdrawn questions and
+                      ended tasks. User decisions appear under On Me; answered
                       conversations under the agent’s list. A decision recorded in a
                       revision finishes the widget’s record, without a duplicate update
                       in Done.
@@ -3609,22 +3614,22 @@ flowchart TD
               <p id="progress-lists-answer">
                 On the page, an item On Me is answered only in the widget or thread that
                 asks it, and Leaf adds no control of its own to end one. A widget’s
-                obligation is answered when the widget says the user's action on it
+                question is answered when the widget says the user's action on it
                 answered it (<code>awaits</code>), as a pick does, or the Done a
                 multi-select choice offers as its own control. A question in a thread is
                 answered by the user’s reply there, in words or a reaction such as 👍.
-                The agent ends its to-dos with
+                The agent ends its promises with
                 <code>leaf task status ... done|failed|dropped</code>, settles a page
                 widget decision with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
                 resolving its thread. Done history records the outcome, including
-                withdrawn obligations and failed or dropped to-dos.
+                withdrawn questions and failed or dropped promises.
               </p>
 
               <p id="progress-lists-thread">
                 A thread’s attention identifies which side it awaits, using its updates,
-                questions, and to-dos. The page-wide lists collect that work across
+                questions, and tasks. The page-wide lists collect that work across
                 threads and widgets. While a thread about a decision awaits the agent,
                 its unanswered update represents the work on the agent’s list; the
                 decision returns to On Me when it needs the user again.
@@ -3729,7 +3734,7 @@ flowchart TD
                       ></strong
                     >
                     Names the current operation beside the thread or widget and in All
-                    pages, and settles a page widget decision (or finishes a to-do) with
+                    pages, and settles a page widget decision (or finishes a promise) with
                     <code>done</code>.
                   </li>
                   <li id="updates-written-idle">
@@ -3801,7 +3806,7 @@ flowchart TD
                 the On view's list of the agent's work and which On Me can group by. It
                 shows each goal, the step under way, the steps finished with where their
                 results are, and the steps ahead, including those waiting on the user.
-                Each step is a to-do or an obligation and shows its title, owner and
+                Each step is a task or a question and shows its title, owner and
                 state, and a goal is done once its steps are, so the outline never says
                 more than the work does.
               </p>
@@ -3810,22 +3815,22 @@ flowchart TD
                 <p>
                   <code>leaf task plan</code> reads the complete outline from stdin.
                   Depth 0 is a goal, a heading over the steps one level deeper. A step
-                  written as <code>todo</code> opens a to-do with that title, and a step
-                  written as <code>item</code> names an existing to-do or obligation.
+                  written as <code>task</code> opens a task with that title, and a step
+                  written as <code>item</code> names an existing task or question.
                 </p>
                 <pre
                   id="progress-plan-command"
                 ><code class="language-bash">leaf task plan ./review &lt;&lt;'EOF'
 [{"depth": 0, "title": "Review the queue policy"},
- {"depth": 1, "todo": "Read the current policy"},
+ {"depth": 1, "task": "Read the current policy"},
  {"depth": 1, "item": "widget:queue-policy"},
- {"depth": 1, "todo": "Write the new policy"}]
+ {"depth": 1, "task": "Write the new policy"}]
 EOF</code></pre>
                 <p>
-                  The agent starts and ends a step's to-do as it starts and ends any
+                  The agent starts and ends a step's task as it starts and ends any
                   other, so the plan follows the work without being written again.
                   Rewriting the plan replaces its arrangement; an empty list clears it.
-                  Removing a to-do or obligation from the outline ends nothing: it stays
+                  Removing a task or question from the outline ends nothing: it stays
                   owed until the agent or the user ends it.
                 </p>
               </details>
@@ -5467,7 +5472,7 @@ sequenceDiagram
               <p id="fork-writes">
                 Leaf posts each ask as the agent's message, as the agent's
                 <code>leaf thread</code> command would. The user's pick answers a
-                choice, and any other ask carries an obligation, which their reply
+                choice, and any other ask carries a question, which their reply
                 answers. A question asked again goes in its thread, and reopens the
                 thread if the user closed it. Any other opens a thread of its own, on
                 that passage, or on the page as a whole where the fork named none. Where
@@ -5944,9 +5949,9 @@ sequenceDiagram
               <summary>The On Me walk can leave the panel's filtered list</summary>
               <p id="navigation-queue-rule">
                 <kbd>m</kbd> / <kbd>Shift</kbd> + <kbd>m</kbd> walk work waiting on the
-                user: open obligations and updates to send again. The walk reveals
+                user: open questions and updates to send again. The walk reveals
                 closed tabs or disclosures and can leave a filtered panel list. A
-                single-choice obligation ends when answered; a multi-select choice waits
+                single-choice question ends when answered; a multi-select choice waits
                 for Done. Later presses walk the remaining work. The answer that leaves
                 none makes the panel say “Nothing waiting on me”, and so does each press
                 after it.
@@ -6045,9 +6050,9 @@ sequenceDiagram
                 accessible.
               </p>
               <p id="navigation-comment-return">
-                <kbd>m</kbd>, <kbd>c</kbd>, <kbd>Escape</kbd> returns to the obligation
+                <kbd>m</kbd>, <kbd>c</kbd>, <kbd>Escape</kbd> returns to the question
                 and its option keys; another Escape lets it go. Commenting from an
-                option or aiming at that obligation has the same return. A visual
+                option or aiming at that question has the same return. A visual
                 comment returns to its current response proxy. A whole-page comment
                 stays in the panel’s field; closing a comment on selected words clears
                 the selection.
@@ -6200,7 +6205,7 @@ sequenceDiagram
 flowchart TD
   accTitle: One state feeds every renderer
   accDescr: Authored initial values, the server's reading and this tab's pending gestures combine into one current state. Renderers select the parts they read and draw the interface.
-  Inputs["Authored initial values&lt;br/&gt;Server’s recorded state&lt;br/&gt;This tab’s pending gestures"] --&gt; State["Current state&lt;br/&gt;Values · threads · obligations"]
+  Inputs["Authored initial values&lt;br/&gt;Server’s recorded state&lt;br/&gt;This tab’s pending gestures"] --&gt; State["Current state&lt;br/&gt;Values · threads · questions · tasks"]
   State --&gt;|selectors| Renderers["Widgets · threads&lt;br/&gt;Floating panel · page marks"]
 </pre>
               </lf-diagram>
@@ -6214,7 +6219,7 @@ flowchart TD
             </figure>
             <p id="browser-server-folds">
               The server supplies actions in effect for the displayed revision, threads,
-              obligations and activity (<a href="#data-fold">Current state</a>). The
+              questions, tasks and activity (<a href="#data-fold">Current state</a>). The
               browser applies them to authored values and adds only what pending
               gestures decide by themselves.
             </p>
@@ -6366,12 +6371,13 @@ flowchart TD
                 </tr>
               </tbody>
             </table>
-            <details id="runtime-pending-obligations">
-              <summary>Which obligation changes appear immediately?</summary>
-              <p id="browser-updates-obligations">
-                The server computes obligation completion from the whole log. A user’s
-                answer changes the widget and its answer in the On view immediately, and
-                an obligation whose widget declares <code>awaits</code> leaves the list
+            <details id="runtime-pending-questions">
+              <summary>Which question changes appear immediately?</summary>
+              <p id="browser-updates-questions">
+                The server computes whether a question is answered from the whole log. A
+                user’s answer changes the widget and its answer in the On view
+                immediately, and a question whose widget declares <code>awaits</code>
+                leaves the list
                 in the same press; server state confirms it. Replies to thread questions
                 take effect locally at once. Thread turns also come from the server,
                 with local adjustments for a comment being sent or refused.
@@ -6453,7 +6459,7 @@ flowchart TD
             <p id="browser-drawing-proof">
               Computing state and drawing it are separate: what a renderer draws is a
               kept reading (<a href="#derived-data">Derived data</a>). Widgets, threads,
-              the obligation view, panel and page marks register as renderers. Each
+              the question view, panel and page marks register as renderers. Each
               state has an epoch number. Renderers report when they have presented it;
               those reports stay outside state, so a slow or failed paint cannot change
               the facts.
@@ -6463,9 +6469,9 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: Presentation follows the DOM it needs
-  accDescr: Page marks may add text; threads locate passages in that text; obligations may live inside those threads. These presentation dependencies establish the drawing order.
+  accDescr: Page marks may add text; threads locate passages in that text; questions may live inside those threads. These presentation dependencies establish the drawing order.
   Marks["Page marks&lt;br/&gt;May add text"] --&gt; Threads["Threads&lt;br/&gt;Locate passages in that text"]
-  Threads --&gt; Obligations["Obligations&lt;br/&gt;May live inside those threads"]
+  Threads --&gt; Questions["Questions&lt;br/&gt;May live inside those threads"]
 </pre>
               </lf-diagram>
               <figcaption>
@@ -6653,7 +6659,7 @@ flowchart LR
               Undo need the served page. An agent need not be running to record a choice
               on a live server. Either way the file holds none of the conversation with
               the agent, on screen or in its source: no threads or their attachments,
-              to-dos, plan or version notes. Pages containing live samples cannot
+              tasks, plan or version notes. Pages containing live samples cannot
               export.
             </p>
           </section></lf-tab
@@ -6925,7 +6931,7 @@ flowchart LR
                 <summary>Declaration — <code>registry.json</code></summary>
                 <p id="verdict-declaration-lede">
                   Leaf’s server reads <code>registry.json</code> and never runs the
-                  module, so every attribute, verb, and obligation rule lives here.
+                  module, so every attribute, verb, and question rule lives here.
                 </p>
                 <lf-code id="verdict-declaration">
                   <pre><code class="language-json">
@@ -7210,7 +7216,7 @@ lf-verdict {
                 </thead>
                 <tbody>
                   <tr id="form-declaration">
-                    <th scope="row">Server-known schema &amp; obligations</th>
+                    <th scope="row">Server-known schema &amp; questions</th>
                     <td>Registry declaration key</td>
                     <td><code class="nowrap">awaits</code></td>
                   </tr>

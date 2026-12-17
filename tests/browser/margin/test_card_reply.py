@@ -11,8 +11,8 @@ from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
     HOLD_MOTION,
-    OBLIGATION_PAGE,
     PANEL_PAGE,
+    QUESTION_PAGE,
     panel_comment,
 )
 from render_cases_layout import solid_png
@@ -38,7 +38,7 @@ from browser.margin import (
     CARD_AND_REPLY,
     CARD_AT_REST,
     CARD_OUTLINE,
-    COMMENT_ON_OBLIGATION,
+    COMMENT_ON_QUESTION,
     DRAFTING_CARD,
     LONG_THREAD,
     LONG_THREAD_PAGE,
@@ -341,7 +341,7 @@ def test_a_reply_next_on_me_lands_on_rings_its_card(browser, serve):
     the ring, whole, as for the thread itself: the card is the thread's one frame. A
     message wearing its own outline would be a frame in the frame whose top its sticky
     head paints over."""
-    question = {**LONG_THREAD[1], "obligation": True}
+    question = {**LONG_THREAD[1], "question": True}
     page = open_page(
         browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, question])
     )
@@ -639,7 +639,7 @@ def test_next_on_me_opens_a_long_question_clear_of_its_words_far_below(browser, 
     question = {
         **LONG_THREAD[1],
         "text": "Should the old layer close to the page or to the control? " * 14,
-        "obligation": True,
+        "question": True,
     }
     page = open_page(
         browser, serve(FAR_THREAD_PAGE, events=[LONG_THREAD_ROOT, question])
@@ -1665,7 +1665,7 @@ def test_the_margin_reply_keeps_its_shape_when_the_user_enters_it(browser, serve
     color_scheme = "light"
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION]),
         color_scheme=color_scheme,
     )
     resized(page, 1440, 900)
@@ -1966,7 +1966,7 @@ def test_anchored_thread_reading_keys_and_page_return(browser, serve):
 )
 def test_a_sent_comment_keeps_its_text_viewport(browser, serve, text, zoom):
     """Sharing the editor's measure, the card holds the sent words inside its scrollport."""
-    page = open_page(browser, serve(OBLIGATION_PAGE), init_script=MARGIN_EDITOR_ROOTS)
+    page = open_page(browser, serve(QUESTION_PAGE), init_script=MARGIN_EDITOR_ROOTS)
     resized(page, 1200, 900)
     page.evaluate("zoom => document.documentElement.style.zoom = zoom", zoom)
     send_anchored_comment(page, text.rstrip())
@@ -1982,7 +1982,7 @@ def test_a_sent_comment_keeps_its_text_viewport(browser, serve, text, zoom):
 def test_open_reply_keeps_its_first_line_after_card_moves_to_right_rail(browser, serve):
     """A draft opened below its target keeps its reply's first line once the rail
     widens and the card stands beside it: a new line grows the card down from it."""
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION]))
     resized(page, 1000, 900)
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
     preview = page.locator(".lf-margin-preview")

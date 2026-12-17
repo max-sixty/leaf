@@ -161,7 +161,7 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
         "action_page_obligation": {
             "kind": "action",
             "meaning": {"scope": "page"},
-            "answer": {"kind": "task"},
+            "answer": {"kind": "status"},
         },
         "action_in_thread": {
             "kind": "action",
@@ -622,7 +622,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ts": long_ago,
             "detail": "Running integration tests",
             "detail_source": {"item": "u1"},
-            "obligations": [],
+            "answers": [],
         },
     )
     plan_without_line = _plan(
@@ -634,7 +634,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ts": long_ago,
             "detail": None,
             "detail_source": None,
-            "obligations": [{"id": "u1"}],
+            "answers": [{"id": "u1"}],
         },
     )
 
@@ -673,7 +673,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 "kind": "comment",
                 "id": "m1",
                 "anchor": {"quote": "Ship dark."},
-                "obligation": True,
+                "question": True,
             },
             again="",
             found=[],

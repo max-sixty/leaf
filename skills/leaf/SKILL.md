@@ -51,7 +51,7 @@ Give the user's questions and changes of direction priority, and keep the page c
 [SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
 
 The user looks to their On Me list for what needs them, so everything waiting on them is
-an obligation there, whether or not your next step depends on it. A widget that asks puts
+a question there, whether or not your next step depends on it. A widget that asks puts
 itself on the list, and you register anything else before a page heading, a chat open item
 or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
 

@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
-    expect_obligations_answered,
+    expect_questions_answered,
     holding,
     http_error_console,
     leaf_page,
@@ -90,7 +90,7 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
     expect(hold).to_have_attribute("aria-pressed", "true")
     expect(hold).to_have_attribute("aria-disabled", "false")
     expect(hold).to_have_attribute("title", "Safest")
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
     page_data_model.cmd_data_set(
         serve.page_dir, "verdict-notes", {"ship": "Cheapest", "hold": "Slowest"}
     )
@@ -98,7 +98,7 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
 
     undo(page)
     expect(hold).to_have_attribute("aria-pressed", "false")
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
 
     held = []
     page.route("**/api/event", lambda route: held.append(route))
@@ -111,7 +111,7 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
     page.unroute("**/api/event")
     round_trip(page)
     assert decisions(serve.page_dir) == [("verdict", "hold"), ("verdict", "ship")]
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     hold.click(modifiers=["Alt"])
     expect(page.locator('[data-lf-mark~="pending"]')).to_have_attribute(
@@ -331,12 +331,12 @@ def test_a_component_with_no_code_for_leaf_records_what_its_declaration_names(
     page = open_page(request.getfixturevalue(engine), url)
     select = page.locator("#plan-choice")
     shown = select.get_by_role("combobox")
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
 
     with sending(page, "the pick"):
         pick(page, "plan-choice", "team")
     assert chosen(serve.page_dir) == [("plan-choice", "team")]
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     select.locator('demo-option[value="team"]').evaluate(
         "node => { node.textContent = 'Team, billed yearly'; }"
@@ -345,11 +345,11 @@ def test_a_component_with_no_code_for_leaf_records_what_its_declaration_names(
 
     navigate(page, url)
     expect(shown).to_have_value("Team")
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     undo(page)
     expect(shown).to_have_value("")
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
 
     tab_onto(shown)
     page.keyboard.press("Enter")
@@ -361,7 +361,7 @@ def test_a_component_with_no_code_for_leaf_records_what_its_declaration_names(
     expect(shown).to_have_value("Scale")
     # The reload's set and the Undo's recorded nothing of their own.
     assert chosen(serve.page_dir) == [("plan-choice", "team"), ("plan-choice", "scale")]
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
 
 def test_a_recorded_property_shows_what_the_page_holds(browser, serve):

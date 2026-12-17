@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, PANEL_PAGE, panel_comment
+from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
 from render_harness import (
     LONG_PAGE,
     expect_preview_words,
@@ -27,10 +27,10 @@ from render_harness import (
 )
 
 from browser.margin import (
-    ACTION_ON_OBLIGATION,
-    COMMENT_ON_OBLIGATION,
+    ACTION_ON_QUESTION,
+    COMMENT_ON_QUESTION,
     LONG_THREAD_ROOT,
-    PARAGRAPH_ON_OBLIGATION,
+    PARAGRAPH_ON_QUESTION,
     WORDS_RIGHT,
 )
 from browser.threads import append_agent_reply
@@ -50,11 +50,11 @@ def test_a_thread_card_is_unseen_until_its_first_placement_lands(browser, serve)
         page = open_page(
             browser,
             serve(
-                OBLIGATION_PAGE,
+                QUESTION_PAGE,
                 events=[
-                    COMMENT_ON_OBLIGATION,
+                    COMMENT_ON_QUESTION,
                     {
-                        **COMMENT_ON_OBLIGATION,
+                        **COMMENT_ON_QUESTION,
                         "text": "Check the tools separately.",
                         "anchor": {"element": "tools"},
                     },
@@ -97,7 +97,7 @@ def test_a_margin_card_clears_its_row_without_sacrificing_message_width(
     """A card clears its margin row only where the row has room for the measure it
     may widen to, and otherwise stands beside the words. Either way a short message
     keeps it at the least width, or the window's room where that is narrower."""
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[PARAGRAPH_ON_OBLIGATION]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[PARAGRAPH_ON_QUESTION]))
     resized(page, width, 900)
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
     preview = page.locator(".lf-margin-preview")
@@ -455,7 +455,7 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     by the panel's Show on page, which asked for the page alone."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -505,7 +505,7 @@ def test_a_caret_an_opening_left_in_the_reply_crosses_to_the_small_screen(
     next letter the user types goes into it rather than running a thread command."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1440, 900)
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
@@ -527,7 +527,7 @@ def test_widening_from_a_thread_in_the_panel_lands_in_its_card(browser, serve):
     replaces, which left them on the page's body once that view went."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 390, 760)
     margins_laid_out(page)
@@ -549,7 +549,7 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
     """No card draws a resolved thread that holds no draft, so the floating panel shows
     it. Reopening it there lets the page draw it again: the thread goes back to its card
     beside its passage, and the user standing on it goes with it."""
-    page_dir_url = serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION])
+    page_dir_url = serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION])
     (comment,) = [
         event
         for event in event_log.read_events(serve.page_dir)
@@ -595,7 +595,7 @@ def test_a_reflow_that_moves_a_marker_carries_its_open_card(browser, serve):
     of those cases is to the margin.
     """
     width = 1440
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION]))
     resized(page, width, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
     marker.evaluate(
@@ -642,7 +642,7 @@ def test_a_card_under_a_containing_block_stands_beside_its_cluster(
     the fixed card, so a spot or a length written as a client one would be moved or
     scaled by the transform; carried across, the card stays where and as wide as the
     rule put it."""
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[PARAGRAPH_ON_OBLIGATION]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[PARAGRAPH_ON_QUESTION]))
     resized(page, 1920, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
     marker.evaluate(
@@ -685,8 +685,8 @@ def test_a_card_under_a_containing_block_stands_beside_its_cluster(
     assert after == pytest.approx(before, abs=0.5), (before, after)
 
 
-QUOTED_ON_OBLIGATION = {
-    **COMMENT_ON_OBLIGATION,
+QUOTED_ON_QUESTION = {
+    **COMMENT_ON_QUESTION,
     "anchor": {"element": "sec-mounts", "quote": "one came down in January"},
 }
 
@@ -753,7 +753,7 @@ def test_a_scroll_that_carries_the_card_only_updates_the_rail_tab_stop(browser, 
     scrolling must not rewrite the paint that already stands in the page's plane."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION, QUOTED_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION, QUOTED_ON_QUESTION]),
     )
     resized(page, 1440, 600)
     marker = page.locator('[data-lf-margin-for="bracket"] .lf-margin-marker')
@@ -906,14 +906,14 @@ def test_a_card_beside_an_element_scrolled_past_its_top_waits_at_the_windows_top
     held at the window's top, in the window's plane, so the scroll writes nothing.
     Stood level with the element's clipped top instead, the card sat at the window's
     top in the page's plane: the browser carried it with each scroll
-    frame and the next placement pulled it back, and Shift+a up to an obligation with a
+    frame and the next placement pulled it back, and Shift+a up to a question with a
     thread shook its card. Once the element's foot passes the window's top, the card
-    leaves with it. On an obligation's options, the binding badge held at the window's top
+    leaves with it. On a question's options, the binding badge held at the window's top
     stands in the window's plane too, for the same reason."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": target}}
-    # Give the last obligation room to pass above the viewport before scroll reaches the
+    comment = {**COMMENT_ON_QUESTION, "anchor": {"element": target}}
+    # Give the last question room to pass above the viewport before scroll reaches the
     # document's end; the fixture otherwise stops with #bracket still visible.
-    source = OBLIGATION_PAGE.replace(
+    source = QUESTION_PAGE.replace(
         "</main>", '<div style="height: 800px" aria-hidden="true"></div></main>'
     )
     page = open_page(browser, serve(source, events=[comment]))
@@ -1008,7 +1008,7 @@ def test_a_card_a_panes_edge_holds_stays_put_as_the_pane_scrolls(
     side, which the pane's size holds rather than where the page shows it. Where a box
     that contains its paint cuts the pane off above the pane's foot, the box's foot
     holds the card in, so the card stands in that box's plane."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": "pane-sec"}}
+    comment = {**COMMENT_ON_QUESTION, "anchor": {"element": "pane-sec"}}
     page = open_page(browser, serve(source, events=[comment]))
     resized(page, 1440, 900)
     page.evaluate("() => document.getElementById('pane-sec').scrollIntoView()")
@@ -1071,7 +1071,7 @@ def test_a_card_an_outer_panes_edge_holds_stands_in_that_panes_plane(browser, se
     """Inside a bounded block that itself scrolls inside a pane, the edge holding the
     card in can be the outer pane's, which clips the inner block. The card is anchored
     to the box whose edge holds it, so the outer pane's scroll writes nothing to it."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": "pane-sec"}}
+    comment = {**COMMENT_ON_QUESTION, "anchor": {"element": "pane-sec"}}
     page = open_page(browser, serve(NESTED_PANE_PAGE, events=[comment]))
     resized(page, 1440, 900)
     page.evaluate(
@@ -1117,7 +1117,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
     writes nothing to the element: drawn in the document's plane from the element's box
     as the panes cut it, the marks were rewritten on every scroll step, a frame behind
     the words."""
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": "pane-sec"}}
+    comment = {**COMMENT_ON_QUESTION, "anchor": {"element": "pane-sec"}}
     page = open_page(browser, serve(NESTED_PANE_PAGE, events=[comment]))
     resized(page, 1440, 900)
     page.evaluate(
@@ -1156,7 +1156,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
 def test_a_scroll_that_carries_the_anchored_comment_box_writes_nothing(browser, serve):
     """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[QUOTED_ON_OBLIGATION]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[QUOTED_ON_QUESTION]))
     resized(page, 1440, 600)
     words = page.locator("#heater-p")
     words.evaluate(

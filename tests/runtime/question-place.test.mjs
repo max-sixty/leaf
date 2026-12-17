@@ -22,12 +22,13 @@ import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
 import {
+  isTask,
   questionContexts,
   questionPlaceNames,
 } from "/runtime/state/questions/source.js";
 import { servedOnListRow, servedState, servedThread } from "../served.mjs";
 
-// A list of obligations with the indexes the page's inventory publishes.
+// A list of questions with the indexes the page's inventory publishes.
 const indexed = (items) => ({
   all: items,
   placeNames: questionPlaceNames(items),
@@ -47,7 +48,7 @@ const placedAgain = (/** @type {string} */ id) =>
     );
   });
 
-test("shared context keeps placement and containment specific to each obligation", () => {
+test("shared context keeps placement and containment specific to each question", () => {
   document.body.innerHTML =
     '<section id="context"><div id="first"><button>One</button></div><div id="second"><button>Two</button></div></section>';
   const item = (id) => ({
@@ -75,7 +76,7 @@ test("shared context keeps placement and containment specific to each obligation
   }
 });
 
-test("the innermost obligation holding a node is where the user stands", () => {
+test("the innermost question holding a node is where the user stands", () => {
   // A question inside a proposal's new text: the proposal's source holds the section
   // framing the question, where arrival puts the user on the question. Nothing frames
   // the proposal, so it stands at its own source.
@@ -104,7 +105,7 @@ test("the innermost obligation holding a node is where the user stands", () => {
   }
 });
 
-test("the obligation at a node costs as much on a page of 64 obligations as of 8", () => {
+test("the question at a node costs as much on a page of 64 questions as of 8", () => {
   // A keystroke asks where the user stands many times over, so once the page's
   // inventory is published, a lookup in it reads only the places named at the node's
   // ancestors. Its work is counted in the map entries it writes.
@@ -121,7 +122,7 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
     document.body.innerHTML = ids
       .map((id) => `<section id="${id}"><button>${id}</button></section>`)
       .join("");
-    const obligations = ids.map((id) => ({
+    const questions = ids.map((id) => ({
       id: `widget:${id}`,
       source: { kind: "widget", id },
       thread: null,
@@ -134,7 +135,7 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
       reason: null,
       outcome: null,
     }));
-    applicationState.adopt(servedState({ browser: { views: { 1: { obligations } } } }));
+    applicationState.adopt(servedState({ browser: { views: { 1: { questions } } } }));
     const button = document.querySelector("#w3 button");
     assert.equal(questionAt(readAtom, button)?.id, "widget:w3");
     const set = Map.prototype.set;
@@ -157,18 +158,20 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
   }
 });
 
-// The page's published obligations (and optional threads / on_user queue rows), as the
-// server serves them. When `onUser` is omitted, each live `next_actor === "user"`
-// obligation gets its own queue row.
-/** @param {readonly any[]} obligations @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
-function publish(obligations, threads = [], onUser) {
+// The side a record stands on, which its On list row names.
+const side = (item) => (isTask(item) ? "task" : "question");
+// The page's published questions and tasks (and optional threads / on_user queue rows),
+// as the server serves them. When `onUser` is omitted, each live `next_actor === "user"`
+// record gets its own queue row.
+/** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
+function publish(records, threads = [], onUser) {
   const rows =
     onUser ??
-    obligations
+    records
       .filter((item) => item.next_actor === "user" && item.outcome !== "dropped")
       .map((item) =>
         servedOnListRow(item, {
-          kind: item.source.kind,
+          kind: side(item),
           owner: "user",
           subject:
             item.source.kind === "update"
@@ -185,7 +188,8 @@ function publish(obligations, threads = [], onUser) {
         browser: {
           views: {
             1: {
-              obligations,
+              questions: records.filter((item) => !isTask(item)),
+              tasks: records.filter(isTask),
               on_lists: { on_user: rows },
               thread: { threads },
             },
@@ -201,7 +205,7 @@ function publish(obligations, threads = [], onUser) {
     ),
   );
 }
-// A served widget obligation waiting on `next_actor`, in a message's markup where
+// A served widget question waiting on `next_actor`, in a message's markup where
 // `thread` names one.
 const served = (
   id,
@@ -566,7 +570,7 @@ const descriptor = (id, kind, awaits) => [
 
 test("whether a region asks the user is read from the captured widgets, not its elements", () => {
   // A side list keeps room on a panel's row for the answer to what its markup asks,
-  // from before the first reading lists the obligation, in the page or in a message's
+  // from before the first reading lists the question, in the page or in a message's
   // markup. A panel can hold a text document of 100,000 rows, so the answer comes from
   // the captured widgets, each climbing once, and no region is searched: rows cost
   // nothing, and a widget that asks nothing marks no region.
@@ -712,7 +716,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
   const unanchoredMsg = messageItem("e-unanchored", "t-unanchored");
   const row = (item, also = []) =>
     servedOnListRow(item, {
-      kind: item.source.kind,
+      kind: side(item),
       owner: "user",
       subject:
         item.source.kind === "update"
@@ -821,8 +825,7 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
   const mw2 = served("mw-2", { thread: "t-surface" });
   const row = (item) => ({
     id: item.id,
-    kind: "widget",
-    obligation: item,
+    kind: "question",
     thread: item.thread,
     owner: "user",
     subject: { kind: "thread", id: item.thread },
@@ -930,8 +933,7 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
   };
   const row = (item) => ({
     id: item.id,
-    kind: "message",
-    obligation: item,
+    kind: "question",
     thread: item.thread,
     owner: "user",
     subject: { kind: "thread", id: item.thread },
@@ -1215,7 +1217,7 @@ test("Source-region readWork and readThreads file once in O(1) and preserve exac
   assert.equal(sourceLookups(64), sourceLookups(8));
 });
 
-test("multi-copy message obligations require an explicit scope and resolve per region", () => {
+test("multi-copy message questions require an explicit scope and resolve per region", () => {
   document.body.innerHTML =
     '<div id="surface-a"><div class="lf-msg" data-lf-event="m1"><div class="lf-msg-body">' +
     '<div id="reply-pick"><button id="btn-a">Pick</button></div>' +

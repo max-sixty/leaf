@@ -132,7 +132,7 @@ def test_a_widget_a_message_carries_holds_the_room_its_words_will_need(browser, 
         )
 
 
-def test_a_drag_across_an_obligation_in_a_reply_is_not_a_passage_of_the_page(
+def test_a_drag_across_a_question_in_a_reply_is_not_a_passage_of_the_page(
     browser, serve
 ):
     """A selection made in the panel is not the page's words, whatever it looks like.

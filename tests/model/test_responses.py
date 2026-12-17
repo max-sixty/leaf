@@ -214,7 +214,7 @@ def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
         result = leaf(*command, "--question", "--text", f"Which?\n\n{question}")
         assert result.exit_code == 0, result.output
         posted = events_model.read_events(page_dir)[-1]
-        assert "obligation" not in posted
+        assert "question" not in posted
         on_user_ids = [
             item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]
         ]
@@ -244,7 +244,7 @@ def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
             "revision": 1,
             "title": "Budget",
             "text": "What is the budget cap?",
-            "obligation": True,
+            "question": True,
         },
     )
     user_reply = append_command(
@@ -267,7 +267,7 @@ def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
         f"Still need the budget cap; also pick a region:\n\n{reask_widget}",
     )
     assert reasked.exit_code == 0, reasked.output
-    assert events_model.read_events(page_dir)[-1].get("obligation") == [
+    assert events_model.read_events(page_dir)[-1].get("question") == [
         f"message:{prior['id']}"
     ]
 
@@ -451,7 +451,7 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     )
     events = events_model.read_events(page_dir)
     assert events[-1] == delivered
-    assert [todo["id"] for todo in task_records.TaskReading(events).owed] == [
+    assert [todo["id"] for todo in task_records.TaskReading(events).open_promises] == [
         promise["id"]
     ]
     assert thread_model.successful_replies(events, asked["id"]) == [promise]
@@ -1008,7 +1008,7 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
     state = page_state(page_dir)
     [workflow] = state["workflows"]
     [record] = served_updates(state["browser"])
-    assert (workflow["obligation"], record["next_actor"]) == (record["id"], "user")
+    assert (workflow["task"], record["next_actor"]) == (record["id"], "user")
     assert (workflow["state"], workflow["reason"]) == ("waiting", "handed_back")
     assert owed_answers(page_dir) == []
     assert not any(

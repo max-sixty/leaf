@@ -173,7 +173,7 @@ def append_carried_log_record(page_dir, event):
 
     These tests declare input the transport must deliver, without a document that
     could decide its meaning, so user input that admission would weigh against the
-    page's obligations is taken to change them. Semantic attention cases use
+    page's questions is taken to change them. Semantic attention cases use
     `append_command`.
     A raw fixture can explicitly declare `attention=False` for quiet input. A kind
     whose record requires the `revision` it was made on is placed on the first.
@@ -222,7 +222,7 @@ def model_layer(*packages: str) -> dict:
 
 
 def queue_board_registry(registry: dict) -> dict:
-    """A page-owned queue that asks the user to move its cards, an obligation over
+    """A page-owned queue that asks the user to move its cards, a question over
     a position verb whose units are the cards it holds."""
     registry = deepcopy(registry)
     registry["lf-board"]["awaits"] = {"value": "move"}
@@ -813,7 +813,7 @@ def let_a_pick_settle_a_thread(page_dir, thread):
             resolves={"type": "string"}
         ),
     )
-    # An obligation, so a pick answers it; the markup already records that pick, so the
+    # A question, so a pick answers it; the markup already records that pick, so the
     # answer owes no version of its own and only the thread is left to settle.
     source = page_dir / "index.html"
     source.write_text(
@@ -940,43 +940,38 @@ def served_thread(browser: dict) -> dict:
     return view["thread"]
 
 
-def served_obligations(browser: dict, *, page: bool = False) -> dict:
-    """The obligation records the one view `browser` serves for what the page asks, by
-    the selections `obligations.collection` makes: the threads' obligations, or
-    with `page` the document's obligations. The records the user's updates publish
-    are `served_updates`, and the agent's to-dos `served_todos`."""
+def served_questions(browser: dict, *, page: bool = False) -> dict:
+    """The questions the one view `browser` serves, by the selections
+    `standing.collection` makes: the threads' questions, or with `page` the document's.
+    The tasks the user's updates open are `served_updates`, and the agent's promises
+    `served_promises`."""
     [view] = browser["views"].values()
     return collection(
-        [
-            item
-            for item in view["obligations"]
-            if item["source"]["kind"] not in {"update", "todo"}
-            and (item["thread"] is None) == page
-        ]
+        [item for item in view["questions"] if (item["thread"] is None) == page]
     )
 
 
 def served_updates(browser: dict) -> list[dict]:
-    """The records the user's updates publish (`workflows.handed_over`), in the one view
+    """The tasks the user's updates open (`workflows.handed_over`), in the one view
     `browser` serves."""
     [view] = browser["views"].values()
-    return [item for item in view["obligations"] if item["source"]["kind"] == "update"]
+    return [item for item in view["tasks"] if item["source"]["kind"] == "update"]
 
 
-def served_todos(browser: dict) -> list[dict]:
-    """The agent's to-dos, open and ended, as the obligation records the one view
-    `browser` serves them in (`todos`)."""
+def served_promises(browser: dict) -> list[dict]:
+    """The agent's promises, open and ended, as the one view `browser` serves them
+    (`tasks`)."""
     [view] = browser["views"].values()
-    return [item for item in view["obligations"] if item["source"]["kind"] == "todo"]
+    return [item for item in view["tasks"] if item["source"]["kind"] == "promise"]
 
 
-def open_todos(state: dict) -> list[dict]:
-    """The to-dos the agent still owes among an agent-facing state's `obligations`, as
+def open_promises(state: dict) -> list[dict]:
+    """The promises the agent still owes among an agent-facing state's `tasks`, as
     `page state` prints them for the page, a thread or a widget."""
     return [
         item
-        for item in state["obligations"]
-        if item["source"]["kind"] == "todo" and item["state"] != "ended"
+        for item in state["tasks"]
+        if item["source"]["kind"] == "promise" and item["state"] != "ended"
     ]
 
 
@@ -1303,10 +1298,10 @@ def state_json(d, *extra: str):
     return json.loads(result.output)
 
 
-def obligations_on_user(state):
-    """Widget obligations on the user's list, On Me, retaining source and prompt identity:
-    each row joined to the record in `obligations` it names."""
-    records = {item["id"]: item for item in state["obligations"]}
+def questions_on_user(state):
+    """Widget questions on the user's list, On Me, retaining source and prompt identity:
+    each row joined to the question in `questions` it names."""
+    records = {item["id"]: item for item in state["questions"]}
     return [
         {
             "id": row["id"],
@@ -1316,45 +1311,45 @@ def obligations_on_user(state):
             "thread": row["thread"],
         }
         for row in state["on_lists"]["on_user"]
-        if row["kind"] == "widget"
+        if row["kind"] == "question" and records[row["id"]]["source"]["kind"] == "widget"
     ]
 
 
 def owed(state):
     """The answers one agent-facing state still owes, each the workflow of the input
-    its record names, with the record's id as `obligation` and the owed `answer`.
+    its task names, with the task's id as `task` and the owed `answer`.
 
-    `activity.obligations` names each by its record's id beside its answer, so this
+    `activity.answers` names each by its task's id beside its answer, so this
     is the join an agent makes to reach where a move stands or its subject.
     """
-    records = {item["id"]: item for item in state["obligations"]}
+    records = {item["id"]: item for item in state["tasks"]}
     by_input = {item["input"]: item for item in state["workflows"]}
     return [
         {
             **by_input[records[entry["id"]]["source"]["id"]],
-            "obligation": entry["id"],
+            "task": entry["id"],
             "answer": entry["answer"],
         }
-        for entry in state["activity"]["obligations"]
+        for entry in state["activity"]["answers"]
     ]
 
 
 def activity_reading(page_dir, now: str | None = None) -> dict:
     """The page's activity as the server folds it (`activity.canonical_activity`), each
-    owed answer (`obligations`) whole: the workflow of its update with the record's id
-    and the answer, where the served state lists the record ids alone and `page state`
+    answer owed (`answers`) whole: the workflow of its update with the task's id
+    and the answer, where the served state lists the task ids alone and `page state`
     prints each id beside its answer."""
     events = events_model.read_events(page_dir)
     return read_page(page_dir, events, now=now).work.activity
 
 
 def owed_answers(page_dir):
-    """The answers the page's agent owes (`activity.obligations`), as the hooks and
-    `leaf page close` read them: each the workflow of the input its record names, with
-    the record's id as `obligation` and the owed `answer`."""
+    """The answers the page's agent owes (`activity.answers`), as the hooks and
+    `leaf page close` read them: each the workflow of the input its task names, with
+    the task's id as `task` and the owed `answer`."""
     from leaf.agents.presence import read_work
 
-    return read_work(page_dir, events_model.read_events(page_dir)).obligations
+    return read_work(page_dir, events_model.read_events(page_dir)).answers
 
 
 # A question and the accept that answers it, written as a stored log holds them:
@@ -1948,7 +1943,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
     reads it: a `start` on `item`, or on the page's own task, which this opens when
     the page has none, dated `ts` (now by default) and spoken in `voice` (`agent`,
     `session`, `turn`), naming the turn its session acts in where `voice` names
-    none, as `todos.start_event` does. Raw, so a test can date it in the past;
+    none, as `tasks.start_event` does. Raw, so a test can date it in the past;
     `working` is the command an agent runs."""
     from leaf.records.tasks import TaskReading, start_event
 
@@ -1957,7 +1952,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
             next(
                 (
                     task["id"]
-                    for task in TaskReading(events_model.read_events(page_dir)).owed
+                    for task in TaskReading(events_model.read_events(page_dir)).open_promises
                     if task["source"]["subject"] == {"kind": "page"}
                 ),
                 None,
@@ -1965,7 +1960,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
             or append_carried_log_record(
                 page_dir,
                 {
-                    "kind": "todo",
+                    "kind": "task",
                     "author": "agent",
                     "subject": {"kind": "page"},
                     "title": "Work on the page",
@@ -1984,7 +1979,7 @@ def end_work(page_dir):
     so nothing the agent opened for itself is in hand any more."""
     from leaf.records.tasks import TaskReading
 
-    for task in TaskReading(events_model.read_events(page_dir)).owed:
+    for task in TaskReading(events_model.read_events(page_dir)).open_promises:
         if task["source"]["subject"] == {"kind": "page"}:
             append_carried_log_record(
                 page_dir,
@@ -2003,7 +1998,7 @@ def end_work_on(page_dir, subject):
     from leaf.records.work import page_subject
 
     named = page_subject(page_dir, events_model.read_events(page_dir), subject)
-    for task in TaskReading(events_model.read_events(page_dir)).owed:
+    for task in TaskReading(events_model.read_events(page_dir)).open_promises:
         if task["source"]["subject"] == named:
             ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
@@ -2042,7 +2037,7 @@ def working(page_dir, line, subject="page"):
     task = next(
         (
             task
-            for task in TaskReading(log_model.read_events(page_dir)).owed
+            for task in TaskReading(log_model.read_events(page_dir)).open_promises
             if task["source"]["subject"] == named
         ),
         None,

@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import pytest
 from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, SEATED_OBLIGATION_PAGE, panel_comment
+from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
@@ -1095,7 +1095,7 @@ def test_a_walk_lands_on_a_thread_in_its_seat_in_view(browser, serve):
     element showing the same thread, and in view: the element its seat makes taller
     than the window is no reason to take the thread back out of view."""
     url = serve(
-        SEATED_OBLIGATION_PAGE.replace(
+        SEATED_QUESTION_PAGE.replace(
             "</main>",
             "".join(f"<p id='f{i}'>{'Words. ' * 120}</p>" for i in range(8))
             + "</main>",
@@ -1127,7 +1127,7 @@ def test_forced_colors_keep_inline_thread_focus_visible(browser, serve):
     """A forced palette drops the shadow that frames a seated card, so the card keeps
     its frame as an outline on its edge, and the reply box focused in it still draws
     its own ring, on its `::after` over what the box holds (response.css)."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(
         serve.page_dir, "Which job should come first?", {"element": "jobs"}
     )
@@ -1164,7 +1164,7 @@ def test_forced_colors_keep_inline_thread_focus_visible(browser, serve):
 
 def test_inline_thread_surface_has_room_without_focus_reflow(browser, serve):
     """Thread controls and complete messages keep their room when the reply is focused."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     panel_comment(serve.page_dir, "First job note", {"element": "jobs"})
     root = panel_comment(
         serve.page_dir, "Which job should come first?", {"element": "jobs"}

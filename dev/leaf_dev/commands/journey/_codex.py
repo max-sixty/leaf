@@ -261,9 +261,9 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
             require(
                 any(
                     item["thread"] == posted and item["next_actor"] == "user"
-                    for item in cmd_page_state(page)["obligations"]
+                    for item in cmd_page_state(page)["questions"]
                 ),
-                "the question has no On Me obligation in its thread",
+                "the question is not on the user in its thread",
             )
         require(
             title(read_events(page), posted) is not None,

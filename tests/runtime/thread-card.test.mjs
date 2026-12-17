@@ -301,7 +301,8 @@ const previewThread = (id, attempt = id) => ({
   resolved: null,
   msgs: [],
   turns: [],
-  obligations: [],
+  questions: [],
+  tasks: [],
   summaries: [],
   unread: [],
   workflows: [],
@@ -752,7 +753,6 @@ test("the page presents a thread message once its code is dressed, and again aft
       version: 1,
       editable: false,
       reactions: null,
-      todos: [],
       body: {
         kind: "prose",
         authored: false,

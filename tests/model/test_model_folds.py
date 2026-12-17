@@ -15,8 +15,8 @@ import pytest
 from interact_support import (
     COMMAND_HUB_PACKAGE,
     package_path,
-    served_obligations,
-    served_todos,
+    served_questions,
+    served_promises,
 )
 
 from leaf.base import standing as standing_model
@@ -528,7 +528,7 @@ def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
             "parent": "e1",
             "responds": "e1",
             "text": "Will do.",
-            "todo": {"title": "Run migration"},
+            "task": {"title": "Run migration"},
         },
         {
             **agent,
@@ -722,7 +722,7 @@ def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it
                 "parent": "e1",
                 "responds": "e1",
                 "text": "Here is the board. Which card goes first?\n\n" + board,
-                "obligation": True,
+                "question": True,
             },
             {
                 "kind": "action",
@@ -735,7 +735,7 @@ def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it
     )
 
     assert [
-        (workflow["id"], workflow["thread"], workflow["obligation"])
+        (workflow["id"], workflow["thread"], workflow["task"])
         for workflow in state["workflows"]
     ] == [("e4", "e4", "e4"), ("e3", "e1", None)]
     threads = model.threads(state)
@@ -795,43 +795,43 @@ def test_questions_settle_one_by_one():
         events.append({"kind": kind, "id": identity, "author": author, **fields})
         return model.reading(HUB, events)
 
-    add("comment", "first", text="Route?", obligation=True)
+    add("comment", "first", text="Route?", question=True)
     add("reply", "checking", parent="first", text="Checking.")
     add("reply", "progress", parent="first", text="Still checking.", ephemeral=True)
-    state = add("reply", "second", parent="first", text="Hue?", obligation=True)
-    assert served_todos(state) == []
-    assert [item["id"] for item in served_obligations(state)["user"]] == [
+    state = add("reply", "second", parent="first", text="Hue?", question=True)
+    assert served_promises(state) == []
+    assert [item["id"] for item in served_questions(state)["user"]] == [
         "message:first",
         "message:second",
     ]
     # A reaction is the user's next message, so it answers every question before it.
     state = add("reply", "reaction", "user", parent="second", emoji="👍")
-    assert served_obligations(state)["user"] == []
-    first, second = served_obligations(state)["all"]
+    assert served_questions(state)["user"] == []
+    first, second = served_questions(state)["all"]
     assert standing_model.answered(first) and standing_model.answered(second)
     assert first["answer"]["value"] == {"emoji": "👍"}
     assert second["answer"]["event"]["id"] == "reaction"
     # A resolve ends the questions asked before it until the thread is reopened by
     # name or the resolve is taken back.
-    state = add("reply", "third", parent="first", text="Size?", obligation=True)
+    state = add("reply", "third", parent="first", text="Size?", question=True)
     state = add("resolve", "close", "user", thread="first")
-    assert served_todos(state) == []
-    assert served_obligations(state)["user"] == []
+    assert served_promises(state) == []
+    assert served_questions(state)["user"] == []
     state = add("reopen", "reopen", "user", thread="first")
-    assert [item["id"] for item in served_obligations(state)["user"]] == [
+    assert [item["id"] for item in served_questions(state)["user"]] == [
         "message:third"
     ]
     state = add("undo", "unreopen", "user", undoes="reopen")
-    assert served_obligations(state)["user"] == []
+    assert served_questions(state)["user"] == []
     state = add("undo", "back", "user", undoes="close")
-    assert [item["id"] for item in served_obligations(state)["user"]] == [
+    assert [item["id"] for item in served_questions(state)["user"]] == [
         "message:third"
     ]
     # A deleted message has no words, so the question it answered waits again.
     state = add("reply", "size", "user", parent="first", text="Medium")
-    assert served_obligations(state)["user"] == []
+    assert served_questions(state)["user"] == []
     state = add("edit", "unsaid", "user", message="size", text="")
-    assert [item["id"] for item in served_obligations(state)["user"]] == [
+    assert [item["id"] for item in served_questions(state)["user"]] == [
         "message:third"
     ]
 
@@ -851,8 +851,8 @@ def test_thread_widget_obligation_attention_comes_from_its_widget_without_a_pros
     state = model.reading(HUB, events)
     thread = model.threads(state)["e1"]
     assert thread["leading"] == "widget:routes"
-    assert served_todos(state) == []
-    [item] = served_obligations(state)["all"]
+    assert served_promises(state) == []
+    [item] = served_questions(state)["all"]
     assert item["id"] == "widget:routes"
     assert item["next_actor"] == "user"
     events.append(
@@ -865,8 +865,8 @@ def test_thread_widget_obligation_attention_comes_from_its_widget_without_a_pros
         }
     )
     state = model.reading(HUB, events)
-    assert served_todos(state) == []
-    [item] = served_obligations(state)["all"]
+    assert served_promises(state) == []
+    [item] = served_questions(state)["all"]
     assert standing_model.answered(item)
     assert item["answer"]["value"] == ["route-a"]
 
@@ -881,7 +881,7 @@ def test_a_summary_leaves_the_question_it_folds_on_the_users_list():
                 "kind": "comment",
                 "author": "agent",
                 "text": "Which route?",
-                "obligation": True,
+                "question": True,
             },
             {"kind": "reply", "author": "agent", "parent": "e1", "text": "Checking."},
             {
@@ -903,7 +903,7 @@ def test_a_summary_leaves_the_question_it_folds_on_the_users_list():
         ),
     )
     thread = model.threads(state)["e1"]
-    [owed] = served_obligations(state)["user"]
+    [owed] = served_questions(state)["user"]
     assert owed["message"] == "e1"
     [summary] = thread["summaries"]
     assert summary["covers"] == ["e1", "e2"]
@@ -955,9 +955,10 @@ def test_an_answer_sends_a_held_reading_only_what_changed():
     changed = {tuple(change["at"]): change for change in many["patch"]}
     assert ("browser", "views", "1", "thread", "threads") not in changed
     # The pick answers its widget's question and owes the agent an update.
-    obligations = changed[("browser", "views", "1", "obligations")]
-    assert [name for name, _ in obligations["changed"]] == ["widget:pick"]
-    assert [item["id"] for item in obligations["items"]] == [picked["id"]]
+    questions = changed[("browser", "views", "1", "questions")]
+    assert [name for name, _ in questions["changed"]] == ["widget:pick"]
+    tasks = changed[("browser", "views", "1", "tasks")]
+    assert [item["id"] for item in tasks["items"]] == [picked["id"]]
 
 
 def test_a_reply_sends_its_message_and_what_it_changed_of_its_thread():

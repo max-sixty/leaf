@@ -2,9 +2,9 @@
 
 import pytest
 from browser.margin import (
-    ACTION_ON_OBLIGATION,
+    ACTION_ON_QUESTION,
     CARD_AND_REPLY,
-    COMMENT_ON_OBLIGATION,
+    COMMENT_ON_QUESTION,
     DRAFTING_CARD,
     LONG_THREAD_ROOT,
     MARGIN_ACTIONS_PAGE,
@@ -22,7 +22,7 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
+    QUESTION_PAGE,
 )
 from render_cases_layout import (
     toggle_queue,
@@ -82,9 +82,9 @@ SUGGESTION_PINS = """(ids) => ids.map((id) => {
 })"""
 
 
-# An obligation in the middle of a long page, so its margin host can be scrolled out from under
+# A question in the middle of a long page, so its margin host can be scrolled out from under
 # a parked pointer and back.
-OBLIGATION_IN_LONG_PAGE = LONG_PAGE.replace(
+QUESTION_IN_LONG_PAGE = LONG_PAGE.replace(
     "<p id='p20'>",
     """<lf-group id="route-ask" label="Which route should the walk follow?"><h2 id="route-ask-h">Which route should the walk follow?</h2>
 <lf-options id="route">
@@ -200,7 +200,7 @@ def _seed_card_threads(page_dir):
                 "parent": text["id"],
                 "revision": 1,
                 "text": reply,
-                **({"obligation": True} if question else {}),
+                **({"question": True} if question else {}),
             },
         )
     crowded = comment(
@@ -328,7 +328,7 @@ def test_an_inline_thread_keeps_one_readable_card_across_page_claims(
     the marker strip where clearing it would narrow the message."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION]),
         init_script=MARGIN_EDITOR_ROOTS,
     )
     # A window whose margin is too narrow for the card beside the words.
@@ -365,7 +365,7 @@ def test_an_inline_thread_keeps_one_readable_card_across_page_claims(
 
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION]),
         init_script=MARGIN_EDITOR_ROOTS,
     )
     resized(page, 1680, 900)
@@ -393,7 +393,7 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     editor scrolls internally. A send empties the reply, so the card holds its top
     again: the sent turn and the answer after it grow the card down past the reply
     box."""
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION]))
     resized(page, 1920, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
     marker.evaluate("node => scrollBy(0, node.getBoundingClientRect().top - 160)")
@@ -620,7 +620,7 @@ def test_the_thread_card_survives_the_on_view(browser, serve):
     """The On view does not turn the contextual card into a thread view in the panel."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 2100, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')

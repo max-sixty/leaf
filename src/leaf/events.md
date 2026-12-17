@@ -11,7 +11,7 @@ so an id is not a global identifier. Each kind's record schema is `$events.kinds
 | Kind                                         | Author        | Door                                                                                                                                                      | Fields                                                                                                                                                                                                                                                                                                                                                   | Meaning                                                                                                                                                                                                                                |
 | -------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="kind-comment"></a>`comment`           | user or agent | `POST /api/event`, `leaf thread create`                                                                                                                   | `text`, `drawing` or `emoji`; optional `anchor`, `suggestion`, `about: "design"`, `title`, `viewing` (browser)                                                                                                                                                                                                                                           | opens a thread; with `emoji`, a reaction ("Reactions")                                                                                                                                                                                 |
-| <a id="kind-reply"></a>`reply`               | user or agent | `POST /api/event`, `leaf thread reply`                                                                                                                    | `parent`; `text`, `emoji`, or `no_reply: true`; `responds` on an agent's answer; `turn`, the posting session's turn; `todo: {title, state?, waiting_on?, gates?}`, and a replacement or null `anchor` (CLI only)                                                                                                                                         | a message in the thread of `parent`; an agent's answer settles the update `responds` names, without closing the thread (`no_reply: true` settles quietly without a visible message); an agent reply may also move or detach the thread |
+| <a id="kind-reply"></a>`reply`               | user or agent | `POST /api/event`, `leaf thread reply`                                                                                                                    | `parent`; `text`, `emoji`, or `no_reply: true`; `responds` on an agent's answer; `turn`, the posting session's turn; `task: {title, state?, waiting_on?, gates?}`, and a replacement or null `anchor` (CLI only)                                                                                                                                         | a message in the thread of `parent`; an agent's answer settles the update `responds` names, without closing the thread (`no_reply: true` settles quietly without a visible message); an agent reply may also move or detach the thread |
 | <a id="kind-edit"></a>`edit`                 | user or agent | `POST /api/event`, `leaf thread edit`                                                                                                                     | `message`, `text`; `base` (browser)                                                                                                                                                                                                                                                                                                                      | replaces the text of a message its own author wrote; the original stays in the log ("Messages")                                                                                                                                        |
 | <a id="kind-read"></a>`read`                 | user          | `POST /api/event`                                                                                                                                         | `messages: [{message, version}]`                                                                                                                                                                                                                                                                                                                         | records the agent-content versions the user has read; bookkeeping ("Read state")                                                                                                                                                       |
 | <a id="kind-seen"></a>`seen`                 | user          | `POST /api/event`                                                                                                                                         | `revision`                                                                                                                                                                                                                                                                                                                                               | records the newest live revision a tab showed the user, as they leave; bookkeeping ("Read state")                                                                                                                                      |
@@ -28,11 +28,11 @@ so an id is not a global identifier. Each kind's record schema is `$events.kinds
 | <a id="kind-version"></a>`version`           | agent         | `leaf page stamp`                                                                                                                                         | `version`, `revision`, version note `text`, `settles` (the `report` ids it answers)                                                                                                                                                                                                                                                                      | maps a stamped version to an immutable revision                                                                                                                                                                                        |
 | <a id="kind-error"></a>`error`               | page          | the runtime                                                                                                                                               | `text`                                                                                                                                                                                                                                                                                                                                                   | a failure the page reported in front of the user; the agent hears it as a report                                                                                                                                                       |
 | <a id="kind-render"></a>`render`             | page          | the page's server (`handover_pass.py`)                                                                                                                    | `revision`, `findings` (`findings.Finding.json`, less `values`)                                                                                                                                                                                                                                                                                          | what the render check newly found in a version the agent handed over                                                                                                                                                                   |
-| <a id="kind-todo"></a>`todo`                 | agent         | `leaf task create` or `leaf task plan`, or a reply's `todo` (`leaf thread reply --task`)                                                                  | `subject` (a thread, a widget, another element, or the page); `title`; optional `state` (`waiting`, `later` or `on_hold`, default `waiting`, or `later` from `plan`); `waiting_on` (when `on_hold`); optional `gates` (widget obligation ids gated off On Me while open); server-stamped `revision` on a widget to-do                                    | opens work the agent owes (`todos.py`)                                                                                                                                                                                                 |
-| <a id="kind-task_status"></a>`task_status`   | agent         | `leaf task status <page> <id> waiting\|later\|on_hold\|done\|failed\|dropped`                                                                             | `item`, an open to-do's id or (with `state: "done"`) an owed page action's event id; `state` (`waiting`, `later`, `on_hold`, `done`, `failed`, or `dropped`); on hold, required `waiting_on` and optional `following` (page directory and to-do id); optional `gates` (open to-dos only, replaces gates when present); optional `detail` (terminal only) | moves an open to-do to `state` (ending it for `done`/`failed`/`dropped`), settles an owed page action on `done`, updates `gates` when present, and clears any active start on it (`todos.py`, `workflows.py`)                          |
-| <a id="kind-start"></a>`start`               | agent         | `leaf task status <page> <id> running`, `leaf task create --status running`, `leaf thread reply --task … --running`, or progress posted to an owed update | `item`, an owed update's event id or an open to-do's; `text`, the status line; `turn`                                                                                                                                                                                                                                                                    | takes the item in hand (promoting a `later`/`on_hold` to-do to `waiting`) until it ends, a `task_status` moves it, or a `status` follows; the newest start on an item replaces the one before (`todos.py`)                             |
-| <a id="kind-handover"></a>`handover`         | agent         | `leaf wait` when a session enters wait on held pages, or the website harness as a turn ends                                                               | —                                                                                                                                                                                                                                                                                                                                                        | hands over saved source and puts down every earlier start (`activity.declaration`, `todos.item_starts`)                                                                                                                                |
-| <a id="kind-plan"></a>`plan`                 | agent         | `leaf task plan`                                                                                                                                          | `steps`, an outline of headings `{depth, title}` and items `{depth, item}`                                                                                                                                                                                                                                                                               | replaces the agent's plan, which arranges to-dos and obligations under headings without owning them (`plans.py`)                                                                                                                       |
+| <a id="kind-task"></a>`task`                 | agent         | `leaf task create` or `leaf task plan`, or a reply's `task` (`leaf thread reply --task`)                                                                  | `subject` (a thread, a widget, another element, or the page); `title`; optional `state` (`waiting`, `later` or `on_hold`, default `waiting`, or `later` from `plan`); `waiting_on` (when `on_hold`); optional `gates` (widget question ids gated off On Me while open); server-stamped `revision` on a widget's promise                                    | opens a promise, a task the agent owes of its own accord (`tasks.py`)                                                                                                                                                                                                 |
+| <a id="kind-task_status"></a>`task_status`   | agent         | `leaf task status <page> <id> waiting\|later\|on_hold\|done\|failed\|dropped`                                                                             | `item`, an open promise's id or (with `state: "done"`) the event id of a press on a page widget; `state` (`waiting`, `later`, `on_hold`, `done`, `failed`, or `dropped`); on hold, required `waiting_on` and optional `following` (page directory and task id); optional `gates` (open promises only, replaces gates when present); optional `detail` (terminal only) | moves an open promise to `state` (ending it for `done`/`failed`/`dropped`), settles a press on a page widget on `done`, updates `gates` when present, and clears any active start on it (`tasks.py`, `workflows.py`)                          |
+| <a id="kind-start"></a>`start`               | agent         | `leaf task status <page> <id> running`, `leaf task create --status running`, `leaf thread reply --task … --running`, or progress posted to an update's task | `item`, the id of an update's open task or of an open promise; `text`, the status line; `turn`                                                                                                                                                                                                                                                                    | takes the item in hand (promoting a `later`/`on_hold` promise to `waiting`) until it ends, a `task_status` moves it, or a `status` follows; the newest start on an item replaces the one before (`tasks.py`)                             |
+| <a id="kind-handover"></a>`handover`         | agent         | `leaf wait` when a session enters wait on held pages, or the website harness as a turn ends                                                               | —                                                                                                                                                                                                                                                                                                                                                        | hands over saved source and puts down every earlier start (`activity.declaration`, `tasks.item_starts`)                                                                                                                                |
+| <a id="kind-plan"></a>`plan`                 | agent         | `leaf task plan`                                                                                                                                          | `steps`, an outline of headings `{depth, title}` and items `{depth, item}`                                                                                                                                                                                                                                                                               | replaces the agent's plan, which arranges tasks and questions under headings without owning them (`plans.py`)                                                                                                                       |
 | <a id="kind-undo"></a>`undo`                 | user          | `POST /api/event`                                                                                                                                         | `undoes`, `answered`                                                                                                                                                                                                                                                                                                                                     | withdraws one of the user's own undoable events ("Undo")                                                                                                                                                                               |
 
 ## Anchors
@@ -133,7 +133,7 @@ also carries two fields:
 The user may withdraw a comment or reply (including reactions), resolve, reopen,
 action, or edit — the kinds marked `undoable` in `$events.kinds` — regardless of how far
 the agent has progressed with it. A withdrawn message is omitted from every reading
-unless a later message still in force or a to-do on the thread it opened depends on it;
+unless a later message still in force or a promise on the thread it opened depends on it;
 in that case, the message stays in place with no text and no mark, `withdrawn` records
 the undo and its original text or mark, and the browser draws it as **Deleted** so
 replies keep their context (`events.build_threads`). A withdrawn message is not an update:
@@ -177,20 +177,21 @@ the page server does when titling a thread for its claimant. Commands run outsid
 harness session omit both fields. Every reading formats an agent event's name through
 `schema.agent_name`, and the browser displays that name as served.
 
-Admission stamps `attention: true` when an event changes obligations, pending answers,
-work the agent has in hand (started updates and open thread or widget to-dos) and its
-inputs, or widget input whose active `verbs` verb declares `attention: true` (`$verbs`). `workflows.attention_reading` compares those
-readings before and after the event, and the stamped value persists across later
-replies, revisions, and to-do endings (so a delivered cancellation remains input even
-after the cancelled work ends). Reports, errors, every user message (including
-reactions), user edits, and render readings containing failures always set `attention`;
-agent messages, render advice (which rides along on the next delivery,
-`delivery.deliverable`), read marks, and resolving or reopening an answered thread with no
-obligation don't set `attention`. An `undo` sets `attention` whenever the event it
-withdraws did — because the agent was notified of that event, it is notified of the
-withdrawal whether or not it has acted on it yet. `leaf wait`, delivery, pickup, the Stop
-guard, and the idle gate read `attention` through `transaction.requires_agent_attention`,
-and the pending count counts only user events.
+Admission stamps `attention: true` when an event changes questions, pending answers,
+work the agent has in hand (started updates and open promises on a thread or widget) and
+its inputs, or widget input whose active `verbs` verb declares `attention: true`
+(`$verbs`). `workflows.attention_reading` compares those readings before and after the
+event, and the stamped value persists across later replies, revisions, and promise
+endings (so a delivered cancellation remains input even after the cancelled work ends).
+Reports, errors, every user message (including reactions), user edits, and render
+readings containing failures always set `attention`; agent messages, render advice
+(which rides along on the next delivery, `delivery.deliverable`), read marks, and
+resolving or reopening an answered thread with no open question don't set `attention`.
+An `undo` sets `attention` whenever the event it withdraws did — because the agent was
+notified of that event, it is notified of the withdrawal whether or not it has acted on
+it yet. `leaf wait`, delivery, pickup, the Stop guard, and the idle gate read
+`attention` through `transaction.requires_agent_attention`, and the pending count counts
+only user events.
 
 Either side can open or resolve a thread. Because a thread has served its purpose once the
 user has read it — and only the user knows when that is — the user ordinarily resolves a
@@ -244,8 +245,8 @@ the event alone. Every `action` and `report` records:
   under a later layer whose domain excludes that value, the event stays in history only
   (`layer-registry.md`).
 - **`answer`**: set on an action from an asking widget whose `answered` value marks the
-  obligation answered, when the action either records the answer itself (its verb is
-  `awaits.value`) or transitions the obligation from open to answered. Holds the thread
+  question answered, when the action either records the answer itself (its verb is
+  `awaits.value`) or transitions the question from open to answered. Holds the thread
   id from the widget's authored `resolves` attribute in the sending document, or `null`.
   When the deciding verb's `withdraws` outcome is chosen, the action declines the
   proposal and doesn't resolve a thread.
@@ -292,7 +293,7 @@ carry across revisions:
    of one carries `answered`: whether the question is answered as the event leaves the
    widget's state, computed by the widget's own `answered` logic (`extending-leaf.md`,
    "Verbs, `state`, questions, and bound data") during the input's task and sent with
-   it. The latest such event in force decides (`obligations.action_answers`).
+   it. The latest such event in force decides (`questions.action_answers`).
 2. **A rewrite retracts only what it restates.** A revision's `restated` list removes
    each named element from earlier user actions whose `depends` includes it
    (`events.restated_reading`). An action with an `attribute` record drops that element
@@ -362,7 +363,7 @@ thread is open and still anchored where the reaction was placed.
 
 ### Read state
 
-Read state is separate from whose turn it is and doesn't answer a turn or obligation.
+Read state is separate from whose turn it is and doesn't answer a turn or question.
 Each agent content version (the original message id and each subsequent `edit` id) is
 unread until a `read` event names it or the user acts in the thread after it;
 `read_state.py` defines which acts mark messages read. This produces each thread's
@@ -376,25 +377,25 @@ page has one user for its lifetime, `read` and `seen` don't include an account.
 ### Turns
 
 An agent comment opens a thread, and a substantive reply opens or resumes one. Either
-waits on the user only through an explicit obligation: the message's own, declared with
-`--question` (id `message:<message>`, its text the prompt), or one declared via
-`awaits` by a widget in its markup. An answering command declares what it leaves with
-`--done` (nothing further), `--no-reply` (quietly settling the input with `no_reply:
-true` and no visible message), `--task <title>` (opening a to-do on the thread for
-promised work, `todos.todo_reading`, with `--running`, `--later`, or `--on-hold` setting
-its initial state and repeatable `--gates widget:<id>` gating widget obligations off On
-Me until the to-do ends), or `--question`.
-`--resolve` with `--done`, `--no-reply`, or `<page> <message>` appends a `resolve` event
-in the same transaction. The browser cannot write `todo`, `no_reply`, or `obligation`.
-Any user reply (text or reaction) hands the thread back to the agent ("Reactions").
+waits on the user only through an explicit question: the message's own, declared with
+`--question` (id `message:<message>`, its text the prompt), or one declared via `awaits`
+by a widget in its markup. An answering command declares what it leaves with `--done`
+(nothing further), `--no-reply` (quietly settling the input with `no_reply: true` and no
+visible message), `--task <title>` (opening a promise on the thread,
+`tasks.promise_reading`, with `--running`, `--later`, or `--on-hold` setting its initial
+state and repeatable `--gates widget:<id>` gating widget questions off On Me until the
+promise ends), or `--question`. `--resolve` with `--done`, `--no-reply`, or
+`<page> <message>` appends a `resolve` event in the same transaction. The browser cannot
+write `task`, `no_reply`, or `question`. Any user reply (text or reaction) hands the
+thread back to the agent ("Reactions").
 
 An agent reply records the delivery event it answers in `responds`; a proactive
-`leaf thread reply` omits `responds` and leaves any owed update in that thread unanswered.
-A reply at a reference lands only while the named input is still the newest input in
-force in its thread (`thread.post_reply`), and it settles every waiting input up to that point
+`leaf thread reply` omits `responds` and leaves unanswered any update in that thread. A
+reply at a reference lands only while the named input is still the newest input in force
+in its thread (`thread.post_reply`), and it settles every waiting input up to that point
 in the thread — user messages and thread-widget actions alike (`events.settle`) — so an
 answer never settles input the agent hasn't seen. A reply targeting an already-answered
-input omits `responds`; if that earlier answer opened a to-do that is still open, the
+input omits `responds`; if that earlier answer opened a promise that is still open, the
 command prints its id for `leaf task status`. A substantive reply reopens a resolved
 thread without bringing back questions that the resolve ended; failure answers, quiet
 `no_reply` settlements, user reactions, and `unannounced` agent messages in a
@@ -413,60 +414,61 @@ answer on a widget whose `resolves` names the thread, answers for the thread: un
 thread reopens, it owes no reply.
 
 When a harness gives up on an update, it writes a failure record (`thread.fail_answer`):
-a `reply` for a message, or a failed `pickup` for an answer owed to a page obligation,
-each carrying a harness-owned `failure` code. Only the harness writes `failure`, and the
-panel draws such a reply as a failure answer that doesn't answer the turn.
+a `reply` for a message, or a failed `pickup` for an answer owed to a press on a page
+widget, each carrying a harness-owned `failure` code. Only the harness writes `failure`,
+and the panel draws such a reply as a failure answer that doesn't answer the turn.
 
-A widget with a local `awaits` obligation inside a reply's markup declares that
-obligation itself. It stays open until an action on it marks it answered. Earlier actions
-on it aren't handed over (they carry no receipt and need no reply). The answering action
-carries a receipt and hands the turn to the agent; undoing it returns the obligation to
-the user and clears the reply obligation. An action on a thread widget that answers no
-obligation (such as moving a card on a board sent in a reply) keeps a delivery receipt
+A widget declaring `awaits` inside a reply's markup asks its own question. The question
+stays open until an action on the widget marks it answered. Earlier actions on it aren't
+handed over (they carry no receipt and need no reply). The answering action carries a
+receipt and hands the turn to the agent; undoing it returns the question to the user, and
+the agent no longer owes a reply. An action on a thread widget that answers no
+question (such as moving a card on a board sent in a reply) keeps a delivery receipt
 and owes no reply, just like a page action (`workflows.py`).
 
-How user messages, resolves, and replies affect obligations in a thread:
+How user messages, resolves, and replies affect questions in a thread:
 
-- **Widget obligations (state-answered):** While a thread is open, a user message sent
-  after a thread widget's obligation hands that obligation to the agent (still open)
-  until the agent answers that update (`questions.thread_question_readings`). A thread
-  anchored on a page widget's obligation works the same way: commenting removes the
-  obligation from the user's On Me list while the owed reply is on the agent's list, even
-  if the user resolves the thread (`obligations.anchors_with_agent`). Once the agent
-  replies, the obligation returns to On Me unless an open to-do names it in `gates`
-  (`obligations.apply_task_gates`), so the delivery of the user's words lists the page
-  obligations they hold under `discussed` (`obligations.discussed_in_thread`), for the
-  agent to name those its `--task` answer serves. When delivering the user's reply, Leaf
-  lists any thread-widget question earlier in the thread under `waiting`, because no page
-  revision can update a thread widget's state (`obligations.waiting_in_thread`).
-- **Message questions (`obligation: true`):** A user message (text or reaction) answers
+- **Widget questions (state-answered):** While a thread is open, a user message sent
+  after a thread widget's question hands that question to the agent (still open) until
+  the agent answers that update (`questions.thread_question_readings`). A thread
+  anchored on a page widget's question works the same way: commenting removes the
+  question from the user's On Me list while the update's task is on the agent's list,
+  even if the user resolves the thread (`questions.anchors_with_agent`). Once the agent
+  replies, the question returns to On Me unless an open promise names it in `gates`
+  (`questions.apply_task_gates`), so the delivery of the user's words lists the page
+  questions the thread holds off On Me under `discussed`
+  (`questions.discussed_in_thread`), for the agent to name those its `--task` answer
+  serves. When delivering the user's reply, Leaf lists any thread-widget question
+  earlier in the thread under `waiting`, because no page revision can update a thread
+  widget's state (`questions.waiting_in_thread`).
+- **Message questions (`question: true`):** A user message (text or reaction) answers
   every open message question posted earlier in the thread, without resolving the thread.
   A message asks either through its text or through a widget in its markup, not both:
-  under bare `--question`, an asking widget in the message owns the On Me obligation
-  and `obligation: true` is written only when no asking widget is present (explicit prior
+  under bare `--question`, an asking widget in the message owns the On Me question
+  and `question: true` is written only when no asking widget is present (explicit prior
   question ids via `--question message:<id>` still re-ask those questions).
 - **Resolving and reopening:** A `resolve` by either side ends every message question
   posted before it (which is how the agent retires a question the user answered
   elsewhere). Reopening a thread with a reply doesn't bring those ended questions back.
   A `reopen` brings back the questions ended by resolves since the thread was last open —
   except an agent's `reopen` doesn't bring back questions that a user's `resolve` ended.
-  Undoing a `resolve` also reopens the questions that `resolve` ended (`obligations`).
-- **Re-asking an ended question:** An agent reply whose `obligation` lists prior question
+  Undoing a `resolve` also reopens the questions that `resolve` ended (`questions`).
+- **Re-asking an ended question:** An agent reply whose `question` lists prior question
   ids (each using the id of the message that originally asked it) reopens each listed
   question regardless of how it ended. Each reopened question keeps its original id and
   words, attaches to the new reply, and stays open until the user's next message answers
-  it (`obligations.question_ids`).
+  it (`questions.question_ids`).
 
-`work_reading.WorkReading` reads each kind of obligation once: `questions`, what waits
-on the user (page widgets, thread widgets and message questions), and `updates`, a
-record for each update the user handed over (`workflows.handed_over`), read after the
-questions it depends on; `todos.py` reads the to-dos. `obligations.py` owns each
-question's and update's status and next actor. `$keys.awaits` in `browser/registry.json`
-defines when a widget's question exists and its id, and `Obligation` in
-`serving/served_state/state.schema.json` lists the served fields of every kind.
-`obligations.collection` selects `all`, `user`, and `unanswered` from questions or
-updates. A to-do is work the agent promised of its own accord; Leaf never opens one
-from another obligation.
+`work_reading.WorkReading` reads each question and task once: `questions`, what waits on
+the user (page widgets, thread widgets and message questions), and `updates`, the task
+each update the user handed over opens (`workflows.handed_over`), read after the
+questions it depends on; `tasks.py` reads the promises. `questions.py` owns each
+question's status and next actor, and `tasks.update_task` those of each update's task.
+`$keys.awaits` in `browser/registry.json` defines when a widget's question exists and
+its id, and `Question` and `Task` in `serving/served_state/state.schema.json` list the
+served fields of each. `standing.collection` selects `all`, `user`, and `unanswered`
+from questions or updates. A promise is a task the agent opens of its own accord; Leaf
+never opens one from a question or an update.
 
 ### Messages
 
@@ -489,11 +491,12 @@ from another obligation.
   words, so replies to it keep their context; the browser draws it as **Deleted** and
   offers no edit control. A user's deletion is an update like any edit, and the agent's
   answer says what the deletion changes. A message with a drawing keeps its drawing.
-- **Edits**: an agent's `edit` corrects its words and doesn't hand a turn to the
-  user. A user's `edit` is its own update (`events.build_threads`, `edits`): it reopens
-  a resolved thread and is owed an answer naming the edit in `responds` and the rewritten
-  message as its parent. Only the reading of owed updates reads these edits; all other
-  readings read the messages (`events.exchange`).
+- **Edits**: an agent's `edit` corrects its words and doesn't hand a turn to the user. A
+  user's `edit` is its own update (`events.build_threads`, `edits`): it reopens a
+  resolved thread and is owed an answer naming the edit in `responds` and the rewritten
+  message as its parent. Only the reading of the updates the agent owes an answer
+  (`events.updates_to_answer`) reads these edits; all other readings read the messages
+  (`events.exchange`).
 - **Thread titles**: a comment or reply's `title` names its thread atomically with the
   message, leaving any existing title unchanged. `thread_title` names or renames a thread
   with a single line of plain text. An unnamed thread has a `null` title.
@@ -509,15 +512,15 @@ from another obligation.
   empty, and an optional `label` names the range. `events.active_summaries` determines
   which summaries are in force. A summary doesn't answer, resolve, settle, or mark
   messages read.
-- **Progress messages (`ephemeral: true`)**: an agent `reply` with `ephemeral: true` is a
-  progress message. It carries no `responds`, `todo`, markup, `failure`, or anchor
-  transition, and takes no part in updates, settlements, or reopening. Posted to an owed
-  update, it carries `start: {item}` alongside the reply's `turn`, so progress history
-  and running work stay one fact (`todos.start_reading`). It is superseded by the agent's
-  next message in that thread — or, if the user wrote in between, by the agent's next
-  non-progress message (`events.progress_completions`). Where no earlier user message
-  still waits for an answer, a step carrying a `start` ends once that start is no longer
-  active, and a step without one ends once its session's generation ends
+- **Progress messages (`ephemeral: true`)**: an agent `reply` with `ephemeral: true` is
+  a progress message. It carries no `responds`, `task`, markup, `failure`, or anchor
+  transition, and takes no part in updates, settlements, or reopening. Posted to an
+  update's task, it carries `start: {item}` alongside the reply's `turn`, so progress
+  history and running work stay one fact (`tasks.start_reading`). It is superseded by
+  the agent's next message in that thread — or, if the user wrote in between, by the
+  agent's next non-progress message (`events.progress_completions`). Where no earlier
+  user message still waits for an answer, a step carrying a `start` ends once that start
+  is no longer active, and a step without one ends once its session's generation ends
   (`served_state.thread.progress_ends`). The browser draws only a progress message that
   hasn't ended, as a dim working message where it was posted.
 - **Moving or detaching threads**: an agent `reply` may move its thread with an `anchor`

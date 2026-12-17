@@ -46,9 +46,9 @@ from render_harness import (
     clocked,
     consume_browser_errors,
     draft_control,
-    expect_obligations_answered,
     expect_panel_offers,
     expect_panel_says,
+    expect_questions_answered,
     fetch_whole_state,
     held_frames,
     hold_routes,
@@ -2391,12 +2391,12 @@ def test_undo_returns_a_recordless_decision_to_undecided(browser, serve):
     old = page.locator("#sug-refill lf-old")
     accept = suggestion_control(page, "sug-refill", "accept")
     expect(old).to_be_visible()
-    expect_obligations_answered(page, "0/3")
+    expect_questions_answered(page, "0/3")
 
     accept.click()
     round_trip(page)
     expect(old).to_be_hidden()
-    expect_obligations_answered(page, "1/3")
+    expect_questions_answered(page, "1/3")
     # The sentence left the page with the decision, so the mark goes with it.
     page.wait_for_function(f"{marks} === 0")
     expect(suggestion_control(page, "sug-refill", "undo")).to_be_focused()
@@ -2409,7 +2409,7 @@ def test_undo_returns_a_recordless_decision_to_undecided(browser, serve):
     expect(suggestion_control(page, "sug-refill", "accept")).to_have_attribute(
         "aria-label", re.compile(r"^Accept the suggested change")
     )
-    expect_obligations_answered(page, "0/3")
+    expect_questions_answered(page, "0/3")
     page.wait_for_function(f"{marks} === 1")
     expect(suggestion_control(page, "sug-refill", "accept")).to_be_focused()
     assert suggestion_control(page, "sug-refill", "accept").count() == 1, (
@@ -2578,7 +2578,7 @@ def test_a_second_tab_takes_the_decision_back_too(browser, serve):
 
     undo(one)
     expect(two.locator("#sug-refill lf-old")).to_be_visible()
-    expect_obligations_answered(two, "0/3")
+    expect_questions_answered(two, "0/3")
     # Everything the change had when it was pending, including what the theme paints
     # from ranges the module registers — a rebuild that dropped those would leave a
     # proposal on the page with nothing marking what it changes.

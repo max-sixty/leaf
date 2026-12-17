@@ -335,7 +335,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
         for item in state["browser"]["views"][str(state["active"]["revision"])][
             "obligations"
         ]
-        if item["id"] == workflow["obligation"]
+        if item["id"] == workflow["task"]
     ]
     assert record["next_actor"] == "user"
     assert owed_answers(page_dir) == []
@@ -493,7 +493,7 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
     assert claim["turn"] == "app-server-turn"
     assert claim["turn_closed"] is not None
     assert [
-        obligation["input"] for obligation in activity_reading(page_dir)["obligations"]
+        answer["input"] for answer in activity_reading(page_dir)["answers"]
     ] == [comment["id"]]
 
 

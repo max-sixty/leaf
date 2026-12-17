@@ -19,8 +19,8 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 @pytest.mark.parametrize("width", [1200, 390])
-def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, width):
-    """An answered obligation stays in On Me under Done, which closes and reopens through
+def test_a_completed_question_stays_reachable_through_on_me(browser, serve, width):
+    """An answered question stays in On Me under Done, which closes and reopens through
     its routes, and finishing the page preserves the route back through the answer. The
     answer that leaves nothing on the user has the panel say so, unasked."""
     page = open_page(
@@ -37,7 +37,7 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
     )
 
     resized(page, width, 844)
-    # `m` travels to the obligation and Tab steps onto a mark, whose digit answers it. Tab
+    # `m` travels to the question and Tab steps onto a mark, whose digit answers it. Tab
     # rather than the digit straight off the arrival, because where an arrival lands is
     # not this test's subject and it should not go red when that moves.
     page.keyboard.press("m")
@@ -113,5 +113,5 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
     panel_settled(page, open=False)
 
     page.locator("h1").focus()
-    issue(page, "Navigate", {"to": {"obligation": "widget:only"}})
+    issue(page, "Navigate", {"to": {"work": "widget:only"}})
     expect(page.locator("#only-decision")).to_be_focused()

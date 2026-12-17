@@ -6,7 +6,7 @@ import re
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, panel_comment
+from render_cases_interaction import QUESTION_PAGE, panel_comment
 from render_cases_layout import solid_png
 from render_cases_navigation import patch_value
 from render_harness import (
@@ -27,7 +27,7 @@ from render_harness import (
     write,
 )
 
-from browser.margin import ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION
+from browser.margin import ACTION_ON_QUESTION, COMMENT_ON_QUESTION
 from browser.threads import (
     PANEL_REPLY,
     SEAT_DIFF,
@@ -366,7 +366,7 @@ def opened_by_a_click(browser, serve, threads):
     said = ("First words.", "Second words.", "Third words.")[:threads]
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[{**comment, "text": text} for text in said]),
+        serve(QUESTION_PAGE, events=[{**comment, "text": text} for text in said]),
     )
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
     card = page.locator(".lf-margin-preview")
@@ -1020,7 +1020,7 @@ def card_reply(browser, serve, **options):
     the card and the box."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
         **options,
     )
     resized(page, 1440, 900)

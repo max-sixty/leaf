@@ -95,7 +95,7 @@ def question(state: dict, revision: int = 2) -> dict:
     [item] = standing_model.collection(
         [
             item
-            for item in state["views"][str(revision)]["obligations"]
+            for item in state["views"][str(revision)]["questions"]
             if item["source"]["kind"] == "widget"
         ]
     )["all"]

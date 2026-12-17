@@ -1102,7 +1102,7 @@ def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
         assert claim_record_11["turn_closed"] == closed
         queued = activity_reading(page)
         assert queued["state"] == "running"
-        assert [item["queued"] for item in queued["obligations"]] == [True]
+        assert [item["queued"] for item in queued["answers"]] == [True]
 
         drop_claim(page)
     finally:

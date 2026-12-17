@@ -22,7 +22,7 @@ closes on an item the agent marked running, it asks what carries the item past t
 turn, or to settle it (`activity.marked_running`, `delivery.reminded`). A repeated
 Stop (`stop_hook_active`) continues only for a newly delivered update that owes an
 answer. Where a watch follows the turn, the turn ends on the answer it wrote rather
-than on one more message about the owed update, which Claude Code's focus view
+than on one more message about the update it owes, which Claude Code's focus view
 would show in its place; the watch wakes a turn of its own for each, once since the
 item last moved (`wake.left_owed`). Each prompt lists the items the agent has
 marked running, with how long each has stood, which spends no check.
@@ -318,7 +318,7 @@ def read_plans(
                 assert lifecycle is not None
                 pending = deliverable(page, work)
                 watched = harness.watcher_live(listening=state["listening"])
-                # An owed update this owner holds no usable reference for, as when
+                # An update owed an answer that this owner holds no usable reference for, as when
                 # another session received it before the page changed hands, is
                 # deliverable again (`delivery.unreferenced`): input the hook hands
                 # over or leaves to a later turn, not a debt to name. A reference
@@ -425,7 +425,8 @@ def remedies(
     for plan in plans:
         if plan.unready or plan.unwritable:
             reasons.append((str(plan.unready or plan.unwritable), None))
-        # An owed update this output hands over is answered from that delivery.
+        # An update owed an answer that this output hands over is answered from that
+        # delivery.
         owed = [
             item for item in plan.owed if (str(plan.page), item["input"]) not in handed
         ]

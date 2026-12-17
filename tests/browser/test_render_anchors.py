@@ -18,7 +18,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
     SUGGESTION_PAGE,
-    THREAD_OBLIGATIONS,
+    THREAD_QUESTIONS,
     live_url,
 )
 from render_cases_layout import (
@@ -582,7 +582,7 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
 
 
 def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
-    """Neither a pane nor the obligation inside it turns visible prose into separate
+    """Neither a pane nor the question inside it turns visible prose into separate
     quotation islands: a selection across them is one passage of their section."""
     content = """<div id="split">
       <lf-pane id="decision-pane" label="Decision"><lf-group id="decision" label="Which plan should lead?">
@@ -1076,11 +1076,11 @@ def faces(page, *selectors):
 def test_one_key_keeps_one_keyboard_face_across_the_page(browser, serve):
     """One physical press keeps its geometry wherever Leaf presents it."""
     url = serve(ADDRESSED_PAGE)
-    for event in THREAD_OBLIGATIONS:
+    for event in THREAD_QUESTIONS:
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
 
-    # Focus inside the first thread's obligation, open in the panel, paints that group's
+    # Focus inside the first thread's question, open in the panel, paints that group's
     # predictable digits once a keyboard gesture has asked for a paint. The sequence is a
     # nearer keyboard layer and takes the digits back while it stands, so each face is
     # read from the one moment its own layer renders it rather than from a single frame
@@ -1141,7 +1141,7 @@ def test_escape_then_s_on_a_panel_thread_opens_select_mode(browser, serve):
     painted its mode chip after `enterPageMode` had already drawn the row without it. That
     order no longer fails this test, so the test doesn't guard it."""
     url = serve(ADDRESSED_PAGE)
-    for event in THREAD_OBLIGATIONS:
+    for event in THREAD_QUESTIONS:
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
     open_panel_thread(page, "c-which")
@@ -5300,7 +5300,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             "anchor": {"element": "card-one"},
         },
     )
-    # Answering card one's thread returns its obligation to On Me while the thread stays open.
+    # Answering card one's thread returns its question to On Me while the thread stays open.
     append_carried_log_record(
         serve.page_dir,
         {

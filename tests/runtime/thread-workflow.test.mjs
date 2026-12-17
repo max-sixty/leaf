@@ -44,7 +44,7 @@ const TERMINAL = { state: "running", reason: "terminal", taken_in: true };
 const HANDED_BACK = { state: "waiting", reason: "handed_back", taken_in: true };
 const stalled = (reason) => ({ state: "stalled", reason, taken_in: true });
 
-// A workflow for an input in the thread `root` opened, which serves the record of the
+// A workflow for an input in the thread `root` opened, which serves the task of the
 // reply the agent owes it.
 const workflow = (id, standing, changes = {}) =>
   servedWorkflow({
@@ -55,7 +55,7 @@ const workflow = (id, standing, changes = {}) =>
     subject: { kind: "thread", id: "root" },
     thread: "root",
     coordinate: ["thread", "root"],
-    obligation: id,
+    task: id,
     ...standing,
     ...changes,
   });
@@ -65,18 +65,18 @@ const local = (id, changes = {}) => ({
   local: true,
 });
 
-// The records the server publishes for what an update of the user's is owed and for
+// The records the server publishes for the task an update of the user's opens and for
 // a question the agent asked, so a record made from them carries every field the
 // server sends.
-const OWED = servedReading("on lists on both sides").browser.views[
+const UPDATE_TASK = servedReading("on lists on both sides").browser.views[
   "1"
-].obligations.find(
+].tasks.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
 );
-const ASKED = servedReading("question").browser.views["1"].obligations[0];
-const owed = (workflowAt, changes = {}) => ({
-  ...OWED,
-  id: workflowAt.obligation,
+const ASKED = servedReading("question").browser.views["1"].questions[0];
+const updateTask = (workflowAt, changes = {}) => ({
+  ...UPDATE_TASK,
+  id: workflowAt.task,
   source: { kind: "update", id: workflowAt.input, subject: workflowAt.subject },
   thread: workflowAt.thread,
   message: workflowAt.message,
@@ -197,7 +197,7 @@ test("an update the agent is at work on reads On it whether or not a turn took i
 
 // The agent's On it stands until it says otherwise, so every seat that says it gives
 // its age: since the start or progress message that dates the running workflow (its
-// served `ts`), or a running to-do's start. No other word carries one.
+// served `ts`), or a running promise's start. No other word carries one.
 test("On it carries the age of the agent's last word on the item, and nothing else does", () => {
   const at = "2026-12-12T10:00:00+00:00";
   assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
@@ -240,11 +240,11 @@ test("a fork's progress message is the thread's live step while its update reads
   };
   const forked = workflow("root", { ...WORKING, taken_in: false });
   const [record] = readThreadRecords(
-    [servedThread([root, line], { leading: forked.obligation })],
+    [servedThread([root, line], { leading: forked.task })],
     THREAD_BOARD,
     new Map(),
     [forked],
-    [owed(forked, { state: "running" })],
+    [updateTask(forked, { state: "running" })],
   );
   const { working } = threadReading(record, "the agent");
   assert.equal(working?.words, "Looking at the build");
@@ -264,11 +264,11 @@ test("a started update's status line says the agent's last word with its time", 
   const working = (detail, ts) => {
     const started = workflow("root", WORKING, { detail, detail_seq: 2, ts });
     const [record] = readThreadRecords(
-      [servedThread([root], { leading: started.obligation })],
+      [servedThread([root], { leading: started.task })],
       THREAD_BOARD,
       new Map(),
       [started],
-      [owed(started, { state: "running" })],
+      [updateTask(started, { state: "running" })],
     );
     const { working } = threadReading(record, "the agent");
     return [working?.words, working?.timestamp];
@@ -283,9 +283,9 @@ test("a started update's status line says the agent's last word with its time", 
   ]);
 });
 
-// A to-do whose start stopped keeps the line it last said (`activity.py`), which its
+// A promise whose start stopped keeps the line it last said (`activity.py`), which its
 // thread shows under the word for why, as it does the line of an update a turn left.
-test("a to-do whose start stopped keeps its last line on the thread, no longer live", () => {
+test("a promise whose start stopped keeps its last line on the thread, no longer live", () => {
   const root = {
     id: "root",
     kind: "comment",
@@ -295,20 +295,20 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
   };
   const served = servedReading("on lists on both sides").browser.views[
     "1"
-  ].obligations.find(({ source }) => source.kind === "todo");
+  ].tasks.find(({ source }) => source.kind === "promise");
   const working = (standing) => {
-    const todo = {
+    const promise = {
       ...served,
       thread: "root",
       source: { ...served.source, subject: { kind: "thread", id: "root" } },
       ...standing,
     };
     const [record] = readThreadRecords(
-      [servedThread([root], { leading: todo.id })],
+      [servedThread([root], { leading: promise.id })],
       THREAD_BOARD,
       new Map(),
       [],
-      [todo],
+      [promise],
     );
     return threadReading(record, "the agent").working;
   };
@@ -317,7 +317,7 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
     [running.words, running.live, running.condition],
     [served.start.text, true, null],
   );
-  // The line is dated by its start, the agent's last word on the to-do, so a
+  // The line is dated by its start, the agent's last word on the promise, so a
   // restatement moves both the line and its time; the On it beside it says no age.
   assert.equal(running.timestamp, served.start.ts);
   const restated = {
@@ -334,15 +334,16 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
   );
 });
 
-test("the leading record gives an open user obligation precedence over agent work", () => {
+test("the leading record gives an open question on the user precedence over agent work", () => {
   const work = workflow("a", WORKING);
   const question = record("message", "user");
   const thread = {
     resolved: null,
     workflows: [work],
-    // The record the agent's work serves, which it still owes, beside the question
-    // the server names as speaking for the thread.
-    obligations: [owed(work, { state: "running" }), question],
+    // The task the agent's work serves, which it still owes, beside the question the
+    // server names as speaking for the thread.
+    questions: [question],
+    tasks: [updateTask(work, { state: "running" })],
     leading: question,
   };
   assert.deepEqual(threadLeading(thread, "Claude"), {
@@ -354,19 +355,19 @@ test("the leading record gives an open user obligation precedence over agent wor
   });
 });
 
-test("a thread an open to-do holds waits on the agent in the to-do's words", () => {
-  // The server's reading once the reply settled the comment and the to-do stood.
-  const todo = (changes) =>
-    record("todo", "agent", {
+test("a thread an open promise holds waits on the agent in the promise's words", () => {
+  // The server's reading once the reply settled the comment and the promise stood.
+  const promise = (changes) =>
+    record("promise", "agent", {
       prompt: { text: "Rebuild the banner quieter" },
       ...changes,
     });
   const leading = (held) =>
     threadLeading(
-      { resolved: null, workflows: [], obligations: [held], leading: held },
+      { resolved: null, workflows: [], tasks: [held], leading: held },
       "Claude",
     );
-  assert.deepEqual(leading(todo({ state: "waiting" })), {
+  assert.deepEqual(leading(promise({ state: "waiting" })), {
     turn: "agent",
     state: "waiting",
     word: { text: "Still to do", voice: "agent" },
@@ -374,36 +375,36 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     workflow: null,
   });
   // One the agent deferred to Later says so until started or promoted.
-  assert.deepEqual(leading(todo({ state: "later" })).word, {
+  assert.deepEqual(leading(promise({ state: "later" })).word, {
     text: "Later",
     voice: "agent",
   });
   // One the agent named its work waiting on says so until a start takes it up.
   assert.deepEqual(
-    leading(todo({ state: "on_hold", waiting_on: "Whose Words" })).word,
+    leading(promise({ state: "on_hold", waiting_on: "Whose Words" })).word,
     {
       text: "Waiting on Whose Words",
       voice: "agent",
     },
   );
-  assert.deepEqual(leading(todo({ state: "running" })).word, {
+  assert.deepEqual(leading(promise({ state: "running" })).word, {
     text: "On it",
     voice: "agent",
   });
   // A running one's On it is dated by its start, for the age every seat gives it.
   const started = { ts: "2026-12-12T10:00:00+00:00", text: "Drafting it" };
-  assert.equal(leading(todo({ state: "running", start: started })).since, started.ts);
+  assert.equal(leading(promise({ state: "running", start: started })).since, started.ts);
   // A start that went quiet says so in Leaf's voice, as an update's does.
-  assert.deepEqual(leading(todo({ state: "stalled", reason: "quiet" })).word, {
+  assert.deepEqual(leading(promise({ state: "stalled", reason: "quiet" })).word, {
     text: "Gone quiet",
     voice: "leaf",
   });
   // A terminal dialog or handed-back reason uses Leaf's reason word too.
-  assert.deepEqual(leading(todo({ state: "running", reason: "terminal" })).word, {
+  assert.deepEqual(leading(promise({ state: "running", reason: "terminal" })).word, {
     text: "Waiting in the terminal",
     voice: "leaf",
   });
-  assert.deepEqual(leading(todo({ state: "waiting", reason: "handed_back" })).word, {
+  assert.deepEqual(leading(promise({ state: "waiting", reason: "handed_back" })).word, {
     text: "Not answered",
     voice: "leaf",
   });
@@ -412,14 +413,13 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
 test("a thread move that owes nothing leaves an owed thread on the user alone", () => {
   // The server's reading: the agent asked over a board it sent, and the user moved a
   // card without answering. The move stands in the thread but does not hold it.
-  const { threads, workflows, obligations } = servedReading("thread move owes nothing");
-  const [held] = readThreadRecords(
-    threads,
-    THREAD_BOARD,
-    new Map(),
-    workflows,
-    obligations,
+  const { threads, workflows, questions, tasks } = servedReading(
+    "thread move owes nothing",
   );
+  const [held] = readThreadRecords(threads, THREAD_BOARD, new Map(), workflows, [
+    ...questions,
+    ...tasks,
+  ]);
   assert.deepEqual(threadLeading(held, "Claude"), {
     turn: "user",
     state: "waiting",
@@ -471,8 +471,8 @@ test("a thread the user is still sending waits on that send", () => {
   const [thread] = foldThreads([], [root]);
   // The fold names the record the send publishes (`state/semantic-application.js`, `localUpdates`),
   // which the thread's reading then stands by.
-  assert.equal(thread.leading, sending.obligation);
-  const publishes = owed(sending);
+  assert.equal(thread.leading, sending.task);
+  const publishes = updateTask(sending);
   const [held] = readThreadRecords(
     [{ ...thread, unread: {} }],
     { revision: 1, registry: {}, descriptors: new Map(), messageBodies: new Map() },
@@ -493,7 +493,7 @@ test("a thread the user is still sending waits on that send", () => {
 test("a pending reply shows on its message and leaves whose turn it is to the log", () => {
   const failed = workflow("failed", HANDED_BACK);
   // The update the harness handed back, which the user sends again.
-  const resend = owed(failed, {
+  const resend = updateTask(failed, {
     next_actor: "user",
     state: "waiting",
     reason: "handed_back",

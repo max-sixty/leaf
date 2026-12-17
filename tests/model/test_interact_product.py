@@ -863,7 +863,7 @@ def test_a_body_comes_from_text_a_file_or_stdin(page_dir, tmp_path):
     ]
 
     planned = leaf(
-        "task", "plan", page_dir, "--text", '[{"depth": 0, "todo": "Check the rows"}]'
+        "task", "plan", page_dir, "--text", '[{"depth": 0, "task": "Check the rows"}]'
     )
     assert planned.exit_code == 0, planned.output
 
@@ -959,7 +959,7 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
     assert events_model.read_events(claimed)[-1] == update
     [working] = page_state(claimed)["workflows"]
     assert (working["state"], working["detail"]) == ("running", "Checking the camera.")
-    assert working["obligation"] == root["id"]
+    assert working["task"] == root["id"]
     # The same exact input remains owed; newer progress replaces the status line.
     again = progress("Checking the clock.")
     assert again.exit_code == 0, again.output

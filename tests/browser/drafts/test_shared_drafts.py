@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import pytest
 from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, SEATED_OBLIGATION_PAGE
+from render_cases_interaction import QUESTION_PAGE, SEATED_QUESTION_PAGE
 from render_cases_navigation import JOURNEY_V1, compose
 from render_harness import (
     LONG_PAGE,
@@ -64,7 +64,7 @@ SEAT_DRAFT = f"reply:{SEAT_THREAD}"
 
 def seated_reply_page(serve):
     """Serve a page with one thread seated in a widget, and return its URL."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     append_carried_log_record(
         serve.page_dir,
         {
@@ -201,7 +201,7 @@ def test_one_shared_added_option_has_one_action_payload_across_tabs(
     event by attempt, and the pick behind it comes from the generation's recorded choice
     rather than from each tab's own selection, so the two tabs send one pick.
     """
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
 
@@ -379,7 +379,7 @@ def test_a_stale_question_reply_cannot_append_across_tabs(browser, serve, one_us
 
 def test_a_question_reply_appends_one_event_across_tabs(browser, serve, one_user):
     """Both inline views may POST the shared reply; its attempt appends it once."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
         {
@@ -927,7 +927,7 @@ def test_a_sent_draft_does_not_return_in_another_tab(browser, serve, one_user):
 
 def test_an_intentional_later_identical_reply_gets_a_fresh_attempt(browser, serve):
     """Identity follows the edit generation, never content or a time window."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
         {
@@ -971,7 +971,7 @@ def test_an_unsent_draft_outlives_the_tab_it_was_typed_in(browser, serve, one_us
 
 
 def _open_box(page, box):
-    """Open the `box` the user writes in on the obligation page's one thread and its
+    """Open the `box` the user writes in on the question page's one thread and its
     page, with the caret in it, and return its field: the comment box on a passage,
     the thread's reply, or a rewrite of the user's own message."""
     if box == "comment":
@@ -1009,7 +1009,7 @@ def test_a_save_no_write_carries_outlives_the_box_it_was_typed_in(
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
                 {
                     "kind": "comment",

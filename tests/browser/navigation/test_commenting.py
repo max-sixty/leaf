@@ -9,8 +9,8 @@ from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
-    SEATED_OBLIGATION_LAYER,
-    SEATED_OBLIGATION_WIDGETS,
+    SEATED_QUESTION_LAYER,
+    SEATED_QUESTION_WIDGETS,
     panel_comment,
 )
 from render_cases_layout import serious_axe_violations
@@ -22,8 +22,8 @@ from render_harness import (
     RELEASE_FOCUS,
     WORDS_RECTS,
     draft_control,
-    expect_obligations_answered,
     expect_panel_says,
+    expect_questions_answered,
     field_press,
     gesture_writes,
     hold_selection,
@@ -568,7 +568,7 @@ def test_c_comments_on_what_the_user_is_located_in(browser, serve):
     the cursor.
 
     Where they are located is the unanswered decision first, because that is what the page
-    has already told them: markHere rings the whole obligation when m/M lands on its control.
+    has already told them: markHere rings the whole question when m/M lands on its control.
     Below a decision it is the innermost item, which is the aim's own reading — so a focused
     link speaks for the paragraph holding it, no id of its own being what an anchor needs.
 
@@ -1005,14 +1005,14 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     would move both back, though nothing the user did had moved either; the reply
     phase here is what says the ring has stopped tracking the count rather than merely
     tracking it late. `c` names the user's own thread throughout, because its target,
-    the widget, lies within the obligation the user holds (`commentDestination`), and the
+    the widget, lies within the question the user holds (`commentDestination`), and the
     press lands in that thread's reply box.
 
     A picked group is the control on the other side. It is answered, so it is off both
     readings and must stay off: the switch is about a seat the user is mid-sentence in,
     not about reopening what a pick has closed.
 
-    The seat and the obligation are the project widget SEATED_OBLIGATION_ENTRY declares, for the
+    The seat and the question are the project widget SEATED_QUESTION_ENTRY declares, for the
     reason test_a_seat_thread_leaves_the_pick_it_is_about_live gives."""
     url = serve(
         leaf_page(
@@ -1033,8 +1033,8 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
 </lf-suggestion></p>
 """,
         ),
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     )
     d = serve.page_dir
     append_command(
@@ -1062,11 +1062,11 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
 
     page = open_page(browser, url)
 
-    # The completion count includes every active obligation: the logged pick is complete;
-    # the seated obligation and suggestion are not.
-    expect_obligations_answered(page, "1/3")
-    # In On Me the seated obligation is the agent's: the comment in its seat is owed a reply,
-    # which stands for it, so it is neither the user's obligation nor done.
+    # The completion count includes every active question: the logged pick is complete;
+    # the seated question and suggestion are not.
+    expect_questions_answered(page, "1/3")
+    # In On Me the seated question is the agent's: the comment in its seat is owed a reply,
+    # which stands for it, so it is neither the user's question nor done.
     panel_control(page, "queue").click()
     panel_settled(page, view="queue")
 
@@ -1091,7 +1091,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     page.locator("#shape .lf-settle").focus()
     expect(page.locator("#shape-decision")).to_have_attribute("data-lf-question", "1")
     # The count is completion, not the open walk's position, so focus leaves it stable.
-    expect_obligations_answered(page, "1/3")
+    expect_questions_answered(page, "1/3")
 
     # Answering hands the question back, and the count moves while the ring does not.
     # Focus is not touched again from here, so the ring read below is the one painted
@@ -1113,14 +1113,14 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
             },
         )
     told(page)
-    # Back on the user's open list, the same obligation is still incomplete, so the
+    # Back on the user's open list, the same question is still incomplete, so the
     # completion count remains stable.
-    expect_obligations_answered(page, "1/3")
+    expect_questions_answered(page, "1/3")
     expect(page.locator("#shape .lf-settle")).to_be_focused()
     expect(page.locator("#shape-decision")).to_have_attribute("data-lf-question", "1")
 
     # And the press means that thread, so the next line joins the one the first line
-    # opened rather than starting another on the obligation or the widget. Whichever surface
+    # opened rather than starting another on the question or the widget. Whichever surface
     # draws the thread is the destination's choice; which thread it is is this test's.
     page.keyboard.press("c")
     page.wait_for_function(
@@ -1601,7 +1601,7 @@ def test_c_comments_and_g_t_navigates_to_threads(browser, serve):
 
 def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
     """`g C` always focuses the panel's comment field — even where `c` is claimed by
-    a focused obligation, selected text, an open panel view or thread, a folded panel, or
+    a focused question, selected text, an open panel view or thread, a folded panel, or
     a mode (Draw or Design mode) — leaving views and modes without losing typed words."""
     html = leaf_page(
         "Direct page comment",
@@ -1626,7 +1626,7 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
         page.keyboard.press("Shift+c")
         expect(comment).to_be_focused()
 
-    # From a focused obligation, where `c` would comment on the obligation instead.
+    # From a focused question, where `c` would comment on the question instead.
     page.keyboard.press("m")
     expect(page.locator("#pick-group")).to_have_attribute("data-lf-question", "1")
     expect(

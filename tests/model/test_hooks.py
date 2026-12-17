@@ -100,7 +100,7 @@ def left_owed_ids(page_dir: Path) -> list[str]:
         return []
     return (
         [item["input"] for item in left.updates]
-        + [todo["id"] for todo in left.todos]
+        + [promise["id"] for promise in left.promises]
         + [item["id"] for item in left.running]
     )
 
@@ -153,7 +153,7 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
             "revision": 1,
             "title": "Runner image",
             "text": "Should the runner image pin its Node version?",
-            "obligation": True,
+            "question": True,
         },
     )
     if preview:
@@ -1947,7 +1947,7 @@ def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
         else append_carried_log_record(
             claimed,
             {
-                "kind": "todo",
+                "kind": "task",
                 "author": "agent",
                 "subject": {"kind": "page"},
                 "title": "Land the fix",
@@ -2006,7 +2006,7 @@ def test_a_reminder_a_superseded_watch_recorded_is_still_said(
     todo = append_carried_log_record(
         claimed,
         {
-            "kind": "todo",
+            "kind": "task",
             "author": "agent",
             "subject": {"kind": "page"},
             "title": "Land the fix",
@@ -2035,7 +2035,7 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     todo = append_carried_log_record(
         claimed,
         {
-            "kind": "todo",
+            "kind": "task",
             "author": "agent",
             "subject": {"kind": "page"},
             "title": "Land the fix",
@@ -2158,7 +2158,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
         claimed,
         {"parent": asked["id"], "responds": asked["id"]},
         "Starting a follow-up.",
-        todo="Run full replay suite",
+        task="Run full replay suite",
     )
     tid = reply["id"]
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
@@ -2321,7 +2321,7 @@ def test_a_prompt_reopens_the_acknowledged_move_it_carries_into_the_new_turn(
     claim = service_model.page_claim(claimed)
     activity = activity_reading(claimed)
     assert activity["state"] == "running"
-    [owed_move] = activity["obligations"]
+    [owed_move] = activity["answers"]
     assert claim is not None
     assert owed_move["delivery_turn"] == claim["turn"]
     assert (owed_move["state"], owed_move["reason"], owed_move["taken_in"]) == (
@@ -2602,7 +2602,7 @@ def test_hook_snapshot_serializes_ack_and_reply(claimed, monkeypatch):
     assert not plans[0].owed
     assert [event["id"] for event in plans[0].pending] == [asked["id"]]
     with transaction_model.PageTransaction(claimed) as page:
-        assert not projected(claimed, page.events).obligations
+        assert not projected(claimed, page.events).answers
         assert page.cursor >= asked["seq"]
 
 
@@ -2817,7 +2817,7 @@ def logged_under_an_older_protocol(page_dir: Path) -> None:
             "parent": asked["id"],
             "responds": asked["id"],
             "text": "On it.",
-            "todo": "Answer the question",
+            "task": "Answer the question",
             "attention": False,
         },
     )
@@ -2885,7 +2885,7 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
         {
             "kind": "todo_status",
             "author": "agent",
-            "todo": "462fa574",
+            "task": "462fa574",
             "state": "done",
             "attention": False,
         },

@@ -10,7 +10,7 @@ import { servedQuestionValues } from "../served.mjs";
 const cases = servedQuestionValues();
 
 for (const fixture of cases) {
-  test(`Obligation value agrees with Python: ${fixture.name}`, () => {
+  test(`Question value agrees with Python: ${fixture.name}`, () => {
     const authored = new Map([
       [
         "owner",

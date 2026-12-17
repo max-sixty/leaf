@@ -283,8 +283,8 @@ class PageStateService:
         """Compact delivery output of the same transaction and fold as the page's status.
 
         The reading and live facts name the inputs the publisher keeps, so a
-        concurrent writer invalidates this publication on its next look. Owed updates
-        and reply bodies stay in the page's projection; the row carries their counts,
+        concurrent writer invalidates this publication on its next look. The answers
+        owed and reply bodies stay in the page's projection; the row carries their counts,
         never their copies.
         The user's lists are the active view's, as the floating panel counts them:
         its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),

@@ -23,7 +23,7 @@ from interact_support import (
     found,
     fresh_process,
     leaf,
-    obligations_on_user,
+    questions_on_user,
     owed_answers,
     page_state,
     refused_on,
@@ -2325,7 +2325,7 @@ def test_a_closed_thread_stops_asking(page_dir):
             "</lf-options></lf-group>",
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:gm",
             "tag": "lf-options",
@@ -2337,7 +2337,7 @@ def test_a_closed_thread_stops_asking(page_dir):
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "agent", "thread": root["id"]}
     )
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
 def test_thread_obligations_share_one_projection_across_open_fragments(page_dir):
@@ -2362,7 +2362,7 @@ def test_thread_obligations_share_one_projection_across_open_fragments(page_dir)
                 },
             )
         )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:group-a",
             "tag": "lf-options",
@@ -2391,7 +2391,7 @@ def test_thread_obligations_share_one_projection_across_open_fragments(page_dir)
             "answered": True,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:group-b",
             "tag": "lf-options",

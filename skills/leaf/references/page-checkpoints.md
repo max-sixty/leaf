@@ -53,7 +53,7 @@ budgets, or handoff gates.
 
 Stamp a record at each checkpoint the user would name (an approved plan, a settled stage,
 or completion) and whenever a reference requires one (such as settling a worker report;
-routine thread replies and page-action settlements don't need a stamp):
+routine thread replies and settled presses on page widgets don't need a stamp):
 
 ```bash
 leaf page stamp <page> --text "<what changed>"
@@ -66,14 +66,14 @@ revisions; `/versions/vN.html` stays pinned to that version.
 
 Handle every delivered event and write each owed answer (`conversation-loop.md`,
 "Delivered event batches"). End a finished record on a stamped version that honours open
-obligations and standing reports (an unstamped page can close directly), then run:
+questions, tasks and standing reports (an unstamped page can close directly), then run:
 
 ```bash
 leaf page close <page>
 ```
 
 `page close` drops this session's claim without deleting the page's files. It refuses
-while unacknowledged updates, worker reports, page errors, owed answers, or open to-dos remain,
-and settles no obligation. A session-lifetime server stops once no session holds its
-page; a persistent server keeps serving it with no session connected
+while unacknowledged updates, worker reports, page errors, owed answers, or open tasks
+remain, and settles no question or task. A session-lifetime server stops once no session
+holds its page; a persistent server keeps serving it with no session connected
 (`serving-pages.md`, "Page lifetime").

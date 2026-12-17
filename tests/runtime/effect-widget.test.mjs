@@ -2134,7 +2134,7 @@ test("a failure a widget withdraws and shows again is told again", async () => {
 });
 
 // A box that keeps the words of its widget's `say` verb in Leaf's draft for it, as a
-// verb recording typed words does (extending-leaf.md, "Verbs, `state`, obligations,
+// verb recording typed words does (extending-leaf.md, "Verbs, `state`, questions,
 // and bound data").
 const KeepWords = Mount.make(
   "KeepWords",
@@ -4518,7 +4518,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     );
     await Effect.runPromise(
       Effect.provide(
-        Effect.flatMap(Navigate, (invoke) => invoke({ to: { obligation: "ob-1" } })),
+        Effect.flatMap(Navigate, (invoke) => invoke({ to: { work: "work-1" } })),
         serviceLayer,
       ),
     );
@@ -4549,7 +4549,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["takeBack", identity, { verb: "choose" }],
       ["takeBackInRegion", "scoped-widget"],
       ["reply", ["t1", "ok", {}]],
-      ["openWork", "ob-1", identity],
+      ["openWork", "work-1", identity],
       ["nextOnMe", "queue-1", identity],
       [
         "navigateToDatum",
@@ -4643,7 +4643,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       );
       yield* Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" }));
       yield* Effect.flatMap(Navigate, (invoke) =>
-        invoke({ to: { obligation: "ob-2" } }),
+        invoke({ to: { work: "work-2" } }),
       );
     }).pipe(Effect.provide(serviceLayer)),
   );
@@ -4653,7 +4653,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ["reply", ["t1", "ok", {}]],
     ["record", identity, { verb: "choose", detail: { value: "a" } }],
     ["takeBack", identity, { verb: "choose" }],
-    ["openWork", "ob-2", identity],
+    ["openWork", "work-2", identity],
   ]);
 });
 

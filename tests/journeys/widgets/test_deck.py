@@ -11,7 +11,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     browser, serve
 ):
-    """An `<lf-deck autofocus>` receives arrival focus on its opening card's obligation
+    """An `<lf-deck autofocus>` receives arrival focus on its opening card's question
     without scrolling, lights up both deck and option binding badges immediately, and
     yields to fragments, Escape, and unfocused host frames."""
     from urllib.parse import urlsplit
@@ -51,7 +51,7 @@ def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     expect(fragment_page.locator("#store-ask")).not_to_be_focused()
 
     # An `<lf-deck autofocus>` inside a named group lands inside the deck, never on
-    # an enclosing group or an earlier sibling obligation outside the deck.
+    # an enclosing group or an earlier sibling question outside the deck.
     grouped_url = serve(
         leaf_page(
             "Grouped autofocus deck",

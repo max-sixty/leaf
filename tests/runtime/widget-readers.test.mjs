@@ -158,10 +158,10 @@ test("a widget naming a part of the page follows the words a widget there draws 
   }
 });
 
-test("a widget reading the obligations follows them", async () => {
-  const record = {
-    id: "todo:t1",
-    source: { kind: "todo", id: "t1", subject: { kind: "page" } },
+test("a widget reading the questions and tasks follows them", async () => {
+  const promise = {
+    id: "t1",
+    source: { kind: "promise", id: "t1", subject: { kind: "page" } },
     thread: null,
     message: null,
     prompt: { text: "Check the page", target: null },
@@ -179,8 +179,8 @@ test("a widget reading the obligations follows them", async () => {
         .all.map((item) => item.id)
         .join(),
     before: "",
-    moved: "todo:t1",
-    move: () => applicationState.adopt(answer({}, { obligations: [record] })),
+    moved: "t1",
+    move: () => applicationState.adopt(answer({}, { tasks: [promise] })),
   });
 });
 

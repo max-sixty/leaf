@@ -13,8 +13,8 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
     PANEL_PAGE,
+    QUESTION_PAGE,
     REPORT_PAGE,
     RING,
     live_url,
@@ -50,8 +50,8 @@ from render_harness import (
 )
 
 from browser.margin import (
-    ACTION_ON_OBLIGATION,
-    COMMENT_ON_OBLIGATION,
+    ACTION_ON_QUESTION,
+    COMMENT_ON_QUESTION,
     DENSE_SUGGESTIONS_PAGE,
 )
 from leaf.commands import cli as cli_model
@@ -166,9 +166,9 @@ PAGE_MAP_EVENTS = [
 ]
 
 
-def test_the_current_obligation_marks_its_selected_margin_reading(browser, serve):
-    """The page and margin projections identify the same selected obligation."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+def test_the_current_question_marks_its_selected_margin_reading(browser, serve):
+    """The page and margin projections identify the same selected question."""
+    page = open_page(browser, serve(QUESTION_PAGE))
     resized(page, 1440, 900)
 
     page.keyboard.press("m")
@@ -825,11 +825,11 @@ def test_the_page_map_search_filters_in_place_and_walks_its_rows(
     expect(thread.locator("leaf-text")).to_be_focused()
 
 
-def test_the_chrome_names_an_obligation_by_its_question(browser, serve):
-    """An obligation is named by its heading, not its heading run into its options and their
+def test_the_chrome_names_a_question_by_its_heading(browser, serve):
+    """A question is named by its heading, not its heading run into its options and their
     chips: the card in the panel's On Me view, and the Page Map group for it, whose one
-    row says why the obligation is there rather than naming it a second time."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    row says why the question is there rather than naming it a second time."""
+    page = open_page(browser, serve(QUESTION_PAGE))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
     panel_settled(page, view="queue")
@@ -1083,7 +1083,7 @@ def test_the_page_map_walk_stops_at_both_visible_edges(browser, serve):
     while Home and End remain direct routes to those edges."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     markers = page.locator(".lf-margin-marker:visible")
     assert markers.count() > 1, "the Page Map has no pair of visible markers to walk"
@@ -1233,7 +1233,7 @@ def test_a_mouse_finds_page_map_under_navigate_beside_pins_and_rail(browser, ser
     the rail stands beside the page alike."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 760, 900)
     margins_laid_out(page)
@@ -1271,7 +1271,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     )
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
         context=context,
     )
     resized(page, 390, 760)
@@ -1357,7 +1357,7 @@ def test_the_complete_page_map_survives_a_crossing_to_the_wide_screen(browser, s
     """The Page Map is one destination while its compact rail changes posture."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 390, 760)
     page.keyboard.press("g")
@@ -1371,7 +1371,7 @@ def test_the_complete_page_map_survives_a_crossing_to_the_wide_screen(browser, s
         page.locator('.lf-margin-cluster[data-lf-place="rail"]').first
     ).to_be_visible()
     expect(dialog).to_be_visible()
-    # The obligation stands once, under the row saying where its answer has got to.
+    # The question stands once, under the row saying where its answer has got to.
     expect(dialog.locator(".lf-page-map-action")).to_have_count(4)
     expect(
         dialog.locator(".lf-page-map-action").filter(
@@ -1388,13 +1388,13 @@ def test_an_open_small_screen_map_reconciles_arriving_meanings(browser, serve):
     # Fill the list with meanings rather than relying on four rows
     # wrapping to a particular height in the current row layout.
     comments = [
-        {**COMMENT_ON_OBLIGATION, "text": f"Existing reading {n}."} for n in range(8)
+        {**COMMENT_ON_QUESTION, "text": f"Existing reading {n}."} for n in range(8)
     ]
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
-            events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION, *comments],
+            QUESTION_PAGE,
+            events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION, *comments],
         ),
     )
     resized(page, 390, 480)
@@ -1432,9 +1432,7 @@ def test_an_open_small_screen_map_reconciles_arriving_meanings(browser, serve):
 
 def test_a_live_version_keeps_the_user_on_the_same_margin_location(browser, serve):
     """Replacing authored main must not discard focus held by retained map chrome."""
-    version_url = serve(
-        OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]
-    )
+    version_url = serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION])
     page = open_page(browser, live_url(version_url))
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -1442,7 +1440,7 @@ def test_a_live_version_keeps_the_user_on_the_same_margin_location(browser, serv
     expect(marker).to_be_focused()
 
     (serve.page_dir / "index.html").write_text(
-        OBLIGATION_PAGE.replace("Three jobs", "Four jobs")
+        QUESTION_PAGE.replace("Three jobs", "Four jobs")
     )
     told(page)
     expect(page.get_by_role("heading", name="Four jobs")).to_be_visible()
@@ -1493,9 +1491,7 @@ def test_a_live_version_that_rewords_an_annotated_element_renames_its_map_group(
 
 def test_a_live_version_retargets_an_open_margin_preview(browser, serve):
     """A retained preview must mark the new document's matching destination."""
-    version_url = serve(
-        OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]
-    )
+    version_url = serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION])
     page = open_page(browser, live_url(version_url))
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -1508,7 +1504,7 @@ def test_a_live_version_retargets_an_open_margin_preview(browser, serve):
     expect(marked).to_have_attribute("data-lf-mark", here)
 
     (serve.page_dir / "index.html").write_text(
-        OBLIGATION_PAGE.replace("Three jobs", "Four jobs")
+        QUESTION_PAGE.replace("Three jobs", "Four jobs")
     )
     told(page)
     expect(page.get_by_role("heading", name="Four jobs")).to_be_visible()
@@ -1519,11 +1515,11 @@ def test_a_live_version_retargets_an_open_margin_preview(browser, serve):
 
 def test_a_version_comparison_joins_the_same_map_and_leaves_with_it(browser, serve):
     """Comparison marks are another projection, not DOM scraped by the map."""
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     _publish(
         serve.page_dir,
         2,
-        OBLIGATION_PAGE.replace("Three jobs", "Four jobs"),
+        QUESTION_PAGE.replace("Three jobs", "Four jobs"),
         "The heading now names four jobs.",
     )
     page = open_page(browser, url.replace("v1.html", "v2.html"))

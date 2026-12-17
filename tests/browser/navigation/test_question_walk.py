@@ -1,5 +1,5 @@
-"""The obligation walk with `m`: where it lands, how it reveals an obligation in tabs and scrollers,
-and an obligation's digits and thread."""
+"""The question walk with `m`: where it lands, how it reveals a question in tabs and scrollers,
+and a question's digits and thread."""
 
 import pytest
 from interact_support import append_carried_log_record
@@ -8,7 +8,7 @@ from render_cases_interaction import (
     answered_comment,
     live_url,
     panel_comment,
-    serve_obligations,
+    serve_questions,
 )
 from render_cases_layout import MARK, SHOT_SRC, SHOTS
 from render_cases_navigation import (
@@ -21,7 +21,7 @@ from render_cases_navigation import (
 from render_harness import (
     LONG_PAGE,
     RELEASE_FOCUS,
-    expect_obligations_answered,
+    expect_questions_answered,
     gesture_writes,
     held_frames,
     issue,
@@ -56,7 +56,7 @@ CARD = ".lf-margin-preview"
 
 
 @pytest.mark.parametrize(("nested_source", "reduced"), [(False, True), (True, False)])
-def test_an_obligation_walk_glides_within_a_view_and_opens_other_tabs_at_the_question(
+def test_a_question_walk_glides_within_a_view_and_opens_other_tabs_at_the_question(
     browser, serve, reduced, nested_source
 ):
     """A disclosure extends one reading; a mutually exclusive tab opens at its question.
@@ -110,41 +110,41 @@ def test_an_obligation_walk_glides_within_a_view_and_opens_other_tabs_at_the_que
 
     def start_trace():
         page.evaluate("""() => {
-          window.obligationFrames = [];
-          window.obligationTabCues = [];
+          window.questionFrames = [];
+          window.questionTabCues = [];
           const record = () => {
             const tab = document.querySelector('#views > .lf-tabstrip [aria-selected="true"]');
             const selected = tab.getAttribute('aria-controls');
             const ask = document.getElementById(`ask-${selected}`);
             const source = document.querySelector('#source-views [aria-selected="true"]');
-            obligationFrames.push({selected, scroll: scrollY,
+            questionFrames.push({selected, scroll: scrollY,
                            source: source?.getAttribute('aria-controls'),
                            top: ask.getBoundingClientRect().top});
-            window.obligationFrame = requestAnimationFrame(record);
+            window.questionFrame = requestAnimationFrame(record);
           };
-          window.obligationFrame = requestAnimationFrame(record);
-          window.obligationTabObserver = new MutationObserver(records => {
+          window.questionFrame = requestAnimationFrame(record);
+          window.questionTabObserver = new MutationObserver(records => {
             for (const {target} of records) {
               if (target.getAttribute('aria-selected') === 'true' &&
                   target.closest('lf-tabs').id === 'views') {
                 const name = target.querySelector('.lf-tab-name');
-                obligationTabCues.push(name.getAnimations().length);
+                questionTabCues.push(name.getAnimations().length);
               }
             }
           });
-          obligationTabObserver.observe(document.querySelector('#views'), {
+          questionTabObserver.observe(document.querySelector('#views'), {
             subtree: true, attributes: true, attributeFilter: ['aria-selected']
           });
         }""")
 
     def finish_trace():
         return page.evaluate("""() => {
-          cancelAnimationFrame(obligationFrame);
-          obligationTabObserver.disconnect();
-          return {frames: obligationFrames, cues: obligationTabCues};
+          cancelAnimationFrame(questionFrame);
+          questionTabObserver.disconnect();
+          return {frames: questionFrames, cues: questionTabCues};
         }""")
 
-    # The obligation's source may switch an inner view even when its outer wrapper stays.
+    # The question's source may switch an inner view even when its outer wrapper stays.
     # A disclosure, by contrast, extends the current view and preserves its glide.
     if nested_source:
         expect(
@@ -224,7 +224,7 @@ def test_an_obligation_walk_glides_within_a_view_and_opens_other_tabs_at_the_que
     assert returned["scroll"] == pytest.approx(reading, abs=2), returned
 
 
-def test_an_obligation_walk_reveals_the_owning_regions_horizontal_destination(
+def test_a_question_walk_reveals_the_owning_regions_horizontal_destination(
     browser, serve
 ):
     """Arrival keeps horizontal inspection reachable without snapping document Y."""
@@ -255,10 +255,10 @@ def test_an_obligation_walk_reveals_the_owning_regions_horizontal_destination(
 
 
 @pytest.mark.parametrize("clipped", [False, True])
-def test_an_obligation_walk_reveals_its_scrollport_before_aligning_outside_context(
+def test_a_question_walk_reveals_its_scrollport_before_aligning_outside_context(
     browser, serve, clipped
 ):
-    """Context above a bounded inspection never leaves its obligation clipped inside it."""
+    """Context above a bounded inspection never leaves its question clipped inside it."""
     source = leaf_page(
         "Ask with outside context",
         '<h1 id="context">Review the proposed edit</h1>'
@@ -289,21 +289,21 @@ def test_an_obligation_walk_reveals_its_scrollport_before_aligning_outside_conte
     assert visible["bottom"] <= visible["high"], visible
 
 
-def test_keys_answer_an_obligation_from_its_marks(browser, serve):
-    """The obligation's digits stay live while a mark adds only its control-local keys.
+def test_keys_answer_a_question_from_its_marks(browser, serve):
+    """The question's digits stay live while a mark adds only its control-local keys.
 
     One Tab enters the marks, where ↑/↓ walk the options and clamp at the ends, and
     Home and End reach them.
-    Moving focus does not replace the obligation's numeric action context with a widget copy.
+    Moving focus does not replace the question's numeric action context with a widget copy.
     """
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     nums = page.locator("#live-question lf-option .lf-key-badge")
     expect(nums.first).to_be_hidden()
 
     page.keyboard.press("m")
     expect_walk_position(page, "1 of 4 waiting on me")
     marks = page.locator("#live-question .lf-pick")
-    # The arrival stands on the obligation, which wears its options' digits; the marks
+    # The arrival stands on the question, which wears its options' digits; the marks
     # are the next Tab stops.
     expect(nums).to_have_text(["1", "2"])
     page.evaluate(
@@ -360,9 +360,9 @@ def test_keys_answer_an_obligation_from_its_marks(browser, serve):
     assert acts[-1]["detail"] == {"value": ["lq-keep"]}
 
 
-def test_a_failed_obligation_reveal_does_not_register_an_arrival(browser, serve):
-    """A rejected reveal neither advances nor marks the existing obligation walk."""
-    page = open_page(browser, serve_obligations(serve))
+def test_a_failed_question_reveal_does_not_register_an_arrival(browser, serve):
+    """A rejected reveal neither advances nor marks the existing question walk."""
+    page = open_page(browser, serve_questions(serve))
     page.keyboard.press("m")
     expect_walk_position(page, "1 of 4 waiting on me")
     page.evaluate(
@@ -373,59 +373,57 @@ def test_a_failed_obligation_reveal_does_not_register_an_arrival(browser, serve)
           source.hidden = 'until-found';
           source.addEventListener('beforematch', () => {
             const {promise: ready, reject} = Promise.withResolvers();
-            window.rejectObligationReveal = reject;
-            ready.then(() => {}, () => { window.obligationRevealRejected = true; });
+            window.rejectQuestionReveal = reject;
+            ready.then(() => {}, () => { window.questionRevealRejected = true; });
             // Said from inside the suggestion, the work is its preparation.
             source.querySelector('lf-new').dispatchEvent(new PendingTaskEvent(ready));
             Object.defineProperty(source, 'updateComplete', {value: ready, configurable: true});
             queueMicrotask(() => delete source.updateComplete);
-            window.obligationRevealStarted = true;
+            window.questionRevealStarted = true;
           }, {once: true});
         }"""
     )
     page.keyboard.press("m")
-    page.wait_for_function("window.obligationRevealStarted === true")
+    page.wait_for_function("window.questionRevealStarted === true")
     expect(page.locator("#live-question-decision")).to_be_focused()
-    page.evaluate(
-        "() => { rejectObligationReveal(new Error('obligation reveal probe')); }"
-    )
-    page.wait_for_function("window.obligationRevealRejected === true")
+    page.evaluate("() => { rejectQuestionReveal(new Error('question reveal probe')); }")
+    page.wait_for_function("window.questionRevealRejected === true")
     rendered(page)
     assert walk_position(page)["text"] == "1 of 4 waiting on me"
     expect(page.locator("#live-question-decision")).to_be_focused()
-    reported_browser_errors(page, "obligation reveal probe")
+    reported_browser_errors(page, "question reveal probe")
     round_trip(page)
 
 
-def test_a_delayed_obligation_reveal_yields_to_programmatic_user_focus(browser, serve):
+def test_a_delayed_question_reveal_yields_to_programmatic_user_focus(browser, serve):
     """A completed old reveal cannot steal accessibility focus or register an arrival."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_be_focused()
     expect_walk_position(page, "1 of 4 waiting on me")
     page.evaluate(
         """() => {
-          const held = new Promise(resolve => { window.releaseObligationReveal = resolve; });
-          held.then(() => { window.obligationRevealSettled = true; });
+          const held = new Promise(resolve => { window.releaseQuestionReveal = resolve; });
+          held.then(() => { window.questionRevealSettled = true; });
           const source = document.querySelector('#sug-refill');
           // Revealing the suggestion waits for its update, which the test holds.
           source.hidden = 'until-found';
           source.addEventListener('beforematch', () => {
             Object.defineProperty(source, 'updateComplete', {value: held, configurable: true});
             queueMicrotask(() => delete source.updateComplete);
-            window.obligationRevealStarted = true;
+            window.questionRevealStarted = true;
           }, {once: true});
         }"""
     )
 
     page.keyboard.press("m")
-    page.wait_for_function("window.obligationRevealStarted === true")
+    page.wait_for_function("window.questionRevealStarted === true")
     # Assistive technology and focus-management code can move the user without a
     # pointer, key, or input event. The retained navigation must read focus itself.
     page.locator(".lf-fp-leaf").focus()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
-    page.evaluate("releaseObligationReveal()")
-    page.wait_for_function("window.obligationRevealSettled === true")
+    page.evaluate("releaseQuestionReveal()")
+    page.wait_for_function("window.questionRevealSettled === true")
     rendered(page)
 
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
@@ -434,8 +432,8 @@ def test_a_delayed_obligation_reveal_yields_to_programmatic_user_focus(browser, 
     assert (position or {}).get("text") in (None, "1 of 4 waiting on me")
 
 
-def test_a_selected_tab_enters_the_obligation_it_controls(browser, serve):
-    """A controlled panel can itself be an obligation; selecting its tab hasn't entered it."""
+def test_a_selected_tab_enters_the_question_it_controls(browser, serve):
+    """A controlled panel can itself be a question; selecting its tab hasn't entered it."""
     page = open_page(
         browser,
         serve(
@@ -550,7 +548,7 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     expect(page.locator("#q-two-a")).not_to_have_attribute("selected", "")
 
 
-def test_an_obligations_digits_are_drawn_whole(browser, serve):
+def test_a_questions_digits_are_drawn_whole(browser, serve):
     """A binding badge arrives into room its option already holds, and lands on nothing.
 
     A placement that borrows that room instead shows it. On the cell's outer corner the
@@ -564,7 +562,7 @@ def test_an_obligations_digits_are_drawn_whole(browser, serve):
     So the cell holds a place for it, and this asks the two questions that place
     answers — does any ancestor cut it, is it on anybody's words — in both forms,
     stepped through with the key that reaches them. Rows reserve a leading gutter;
-    titled cards share their trailing header-state slot with the same obligation-owned binding badge
+    titled cards share their trailing header-state slot with the same question-owned binding badge
     that temporarily replaces status.
 
     How far down the column it stands is each form's own answer, so each is asked for the
@@ -585,7 +583,7 @@ def test_an_obligations_digits_are_drawn_whole(browser, serve):
         (["r-now", "r-later"], "row"),
     ]:
         page.keyboard.press("m")
-        # The arrival stands on the obligation; the digits are drawn once a mark holds the
+        # The arrival stands on the question; the digits are drawn once a mark holds the
         # focus, one Tab in.
         page.keyboard.press("Tab")
         for id_ in options:
@@ -630,9 +628,7 @@ def test_an_obligations_digits_are_drawn_whole(browser, serve):
     )
 
 
-def test_thread_widget_obligation_walk_orders_by_its_threads_page_passage(
-    browser, serve
-):
+def test_thread_widget_question_walk_orders_by_its_threads_page_passage(browser, serve):
     """A materialized thread source keeps its thread's authored page order."""
     page = open_page(browser, serve(named_source("ship-review")))
     page.keyboard.press("g")
@@ -643,8 +639,8 @@ def test_thread_widget_obligation_walk_orders_by_its_threads_page_passage(
     expect(page.locator(f"{CARD} lf-group[data-lf-question]")).to_be_focused()
 
 
-def test_an_obligation_walk_leaves_the_card_it_reached_through(browser, serve):
-    """`m` from the page reaches an obligation in a reply to a thread about a passage
+def test_a_question_walk_leaves_the_card_it_reached_through(browser, serve):
+    """`m` from the page reaches a question in a reply to a thread about a passage
     through that thread's margin card, which draws the reply's widgets, so the press
     opens the card on the way and leaves the panel shut. Escape puts the card away,
     leaving the user beside the passage."""
@@ -693,7 +689,7 @@ def test_an_absent_walk_destination_returns_to_the_callers_fallback(browser, ser
     expect(page.locator(".lf-live")).to_contain_text("Thread 1 of 1")
 
 
-def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
+def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     """Shared prompt context keeps each widget's travel, digits and answer distinct."""
     page = open_page(
         browser,
@@ -713,7 +709,7 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
         ),
     )
 
-    # The widgets' own obligations; a pick also publishes the update's, the version
+    # The widgets' own questions; a pick also publishes the update's, the version
     # the agent then owes.
     def questions():
         return page.evaluate(
@@ -757,9 +753,9 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     page.keyboard.press("Shift+m")
     expect(page.locator("#first")).to_be_focused()
     page.keyboard.press("1")
-    # Whether a pick answers an obligation is the server's reading, which the page
+    # Whether a pick answers a question is the server's reading, which the page
     # applies after the pick's send comes back.
-    expect_obligations_answered(page, "1/2")
+    expect_questions_answered(page, "1/2")
     first, second = questions()
     assert first["answered"]
     assert first["answer"]["value"] == ["first-a"]
@@ -767,15 +763,15 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     page.keyboard.press("m")
     expect(page.locator("#second")).to_be_focused()
     page.keyboard.press("2")
-    expect_obligations_answered(page, "2/2")
+    expect_questions_answered(page, "2/2")
     assert questions()[1]["answer"]["value"] == ["second-b"]
     page.keyboard.press("Escape")
     for source in ("first", "second"):
-        issue(page, "Navigate", {"to": {"obligation": f"widget:{source}"}})
+        issue(page, "Navigate", {"to": {"work": f"widget:{source}"}})
         expect(page.locator(f"#{source}")).to_be_focused()
 
 
-def test_digits_leave_an_obligation_the_user_scrolled_away_from(browser, serve):
+def test_digits_leave_a_question_the_user_scrolled_away_from(browser, serve):
     """Focus stays in an ask the user has scrolled off screen, but a key pressed there
     lets go of it first: scrolled away, `2` chooses nothing, and back in view the ask's
     digits stay gone until the user goes to it again, when `2` chooses."""
@@ -1177,12 +1173,12 @@ def test_m_pressed_as_g_g_glides_back_lands_an_ask_its_released_track_carries_do
     assert settled() == pytest.approx(slowly, abs=2)
 
 
-def test_the_obligation_walk_uses_the_visible_reading_after_its_focus_is_released(
+def test_the_question_walk_uses_the_visible_reading_after_its_focus_is_released(
     browser, serve
 ):
-    """Letting go leaves the user at the obligation they left, so the walk returns to
+    """Letting go leaves the user at the question they left, so the walk returns to
     it, either way; scrolling it away starts the walk where they now read, at the
-    obligation there rather than past it."""
+    question there rather than past it."""
     items = "".join(
         f"""
 <lf-group id="question-{index}" label="Question {index}: which route should we take?"><h2 id="question-{index}-h">Question {index}: which route should we take?</h2>
@@ -1216,7 +1212,7 @@ def test_the_obligation_walk_uses_the_visible_reading_after_its_focus_is_release
     expect(page.locator("#question-2")).to_be_focused()
     page.keyboard.press("Shift+m")
     expect(page.locator("#question-1")).to_be_focused()
-    # Escape puts On Me away first and then lets go of the obligation, as it does with a
+    # Escape puts On Me away first and then lets go of the question, as it does with a
     # view open beside any place on the page.
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -1244,7 +1240,7 @@ def test_the_obligation_walk_uses_the_visible_reading_after_its_focus_is_release
     expect(page.locator("#question-3")).to_be_focused()
 
 
-def test_the_obligation_walk_reaches_a_question_in_view_whatever_its_words(
+def test_the_question_walk_reaches_a_question_in_view_whatever_its_words(
     browser, serve
 ):
     """With nothing focused the walk starts from what the window shows, and a question
@@ -1322,10 +1318,8 @@ def test_the_obligation_walk_reaches_a_question_in_view_whatever_its_words(
     expect(page.locator("#read-ask")).to_be_focused()
 
 
-def test_letting_go_of_an_obligation_on_screen_leaves_the_user_beside_it(
-    browser, serve
-):
-    """With several obligations in view, letting go of the second leaves the user beside
+def test_letting_go_of_a_question_on_screen_leaves_the_user_beside_it(browser, serve):
+    """With several questions in view, letting go of the second leaves the user beside
     it rather than at the top of the view: `m` returns to it, and Tab carries on into
     it."""
     asks = "".join(
@@ -1352,20 +1346,20 @@ def test_letting_go_of_an_obligation_on_screen_leaves_the_user_beside_it(
     expect(page.locator("#pick-2 .lf-pick").first).to_be_focused()
 
 
-def test_the_obligation_walk_measures_from_chrome_only_where_the_chrome_holds_an_obligation(
+def test_the_question_walk_measures_from_chrome_only_where_the_chrome_holds_a_question(
     browser, serve
 ):
     """The user's place has to be a place in the walk's own ordered space. The chrome is
     appended after the whole page, so a user located on a thread in the panel would
-    measure as past every obligation there is.
+    measure as past every question there is.
 
     The route runs through the chrome all the same: a widget in a reply is an
-    obligation the walk visits, and a user working its controls is located in the space the
-    step measures. So the question is which obligations the layer holds and not whether the
+    question the walk visits, and a user working its controls is located in the space the
+    step measures. So what matters is which questions the layer holds and not whether the
     layer is chrome.
 
-    The backward press follows a walk down to the first page obligation, but focus has since
-    moved into the reply's obligation. That current focus supplies the step's origin."""
+    The backward press follows a walk down to the first page question, but focus has since
+    moved into the reply's question. That current focus supplies the step's origin."""
     url = serve(
         leaf_page(
             "asks over a panel",
@@ -1401,14 +1395,14 @@ def test_the_obligation_walk_measures_from_chrome_only_where_the_chrome_holds_an
     )
     page = open_page(browser, live_url(url))
 
-    # A thread is chrome holding no obligation, so the walk starts from the page.
+    # A thread is chrome holding no question, so the walk starts from the page.
     page.keyboard.press("t")
     expect(page.locator(PANEL_THREAD)).to_be_focused()
     page.keyboard.press("m")
     expect(page.locator("#first-decision")).to_be_focused()
 
-    # The reply's obligation is in the route. Walking off it and back down to the first must
-    # not leave a remembered origin that overrides a later focus on the reply's obligation.
+    # The reply's question is in the route. Walking off it and back down to the first must
+    # not leave a remembered origin that overrides a later focus on the reply's question.
     page.keyboard.press("m")
     expect(page.locator("#second-decision")).to_be_focused()
     page.keyboard.press("m")
@@ -1418,8 +1412,8 @@ def test_the_obligation_walk_measures_from_chrome_only_where_the_chrome_holds_an
     page.keyboard.press("Shift+m")
     expect(page.locator("#first-decision")).to_be_focused()
 
-    # Travel put away the view covering the page obligations. Reopen the reply
-    # before locating its control; the next step still measures from that obligation.
+    # Travel put away the view covering the page questions. Reopen the reply
+    # before locating its control; the next step still measures from that question.
     panel_settled(page, open=False)
     expect(page.locator("#reply-decision")).to_have_count(0)
     open_panel_thread(page, reply["id"])
@@ -1430,7 +1424,7 @@ def test_the_obligation_walk_measures_from_chrome_only_where_the_chrome_holds_an
     expect(page.locator("#second-decision")).to_be_focused()
 
 
-OBLIGATION_THREAD_PAGE = leaf_page(
+QUESTION_THREAD_PAGE = leaf_page(
     "an ask and its thread",
     """<h1>Cache review</h1>
 <p id="lead">The budget note covers latency budgets for the cache.</p>
@@ -1463,20 +1457,20 @@ OBLIGATION_THREAD_PAGE = leaf_page(
 )
 
 
-TALL_OBLIGATION_THREAD_PAGE = OBLIGATION_THREAD_PAGE.replace(
+TALL_QUESTION_THREAD_PAGE = QUESTION_THREAD_PAGE.replace(
     "<h2>Which cache should we keep?</h2>",
     "<h2>Which cache should we keep?</h2>"
     + "<p>Compare the memory and disk constraints carefully.</p>" * 14,
 )
 
 
-def test_walking_to_an_obligation_shows_its_discussion_clear_of_its_choices(
+def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
     browser, serve
 ):
-    """`m` lands on a tall obligation and its thread comes up in the card, which stands clear
-    of the obligation's choices, so a digit still answers and `c` continues the thread
+    """`m` lands on a tall question and its thread comes up in the card, which stands clear
+    of the question's choices, so a digit still answers and `c` continues the thread
     rather than starting another."""
-    url = serve(TALL_OBLIGATION_THREAD_PAGE)
+    url = serve(TALL_QUESTION_THREAD_PAGE)
     root = answered_comment(
         serve.page_dir, "The disk cache costs more.", {"element": "cache-ask"}
     )
@@ -1505,13 +1499,13 @@ def test_walking_to_an_obligation_shows_its_discussion_clear_of_its_choices(
     expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
-def test_walking_to_an_obligation_on_a_phone_continues_its_discussion_in_the_panel(
+def test_walking_to_a_question_on_a_phone_continues_its_discussion_in_the_panel(
     browser, serve
 ):
-    """A phone's window has no room for a margin card, so `m` leaves the obligation's
+    """A phone's window has no room for a margin card, so `m` leaves the question's
     choices uncovered, a digit answers, and `c` continues its thread in the floating panel
     rather than starting another (records/thread/destination.js)."""
-    url = serve(TALL_OBLIGATION_THREAD_PAGE)
+    url = serve(TALL_QUESTION_THREAD_PAGE)
     root = answered_comment(
         serve.page_dir, "The disk cache costs more.", {"element": "cache-ask"}
     )
@@ -1530,9 +1524,9 @@ def test_walking_to_an_obligation_on_a_phone_continues_its_discussion_in_the_pan
 
 
 @pytest.mark.parametrize("family", ["decision", "suggestion"])
-def test_walking_to_an_obligation_opens_its_discussion(browser, serve, family):
-    """`m` selects an obligation and its thread comes up beside it, as at any target the user
-    stands at, taking over from the passage's card. Working the obligation's controls keeps it
+def test_walking_to_a_question_opens_its_discussion(browser, serve, family):
+    """`m` selects a question and its thread comes up beside it, as at any target the user
+    stands at, taking over from the passage's card. Working the question's controls keeps it
     there, and `c` continues it."""
     if family == "decision":
         item = '<lf-group id="work" label="Keep the plan?"><h2 id="work-h">Keep the plan?</h2><lf-options id="decision"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group>'
@@ -1577,19 +1571,19 @@ def test_walking_to_an_obligation_opens_its_discussion(browser, serve, family):
     expect(discussion.locator("leaf-text")).to_be_focused()
 
 
-def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
-    """An obligation and the thread its card shows are one place held from two sides
-    (glossary, Current target). From the obligation, `c` continues that thread; from its
-    thread in the card, the obligation keeps its ring and its digits.
+def test_a_question_and_its_thread_are_one_current_target(browser, serve):
+    """A question and the thread its card shows are one place held from two sides
+    (glossary, Current target). From the question, `c` continues that thread; from its
+    thread in the card, the question keeps its ring and its digits.
     A thread about an enclosing block holds the decision inside it with the agent, so
     On Me skips that decision. From an element with no thread, `t` measures from its
     place in the document, as `m` does."""
-    url = serve(OBLIGATION_THREAD_PAGE)
+    url = serve(QUESTION_THREAD_PAGE)
     d = serve.page_dir
     panel_comment(
         d, "Budgets are tight.", {"element": "lead", "quote": "latency budgets"}
     )
-    about_obligation = answered_comment(
+    about_question = answered_comment(
         d, "The disk cache costs more.", {"element": "cache-ask"}
     )
     about_task = panel_comment(
@@ -1600,19 +1594,19 @@ def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
     page = open_page(browser, url)
     card = page.locator(".lf-margin-preview")
     item = page.locator("#cache-ask")
-    obligation_thread = card.locator(
-        f'.lf-page-thread[data-lf-thread="{about_obligation}"]'
+    question_thread = card.locator(
+        f'.lf-page-thread[data-lf-thread="{about_question}"]'
     )
 
-    # `m` lands on the obligation and its thread comes up in the card beside it, which `c`
+    # `m` lands on the question and its thread comes up in the card beside it, which `c`
     # continues rather than starting a second one.
     page.keyboard.press("m")
     expect(item).to_be_focused()
-    expect(obligation_thread).to_be_visible()
+    expect(question_thread).to_be_visible()
     page.keyboard.press("c")
-    expect(obligation_thread.locator("leaf-text")).to_be_focused()
+    expect(question_thread.locator("leaf-text")).to_be_focused()
     page.keyboard.press("Escape")
-    expect(obligation_thread).to_be_focused()
+    expect(question_thread).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
     # Leaving the card releases the target beside the ask; it does not focus the ask.
     page.keyboard.press("Escape")
@@ -1621,11 +1615,11 @@ def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
     # A walk from beside a released target returns to it before advancing.
     page.keyboard.press("m")
     expect(item).to_be_focused()
-    expect(obligation_thread).to_be_visible()
+    expect(question_thread).to_be_visible()
 
-    # From an obligation with no thread, `t` goes to the next thread after it in the document,
-    # which is the task's. Back from there is the obligation's own thread, where, in the card,
-    # the obligation is still the current location.
+    # From a question with no thread, `t` goes to the next thread after it in the document,
+    # which is the task's. Back from there is the question's own thread, where, in the card,
+    # the question is still the current location.
     page.keyboard.press("m")
     expect(page.locator("#ship-ask")).to_be_focused()
     page.keyboard.press("t")
@@ -1633,7 +1627,7 @@ def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
         card.locator(f'.lf-page-thread[data-lf-thread="{about_task}"]')
     ).to_be_focused()
     page.keyboard.press("Shift+t")
-    expect(obligation_thread).to_be_focused()
+    expect(question_thread).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
 
     # The thread on the task holds its nested decision with the agent. On Me therefore
@@ -1644,10 +1638,10 @@ def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
     expect(item).to_be_focused()
 
 
-def test_c_continues_the_card_beside_an_obligation_in_a_commented_block(browser, serve):
-    """The card a block's thread opens beside an obligation inside the block is the
+def test_c_continues_the_card_beside_a_question_in_a_commented_block(browser, serve):
+    """The card a block's thread opens beside a question inside the block is the
     thread the user is at, so `c` writes in its reply. Closing that card and opening a
-    box on the obligation would answer a reply with a new thread."""
+    box on the question would answer a reply with a new thread."""
     url = serve(
         leaf_page(
             "calls",
@@ -1732,24 +1726,22 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
     expect(anchored_comment_box).not_to_contain_text("question")
 
 
-def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
-    browser, serve
-):
-    """An obligation in a reply sits in a thread about a page question. Located in the
-    reply's obligation keeps that location whether or not it is answered, so a user back
-    on the answered option does not have the page obligation's ring and digits. A
+def test_a_question_in_a_reply_is_where_the_user_stands_once_answered(browser, serve):
+    """A question in a reply sits in a thread about a page question. Located in the
+    reply's question keeps that location whether or not it is answered, so a user back
+    on the answered option does not have the page question's ring and digits. A
     contributed control for a widget in the reply stands where that widget does: in no
-    obligation, it stands where the thread's view does, at the page obligation the thread
+    question, it stands where the thread's view does, at the page question the thread
     is about. While the reply's question is open, the control is in it, as the whole view
     is, so that question wears the ring and takes the digits, and `m` from it steps on
     past it. Once it is answered, the thread asks nothing, and the page question wears
     the ring and takes the digits."""
     url = serve(
-        OBLIGATION_THREAD_PAGE,
+        QUESTION_THREAD_PAGE,
         media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
     )
     d = serve.page_dir
-    about_obligation = panel_comment(
+    about_question = panel_comment(
         d, "Which one lasts longer?", {"element": "cache-ask"}
     )
     append_carried_log_record(
@@ -1759,8 +1751,8 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "parent": about_obligation,
-            "responds": about_obligation,
+            "parent": about_question,
+            "responds": about_question,
             "text": "One question first.\n\n"
             '<lf-group id="follow-ask" label="Measure it first?">\n<h3 id="follow-ask-h">Measure it first?</h3>'
             '<lf-options id="follow">'
@@ -1772,7 +1764,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
         },
     )
     page = open_page(browser, url)
-    open_panel_thread(page, about_obligation)
+    open_panel_thread(page, about_question)
     # The panel draws a new copy of the reply each time it opens the thread, so the
     # contribution's target is the copy it shows, and it publishes each move, as a
     # widget's own contribution does by registering for each drawing.
@@ -1803,7 +1795,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     expect(page.locator("#cache-ask")).not_to_have_attribute("data-lf-question", "1")
     page.keyboard.press("m")
     expect(page.locator("#ship-ask")).to_be_focused()
-    open_panel_thread(page, about_obligation)
+    open_panel_thread(page, about_question)
     page.evaluate("window.lfReplyCapture.update()")
     option = page.locator("#follow-yes")
     option.click()
@@ -1826,7 +1818,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     expect(option).to_have_attribute("selected", "")
 
     # Answered, the thread asks nothing, and the control stands at the page question: its
-    # digit answers it, and the answered obligation keeps its ring there: the control is a
+    # digit answers it, and the answered question keeps its ring there: the control is a
     # review route to it, as an On card is.
     expect(page.locator("#cache-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("1")
@@ -1913,7 +1905,7 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
     expect(page.locator("#third-now")).to_have_attribute("selected", "")
 
 
-OBLIGATION_IN_A_PANE_PAGE = leaf_page(
+QUESTION_IN_A_PANE_PAGE = leaf_page(
     "ask in a pane",
     """
   <header><h1>Decisions</h1></header>
@@ -1944,13 +1936,13 @@ OBLIGATION_IN_A_PANE_PAGE = leaf_page(
 )
 
 
-def test_an_obligation_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, serve):
-    """An obligation walk lands the decision at the start of the pane that scrolls it, and the
-    obligation wears the ring outside its box. The landing keeps the ring's room at the pane's
+def test_a_question_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, serve):
+    """A question walk lands the decision at the start of the pane that scrolls it, and the
+    question wears the ring outside its box. The landing keeps the ring's room at the pane's
     edge, as the browser's own landing does for a box asking for it, where otherwise the
-    obligation would stand flush with the pane's top, the top of its ring cut off under
+    question would stand flush with the pane's top, the top of its ring cut off under
     the pane's header rule."""
-    page = open_page(browser, serve(OBLIGATION_IN_A_PANE_PAGE))
+    page = open_page(browser, serve(QUESTION_IN_A_PANE_PAGE))
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-detail"), "bounded")
     page.keyboard.press("m")
@@ -1977,7 +1969,7 @@ ASK_WORDS = """() => {
 
 def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     """The ring the user stands in goes round a question outside its box, as every
-    obligation's does, so it does not run over the first letter of each line. A named
+    question's does, so it does not run over the first letter of each line. A named
     group's `role="group"` takes no press, so it stands a region's gap out. A
     question that is a full-height workspace's body has only the workspace's gutter
     round it, so its ring stands at a control's gap (layouts.css), inside the window

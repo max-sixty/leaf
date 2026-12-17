@@ -8,7 +8,7 @@ import model_folds as model
 import pytest
 from interact_support import (
     refused_on,
-    served_obligations,
+    served_questions,
 )
 
 from leaf.base import standing as standing_model
@@ -37,9 +37,8 @@ def page_obligations(state, revision=1):
     return standing_model.collection(
         [
             item
-            for item in view["obligations"]
+            for item in view["questions"]
             if item["thread"] is None
-            and item["source"]["kind"] not in {"update", "todo"}
         ]
     )
 
@@ -158,13 +157,13 @@ def test_obligations_name_their_exact_owning_message_without_conflating_thread_i
             "id": "prompt",
             "author": "agent",
             "text": "Is this useful?",
-            "obligation": True,
+            "question": True,
         },
     ]
     state = model.reading(document, events)
     inventory = {
         item["id"]: (item["thread"], item["message"])
-        for item in [*page_obligations(state)["all"], *served_obligations(state)["all"]]
+        for item in [*page_obligations(state)["all"], *served_questions(state)["all"]]
     }
     assert inventory == {
         "widget:choice": (None, None),
@@ -208,7 +207,7 @@ def test_an_edit_moves_what_its_message_asks():
         },
     ]
     state = model.reading(page(), events)
-    asked = {item["id"]: item["message"] for item in served_obligations(state)["all"]}
+    asked = {item["id"]: item["message"] for item in served_questions(state)["all"]}
     assert asked == {"widget:store-choice": "plain"}
     drawn = {
         message["id"]: message.get("html", False)
@@ -415,7 +414,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         [thread] = view["thread"]["threads"]
         [item] = [
             entry
-            for entry in view["obligations"]
+            for entry in view["questions"]
             if entry["thread"] and entry["source"]["kind"] == "widget"
         ]
         return (
@@ -524,7 +523,7 @@ def answered_in_words(*later):
             "parent": "t",
             "responds": "t",
             "text": "Weekly or daily?",
-            "obligation": True,
+            "question": True,
         },
         *later,
     ]
@@ -533,7 +532,7 @@ def answered_in_words(*later):
 def test_a_question_in_a_reply_waits_on_the_user_until_their_next_message():
     """A message's obligation is answered in words: it waits on the user, titled by its
     words, until their next message in its thread, which is its answer."""
-    [item] = served_obligations(model.reading(page("settled"), answered_in_words()))[
+    [item] = served_questions(model.reading(page("settled"), answered_in_words()))[
         "all"
     ]
     assert (item["id"], item["state"], item["next_actor"]) == (
@@ -554,7 +553,7 @@ def test_a_question_in_a_reply_waits_on_the_user_until_their_next_message():
             }
         ),
     )
-    [item] = served_obligations(state)["all"]
+    [item] = served_questions(state)["all"]
     assert standing_model.answered(item)
     assert item["next_actor"] is None
     assert item["answer"]["value"] == {"text": "Daily"}
@@ -580,7 +579,7 @@ def reopened(*later):
             "parent": "r",
             "responds": "r",
             "text": "Daily costs more. Weekly or daily?",
-            "obligation": ["message:asking"],
+            "question": ["message:asking"],
         },
         *later,
     )
@@ -591,7 +590,7 @@ def test_a_reopened_question_keeps_its_id_and_words_and_stands_on_the_reply():
     had, so a plan step naming it keeps its title, and stands on the reopening reply:
     what they said before it no longer answers it, and their next message does."""
     state = model.reading(page("settled"), reopened())
-    [item] = served_obligations(state)["all"]
+    [item] = served_questions(state)["all"]
     assert (item["id"], item["state"], item["next_actor"]) == (
         "message:asking",
         "waiting",
@@ -614,7 +613,7 @@ def test_a_reopened_question_keeps_its_id_and_words_and_stands_on_the_reply():
             }
         ),
     )
-    [item] = served_obligations(state)["all"]
+    [item] = served_questions(state)["all"]
     assert item["id"] == "message:asking"
     assert standing_model.answered(item)
     assert item["answer"]["value"] == {"text": "Weekly"}
@@ -632,7 +631,7 @@ def test_a_question_asked_again_after_a_resolve_stands_until_the_next():
         "author": "agent",
         "parent": "t",
         "text": "Weekly or daily, after all?",
-        "obligation": ["message:asking"],
+        "question": ["message:asking"],
     }
     for events, actor in (
         ((resolved,), None),
@@ -641,7 +640,7 @@ def test_a_question_asked_again_after_a_resolve_stands_until_the_next():
         ((resolved, again, {**resolved, "id": "second"}), None),
     ):
         state = model.reading(page("settled"), answered_in_words(*events))
-        [item] = served_obligations(state)["all"]
+        [item] = served_questions(state)["all"]
         assert (item["state"], item["next_actor"]) == ("waiting", actor)
 
 
@@ -657,14 +656,14 @@ def test_reopening_a_thread_asks_again_only_what_its_newest_resolve_ended():
         "author": "agent",
         "parent": "t",
         "text": "Which size?",
-        "obligation": True,
+        "question": True,
     }
 
     def standing(*events) -> dict:
         state = model.reading(page("settled"), answered_in_words(*events))
         return {
             item["id"]: (item["state"], item["next_actor"])
-            for item in served_obligations(state)["all"]
+            for item in served_questions(state)["all"]
         }
 
     waiting, ended = ("waiting", "user"), ("waiting", None)
@@ -683,7 +682,7 @@ def test_a_served_record_says_whether_its_own_answer_stands():
 
     def served(*later) -> dict:
         state = model.reading(page("settled"), answered_in_words(*later))
-        [item] = served_obligations(state)["all"]
+        [item] = served_questions(state)["all"]
         return item
 
     words = {
@@ -706,19 +705,16 @@ def test_a_group_around_a_decision_widget_stays_one_obligation():
 
 
 def lists(state) -> tuple[list, list, list]:
-    """On Me and On <agent> as served, and the open widget obligations whose next move
-    is the agent's, which On <agent> lists through the update that handed them over."""
+    """On Me and On <agent> as served, and the open questions whose next move is the
+    agent's, which On <agent> lists through the update's task that handed them over."""
     queues = state["views"]["1"]["on_lists"]
-    items = state["views"]["1"]["obligations"]
     return (
         sorted(item["id"] for item in queues["on_user"]),
         sorted(item["id"] for item in queues["on_agent"]),
         sorted(
             item["id"]
-            for item in items
-            if item["state"] == "waiting"
-            and item["next_actor"] == "agent"
-            and item["source"]["kind"] not in {"update", "todo"}
+            for item in state["views"]["1"]["questions"]
+            if item["state"] == "waiting" and item["next_actor"] == "agent"
         ),
     )
 
@@ -752,7 +748,7 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
                     "parent": thread,
                     "responds": thread,
                     "text": "Try it before choosing.",
-                    "obligation": True,
+                    "question": True,
                 }
                 for reply in replies
             ),
@@ -799,7 +795,7 @@ def test_a_pages_row_names_the_rows_on_me_holds():
             "parent": "t",
             "responds": "t",
             "text": "Use **5 s** or `30 s`?\n\n- fewer reads\n- fresher",
-            "obligation": True,
+            "question": True,
         },
     ]
     titled = {
@@ -944,7 +940,7 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
         "text": "It means the first route.",
     }
     assert lists(model.reading(FRAMED, [comment, reply])) == (items, [], [])
-    promise = {**reply, "id": "p1", "todo": {"title": "Follow up on docs"}}
+    promise = {**reply, "id": "p1", "task": {"title": "Follow up on docs"}}
     assert lists(model.reading(FRAMED, [comment, promise, resolve])) == (
         items,
         ["p1"],
@@ -955,7 +951,7 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     gating = {
         **reply,
         "id": "p2",
-        "todo": {
+        "task": {
             "title": "Audit first route",
             "state": "on_hold",
             "waiting_on": "subagent audit",
@@ -965,7 +961,11 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     gated_reading = model.reading(FRAMED, [comment, gating])
     assert lists(gated_reading) == (["widget:y-choice"], ["p2"], ["widget:choice"])
     gated_by_id = {
-        item["id"]: item for item in gated_reading["views"]["1"]["obligations"]
+        item["id"]: item
+        for item in [
+            *gated_reading["views"]["1"]["questions"],
+            *gated_reading["views"]["1"]["tasks"],
+        ]
     }
     assert gated_by_id["p2"]["gates"] == ["widget:choice"]
     end = {"kind": "task_status", "author": "agent", "item": "p2", "state": "done"}
@@ -977,7 +977,7 @@ def test_todo_gates_releases_on_todo_end():
     the to-do closes with any end state, while still allowing an early user answer
     (and returning to gated if undone while the to-do is open)."""
     todo = {
-        "kind": "todo",
+        "kind": "task",
         "id": "t1",
         "author": "agent",
         "subject": {"kind": "page"},
@@ -1001,7 +1001,10 @@ def test_todo_gates_releases_on_todo_end():
         "answered": True,
     }
     early = model.reading(FRAMED, [todo, pick])
-    early_by_id = {item["id"]: item for item in early["views"]["1"]["obligations"]}
+    early_by_id = {
+        item["id"]: item
+        for item in [*early["views"]["1"]["questions"], *early["views"]["1"]["tasks"]]
+    }
     assert early_by_id["widget:choice"]["state"] == "ended"
     assert early_by_id["widget:choice"]["next_actor"] is None
     assert early_by_id["t1"]["state"] != "ended"
@@ -1063,7 +1066,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
         [],
         [],
     )
-    promised = {**answered, "id": "p", "todo": {"title": "Follow up on C"}}
+    promised = {**answered, "id": "p", "task": {"title": "Follow up on C"}}
     assert lists(model.reading(document, [opened, asked, later, promised])) == (
         ["widget:t-choice"],
         ["p"],
@@ -1072,7 +1075,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
     gating = {
         **answered,
         "id": "p2",
-        "todo": {"title": "Investigate C", "gates": ["widget:t-choice"]},
+        "task": {"title": "Investigate C", "gates": ["widget:t-choice"]},
     }
     assert lists(model.reading(document, [opened, asked, later, gating])) == (
         [],
@@ -1137,7 +1140,7 @@ def test_a_task_status_names_only_a_todo():
                 "author": "agent",
                 "revision": 1,
                 "text": "Which path?",
-                "obligation": True,
+                "question": True,
             },
         )
     ]

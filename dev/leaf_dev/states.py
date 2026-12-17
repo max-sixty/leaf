@@ -707,10 +707,10 @@ def on_agent_plan(page: Page) -> None:
         str(served.directory),
         "--text",
         '[{"depth": 0, "title": "Ship the resend"},'
-        ' {"depth": 1, "todo": "Reproduce the stall"},'
-        ' {"depth": 1, "todo": "Patch the retry loop"},'
+        ' {"depth": 1, "task": "Reproduce the stall"},'
+        ' {"depth": 1, "task": "Patch the retry loop"},'
         ' {"depth": 1, "item": "widget:off-release"},'
-        ' {"depth": 1, "todo": "Write the release note"}]',
+        ' {"depth": 1, "task": "Write the release note"}]',
     )
     _, reproduce, patch, _, _ = json.loads(made.stdout.strip().splitlines()[-1])[
         "steps"
@@ -1597,7 +1597,7 @@ def card_held_step(page: Page) -> None:
 
 def card_promise(page: Page) -> None:
     """A margin card whose agent reply promises work with `--task`: its head's
-    underlined Still to do, which opens the to-do's row in On <agent>."""
+    underlined Still to do, which opens the task's row in On <agent>."""
     open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     root = thread.get_attribute("data-lf-thread")
@@ -1926,18 +1926,14 @@ def on_me_thread_choice(page: Page) -> None:
 def on_me_choice(page: Page) -> None:
     """A described choice card in On Me, before answering."""
     on_me(page)
-    card = page.locator(
-        '.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]'
-    )
+    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]')
     card.scroll_into_view_if_needed()
 
 
 def on_me_choice_answered(page: Page) -> None:
     """The result and Undo replacing a described choice on its retained card."""
     on_me_choice(page)
-    card = page.locator(
-        '.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]'
-    )
+    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]')
     card.locator(".lf-fp-answer").first.click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
@@ -1964,19 +1960,19 @@ def on_agent(page: Page) -> None:
 
 def on_agent_running(page: Page) -> None:
     """The agent's tab with two items in hand, each under the line its running step
-    wrote, one long enough to be cut short on a phone, and a to-do up next that has
+    wrote, one long enough to be cut short on a phone, and a task up next that has
     written none."""
     served = served_page.get()
 
-    def todo(title: str) -> str:
+    def task(title: str) -> str:
         made = served.leaf(
             "task", "create", str(served.directory), "page", "--title", title
         )
         return json.loads(made.stdout.strip().splitlines()[-1])["id"]
 
     client = watched()
-    fixing = todo("Fix the repeated option cards")
-    todo("Check the rollout")
+    fixing = task("Fix the repeated option cards")
+    task("Check the rollout")
     asked = client.post(
         {
             "kind": "comment",
@@ -2054,9 +2050,9 @@ def thread_on_it(page: Page) -> None:
     on_it_aged(page)
 
 
-def thread_todo_on_it(page: Page) -> None:
-    """The agent's answer in a thread, which opened a to-do it has running and has since
-    restated, 40 minutes on: the to-do's line under the answer says the agent's newest
+def thread_task_on_it(page: Page) -> None:
+    """The agent's answer in a thread, which opened a task it has running and has since
+    restated, 40 minutes on: the task's line under the answer says the agent's newest
     word, with its time."""
     client = watched()
     served = served_page.get()
@@ -2072,8 +2068,8 @@ def thread_todo_on_it(page: Page) -> None:
         "--running",
         "Forcing 500 stalls on the patched build",
     )
-    todo = json.loads(replied.stdout.strip().splitlines()[-1])["id"]
-    as_agent("task", "status", todo, "running", "--text", "Comparing the stall counts")
+    task = json.loads(replied.stdout.strip().splitlines()[-1])["id"]
+    as_agent("task", "status", task, "running", "--text", "Comparing the stall counts")
     wait_until_ready(page, client.state(), through="state")
     open_thread(page, "7b3e0a41")
     on_it_aged(page)
@@ -2731,7 +2727,7 @@ def options_in_pane(page: Page) -> None:
 
 def tally_after_an_answer(page: Page) -> None:
     """A queue's tally after Next On Me and one answer: the count down by one, the
-    answered row's check above the open marks, and Next On Me's second obligation open."""
+    answered row's check above the open marks, and Next On Me's second question open."""
     next_on_me = page.locator("#ar-left .lf-tally-next")
     next_on_me.click()
     page.locator("#ar-canary-consecutive").click()
@@ -3513,18 +3509,18 @@ def versions_last_seen(page: Page) -> None:
     page.locator(".lf-fp-version").first.wait_for()
 
 
-def obligation_marker_by_keyboard(page: Page) -> None:
-    """An obligation's margin marker and the 1.5px warm-grey brackets it projects onto the page."""
+def question_marker_by_keyboard(page: Page) -> None:
+    """A question's margin marker and the 1.5px warm-grey brackets it projects onto the page."""
     marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]').first
     for _ in range(400):
         page.keyboard.press("Tab")
         if marker.evaluate("node => node === document.activeElement"):
             return
-    raise AssertionError("Tab did not reach the obligation's margin marker")
+    raise AssertionError("Tab did not reach the question's margin marker")
 
 
 def ask_by_keyboard(page: Page) -> None:
-    """The next open obligation, a question's group, reached with `m`: its ring and its
+    """The next open question, a question's group, reached with `m`: its ring and its
     marker in view."""
     page.keyboard.press("m")
     page.locator("[data-lf-question]").first.wait_for()
@@ -4027,7 +4023,7 @@ STATES = (
     State("floating-thread", "ship-review", floating_thread, region=".lf-fp-opened"),
     State("thread-on-it", "ship-review", thread_on_it, region=".lf-fp-opened"),
     State(
-        "thread-todo-on-it", "ship-review", thread_todo_on_it, region=".lf-fp-opened"
+        "thread-task-on-it", "ship-review", thread_task_on_it, region=".lf-fp-opened"
     ),
     State("threads-on-it", "ship-review", threads_on_it, region=".lf-fp-opened"),
     State(
@@ -4849,9 +4845,9 @@ STATES = (
     State("alert-options-in-pane", "alert-review", options_in_pane),
     State("ideas-ask", "ideas-to-implement", ask_by_keyboard),
     State(
-        "pr-obligation-marker",
+        "pr-question-marker",
         "pr-walkthrough",
-        obligation_marker_by_keyboard,
+        question_marker_by_keyboard,
         region="#pr-approval-decision",
     ),
     State(

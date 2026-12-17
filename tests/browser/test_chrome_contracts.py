@@ -20,7 +20,7 @@ from render_cases_interaction import (
 )
 from render_cases_layout import (
     toggle_queue,
-    with_one_obligation,
+    with_one_question,
 )
 from render_cases_navigation import patch_value
 from render_harness import (
@@ -1421,7 +1421,7 @@ WIDE_PAGE = leaf_page(
 SURFACE_PAGES = {
     "threads-column": ("threads", lambda: LONG_PAGE),
     "threads-wide-page": ("threads", lambda: WIDE_PAGE),
-    "queue": ("queue", lambda: with_one_obligation(LONG_PAGE)),
+    "queue": ("queue", lambda: with_one_question(LONG_PAGE)),
 }
 
 

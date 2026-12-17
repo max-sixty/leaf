@@ -721,13 +721,13 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
 # loaded machine to produce that overlap.
 QUEUED_STATE_READS = """() => {
   window.__leafStateReads = [];
-  window.__leafStateObligations = 0;
+  window.__leafStateRequests = 0;
   const native = window.fetch.bind(window);
   window.fetch = async (...args) => {
     const input = args[0];
     const url = typeof input === 'string' ? input : input.url;
     if (new URL(url, location.href).pathname !== '/api/state') return native(...args);
-    window.__leafStateObligations += 1;
+    window.__leafStateRequests += 1;
     while (!window.__leafStateReads.length)
       await new Promise((resolve) => setTimeout(resolve, 5));
     const [body, headers] = window.__leafStateReads.shift();
@@ -775,7 +775,7 @@ def test_a_source_that_returns_under_an_unfinished_reading_stays_current(
     away = page.request.get(urljoin(page.url, "/api/state"))
     # The page is inside that read before the source returns, so the reading it takes is
     # the one that moved the source and the trailing read is answered at once.
-    page.wait_for_function("() => window.__leafStateObligations >= 1")
+    page.wait_for_function("() => window.__leafStateRequests >= 1")
     page_data_model.cmd_data_set(serve.page_dir, "notes", "First.\n")
     back = page.request.get(urljoin(page.url, "/api/state"))
     assert away.json()["data"]["version"] != back.json()["data"]["version"]

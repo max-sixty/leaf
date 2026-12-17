@@ -4,7 +4,7 @@ user."""
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import panel_comment, serve_obligations
+from render_cases_interaction import panel_comment, serve_questions
 from render_cases_layout import SHOT_SRC, SHOTS
 from render_cases_navigation import (
     ADDRESSED_PAGE,
@@ -250,7 +250,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
 
     A margin marker stands in the document beside the words it marks, outside
     `.lf-chrome`, so a floor reading that container would wear the let-go of an
-    obligation or a heading on a marker reached by Tab. It asks `inUi`, the one reading
+    question or a heading on a marker reached by Tab. It asks `inUi`, the one reading
     of which layer a node is in, and a marker backs out onto the page as the toggle
     does. A folded cluster is the case: an unfolded one has the Page Map's own rung over
     it.
@@ -1607,7 +1607,7 @@ def test_native_controls_need_no_generic_space_binding(browser, serve):
 
 def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     """A held key repeats keydown where a real button fires once. A walk wants that — t
-    down threads, q down obligations, arrows down a panel view — and a press that toggles or
+    down threads, q down questions, arrows down a panel view — and a press that toggles or
     navigates does not: a held `]` would be a page navigation per repeat, and a held
     pick a `choose` per repeat, each of them one decision the user made once. So a row
     says whether it repeats and the default is no.
@@ -1617,7 +1617,7 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     and the handler under test is the one the page installed; the tap below it,
     dispatched the same way and answered, is what says so rather than leaving the held
     press to pass for want of reaching anything."""
-    page = open_page(browser, serve_obligations(serve, comments=3))
+    page = open_page(browser, serve_questions(serve, comments=3))
     press = """([key, repeat, shiftKey = false]) =>
       (document.activeElement ?? document.body).dispatchEvent(
         new KeyboardEvent('keydown',
@@ -1633,7 +1633,7 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
 
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
-    page.evaluate(press, ["m", True])  # the same grammar repeats for obligations
+    page.evaluate(press, ["m", True])  # the same grammar repeats for questions
     expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
 
     queue = page.locator(panel_view("queue"))
@@ -2111,12 +2111,12 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
     expect(message.locator(".lf-msg-edit")).to_be_focused()
 
 
-def test_an_obligations_pick_stays_a_place_to_stand_after_the_answer(browser, serve):
-    """A pick inside an obligation wears the chrome face, as a margin marker does, and is not
+def test_a_questions_pick_stays_a_place_to_stand_after_the_answer(browser, serve):
+    """A pick inside a question wears the chrome face, as a margin marker does, and is not
     a control of Leaf's for all that: it is inside a destination, so Escape lets go of it
-    onto the page. The obligation is the obligations view's own reading rather than the
-    ring's paint, which only the obligation the walk stands at wears, so the word does not
-    change under an unmoved focus when Space answers the obligation and the ring comes
+    onto the page. The question is the questions view's own reading rather than the
+    ring's paint, which only the question the walk stands at wears, so the word does not
+    change under an unmoved focus when Space answers the question and the ring comes
     off."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
     pick = page.locator("#cards .lf-pick").first
@@ -2310,9 +2310,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     words = page.locator("#frame-label span")
     first.focus()
     current_location = available_commands(page)
-    expect(page.locator("#first-question-decision[data-lf-question]")).to_have_count(
-        1
-    )
+    expect(page.locator("#first-question-decision[data-lf-question]")).to_have_count(1)
 
     # A secondary contact does not drive native label activation, so it must not
     # start the logical transaction either.
@@ -2351,8 +2349,8 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
         }"""
     )
     assert available_commands(page) == current_location
-    held_obligation = page.locator("#first-question-decision[data-lf-question]")
-    expect(held_obligation).to_have_count(1)
+    held_question = page.locator("#first-question-decision[data-lf-question]")
+    expect(held_question).to_have_count(1)
     # Native label activation temporarily blurs the radio. Its logical input
     # destination remains in place until the label's click transfers focus. The
     # pointer press removes its keyboard cue without moving that location.
@@ -2374,9 +2372,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     page.mouse.up()
     expect(control).to_be_checked()
     expect(control).to_be_focused()
-    expect(page.locator("#frame-question-decision[data-lf-question]")).to_have_count(
-        1
-    )
+    expect(page.locator("#frame-question-decision[data-lf-question]")).to_have_count(1)
 
     # The press has its own frame and the drag comes after it, so the line's only route
     # to the word is the selection the drag makes: the user is taking words out of a
@@ -2465,7 +2461,7 @@ def test_escape_on_a_declaring_control_does_exactly_what_it_says(browser, serve)
 
 def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests):
     """Closing a comment removes one layer: anchored comment box, then its authored subject.
-    The same obligation is the parent when walking, focusing an option, or aiming at
+    The same question is the parent when walking, focusing an option, or aiming at
     its heading; entry history cannot change its Escape route. Each case closes what it
     opened, so the cases share one page."""
     page = open_page(browser, serve(WHERE_I_STAND_PAGE))

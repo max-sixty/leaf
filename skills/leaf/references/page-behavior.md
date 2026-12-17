@@ -53,7 +53,7 @@ Leaf asks four things of page code:
 - **Persist user answers through widgets**: send anything the agent must receive through
   a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
   page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,
-  obligations, and bound data"). State kept in memory or `localStorage` never reaches the
+  questions, and bound data"). State kept in memory or `localStorage` never reaches the
   log.
 - **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
   `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
@@ -84,7 +84,7 @@ Page CSS and scripts can use a `data-lf-*` attribute that a package's instructio
 document. The others are Leaf's own and change without notice.
 
 See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing
-obligations in its own layout reads them with `readWork(get, regionId)` and issues
+questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).
 
 `leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or

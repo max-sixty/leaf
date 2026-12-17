@@ -8,8 +8,8 @@ from browser_sources import browser_function
 from interact_support import append_carried_log_record, stamp
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
-    OBLIGATION_WITH_CONTEXT_PAGE,
+    QUESTION_PAGE,
+    QUESTION_WITH_CONTEXT_PAGE,
     live_url,
 )
 from render_cases_layout import (
@@ -22,7 +22,7 @@ from render_harness import (
     consume_browser_errors,
     example_media,
     expect_error_waits_in_menu,
-    expect_obligations_answered,
+    expect_questions_answered,
     holding,
     http_error_console,
     open_page,
@@ -54,7 +54,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     corner rather than borrowing the selection mark's circle. It remains a full-sized
     pointer target aligned with the field, which keeps pasted line breaks on one line.
     """
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     option = page.locator("#job-camera")
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
@@ -193,7 +193,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     browser, serve
 ):
     """The add form stays in Tab order while c enters the visible thread."""
-    url = serve(OBLIGATION_WITH_CONTEXT_PAGE)
+    url = serve(QUESTION_WITH_CONTEXT_PAGE)
     append_carried_log_record(
         serve.page_dir,
         {
@@ -218,7 +218,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
     expect(page.locator("#storage-options lf-option[selected]")).to_have_count(0)
 
-    # Located on the obligation shows its discussion beside it, so c enters the reply
+    # Located on the question shows its discussion beside it, so c enters the reply
     # instead of adding an answer or opening another comment box.
     reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text")
     expect(page.locator(".lf-margin-preview")).to_be_visible()
@@ -241,7 +241,7 @@ def test_the_add_field_hands_its_words_to_the_option_it_drew(held_events, serve)
     out of a record that never left the store.
     """
     browser, held = held_events
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     words = "Insulate the camera battery"
@@ -290,7 +290,7 @@ def test_a_pick_made_while_an_option_is_in_flight_cannot_strand_it(held_events, 
     it.
     """
     browser, held = held_events
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     words = "Insulate the camera battery"
@@ -328,7 +328,7 @@ def test_an_added_option_keeps_the_row_its_field_held(browser, serve, group, acr
     keeps it after the authored options where the user put it, so no revision
     moves it.
     """
-    source = OBLIGATION_PAGE
+    source = QUESTION_PAGE
     if across:
         source = source.replace(
             f'<lf-options id="{group}"', f'<lf-options id="{group}" across'
@@ -382,7 +382,7 @@ def test_a_keyboard_press_on_add_leaves_the_user_in_the_field(browser, serve):
     """A box that stays to take more, as the add field does, keeps the user in it when
     they press its send control from the keyboard, as Enter does, rather than on the
     control, where the next letters would fall on nothing."""
-    page = open_page(browser, live_url(serve(OBLIGATION_PAGE)))
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     write(field, "Ask the neighbours first")
@@ -400,7 +400,7 @@ def test_a_press_on_add_that_takes_no_focus_puts_the_user_back_in_the_field(
     """A press on Add that takes no focus, as a click does in Firefox and Safari, adds
     the option and puts the user back in the field from wherever they stood, so the
     next option they type goes into it rather than onto the page."""
-    page = open_page(firefox_browser, live_url(serve(OBLIGATION_PAGE)))
+    page = open_page(firefox_browser, live_url(serve(QUESTION_PAGE)))
     form = page.locator("#jobs .lf-another")
     field = text_field(form, name="Another option", exact=True)
     write(field, "Ask the neighbours first")
@@ -440,7 +440,7 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     so a user who pasted a screenshot sees exactly what a user whose paste worked
     would see. The empty send in the same box already answers its own nothing out loud;
     this is the other way a box can go quiet on a gesture."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     uploads = []
     page.on(
         "request",
@@ -478,13 +478,13 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     ]
 
 
-def test_an_arrival_cannot_hide_an_obligation_draft(browser, serve):
+def test_an_arrival_cannot_hide_a_question_draft(browser, serve):
     """An exact-section thread cannot take an unsent option's field.
 
     The draft remains part of the decision and still becomes a real option. The thread
     stays separate: adding the option sends an action, not a second comment.
     """
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     d = serve.page_dir
     first = page.locator("#jobs .lf-another leaf-text")
     draft = "Keep this answer even if another thread arrives first."
@@ -533,7 +533,7 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, live_url(serve(OBLIGATION_PAGE)), context=context)
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)), context=context)
     page.locator("#br-steel").tap()
     round_trip(page)
     expect(page.locator("#br-steel")).to_have_attribute("selected", "")
@@ -567,7 +567,7 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
 
 
 def test_the_add_field_says_its_whole_hint_on_a_phone(browser, serve):
-    """The add field keeps room at its end for the Add press and the obligation's key, so on a
+    """The add field keeps room at its end for the Add press and the question's key, so on a
     phone the words before that room are few: alert-review's card group at 360px would
     cut "Another option — add to select" to "Another option — ad…", which loses the
     verb.
@@ -597,7 +597,7 @@ def test_a_closed_group_answers_only_from_its_options(browser, serve):
     own choice ends at its own options, holding no room for the field; the listed
     options still answer."""
     page = open_page(
-        browser, serve(OBLIGATION_PAGE.replace('id="jobs"', 'id="jobs" closed'))
+        browser, serve(QUESTION_PAGE.replace('id="jobs"', 'id="jobs" closed'))
     )
 
     expect(page.locator("#jobs lf-option").first).to_be_visible()
@@ -627,7 +627,7 @@ def test_firefox_s_copy_of_a_group_builds_no_add_field(firefox_browser, serve):
     the user visits the field before the drag. Since the field stands in the group's own
     shadow root, one tree further in, Firefox clones the range alone along this drag
     too; either way the copy builds nothing and the page reports nothing."""
-    page = open_page(firefox_browser, serve(OBLIGATION_PAGE))
+    page = open_page(firefox_browser, serve(QUESTION_PAGE))
     field = page.locator("#bracket .lf-another leaf-text")
     field.focus()
     rendered(page)
@@ -673,7 +673,7 @@ def test_another_option_becomes_a_real_option_without_starting_a_thread(browser,
     later ordinary pick and a reload keep the option, and each undo takes back one
     gesture: the later pick, then the option's pick, then the option itself.
     """
-    url = serve(OBLIGATION_PAGE)
+    url = serve(QUESTION_PAGE)
     page = open_page(browser, url)
     d = serve.page_dir
 
@@ -695,7 +695,7 @@ def test_another_option_becomes_a_real_option_without_starting_a_thread(browser,
     expect(added.locator(".lf-compose-submit")).to_have_attribute(
         "aria-disabled", "true"
     )
-    expect_obligations_answered(page, "0/3")
+    expect_questions_answered(page, "0/3")
 
     new_option = page.locator("#jobs lf-option[data-lf-added]")
     assert new_option.count() == 1, (

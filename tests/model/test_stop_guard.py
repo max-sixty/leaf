@@ -38,7 +38,7 @@ from interact_support import (
     inlined,
     last_deliverable_seq,
     let_a_pick_settle_a_thread,
-    obligations_on_user,
+    questions_on_user,
     owed,
     owed_answers,
     page_state,
@@ -837,7 +837,7 @@ def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys, started)
         item = append_carried_log_record(
             claimed,
             {
-                "kind": "todo",
+                "kind": "task",
                 "author": "agent",
                 "subject": {"kind": "page"},
                 "title": "Land the fix",
@@ -1219,9 +1219,9 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
         receipt["input"],
         receipt["state"],
         receipt["taken_in"],
-        receipt["obligation"],
+        receipt["task"],
     ) == (edit["id"], "waiting", False, None)
-    assert edited["activity"]["obligations"] == []
+    assert edited["activity"]["answers"] == []
     assert edited["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,
@@ -1243,7 +1243,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
     state = state_json(claimed)
     [workflow] = owed(state)
     assert workflow["answer"] == {
-        "kind": "task",
+        "kind": "status",
         "action": picked["id"],
     }
     assert state["activity"]["counts"] == {
@@ -1340,7 +1340,7 @@ def test_confirming_a_preselected_option_stays_owed_until_task_status_done(
     )
     assert picked["attention"] is True
     [workflow] = owed(state_json(claimed))
-    assert workflow["answer"] == {"kind": "task", "action": picked["id"]}
+    assert workflow["answer"] == {"kind": "status", "action": picked["id"]}
 
     receive_through(claimed, last_deliverable_seq(claimed))
     owes = f"`leaf task status {claimed} {picked['id']} done`"
@@ -1708,7 +1708,7 @@ def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(
             },
         )
     assert [workflow["answer"] for workflow in owed(state_json(claimed))] == [
-        {"kind": "task", "action": picked["id"]}
+        {"kind": "status", "action": picked["id"]}
     ]
 
     (claimed / "index.html").write_text(source.replace("Ship dark.", "Ship it dark."))
@@ -1755,7 +1755,7 @@ def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
             },
         )
     [workflow] = owed(state_json(claimed))
-    assert workflow["answer"] == {"kind": "task", "action": done["id"]}
+    assert workflow["answer"] == {"kind": "status", "action": done["id"]}
 
     (claimed / "index.html").write_text(source.replace("Ship dark.", "Ship it dark."))
     assert stamp(claimed, "Stamp does not settle").exit_code == 0
@@ -1802,7 +1802,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
         },
     )
     ticked = state_json(claimed)
-    assert [item["widget"] for item in obligations_on_user(ticked)] == ["choice"]
+    assert [item["widget"] for item in questions_on_user(ticked)] == ["choice"]
     assert ticked["workflows"] == []
     assert ticked["activity"]["counts"] == {
         "running": 0,
@@ -1827,10 +1827,10 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
         },
     )
     finished = state_json(claimed)
-    assert obligations_on_user(finished) == []
+    assert questions_on_user(finished) == []
     [workflow] = owed(finished)
     assert (workflow["answer"]["kind"], workflow["answer"]["action"]) == (
-        "task",
+        "status",
         done["id"],
     )
     delivery = delivery_through(claimed, done["seq"])
@@ -1900,11 +1900,11 @@ def test_a_queue_owes_nothing_until_it_is_finished_and_then_every_card_moved(
     sort("card-b", "r")
     sorting = state_json(page_dir)
     assert sorting["workflows"] == []
-    assert [item["widget"] for item in obligations_on_user(sorting)] == ["triage"]
+    assert [item["widget"] for item in questions_on_user(sorting)] == ["triage"]
 
     last = sort("card-c", "w", emptied=True)
     finished = state_json(page_dir)
-    assert obligations_on_user(finished) == []
+    assert questions_on_user(finished) == []
     moved = ["card-a", "card-b", "card-c"]
     assert sorted(item["coordinate"][1] for item in finished["workflows"]) == moved
     # Both page and thread coalesce the finished queue onto one owed answer for the

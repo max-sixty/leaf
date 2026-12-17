@@ -58,7 +58,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     )
     state = state_json(page_dir)
     [record] = [
-        item for item in state["obligations"] if item["source"]["kind"] == "update"
+        item for item in state["tasks"] if item["source"]["kind"] == "update"
     ]
     assert (record["id"], record["state"], record["next_actor"]) == (
         second["id"],
@@ -66,10 +66,10 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
         "agent",
     )
     assert sorted(
-        (item["input"], item["obligation"]) for item in state["workflows"]
+        (item["input"], item["task"]) for item in state["workflows"]
     ) == sorted([(first["id"], record["id"]), (second["id"], record["id"])])
     assert [row["id"] for row in state["on_lists"]["on_agent"]] == [record["id"]]
-    assert [item["id"] for item in state["activity"]["obligations"]] == [record["id"]]
+    assert [item["id"] for item in state["activity"]["answers"]] == [record["id"]]
 
     thread_model.post_reply(
         page_dir,
@@ -80,7 +80,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     assert answered["workflows"] == []
     assert answered["on_lists"]["on_agent"] == []
     [done] = [
-        item for item in answered["obligations"] if item["source"]["kind"] == "update"
+        item for item in answered["tasks"] if item["source"]["kind"] == "update"
     ]
     assert (done["id"], done["next_actor"]) == (record["id"], None)
     assert standing_model.answered(done)
@@ -99,10 +99,12 @@ def _listed_once(state) -> dict:
     stands beside an open update record the agent owes in the same thread."""
     view = state["views"]["1"]
     queues = view["on_lists"]
-    records = {record["id"]: record for record in view["obligations"]}
+    records = {
+        record["id"]: record for record in [*view["questions"], *view["tasks"]]
+    }
     listed = [row["id"] for row in queues["on_user"] + queues["on_agent"]]
     assert len(listed) == len(set(listed))
-    assert {row["kind"] for row in queues["on_agent"]} <= {"update", "todo"}
+    assert {row["kind"] for row in queues["on_agent"]} <= {"task"}
     owing = [
         record
         for record in records.values()
@@ -122,7 +124,7 @@ def _listed_once(state) -> dict:
             for record in records.values()
             if standing_model.is_open(record)
             and record["next_actor"] == "agent"
-            and record["source"]["kind"] != "todo"
+            and record["source"]["kind"] != "promise"
         ),
     }
 
@@ -262,7 +264,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             moves[-1]["id"],
             {"kind": "reply", "parent": board["id"], "responds": moves[-1]["id"]},
         ),
-        (picked["id"], {"kind": "task", "action": picked["id"]}),
+        (picked["id"], {"kind": "status", "action": picked["id"]}),
     ]
     assert _owed_answers(claimed, activity_model.blocking_answers) == expected
     assert _owed_answers(claimed, activity_model.turn_answers) == expected

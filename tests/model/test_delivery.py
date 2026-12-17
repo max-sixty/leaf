@@ -211,7 +211,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
             "parent": newest["id"],
             "responds": newest["id"],
             "text": "The plan is revised. Ship it on Friday?",
-            "obligation": True,
+            "question": True,
         },
     )
     assert owed_answers(page_dir) == []
@@ -1225,7 +1225,7 @@ def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
 
     serving(page_dir, 1)
     stamp_version(page_dir)
-    question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
+    question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", question=True)
     cut = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "emoji": "✂️"},
@@ -1390,7 +1390,7 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
                 "parent": root["id"],
                 "responds": root["id"],
                 "text": "Try it before choosing.",
-                "obligation": True,
+                "question": True,
             },
         )["id"]
 
@@ -2040,15 +2040,15 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     # Default whole-page state keeps only open items (and resolved threads that
     # still hold an open obligation) plus fresh browser view(s).
     compact = state_json(page_dir)
-    assert done_todo["id"] not in {o["id"] for o in compact["obligations"]}
-    assert open_todo["id"] in {o["id"] for o in compact["obligations"]}
+    assert done_todo["id"] not in {o["id"] for o in compact["tasks"]}
+    assert open_todo["id"] in {o["id"] for o in compact["tasks"]}
     assert [t["id"] for t in compact["threads"]] == [
         open_thread["id"],
         resolved_owed["id"],
     ]
     assert [s["tab"] for s in compact["user_views"]["tabs"]] == ["c" * 32]
     assert compact["omitted"] == {
-        "done_obligations": 2,
+        "ended_tasks": 2,
         "resolved_threads": 1,
         "stale_user_views": 2,
     }
@@ -2062,7 +2062,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     # `--all` restores everything and drops `omitted`.
     full = state_json(page_dir, "--all")
     assert "omitted" not in full
-    assert done_todo["id"] in {o["id"] for o in full["obligations"]}
+    assert done_todo["id"] in {o["id"] for o in full["tasks"]}
     assert {t["id"] for t in full["threads"]} == {
         open_thread["id"],
         resolved_owed["id"],

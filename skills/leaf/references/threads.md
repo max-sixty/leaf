@@ -99,7 +99,7 @@ leaf thread reply <page> <message> --text "The monitoring window has ended."
 Use the full `answer.ref` to answer a delivered update or post progress on it (settling
 every waiting input in the thread up to that ref; Leaf refuses stale refs if the user
 replied or undid since, and delivers the change). Multiple replies at the newest ref are
-allowed (use `--task` if work remains). Posting by `<page> <message>` answers no owed
+allowed (use `--task` if work remains). Posting by `<page> <message>` answers no
 update. `leaf page state` shows the current usable `ref` on each owed `answer`.
 
 Successful answers check and activate saved `index.html` (with the first reply on a
@@ -133,13 +133,13 @@ Every answer declares whose turn it leaves:
   until they reply, react, or resolve. Repeat `--question <id>` for each prior question
   their reply left standing (since any reply clears On Me); ask new questions with bare
   `--question`.
-- `--task "<what you owe>"`: yours beyond this turn, opening a to-do under the reply's id
+- `--task "<what you owe>"`: yours beyond this turn, opening a task under the reply's id
   until `leaf task status <page> <reply-id> done` ([Long-running work](conversation-loop.md#long-running-work)).
   Starts `waiting` (with a reminder if unstarted or stalled at turn end); add `--running "<line>"` to
   start it immediately, `--later` for deferred work, `--on-hold "<what>"` when blocked
   externally (listed under `on_hold` on future deliveries per
   [conversation loop](conversation-loop.md#delivered-event-batches)), or
-  `--gates widget:<id>` when a decision waits on it. Move existing to-dos between states via
+  `--gates widget:<id>` when a decision waits on it. Move existing tasks between states via
   `leaf task status`.
 - `--done`: nobody's; delivers what was asked and leaves no user decision.
 - `--no-reply`: nobody's, quietly (no text, bubble, unread mark, or reopen), for pure
@@ -194,9 +194,10 @@ or ones needing column-width evidence, on the page (`authoring-on-me.md`) and li
 
 ### Progress messages
 
-Use `--ephemeral` for one-line progress while work runs (starts an owed update or an open
-to-do, updates Leaf's panel status per [conversation loop, "When to write"](conversation-loop.md#when-to-write),
-and does not answer the update; use `<page> <message> --ephemeral` when no reply is owed):
+Use `--ephemeral` for one-line progress while work runs (starts the task it addresses,
+the update's or your own open one, updates Leaf's panel status per
+[conversation loop, "When to write"](conversation-loop.md#when-to-write), and does not
+answer the update; use `<page> <message> --ephemeral` when no reply is owed):
 
 ```bash
 leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
@@ -204,7 +205,7 @@ leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
 
 Progress displays as one dim working message (not unread), replaced by your next message
 (unless the user wrote after it) and cleared once its linked start or session generation
-ends if nothing before it owes an answer. Progress carries text only — questions, to-dos,
+ends if nothing before it owes an answer. Progress carries text only — questions, tasks,
 HTML, anchor moves, and failure answers require ordinary replies. Asking widgets keep
 their thread at "Your turn" until answered; opening a thread waits on the user only with
 `--question` or an asking widget.
@@ -226,7 +227,7 @@ leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
 ```
 
 Edits may update message HTML too (user answers stay attached to kept widget ids; later
-user replies stay as written, and edits do not answer owed user updates).
+user replies stay as written, and edits answer none of the user's updates).
 
 Ordinary replies leave threads open (or reopen agent-resolved ones) so the user can review
 and resolve them. Resolve a thread yourself only when asked, when `handling` instructs it,

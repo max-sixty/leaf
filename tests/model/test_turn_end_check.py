@@ -135,7 +135,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
         "s1", reply(page, "The retry limit", "A PR for this branch"), question["basis"]
     )["wrote"]
     assert [
-        (record["kind"], record["title"], record["text"], record["obligation"])
+        (record["kind"], record["title"], record["text"], record["question"])
         for record in wrote
     ] == [
         ("comment", "The retry limit", "The retry limit: which would you like?", True),
@@ -214,7 +214,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
         reply(page, "Reloading the plugin in the other session", again=question),
         basis["basis"],
     )["wrote"]
-    assert [(r["kind"], r["parent"], r["obligation"]) for r in again] == [
+    assert [(r["kind"], r["parent"], r["question"]) for r in again] == [
         ("reply", first["id"], [question])
     ]
     state = cmd_page_state(claimed)
@@ -222,7 +222,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     assert [(row["id"], row["also"]) for row in state["on_lists"]["on_user"]] == [
         (question, [])
     ]
-    [record] = [o for o in state["obligations"] if o["id"] == question]
+    [record] = [o for o in state["questions"] if o["id"] == question]
     assert (record["message"], record["next_actor"]) == (again[0]["id"], "user")
     # The next fork reads it On Me in the words it is asked in now.
     assert (
@@ -262,7 +262,7 @@ def test_an_ask_about_a_passage_quotes_it_and_says_where_the_files_miss(
         "The cutoff lives in",
         "the retry budget",
     ]
-    assert all(record["obligation"] for record in wrote)
+    assert all(record["question"] for record in wrote)
     context = hook(capsys, "PostToolBatch")
     assert f'in a new thread quoting "The cutoff lives in" in {page},' in context
     assert f'in a new thread quoting "the retry budget" in {page},' in context
@@ -317,12 +317,12 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
         "wrote"
     ]
     assert (record["kind"], record["title"]) == ("comment", "LRU or TTL")
-    assert "obligation" not in record
+    assert "question" not in record
 
     def choice() -> dict:
         [obligation] = [
             o
-            for o in cmd_page_state(claimed)["obligations"]
+            for o in cmd_page_state(claimed)["questions"]
             if o["message"] == record["id"]
         ]
         return obligation
@@ -422,10 +422,10 @@ def test_a_question_asked_again_with_listable_answers_is_a_choice_in_its_thread(
         asked()["basis"],
     )["wrote"]
     assert (again["kind"], again["parent"]) == ("reply", first["id"])
-    assert "obligation" not in again
+    assert "question" not in again
     state = cmd_page_state(claimed, include_finished=True)
     assert {t["id"]: t["resolved"] for t in state["threads"]}[first["id"]] is None
-    records = {o["message"]: o for o in state["obligations"]}
+    records = {o["message"]: o for o in state["questions"]}
     assert records[first["id"]]["answered"]
     assert (records[again["id"]]["source"]["kind"], records[again["id"]]["state"]) == (
         "widget",
@@ -527,10 +527,10 @@ def test_a_choice_the_user_closed_is_asked_again_in_its_thread(claimed, capsys, 
         basis["basis"],
     )["wrote"]
     assert (again["kind"], again["parent"]) == ("reply", first["id"])
-    assert again.get("obligation") is (True if words else None)
+    assert again.get("question") is (True if words else None)
     state = cmd_page_state(claimed)
     assert {t["id"]: t["resolved"] for t in state["threads"]}[first["id"]] is None
-    [record] = [o for o in state["obligations"] if o["message"] == again["id"]]
+    [record] = [o for o in state["questions"] if o["message"] == again["id"]]
     assert (record["state"], record["next_actor"]) == ("waiting", "user")
     # The agent hears the id the question now stands under: the reply's own where it
     # asks the choice's question anew in words.

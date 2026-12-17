@@ -1233,7 +1233,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
           === playground.querySelector('.lf-playground-presets'),
         controlsSize: [controls.clientHeight, controls.scrollHeight],
         pageScrolls: document.scrollingElement.scrollHeight > innerHeight,
-        obligationDisplay: getComputedStyle(document.querySelector('#notification-ask')).display,
+        questionDisplay: getComputedStyle(document.querySelector('#notification-ask')).display,
         authoredWords: inlineText(leaf.named(leaf.readAtom, playground)).includes('Concurrent release events'),
         spokenWords: leaf.says(leaf.readAtom, playground).includes('Concurrent release events'),
       };
@@ -1252,7 +1252,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         "scrollers": ["own", "own", "ancestor"],
         "sideBySide": True,
         "pageScrolls": False,
-        "obligationDisplay": "flex",
+        "questionDisplay": "flex",
         "authoredWords": True,
         "spokenWords": True,
     }
@@ -1347,7 +1347,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
             if width == 1100
             else ["own", "page", "page"],
             "pageScrolls": True,
-            "obligationDisplay": "block",
+            "questionDisplay": "block",
         }, (width, height)
 
 
@@ -1956,7 +1956,7 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
             '<lf-group id="sizes-q" label="Which design?">'
             f'<lf-playground id="sizes"{controls_attr} data-width="available"><aside>'
             '<fieldset id="walk"><legend>Walk</legend>'
-            '<label><input type="radio" name="walk" value="todos" checked> To-dos</label>'
+            '<label><input type="radio" name="walk" value="tasks" checked> Tasks</label>'
             '<label><input type="radio" name="walk" value="threads"> Threads</label>'
             "</fieldset>"
             '<label id="compact-opt"><input type="checkbox" name="compact"> Compact</label>'
@@ -1981,9 +1981,9 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     preview = page.locator("#sizes-stage").bounding_box()
     fourth = page.get_by_text("Design 4").bounding_box()
     assert fourth["x"] + fourth["width"] <= preview["x"] + preview["width"] + 1
-    todos = page.get_by_role("radio", name="To-dos").bounding_box()
+    tasks = page.get_by_role("radio", name="Tasks").bounding_box()
     threads = page.get_by_role("radio", name="Threads").bounding_box()
-    assert todos["y"] == pytest.approx(threads["y"], abs=1)
+    assert tasks["y"] == pytest.approx(threads["y"], abs=1)
     wide_walk = page.locator("#walk").bounding_box()
     wide_aside = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
     assert wide_walk["width"] < wide_aside["width"] - 200, (wide_walk, wide_aside)
@@ -2885,11 +2885,9 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
     expect(compact).to_be_focused()
 
 
-def test_explore_playground_syncs_locally_without_actions_or_obligations(
-    browser, serve
-):
+def test_explore_playground_syncs_locally_without_actions_or_questions(browser, serve):
     """An `explore` playground omits Submit, Reset, and `<lf-playground-output>`, posts
-    no `tune` or `choose` log events, places no On Me obligation, and still updates
+    no `tune` or `choose` log events, places no On Me question, and still updates
     `data-lf-playground-field-*`, `--lf-playground-field-*`, `<output for>`, and
     `<lf-sample>` locally."""
     source = leaf_page(

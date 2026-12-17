@@ -567,7 +567,7 @@ def log_lines(case: Case) -> list[dict]:
             "text": case.thread[0],
             "title": TITLE,
             "anchor": anchor,
-            "obligation": True,
+            "question": True,
         }
     ]
 

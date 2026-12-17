@@ -17,7 +17,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     HOLD_MOTION,
     PANEL_PAGE,
-    SEATED_OBLIGATION_PAGE,
+    SEATED_QUESTION_PAGE,
     THREAD_DIFF_PAGE,
     panel_comment,
 )
@@ -129,9 +129,7 @@ def test_a_plain_agent_question_can_be_opened_and_answered(browser, serve, secti
 
 
 @pytest.mark.parametrize("anchor", ["page", "title", "removed"])
-def test_a_message_obligation_opens_its_question_and_accepts_an_answer(
-    browser, serve, anchor
-):
+def test_on_me_opens_a_message_question_and_accepts_an_answer(browser, serve, anchor):
     """On Me reaches the exact question, even when its thread has lost its passage."""
     source = leaf_page(
         "Rehearsal report",
@@ -533,7 +531,7 @@ def test_a_new_step_shows_at_once_in_the_thread_being_written_in(browser, serve,
     it ("scrolls"). A page shorter than its window ("short") has no scroll to give, so
     the step shows there too and the draft moves down by it. The thread says no news
     waits either way, since progress is no unread news."""
-    source = SEATED_OBLIGATION_PAGE
+    source = SEATED_QUESTION_PAGE
     if room == "scrolls":
         source = source.replace("</lf-test-plan>", "</lf-test-plan>" + SEAT_FILLER, 1)
     url = serve(source)
@@ -593,7 +591,7 @@ def test_held_news_says_one_count_of_all_it_holds(browser, serve):
     fact. Saying the facts and, past its room, dropping the later ones behind a "+1"
     would read one piece of news three ways on three surfaces, and a name saying only
     the facts would say what the words shown never say."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     # An agent's opening message has no delivery receipt competing with the news.
     root = panel_comment(
         serve.page_dir, "Which job comes first?", {"element": "jobs"}, author="agent"
@@ -625,7 +623,7 @@ def test_held_progress_shows_as_the_user_arrives_by_key(browser, serve):
     """The agent's progress arriving in a seat the user reads beside waits, with no
     notice to say it, since only the working message changed. The user arriving at the
     thread by key shows it, as an arrival shows anything the thread holds."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?", {"element": "jobs"})
     page = open_page(browser, url)
     resized(page, 390, 900)
@@ -652,9 +650,9 @@ def test_held_progress_shows_as_the_user_arrives_by_key(browser, serve):
 
 def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request):
     """An answer that asks back or promises work says so in its head, beside its time,
-    for as long as the obligation is the user's or the to-do stays open, and a promise
-    reads On it while its work runs, as the to-do does everywhere else. The promise's
-    word opens its to-do's card in view, below a list of earlier tasks."""
+    for as long as the question is the user's or the task stays open, and a promise
+    reads On it while its work runs, as the task does everywhere else. The promise's
+    word opens its task's card in view, below a list of earlier tasks."""
     url = serve(PANEL_PAGE)
     asked = panel_comment(serve.page_dir, "Which store owns it?", {"element": "h-how"})
     promised = panel_comment(serve.page_dir, "Rebuild the banner", {"element": "lede"})
@@ -664,17 +662,17 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
         serve.page_dir,
         {"responds": asked},
         "The session store or the page store?",
-        obligation=True,
+        question=True,
         identity=codex,
     )
-    # Earlier tasks stand above the promise's to-do in On Codex, past the list's view.
+    # Earlier tasks stand above the promise's task in On Codex, past the list's view.
     for n in range(26):
         tasks_model.cmd_create(serve.page_dir, "page", f"Task {n}")
     promise = thread_model.post_reply(
         serve.page_dir,
         {"responds": promised},
         "Rebuilding it; it lands in v4.",
-        todo="Rebuild the banner quieter",
+        task="Rebuild the banner quieter",
         identity=codex,
     )
     page = open_page(browser, url)
@@ -687,8 +685,8 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
         head = thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"] .lf-msg-head')
         expect(head.locator(".lf-msg-leaves")).to_have_text(words)
 
-    # The promise's word opens On Codex at its to-do with the card open: the keys land
-    # on the to-do's line, and a pointer opens the same card.
+    # The promise's word opens On Codex at its task with the card open: the keys land
+    # on the task's line, and a pointer opens the same card.
     word = page.locator(card_of(promised)).locator(
         f'.lf-msg[data-lf-event="{promise["id"]}"] .lf-msg-leaves'
     )
@@ -701,7 +699,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     expect(item).to_be_in_viewport(ratio=1)
     page.keyboard.press("Escape")
     expect(item).not_to_have_attribute("data-lf-open", "")
-    # The pointer's route starts from a list that has not yet scrolled to the to-do.
+    # The pointer's route starts from a list that has not yet scrolled to the task.
     open_on_me(page)
     open_margin_card(page, "lede")
     word.click()
@@ -731,7 +729,7 @@ def test_a_card_moved_on_a_board_in_a_reply_reports_delivery_on_that_reply(
 ):
     """A board the agent sent in a reply takes a moved card as a page board does: the
     reply carrying the board reports the saved move, and the thread stays nobody's
-    turn, since the move answers no obligation and wakes nobody. The agent's next turn in
+    turn, since the move answers no question and wakes nobody. The agent's next turn in
     the thread takes the move in, and the receipt leaves with it, even while that turn
     waits behind the card's notice, since a held thread draws its messages' delivery
     as it stands."""
@@ -1001,7 +999,7 @@ def test_a_thread_shows_only_the_agent_s_newest_step_where_it_was_said(browser, 
     """Of the agent's steps in a row, a thread shows only the newest, as its working
     message where the step was said, with no disclosure offering the steps before it.
     A message of the user's after it leaves it standing above that message."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?", {"element": "jobs"})
     for text in ("Reading the jobs.", "Comparing the frost dates."):
         thread_model.post_reply(

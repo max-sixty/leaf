@@ -49,8 +49,8 @@ from interact_support import (
     leaf,
     lock_contention,
     model_layer,
-    obligations_on_user,
-    open_todos,
+    questions_on_user,
+    open_promises,
     read_page_data,
     refused_on,
     response_reference,
@@ -1458,7 +1458,10 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
     assert rejected["active"] == accepted["active"]
     assert rejected["source"]["error"]
     assert not rejected["source"]["live"]
-    assert rejected["obligations"] == accepted["obligations"]
+    assert (rejected["questions"], rejected["tasks"]) == (
+        accepted["questions"],
+        accepted["tasks"],
+    )
     assert check(page_dir).exit_code != 0
 
     repaired = {**declaration, "description": "Revised plan"}
@@ -2562,7 +2565,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         "thread", "reply", "t-store", "--text", "Weighing it.", "--task", "Weigh"
     )
     assert promised.exit_code == 0, promised.output
-    [task] = open_todos(json.loads(run("page", "state").output))
+    [task] = open_promises(json.loads(run("page", "state").output))
     assert (task["id"], task["source"]["subject"]) == (
         json.loads(promised.output)["id"],
         {"kind": "thread", "id": opened["id"]},
@@ -2877,7 +2880,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
     assert state["event_seq"] == events_model.read_events(page_dir)[-1]["seq"]
     # The one asking group: PAGE's own is settled. The obligation names the region the
     # user is sent to and the group that answers it.
-    assert obligations_on_user(state) == [
+    assert questions_on_user(state) == [
         {
             "id": "widget:g1",
             "tag": "lf-options",
@@ -2902,7 +2905,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
         },
     )
     state = state_json(page_dir)
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
     assert state["state"] == [
         {
             "widget": "g1",
@@ -3456,7 +3459,7 @@ def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
     stamp_version(page_dir)
 
     state = state_json(page_dir)
-    assert obligations_on_user(state) == [
+    assert questions_on_user(state) == [
         {
             "id": "widget:g1",
             "tag": "lf-options",
@@ -3479,7 +3482,7 @@ def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
         },
     )
     state = state_json(page_dir)
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
     assert state["state"][0]["widget"] == "g1"
 
 
@@ -3492,7 +3495,7 @@ def test_page_state_asks_a_question_whose_pick_only_the_markup_holds(page_dir):
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + opts)
     )
     stamp_version(page_dir)
-    assert [item["id"] for item in obligations_on_user(state_json(page_dir))] == [
+    assert [item["id"] for item in questions_on_user(state_json(page_dir))] == [
         "widget:g1"
     ]
     (page_dir / "index.html").write_text(
@@ -3503,7 +3506,7 @@ def test_page_state_asks_a_question_whose_pick_only_the_markup_holds(page_dir):
         )
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
 def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
@@ -3740,7 +3743,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "</lf-options></lf-group>",
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:gm",
             "tag": "lf-options",
@@ -3761,7 +3764,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "answered": False,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:gm",
             "tag": "lf-options",
@@ -3782,7 +3785,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "answered": True,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
 def test_tasks_roll_up_explicit_requests_without_asking_themselves(page_dir):
@@ -3814,7 +3817,7 @@ def test_tasks_roll_up_explicit_requests_without_asking_themselves(page_dir):
     )
     stamp_version(page_dir)
 
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:future-review",
             "tag": "lf-options",
@@ -3844,7 +3847,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasks)
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
     rep = append_command(
         page_dir,
         {
@@ -3858,7 +3861,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
         },
     )
     state = state_json(page_dir)
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
     assert state["reports"] == [
         {
             "id": rep["id"],
@@ -3914,7 +3917,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
             "disposition": "settled",
         }
     ]
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
 
 
 def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
@@ -3967,7 +3970,7 @@ def test_page_state_before_first_stamp(page_dir):
     assert state["active"]["revision"] == 1
     assert state["active"]["version"] is None
     assert state["active"]["label"] == "Draft"
-    assert state["elements"] and obligations_on_user(state) == []
+    assert state["elements"] and questions_on_user(state) == []
     assert state["title"] == "t"
 
 
@@ -3987,7 +3990,7 @@ def test_a_quoted_obligation_does_not_hide_a_real_request_in_the_same_goal(page_
         PAGE.replace("</section>", markup + "</section>")
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:real",
             "tag": "lf-options",
@@ -4014,7 +4017,7 @@ def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
         PAGE.replace("</section>", markup + "</section>")
     )
     stamp_version(page_dir)
-    assert state_json(page_dir)["obligations"] == []
+    assert state_json(page_dir)["questions"] == []
     pick = append_command(
         page_dir,
         {
@@ -4028,7 +4031,7 @@ def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
         },
     )
     assert not pick["attention"]
-    assert state_json(page_dir)["obligations"] == []
+    assert state_json(page_dir)["questions"] == []
 
 
 def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
@@ -4049,7 +4052,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
         PAGE.replace("</section>", command("active", True, "paste") + "</section>")
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:cargo",
             "tag": "lf-draft",
@@ -4071,7 +4074,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
             "answered": True,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
     (page_dir / "index.html").write_text(
         PAGE.replace(
@@ -4080,7 +4083,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
         )
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
 # The colour-vision maths the series palette is stepped against, written out here because
@@ -4487,7 +4490,7 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
     ]
     assert (note["revision"], note["replaced"]["asked"]) == (2, ["choice"])
     state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
-    assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
+    assert [(item["state"], item["outcome"]) for item in state["questions"]] == [
         ("ended", "dropped")
     ]
 
@@ -4533,7 +4536,7 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
     )
     with fresh_process():
         state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
-    assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
+    assert [(item["state"], item["outcome"]) for item in state["questions"]] == [
         ("ended", "dropped")
     ]
     assert set(authored) == {active.read_text()}
@@ -4880,7 +4883,7 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
     [current] = [item for item in reading["state"] if item["verb"] == "choose"]
     assert current["detail"] == {"value": ["o-shim"]}
     [item] = [
-        item for item in reading["obligations"] if item["source"]["kind"] == "widget"
+        item for item in reading["questions"] if item["source"]["kind"] == "widget"
     ]
     assert (item["state"], item["outcome"], item["end"]) == ("ended", "done", None)
     assert item["answer"]["event"]["id"] == picked["id"]

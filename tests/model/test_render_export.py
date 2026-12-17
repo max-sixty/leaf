@@ -217,7 +217,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     todo = append_carried_log_record(
         claimed,
         {
-            "kind": "todo",
+            "kind": "task",
             "author": "agent",
             "subject": {"kind": "page"},
             "title": "TODOWORD",

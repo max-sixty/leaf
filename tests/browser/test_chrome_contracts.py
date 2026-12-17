@@ -39,6 +39,7 @@ from render_harness import (
     primed,
     resized,
     restyle_counts,
+    scroll_settled,
     select,
     selection_field,
     sending,
@@ -1893,7 +1894,8 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
 ):
     """Shrinking the layout viewport brings back a focused anchored editor the panel
     now covers, leaves scroll alone when re-placement flips the editor clear above its
-    passage, and leaves scroll alone when scrolling away or restoring the viewport."""
+    passage, and leaves scroll alone once the user has scrolled away from the editor,
+    however the viewport changes after."""
     source = leaf_page(
         "phone shrink",
         "<h1 id='t'>Phone</h1>"
@@ -1951,15 +1953,24 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     field.click()
     page.keyboard.type("Still reachable")
 
-    # Ordinary scrolling and expanding the viewport back do not pull the box back.
+    # Scrolled away from, the box stays behind as the viewport grows and shrinks again:
+    # a shrink covers only a box the window showed.
     page.evaluate("window.scrollTo(0, 900)")
     rendered(page)
     assert page.evaluate("Math.round(scrollY)") >= 800
     resized(page, 402, 714)
     assert page.evaluate("Math.round(scrollY)") >= 800
+    resized(page, 402, 367)
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("Math.round(scrollY)") >= 800
 
-    # Shrink again: the focused editor returns and Send works while shrunk.
-    page.set_viewport_size({"width": 402, "height": 367})
+    # Resume writing brings the editor back clear of the panel, and Send works while
+    # shrunk.
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(field).to_be_focused()
     page.wait_for_function(editor_clear)
     with sending(page, "the comment"):
         page.locator(".lf-anchored-comment-box .lf-compose-submit").click()

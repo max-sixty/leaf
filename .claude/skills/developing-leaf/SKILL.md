@@ -109,8 +109,9 @@ a Playwright expectation in a `leaf-dev probe --journey` file. Check:
   keyboard-targeted item in an open surface, a focus ring that layout might cover, a
   drag or resize before release, and, where the change can reach them, the page
   before its modules draw and the printed page, as a port that moves content into a
-  shadow tree can. Judge legibility and layout in every affected color
-  scheme at a representative desktop viewport.
+  shadow tree can. Judge legibility and layout in every affected color scheme at a
+  representative desktop viewport, and at `--viewport phone` when the change could look or
+  behave differently on a phone (`browser/AGENTS.md`, "Leaf's interface").
 - **The relationships the task depends on.** Before and after each input, check that
   what the reader needs stands where the task needs it, embedded views included. Reach
   each control as the user does, with a Playwright hover or click: its actionability
@@ -151,8 +152,8 @@ read its module header for how to judge the output.
 Hand off every difference a still can show as a Leaf page with an `lf-shot` of the
 stills crops and a sentence saying what changed, and link the page in the reply; a
 live preview may accompany the pairs but doesn't replace them. Show a difference once,
-in the state where it reads most clearly, naming the states that repeat it, and add a
-dark-scheme or phone pair only where the change looks different there. For an
+in the state where it reads most clearly, naming the states that repeat it, and attach a
+dark-scheme or phone pair only where that check shows a difference. For an
 interaction or motion change, record the same journey on both versions and hand it
 off as `references/recordings.md` says; serve `preview --base` ("Compare checkout
 versions") when the user needs to explore the change live. A live preview handed to

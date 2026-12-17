@@ -12,9 +12,12 @@ upkeep of the page wait for the agent's next step rather than spend a turn of th
 agent they are working with. The turn that ends a stretch of work is the one most
 likely to leave a page stale, and its next step may be the user's return, by when they
 have read the page; the turn-end check's repair fork closes part of that gap for stale
-passages. A line another part of Leaf queues may still wake an idle session (`queue`'s
-`wake`, `waking`), as a renewal Leaf held back does (`vendoring.follow_copy`), since it
-tells the agent of work it now owes.
+passages. A line another part of Leaf queues can also wake an idle session where its
+harness watches between turns (`queue`'s `wake`, `waking`,
+`Harness.watches_between_turns`), as a renewal Leaf held back does
+(`vendoring.follow_copy`), since it tells the agent of work it now owes. On harnesses
+without a between-turn watch, those lines wait for the next prompt or tool-boundary
+hook.
 
 What a command the agent runs notes beside a result reaches it here too, a line per
 note naming the command (`tell`), rather than in the `findings` of the JSON the
@@ -32,11 +35,24 @@ write (`queue_locked`), so a later page's failure loses no earlier page's lines.
 next prompt or tool-boundary hook adds the lines to the agent's context
 (`hook_transport.carry_turn`), so the agent knows what Leaf wrote and found without
 spending a turn on them. A line that wakes the session is the wake's own words
-(`session.watch_between_turns`). A line leaves the queue once it has been printed
-(`heard`), so a prompt that Escape drops loses its lines: what Leaf wrote stays on the
-page, as a question stays On Me and `leaf page state` lists it, but the agent isn't
-told. Confirming the lines from the transcript, as `delivery.confirm_entered` does for
-input, would close that gap.
+(`session.watch_between_turns`).
+
+A line leaves the queue as soon as a hook prints it or a watch takes it (`heard`),
+without waiting for confirmation from the harness. On Claude Code, if Escape cancels a
+prompt while prompt hooks run, or if a module reload discards the hook's output, those
+lines are lost. Any change Leaf wrote to the page stays there, such as a question on On
+Me, while the agent receives no second notice. For lines reporting something Leaf did
+not write, background forks record their outcomes in the page's diagnostics
+(`observations.jsonl`), the next prompt reports remaining server and page-readiness
+errors again (`reconnect.serve_again`, `hook_transport.read_plans`), and command notes
+(`tell`) have no second copy.
+
+The maintainer chose to keep this queue best-effort rather than add in-flight receipt
+state across hooks. Transcript confirmation (like `delivery.confirm_entered`) adds
+offset tracking and risks a repeat loop if a truncated transcript entry never matches.
+Confirming on a later hook of the same turn avoids transcript reads, but duplicates
+lines when Escape stops a turn before any tool call and can falsely confirm a dropped
+prompt that shares an open turn's `prompt_id`.
 """
 
 from leaf.base.claims import held_claims
@@ -74,8 +90,9 @@ QUEUED = Record(
 
 
 def queue(session_id: str, lines: list[str], *, wake: bool = False) -> None:
-    """Queue `lines` for the session's next step (`queued`), lines that wake an idle
-    session where they tell it of work it now owes (`wake`, `waking`)."""
+    """Queue `lines` for the session's next step (`queued`). Pass `wake=True` for lines
+    that report owed work; they wake an idle session where its harness watches between
+    turns (`waking`, `Harness.watches_between_turns`)."""
     if lines:
         with flocked(session_lock_path(session_id)):
             queue_locked(session_id, lines, wake=wake)
@@ -120,8 +137,9 @@ def queued(session_id: str) -> list[str]:
 
 
 def waking(session_id: str) -> list[str]:
-    """The queued lines that tell the session of work it now owes, which wake it
-    while it is idle (`queue`'s `wake`)."""
+    """The queued lines that report owed work (`queue`'s `wake`), emitted by
+    `session.watch_between_turns` while the session is idle on harnesses that watch
+    between turns."""
     return [held["line"] for held in _held(session_id) if held["wake"]]
 
 

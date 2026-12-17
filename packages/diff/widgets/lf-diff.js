@@ -1278,7 +1278,7 @@ const DiffProps = Schema.Struct({
   refusal: Schema.NullOr(Schema.String),
   singleFile: Schema.Boolean,
   collapsed: Schema.Boolean,
-  overflow: Schema.NullOr(Schema.Literal("scroll")),
+  overflow: Schema.NullOr(Schema.Literals(["scroll", "wrap"])),
   pinned: Schema.Boolean,
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
@@ -2471,7 +2471,7 @@ function fileRows(
             .class("lf-diff-rows")
             .attr(
               "style",
-              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${columns * (digits + 1)}ch + ${opener ? "28px" : "var(--lf-diff-head-inset)"});`,
+              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${columns * (digits + 1)}ch + ${opener ? "var(--lf-diff-opener)" : "var(--lf-diff-head-inset)"});`,
             )
             .children(rows),
         ),
@@ -3689,7 +3689,7 @@ const DiffHost = Html.component({
     const props = h.props;
     const attrs = props.attrs ?? {};
     const authored = Object.hasOwn(attrs, "overflow") ? (attrs.overflow ?? null) : null;
-    const overflow = authored === "scroll" ? authored : null;
+    const overflow = authored === "scroll" || authored === "wrap" ? authored : null;
     const hasPre = (props.children ?? []).some(
       (child) => typeof child !== "string" && child.tag === "pre",
     );

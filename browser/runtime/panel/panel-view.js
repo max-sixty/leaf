@@ -1529,8 +1529,8 @@ const controlsView = (h   , controls                    ) => {
           .attr("role", "group")
           .attr("aria-label", "Show")
           .children(
-            controls.tabs.flatMap((tab, at) => {
-              const button = actionPress(
+            controls.tabs.map((tab) =>
+              actionPress(
                 h,
                 "word",
                 "lf-fp-tab",
@@ -1555,11 +1555,8 @@ const controlsView = (h   , controls                    ) => {
                           : null,
                       ),
                     ),
-              );
-              return at > 0
-                ? [h.span.key(`gap:${tab.id}`).class("lf-fp-tab-gap"), button]
-                : [button];
-            }),
+              ),
+            ),
           ),
       ),
     h.div

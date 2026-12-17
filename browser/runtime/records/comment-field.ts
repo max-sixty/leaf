@@ -344,7 +344,7 @@ export const CommentFieldProps = Schema.Struct({
   busy: Schema.optional(Schema.Boolean),
   // What the box shows while its draft holds none, and what a draft started from those
   // words while no box shows the session keeps beside them (records/editor-sessions.js,
-  // `Blank`): a rewrite's message's words, and that message's revision.
+  // `Blank`): a rewrite's message's words, and that message's content version.
   blank: Schema.optional(BlankSchema),
   content: Schema.optional(Content),
   // Keys the box answers on its words beyond sending, as they stand, and the keys that

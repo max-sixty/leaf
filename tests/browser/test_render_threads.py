@@ -30,7 +30,7 @@ from browser.threads import (
 )
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed

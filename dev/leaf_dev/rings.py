@@ -17,7 +17,7 @@ from weakref import WeakKeyDictionary
 import tinycss2
 from PIL import Image
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import CHECK_API, page_function, screenshot
 
 HERE = Path(__file__).parent

@@ -49,8 +49,9 @@ type Note = Readonly<{
   label: string;
 }>;
 
-// Where a thread's notes stand, by its placement: at each block its passage spans, or at
-// its element. A resolved thread, and one the shown version doesn't hold, stand nowhere.
+// Where a thread's notes stand, by its placement: at each block its passage spans, or
+// at its element. A resolved thread, and one the shown revision doesn't hold, stand
+// nowhere.
 function seatsOf(get: AtomRead, thread: Thread, found: Placement | undefined) {
   if (!found || found.status === "outdated" || thread.resolved) return [];
   // A passage seats a note at each block it spans, by the rule its `place` follows:

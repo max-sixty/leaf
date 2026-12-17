@@ -43,8 +43,8 @@ from leaf.base.harness import IDENTITY_VARIABLES
 from leaf.base.harnesses.antigravity import AntigravityHarness
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
-from leaf.pages.render_gate import browser as browser_model
-from leaf.pages.render_gate import command as render_command_model
+from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check import command as render_command_model
 from leaf_dev import LEAF_COMMAND, ROOT, ensure_typescript
 from leaf_dev.browser import shell_executable
 from leaf_dev.page_fixtures import refresh_composition

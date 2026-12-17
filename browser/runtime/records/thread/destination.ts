@@ -176,7 +176,7 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { getService } from "../../base/document-context.js";
-import { LayerClient } from "../../transport/layer-client.js";
+import { ServerClient } from "../../transport/server-client.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { tabEntry } from "../../state/storage.js";
@@ -1231,7 +1231,7 @@ export function createThreadDestinations({
             Effect.catchCause((cause) =>
               Effect.sync(() => {
                 if (!Cause.hasInterruptsOnly(cause))
-                  getService(LayerClient).reportPageError(
+                  getService(ServerClient).reportPageError(
                     Cause.squash(cause),
                     "Carrying a thread failed",
                   );

@@ -31,7 +31,7 @@ from browser.controls import (
 from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from browser.threads import open_panel_thread
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import (
     NAMED,

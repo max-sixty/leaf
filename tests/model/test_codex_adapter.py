@@ -41,10 +41,10 @@ from interact_support import (
     last_deliverable_seq,
     leaf,
     page_state,
-    publish,
     receive_through,
     record_claim,
     serving,
+    stamp_version,
     unlisted_dependencies,
 )
 
@@ -71,7 +71,7 @@ from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 
@@ -271,10 +271,10 @@ def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     offered = inlined(context["additionalContext"])
     [address] = [
         address
-        for address in delivery_model.response_addresses(offered)
+        for address in delivery_model.answer_addresses(offered)
         if address["input"]["id"] == answered["id"]
     ]
-    thread_model.post_response(address["ref"], "Done.")
+    thread_model.post_answer(address["ref"], "Done.")
     # The next tool hook collects a newer comment behind the unaccepted offer.
     later = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
@@ -524,7 +524,7 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     action = append_command(
         page_dir,
         {
@@ -532,7 +532,7 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -3004,7 +3004,7 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
         delivery_model.pointer_context(delivery_model.read_delivery(path.stem))
         in context
     )
-    [offer] = read_interactions(page_dir, types=("hook_delivery",))
+    [offer] = read_observations(page_dir, types=("hook_delivery",))
     assert (offer["harness"], offer["session"], offer["hook"]) == (
         "codex",
         "codex-thread",

@@ -1,4 +1,4 @@
-# A page can pass the render gate while a judge still finds tiny text at 900px and
+# A page can pass the render check while a judge still finds tiny text at 900px and
 # phone defects. Each context authors one ordinary page from a complete task's
 # request, and `page_defects.py` lists the defects a user would notice at three widths
 # beside what `page check` reported and what the author did about it. A defect can

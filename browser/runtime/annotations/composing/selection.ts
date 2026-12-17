@@ -466,8 +466,8 @@ export function createSelectionComposer({
     // Hiding keeps the words and says so: a hide that says nothing lets a press on the
     // chrome take the box off screen with the user's sentence in it and leaves no sign the
     // sentence still exists — recoverable only by reselecting that exact passage on that
-    // exact version. Said here rather than at each dismissal because every one of them — an
-    // outside press, Escape, another target — leaves the same state, and
+    // exact revision. Said here rather than at each dismissal because every one of them —
+    // an outside press, Escape, another target — leaves the same state, and
     // every path that discards the words empties the box before hiding it (leaveComposer),
     // so those stay silent. The notice offers the press that brings the draft back,
     // which is the whole of what the user needs from this moment.

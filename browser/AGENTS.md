@@ -1,7 +1,7 @@
 # The page in the browser
 
 This file holds the browser rules that span `browser/` and `packages/`: how pages look
-and move, styles and layouts, keeping authored markup intact, widget rules, render gates
+and move, styles and layouts, keeping authored markup intact, widget rules, render checks
 and Effect UI renderers.
 Runtime-internal ownership, startup and runtime build checks live in `runtime/AGENTS.md`
 (which also covers `leaf.js`), and its owner tables in `runtime/owners.md`. Each
@@ -29,7 +29,7 @@ sheet `@import`s where the import stands (`stylesheet` in `src/leaf/source/layer
 - [The browser answers first](#the-browser-answers-first)
 - [Authored markup stays intact](#authored-markup-stays-intact)
 - [The widget vocabulary stays open](#the-widget-vocabulary-stays-open)
-- [Render gates](#render-gates)
+- [Render checks](#render-checks)
 - [Renderers](#renderers)
 
 ## Leaf's interface
@@ -202,9 +202,9 @@ server (root `AGENTS.md`, "Responsiveness", says which results wait).
 - **The pressed control stays live**: it draws from the same reading, the pending
   gesture included, with no busy or disabled face, and a second press does what it then
   says, such as Undo.
-- **A refused or undone gesture gives back what it took.** A refusal restores the
+- **A refused or withdrawn gesture gives back what it took.** A refusal restores the
   server's state and says why in the notice seat, a refused send returns its words to
-  their box, an undone message or widget action the words it recorded to their draft,
+  their box, a withdrawn message or widget action the words it recorded to their draft,
   and undoing a gesture that moved the user, such as resolving a thread, puts them
   back where they were (`records/draft-delivery.js`, `records/undo.js`).
 
@@ -502,7 +502,7 @@ decision (root `AGENTS.md`, "Leaf's role"). How an element stands before its mod
 draws is its package's stylesheet's to say. Python reads only the text changes the
 registry declares (`verbatim`), so words Python should read belong in the markup.
 
-## Render gates
+## Render checks
 
 Run `leaf page check <page> --render` after changing `leaf.js`, a runtime owner, a
 widget module, the registry or the theme (`../src/leaf/validation.md`, "Browser

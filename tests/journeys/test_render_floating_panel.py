@@ -37,7 +37,7 @@ from render_harness import leaf_page as titled_page
 
 from leaf.agents import thread as thread_model
 from leaf.pages import hosting as hosting_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
 
 

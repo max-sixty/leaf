@@ -14,10 +14,10 @@ from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
 
 
-def taken_back(events: list) -> set:
-    """Event ids some later gesture took back (`undoes`).
+def withdrawn_ids(events: list) -> set:
+    """Event ids some later undo withdrew (`undoes`).
 
-    An undo names the gesture it withdraws and carries no counter-state, so every
+    An undo names the event it withdraws and carries no counter-state, so every
     projection drops those ids. The thread an action answered is open again once
     the answer is withdrawn, and the undo walk steps back past what it has
     already taken."""
@@ -28,8 +28,8 @@ def event_coordinate(event: dict) -> tuple[str, str, str]:
     """The owner-unit-verb coordinate an admitted action or report stands on.
 
     Admission stores the one part a registry-free reader cannot recover,
-    `meaning.unit`; the owner and verb are the event's own `widget` and `action`."""
-    return (event["widget"], event["meaning"]["unit"], event["action"])
+    `meaning.unit`; the owner and verb are the event's own `widget` and `verb`."""
+    return (event["widget"], event["meaning"]["unit"], event["verb"])
 
 
 def document_identity(scope: str, revision: int | None = None) -> dict:
@@ -81,29 +81,29 @@ def conversation_turns(thread: dict) -> list:
 
 
 def exchange(thread: dict) -> list:
-    """The conversation's turns and the user's revisions of its messages, in log order.
+    """The conversation's turns and the user's edits of its messages, in log order.
 
     A user's `edit` hands the thread to the agent as a reply would, under the edit's
     id, while every surface shows it as the message's new wording rather than a
-    message beside it (`build_threads`, ``revisions``). So only who owes the next word
+    message beside it (`build_threads`, ``edits``). So only who owes the next word
     reads it (`unanswered_turns`, `workflows`); what a thread says, and what a question
     asked since a message waits on, read the messages (`conversation_turns`). An
     agent's edit corrects its own words and hands nothing over, so it is no turn."""
     return sorted(
-        [*conversation_turns(thread), *thread["revisions"]],
+        [*conversation_turns(thread), *thread["edits"]],
         key=lambda m: m["seq"],
     )
 
 
 def turn_message(turn: dict) -> str:
-    """The message a turn is shown as: a revision's message, else the turn's own."""
+    """The message a turn is shown as: an edit's message, else the turn's own."""
     return turn["message"] if turn["kind"] == "edit" else turn["id"]
 
 
 class UndoReading:
     """Indexed eligibility for the user's one-step withdrawals.
 
-    The browser exposes every gesture in force in one reading, so checking each
+    The browser exposes every undoable event in force in one reading, so checking each
     candidate by scanning the event log again turns a linear state read into a
     quadratic one. This index computes the shared facts once, event identity and
     withdrawals, and the append door uses the same reading for its authoritative
@@ -113,7 +113,7 @@ class UndoReading:
 
     def __init__(self, events: list, *, withdrawn: set | None = None):
         self.events_by_id = {event["id"]: event for event in events}
-        self.withdrawn = taken_back(events) if withdrawn is None else withdrawn
+        self.withdrawn = withdrawn_ids(events) if withdrawn is None else withdrawn
 
     def error(self, event: dict) -> Finding | None:
         """The finding the append door refuses one proposed ``undo`` event on."""
@@ -123,9 +123,9 @@ class UndoReading:
             return Finding("unknown-undo", values=named)
         named["target"] = target["kind"]
         if target["author"] != "user":
-            return Finding("foreign-gesture", values=named)
+            return Finding("foreign-event", values=named)
         if target["id"] in self.withdrawn:
-            return Finding("withdrawn-gesture", values=named)
+            return Finding("withdrawn-event", values=named)
         if target["kind"] not in kinds_declaring("undoable"):
             return Finding(
                 "unundoable",
@@ -141,14 +141,14 @@ def undo_error(event: dict, events: list) -> Finding | None:
     downstream asks a second time whether an `undoes` points at something real.
     Two tabs racing to take back the same event are the one case this refuses
     that nothing is wrong with: the second is a no-op, and refusing it costs a
-    notice where accepting it would leave two withdrawals of one gesture in a log
+    notice where accepting it would leave two withdrawals of one event in a log
     whose every other line is something the user did.
 
-    Every gesture of the user's own, a message or a reaction included, is theirs to
+    Every undoable event of the user's own, a message or a reaction included, is theirs to
     take back however far the agent has got with it, answered or resolved: what
     answered a message keeps its place (`build_threads`), and the agent is told of the
-    withdrawal as it was of the gesture (`event_contracts.admitted_event`). The browser
-    offers exactly the gestures this reading admits
+    withdrawal as it was of the event (`event_contracts.admitted_event`). The browser
+    offers exactly the events this reading admits
     (`served_state.document.browser_undo_candidates`)."""
     return UndoReading(events).error(event)
 
@@ -185,7 +185,7 @@ def standing_withdrawn(events: list, withdrawn: set) -> set:
 
 
 def unshown(events: list, withdrawn: set) -> set:
-    """The gestures taken back that no reading shows: every withdrawn id but the
+    """The withdrawn events that no reading shows: every withdrawn id but the
     messages something still stands on (`standing_withdrawn`). A message or thread
     named by one of these is gone, and nothing new may name it."""
     return withdrawn - standing_withdrawn(events, withdrawn)
@@ -236,10 +236,10 @@ def thread_structure(events: list) -> ThreadStructure:
 
     `holders` keeps every id any of a message's wordings held, a withdrawn edit's
     included, so no other message or revision takes it (`check_markup`,
-    `authored_checks.source`): a gesture the user made on that id would otherwise land
+    `authored_checks.source`): an action the user made on that id would otherwise land
     on another element. The message itself may take it back in a later edit, which is
     how an answered widget keeps its answer."""
-    withdrawn = taken_back(events)
+    withdrawn = withdrawn_ids(events)
     wordings, holders, latest = {}, {}, {}
     for e in events:
         if e["kind"] == "edit":
@@ -273,9 +273,9 @@ def thread_structure(events: list) -> ThreadStructure:
 
 
 def message_wording(structure: ThreadStructure, message: str, seq: int) -> dict:
-    """The event whose words `message` said when the log stood at `seq`: the one a
-    gesture logged then was made on, so what it chose is read in the words the user
-    saw (`gesture_words`). A gesture names no wording, so one a tab made before an
+    """The event whose words `message` said when the log stood at `seq`: the one an
+    action logged then was made on, so what it chose is read in the words the user
+    saw (`action_words`). An action names no wording, so one a tab made before an
     edit reached it reads in the edit's words."""
     return [e for e in structure.wordings[message] if e["seq"] <= seq][-1]
 
@@ -302,7 +302,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     closure in force, and so does a message the agent sent `unannounced`
     into a thread the user resolved (`thread.post_reply`). A later resolution closes
     it again.
-    ``revisions`` holds the user's edits in log order, each with ``was``, the words
+    ``edits`` holds the user's edits in log order, each with ``was``, the words
     it replaced: each shows as its message's wording and stands in the exchange as a
     turn of its own (`exchange`), so it resumes the thread as a reply does.
     ``turns`` is the thread's history of the user's inputs and the agent's answers, in
@@ -316,8 +316,8 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     A closing is a resolution, or an action winning its coordinate whose answer
     names the thread; a reopening is an unresolve, a spoken reply, or the user's
     rewrite of a message. Taking one back or an action superseded leaves the one
-    before deciding, at the place where that happened, and a version restating what
-    an action rests on leaves what the version reads of it (`InForce`), which answers
+    before deciding, at the place where that happened, and a revision restating what
+    an action rests on leaves what the revision reads of it (`InForce`), which answers
     nothing.
     ``closings`` holds each closing still in force that no unresolve took back
     (`_ClosureHistory.closings`), in log order, however a reply reopened the thread
@@ -341,12 +341,12 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     owed it, and it names, reopens and moves nothing, and its rewrites change nothing.
     """
     if withdrawn is None:
-        withdrawn = taken_back(events)
+        withdrawn = withdrawn_ids(events)
     message_kinds = kinds_declaring("message")
     standing = standing_withdrawn(events, withdrawn)
     undos = {e["undoes"]: e for e in events if e.get("undoes") in standing}
     # Every action at a coordinate competes, including a non-answer, so thread
-    # settlement and visible state read the same winning gesture: walked in log
+    # settlement and visible state read the same winning action: walked in log
     # order, which ends where the final reading does (`InForce`).
     in_force = InForce(within)
     closures = _ClosureHistory()
@@ -355,9 +355,9 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     messages = {}
     said_in: dict[str, dict] = {}
     # Each message the user rewrote, with the rewrites, which reopen nothing once
-    # the message is taken back; and what has been taken back so far.
+    # the message is withdrawn; and what has been withdrawn so far.
     rewrites: dict[str, list[str]] = {}
-    undone: set[str] = set()
+    withdrawn_so_far: set[str] = set()
     # Each widget an agent's message sends → that message.
     sent_by = widget_messages(thread_structure(events))
 
@@ -391,7 +391,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
         kind = e["kind"]
         put, out = [], []
         if kind == "undo":
-            undone.add(e["undoes"])
+            withdrawn_so_far.add(e["undoes"])
             out = [e["undoes"], *rewrites.get(e["undoes"], ())]
             changes = [in_force.withdraw(e["undoes"])]
         elif kind == "action":
@@ -423,13 +423,13 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
         elif (
             kind == "edit"
             and e["author"] != "agent"
-            and e["message"] not in undone
+            and e["message"] not in withdrawn_so_far
             and (thread := thread_for.get(e["message"]))
         ):
             put.append((thread, e, False))
             rewrites.setdefault(e["message"], []).append(e["id"])
         closures.step(put, out)
-        # A gesture the user took back settles nothing, whichever way it settled:
+        # An event the user withdrew settles nothing, whichever way it settled:
         # the log holds it and no reading of the log stands on it.
         if e["id"] in withdrawn and e["id"] not in standing:
             # A resolve may name a reply since taken back from its thread, and still
@@ -446,7 +446,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
                 "title": e.get("title"),
                 "anchor": message.get("anchor"),
                 "msgs": [message],
-                "revisions": [],
+                "edits": [],
                 "turns": [],
                 "closings": [],
                 "resolved": None,
@@ -473,11 +473,11 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
             if message is not None and "withdrawn" not in message:
                 # The user rewriting their words speaks again, as a reply would: the
                 # agent owes the new wording an answer, and a closed thread opens. The
-                # revision keeps the words it replaced, which answers already given
+                # edit keeps the words it replaced, which answers already given
                 # were about.
                 if e["author"] != "agent":
                     thread = thread_for[e["message"]]
-                    thread["revisions"].append({**e, "was": message["text"]})
+                    thread["edits"].append({**e, "was": message["text"]})
                 message.update(rewritten(message, e))
             continue
         if e["kind"] == "reply":
@@ -754,7 +754,7 @@ def unanswered_turns(thread: dict) -> list[dict]:
     A reaction is a turn as words are, so a 👍 the user puts on the agent's answer
     hands the thread back and is settled either with a reply or quietly with
     `no_reply: true` (`events.md`, "Reactions"). Resolution does not enter here:
-    `owed_turns` says which closings settle these turns. A user's revision is a turn
+    `owed_turns` says which closings settle these turns. A user's edit is a turn
     here (`exchange`), and only the turns still in the exchange can be owed.
 
     The newest of these is not always where the thread's answer goes: an owed action
@@ -923,7 +923,7 @@ def seat_root(thread: dict) -> str | None:
 
 def retractions(events: list, upto=None) -> dict:
     """id → the greatest revision that took it back, read from the `restated` of the
-    event publishing it (`revision_publication.replacement`)."""
+    event activating it (`revision_activation.replacement`)."""
     at = {}
     for event in events:
         if "restated" in event and (upto is None or event["revision"] <= upto):
@@ -932,19 +932,19 @@ def retractions(events: list, upto=None) -> dict:
     return at
 
 
-def _report_notes(events: list, upto):
-    """Each report id a note through revision `upto` settles, with that note."""
+def _report_stamps(events: list, upto):
+    """Each report id a stamp through revision `upto` settles, with that stamp."""
     for event in events:
-        if event["kind"] == "note" and (upto is None or event["revision"] <= upto):
+        if event["kind"] == "version" and (upto is None or event["revision"] <= upto):
             for identity in event.get("settles", []):
                 yield identity, event
 
 
 def report_settlements(events: list, upto=None) -> dict:
-    """Report event id → the greatest revision whose note settled it."""
+    """Report event id → the greatest revision whose stamp settled it."""
     at = {}
-    for identity, note in _report_notes(events, upto):
-        at[identity] = max(at.get(identity, 0), note["revision"])
+    for identity, stamp in _report_stamps(events, upto):
+        at[identity] = max(at.get(identity, 0), stamp["revision"])
     return at
 
 
@@ -978,7 +978,7 @@ def action_rests_on(event: dict, within: dict) -> list:
 
 
 def restated_under(event: dict, floors: dict, within: dict) -> list:
-    """The ids `event` rests on that a version later than the one it was made on
+    """The ids `event` rests on that a revision later than the one it was made on
     restated (`retractions`), which the page marks as rewritten under it."""
     return [
         identity
@@ -988,16 +988,16 @@ def restated_under(event: dict, floors: dict, within: dict) -> list:
 
 
 def restated_reading(action: dict, restated: set) -> dict | None:
-    """`action` as the version that restated `restated`, ids it rests on, reads it,
+    """`action` as the revision that restated `restated`, ids it rests on, reads it,
     or None where the decision no longer applies.
 
     A decision recording a set of the widget's members (an `attribute` record, as an
-    `lf-options` pick is) keeps every member the version left alone, so a rewritten
+    `lf-options` pick is) keeps every member the revision left alone, so a rewritten
     option leaves the rest of the pick, an emptied set still stands (what the user
     unpicked stays unpicked), and restating the widget itself leaves the set whole.
     The reading is the action without the rewritten members in its value and its
     dependencies, so it rests on them no longer, and without the answer it gave as a
-    whole. Any other decision is of what the version rewrote, as a draft's words or a
+    whole. Any other decision is of what the revision rewrote, as a draft's words or a
     suggestion's outcome are of the draft or the suggestion, so it no longer
     applies."""
     meaning = action["meaning"]
@@ -1035,31 +1035,31 @@ class InForce:
     closes, memberships and a sampled page. A
     decision the log has taken back has to be absent everywhere at once: a reader
     that judged it alone, as `build_threads` settling a thread on a decision without
-    asking would, brings a suggestion the next version rewrote back pending with the
+    asking would, brings a suggestion the next revision rewrote back pending with the
     thread it answered still filed away, and the user is never asked the question
     again.
 
     Each reader walks the log in order, handing actions to `admit`, undos to
-    `withdraw` and each event publishing a version that restates ids to `restate`
+    `withdraw` and each event activating a revision that restates ids to `restate`
     where they fall. An action stands from
     its admission until an undo withdraws it, and the latest action in force wins, one
-    answering nothing included. A version that restates an id reaches each action made on
-    an earlier version that rests on it, and each stands as the version
+    answering nothing included. A revision that restates an id reaches each action made
+    on an earlier revision that rests on it, and each stands as the revision
     reads it (`restated_reading`): a set of members without the rewritten ones, or
-    nowhere. The version takes back only what it rewrote, so a coordinate never falls
-    back to a decision the user replaced: a version taking back a pick of b that
+    nowhere. The revision takes back only what it rewrote, so a coordinate never falls
+    back to a decision the user replaced: a revision taking back a pick of b that
     replaced a pick of a leaves no pick, rather than a again. An undo of a decision
-    still in force brings back the one before it, as the version reads that one.
+    still in force brings back the one before it, as the revision reads that one.
 
-    The note's floor reaches an action made on an earlier version that arrives after
-    it, as from a tab still showing that version, the same way: a set stands without
-    the rewritten members, and any other decision never comes into force.
+    The revision's floor reaches an action made on an earlier revision that arrives
+    after it, as from a tab still showing that revision, the same way: a set stands
+    without the rewritten members, and any other decision never comes into force.
 
     A step reports a `Change` only where the winner moved: taking out an action
     that was not winning changes no coordinate's reading. A reached winner that still
-    stands moves to its reading where the version rewrote one of its members.
+    stands moves to its reading where the revision rewrote one of its members.
 
-    Each step costs what it touches: a note reaches the actions resting on what it
+    Each step costs what it touches: a revision reaches the actions resting on what it
     restates through an index of them, never every action in force, a coordinate's
     winner is the tail of a linked order, which taking actions out leaves constant to
     reach, and an action leaves force once. A walk is therefore linear in the log
@@ -1096,7 +1096,7 @@ class InForce:
         }
 
     def admit(self, action: dict) -> Change | None:
-        """Stand `action` at its coordinate, as the versions since the one it was made
+        """Stand `action` at its coordinate, as the revisions since the one it was made
         on read it."""
         restated = set(restated_under(action, self.floors, self.within))
         reading = restated_reading(action, restated) if restated else action
@@ -1120,20 +1120,20 @@ class InForce:
         after = self.winner(coordinate)
         return Change(coordinate, before, after) if after is not before else None
 
-    def restate(self, published: dict) -> list[Change]:
-        """Read every action made on an earlier version that rests on what the
-        version `published` names restates as that version does, and raise its
+    def restate(self, activating: dict) -> list[Change]:
+        """Read every action made on an earlier revision that rests on what the
+        revision `activating` names restates as that revision does, and raise its
         floors for actions admitted after it."""
-        restated = published.get("restated", [])
+        restated = activating.get("restated", [])
         # Coordinate → each action reached there → the restated ids it rests on.
         hit: dict[tuple, dict[str, set]] = {}
         for identity in restated:
             self.floors[identity] = max(
-                self.floors.get(identity, 0), published["revision"]
+                self.floors.get(identity, 0), activating["revision"]
             )
             for action_id in self._resting.get(identity, {}):
                 coordinate = self._coordinate[action_id]
-                if self._at[coordinate][action_id]["revision"] < published["revision"]:
+                if self._at[coordinate][action_id]["revision"] < activating["revision"]:
                     hit.setdefault(coordinate, {}).setdefault(action_id, set()).add(
                         identity
                     )

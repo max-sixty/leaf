@@ -12,8 +12,8 @@ from interact_support import (
     delivered,
     fetch,
     page_packages,
-    publish,
     serving,
+    stamp_version,
 )
 from model.interact_contract import vocabulary
 
@@ -30,7 +30,7 @@ def test_init_allows_a_log_holding_a_reaction_the_incoming_layer_dropped(
     page_dir, monkeypatch
 ):
     """Removing a reaction leaves its recorded gestures in history."""
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "emoji": "✂️"},
@@ -71,7 +71,7 @@ def test_init_allows_changed_generated_child_semantics(page_dir):
     version.write_text(
         version.read_text().replace("</section>", options + "</section>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_command(
         page_dir,
         {
@@ -79,7 +79,7 @@ def test_init_allows_changed_generated_child_semantics(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "route",
-            "action": "add",
+            "verb": "add",
             "detail": {"option": "route-user", "text": "User route"},
             "answered": False,
         },
@@ -182,7 +182,7 @@ def test_revendoring_serializes_with_a_browser_action_entering_the_log(
             "</section>", registry["lf-board"]["example"] + "\n</section>"
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     board = registry["lf-board"]
     board["verbs"]["move"]["record"]["within"] = "lf-options"
     overlay = page_dir.parent / ".leaf"
@@ -193,7 +193,7 @@ def test_revendoring_serializes_with_a_browser_action_entering_the_log(
             "kind": "action",
             "revision": 1,
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
         }
     ).encode()

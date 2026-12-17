@@ -84,8 +84,8 @@ from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.scheme import console_finding
-from leaf.source.render_checks import asked_again, rendered, wait_until_ready
+from leaf.pages.render_check.scheme import console_finding
+from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW

@@ -8,7 +8,7 @@ from leaf.base.findings import Finding, Rejected, note
 from leaf.base.piped_input import NO_BODY
 from leaf.base.refusals import Refused
 from leaf.log.events import build_threads
-from leaf.log.replaced_versions import replaced_ids
+from leaf.log.replaced_revisions import replaced_ids
 from leaf.log.thread_context import thread_names
 from leaf.records.activity import answer_command
 from leaf.records.authored_checks.documents import (
@@ -79,7 +79,7 @@ def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str 
     guess. So every writer that refuses an id says what the log holds it as, and where
     it goes instead.
 
-    Where it goes is what the log still owes, which is `current_responses`: a
+    Where it goes is what the log still owes, which is `current_answers`: a
     user's press is answered through its delivery reference until it is answered and not after, and
     a resolve or an undo is owed nothing at all. A
     message is the one id whose writer turns on its thread rather than on
@@ -129,8 +129,8 @@ def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str 
     return f"{held} — {answer_command(owed, page_dir)} answers it"
 
 
-def revision_publication(page_dir: Path, revision: int | None) -> SourceReading:
-    """What a message stored at `revision` is published against: that revision, or
+def message_reading(page_dir: Path, revision: int | None) -> SourceReading:
+    """What a message stored at `revision` is checked against: that revision, or
     before the page has one, the candidate's vocabulary over an empty document."""
     if revision is not None:
         return read_revision(page_dir, revision)
@@ -143,12 +143,12 @@ def check_markup(
     markup: str,
     events: list,
     *,
-    publication: SourceReading,
+    reading: SourceReading,
     thread: str | None = None,
     replacing: str | None = None,
 ) -> SourceDocument:
     """The markup an agent's message holding HTML draws (`passages.message_markup`),
-    validated against the registry it is published with — the discussion-side `page
+    validated against the registry it is stored with — the discussion-side `page
     check`, and the one gate of an agent's HTML: the browser door posts only the
     user's words, which draw no HTML, so none reaches the log unvalidated. Text
     without HTML needs no vocabulary gate, since it can't claim a widget, but its
@@ -159,18 +159,18 @@ def check_markup(
     notes beside the command's result what the check advises, as `page check` reports
     it beside a page that passes (`findings.note`).
 
-    `publication` is the document and registry the message is stored with, which
+    `reading` is the document and registry the message is stored with, which
     its writer decides before the check: the revision it names
-    (`revision_publication`), or the candidate where a reply publishes saved edits
+    (`message_reading`), or the candidate where a reply activates the saved source
     it has checked (`thread.post_reply`). The page's data inventory and `leaf data
     set` read the fragment's bindings under that registry
     (`page_data.page_data_document_readings`), so it is checked here under that
     one; a sample's child that copies the message reads it under its own, and checks
     it there (`documents.initial_sample_events`)."""
-    registry, page = publication.registry, publication.document
+    registry, page = reading.registry, reading.document
     frag = SourceDocument(markup)
-    # Every id a version of the page authored: the live version's, and those the log
-    # records of the versions it replaced (`replaced_versions`).
+    # Every id a revision of the page authored: the live revision's, and those the log
+    # records of the revisions it replaced (`replaced_revisions`).
     live = latest_revision(page_dir)
     authored = replaced_ids(events) | (
         read_revision(page_dir, live).document.ids if live is not None else set()

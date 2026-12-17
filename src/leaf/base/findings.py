@@ -3,7 +3,7 @@ fields from.
 
 Every check behind `page check` and `package check` reports through this one type: the
 registry's validation, the markup checks, a sample's initial history, the capture of a
-revision, the page-code run, the render gate, its width sweep and advice, and the
+revision, the page-code run, the render check, its width sweep and advice, and the
 widget quality report. The suite's browser fixture
 reports through it too: what the browser said, and what its health sensors
 (`tests/*_watch.js`) found. So does every gate that refuses one event at the append
@@ -21,7 +21,7 @@ among them, reads the fields.
 
 - `code` names what was found, and decides the words and whether it refuses
   (`_TEXT`).
-- `at` names the element it concerns as `render-checks/locate.js` does (`<div id=x>`,
+- `at` names the element it concerns as `render-probes/locate.js` does (`<div id=x>`,
   or `<p> in <section id=x>` where the element has no id of its own), or is empty.
 - `values` are what the check measured, as JSON.
 - `widths` says where a swept reading stands: the widths its run spans, lowest and
@@ -94,7 +94,7 @@ class Finding:
     def said(self) -> str:
         """The finding's words, with the widths and sample it was read at, and
         without the guarantee its refusal keeps. Another finding that lists this one
-        shows these words, and so does the browser, to the person whose gesture was
+        shows these words, and so does the browser, to the person whose update was
         refused."""
         text = _words(self)
         if self.widths is not None:
@@ -253,7 +253,7 @@ class _Unread:
     """The words of a code that says the browser could not read the page, as where
     it crashed, Leaf's own preview server stopped answering, or the gate's probe
     failed: the finding is about the run, not the page, so the check counts the gate
-    as not run (`render_gate.command.BrowserCheck`), keeps no reading of the version
+    as not run (`render_check.command.BrowserCheck`), keeps no reading of the revision
     (`handover_pass`), and a message it held posts, as on a host with no
     browser. It is advice in every record, beside the result."""
 
@@ -282,10 +282,10 @@ _OPENS = "each live sample opens from the template its id names"
 _LAYS_OUT = "Leaf and the page lay out each allocation as one of the values it takes"
 _ADMITS = "each logged event fits its kind and names only what the page holds"
 _OWN_VOICE = "each writer's words and decisions come only from that writer"
-_AS_SEEN = "a gesture changes only what its sender saw when making it"
-_TAKEN_BACK = "what the user took back stays taken back"
+_AS_SEEN = "an update changes only what its sender saw when making it"
+_WITHDRAWN = "what the user withdrew stays withdrawn"
 _LIVE = "the log records decisions only from live widgets, never quoted ones"
-_PUBLISHED = "each revision's place in the log is where Leaf published it"
+_ACTIVATED = "each revision's place in the log is where Leaf activated it"
 _EDITED = "a message shows as edited only when its words changed"
 _ASKED_AGAIN = "each question a reply asks again stands on the user's On Me list"
 _ASKS = "each question on the user's On Me list shows the words that ask it"
@@ -299,7 +299,7 @@ _DECLARED = "each widget's declaration means one thing to every part of Leaf"
 _CAPTURED = "each revision draws every file it names, the same wherever it is shown"
 _CONFINED = "no file from outside the page enters a revision or its export"
 _NAMES = "each write acts on the item its id names"
-_PUBLISHES = "a reply reaches the user with the page edits saved before it"
+_ACTIVATES = "a reply reaches the user with the page edits saved before it"
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
 _TASK_ANSWERS = (
     "a decision on the page is settled with `leaf task status <page> <action> done`"
@@ -308,7 +308,7 @@ _IN_THREAD = "what a message asks, promises or changes stays shown in its thread
 _PLAIN = "a command does only what its arguments plainly say"
 _HELD = "a thread sent from a widget stays shown in that widget"
 _ENDED = "a to-do's recorded outcome stays as its first end gave it"
-_ONCE = "each gesture is taken back once, and the agent hears of it once"
+_ONCE = "each undoable event is withdrawn once, and the agent hears of it once"
 _READ_AS_WRITTEN = "the user's recorded decisions are read as they were written"
 _SELECTED = "the page draws with the packages it selected"
 _RETRIED = "a retried write returns the event it first made, never a second"
@@ -627,7 +627,7 @@ _TEXT = {
     "page-exception": _fails(_WORKS, lambda at, v: v["text"]),
     "window-error": _fails(_WORKS, lambda at, v: f"window error: {v['text']}"),
     # A ResizeObserver loop the window reported, which fails the check where a
-    # complete second attempt repeats it (`render_gate.version.render_version`).
+    # complete second attempt repeats it (`render_check.version.render_revision`).
     "resize-loop": _fails(
         _WORKS,
         lambda at, v: (
@@ -714,7 +714,7 @@ _TEXT = {
     "reading-overran": _fails(
         _SERVES,
         lambda at, v: (
-            f"the render check gave up on this version after {v['seconds'] // 60} minutes"
+            f"the render check gave up on this revision after {v['seconds'] // 60} minutes"
             " without finishing a reading of it; a page script that never stops, such as"
             " a loop that starts after load, keeps a reading running"
         ),
@@ -799,7 +799,7 @@ _TEXT = {
     ),
     "undeclared-attr": lambda at, v: (
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
-        " declare it as a verb's record form (`verbs`) if a version is meant to carry"
+        " declare it as a verb's record form (`verbs`) if a revision is meant to carry"
         " it, or write the state on the chrome the module built"
     ),
     "settlement-mark": _fails(
@@ -1431,7 +1431,7 @@ _TEXT = {
     "unknown-reference": _refuses(
         _REFERS,
         lambda at, v: (
-            f'{_line(at, v)}: {v["attr"]}="{v["target"]}" names no element in this version'
+            f'{_line(at, v)}: {v["attr"]}="{v["target"]}" names no element on this page'
         ),
     ),
     "ambiguous-data-binding": _refuses(
@@ -1493,11 +1493,11 @@ _TEXT = {
             " 'text-document'"
         ),
     ),
-    # Message markup, which no version settles.
+    # Message markup, which no revision settles.
     "message-settlement": lambda at, v: (
         f"{at} proposes a change inside a message, where deciding it changes only the"
-        " message's own words and no version writes it into the page; to propose a"
-        " change to the page, put it in the page's next version"
+        " message's own words and no revision writes it into the page; to propose a"
+        " change to the page, put it in the page's next revision"
     ),
     "message-style": _refuses(
         _UNSTYLED,
@@ -2064,8 +2064,9 @@ _TEXT = {
             f"{v['kind']} revision must be one of {json_value(v['revisions'])}"
         ),
     ),
-    "publication-owner": _refuses(
-        _PUBLISHED, lambda at, v: "publication is owned by the checked source publisher"
+    "activation-owner": _refuses(
+        _ACTIVATED,
+        lambda at, v: "only Leaf's activation of a checked source writes `activation`",
     ),
     # An action or a report, against its widget's declaration.
     "unknown-sender": _refuses(
@@ -2125,7 +2126,7 @@ _TEXT = {
     "answered-unasked": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"<{v['tag']}> declares no `awaits`, so its gestures say nothing of an"
+            f"<{v['tag']}> declares no `awaits`, so its actions say nothing of an"
             " answer; send no `answered`"
         ),
     ),
@@ -2247,7 +2248,7 @@ _TEXT = {
         _ADMITS, lambda at, v: f"unknown parent {v['parent']!r}"
     ),
     "withdrawn-parent": _refuses(
-        _TAKEN_BACK, lambda at, v: f"parent {v['parent']!r} has been taken back"
+        _WITHDRAWN, lambda at, v: f"parent {v['parent']!r} has been withdrawn"
     ),
     "unknown-message": _refuses(
         _ADMITS, lambda at, v: f"unknown message {v['message']!r}"
@@ -2260,7 +2261,7 @@ _TEXT = {
         _ADMITS, lambda at, v: f"message {v['message']!r} has no words to revise"
     ),
     "withdrawn-message": _refuses(
-        _TAKEN_BACK, lambda at, v: f"message {v['message']!r} has been taken back"
+        _WITHDRAWN, lambda at, v: f"message {v['message']!r} has been withdrawn"
     ),
     "stale-edit": _refuses(
         _AS_SEEN,
@@ -2301,19 +2302,19 @@ _TEXT = {
             f"{v['version']!r} is not a content version of agent message {v['message']!r}"
         ),
     ),
-    # An undo (`events.UndoReading`): `undoes` names the gesture, `target` its kind.
+    # An undo (`events.UndoReading`): `undoes` names the event, `target` its kind.
     "unknown-undo": _refuses(_NAMES, lambda at, v: f"unknown undoes {v['undoes']!r}"),
-    "foreign-gesture": _refuses(
+    "foreign-event": _refuses(
         _OWN_VOICE,
-        lambda at, v: f"{v['target']} {v['undoes']} is not the user's own gesture",
+        lambda at, v: f"{v['target']} {v['undoes']} is not the user's own event",
     ),
-    "withdrawn-gesture": _refuses(
-        _ONCE, lambda at, v: f"{v['undoes']} has already been taken back"
+    "withdrawn-event": _refuses(
+        _ONCE, lambda at, v: f"{v['undoes']} has already been withdrawn"
     ),
     "unundoable": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"{v['target']} events cannot be taken back (the kinds that can are"
+            f"{v['target']} events cannot be withdrawn (the kinds that can are"
             f" {', '.join(v['undoable'])})"
         ),
     ),
@@ -2563,7 +2564,7 @@ _TEXT = {
         ),
     ),
     "invalid-source": _refuses(
-        _PUBLISHES,
+        _ACTIVATES,
         lambda at, v: (
             f"cannot {v['operation']} while index.html is invalid: {v['error']}"
         ),
@@ -2730,7 +2731,7 @@ _TEXT = {
     ),
 }
 
-# What a browser shows the person whose gesture a refusal turned down, where the
+# What a browser shows the person whose update a refusal turned down, where the
 # agent's words name internals that person never sees (`Rejected.user`).
 _USER = {
     "stale-move": "The page changed while I moved this; move it again.",
@@ -2751,7 +2752,7 @@ class Rejected(Refused):
     keeps their records for a reader that wants the facts.
 
     Every finding's code refuses or fails a check (`_refuses`, `_fails`), so a check
-    refuses only with a guarantee to name. The person whose gesture was refused reads
+    refuses only with a guarantee to name. The person whose update was refused reads
     a finding's `_USER` words where its code has them, and otherwise its words
     without the guarantee (`Finding.said`)."""
 
@@ -2766,7 +2767,7 @@ class Rejected(Refused):
             return "\n".join(map(words, findings))
 
         super().__init__(listed(lambda f: f.refusal))
-        # The person whose gesture it was reads what was refused, not the guarantee
+        # The person whose update it was reads what was refused, not the guarantee
         # the refusal tells the agent it keeps.
         if not heading and len(findings) == 1 and findings[0].code in _USER:
             self.user = _USER[findings[0].code]

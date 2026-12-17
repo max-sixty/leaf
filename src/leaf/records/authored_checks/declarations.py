@@ -40,12 +40,13 @@ def layer_advice(roots: list[Path], registry: dict) -> list[Finding]:
 
 
 def declaration_advice(declarations: dict, registry: dict, path) -> list[Finding]:
-    """What one layer's `declarations`, read from `path`, advise their author in the
-    stamped vocabulary `registry` they compose: each kernel fact they restate
-    (`registry.layer.kernel_fact_advice`), each clause for an event kind there isn't
-    (`registry.validation.event_clause_advice`), and of each element they declare,
-    what its declaration leaves an instance to supply (`registry.widgets.widget_advice`)
-    and an example a page could not hold (`_example_advice`)."""
+    """What one package's or the page's own `declarations`, read from `path`, advise
+    their author in the stamped vocabulary `registry` they compose: each kernel fact
+    they restate (`registry.layer.kernel_fact_advice`), each clause for an event kind
+    there isn't (`registry.validation.event_clause_advice`), and of each element they
+    declare, what its declaration leaves an instance to supply
+    (`registry.widgets.widget_advice`) and an example a page could not hold
+    (`_example_advice`)."""
     found = [
         *kernel_fact_advice(declarations, path),
         *event_clause_advice(declarations, registry, path),

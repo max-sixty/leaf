@@ -22,7 +22,7 @@ from render_harness import (
 )
 
 from leaf.agents import thread as thread_model
-from leaf.source.render_checks import rendered, wait_for_probe
+from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 

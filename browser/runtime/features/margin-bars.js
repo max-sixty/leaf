@@ -237,7 +237,7 @@ const tracedExtent = (change        , rect     )      =>
   (change.blocks.length && union(change.blocks.flatMap((b) => markedBox(b) ?? []))) ||
   extentOf(change, rect);
 
-// The open change's card: a head saying what the change did between which versions,
+// The open change's card: a head saying what the change did between which revisions,
 // then one line a block.
 function cardFor(change        , comparing           ) {
   const redline = changeRedline(change, comparing);
@@ -489,8 +489,8 @@ export function createMarginBars() {
       return;
     closeChangeCard();
   }
-  // The open card says the change between the versions the comparison stands on, so it
-  // is drawn again as the version shown is stamped, as the change's entry says it.
+  // The open card says the change between the revisions the comparison stands on, so it
+  // is drawn again as the revision shown is stamped, as the change's entry says it.
   const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
   documentRuntime.registry.subscribe(
     comparingAtom,

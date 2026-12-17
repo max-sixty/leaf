@@ -22,10 +22,10 @@ from interact_support import (
     claim_page,
     fresh_imports,
     leaf_main,
-    published,
     record_claim,
     response_reference,
     serving,
+    stamped,
     unlisted_dependencies,
     wait_for,
 )
@@ -508,10 +508,10 @@ def test_the_hook_transport_imports_no_page_model():
     assert unlisted_dependencies(imported, EVERY_TURN_DEPENDENCIES) == {}
 
 
-# The browser run (`render_gate/page_code.py`), and the Codex transport, whose import
+# The browser run (`render_check/page_code.py`), and the Codex transport, whose import
 # registers an exit handler: a step that draws nothing in a browser and asks Codex
 # nothing loads neither.
-UNASKED = ("leaf.pages.render_gate.page_code", "leaf.agents.codex")
+UNASKED = ("leaf.pages.render_check.page_code", "leaf.agents.codex")
 
 
 @pytest.mark.parametrize(
@@ -534,8 +534,8 @@ def test_a_session_holding_a_page_loads_only_the_dependencies_each_step_uses(
     source checks, the server or the file watcher. None of them asks Codex anything
     or draws anything in a browser: the reply's HTML runs the message check, which
     loads the browser run only for markup a browser must judge
-    (`render_gate/messages.py`)."""
-    published(claimed)
+    (`render_check/messages.py`)."""
+    stamped(claimed)
     hook = ["hook", "--harness", "claude-code"]
     payload = {"hook_event_name": process, "session_id": "s1", "prompt_id": "p1"}
     if process == "Stop":

@@ -143,7 +143,7 @@ test("failed showComparison aborts the sibling fetch, clears selection, releases
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(
       readAtom(errorsAtom).map((e) => e.message),
-      ["Couldn't load v1"],
+      ["v1 not loaded"],
     );
     clearErrors();
   } finally {
@@ -183,7 +183,7 @@ test("defect in showComparison clears selection, releases hold, and reports it t
     assert.equal(readAtom(selectedBaseAtom), null);
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(readAtom(errorsAtom), []);
-    // LayerClient takes the fault from the document's queue.
+    // ServerClient takes the fault from the document's queue.
     while (!reported.length) await setImmediate();
     assert.equal(reported.length, 1);
     assert.match(reported[0], /^leaf: Version comparison failed: /);

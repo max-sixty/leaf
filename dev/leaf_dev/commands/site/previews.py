@@ -26,7 +26,7 @@ from PIL import Image
 from playwright.sync_api import Page
 
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.pages.render_gate.scheme import collect_page_exceptions
+from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf_dev.browser import Window, headless_shell, load, screenshot, tab
 from leaf_dev.commands.site import _build as site_build
 from leaf_dev.commands.site._demo import capture_demo

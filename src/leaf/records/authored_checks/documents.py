@@ -17,7 +17,7 @@ holder with `data-sample-events`. The latter is an array of ordinary event
 commands, admitted against the child's initial document and vocabulary before
 allocation. It never writes the parent log. Source validation, message admission
 and allocation use this same construction. Fixtures are history, not a second
-state store: subsequent gestures use the ordinary log.
+state store: subsequent updates use the ordinary log.
 """
 
 import json
@@ -248,7 +248,7 @@ def message_static_stages(
     own: Callable[[], Iterable[Finding]] = tuple,
 ) -> Iterator[list[Finding]]:
     """The lease-free static stages shared by `message_markup_findings` and
-    `render_gate.messages.message_check`: Markdown-body traps first, then the shared
+    `render_check.messages.message_check`: Markdown-body traps first, then the shared
     markup and vocabulary gate (`markup_findings`, which includes `repair_errors`)."""
     yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
     yield markup_findings(frag, registry, own)

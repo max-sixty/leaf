@@ -78,7 +78,7 @@
 
 leaf wait:
   output:
-    format: leaf-delivery/78
+    format: leaf-delivery/79
     id: '11111111'
     created_at: 1790046750.29
     receipt: required
@@ -112,7 +112,7 @@ leaf wait:
             result and answer with `leaf thread reply <answer.ref> <declaration>
             --file reply.md`: what changed and where it shows, in a sentence or
             two (or answer at once if no work is needed). The reply checks your
-            saved edit and makes it live before posting. The declaration says whose
+            saved source and activates it before posting. The declaration says whose
             move your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
@@ -162,7 +162,7 @@ Claude Code hook:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.
     delivery:
-      format: leaf-delivery/78
+      format: leaf-delivery/79
       id: '44444444'
       created_at: 1790046750.29
       receipt: confirmed
@@ -192,7 +192,7 @@ Claude Code hook:
               the result and answer with `leaf thread reply <answer.ref> <declaration>
               --file reply.md`: what changed and where it shows, in a sentence or
               two (or answer at once if no work is needed). The reply checks your
-              saved edit and makes it live before posting. The declaration says
+              saved source and activates it before posting. The declaration says
               whose move your answer leaves, which completing what was asked doesn't
               settle. `--obligation` when it is the user's (a decision, something
               to try or review before deciding, or an answer or permission) — puts
@@ -242,7 +242,7 @@ Codex queue:
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
   leaf delivery read 22222222:
-    format: leaf-delivery/78
+    format: leaf-delivery/79
     id: '22222222'
     created_at: 1790046750.29
     receipt: confirmed
@@ -272,7 +272,7 @@ Codex queue:
             result and answer with `leaf thread reply <answer.ref> <declaration>
             --file reply.md`: what changed and where it shows, in a sentence or
             two (or answer at once if no work is needed). The reply checks your
-            saved edit and makes it live before posting. The declaration says whose
+            saved source and activates it before posting. The declaration says whose
             move your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
@@ -326,7 +326,7 @@ Codex App Server:
         instruction: >-
           Leaf has new input for your turn. Read this complete delivery before answering.
         delivery:
-          format: leaf-delivery/78
+          format: leaf-delivery/79
           id: '33333333'
           created_at: 1790046750.29
           receipt: confirmed
@@ -356,8 +356,8 @@ Codex App Server:
                   with what shows the result and answer with `leaf thread reply
                   <answer.ref> <declaration> --file reply.md`: what changed and
                   where it shows, in a sentence or two (or answer at once if no
-                  work is needed). The reply checks your saved edit and makes it
-                  live before posting. The declaration says whose move your answer
+                  work is needed). The reply checks your saved source and activates
+                  it before posting. The declaration says whose move your answer
                   leaves, which completing what was asked doesn't settle. `--obligation`
                   when it is the user's (a decision, something to try or review
                   before deciding, or an answer or permission) — puts the reply

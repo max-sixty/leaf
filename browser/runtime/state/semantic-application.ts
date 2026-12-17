@@ -239,7 +239,7 @@ const admittedEntry = (
   e: wire.event,
   restated: wire.restated,
   rank: wire.rank,
-  stands: wire.stands,
+  inForce: wire.in_force,
   scope: wire.scope,
   spec: wire.spec,
   unit: wire.coordinate[1],
@@ -335,9 +335,9 @@ const widgetObligation = (
   const { value, present } = obligationValue(widget, verb, item.answered);
   const pendingValue =
     (widget.entries as { e: Event }[]).some(
-      ({ e }) => e.action === verb && !Number.isInteger(e.seq),
+      ({ e }) => e.verb === verb && !Number.isInteger(e.seq),
     ) ||
-    withdrawals.some(({ e }) => e.action === verb || e.id === item.answer?.event?.id);
+    withdrawals.some(({ e }) => e.verb === verb || e.id === item.answer?.event?.id);
   const answer = present
     ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
     : null;
@@ -707,10 +707,10 @@ function widgetReading(
             !descriptor.quoted,
           unavailable: parts.hostAvailable ? null : "no agent or server is available",
           inForce: desired
-            .filter(({ e }) => e.action === verb)
+            .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
           undo: parts.hostAvailable
-            ? [...localUndo, ...durableUndo].filter((event) => event.action === verb)
+            ? [...localUndo, ...durableUndo].filter((event) => event.verb === verb)
             : [],
         },
       ]),
@@ -967,7 +967,7 @@ export function createSemanticApplication({
         delivery_session: null,
         delivery_turn: null,
         handed_seq: null,
-        response: null,
+        failure: null,
         started_by: [],
         launching: entry.launching,
         subject: { kind: "thread", id: thread },
@@ -1315,7 +1315,7 @@ export function createSemanticApplication({
           ? before.document.descriptors.get(event.widget)?.declaration
           : null;
       const spec =
-        event.kind === "action" && widget ? declaration?.verbs?.[event.action] : null;
+        event.kind === "action" && widget ? declaration?.verbs?.[event.verb] : null;
       const unit =
         event.kind === "action" && spec
           ? spec.unit === "widget"
@@ -1338,18 +1338,18 @@ export function createSemanticApplication({
             ? {
                 unit,
                 spec,
-                coordinate: stateCoordinate(event.widget, unit, event.action),
+                coordinate: stateCoordinate(event.widget, unit, event.verb),
                 localOrder,
                 e: {
                   ...event,
                   id: localId,
                   meaning: {
                     state:
-                      before.document.registry.$states[widget.tag]?.[event.action]
+                      before.document.registry.$states[widget.tag]?.[event.verb]
                         ?.definition,
                   },
                 },
-                value: spec.record ? foldedValue(event, spec.record) : event.action,
+                value: spec.record ? foldedValue(event, spec.record) : event.verb,
               }
             : null;
       // The action whose widget's question the gesture speaks for: the action itself,

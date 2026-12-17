@@ -47,7 +47,7 @@ from leaf.agents import thread as thread_model
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     rendered,
     wait_until_ready,
 )
@@ -564,7 +564,7 @@ def test_an_acknowledgement_neither_waits_for_nor_holds_up_a_gesture(browser, se
         for event in events_model.read_events(serve.page_dir)
         if event["author"] == "user"
     ] == ["comment", "resolve"]
-    assert "Couldn't save" not in _said(page)
+    assert " not saved" not in _said(page)
     reported_browser_errors(
         page,
         lambda error: (

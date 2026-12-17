@@ -36,12 +36,12 @@ from leaf.log import event_log as events_model
 from leaf.log import events as thread_model
 from leaf.log.events import logged_fragment
 from leaf.pages.hosting import TemporaryPageServer
-from leaf.pages.render_gate import version as render_gate_model
-from leaf.source import render_checks as render_checks_model
+from leaf.pages.render_check import version as render_check_model
+from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.passages import enclosing_ids, page_passages
-from leaf.source.render_checks import evaluate_probe, wait_until_ready
+from leaf.source.render_probes import evaluate_probe, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
@@ -359,9 +359,9 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
                     ),
                 ):
                     found = (
-                        render_checks_model.evaluate_probe(page, probe, arg)
+                        render_probes_model.evaluate_probe(page, probe, arg)
                         if arg
-                        else render_checks_model.evaluate_probe(page, probe)
+                        else render_probes_model.evaluate_probe(page, probe)
                     )
                     assert found == [], (
                         f"{example.stem}: with the panel open, something {finding}: {found}"
@@ -573,7 +573,7 @@ diff --git a/feeders/mount.py b/feeders/mount.py
         assert root_overflow(page) == 0
 
 
-def test_the_render_gate_names_a_wide_widget_drawn_over_the_pages_own_margin(
+def test_the_render_check_names_a_wide_widget_drawn_over_the_pages_own_margin(
     browser, serve
 ):
     """Report a breakout covering authored margin furniture or escaping a frame.
@@ -596,7 +596,7 @@ def test_the_render_gate_names_a_wide_widget_drawn_over_the_pages_own_margin(
         "#sprint, #framed { width: 1080px; max-inline-size: none; } "
         "</style></head>",
     )
-    failures = render_gate_model.render_version(
+    failures = render_check_model.render_revision(
         browser, serve(source.replace("</main>", framed + "</main>"))
     ).findings
 
@@ -636,7 +636,7 @@ def test_a_fixed_toc_spine_does_not_refuse_an_available_breakout(browser, serve)
         '<section id="two"><h2>Two</h2><p>More reading.</p></section>',
         layout="column",
     )
-    findings = render_gate_model.render_version(browser, serve(source)).findings
+    findings = render_check_model.render_revision(browser, serve(source)).findings
     over_margin = [f for f in findings if f.code == "over-margin"]
     assert over_margin == [], findings
 

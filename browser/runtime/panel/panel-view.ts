@@ -895,7 +895,7 @@ const comparedRow = (versions: VersionsListProps, { row }: PanelFocusFacts) => {
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
 // views' own `/`, the walk through the open view's rows, the On tabs from the open view,
 // a row of it or a tab, and Versions' column and keys. Versions is a list for choosing,
-// so a digit shows that version pinned, `l` opens the live latest version and `v`
+// so a digit shows that version pinned, `l` opens the live latest revision and `v`
 // compares with the version the user is on; the page's other keys answer there as they
 // do in Threads.
 const panelScope = (

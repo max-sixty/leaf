@@ -1,7 +1,7 @@
 """Survey local Leaf state over a time window for session review.
 
 Reads Leaf's state home and every page under `pages/` or named by a claim, through Leaf's
-canonical readers (`page_timings`, `read_interactions`, `is_preview`, `DELIVERY`,
+canonical readers (`page_timings`, `read_observations`, `is_preview`, `DELIVERY`,
 `HARNESSES`), plus pure path lookup via `Harness.transcript_path`. Parses no
 external harness transcripts, scrubs no prose with regexes, and applies no
 heuristic scoring weights: returns clean structured facts for the reviewing
@@ -19,14 +19,14 @@ from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
 from leaf.base.claims import known_pages
 from leaf.base.harness import HARNESSES
 from leaf.base.refusals import Refused
-from leaf.base.schema import INTERACTIONS_ARCHIVE_DIR, INTERACTIONS_FILE
+from leaf.base.schema import OBSERVATIONS_ARCHIVE_DIR, OBSERVATIONS_FILE
 from leaf.base.service import is_preview
 from leaf.base.state import EVENTS_FILE, state_home
 from leaf.log.event_log import initialized, jsonl_line
-from leaf.log.interaction_log import (
+from leaf.log.observation_log import (
     distinct_observations,
-    interaction_time,
-    read_interactions,
+    observation_time,
+    read_observations,
 )
 from leaf.records.page_timings import (
     TIMING_OBSERVATIONS,
@@ -189,7 +189,7 @@ def _title_reading(rows: list[dict]) -> dict:
 
 
 def _touched_since(page_dir: Path, since_ts: float) -> bool:
-    for name in (EVENTS_FILE, INTERACTIONS_FILE, INTERACTIONS_ARCHIVE_DIR):
+    for name in (EVENTS_FILE, OBSERVATIONS_FILE, OBSERVATIONS_ARCHIVE_DIR):
         try:
             if (page_dir / name).stat().st_mtime >= since_ts:
                 return True
@@ -225,7 +225,7 @@ def _read_page(
     message_kinds: frozenset[str],
     harness: str | None,
 ) -> dict[str, Any] | None:
-    rows = read_interactions(page_dir, until=until, types=_OBS_TYPES, gaps=False)
+    rows = read_observations(page_dir, until=until, types=_OBS_TYPES, gaps=False)
     timings = page_timings(
         page_dir, since=since, until=until, records=lambda _: None, observations=rows
     )
@@ -276,7 +276,7 @@ def _read_page(
             item["transcript"] = recorded_tp
 
     for row in rows:
-        in_window = interaction_time(row["ts"]) >= since
+        in_window = observation_time(row["ts"]) >= since
         rtype = row["type"]
         if rtype == "event":
             ev = row["event"]

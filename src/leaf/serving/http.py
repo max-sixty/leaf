@@ -8,7 +8,7 @@ request guards and headers (`http_security.py`), document/asset delivery
 (`http_assets.py`), and GET/POST route dispatch and handlers (`http_routes.py`).
 
 Blocking requests run in AnyIO workers without a shared concurrency limit, so a
-slow external operation cannot hold a fixed set of slots away from page gestures.
+slow external operation cannot hold a fixed set of slots away from page updates.
 Each request owns its work; inference releases its page transaction before waiting
 for the harness.
 
@@ -40,7 +40,7 @@ from starlette.responses import Response
 from leaf.base.refusals import Refused
 from leaf.base.schema import NO_KEY
 from leaf.base.server import preview_metadata
-from leaf.log.interaction_log import append_interactions
+from leaf.log.observation_log import append_observations
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
     assets_root,
@@ -246,7 +246,7 @@ class PageEndpoint:
         ):
             try:
                 await run_in_threadpool(
-                    append_interactions,
+                    append_observations,
                     self.page_dir,
                     [
                         {
@@ -265,7 +265,7 @@ class PageEndpoint:
                     ],
                 )
             except OSError as error:
-                # A diagnostic write must not turn an admitted gesture into a
+                # A diagnostic write must not turn an admitted event into a
                 # transport failure: the browser would retry an action that landed.
                 await run_in_threadpool(self.record_fault, error)
 
@@ -326,15 +326,15 @@ class PageEndpoint:
         (`scope_page_urls`), so the readings this names and compares are the ones the
         tab holds: only what changed since the reading it names by `Leaf-Held-Basis`,
         where this process still remembers that reading, else the whole of it
-        (`served_state.tail`). Without this every gesture's answer would carry back
+        (`served_state.tail`). Without this every update's answer would carry back
         every record and past event the tab already holds. The answer goes out as
         it stands (`json_body`), since addressing it again would address its
-        versions twice. The log travels apart from the reading, and its events hold
-        no address.
+        revisions and versions twice. The log travels apart from the reading, and its
+        events hold no address.
 
         A whole answer to a tab that names, in `Leaf-Data-Version`, the data version
         it still holds leaves out its sources for the tab to restore (`completeState`
-        in `transport/layer-client.js`), as leaf.page's edge does for the answers it stores
+        in `transport/server-client.js`), as leaf.page's edge does for the answers it stores
         (`prepareStateDelivery` in `worker/src/storage.ts`). Only a whole answer is
         cut, and only once its reading is remembered whole, since a patch carries just
         the sources that changed since the held reading.
@@ -480,7 +480,7 @@ class PageEndpoint:
         holds only until the browser presents the key again: opening the printed
         link in any tab sets the cookie the next request carries. So it is never an
         event rejection, whose `final` would have the browser drop the gesture; the
-        runtime keeps the gesture pending and names the link (`transport/layer-client.js`).
+        runtime keeps the gesture pending and names the link (`transport/server-client.js`).
         """
         prepared = False
         try:

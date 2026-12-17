@@ -451,7 +451,7 @@ def _init_page(
     page now stands at (`_PagePlan`); a re-selection `still` no longer wants under
     the transaction commits nothing and returns no plan."""
     from leaf.records.authored_checks.source import check_source
-    from leaf.records.revision_publication import activate_checked_source
+    from leaf.records.revision_activation import activate_checked_source
 
     # A directory the caller prepared is still a fresh page until it is
     # `initialized`: it keeps the caller's chosen mode, takes no PageTransaction

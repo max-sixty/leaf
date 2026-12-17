@@ -784,20 +784,20 @@ def declare_data_input(
         assert activated.error is None
 
 
-def publish(d, text="published"):
+def stamp_version(d, text="stamped"):
     """Stamp the source as the next version, through `page stamp`'s own path.
 
     The stamped version is the user-seen baseline: `page check` compares against
     the last one, and an action can only ever be made against one the server
-    exposed. Returns the stamp's note."""
-    from leaf.records.publishing import cmd_stamp
+    exposed. Returns the stamp's `version` event."""
+    from leaf.records.stamping import cmd_stamp
 
     return cmd_stamp(d, text)
 
 
 def let_a_pick_settle_a_thread(page_dir, thread):
     """Declare `resolves` on `lf-options` and point the page's `picks` group at
-    `thread`, before the page publishes.
+    `thread`, before the page is stamped.
 
     A settling answer rests on its widget and on the ids that widget's detail
     names inside itself, so a version rewriting one of those takes the answer
@@ -877,20 +877,20 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 # (`http_routes.POST_ROUTES` and its gates), so every answer a test reads holds
 # the schema the browser and the Worker are typed from.
 ROUTE_ANSWERS = {
-    r"/api/news": ("NewsAnswer",),
-    r"/api/pages": ("PagesAnswer",),
-    r"/api/events": ("EventsAnswer",),
-    r"/api/drafts": ("DraftsAnswer",),
-    r"/api/draft": ("DraftWriteAnswer", "Refusal", "LayerAnswer"),
-    r"/api/event": ("EventAnswer", "Refusal", "LayerAnswer"),
-    r"/api/samples": ("SampleAnswer", "Refusal", "LayerAnswer"),
-    r"/api/media": ("MediaAnswer", "Refusal", "LayerAnswer"),
+    r"/api/news": ("NewsResponse",),
+    r"/api/pages": ("PagesResponse",),
+    r"/api/events": ("EventsResponse",),
+    r"/api/drafts": ("DraftsResponse",),
+    r"/api/draft": ("DraftWriteResponse", "Refusal", "LayerResponse"),
+    r"/api/event": ("EventResponse", "Refusal", "LayerResponse"),
+    r"/api/samples": ("SampleResponse", "Refusal", "LayerResponse"),
+    r"/api/media": ("MediaResponse", "Refusal", "LayerResponse"),
     r"/api/files/[^/]+": (
         "FileSnapshot",
         "null",
         "StaleFile",
         "Refusal",
-        "LayerAnswer",
+        "LayerResponse",
     ),
 }
 
@@ -1161,7 +1161,7 @@ def release_held(host):
 
 def live_versions(d):
     events = events_model.read_events(d)
-    return files_model.published_versions(d, events)
+    return files_model.stamped_versions(d, events)
 
 
 def markup_findings(html, registry):
@@ -1185,7 +1185,7 @@ def before_choice(page, markup):
 def suggest(page_dir, markup=SUGGESTION):
     """Write and publish v1 carrying a suggestion to check against."""
     (page_dir / "index.html").write_text(before_choice(PAGE, markup))
-    publish(page_dir)
+    stamp_version(page_dir)
 
 
 def decide(page_dir, outcome, widget="sug-refill"):
@@ -1196,7 +1196,7 @@ def decide(page_dir, outcome, widget="sug-refill"):
             "author": "user",
             "revision": files_model.latest_revision(page_dir),
             "widget": widget,
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": outcome},
             # A suggestion with a decision in force says its question is answered.
             "answered": True,
@@ -1213,7 +1213,7 @@ def _decided(page_dir, words):
             f'<h2>Plan</h2><lf-draft id="d1"><pre>{words}</pre></lf-draft>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_command(
         page_dir,
         {
@@ -1221,7 +1221,7 @@ def _decided(page_dir, words):
             "author": "user",
             "revision": files_model.latest_revision(page_dir),
             "widget": "d1",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Cut the flag; backfill first."},
             "answered": True,
         },
@@ -1369,7 +1369,7 @@ ACCEPT = {
     "author": "user",
     "revision": 1,
     "widget": "sug-a",
-    "action": "decide",
+    "verb": "decide",
     "detail": {"outcome": "accept"},
     "answered": True,
     "meaning": {
@@ -1599,7 +1599,7 @@ def trial_page(tmp_path, monkeypatch):
     assert initialized.exit_code == 0, initialized.output
     (page / "index.html").write_text(trial_version(TRIAL_CACHE, TRIAL_LOG, PILOT_PURGE))
     assert check(page).exit_code == 0, check(page).output
-    publish(page)
+    stamp_version(page)
     return page
 
 
@@ -1873,7 +1873,7 @@ def fresh_process():
         page_memory_model._memories = kept
 
 
-def neighbour_page(directory, title=None, dead=False, published=True, port=59999):
+def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
     """A page with desired service state and, unless dead, a live lease."""
     directory.mkdir(parents=True)
     (directory / "revisions").mkdir()
@@ -1888,11 +1888,11 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
     write_revision(directory, 1, html.encode())
     # A neighbour waiting on its user.
     declare(directory)
-    if published:
+    if stamped:
         append_carried_log_record(
             directory,
             {
-                "kind": "note",
+                "kind": "version",
                 "author": "agent",
                 "version": 1,
                 "revision": 1,
@@ -2439,7 +2439,7 @@ def persistent_server(spawn, sessionless):
 # ---------- comment: the anchor written without a browser ----------
 
 
-def published(page_dir):
+def stamped(page_dir):
     result = stamp(page_dir, "first")
     assert result.exit_code == 0, result.output
     return page_dir
@@ -2459,9 +2459,9 @@ DRAFTED = PAGE.replace(
 
 
 def drafted(page_dir):
-    """A published v1 carrying the note draft, its body still Claude's."""
+    """A stamped v1 carrying the note draft, its body still Claude's."""
     (page_dir / "index.html").write_text(DRAFTED)
-    return published(page_dir)
+    return stamped(page_dir)
 
 
 def edit(page_dir, text, widget="note", version=1):
@@ -2476,7 +2476,7 @@ def edit(page_dir, text, widget="note", version=1):
             "author": "user",
             "revision": revision,
             "widget": widget,
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": text},
             # A draft says it holds an answer while the user's words stand in it.
             "answered": bool(text),
@@ -2488,9 +2488,9 @@ SUGGESTED = before_choice(PAGE, SUGGESTION)
 
 
 def suggested(page_dir):
-    """A published v1 carrying the sug-refill suggestion, both slots pending."""
+    """A stamped v1 carrying the sug-refill suggestion, both slots pending."""
     (page_dir / "index.html").write_text(SUGGESTED)
-    return published(page_dir)
+    return stamped(page_dir)
 
 
 def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
@@ -2947,8 +2947,8 @@ def delivered_ref(page_dir: Path, input_id: str) -> str:
     """The `answer.ref` the page's log recorded for a received input, checked to
     resolve to that input in its delivery's envelope."""
     events = events_model.read_events(page_dir)
-    ref = delivery_model.current_responses(page_dir, events)[input_id]["ref"]
-    assert delivery_model.response_address(ref)["input"]["id"] == input_id
+    ref = delivery_model.current_answers(page_dir, events)[input_id]["ref"]
+    assert delivery_model.answer_address(ref)["input"]["id"] == input_id
     return ref
 
 
@@ -3081,7 +3081,7 @@ SETTLING_ACCEPT = {
     "author": "user",
     "revision": 1,
     "widget": "sug-refill",
-    "action": "decide",
+    "verb": "decide",
     "detail": {"outcome": "accept"},
     "answered": True,
 }
@@ -3092,7 +3092,7 @@ def _settling_page(page_dir):
     append_carried_log_record(page_dir, dict(SETTLING_DECISION))
     result = check(page_dir)
     assert result.exit_code == 0, result.output
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
 
 

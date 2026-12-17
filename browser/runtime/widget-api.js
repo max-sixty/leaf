@@ -4,7 +4,7 @@
 
    The runtime tree is not the set of importers: package widget modules reach this file
    over HTTP from the served page, as `/runtime/widget-api.js`. What only the render
-   gate's probes read belongs in check-api.js instead.
+   check's probes read belongs in check-api.js instead.
 
    Every export is supported for independent and bundled packages alike; the
    references/extending-leaf.md files document each one. Kernel widgets import private

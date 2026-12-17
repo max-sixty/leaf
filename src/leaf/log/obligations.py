@@ -9,20 +9,20 @@ The inventory is complete even when a work queue hides a resolved thread or an
 older prompt.
 
 On the page, the user answers an obligation only through its source: a widget
-through their own gestures on it, an agent message through a message of theirs in
+through their own actions on it, an agent message through a message of theirs in
 its thread, words or a reaction. Leaf adds no control of its own, such as a generic
 Done, and nothing reaches On Me unless a widget or a thread answers it (`todos` records
 the decision). Any widget may ask by declaring `awaits`; content that doesn't is
 asked about in a thread anchored to it. Whether a widget's obligation is answered is
-the widget's own word, which its gestures carry (`gesture_answers`), so this module
+the widget's own word, which its actions carry (`action_answers`), so this module
 reads it and keeps no rule of its own for it. The browser draws the same word in the
-gesture's task, and this reading takes over once it arrives.
+input's task, and this reading takes over once it arrives.
 
 An update the user handed over publishes a record of its own (`update_obligation`),
 built by the fold that decides which updates are handed over and settled
 (`workflows.handed_over`). Its next actor is the agent while it owes the update an
 answer, the user once a harness handed the update back, and nobody once a reply
-answered it; `response_address` derives the operation that answers it. A thread is
+answered it; `answer_address` derives the operation that answers it. A thread is
 never an obligation itself: its messages publish them.
 
 An agent message carrying `obligation` asks a question the user answers in words:
@@ -78,7 +78,7 @@ from leaf.log.projection import (
     attribute_marks,
     obligation_value,
 )
-from leaf.log.replaced_versions import once_asked
+from leaf.log.replaced_revisions import once_asked
 from leaf.source.obligation_sources import ObligationSources, obligation_sources
 from leaf.source.passages import enclosing_of
 from leaf.source.registry.contract import matches_when
@@ -115,7 +115,7 @@ def settle_by_words(record: dict, answer: dict | None) -> None:
 
 
 def event_reference(event: dict | None) -> dict | None:
-    """The admitted gesture that supplied an answer; authored state has none."""
+    """The admitted event that supplied an answer; authored state has none."""
     if event is None:
         return None
     return {
@@ -160,7 +160,7 @@ def update_obligation(
     }
 
 
-def response_address(record: dict) -> dict:
+def answer_address(record: dict) -> dict:
     """The operation that answers an update: a thread reply or `leaf task status … done`.
     Reply addresses use the logged event's `parent` (message) and `responds` (exact
     input), which differ for edits and widget actions in thread markup.
@@ -177,20 +177,20 @@ def response_address(record: dict) -> dict:
     }
 
 
-def gesture_answers(
+def action_answers(
     events: list, projection: StateProjection, within: dict, revision: int | None
 ) -> dict[str, bool]:
     """Each widget's word on whether its obligation is answered: widget id → the newest
     word said of it. Each of the widget's actions in force in `projection`, and the
     user's undo of one, carries its `answered`, which the widget worked out in the
-    browser as the gesture left its state (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"),
-    so this reads the word and decides nothing again. A version that marks the
+    browser as the action left its state (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"),
+    so this reads the word and decides nothing again. A revision that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
-    and so does an action made on an earlier version that arrives after it. The user's
-    next gesture on the widget says otherwise.
+    and so does an action made on an earlier revision that arrives after it. The user's
+    next action on the widget says otherwise.
 
     This takes the log in order, through `revision` where a view of one revision reads
-    it, as the fold does, so a later version asks nothing again in a view
+    it, as the fold does, so a later revision asks nothing again in a view
     of an earlier one. `within` is the document's containment
     (`passages.enclosing_of`), which says what encloses each restated element. A widget
     with no word is unanswered, whatever its markup holds."""
@@ -387,7 +387,7 @@ class _ObligationReducer:
         self.events = [] if events is None else events
         self.prompts = sources.prompts
         self.records = [record for record, _shown in sources.asking]
-        self.answers = gesture_answers(
+        self.answers = action_answers(
             self.events, projection, enclosing_of(spk), revision
         )
 
@@ -413,8 +413,8 @@ class _ObligationReducer:
     def inventory(self, settled_away: set[str]) -> list:
         """Every present source remains identifiable after completion or withdrawal.
 
-        A widget's obligation stands while it asks, once an earlier version asked
-        (`replaced_versions.once_asked`), or once the user answered it."""
+        A widget's obligation stands while it asks, once an earlier revision asked
+        (`replaced_revisions.once_asked`), or once the user answered it."""
         records = []
         asked = once_asked(self.events, self.revision)
         for record in self.records:

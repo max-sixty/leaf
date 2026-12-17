@@ -1,4 +1,4 @@
-"""Writing a response: the response reference an answer cites and the author API."""
+"""Writing an answer: the reference an answer cites and the author API."""
 
 import json
 import os
@@ -25,12 +25,12 @@ from interact_support import (
     leaf,
     owed_answers,
     page_state,
-    publish,
     receive_through,
     record_claim,
     refused_on,
     response_reference,
     served_updates,
+    stamp_version,
     state_json,
 )
 
@@ -297,7 +297,7 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
             f"Leaf's note on `leaf thread reply` ({json.loads(posted.stdout)['id']}): "
             f"thread {asked['id']!r} still owes the user an answer"
         )
-        assert asked["id"] in delivery_model.current_responses(
+        assert asked["id"] in delivery_model.current_answers(
             claimed, events_model.read_events(claimed)
         )
         return owed
@@ -367,7 +367,7 @@ def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, e
         reference = response_reference(page_dir, asked)
         if earlier == "progress":
             with pytest.raises(Refused) as refused:
-                thread_model.post_response(
+                thread_model.post_answer(
                     reference,
                     'Checking.\n\n<lf-options id="check">'
                     '<lf-option id="check-now">Now</lf-option></lf-options>',
@@ -377,7 +377,7 @@ def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, e
         options: ResponseOptions = (
             {"ephemeral": True} if earlier == "progress" else {"failure": "unavailable"}
         )
-        thread_model.post_response(
+        thread_model.post_answer(
             reference,
             "Checking."
             if earlier == "progress"
@@ -475,7 +475,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     )
     assert progress.exit_code == 0, progress.output
     assert (
-        delivery_model.current_responses(page_dir, events_model.read_events(page_dir))[
+        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))[
             asked["id"]
         ]["kind"]
         == "reply"
@@ -519,14 +519,14 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
             "author": "user",
             "revision": 1,
             "widget": "response-options",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["response-yes"]},
             "answered": True,
         },
     )
     # A widget input is answered on the message holding it, not on its own event id.
     selected_ref = response_reference(page_dir, selected)
-    destination = delivery_model.response_address(selected_ref)
+    destination = delivery_model.answer_address(selected_ref)
     assert destination["parent"] == asked["id"]
     questioned = leaf(
         "thread",
@@ -578,7 +578,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
     )
     with pytest.raises(delivery_model.ReceiptRefused, match="matches its page log"):
-        thread_model.post_response(fresh, "Old log")
+        thread_model.post_answer(fresh, "Old log")
     cli_refuses(fresh, "Old log", "matches its page log")
     # A new owned delivery cannot be answered by another session, even if the id fits.
     event = events_model.read_events(page_dir)[0]
@@ -589,9 +589,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
     with pytest.raises(
         delivery_model.ReceiptRefused, match="claim no longer matches its delivery"
     ):
-        thread_model.post_response(
-            reference, "Foreign", identity={"session": "foreign"}
-        )
+        thread_model.post_answer(reference, "Foreign", identity={"session": "foreign"})
     cli_refuses(
         reference, "Foreign", "response page claim no longer matches its delivery"
     )
@@ -599,7 +597,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         page_dir, harness_base_model.EmbeddedHarness("owner", "Owner", os.getpid())
     )
     owner_ref = prepared.payload["batches"][0]["events"][0]["answer"]["ref"]
-    answer = thread_model.post_response(
+    answer = thread_model.post_answer(
         owner_ref, "The owner's answer", identity={"session": "owner"}
     )
     assert answer is not None
@@ -613,7 +611,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
             raise _failure
 
         with monkeypatch.context() as patched:
-            patched.setattr(thread_model, "post_response", fail)
+            patched.setattr(thread_model, "post_answer", fail)
             result = leaf("thread", "reply", "--done", reference, "--text", "Control")
         assert result.exception is failure
         assert result.exit_code == (7 if isinstance(failure, SystemExit) else 1)
@@ -681,7 +679,7 @@ def test_delegated_response_survives_its_coordinators_end_without_a_competing_cl
 
 
 def test_superseded_response_stays_refused_after_successor_ends(claimed):
-    publish(claimed)
+    stamp_version(claimed)
     comment = append_command(
         claimed,
         {
@@ -705,7 +703,7 @@ def test_superseded_response_stays_refused_after_successor_ends(claimed):
 
 
 def test_delegated_author_write_survives_same_owner_process_restart(claimed):
-    publish(claimed)
+    stamp_version(claimed)
     comment = append_command(
         claimed,
         {
@@ -729,7 +727,7 @@ def test_delegated_author_write_survives_same_owner_process_restart(claimed):
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
     assert claim_record["generation"] != original["generation"]
-    answer = thread_model.post_response(
+    answer = thread_model.post_answer(
         reference,
         "Parser checked",
         identity={"session": "worker-1", "agent": "Indexer"},
@@ -756,7 +754,7 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert progress.exit_code == 0, progress.output
     saved = source.read_text()
     source.write_text("<lf-unknown>Unfinished draft</lf-unknown>")
-    reply = thread_model.post_response(
+    reply = thread_model.post_answer(
         reference, "No answer is coming.", failure="unavailable"
     )
     assert files_model.latest_revision(page_dir) == active
@@ -765,7 +763,7 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert reply["failure"] == "unavailable"
     assert reply["responds"] == asked["id"]
     assert (
-        delivery_model.current_responses(page_dir, events_model.read_events(page_dir))
+        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
         == {}
     )
     assert state_json(page_dir)["queues"]["on_user"][0]["id"] == f"update:{asked['id']}"
@@ -785,20 +783,20 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
 def test_progress_draws_formatting_and_holds_no_widget(page_dir):
     """A progress line reads as any agent message does, so the HTML formatting its
     words carry draws, but the answer replaces the line, so it holds no widget."""
-    publish(page_dir)
+    stamp_version(page_dir)
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Can you check this?"}
     )
     reference = response_reference(page_dir, asked)
     with pytest.raises(Refused) as refused:
-        thread_model.post_response(
+        thread_model.post_answer(
             reference,
             'Checking.\n\n<lf-options id="check">'
             '<lf-option id="check-now">Now</lf-option></lf-options>',
             ephemeral=True,
         )
     assert refused_on(refused.value).code == "ephemeral-content"
-    line = thread_model.post_response(
+    line = thread_model.post_answer(
         reference, "Checking <em>this</em> now.", ephemeral=True
     )
     assert line is not None and line["ephemeral"] is True
@@ -816,10 +814,10 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     reference = response_reference(page_dir, comment)
     # Progress is the Working line, so the kernel schema holds it to one line.
     with pytest.raises(Refused) as refused:
-        thread_model.post_response(reference, "Checking\nthe store.", ephemeral=True)
+        thread_model.post_answer(reference, "Checking\nthe store.", ephemeral=True)
     assert refused_on(refused.value).values["field"] == "/text"
     source.write_text("<lf-unknown>Unfinished draft</lf-unknown>")
-    progress = thread_model.post_response(
+    progress = thread_model.post_answer(
         reference, "Checking the store.\n", ephemeral=True
     )
     assert files_model.latest_revision(page_dir) == active
@@ -829,7 +827,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert progress is not None
     assert progress["start"]["item"] == comment["id"]
     assert todos_model.item_starts(events)[comment["id"]]["id"] == progress["id"]
-    assert comment["id"] in delivery_model.current_responses(page_dir, events)
+    assert comment["id"] in delivery_model.current_answers(page_dir, events)
     # Progress by message id names no pending input, so it posts taking nothing in
     # hand, and the update stays owed under the start the addressed progress wrote.
     proactive = thread_model.post_reply(
@@ -839,16 +837,16 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert "start" not in proactive
     events = events_model.read_events(page_dir)
     assert todos_model.item_starts(events)[comment["id"]]["id"] == progress["id"]
-    assert comment["id"] in delivery_model.current_responses(page_dir, events)
+    assert comment["id"] in delivery_model.current_answers(page_dir, events)
     source.write_text(original + "<!-- pending edit -->")
-    thread_model.post_response(reference, "Verifying the store.", ephemeral=True)
+    thread_model.post_answer(reference, "Verifying the store.", ephemeral=True)
     assert files_model.latest_revision(page_dir) == active
     assert source.read_text() == original + "<!-- pending edit -->"
-    answer = thread_model.post_response(reference, "The durable answer.")
+    answer = thread_model.post_answer(reference, "The durable answer.")
     assert files_model.latest_revision(page_dir) != active
     assert answer is not None
     assert answer["responds"] == comment["id"]
-    assert comment["id"] not in delivery_model.current_responses(
+    assert comment["id"] not in delivery_model.current_answers(
         page_dir, events_model.read_events(page_dir)
     )
 
@@ -912,7 +910,7 @@ def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, inval
     )
     before = events_model.read_events(page_dir)
     with pytest.raises(Refused):
-        thread_model.post_response(
+        thread_model.post_answer(
             reference,
             'Invalid\n\n<lf-unknown id="bad"></lf-unknown>'
             if invalid == "html"
@@ -924,7 +922,7 @@ def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, inval
     assert events_model.read_events(page_dir) == before
     assert files_model.latest_revision(page_dir) == before_revision
     (page_dir / "index.html").write_text(source)
-    answer = thread_model.post_response(reference, f"Corrected question?\n\n{QUESTION}")
+    answer = thread_model.post_answer(reference, f"Corrected question?\n\n{QUESTION}")
     assert thread_model.successful_replies(
         events_model.read_events(page_dir), comment["id"]
     ) == [answer]
@@ -939,7 +937,7 @@ def test_a_task_reference_names_the_answer_owed_now(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def pick(option):
         return append_command(
@@ -949,7 +947,7 @@ def test_a_task_reference_names_the_answer_owed_now(page_dir):
                 "author": "user",
                 "revision": 1,
                 "widget": "plan-choice",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": [option]},
                 "answered": True,
             },
@@ -958,21 +956,21 @@ def test_a_task_reference_names_the_answer_owed_now(page_dir):
     first = pick("flag-first")
     reference = response_reference(page_dir, first)
     with pytest.raises(Refused) as refused:
-        thread_model.post_response(reference, "Flag first.")
+        thread_model.post_answer(reference, "Flag first.")
     assert (
         f"`leaf task status {page_dir} {first['id']} done`"
         == refused_on(refused.value).values["answer"]
     )
     pick("backfill-first")
     with pytest.raises(Refused) as refused:
-        thread_model.post_response(reference, "Flag first.")
+        thread_model.post_answer(reference, "Flag first.")
     assert refused_on(refused.value).values["answer"] is None
 
 
 def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_dir):
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
     action = append_command(
         page_dir,
         {
@@ -980,7 +978,7 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -994,7 +992,7 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
     for options in variants:
         before = events_model.read_events(page_dir)
         with pytest.raises(Refused) as refused:
-            thread_model.post_response(reference, "This is not a revision.", **options)
+            thread_model.post_answer(reference, "This is not a revision.", **options)
         assert refused_on(refused.value).code == "not-a-reply"
         assert events_model.read_events(page_dir) == before
     started = tasks_model.cmd_status(

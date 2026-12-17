@@ -8,7 +8,7 @@ from interact_support import (
     check_findings,
     command_findings,
     found,
-    published,
+    stamped,
 )
 
 
@@ -92,7 +92,7 @@ def test_an_id_the_log_gives_an_event_is_refused_in_a_page_and_a_message(page_di
         ("ids-taken-by-events", {"ids": ["6d1d57ac"]})
     ]
     (page_dir / "index.html").write_text(PAGE)
-    published(page_dir)
+    stamped(page_dir)
     message = command_findings(
         "thread",
         "create",

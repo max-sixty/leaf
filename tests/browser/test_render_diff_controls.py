@@ -20,7 +20,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.example_data import patch_manifest
 
 

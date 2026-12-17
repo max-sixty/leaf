@@ -24,7 +24,7 @@ from render_harness import (
 
 from browser.navigation import expect_walk_position
 from browser.threads import open_panel_thread
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed

@@ -43,7 +43,7 @@ from browser.threads import (
 )
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import one_frame, rendered, wait_for_probe
+from leaf.source.render_probes import one_frame, rendered, wait_for_probe
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -126,9 +126,7 @@ def test_a_reply_refused_after_its_view_closed_says_where_its_words_wait(
             "final": True,
         },
     )
-    expect_panel_says(
-        page, "Couldn't save the reply — refused before append. Draft kept"
-    )
+    expect_panel_says(page, "Reply not saved — refused before append. Draft kept")
     page.unroute("**/api/event", hold)
     consume_browser_errors(page, http_error_console(400))
 

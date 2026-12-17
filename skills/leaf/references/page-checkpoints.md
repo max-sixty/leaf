@@ -2,7 +2,7 @@
 
 ## Pre-handover review
 
-`SKILL.md`, "Publish and review", says when to review. Start with the browser
+`SKILL.md`, "Check and review", says when to review. Start with the browser
 check, which includes the markup check. Fix every failure.
 
 ```bash
@@ -22,7 +22,7 @@ three widths. Follow navigation by pointer and keyboard on desktop and check
 it on a phone. For On Me items, review the first eight `m` stops against
 `authoring-on-me.md`, "On the page".
 
-Keep test gestures out of the user’s log. For recorded actions, use `leaf
+Keep test actions out of the user’s log. For recorded actions, use `leaf
 page init` with the same packages in a fresh directory, copy the authored
 files there and [serve that copy without an agent claim](serving-pages.md#page-lifetime).
 Leaf’s Python environment includes Playwright (`"$(leaf --root)/.venv/bin/python" -I`).
@@ -59,7 +59,7 @@ routine thread replies and page-action settlements don't need a stamp):
 leaf page stamp <page> --text "<what changed>"
 ```
 
-Stamping assigns the next public version number. Browsers at the page root follow new
+Stamping assigns the next version number. Browsers at the page root follow new
 revisions; `/versions/vN.html` stays pinned to that version.
 
 ## Ending

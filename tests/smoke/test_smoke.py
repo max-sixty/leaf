@@ -24,14 +24,14 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate import version as render_gate_model
-from leaf.source.render_checks import rendered
+from leaf.pages.render_check import version as render_check_model
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 
 def test_a_shipped_page_passes_the_real_browser_gate(browser, serve):
     example = named_source("ship-review")
-    assert render_gate_model.render_version(browser, serve(example)).failures == []
+    assert render_check_model.render_revision(browser, serve(example)).failures == []
 
 
 def test_ship_review_obligations_are_directly_answerable(browser, serve):

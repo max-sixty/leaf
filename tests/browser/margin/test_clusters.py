@@ -42,7 +42,7 @@ from browser.margin import (
 )
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -186,7 +186,7 @@ def _decide_and_undo_each_suggestion(page):
         expect(page.locator("body")).to_have_attribute(
             "data-lf-applied", str(applied + 1)
         )
-        render_checks_model.wait_until_ready(page)
+        render_probes_model.wait_until_ready(page)
         margins_laid_out(page)
         undo_control = _unfold_suggestion_undo(page, target)
         applied += 1
@@ -195,7 +195,7 @@ def _decide_and_undo_each_suggestion(page):
         expect(page.locator("body")).to_have_attribute(
             "data-lf-applied", str(applied + 1)
         )
-        render_checks_model.wait_until_ready(page)
+        render_probes_model.wait_until_ready(page)
         margins_laid_out(page)
         _unfold(item)
         expect(
@@ -286,7 +286,7 @@ def test_a_decided_suggestions_pin_stays_put_when_news_arrives_elsewhere(
     with sending(page, f"accept {target}"):
         item.get_by_role("button", name=re.compile("^Accept the ")).click()
     expect(page.locator("body")).to_have_attribute("data-lf-applied", str(applied + 1))
-    render_checks_model.wait_until_ready(page)
+    render_probes_model.wait_until_ready(page)
     # Readiness doesn't wait out finite motion, and the pin follows a block survivor
     # through the fold, so the seat is read once the fold has ended.
     last_frame, settled = page.evaluate(FOLD_TO_ITS_END, target)
@@ -296,7 +296,7 @@ def test_a_decided_suggestions_pin_stays_put_when_news_arrives_elsewhere(
     with sending(page, f"undo {target}"):
         _unfold_suggestion_undo(page, target).click()
     expect(page.locator("body")).to_have_attribute("data-lf-applied", str(applied + 2))
-    render_checks_model.wait_until_ready(page)
+    render_probes_model.wait_until_ready(page)
     page.mouse.move(0, 0)
     page.evaluate(RELEASE_FOCUS)
     news_leaves_the_pin("News after the undo.")

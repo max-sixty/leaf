@@ -170,7 +170,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
                     "author": "user",
                     "revision": 1,
                     "widget": widget,
-                    "action": "decide",
+                    "verb": "decide",
                     "detail": {"outcome": "accept"},
                     "answered": True,
                 },

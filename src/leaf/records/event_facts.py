@@ -12,8 +12,8 @@ delivery's own.
 - `subject`: what the event changes, a widget, a thread or the page.
 - `threads`: every thread whose history the event changes
   (`thread_context.thread_memberships`).
-- `says` and `names`: the elements a gesture names, in the words and names of the
-  document it was made in (`GestureWords`); on an unanchored comment carrying
+- `says` and `names`: the elements an event names, in the words and names of the
+  document it was made in (`ActionWords`); on an unanchored comment carrying
   `viewing`, `names` also holds the declared name or leading title of each visible
   element. A section-anchored thread's heading and bounded excerpt live on the thread
   itself (`thread_about`).
@@ -26,7 +26,7 @@ delivery's own.
   as it now reads takes it from its latest rewrite.
 
 `threads` and `unsent` read which widgets sit inside which in the live page, so
-a later version that moves a playground's preview out of the playground changes
+a later revision that moves a playground's preview out of the playground changes
 what an earlier message about the preview was about.
 
 A message as its thread held it at an earlier place in the log (`message_at`) is
@@ -41,8 +41,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any
 
+from leaf.log.action_words import ActionWords, anchor_context, revisions_on_disk
 from leaf.log.events import message_reading, rewritten, thread_structure
-from leaf.log.gesture_words import GestureWords, anchor_context, revisions_on_disk
 from leaf.log.thread_context import (
     thread_memberships,
     thread_names,
@@ -91,7 +91,7 @@ class EventFacts:
 
     @cached_property
     def within(self) -> dict:
-        """The published page's containment, which threads anchored on the page
+        """The active revision's containment, which threads anchored on the page
         read their widgets by."""
         return active_enclosing(self.page_dir)
 
@@ -116,7 +116,7 @@ class EventFacts:
 
     @cached_property
     def _undos(self) -> dict[str, dict]:
-        """Each gesture taken back, and the undo that took it."""
+        """Each withdrawn event, and the undo that withdrew it."""
         return {event["undoes"]: event for event in self.events if event.get("undoes")}
 
     def message_at(self, message: str, place: int) -> dict:
@@ -142,18 +142,16 @@ class EventFacts:
         return reading
 
     @cached_property
-    def _words(self) -> GestureWords | None:
+    def _words(self) -> ActionWords | None:
         # What an element says is a registry's word, and a page whose active layer
         # does not read is not read for its words at all.
         if self.registry is None:
             return None
-        return GestureWords(
-            self.events, self.registry, revisions_on_disk(self.page_dir)
-        )
+        return ActionWords(self.events, self.registry, revisions_on_disk(self.page_dir))
 
     def thread_about(self, thread: dict) -> dict[str, str] | None:
         """The heading and bounded excerpt of the section a bare section-anchored
-        thread points at (`gesture_words.anchor_context`), or None."""
+        thread points at (`action_words.anchor_context`), or None."""
         return anchor_context(thread)
 
     def __call__(self, inputs: list[dict]) -> dict[str, dict[str, Any]]:

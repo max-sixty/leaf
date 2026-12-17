@@ -51,7 +51,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
@@ -2096,7 +2096,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
         edits = [
             event
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "edit"
+            if event.get("verb") == "edit"
         ]
         assert [event["detail"]["value"] for event in edits] == ["Unsent words."]
         return

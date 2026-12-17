@@ -43,7 +43,7 @@ from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.sessions import turn_closed
-from leaf.log.interaction_log import note as record_observation
+from leaf.log.observation_log import note as record_observation
 from leaf.records.activity import (
     due_todos,
     item_ids,

@@ -706,7 +706,7 @@ def test_another_option_becomes_a_real_option_without_starting_a_thread(browser,
     expect(new_option).to_have_attribute("selected", "")
     identity = new_option.get_attribute("id")
     moves = [
-        (event["action"], event["detail"])
+        (event["verb"], event["detail"])
         for event in events_model.read_events(d)
         if event.get("kind") == "action" and event.get("widget") == "jobs"
     ]

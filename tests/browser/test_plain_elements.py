@@ -60,7 +60,7 @@ def decided(page_dir, value, widget="verdict"):
             "author": "user",
             "revision": 1,
             "widget": widget,
-            "action": "decide",
+            "verb": "decide",
             "detail": {"value": value},
             "answered": bool(value),
         },
@@ -71,7 +71,7 @@ def decisions(page_dir):
     return [
         (event["widget"], event["detail"]["value"])
         for event in event_log.read_events(page_dir)
-        if event["kind"] == "action" and event["action"] == "decide"
+        if event["kind"] == "action" and event["verb"] == "decide"
     ]
 
 
@@ -185,7 +185,7 @@ def test_the_starter_package_init_writes_draws_and_records(browser, serve, tmp_p
 
     def chosen():
         return [
-            (event["widget"], event["action"], event["detail"])
+            (event["widget"], event["verb"], event["detail"])
             for event in event_log.read_events(serve.page_dir)
             if event["kind"] == "action"
         ]
@@ -291,7 +291,7 @@ def chose(page_dir, value):
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": value},
             "answered": bool(value),
         },
@@ -302,7 +302,7 @@ def chosen(page_dir):
     return [
         (event["widget"], event["detail"]["value"])
         for event in event_log.read_events(page_dir)
-        if event["kind"] == "action" and event["action"] == "choose"
+        if event["kind"] == "action" and event["verb"] == "choose"
     ]
 
 
@@ -440,7 +440,7 @@ def levels(page_dir):
     return [
         event["detail"]["value"]
         for event in event_log.read_events(page_dir)
-        if event["kind"] == "action" and event["action"] == "set"
+        if event["kind"] == "action" and event["verb"] == "set"
     ]
 
 
@@ -460,7 +460,7 @@ def test_what_an_element_says_from_inside_leaf_s_set_is_not_the_user_s_act(
             "author": "user",
             "revision": 1,
             "widget": "detail",
-            "action": "set",
+            "verb": "set",
             "detail": {"value": "70"},
         },
     )

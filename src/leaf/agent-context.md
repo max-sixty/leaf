@@ -37,7 +37,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `src/leaf/commands/reconnect.py`, `src/leaf/agents/agent_queue.py`,
   `src/leaf/agents/delivery.py`,
   `src/leaf/agents/codex.py`, `src/leaf/log/thread_context.py`,
-  `src/leaf/log/gesture_words.py`, `browser/runtime/kernel-registry.json`.
+  `src/leaf/log/action_words.py`, `browser/runtime/kernel-registry.json`.
 
 ### Stop hook
 
@@ -136,7 +136,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Triggers**: Explicit agent commands (`leaf delivery read`, `leaf wait`,
   `leaf page check`, `leaf package check`, `leaf page state`,
   `leaf page instructions`, `leaf page vocabulary`, `leaf package list`,
-  `leaf page events`, `leaf page inspect`, `leaf page interactions`,
+  `leaf page events`, `leaf page inspect`, `leaf page observations`,
   `leaf page list`).
 - **Carries**: Delivery envelopes (`leaf delivery read`, `leaf wait`), validation
   findings and grouped `browser.screens` views (`leaf page check`, `leaf package check`),
@@ -154,17 +154,17 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   on a page with many distinct faults, `leaf page state <page>`
   (in active elements, open threads, open obligations, and versions, plus
   settled history under `--all`), single-widget `leaf page state <page> <widget>`, `leaf page instructions`,
-  `leaf page events`, `leaf page inspect`, `leaf page interactions`,
+  `leaf page events`, `leaf page inspect`, `leaf page observations`,
   `leaf page list`, `leaf package list`, and `leaf page vocabulary` (scales with
   the page's selected packages and local declarations).
 - **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/delivery_ack.py`,
   `src/leaf/commands/session.py`, `src/leaf/commands/agent_state.py`,
   `src/leaf/commands/cli.py`, `src/leaf/pages/validation/command.py`,
-  `src/leaf/pages/render_gate/command.py`, `src/leaf/pages/render_gate/screens.py`,
-  `src/leaf/pages/render_gate/readings.py`, `src/leaf/pages/page.py`,
+  `src/leaf/pages/render_check/command.py`, `src/leaf/pages/render_check/screens.py`,
+  `src/leaf/pages/render_check/readings.py`, `src/leaf/pages/page.py`,
   `src/leaf/pages/packages.py`, `src/leaf/source/vocabulary.py`,
   `src/leaf/log/event_log.py`, `src/leaf/serving/page_inspection.py`,
-  `src/leaf/log/interaction_log.py`, `src/leaf/agents/presence.py`.
+  `src/leaf/log/observation_log.py`, `src/leaf/agents/presence.py`.
 
 ## Harness hook limits
 
@@ -193,19 +193,19 @@ the input reached after the offer.
 Named code constants that bound context size, hook confirmation, wake retries,
 or reminder cadence:
 
-| Constant                                                  | Value   | What it bounds                                                                                                                                                      |
-| --------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `leaf.log.thread_context.SHOWN`                           | `8`     | Maximum messages and thread-widget actions kept in a delivery thread digest before eliding the middle (pinned widget-declaring messages may add up to `SHOWN` more) |
-| `leaf.log.gesture_words.SECTION_EXCERPT_CHARS`            | `400`   | Maximum characters in a whole-section thread's `about.excerpt`                                                                                                      |
-| `leaf.agents.delivery.READ_BYTES`                         | `24000` | Serialized byte threshold above which `leaf delivery read` and `leaf wait` split into parts                                                                         |
-| `leaf.agents.delivery.READ_CHARS`                         | `3500`  | Characters per part when `leaf delivery read` or `leaf wait` splits a delivery                                                                                      |
-| `leaf.commands.agent_state.HISTORY_LIMIT`                 | `50`    | Default messages per call on `leaf page state <page> <thread>`                                                                                                      |
-| `leaf.commands.hook_transport.CONFIRM_WITHIN`             | `10s`   | Deadline inside the hook timeout after which inline delivery falls back to a pointer                                                                                |
-| `leaf.base.sessions.STATUS_RENEWAL`                       | `2m`    | Minimum interval between tool-boundary working-status reminders                                                                                                     |
-| `leaf.agents.wake.MAX_WAKE_ATTEMPTS`                      | `6`     | Maximum failed unwatched wake attempts per turn ending before terminal `failed`                                                                                     |
-| `leaf.pages.render_gate.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk obligation pass in `leaf page check --render`                                                     |
-| `leaf.pages.render_gate.screens.MOST_ARRANGEMENT_SCREENS` | `3`     | Maximum arrangement breakpoint screens captured per `leaf page check --render` run                                                                                  |
-| `leaf.pages.render_gate.readings.MAX_ARRANGEMENT_CHANGES` | `3`     | Maximum distinct collapsed change groups listed in one arrangement screen's description                                                                             |
+| Constant                                                   | Value   | What it bounds                                                                                                                                                      |
+| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `leaf.log.thread_context.SHOWN`                            | `8`     | Maximum messages and thread-widget actions kept in a delivery thread digest before eliding the middle (pinned widget-declaring messages may add up to `SHOWN` more) |
+| `leaf.log.action_words.SECTION_EXCERPT_CHARS`              | `400`   | Maximum characters in a whole-section thread's `about.excerpt`                                                                                                      |
+| `leaf.agents.delivery.READ_BYTES`                          | `24000` | Serialized byte threshold above which `leaf delivery read` and `leaf wait` split into parts                                                                         |
+| `leaf.agents.delivery.READ_CHARS`                          | `3500`  | Characters per part when `leaf delivery read` or `leaf wait` splits a delivery                                                                                      |
+| `leaf.commands.agent_state.HISTORY_LIMIT`                  | `50`    | Default messages per call on `leaf page state <page> <thread>`                                                                                                      |
+| `leaf.commands.hook_transport.CONFIRM_WITHIN`              | `10s`   | Deadline inside the hook timeout after which inline delivery falls back to a pointer                                                                                |
+| `leaf.base.sessions.STATUS_RENEWAL`                        | `2m`    | Minimum interval between tool-boundary working-status reminders                                                                                                     |
+| `leaf.agents.wake.MAX_WAKE_ATTEMPTS`                       | `6`     | Maximum failed unwatched wake attempts per turn ending before terminal `failed`                                                                                     |
+| `leaf.pages.render_check.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk obligation pass in `leaf page check --render`                                                     |
+| `leaf.pages.render_check.screens.MOST_ARRANGEMENT_SCREENS` | `3`     | Maximum arrangement breakpoint screens captured per `leaf page check --render` run                                                                                  |
+| `leaf.pages.render_check.readings.MAX_ARRANGEMENT_CHANGES` | `3`     | Maximum distinct collapsed change groups listed in one arrangement screen's description                                                                             |
 
 ## Budget and wording review
 

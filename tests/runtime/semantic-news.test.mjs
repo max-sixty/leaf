@@ -84,7 +84,7 @@ const responseFailure = (source, reason = "handed_back") =>
     state: reason === "handed_back" ? "waiting" : "stalled",
     reason,
     seen: true,
-    response: source,
+    failure: source,
   });
 
 test("accepted messages and user obligations arrive together after a quiet baseline", () => {

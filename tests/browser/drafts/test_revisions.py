@@ -39,7 +39,7 @@ from browser.drafts import (
 )
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -140,7 +140,7 @@ def test_foreign_edits_replay_in_order_under_a_live_draft(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "widget": "draft-ops",
-                "action": "edit",
+                "verb": "edit",
                 "detail": {"value": text},
                 "answered": True,
             },
@@ -152,7 +152,7 @@ def test_foreign_edits_replay_in_order_under_a_live_draft(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-x", "value": "col-done", "rank": "0i"},
         },
     )
@@ -747,7 +747,7 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
                 "author": "user",
                 "revision": 1,
                 "widget": "mutable",
-                "action": "edit",
+                "verb": "edit",
                 "detail": {"value": value},
                 "answered": bool(value),
             },

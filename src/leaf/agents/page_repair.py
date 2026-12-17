@@ -4,7 +4,7 @@ turn-end check (`turn_end_check.py`) names a stale passage, a page still saying 
 no longer fits the work. Where its fork gave a few words' edit that Leaf can place,
 Leaf makes it (`fix`); any other stale passage goes to a repair fork (`prompt`,
 `REPAIRED`). Either way the agent hears the words the page now reads differently
-(`published`), read from the page's revisions (`reading`, `lines`, `changes`).
+(`activated`), read from the page's revisions (`reading`, `lines`, `changes`).
 
 The repair fork is a spawn fork of the conversation, which works as the agent would,
 with the session's tools and permissions (`carrier.py`), rather than a wake of the
@@ -29,9 +29,9 @@ file's text, says which place in the source the user reads the words that change
 user rewrote is never the one changed. Leaf swaps just those words in `index.html`
 (`fixed_source`), keeping the source's whitespace between them so a line or paragraph
 break among them stays, checks that the page then reads as before but for them, and
-publishes the save as an agent's is checked and published, putting the source back
+activates the save as an agent's is checked and activated, putting the source back
 where the check fails. Leaf places no fix whose changing words cross markup, whose new
-words hold a tag, or that would drop a line break. When Leaf publishes a fix, the agent
+words hold a tag, or that would drop a line break. When Leaf activates a fix, the agent
 gets a one-line summary of the change so it can revert or carry it back to a generator
 file if needed.
 
@@ -41,14 +41,14 @@ repair fork for each page with stale passages Leaf didn't fix
 (`prompt`) names each passage as the check found it and carries the rules the fork
 follows. A page built from another file is repaired too: the line telling the agent of
 the repair asks it to carry the change into that file, as a fix's does. Once the
-repair fork ends, Leaf publishes the source as an agent's save is published and tells
+repair fork ends, Leaf activates the source as an agent's save is activated and tells
 the agent the words the page reads differently than in the revision the repair
-started from (`turn_end_check.repaired`), in a fix's form (`published`), with what the
+started from (`turn_end_check.repaired`), in a fix's form (`activated`), with what the
 repair fork says it left undone. The words come from the page's revisions rather than
 from the repair fork's account, so the agent hears what the page now says. Where it
 changed nothing, each finding reaches the agent as the check found it, with why, and
 where Leaf fails to read the repair's report, the agent hears which revision to
-compare the page with, since the source may hold edits Leaf hasn't published. The
+compare the page with, since the source may hold edits Leaf hasn't activated. The
 module reports the repair once the repair fork ends, whatever turns open meanwhile. A
 turn opened while it runs may edit the same page, a rare overlap Leaf accepts: the
 line telling the agent of the repair then gives the agent's own edits made meanwhile
@@ -100,7 +100,7 @@ def prompt(page_dir: Path, items: list[dict]) -> str:
             "Leaf tells the agent what you changed.",
             "Leaf's turn-end check found the page out of date here:\n"
             + "\n".join(found),
-            f"The page's source is {source}, and Leaf publishes what you save there. "
+            f"The page's source is {source}, and Leaf activates what you save there. "
             "Change only that file, or a file of the page's under "
             f"{page_dir / 'page'} where the passage is there, and leave Leaf's records "
             "in the page's directory alone.",
@@ -176,14 +176,14 @@ def changes(before: str, after: str) -> list[dict]:
     return found
 
 
-def published(path: str, changes: list[dict], items: list[dict]) -> str:
+def activated(path: str, changes: list[dict], items: list[dict]) -> str:
     """The line telling the agent the words Leaf changed on the page at `path` and
-    published, each `{"old", "new"}`, for the findings `items`."""
+    activated, each `{"old", "new"}`, for the findings `items`."""
     said = [f'"{change["old"]}" to "{change["new"]}"' for change in changes]
     listed = said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}"
     summaries = "; ".join(item["summary"].rstrip(".") for item in items)
     return (
-        f"Leaf's turn-end check changed {listed} in {path}/index.html and published it "
+        f"Leaf's turn-end check changed {listed} in {path}/index.html and activated it "
         f"({summaries}). Revert or edit it if wrong, and carry it into any file you "
         "build this page from."
     )
@@ -191,16 +191,16 @@ def published(path: str, changes: list[dict], items: list[dict]) -> str:
 
 def fix(page_dir: Path, page, edit: dict) -> dict | None:
     """Make a stale passage's fix in `page`, an open transaction (`fixed_source`), and
-    publish the page as an agent's save is checked and published; `{"old", "new"}`
+    activate the page as an agent's save is checked and activated; `{"old", "new"}`
     once made, or None, writing nothing, where Leaf can't make it."""
     from leaf.base.files import require_revision
     from leaf.base.refusals import Refused
-    from leaf.records.publishing import (
+    from leaf.records.revisioning import activate_source
+    from leaf.records.stamping import (
         authored_files,
         authored_roots,
         replaced_authored_files,
     )
-    from leaf.records.revisioning import activate_source
 
     if activate_source(page_dir, transaction=page).error:
         return None

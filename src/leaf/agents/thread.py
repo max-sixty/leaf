@@ -10,9 +10,9 @@ from typing import NamedTuple, Never
 
 from leaf.agents.delivery import (
     ReceiptRefused,
-    current_responses,
+    answer_address,
+    current_answers,
     record_pickup,
-    response_address,
 )
 from leaf.agents.thread_titles import (
     fallback_title,
@@ -32,8 +32,8 @@ from leaf.log.events import (
     build_threads,
     is_answer,
     settle,
-    taken_back,
     thread_structure,
+    withdrawn_ids,
 )
 from leaf.log.obligations import questions_in_words
 from leaf.log.projection import page_reading
@@ -43,7 +43,7 @@ from leaf.records.authored_checks.admission import (
     check_markup,
     checked_text,
     logged_id,
-    revision_publication,
+    message_reading,
     thread_obligation,
 )
 from leaf.records.authored_checks.source import (
@@ -73,9 +73,9 @@ from leaf.source.structure import SourceDocument, shown_in
 from leaf.source.vocabulary import require_registry
 
 # The browser check a message's markup runs before it posts
-# (`render_gate.messages.message_check`): given the page, the kind of message and the
+# (`render_check.messages.message_check`): given the page, the kind of message and the
 # markup, it raises `Rejected` where a widget in the markup doesn't draw. The render
-# gate stands above this module, so each write takes the check from its command, and
+# check stands above this module, so each write takes the check from its command, and
 # a write given none posts the markup unrun, as on a host with no browser.
 MessageCheck = Callable[[Path, str, str], None]
 
@@ -104,7 +104,7 @@ def asking_widget(fragment, registry: dict) -> dict | None:
 
 
 def _unknown_message(page_dir: Path, events: list, name: str) -> Never:
-    held = logged_id(page_dir, events, name, current_responses(page_dir, events))
+    held = logged_id(page_dir, events, name, current_answers(page_dir, events))
     raise Rejected(
         [
             Finding(
@@ -199,7 +199,7 @@ def _capture_anchor(
         )
     except ValueError as err:
         held = (
-            logged_id(page_dir, events, section, current_responses(page_dir, events))
+            logged_id(page_dir, events, section, current_answers(page_dir, events))
             if section
             else None
         )
@@ -221,8 +221,8 @@ LAST_CHECKED = "when the page was last checked"
 class UndrawnPart(Exception):
     """A `--part` in a visual that no render reading of `revision` (`digest`), with
     the page's data as it stands, read (`render_reading`), which a caller may learn by
-    drawing the page (`render_gate.drawn_anchor.drawn_visuals`). `document` and
-    `artifact` are set when `revision` is an unpublished candidate revision
+    drawing the page (`render_check.drawn_anchor.drawn_visuals`). `document` and
+    `artifact` are set when `revision` is a candidate revision not yet activated
     (`post_reply` with edited `index.html`)."""
 
     def __init__(
@@ -244,7 +244,7 @@ class UndrawnPart(Exception):
 
 class Drawn(NamedTuple):
     """What the page drew of `revision` (`digest`) in a browser, where the files
-    couldn't settle a `--part` (`render_gate.drawn_anchor`): the `drawing` of the
+    couldn't settle a `--part` (`render_check.drawn_anchor`): the `drawing` of the
     page's visuals the part is checked against."""
 
     revision: int
@@ -321,7 +321,7 @@ def cmd_comment(
     drawn: Drawn | None = None,
     check: MessageCheck | None = None,
 ) -> dict:
-    """Open a thread, as the user's own gestures do: on a passage where --quote or
+    """Open a thread, as the user's own comments do: on a passage where --quote or
     --section points at one, and on the page as a whole where neither does — the same
     anchorless shape the browser's general box posts, which is where a question about
     the work rather than a passage belongs. An anchor is captured against the active
@@ -332,9 +332,9 @@ def cmd_comment(
     given, and the record carries the note on where the page shows it where the file's
     reading doesn't find its words once (`unplaced-quote`).
 
-    A part in a visual no render reading of the version read needs the drawn page,
-    which the command draws and passes back as `drawn` (`render_gate.drawn_anchor`),
-    since the render gate stands above this module; until then it is raised as
+    A part in a visual no render reading of the revision read needs the drawn page,
+    which the command draws and passes back as `drawn` (`render_check.drawn_anchor`),
+    since the render check stands above this module; until then it is raised as
     `UndrawnPart`. For the same reason the command passes `check`, which runs the
     message's HTML before the page lease is taken."""
     title = collapse(title) if title is not None else None
@@ -376,7 +376,7 @@ def open_thread(
     agent's own process, as Leaf's turn-end check is
     (`turn_end_check.apply_answer`). `drawn` is what
     the page drew of the revision the command's first attempt read, where the files
-    couldn't settle a part (`render_gate.drawn_anchor`)."""
+    couldn't settle a part (`render_check.drawn_anchor`)."""
     events = page.events
     revision, anchor, quoted = current_anchor(
         page_dir,
@@ -390,11 +390,9 @@ def open_thread(
     placed = _drawn_part(page_dir, revision, section, part, drawn) if part else None
     asking = None
     if markup := drawn_markup(body):
-        publication = revision_publication(page_dir, revision)
-        fragment = check_markup(
-            page_dir, "comment", markup, events, publication=publication
-        )
-        asking = asking_widget(fragment, publication.registry)
+        reading = message_reading(page_dir, revision)
+        fragment = check_markup(page_dir, "comment", markup, events, reading=reading)
+        asking = asking_widget(fragment, reading.registry)
     event = {
         "kind": "comment",
         "author": "agent",
@@ -616,9 +614,9 @@ def post_reply(
     the appended record, or the earlier reply a repeated `attempt` names, or none
     when `settlement` leaves nothing to write.
 
-    ``address`` takes the fields of a response address (`delivery.response_address`):
+    ``address`` takes the fields of an answer address (`delivery.answer_address`):
     ``responds`` fences an answer to that exact current obligation, and ``parent``
-    names the message it threads under (`obligations.response_address`). ``parent``
+    names the message it threads under (`obligations.answer_address`). ``parent``
     alone posts a new agent message, and the event then carries no ``responds``: it
     answers nothing, so an answer its thread owes stays owed, which the command
     notes beside it (`owed-response`). ``input`` and ``claim``, which a delivery
@@ -634,9 +632,9 @@ def post_reply(
     reference both go in.
 
     A repeated ``attempt`` returns the reply it appended, matched by kind,
-    progress, failure receipt or answer, and response address rather than by the
+    progress, failure receipt or answer, and answer address rather than by the
     append door's payload identity; a CLI answer's key covers its whole write
-    (`post_response`).
+    (`post_answer`).
 
     ``emoji`` posts the reply as one emoji in place of ``text``, which is then None: a
     reaction, which answers and declares what it leaves as words do (`events.md`,
@@ -672,9 +670,9 @@ def post_reply(
     such as a line fork's working line, owe none.
 
     ``drawn`` is what the page drew of the revision the command's first attempt read,
-    where the files couldn't settle a `--part` (`render_gate.drawn_anchor`).
+    where the files couldn't settle a `--part` (`render_check.drawn_anchor`).
 
-    ``ephemeral`` posts progress at the same response address without answering it.
+    ``ephemeral`` posts progress at the same answer address without answering it.
     It remains content, and cannot carry an obligation, a to-do, widgets, failure or
     relocation. Progress on work the agent owes says what it has in hand, so it also
     takes that work in hand with its text as the line (`todos.start_reading`), which is
@@ -733,7 +731,7 @@ def post_reply(
         )
         if addressed is None:
             return None
-        record, published = _compose_and_append(
+        record, activated = _compose_and_append(
             page,
             addressed,
             posting_identity,
@@ -795,14 +793,14 @@ def post_reply(
                     },
                 )
             )
-    if published is not None:
+    if activated is not None:
         # Read apart from the page lease, so the user's page sees the reply at once.
-        note(*_revision_advice(page_dir, published))
+        note(*_revision_advice(page_dir, activated))
     return record
 
 
-class _Published(NamedTuple):
-    """A successful reply's checked publication: its preceding log, the revision,
+class _Activated(NamedTuple):
+    """A successful reply's checked activation: its preceding log, the revision,
     the source check, and the thread whose place the reply settles itself, by moving
     or resolving it, if it does."""
 
@@ -812,20 +810,20 @@ class _Published(NamedTuple):
     settled_thread: str | None
 
 
-def _revision_advice(page_dir: Path, published: _Published) -> list[Finding]:
-    """What `page check` would advise on the revisions published since the agent's
+def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
+    """What `page check` would advise on the revisions activated since the agent's
     last successful reply, which the first successful reply on a revision reports
     beside its result. Failure reports can name the active revision without checking
     source, so they neither emit nor consume advice. Progress carries no revision: it
     cannot include markup or move a thread.
 
-    A successful reply publishes the source it checked, so a revision that answers a
+    A successful reply activates the source it checked, so a revision that answers a
     message needs no check before its reply. It names, other than the thread whose
     place it settles itself, the threads those revisions moved
     (`authored_checks.source.moved_threads`), and, on every reply, since a change to
-    data publishes no revision, those whose data dropped their words
+    data makes no revision, those whose data dropped their words
     (`source.dropped_quotes`)."""
-    events, checked = published.events, published.checked
+    events, checked = activated.events, activated.checked
     last = max(
         (
             event.get("revision", 0)
@@ -836,14 +834,14 @@ def _revision_advice(page_dir: Path, published: _Published) -> list[Finding]:
         ),
         default=0,
     )
-    fresh = published.revision > last
+    fresh = activated.revision > last
     placements = [
         finding
         for finding in (
             *(moved_threads(page_dir, events, last, checked) if fresh else ()),
             *dropped_quotes(page_dir, events, checked),
         )
-        if finding.values["thread"] != published.settled_thread
+        if finding.values["thread"] != activated.settled_thread
     ]
     return [*placements, *(source_advice(page_dir, checked) if fresh else ())]
 
@@ -903,13 +901,13 @@ def _resolve_obligation(
     page_dir, events = page.page_dir, page.events
     parent, responds = address.get("parent"), address.get("responds")
     work = read_work(page_dir, events)
-    responses = current_responses(page_dir, events, work)
-    expected = responses.get(responds)
+    owed_answers = current_answers(page_dir, events, work)
+    expected = owed_answers.get(responds)
     owed = expected is not None and expected["kind"] == "reply"
     if responds is not None and parent is None:
         if not owed:
             # Only a receipt addresses an update by `responds` alone; every other
-            # writer names the reply's parent (`obligations.response_address`).
+            # writer names the reply's parent (`obligations.answer_address`).
             assert isinstance(settlement, Receipt)
             return None
         assert expected is not None
@@ -937,7 +935,7 @@ def _resolve_obligation(
         if stale and isinstance(settlement, Receipt):
             return None
         if stale:
-            owed_here = thread_obligation(events, responses, thread_id)
+            owed_here = thread_obligation(events, owed_answers, thread_id)
             held = (
                 f"{answer_command(owed_here, page_dir)} answers the thread"
                 if owed_here is not None
@@ -976,7 +974,7 @@ def _resolve_obligation(
     if answers is None and not (ephemeral and responds):
         # A message that answers nothing, other than progress on an update, leaves
         # what its thread owes owed.
-        owed = thread_obligation(events, responses, thread_id)
+        owed = thread_obligation(events, owed_answers, thread_id)
         if owed is not None:
             advice.append(
                 Finding(
@@ -1027,14 +1025,13 @@ def _compose_and_append(
     resolve: bool = False,
     running: str | None = None,
     drawn: Drawn | None = None,
-) -> tuple[dict, "_Published | None"]:
+) -> tuple[dict, "_Activated | None"]:
     """Check the reply's content (`drawn_markup`) against the page, compose its event
     and append it at `obligation`. `said` is what the reply says: its `text`, its
-    `emoji`, or `{"no_reply": True}` for a quiet settlement. Successful replies publish
-    saved edits when
-    `validate_source` requests it. Progress and failure reports use the active
-    revision; detaching still checks saved source. Return the appended record and any checked
-    publication for `_revision_advice` to read.
+    `emoji`, or `{"no_reply": True}` for a quiet settlement. Successful replies activate
+    the saved source when `validate_source` requests it. Progress and failure reports
+    use the active revision; detaching still checks the saved source. Return the
+    appended record and any checked activation for `_revision_advice` to read.
 
     `promise` holds the fields of the to-do the reply opens, its `title` and any
     `waiting_on`, which the event carries as they are. When `running` is set, a `start`
@@ -1046,7 +1043,7 @@ def _compose_and_append(
 
     - a place, in an open thread a revision moved to its section and nothing has
       placed since (`rewritten-anchor`, `source.moved_threads`), whether the move is
-      in the log or the revision this reply publishes makes it. The user asked for
+      in the log or the revision this reply activates makes it. The user asked for
       the thread to follow its words: only the agent knows what its rewrite did with
       them, and its reply in the thread usually follows the move within seconds. A
       thread a revision detached owes nothing, since `--detach` would leave it where
@@ -1115,7 +1112,7 @@ def _compose_and_append(
                     "anchor": None,
                 },
             ]
-        from leaf.records.revision_publication import planned_activation
+        from leaf.records.revision_activation import planned_activation
 
         checked = check_source(page_dir, source_events)
         if checked.errors:
@@ -1180,22 +1177,22 @@ def _compose_and_append(
         else None
     )
     if markup:
-        # Every route that publishes saved edits has published or planned them by
+        # Every route that activates the saved source has activated or planned it by
         # now, so the markup is checked under the reading the reply is stored with.
-        publication = (
+        reading = (
             checked.reading
             if checked is not None
-            else revision_publication(page_dir, revision)
+            else message_reading(page_dir, revision)
         )
         fragment = check_markup(
             page_dir,
             "reply",
             markup,
             events,
-            publication=publication,
+            reading=reading,
             thread=thread_id,
         )
-    asking = asking_widget(fragment, publication.registry) if markup else None
+    asking = asking_widget(fragment, reading.registry) if markup else None
     if resolve and asking is not None:
         raise Rejected([Finding("resolve-with-open-work")])
     # Bare `--obligation` (`True`) hands the turn to the user: an asking widget in the
@@ -1259,13 +1256,13 @@ def _compose_and_append(
                 "parent": parent,
             }
         )
-    published = None
+    activated = None
     if checked is not None:
-        from leaf.records.revision_publication import publish_checked_event
+        from leaf.records.revision_activation import activate_checked_event
 
-        record = publish_checked_event(page, checked, event, follow=follow)
+        record = activate_checked_event(page, checked, event, follow=follow)
         if failure is None:
-            published = _Published(
+            activated = _Activated(
                 events,
                 record["revision"],
                 checked,
@@ -1277,7 +1274,7 @@ def _compose_and_append(
         record, _ = append_admitted(page, event)
     # Said once the message stands, which a later gate could still refuse.
     note(*(found for found in (placed, quoted) if found))
-    return record, published
+    return record, activated
 
 
 def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
@@ -1309,7 +1306,7 @@ def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
     return thread["closed_by_user"] and not asks
 
 
-def post_response(
+def post_answer(
     reference: str,
     text,
     *,
@@ -1317,7 +1314,7 @@ def post_response(
     check: MessageCheck | None = None,
     **options,
 ) -> dict | None:
-    """Author a complete reply at the delivery's exact captured response address.
+    """Author a complete reply at the delivery's exact captured answer address.
 
     The reference chooses page, input and thread destination. All rich reply
     options belong to the durable writer. A direct answer refuses a superseded
@@ -1330,12 +1327,12 @@ def post_response(
     answer that differs from it goes in as its own write (`post_reply`). Progress
     takes no key, so each line posts.
     """
-    address = response_address(reference)
+    address = answer_address(reference)
     if address["kind"] != "reply":
         # A later pick or settlement may have changed what is owed since capture, so
         # the refusal names the answer owed now, or none.
         page_dir = Path(address["page"])
-        owed = current_responses(page_dir, read_events(page_dir)).get(address["action"])
+        owed = current_answers(page_dir, read_events(page_dir)).get(address["action"])
         raise Rejected(
             [
                 Finding(
@@ -1397,7 +1394,7 @@ def fail_answer(
             raise ReceiptRefused(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
-        answer = current_responses(page_dir, page.events).get(responds)
+        answer = current_answers(page_dir, page.events).get(responds)
     if answer is not None and answer["kind"] == "task":
         return _fail_page_action_answer(
             page_dir, responds, failure, claimed_session, fence
@@ -1430,7 +1427,7 @@ def _fail_page_action_answer(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
         events = page.events
-        answer = current_responses(page_dir, events).get(responds)
+        answer = current_answers(page_dir, events).get(responds)
         if answer is None or (fence is not None and not fence(page)):
             return None
         [update] = [event for event in events if event["id"] == responds]
@@ -1500,7 +1497,7 @@ def cmd_edit(
                         "edit",
                         markup,
                         events,
-                        publication=revision_publication(page_dir, revision),
+                        reading=message_reading(page_dir, revision),
                         thread=thread_names(events).get(message),
                         replacing=message,
                     )
@@ -1530,7 +1527,7 @@ def _answered_widgets(
     drawn = thread_structure(events).fragments.get(message)
     if drawn is None:
         return []
-    withdrawn = taken_back(events)
+    withdrawn = withdrawn_ids(events)
     acted = [
         event
         for event in events

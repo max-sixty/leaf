@@ -23,7 +23,7 @@ document.head.append(canonical);
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
-const { LayerClient } = await import("/runtime/transport/layer-client.js");
+const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
@@ -79,7 +79,7 @@ function setupDelivery(t) {
       },
     }).pipe(Layer.provideMerge(core)),
   );
-  getService(LayerClient).revealLayer();
+  getService(ServerClient).revealLayer();
   const delivery = getService(Delivery);
   t.after(() => {
     restoreDelivery();
@@ -402,7 +402,7 @@ test("a final server refusal settles without retrying and reports the server's r
   await setImmediate();
   assert.equal(
     readAtom(errorsAtom)[0]?.message,
-    "Couldn't save the comment — section is locked",
+    "Comment not saved — section is locked",
   );
 });
 

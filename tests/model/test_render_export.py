@@ -9,8 +9,8 @@ from interact_support import (
     PAGE,
     append_carried_log_record,
     append_command,
-    publish,
     served_state_error,
+    stamp_version,
 )
 from render_harness import (
     leaf_page,
@@ -29,7 +29,7 @@ def test_export_refuses_an_unstamped_version_without_replacing_the_destination(
     page_dir, tmp_path
 ):
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     output = tmp_path / "offline.html"
     output.write_text("Keep the existing export")
     result = CliRunner().invoke(
@@ -69,7 +69,7 @@ def test_export_refuses_server_dependent_samples(serve, tmp_path):
 def test_export_draft_refuses_invalid_source_and_version_selection(page_dir, tmp_path):
     source = page_dir / "index.html"
     source.write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     output = tmp_path / "offline.html"
     output.write_text("Keep the existing export")
     args = ["page", "export", str(page_dir), "--out", str(output), "--draft"]
@@ -105,11 +105,11 @@ def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_p
     out = tmp_path / "data.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     exported = out.read_text(encoding="utf-8")
-    package = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert package is not None
+    bundle = SourceDocument(exported).tree.select_one("script[data-lf-export]")
+    assert bundle is not None
     [body] = [
         gzip.decompress(base64.b64decode(resource["base64"])).decode()
-        for resource in json.loads(package.text)["resources"].values()
+        for resource in json.loads(bundle.text)["resources"].values()
         if resource["mime"] == "application/gzip"
     ]
     for sentinel in ("NOTES_SENTINEL", "PATCH_SENTINEL_NEW"):
@@ -146,7 +146,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             f"{page_notes}",
         )
     )
-    publish(claimed, "FIRSTCHANGELOGWORD")
+    stamp_version(claimed, "FIRSTCHANGELOGWORD")
 
     attachment = tmp_path / "evidence.svg"
     attachment.write_text(
@@ -159,13 +159,13 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "kind": "action",
         "author": "user",
         "revision": 1,
-        "action": "choose",
+        "verb": "choose",
         "answered": True,
     }
     chosen = append_command(
         claimed, {**choice, "widget": "picks", "detail": {"value": ["second"]}}
     )
-    taken_back = append_command(
+    withdrawal = append_command(
         claimed, {**choice, "widget": "taken-back", "detail": {"value": ["drop"]}}
     )
     append_command(
@@ -173,7 +173,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         {
             "kind": "undo",
             "author": "user",
-            "undoes": taken_back["id"],
+            "undoes": withdrawal["id"],
             "answered": False,
         },
     )
@@ -241,7 +241,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     source.write_text(
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
-    publish(claimed, "SECONDCHANGELOGWORD")
+    stamp_version(claimed, "SECONDCHANGELOGWORD")
 
     words = [
         "QUOTEDWORD",
@@ -267,11 +267,11 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     out = tmp_path / "shared.html"
     exporting_model.cmd_export(claimed, out, None, runtime=True)
     exported = out.read_text(encoding="utf-8")
-    package_script = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert package_script is not None
-    package = json.loads(package_script.text)
+    bundle_script = SourceDocument(exported).tree.select_one("script[data-lf-export]")
+    assert bundle_script is not None
+    bundle = json.loads(bundle_script.text)
     bodies = [exported.encode()]
-    for resource in package["resources"].values():
+    for resource in bundle["resources"].values():
         body = base64.b64decode(resource["base64"])
         bodies.append(
             gzip.decompress(body) if resource["mime"] == "application/gzip" else body
@@ -281,7 +281,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     assert [word for word in [*words, "ATTACHMENTWORD"] if word.encode() in held] == []
     assert b"PAGEDATAWORD" in held
 
-    marker = SourceDocument(package["document"]).tree.select_one(
+    marker = SourceDocument(bundle["document"]).tree.select_one(
         "script[data-lf-offline]"
     )
     assert marker is not None

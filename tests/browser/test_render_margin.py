@@ -37,8 +37,8 @@ from browser.margin import (
     _unfold,
     _unfold_suggestion_undo,
 )
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -117,7 +117,7 @@ def test_a_decision_undone_leaves_every_suggestion_pin_where_it_stood(browser, s
         expect(page.locator("body")).to_have_attribute(
             "data-lf-applied", str(applied + 1)
         )
-        render_checks_model.wait_until_ready(page)
+        render_probes_model.wait_until_ready(page)
         if target == "s-insert":
             inserted = page.locator("#s-insert lf-new")
             expect(inserted).to_have_attribute("data-lf-retired", "")
@@ -130,7 +130,7 @@ def test_a_decision_undone_leaves_every_suggestion_pin_where_it_stood(browser, s
         expect(page.locator("body")).to_have_attribute(
             "data-lf-applied", str(applied + 1)
         )
-        render_checks_model.wait_until_ready(page)
+        render_probes_model.wait_until_ready(page)
         margins_laid_out(page)
         # The pin just pressed is held under the pointer; let it go so it folds back.
         page.mouse.move(0, 0)

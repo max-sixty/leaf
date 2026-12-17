@@ -37,7 +37,7 @@ from browser.threads import (
     seated_page,
     summarize_thread,
 )
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import PANEL, PANEL_THREAD, choose_threads_in_panel, panel_view
 
 pytestmark = pytest.mark.shifts_unsurveyed

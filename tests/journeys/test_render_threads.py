@@ -46,7 +46,7 @@ from render_harness import (
 
 from journeys import detached_threads
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
@@ -709,7 +709,7 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
                 "author": "user",
                 "revision": 1,
                 "widget": wid,
-                "action": "decide",
+                "verb": "decide",
                 "detail": {"outcome": "accept"},
                 "answered": True,
             },

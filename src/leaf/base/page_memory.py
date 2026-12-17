@@ -25,7 +25,7 @@ dropped, but for the activation answer the last rule names:
 - The activation answer is kept beside its source's stamps alone
   (`revisioning.held_activation`). A few findings that refuse a source compare it
   with the log, so an event can clear one, and the refusal stands until the source is
-  saved again. Checking it again whenever the log moved would cost every gesture a
+  saved again. Checking it again whenever the log moved would cost every update a
   whole check of the source.
 
 A memory also holds what lasts as long as the process keeps the page: the page's

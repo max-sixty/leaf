@@ -7,14 +7,14 @@ order against every other. What may be appended under the lease is
 `event_contracts`' to say, and how a line is written and read back is `event_log`'s.
 The acknowledgement cursor (`acknowledged`) is read from the log under it.
 
-A transaction finishes interrupted publications before admitting a reader
-(`revision_publication.finish_publications`), appending through admission under
+A transaction finishes interrupted activations before admitting a reader
+(`revision_activation.finish_activations`), appending through admission under
 this same transaction.
 
 Cold harness hooks ask which pages a session holds (`owned_pages`), and Codex's tool
 hook opens a transaction after every tool call, so process inspection (`harness`),
-page-event semantics (`activity`) and the finishing of a publication, which loads
-admission (`revision_publication`), are imported only in the functions that use
+page-event semantics (`activity`) and the finishing of an activation, which loads
+admission (`revision_activation`), are imported only in the functions that use
 them."""
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.claims import CLAIM, claim_path, claims_lock, remove_claim
-from leaf.base.files import unfinished_publications
+from leaf.base.files import unfinished_activations
 from leaf.base.leases import serving_locked
 from leaf.base.refusals import Refused
 from leaf.base.service import (
@@ -85,10 +85,10 @@ class PageTransaction:
         self._log = self._lock.__enter__()
         try:
             end_last_line(self._log)
-            if publications := unfinished_publications(self.page_dir, self.events):
-                from leaf.records.revision_publication import finish_publications
+            if pending := unfinished_activations(self.page_dir, self.events):
+                from leaf.records.revision_activation import finish_activations
 
-                finish_publications(self, publications)
+                finish_activations(self, pending)
         except BaseException:
             self._lock.__exit__(*sys.exc_info())
             raise

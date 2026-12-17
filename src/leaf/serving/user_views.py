@@ -64,7 +64,7 @@ _SHOWN_WINDOW = _object(
 # The rendering identity is the document's own snapshot (`runtime/state/page-identity.js`);
 # of it the server reads only its browser: whether a script drives it, as an agent's
 # does, and its user agent, which picks the engine `page check --render` draws with
-# (`render_gate.command.user_engine`).
+# (`render_check.command.user_engine`).
 _IDENTITY = {
     "type": "object",
     "properties": {

@@ -40,7 +40,7 @@ from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.records.reply_phases import turn_phases
 from leaf.serving.served_state.page import tab_events
-from leaf.source.render_checks import HANDOVER_DEADLINE_MS, OUTSTANDING
+from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.commands.journey import chart as journey_chart
@@ -598,7 +598,7 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
             "opened": picked_up,
             "titled": titled,
             "progress": progress,
-            "published": replied - 500,
+            "activated": replied - 500,
             "answered": replied,
         }
         comment = {
@@ -1156,7 +1156,7 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
         "milestones"
     ]
     assert milestones["titled"]["elapsed_s"] > 0
-    assert "published" not in milestones
+    assert "activated" not in milestones
 
 
 def test_an_agent_turn_splits_into_delivery_model_and_tool_phases():

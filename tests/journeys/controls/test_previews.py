@@ -24,7 +24,7 @@ from render_harness import (
     told,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 
@@ -44,7 +44,7 @@ def test_a_link_into_the_page_previews_where_it_points(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "decision-options",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["decision-ship"]},
             "answered": True,
         },

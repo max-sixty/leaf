@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from click.testing import CliRunner
-from interact_support import TOKEN, fetch, publish, running_http_server
+from interact_support import TOKEN, fetch, running_http_server, stamp_version
 
 from leaf.base.state import state_home
 from leaf.commands.cli import cli
@@ -200,7 +200,7 @@ def test_connections_are_unavailable_in_read_only_previews(page_dir, upstream):
 
     origin, requests = upstream
     bind(page_dir, "source", origin, credential_env="CONNECTION_TEST_TOKEN")
-    publish(page_dir)
+    stamp_version(page_dir)
     revision = latest_revision(page_dir)
     assert revision is not None
     snapshot = capture_page_snapshot(

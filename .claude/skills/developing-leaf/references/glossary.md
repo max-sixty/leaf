@@ -183,7 +183,7 @@ text into an agent's context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Agent session** | One harness session of the agent, the identity behind its events and claims | `session`, `agent` | `claim_session`, `session_name`, `session_alive` | | **Agent session** | |
-| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.sessions` | `page interactions --session` | **this tab** | *user session*, *browser session*, *session* |
+| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.sessions` | `page observations --session` | **this tab** | *user session*, *browser session*, *session* |
 | **Claim** | A session's record that it holds a page | | `claim_session` | `page claim`, `page release`, `page close` | | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | | | `page list` | | *own* |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | | `activity.presence` | | **Away**, **Not on this page right now** | |
@@ -220,10 +220,10 @@ own context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Saved source** | The author's working `index.html` and `page/` tree | | `source` | `PAGE/index.html` | | *saved edits*, *mutable source*, *current source*, *current draft*, *editable source* |
-| **Activation** | Making changed, valid saved source live as the page's next revision | `activation`; `publication` | `active.activated_at` | “activates saved source” | | *publish*, *publication* |
+| **Activation** | Making changed, valid saved source live as the page's next revision | `activation`, and the `activation` field naming its bundle | `active.activated_at` | “activates saved source” | | *publish*, *publication*, *published page* |
 | **Revision** | A changed, valid source once activated: immutable, numbered in order | `revision` | `active.revision`, `revision_labels` | `--revision N` | | *version* |
-| **Version** | A revision the agent stamped with the next public number | `note`'s `version` | `versions`, `active.version` | `page stamp`, `--version N` | **v4**, **Showing v4**, **Versions** | *public version* |
-| **Version note** | The agent's words stamping a version | `note` | `version_notes` | `page stamp --text` | the note beside its version in **Versions** | *changelog*, *note* |
+| **Version** | A revision the agent stamped with the next public number | `version`'s `version` | `versions`, `active.version` | `page stamp`, `--version N` | **v4**, **Showing v4**, **Versions** | *public version* |
+| **Version note** | The agent's words stamping a version | `version` | `version_notes` | `page stamp --text` | the note beside its version in **Versions** | *changelog*, *note* |
 | **Draft** (source) | A revision no version stamps, as the live one is until the next stamp | | `active.version: null` | `page export --draft` | **Draft**, **Showing Draft** | *Latest edit* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | | `drafts`, `Draft` | | **Draft**, **Drafts** | |
 
@@ -237,11 +237,11 @@ changed since.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Update** | One input the user sends the agent, of any kind; several of mixed kinds are updates too | the user's `comment`, `reply`, `edit`, `action` … | `Workflow.input`, `source.kind: "update"` | | **Updates are saved** | *move*, *feedback*, *input* as a count noun, *gesture* |
-| **Action** | A user's update through a widget, after its event kind | `action` | `state`, `Projection.actions` | | | *gesture* |
+| **Action** | A user's update through a widget, after its event kind | `action`, its `verb` | `state`, `Projection.actions`, `ActionWords` | | | *gesture* |
 | **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report` | `reports` | `page report` | | |
 | **Gesture** | Pointer or key input, in the platform's sense | | | | | |
-| **In force** | An event no undo withdrew and no restating revision or version note retracted (`events.InForce`) | | `stands` | | | *stands* |
-| **Withdrawn** | An event the user's undo took back, which the log keeps | `undo`'s `undoes` | `withdrawn`, `undone` | | **Deleted**, **Undone: …** | *undone*, *taken back* |
+| **In force** | An event no undo withdrew and no restating revision or version note retracted (`events.InForce`) | | `in_force` | | | *stands* |
+| **Withdrawn** | An event the user's undo took back, which the log keeps | `undo`'s `undoes` | `withdrawn` | | **Deleted**, **withdrawn**, **Undone: …** | *undone*, *taken back* |
 | **Undo** | Withdrawing one of the user's undoable events: a comment, reply, reaction, resolve, reopen, action or edit (`records/undo.js`) | `undo` | `undo` | | **Undo**, **Undo: …** | |
 
 ## Pages, packages, and layers

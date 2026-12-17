@@ -312,7 +312,7 @@ Analytics Engine dataset, without event content, widget ids, IP addresses, or co
 | `blob1`   | Public page route                       |
 | `blob2`   | `product` or `example`                  |
 | `blob3`   | Event kind                              |
-| `blob4`   | Action verb, when present               |
+| `blob4`   | Action or report verb, when present     |
 | `blob5`   | Site release id                         |
 | `blob6`   | The session's 12-digit public reference |
 | `double1` | Page revision, or `0` when absent       |
@@ -330,7 +330,7 @@ curl --fail-with-body --silent --show-error \
 The support query, for one session:
 
 ```sql
-SELECT timestamp, index1 AS event, blob1 AS page, blob3 AS kind, blob4 AS action
+SELECT timestamp, index1 AS event, blob1 AS page, blob3 AS kind, blob4 AS verb
 FROM leaf_website_events
 WHERE blob6 = '239383829012'
 ORDER BY timestamp
@@ -343,11 +343,11 @@ distinct ids:
 SELECT
   blob1 AS page,
   blob3 AS kind,
-  blob4 AS action,
+  blob4 AS verb,
   count(DISTINCT index1) AS events
 FROM leaf_website_events
 WHERE timestamp > now() - INTERVAL '7' DAY
-GROUP BY page, kind, action
+GROUP BY page, kind, verb
 ORDER BY events DESC
 ```
 
@@ -501,7 +501,7 @@ records (below) to tell a container the host stopped running from one whose
 server stopped answering.
 
 The page's private `observations.jsonl` also records these hosted-turn boundaries.
-Developer response evals query that file through `read_interactions`; they install
+Developer response evals query that file through `read_observations`; they install
 no observer inside the adapter. `turn_stream_completed` precedes receipt accounting;
 `turn_following_ended` follows cleanup and scheduling, so the former alone does not
 establish completion.

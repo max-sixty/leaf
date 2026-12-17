@@ -21,11 +21,11 @@ from render_harness import (
     write,
 )
 
-from browser.test_render_gate import AIM_BOXES, aim_selectors, under_a_finger
+from browser.test_render_check import AIM_BOXES, aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, rendered
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

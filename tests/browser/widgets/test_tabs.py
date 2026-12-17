@@ -32,8 +32,8 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
 
@@ -51,7 +51,7 @@ def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, ser
     held = []
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(f"{url}#evidence-sign-in", wait_until="load")
-    render_checks_model.wait_for_probe(page, "upgraded")
+    render_probes_model.wait_for_probe(page, "upgraded")
     assert page.locator("body").get_attribute("data-lf-presented") is None
     expect(page.locator("#evidence-tab")).not_to_have_attribute(
         "hidden", re.compile(".*")
@@ -889,7 +889,7 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "answered-options",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["answered-pick"]},
             "answered": True,
         },
@@ -1000,7 +1000,7 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
             "kind": "action",
             "revision": 1,
             "widget": "o-a",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-a-fix"]},
             "answered": True,
         },
@@ -1903,7 +1903,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "keep-opt",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["keep-yes"]},
             "answered": True,
         },

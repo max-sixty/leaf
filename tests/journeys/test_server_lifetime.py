@@ -22,8 +22,8 @@ from interact_support import (
     fetch,
     install_payload,
     page_packages,
-    publish,
     read_record,
+    stamp_version,
     start_server_command,
     wait_for,
     woken,
@@ -61,7 +61,7 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
     `leaf wait` carries on watching it. The comment after the re-vendor is the
     proof: only a wait still watching delivers it.
     """
-    publish(page_dir)
+    stamp_version(page_dir)
     session = os.environ["CLAUDE_CODE_SESSION_ID"]
     started = start_server_command(page_dir, session_id=session)
     assert started.returncode == 0, started.stderr
@@ -141,7 +141,7 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     session service whose session has ended has nobody to come back for, so the
     re-vendor stops it and leaves it for the next `server start`.
     """
-    publish(page_dir)
+    stamp_version(page_dir)
     started = start_server_command(page_dir, session_id="other")
     assert started.returncode == 0, started.stderr
     layer_3 = layer_record(page_dir)
@@ -178,7 +178,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
 ):
     """Re-vendoring a served page restarts its server under the recorded lifetime
     and URL, onto the new layer, and preserves the active revision contract."""
-    publish(page_dir)
+    stamp_version(page_dir)
     old_plugin = install_payload(
         page_dir.parent / "plugins" / "cache" / "leaf" / "leaf" / "0a0a0a0a0a0a"
     )
@@ -249,7 +249,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     # The replacement's first read activated the re-vendored revision, which
     # names its place in the log; the retried comment was the one already taken.
     events = events_model.read_events(page_dir)
-    assert [event["kind"] for event in events] == ["note", "comment", "activation"]
+    assert [event["kind"] for event in events] == ["version", "comment", "activation"]
     assert events[1]["attempt"] == comment["attempt"]
     assert events[2]["revision"] == 2
 
@@ -287,7 +287,7 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
             '<h2>Plan</h2><lf-draft id="d1"><pre>A decision.</pre></lf-draft>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {
@@ -295,7 +295,7 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "d1",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"decision": "approved"},
             "meaning": {
                 "scope": "page",
@@ -776,7 +776,7 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
     do) restarts a `--host` (`bind="::"`) server onto the new copy at its
     recorded URL, even when the server was started from that deleted directory and
     a client holds a keep-alive connection open across the restart."""
-    publish(page_dir)
+    stamp_version(page_dir)
     session_env = harness_model.scrubbed_environment() | {
         "CLAUDE_CODE_SESSION_ID": "in-place-swap",
         "CLAUDE_PID": str(os.getpid()),

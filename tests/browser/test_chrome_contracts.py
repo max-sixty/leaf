@@ -53,7 +53,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.serving.media import store_uploaded_media
-from leaf.source.render_checks import rendered, wait_for_probe
+from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import text_field
 from leaf_dev.page_css import KEPT_IN_VIEW
 

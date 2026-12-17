@@ -23,7 +23,7 @@ server's clock. The harness's record splits that span into phases (`turn_phases`
 where it went, each moment once:
 
 - Leaf's share: delivery, the time Leaf's own commands took, which each `leaf`
-  command records in the page it acted on (`leaf.log.interaction_log.record_command`),
+  command records in the page it acted on (`leaf.log.observation_log.record_command`),
   and Leaf's hooks where the harness times them;
 - `harness`: the part of each model phase before the harness sent the request, as
   its other hooks ran, where the record has the request;

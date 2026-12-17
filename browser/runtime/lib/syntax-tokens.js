@@ -134,7 +134,7 @@ export async function syntaxNow(lang        ) {
       // them, `hi` and each note's `at` address those numbers, and the anchor pass reads
       // the spans as the text the file holds — and a dropped character slides all three
       // with nothing on screen saying so. Failing here fails the block soft to its plain
-      // source, and the console error fails the render gate, which is what puts it in
+      // source, and the console error fails the render check, which is what puts it in
       // front of whoever can drop the language declaration.
       if (tokenized.tokens.map((t) => t.text).join("") !== source)
         throw new Error(`the ${lang} tokenizer did not return the source unchanged`);

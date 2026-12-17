@@ -24,7 +24,7 @@ import { executeHttp } from "../transport/http.js";
 import { pagePresented } from "../base/page-paint.js";
 import { activityFacts, leafRow } from "../state/activity-words.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import type { ServedLivePage, ServedPagesAnswer } from "../../types/contract.js";
+import type { ServedLivePage, ServedPagesResponse } from "../../types/contract.js";
 
 export type LiveLeavesService = Readonly<{
   hearPages: (heard: string | null | undefined) => void;
@@ -75,7 +75,7 @@ export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()
             }
             return (yield* Effect.tryPromise(() =>
               response.json(),
-            )) as ServedPagesAnswer;
+            )) as ServedPagesResponse;
           }),
         ),
       ).pipe(

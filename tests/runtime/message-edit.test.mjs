@@ -59,7 +59,7 @@ const reading = (attempts) => {
             event: {
               kind: "action",
               widget: "choice",
-              action: "decide",
+              verb: "decide",
               detail: {},
               revision: 1,
               attempt,

@@ -474,7 +474,7 @@ function messageReading(
     plainText,
     attention,
     session,
-    publication,
+    activation,
     responds,
     start,
     title,

@@ -44,8 +44,8 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
-from leaf.log import interaction_log as interaction_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.log import observation_log as observation_model
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
@@ -216,7 +216,7 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -329,7 +329,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     # queued rows are persisted before this later user gesture's row is acknowledged.
     with page.expect_response(lambda response: trace_has(response, "click")):
         page.locator("h1").click()
-    trace = interaction_model.read_interactions(serve.page_dir)
+    trace = observation_model.read_observations(serve.page_dir)
     assert not any(row.get("type") == "reply_visible" for row in trace)
 
     # Unrelated preparation prevents global presentation proof, while the reply's
@@ -351,7 +351,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
         .some((region) => region.startsWith('widget:timing-local:render'))""")
     page.evaluate("releaseTimingPreparation()")
     rendered(page)
-    trace = interaction_model.read_interactions(serve.page_dir)
+    trace = observation_model.read_observations(serve.page_dir)
     submitted = next(
         row
         for row in trace
@@ -406,7 +406,7 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -456,7 +456,7 @@ def test_browser_trace_records_where_touch_events_are_not_exposed(browser, serve
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -497,7 +497,7 @@ def test_browser_trace_sheds_repeated_gestures_when_delivery_stalls(browser, ser
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -545,7 +545,7 @@ def test_browser_trace_keeps_actions_ahead_of_new_repeated_observations(browser,
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -1047,7 +1047,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
             "author": "user",
             "revision": 1,
             "widget": "page-local",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": "chosen"},
         },
     )

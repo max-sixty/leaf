@@ -25,7 +25,7 @@
    is retrying stays pending until its turn, even where a read has already shown its
    attempt landed, because an applied reading does not replace a delivery outcome. A
    bookkeeping event (host/delivery.js), the page's error report, and a media upload
-   (layer-client.js) never enter that ledger.
+   (server-client.js) never enter that ledger.
 
    So a wait for "what this page sent has come back, and the page has taken in the
    server's reading of it" consumes three facts: every send acked, nothing pending, and

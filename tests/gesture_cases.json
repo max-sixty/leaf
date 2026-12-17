@@ -180,7 +180,7 @@
         "kind": "action",
         "revision": 1,
         "widget": "pick",
-        "action": "choose",
+        "verb": "choose",
         "detail": { "value": ["one"] },
         "answered": true
       },
@@ -212,7 +212,7 @@
         "kind": "action",
         "revision": 1,
         "widget": "pick",
-        "action": "choose",
+        "verb": "choose",
         "detail": { "value": ["one"] },
         "answered": true
       },
@@ -239,7 +239,7 @@
         {
           "kind": "action",
           "widget": "pick",
-          "action": "choose",
+          "verb": "choose",
           "detail": { "value": ["one"] },
           "answered": true
         }
@@ -269,7 +269,7 @@
         "kind": "action",
         "revision": 1,
         "widget": "way",
-        "action": "choose",
+        "verb": "choose",
         "detail": { "value": ["east"] },
         "answered": true
       },

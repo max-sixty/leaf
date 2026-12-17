@@ -89,10 +89,10 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.scheme import collect_page_exceptions
+from leaf.pages.render_check.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
@@ -2026,7 +2026,7 @@ def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
         page.keyboard.press(" ")
     expect(page.locator("#approach lf-option[selected]")).to_have_count(1)
     assert [
-        e["action"] for e in events_model.read_events(serve.page_dir) if "action" in e
+        e["verb"] for e in events_model.read_events(serve.page_dir) if "verb" in e
     ] == ["choose"]
 
 
@@ -4190,7 +4190,7 @@ def test_a_replay_under_a_held_aim_repaints_the_promise(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "work",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-importer", "value": "col-done", "rank": "1i"},
         },
     )

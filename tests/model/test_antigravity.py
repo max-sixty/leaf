@@ -1000,7 +1000,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     from leaf.base import detached as detached_model
     from leaf.base import service as service_model
     from leaf.commands import tasks as tasks_model
-    from leaf.log import interaction_log as interaction_log_model
+    from leaf.log import observation_log as observation_log_model
 
     page_dir, sid = agy_claimed
     fake_exe = tmp_path / "language_server"
@@ -1051,7 +1051,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert wake["retry_at"] == 1000.0 + detached_model.retry_delay(1)
     failed = [
         rec
-        for rec in interaction_log_model.read_interactions(page_dir)
+        for rec in observation_log_model.read_observations(page_dir)
         if rec.get("type") == "wake_failed"
     ]
     assert len(failed) == 1

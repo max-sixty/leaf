@@ -69,7 +69,7 @@ def test_a_second_package_edits_the_owner_s_answer_across_undo_and_a_revision(
     expect(pick("Ada Lovelace")).to_have_attribute("aria-pressed", "false")
     expect(finalists).not_to_contain_text("Ada Lovelace")
     actions = [
-        (event["widget"], event["action"], event["detail"])
+        (event["widget"], event["verb"], event["detail"])
         for event in event_log.read_events(serve.page_dir)
         if event["kind"] == "action"
     ]

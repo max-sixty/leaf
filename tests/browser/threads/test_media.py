@@ -42,7 +42,7 @@ from browser.threads import (
 )
 from leaf.log import event_log as events_model
 from leaf.serving import media as media_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -953,7 +953,7 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
 
     drag()
     expect(surface.locator(".lf-region-status")).to_have_text(
-        "Could not capture — the renderer failed"
+        "Not captured — the renderer failed"
     )
     expect(surface).to_be_visible()
     expect(surface).not_to_have_attribute("aria-busy", "true")
@@ -1075,7 +1075,7 @@ def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):
     write(box, "Words a refusal handed back.")
     page.evaluate(
         """async () => (await window.__lfCheckApi()).raiseError(
-          "Couldn't take this — refused before append",
+          "Not taken — refused before append",
           { subject: document.querySelector('.lf-fab-input')
               .closest('[data-lf-draft]').dataset.lfDraft })"""
     )

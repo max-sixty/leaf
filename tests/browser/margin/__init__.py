@@ -17,7 +17,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 COMMENT_ON_OBLIGATION = {
@@ -44,7 +44,7 @@ ACTION_ON_OBLIGATION = {
     "author": "user",
     "revision": 1,
     "widget": "bracket",
-    "action": "choose",
+    "verb": "choose",
     "detail": {"value": ["br-steel"]},
     "answered": True,
     "meaning": {

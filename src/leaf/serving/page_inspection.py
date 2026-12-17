@@ -411,6 +411,6 @@ def cmd_inspect(
                     key: report["words"][key] - baseline["words"][key]
                     for key in ("shown", "collapsed", "scanned")
                 },
-                "coverage": "Source changes only. Browser observations are not subtracted across rendering environments or interaction states.",
+                "coverage": "Source changes only. Browser views are not subtracted across rendering environments or interaction states.",
             }
         return report

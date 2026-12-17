@@ -26,7 +26,7 @@ from playwright.sync_api import (
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     one_frame,
     open_render_context,
     open_render_page,

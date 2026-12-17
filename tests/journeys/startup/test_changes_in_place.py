@@ -29,7 +29,7 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import panel_tab, scroll_settled
 
 

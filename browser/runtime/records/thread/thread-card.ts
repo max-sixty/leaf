@@ -162,11 +162,11 @@ export type ThreadReading = {
 
 // What a thread says of the words it is about: where they stand, the words, whether they
 // still stand on the page, and a status word, in Leaf's voice, where the page no longer
-// reads as the quote does: a revision took the words out of the latest version, which
-// may not be the version shown, where they can still stand; they can't be found on the
+// reads as the quote does: a revision took the words out of the active revision, which
+// may not be the revision shown, where they can still stand; they can't be found on the
 // page; they come from earlier data; or they have changed, so the thread stands on what
 // held them (`resolveAnchor`'s fallback for words it doesn't place once). An element a
-// version took away is named as it was while it stood (`goneLabel`). Words the page
+// revision took away is named as it was while it stood (`goneLabel`). Words the page
 // shows more than once, with no context to pick a copy, have no status: they are on the
 // page, and the thread stands on their section, or in Threads where it names none. A
 // thread draws it where its surface stands away from the words, as the floating panel's
@@ -187,7 +187,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
   const placement = placedThread(get, thread.id);
   const anchored = Boolean(thread.anchor ?? thread.root.anchor);
   const detached = anchored && (!thread.anchor || placement == null);
-  // A version or a reply that moved the thread off what it is about left it on its
+  // A revision or a reply that moved the thread off what it is about left it on its
   // section or on other words (`movedOff`), and words the page no longer shows stand
   // on the element that held them, their section or datum, rather than as a passage;
   // the head still names those words, marked as changed. Words standing in for a part
@@ -204,7 +204,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
     );
   const status = detached
     ? !thread.anchor || gone
-      ? leafSays("Not in the latest version")
+      ? leafSays("Not on the page now")
       : repeated
         ? null
         : leafSays("Not found")

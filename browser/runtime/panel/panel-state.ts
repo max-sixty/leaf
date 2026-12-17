@@ -427,7 +427,7 @@ const standing = (acted: PanelUiState, reading: PanelReading): PanelUiState =>
  *  the reading has moved to the page, until the page has taken the move on, so the view
  *  the user is in goes only once they have left it; never the reading the panel's own
  *  act let go of (`left`). A thread closed, or one the reading no longer holds, as a
- *  refused send's or an undone comment's, leaves the view nothing to draw. The thread
+ *  refused send's or a withdrawn comment's, leaves the view nothing to draw. The thread
  *  stands over the lists it arrived over, else as an `Open` of it would; once it goes
  *  the lists it took go with it, as a `Close` does, unless the panel's own way back
  *  returned to them. It depends only on what it reads, so a reading taken in the

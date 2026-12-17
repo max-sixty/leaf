@@ -62,10 +62,10 @@ cannot be revived and delivers no events).
 
 To reconstruct the path a user or test agent took on a served page, read its private
 diagnostic stream for a browser tab and ISO time window with timezone offset
-(`leaf page interactions --help`):
+(`leaf page observations --help`):
 
 ```bash
-leaf page interactions <page> --session TAB \
+leaf page observations <page> --session TAB \
   --since 2026-10-08T23:08:42-07:00 --until 2026-10-08T23:08:54-07:00 \
   --type keydown --type command --type focusin
 ```

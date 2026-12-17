@@ -6,7 +6,7 @@ exhibit, where it is shown rather than asked (`structure.shown_in`). Its prompt 
 name of the group the author declares round it, or else its own (`widget_groups`). Every
 reading of a document's obligations against the log starts from its asking widgets and
 their prompts (`ObligationSources`, `obligations.page_obligation_readings`), and the
-log records which of them asked in a version once another replaces it (`asking_ids`).
+log records which of them asked in a revision once another replaces it (`asking_ids`).
 Nothing here reads the log."""
 
 from typing import NamedTuple

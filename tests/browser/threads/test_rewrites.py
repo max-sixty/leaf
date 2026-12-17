@@ -43,7 +43,7 @@ from browser.threads import (
     open_panel_thread,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1922,7 +1922,7 @@ def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
         expect(settle).to_have_accessible_name("Reopen")
         expect(thread).to_be_visible()
         expect(message.locator(".lf-msg-kept")).to_have_text("unsaved edit")
-        expect_panel_says(page, "Couldn't save the edit — Please retry.")
+        expect_panel_says(page, "Edit not saved — Please retry.")
 
 
 def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(

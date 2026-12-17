@@ -1175,7 +1175,7 @@ cases:
               - finished without errors
           - kind: action
             widget: copy-mode
-            action: choose
+            verb: choose
             answered: true
             detail:
               value:
@@ -1197,7 +1197,7 @@ cases:
               - Dashboard for row counts
           - kind: action
             widget: follow-board
-            action: move
+            verb: move
             detail:
               unit: card-lag-alert
               value: col-done
@@ -1274,7 +1274,7 @@ cases:
       rounds:
         - - kind: action
             widget: first-region
-            action: choose
+            verb: choose
             answered: true
             detail:
               value:

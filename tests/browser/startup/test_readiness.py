@@ -48,8 +48,8 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.page_code import run_page_code
-from leaf.source.render_checks import asked_again, wait_until_ready
+from leaf.pages.render_check.page_code import run_page_code
+from leaf.source.render_probes import asked_again, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.example_data import named_source
 
@@ -161,7 +161,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
             "author": "user",
             "revision": 1,
             "widget": "sug",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -173,7 +173,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
             "author": "user",
             "revision": 1,
             "widget": "startup-note",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Ship on Friday from the green room."},
             "answered": True,
         },
@@ -320,7 +320,7 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "sug",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -423,7 +423,7 @@ def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "sug",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -509,7 +509,7 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "sug",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -528,7 +528,7 @@ def test_a_malformed_first_state_keeps_interaction_unresolved(browser, serve):
             page.goto(url, wait_until="load")
         page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
         expect(panel_field(page)).to_have_attribute(
-            "placeholder", re.compile("^Couldn't show the latest — reload")
+            "placeholder", re.compile("^Latest changes not shown — reload")
         )
         expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
         expect(page.locator("body")).not_to_have_attribute("data-lf-applied", "1")
@@ -2953,10 +2953,10 @@ def test_a_page_the_suite_opens_has_read_the_log(browser, serve):
 def test_unavailable_optional_user_view_checks_create_no_agent_work(browser, serve):
     """Optional view checks cannot turn a failed module request into page debt."""
     page = browser.new_page()
-    page.route("**/checks/view.js", refuse)
+    page.route("**/probes/view.js", refuse)
     with page.expect_event(
         "requestfailed",
-        predicate=lambda request: request.url.endswith("/checks/view.js"),
+        predicate=lambda request: request.url.endswith("/probes/view.js"),
     ):
         page.goto(serve(SUGGESTION_PAGE), wait_until="load")
     wait_until_ready(page)

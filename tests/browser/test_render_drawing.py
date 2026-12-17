@@ -36,7 +36,7 @@ from render_harness import (
 from browser.threads import open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -730,7 +730,7 @@ def test_a_click_draws_nothing_and_escape_leaves_the_mode(browser, serve):
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)
     expect(page.locator(".lf-fab-input")).to_be_hidden()
     assert target.get_attribute("data-activated") is None
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "note"
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "version"
     page.mouse.move(*point)
     page.mouse.down()
     page.keyboard.press("Escape")
@@ -1072,7 +1072,7 @@ def test_an_unsent_drawing_survives_reload_before_it_has_words(browser, serve):
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_have_js_property("value", "")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "note"
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "version"
 
 
 def test_a_drawing_can_be_sent_without_words(browser, serve):

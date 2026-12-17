@@ -133,7 +133,7 @@ def merge_data_document_readings(
 ) -> tuple[dict, list[Finding]]:
     """Read each document independently; later documents own current bindings.
 
-    Conflicting contracts inside one document are ambiguous input. A later version,
+    Conflicting contracts inside one document are ambiguous input. A later revision,
     thread, or candidate may freely replace an earlier source binding. Captured
     registries remain attached to their historical documents, never reinterpreted
     through an incoming layer.
@@ -198,7 +198,7 @@ def data_document_readings(
 
 
 def authored_readings(page_dir: Path, registry: dict) -> list[tuple[list, str, dict]]:
-    """The current source under the candidate registry."""
+    """The saved source under the candidate registry."""
     source = page_dir / "index.html"
     if not source.exists():
         return []

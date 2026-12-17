@@ -4,10 +4,10 @@ import json
 
 from interact_support import (
     fetch,
-    published,
     record_claim,
     refused_on,
     served_thread,
+    stamped,
     state_json,
 )
 
@@ -44,7 +44,7 @@ def _unread(state, root):
 def test_read_acknowledges_only_the_named_content_version_without_agent_work(
     page_dir, server
 ):
-    published(page_dir)
+    stamped(page_dir)
     message = thread_model.cmd_comment(page_dir, None, None, None, "First answer.")
     original = message["id"]
 
@@ -70,7 +70,7 @@ def test_what_the_user_does_in_a_thread_acknowledges_what_it_said(page_dir, serv
     """Replying, resolving and answering a widget each imply the user took the
     thread in as it stood; an edit after the move is unread again, and the agent reads
     the same fact in page state."""
-    published(page_dir)
+    stamped(page_dir)
     root = thread_model.cmd_comment(
         page_dir,
         None,
@@ -89,7 +89,7 @@ def test_what_the_user_does_in_a_thread_acknowledges_what_it_said(page_dir, serv
             "kind": "action",
             "revision": 1,
             "widget": "order",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["mounts"]},
             "answered": True,
         },
@@ -129,7 +129,7 @@ def test_what_the_user_does_in_a_thread_acknowledges_what_it_said(page_dir, serv
 
 
 def test_read_refuses_unknown_or_wrong_message_versions(page_dir, server):
-    published(page_dir)
+    stamped(page_dir)
     first = thread_model.cmd_comment(page_dir, None, None, None, "First answer.")
     second = thread_model.cmd_comment(page_dir, None, None, None, "Second answer.")
     for pair in (
@@ -145,7 +145,7 @@ def test_read_refuses_unknown_or_wrong_message_versions(page_dir, server):
 
 
 def test_read_does_not_nudge_a_closed_agent_turn(page_dir, monkeypatch):
-    published(page_dir)
+    stamped(page_dir)
     message = thread_model.cmd_comment(page_dir, None, None, None, "An answer to read.")
     record_claim(
         page_dir,

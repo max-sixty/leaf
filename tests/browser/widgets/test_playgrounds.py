@@ -34,13 +34,13 @@ from render_harness import (
     write,
 )
 
-from browser.test_render_gate import AIM_BOXES, aim_selectors, under_a_finger
+from browser.test_render_check import AIM_BOXES, aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from browser.widgets import (
     PLAYGROUND_PAGE,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -225,7 +225,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
         lambda: [
             event["detail"]["values"]
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "tune"
+            if event.get("verb") == "tune"
         ],
         lambda tunes: tunes[-1:] == [{"filters": {"region": "us-east-1"}}],
         failure="the paused edit was never recorded",
@@ -590,7 +590,7 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
     choice = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
-        if event.get("widget") == "query-config" and event.get("action") == "choose"
+        if event.get("widget") == "query-config" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"]["stream"] == "billing"
     assert choice["detail"]["instruction"] == (
@@ -632,7 +632,7 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
     choice = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
-        if event.get("widget") == "rollout" and event.get("action") == "choose"
+        if event.get("widget") == "rollout" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"] == {"regions": ["eu-west", "ap-south"]}
     page.reload()
@@ -707,7 +707,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
 
     # Each committed edit records the settings, asking nothing of the agent.
     tunes = events_model.read_events(serve.page_dir)[before:]
-    assert {event["action"] for event in tunes} == {"tune"}
+    assert {event["verb"] for event in tunes} == {"tune"}
     assert not any(event["attention"] for event in tunes)
     assert tunes[-1]["detail"]["values"] == _field_values(playground)
     assert _field_values(playground) == {
@@ -743,7 +743,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     with sending(page, "the playground configuration"):
         playground.get_by_role("button", name="Use these settings").click()
     action = events_model.read_events(serve.page_dir)[-1]
-    assert action["action"] == "choose"
+    assert action["verb"] == "choose"
     assert action["detail"] == {
         "values": {
             "accent": "#8b4a5f",
@@ -1783,7 +1783,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
         return [
             event["detail"]["values"]["scale"]
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "tune"
+            if event.get("verb") == "tune"
         ]
 
     deep.click()
@@ -2143,7 +2143,7 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
             "kind": "action",
             "revision": events_model.read_events(serve.page_dir)[-1]["revision"],
             "widget": "notification-playground",
-            "action": "tune",
+            "verb": "tune",
             "detail": {"values": {**values, "retired": "kept"}},
             # A tune answers nothing until the choice that follows it.
             "answered": False,
@@ -2855,7 +2855,7 @@ def test_explore_playground_syncs_locally_without_actions_or_obligations(
     # Neither `tune` nor `choose` events are posted for `explore` playgrounds.
     round_trip(page)
     after = events_model.read_events(serve.page_dir)[before:]
-    assert not any(e.get("action") in ("tune", "choose") for e in after), after
+    assert not any(e.get("verb") in ("tune", "choose") for e in after), after
 
 
 def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, serve):

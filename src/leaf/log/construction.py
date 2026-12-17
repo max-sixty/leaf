@@ -193,7 +193,7 @@ def constructed_content(
         widget = event["widget"]
         authority = event_origin(event)
         reading = {
-            "action": event["action"],
+            "verb": event["verb"],
             "detail": event["detail"],
             "origin": authority,
         }
@@ -215,7 +215,7 @@ def constructed_content(
                 owner["attrs"][record["attr"]] = value
         elif kind == "position":
             owner.setdefault("authored", {})["placement"] = {"parent": parents[unit]}
-            placed[(widget, event["action"])] = record
+            placed[(widget, event["verb"])] = record
 
     # Every attribute-set owner paints its complete state over its current members.
     # A move can give an unchanged destination baseline a new member to paint.

@@ -93,7 +93,7 @@ export const actionForWidget = (
   kind: "action",
   revision,
   widget: descriptor.id,
-  action: command.verb,
+  verb: command.verb,
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
 });

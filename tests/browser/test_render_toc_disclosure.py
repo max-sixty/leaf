@@ -14,7 +14,7 @@ from render_harness import (
     told,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 
 @pytest.mark.parametrize("initially_open", [False, True])

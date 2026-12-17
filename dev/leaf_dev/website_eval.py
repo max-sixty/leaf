@@ -149,7 +149,7 @@ def run_hosted() -> None:
     from leaf import __file__ as leaf_source
     from leaf.agents.thread import successful_replies
     from leaf.log.event_log import read_events
-    from leaf.log.interaction_log import read_interactions
+    from leaf.log.observation_log import read_observations
     from leaf_dev.review_scenario import post
     from leaf_website import server as website_server
 
@@ -193,7 +193,7 @@ def run_hosted() -> None:
             deadline = time.monotonic() + TURN_LIMIT
             while not any(
                 record["type"] == kinds["following"] and record.get("eventId") == event
-                for record in read_interactions(page)
+                for record in read_observations(page)
             ):
                 if time.monotonic() >= deadline:
                     break
@@ -212,7 +212,7 @@ def run_hosted() -> None:
         agent.close()
         copy_page_logs(page, work)
     records = [
-        record for record in read_interactions(page) if record.get("eventId") in inputs
+        record for record in read_observations(page) if record.get("eventId") in inputs
     ]
     ended = {
         record["turnId"]: record["completed"]

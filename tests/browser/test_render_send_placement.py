@@ -70,7 +70,7 @@ from browser.margin import MARGIN_EDITOR_ROOTS, MARGIN_TEXT_LINES
 from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
 from leaf.log import event_log
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 # One source line, so a phrase's offset in the source is its offset in the text node.

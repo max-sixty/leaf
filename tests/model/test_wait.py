@@ -32,13 +32,13 @@ from interact_support import (
     owed_answers,
     page_state,
     printed,
-    publish,
     read_record,
     receive_through,
     record_claim,
     said,
     served_todos,
     serving,
+    stamp_version,
     vendored_at_another_protocol,
     wait_for,
     woken,
@@ -64,7 +64,7 @@ from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
@@ -87,7 +87,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
             "author": "user",
             "revision": 1,
             "widget": "b",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "x", "value": "y", "rank": "0i"},
             "meaning": {
                 "scope": "page",
@@ -154,7 +154,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
                 "unit": "t1",
                 "depends": ["t1"],
             },
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "review"},
             "revision": 1,
         },
@@ -250,7 +250,7 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         events_model.read_events(page_dir), event["id"]
     ) == [reply]
     assert set(
-        delivery_model.current_responses(page_dir, events_model.read_events(page_dir))
+        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
     ) == {"c2"}
 
 
@@ -405,7 +405,7 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
         )
         is None
     )
-    [ended] = read_interactions(claimed, types=("watch",))
+    [ended] = read_observations(claimed, types=("watch",))
     assert ended["ended"] == "server-down"
 
 
@@ -416,7 +416,7 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
     the session's wait passes over it and still delivers a sibling page's comment,
     and the copy's own state reads as listening. The copy sorts ahead of the page, so
     a pass that stumbled on it would end before reaching the comment."""
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     claim_page(page_dir)
     copy = tmp_path / "copy"
@@ -752,7 +752,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     assert woke.startswith(f"{claimed} has new input")
     assert not leases_model.wait_is_live(claimed, "s1")
     # The page keeps how the watch ended, and the protocol its Leaf spoke.
-    [ended] = read_interactions(claimed, types=("watch",))
+    [ended] = read_observations(claimed, types=("watch",))
     assert (ended["session"], ended["ended"]) == ("s1", "woke")
     assert ended["protocol"] == kernel_protocol()
 
@@ -859,7 +859,7 @@ def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
         "argv": ["hook", "--harness", "pi", "--watch"],
         "payload": interrupt,
     }
-    [ended] = read_interactions(page_dir, types=("watch",))
+    [ended] = read_observations(page_dir, types=("watch",))
     assert ended["ended"] == "copy-replaced"
 
 
@@ -1126,7 +1126,7 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
 ):
     """A status-visible move can be answered before its delivery is received.
     It remains in the receipt batch, but that batch alone starts no new turn."""
-    publish(claimed)
+    stamp_version(claimed)
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     sessions_model.prompt_turn("s1")
@@ -1219,7 +1219,7 @@ def test_an_interrupt_watch_delivers_input_never_handed_to_the_stopped_turn(
 ):
     """Pi can hold a mid-run notification without entering it into context.
     Escape must not strand that input merely because it predates the watch."""
-    publish(claimed)
+    stamp_version(claimed)
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     sessions_model.prompt_turn("s1")

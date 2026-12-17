@@ -30,7 +30,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 PAGE = leaf_page(
     "Since",

@@ -1,5 +1,5 @@
 /* About this page brings page identity and on-demand diagnostics together. The server
-   owns exact source attribution; user-view.js owns passive browser observations.
+   owns exact source attribution; user-view.js owns passive browser views.
    Capture the tab before opening the modal, keep that revision throughout the request,
    and label the captured reading rather than pretending it follows later edits or
    resizes. Closing releases the request. Nothing here changes authored content,
@@ -43,7 +43,7 @@ import { pageControls } from "../base/page-controls.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination } from "../dom/focus.js";
 import { closeNativeLayer, nativeLayers } from "../dom/layer-stack.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
@@ -98,7 +98,7 @@ type SourceReport = {
 type CurrentView = Awaited<ReturnType<typeof readCurrentUserView>>;
 type Observation = {
   at: string;
-  place?: import("/checks/locate.js").Place;
+  place?: import("/probes/locate.js").Place;
 };
 
 // What the owner captured, which no one decodes, so each Schema checks only its shape.
@@ -151,11 +151,11 @@ class InspectSource extends Query.Service<InspectSource>()(
 
 const inspectSource = InspectSource.toLayer(
   Effect.gen(function* () {
-    const layerClient = yield* LayerClient;
+    const serverClient = yield* ServerClient;
     return ({ revision }) =>
-      layerClient
+      serverClient
         .requestJsonEffect<SourceReport>(
-          layerClient.pageUrl(`api/inspect?revision=${revision}`),
+          serverClient.pageUrl(`api/inspect?revision=${revision}`),
           {},
           "Page diagnostics",
         )
@@ -245,12 +245,12 @@ export class CaptureOpening extends Command.Service<CaptureOpening>()(
 
 const captureOpeningLayer = CaptureOpening.toLayer(
   Effect.gen(function* () {
-    const layerClient = yield* LayerClient;
+    const serverClient = yield* ServerClient;
     return ({ intent }) =>
       Effect.promise(async () => {
         const resolver = offlineInteractive
           ? null
-          : await import("/checks/locate.js").catch(() => null);
+          : await import("/probes/locate.js").catch(() => null);
         const view = await readCurrentUserView();
         if (!intent()) return PageInspectionMessage.CaptureCancelled();
         const located = new Map<Observation, WeakRef<Element>>();
@@ -268,7 +268,7 @@ const captureOpeningLayer = CaptureOpening.toLayer(
         }
         const available =
           !offlineInteractive &&
-          layerClient.sessionIsActive() &&
+          serverClient.sessionIsActive() &&
           Number.isInteger(view.revision);
         // Single-value copy rows (share link, session reference) lead structured fact blocks.
         const identity: IdentityRow[] = pageControls()
@@ -793,7 +793,7 @@ const BrowserSection = (
           ),
           CopyableDisclosure(
             h,
-            "browser observations and locations",
+            "browser views and locations",
             JSON.stringify(view, null, 2),
           ),
         ),

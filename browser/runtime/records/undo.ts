@@ -21,7 +21,7 @@
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action's ids are words only
    in the document it was made in, so the server serves what the head did in that
-   document's words (`gesture`, `GestureWords.gesture`), and the widget goes by its name
+   document's words (`action`, `ActionWords.action`), and the widget goes by its name
    on this page.
    An exact control's older entry carries no such reading, so its undo names only the
    widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
@@ -128,7 +128,7 @@
    the page can take back was logged by the reading the page held when it was made, or
    was on its way from this page then. So a newer gesture, in this tab or another, takes
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
-   between versions, is ordered the same way, and no clock decides. Inside a freshly
+   between revisions, is ordered the same way, and no clock decides. Inside a freshly
    reopened, untouched editor for that same draft, ⌘Z is undo's rather than the box's
    (`reopenedBoxes`), so clicking back into a box whose words just vanished and pressing
    ⌘Z brings them back. Taking it back gives its words
@@ -227,7 +227,11 @@ import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import type { CompleteUnion, EventMap, ServedGesture } from "../../types/contract.js";
+import type {
+  CompleteUnion,
+  EventMap,
+  ServedActionWords,
+} from "../../types/contract.js";
 import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
 import type { createThreadDestinations } from "./thread/destination.js";
@@ -258,7 +262,7 @@ type GestureFields<E> = E extends unknown
         | "about"
         | "revision"
         | "base"
-        | "action"
+        | "verb"
         | "detail"
       >
     >
@@ -281,7 +285,6 @@ type Discard = Omit<Discarded, "at"> & {
   message: string | null;
   widget: string | null;
 };
-type Gesture = ServedGesture;
 type UserIntent = ReturnType<typeof retainUserIntent>;
 type UndoPlace =
   | {
@@ -309,14 +312,14 @@ function widgetNamed(get: AtomRead, id: string | null | undefined): Inline {
 function actionWords(
   get: AtomRead,
   event: { widget?: string | undefined },
-  gesture: Gesture | undefined,
+  action: ServedActionWords | undefined,
 ): Inline {
   const widget = widgetNamed(get, event.widget);
-  switch (gesture?.form) {
+  switch (action?.form) {
     case "choice":
       return joinInline(
         [
-          `chose ${gesture.chosen.map((words) => quoted(words)).join(", ") || "nothing"} in `,
+          `chose ${action.chosen.map((words) => quoted(words)).join(", ") || "nothing"} in `,
           widget,
         ],
         "",
@@ -324,7 +327,7 @@ function actionWords(
     case "move":
       return joinInline(
         [
-          `moved ${quoted(gesture.unit)}${gesture.to ? ` to ${quoted(gesture.to)}` : ""} in `,
+          `moved ${quoted(action.unit)}${action.to ? ` to ${quoted(action.to)}` : ""} in `,
           widget,
         ],
         "",
@@ -332,19 +335,19 @@ function actionWords(
     case "edit":
       return joinInline(["edited ", widget], "");
     case "add":
-      return joinInline([`added ${quoted(gesture.words)} to `, widget], "");
+      return joinInline([`added ${quoted(action.words)} to `, widget], "");
     case "set": {
-      const value = labelWords(gesture.value);
+      const value = labelWords(action.value);
       return value
         ? joinInline(["set ", widget, ` to ${quoted(value)}`], "")
         : joinInline(["cleared ", widget], "");
     }
     case "answer": {
-      const chosen = gesture.chosen.map((words) => quoted(words)).join(", ");
+      const chosen = action.chosen.map((words) => quoted(words)).join(", ");
       return joinInline(["answered ", widget, chosen ? ` with ${chosen}` : ""], "");
     }
     case "verb":
-      return joinInline([`recorded “${gesture.verb}” on `, widget], "");
+      return joinInline([`recorded “${action.verb}” on `, widget], "");
     default:
       return joinInline(["updated ", widget], "");
   }
@@ -365,7 +368,7 @@ function reactionPlace(event: {
 function gestureWords(
   get: AtomRead,
   event: UndoEvent,
-  gesture: Gesture | undefined,
+  action: ServedActionWords | undefined,
 ): Inline {
   if (event.emoji)
     return joinInline([`${event.emoji} reaction on `, reactionPlace(event)], "");
@@ -391,7 +394,7 @@ function gestureWords(
     case "reply":
       return `${event.kind === "comment" ? "commented" : "replied"} ${event.text ? quoted(event.text, 48) : "with a drawing"}`;
     default:
-      return actionWords(get, event, gesture);
+      return actionWords(get, event, action);
   }
 }
 
@@ -449,10 +452,10 @@ function writtenIn(
   const text = event.text ?? "";
   switch (event.kind) {
     case "action": {
-      const { widget, action, detail, meaning } = event;
+      const { widget, verb, detail, meaning } = event;
       const words = detail ? declaredWords({ detail, meaning }) : null;
-      return widget && action && words
-        ? { ctx: widgetDraft(widget, action), text: words }
+      return widget && verb && words
+        ? { ctx: widgetDraft(widget, verb), text: words }
         : null;
     }
     case "comment": {
@@ -503,7 +506,7 @@ const sendingFrom = (unresolved: ReturnType<typeof readApplication>["unresolved"
   unresolved.map((entry) => entry.event.attempt);
 // The attempts of the gestures the page can still take back: on their way to the
 // log, on the undo list, or in the discard stack. One taken back is in none. Null
-// between versions, when the page holds no undo list.
+// between revisions, when the page holds no undo list.
 function takeableWith(get: AtomRead) {
   const view = get(runtimeAtoms.view);
   if (!view) return null;
@@ -534,29 +537,29 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
-const LOOKUP_GESTURE = Symbol();
+const LOOKUP_ACTION = Symbol();
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
 const said = (
   get: AtomRead,
   event: UndoEvent | Discard,
-  knownGesture: Gesture | undefined | typeof LOOKUP_GESTURE = LOOKUP_GESTURE,
+  knownAction: ServedActionWords | undefined | typeof LOOKUP_ACTION = LOOKUP_ACTION,
 ): Inline => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
   // By attempt as well, since an action still in the ledger goes by its pending id.
-  const gesture =
-    knownGesture !== LOOKUP_GESTURE
-      ? knownGesture
+  const action =
+    knownAction !== LOOKUP_ACTION
+      ? knownAction
       : get(runtimeAtoms.undo).find(
           (entry) =>
             entry.event.id === event.id ||
             (event.attempt !== undefined && entry.event.attempt === event.attempt),
-        )?.gesture;
+        )?.action;
   return (
     (event.attempt ? get(gestures.atom).get(event.attempt)?.says : undefined) ??
-    gestureWords(get, event, gesture)
+    gestureWords(get, event, action)
   );
 };
 // ...and how long ago it was made, as one clause (the header).
@@ -622,7 +625,7 @@ const projectionPart = selectPart((root) => root.effective.projection);
 const obligationsByIdPart = selectPart((root) => root.effective.obligations.byId);
 type RegionUndoEntry = Readonly<{
   event: UndoEvent;
-  gesture: Gesture | undefined;
+  action: ServedActionWords | undefined;
 }>;
 const NO_REGION_UNDO: ReadonlyMap<string, RegionUndoEntry> = new Map();
 
@@ -667,14 +670,14 @@ const regionUndoIndexAtom: Atom.Atom<ReadonlyMap<string, RegionUndoEntry>> = Ato
     const projection = get(projectionPart.atom);
     const obligationsById = get(obligationsByIdPart.atom);
     const byRegion = new Map<string, RegionUndoEntry>();
-    const file = (event: UndoEvent, gesture: Gesture | undefined) => {
+    const file = (event: UndoEvent, action: ServedActionWords | undefined) => {
       if (event.kind !== "action" || !event.widget) return;
       if (projection.pendingWithdrawals.has(event.id)) return;
       const widget = sourceIndex.get(event.widget);
       if (!activeWidgetForRegionUndo(widget, doc, obligationsById)) return;
       for (let cur: SourceElement | undefined = widget; cur; cur = parents.get(cur)) {
         const id = cur.attrs.id;
-        if (id && !byRegion.has(id)) byRegion.set(id, { event, gesture });
+        if (id && !byRegion.has(id)) byRegion.set(id, { event, action });
         if (
           id &&
           declarationForTag(doc.registry, cur.tag)?.["reading-role"] === "group"
@@ -700,7 +703,7 @@ const regionUndoIndexAtom: Atom.Atom<ReadonlyMap<string, RegionUndoEntry>> = Ato
         undefined,
       );
     }
-    for (const { event, gesture } of get(runtimeAtoms.undo)) file(event, gesture);
+    for (const { event, action } of get(runtimeAtoms.undo)) file(event, action);
     return byRegion;
   },
 ).pipe(Atom.keepAlive);
@@ -713,7 +716,7 @@ const regionUndoEntry = (get: AtomRead, region: string): RegionUndoEntry | null 
  *  asking widgets, exhibits, and offline pages), or null when none stands. */
 export const readUndo = (get: AtomRead, region: string): string | null => {
   const entry = regionUndoEntry(get, region);
-  return entry ? `Undo: ${inlineText(said(get, entry.event, entry.gesture))}` : null;
+  return entry ? `Undo: ${inlineText(said(get, entry.event, entry.action))}` : null;
 };
 // Whether taking back this exact gesture now takes back what the user sees. The
 // ordered ledger sends the undo behind everything already queued, the target's own
@@ -1056,7 +1059,7 @@ export function createUndo({
     const message = rewrite?.part === "rewrite" ? rewrite.name : null;
     const widget =
       message === null && at ? (aimTargetAt(at)?.anchor.section ?? null) : null;
-    // Both stand whether or not the page holds an undo list now, as between versions,
+    // Both stand whether or not the page holds an undo list now, as between revisions,
     // so a list that arrives later is ordered by them. A page that has read none of the
     // log has read through none of it.
     const before = {

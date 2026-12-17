@@ -166,7 +166,7 @@ class LeafHTTPServer:
     samples: dict
     # Optional hook invoked once a browser event is admitted on this server's page
     # (http_routes.accept_event_route), wired to RowPublisher.nudge so neighbors see
-    # gestures without waiting for the next presence tick.
+    # updates without waiting for the next presence tick.
     on_admitted: Callable[[], None] | None = None
 
     def __init__(self, address, endpoint) -> None:

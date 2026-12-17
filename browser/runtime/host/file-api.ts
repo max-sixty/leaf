@@ -11,7 +11,11 @@
    the page's server, under a widget's `ReadFile` and `SaveFile` (effect-widget.js). */
 import { Atom } from "/vendor/effect-ui.js";
 import { pageUrl, serverReachable, serverReachableWith } from "../state/context.js";
-import { LayerClient, LayerRefused, RequestError } from "../transport/layer-client.js";
+import {
+  ServerClient,
+  LayerRefused,
+  RequestError,
+} from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 import { applicationState } from "../state/semantic-state.js";
 import type { AtomRead } from "../base/state-atom.js";
@@ -20,7 +24,7 @@ import type { ServedFileSnapshot } from "../../types/contract.js";
 async function request<T>(binding: string, options: RequestInit = {}): Promise<T> {
   if (!serverReachable()) throw new Error("File editing is available in live pages.");
   try {
-    return await getService(LayerClient).requestJson(
+    return await getService(ServerClient).requestJson(
       pageUrl(`api/files/${encodeURIComponent(binding)}`),
       { cache: "no-store", ...options },
       "file",

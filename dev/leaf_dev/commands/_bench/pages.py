@@ -122,7 +122,7 @@ def history_sections(_n: int) -> str:
     """`PATCH`, 16 sections that ask, and a 17th whose question is settled and so
     doesn't ask. A read lists a question that doesn't ask now only if it once asked,
     which it learns from what the log records of each replaced version
-    (`replaced_versions`), so its cost grows with the log rather than with the
+    (`replaced_revisions`), so its cost grows with the log rather than with the
     versions' documents."""
     sections = "".join(ask(g) for g in range(1, 17)) + ask(17, settled=True)
     return page("Questions", PATCH + sections)
@@ -558,7 +558,7 @@ def pick(g: int, *options: int, revision: int = 1) -> dict:
         "author": "user",
         "revision": revision,
         "widget": f"o{g}",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": [f"o{g}-{i}" for i in options]},
         # Each ask takes several options, so a pick leaves it open until Done.
         "answered": False,
@@ -573,7 +573,7 @@ def move(b: int, j: int, k: int) -> dict:
         "author": "user",
         "revision": 1,
         "widget": f"b{b}",
-        "action": "move",
+        "verb": "move",
         "detail": {"unit": f"b{b}-todo{j}", "value": f"b{b}-done", "rank": f"{k:05d}i"},
     }
 

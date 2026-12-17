@@ -29,7 +29,7 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread, thread_row
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 NAME = f"{PREVIEW} .lf-preview-word"

@@ -64,7 +64,7 @@ import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
 
 
 
-// Each row of Versions is named by the version it is (`rowKey`), so the row the user
+// Each row of Versions is named by the revision it is (`rowKey`), so the row the user
 // stood on comes back as they left it (records/history.js), whichever versions the list
 // has gained since.
 const versionKey = (entry                 )         =>
@@ -294,11 +294,11 @@ export function createMenuController({
     const { summaryParts, adds, addsParts } = getStatus(get);
     const offered = offeredMenuRows(all, get);
     // The menu grows upward from the row, so a row news adds or takes away, such as the
-    // newer version a revision offers, would carry every row above it up or down under
-    // the reader. So while one opening of the menu stands, its rows keep the seats they
-    // first took (`menuSeats`): a row news takes off offer stands disabled, and one news
-    // offers joins at the next opening. Its head holds its own lines while it is drawn
-    // (`MenuStatus`, panel/menu-view.ts).
+    // newer revision an activation offers, would carry every row above it up or down
+    // under the reader. So while one opening of the menu stands, its rows keep the
+    // seats they first took (`menuSeats`): a row news takes off offer stands disabled,
+    // and one news offers joins at the next opening. Its head holds its own lines while
+    // it is drawn (`MenuStatus`, panel/menu-view.ts).
     const now = new Map(offered.map((row) => [row.key, row]));
     const seats = seated ?? offered;
     return {
@@ -325,7 +325,7 @@ export function createMenuController({
     };
   }
 
-  // A version the user chose, by its row, its number or the menu's search, shows once
+  // A revision the user chose, by its row, its number or the menu's search, shows once
   // the panel is put away.
   const showVersion = (entry                   ) =>
     putAwayThen(() => versionPicker.activate(entry));
@@ -384,7 +384,7 @@ export function createMenuController({
 
   // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
   // it offers to compare with (features/version-picker.js, `selection.offered`), else at the
-  // version shown.
+  // revision shown.
   function versionsProps(get           = readAtom)                    {
     const { rows, picker, selection, latest } = get(versionsAtom);
     return {
@@ -410,8 +410,8 @@ export function createMenuController({
     };
   }
 
-  // A version's row and its digit show it pinned; `l` opens the live latest version from
-  // an older one, as Open latest does; Compare and `v` compare with it. Each puts
+  // A version's row and its digit show it pinned; `l` opens the live latest revision
+  // from an older one, as Open latest does; Compare and `v` compare with it. Each puts
   // Versions away first.
   function heardVersions(event                    ) {
     if (event._tag === "RequestedShow") showVersion(event);

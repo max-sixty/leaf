@@ -78,7 +78,7 @@ from leaf.base.schema import SERVICE_FILE
 from leaf.base.server import SERVICE
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
     rendered,
     start_near_work,
@@ -1118,7 +1118,7 @@ def test_leaves_keep_focus_through_reordering_and_stay_in_the_list_on_removal(
 
 @pytest.mark.watch_shifts
 def test_the_feature_gallery_has_no_serious_wcag_a_or_aa_violations(browser, serve):
-    """Axe covers semantic failures the render gate cannot see: an unnamed control,
+    """Axe covers semantic failures the render check cannot see: an unnamed control,
     an invalid role relationship, or a contrast failure can occupy a perfectly good
     box and still shut a user out. Keep the scope to WCAG A/AA and actionable
     serious/critical findings; layout and accessibility-tree snapshots belong to

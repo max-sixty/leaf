@@ -29,7 +29,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.readings import undeclared_attributes
+from leaf.pages.render_check.readings import undeclared_attributes
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -144,7 +144,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     # Open is the row's own expanded state and nothing else. The group wore an `open`
     # attribute here too, in a namespace its entry closes, which no version carries and
     # no consumer reads — while shallowSigs, whose exclusion list is exactly what no
-    # version can assert, counted it as state the author had written. The render gate
+    # version can assert, counted it as state the author had written. The render check
     # asks the same of every example and cannot reach this moment: a group arrives
     # closed, and nothing it does opens one.
     assert row.get_attribute("aria-expanded") == "true"

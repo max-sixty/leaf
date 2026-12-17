@@ -14,7 +14,7 @@
    the application sends outside the gesture queue (host/delivery.js). A refused receipt
    leaves the message unread and is retried only on a new visit. A leaf.page visitor who
    has only read the page has no private page to record a read in, so exposure counts
-   only while the session is active (transport/layer-client.js), as panel/user-view.js reports a view
+   only while the session is active (transport/server-client.js), as panel/user-view.js reports a view
    only then, and a pass runs when it turns active; the edge refuses a read sent
    before. A pass also runs on each change to what the page shows of its window
    (dom/geometry.js, `watchRoom`), which includes a nonmodal surface closing: it can reveal
@@ -44,7 +44,7 @@ import {                createStateAtom, readAtom } from "../../base/state-atom.
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
-import { LayerClient } from "../../transport/layer-client.js";
+import { ServerClient } from "../../transport/server-client.js";
 import { getService } from "../../base/document-context.js";
 import { reachAtom, whenDocumentPresented } from "../../state/semantic-state.js";
 import { moved } from "../../state/thread/model.js";
@@ -259,7 +259,7 @@ export function createReadTracking({
       threadsPresented &&
       readAtom(reachAtom).reach === "reached" &&
       document.hasFocus() &&
-      getService(LayerClient).sessionIsActive();
+      getService(ServerClient).sessionIsActive();
     const clips = new Map();
     const completed = new Map                        ();
     const unseenWords = [];
@@ -402,7 +402,7 @@ export function createReadTracking({
     });
     addEventListener("blur", resetExposure);
     addEventListener("load", scheduleScan, true);
-    frameWatches.push(getService(LayerClient).onSessionActive(scheduleScan));
+    frameWatches.push(getService(ServerClient).onSessionActive(scheduleScan));
     frameWatches.push(
       onFrameVisibility((visibility) => {
         if (!visibility || visibility.visible) scheduleScan();

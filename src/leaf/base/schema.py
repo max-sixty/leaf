@@ -204,9 +204,9 @@ VERB_SCHEMA = {
     "additionalProperties": False,
     # An agent's verb moves declared state only, never body words — so the
     # passage reading never has to model one — and never a part's place, which
-    # the stamped version owns and a rank reads between the neighbours a widget
+    # the revision owns and a rank reads between the neighbours a widget
     # shows the user. Its record is required: the gate compares record forms,
-    # and a recordless report would be a claim nothing could check a version
+    # and a recordless report would be a claim nothing could check a revision
     # against. Only the user adds children, and only an agent verb
     # declares `text`.
     "if": {"required": ["writer"]},
@@ -227,8 +227,8 @@ VERBS_SCHEMA = {
 }
 # A widget's obligation: the attributes that make it ask (`when`), the verb whose state
 # is its typed answer (`value`), and the outcome a blanket answer gives (`all`). Whether
-# it is answered is the widget's own word, carried on its gestures
-# (`obligations.gesture_answers`).
+# it is answered is the widget's own word, carried on its actions
+# (`obligations.action_answers`).
 AWAITS_SCHEMA = {
     "type": "object",
     "properties": {
@@ -567,7 +567,7 @@ INSTRUCTIONS_FILE = re.compile(rf"{HTML_NAME}\.md")
 # Media the page shows, named by the hash of their bytes (`page media`). They are the
 # page's content, not the layer's, but served like it, and the
 # naming is what keeps the directory's promise: same name, same bytes, so a
-# version the user approved cannot show them something else later.
+# revision the user approved cannot show them something else later.
 MEDIA_DIR = "media"
 MEDIA_TYPES = {
     ".png": "image/png",
@@ -594,15 +594,15 @@ DATA_DIR = "data"
 # The page's copies of the packages it selects by path (`vendoring`), which every
 # Leaf reading the page composes in place of a directory only `page init` could see.
 PACKAGES_DIR = "packages"
-# The diagnostic request and interaction trace (`interaction_log.py`).
-INTERACTIONS_FILE = "observations.jsonl"
-INTERACTIONS_ARCHIVE_DIR = "observations"
+# The diagnostic request and interaction trace (`observation_log.py`).
+OBSERVATIONS_FILE = "observations.jsonl"
+OBSERVATIONS_ARCHIVE_DIR = "observations"
 PREVIEW_FILE = "preview.json"
 USER_VIEWS_FILE = "user-views.json"
 USER_VIEWS_LOCK = "user-views.lock"
 DRAFTS_FILE = "drafts.json"
 DRAFTS_LOCK = "drafts.lock"
-RENDER_CHECKS_DIR = "checks"
+RENDER_PROBES_DIR = "probes"
 # How long a bare address stays authorized after the last handover link (`host_key`),
 # the lifetime Jupyter gives its login cookie.
 KEY_COOKIE_MAX_AGE = 30 * 24 * 60 * 60
@@ -630,7 +630,7 @@ SESSION_FILES = (
 PAGE_STATE_FILES = (
     LAYER_FILE,
     EVENTS_FILE,
-    INTERACTIONS_FILE,
+    OBSERVATIONS_FILE,
     FILE_BINDINGS_FILE,
     # The user's unsent words, which outlive the process serving them as the log does
     # (`drafts.py`), though no reading of the page counts them (`page_inputs.UNWATCHED`).
@@ -644,7 +644,7 @@ PAGE_OWNED_DIRS = (
     DATA_DIR,
     "page",
     PACKAGES_DIR,
-    INTERACTIONS_ARCHIVE_DIR,
+    OBSERVATIONS_ARCHIVE_DIR,
 )
 # A revision's and a version's file name, without `.html`.
 REVISION_NAME = r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}"
@@ -657,7 +657,7 @@ VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"
 # `leaf-dev site build` writes: a static miss under a session directory is a file the
 # page's container has. `api` is the page server's protocol prefix, which the Worker
 # names with the endpoints under it.
-SESSION_ROUTE_DIRS = (MEDIA_DIR, "revisions", "versions", RENDER_CHECKS_DIR)
+SESSION_ROUTE_DIRS = (MEDIA_DIR, "revisions", "versions", RENDER_PROBES_DIR)
 PAGE_ROUTE_DIRS = ("api", *BROWSER_DIRS, *SESSION_ROUTE_DIRS)
 CONTENT_TYPES = {
     ".js": "application/javascript",

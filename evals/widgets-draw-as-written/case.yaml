@@ -1,6 +1,6 @@
 # Plain `page check` runs a page in a browser only where `needs_browser`
 # (source/browser_judged.py) says so, and a thread message runs before it posts only
-# where it places such a widget (`render_gate/messages.py`). That leaves out widgets
+# where it places such a widget (`render_check/messages.py`). That leaves out widgets
 # that fail on their authored values, such as a playground control whose value is off
 # its step or names no choice, in a page or a thread's markup. Each context has an
 # agent author a widget in a single turn, and `draw_failures.py` reads the

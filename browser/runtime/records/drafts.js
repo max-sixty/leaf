@@ -24,7 +24,7 @@
      orphaned-draft relocation (`moveToPage`).
 
    The page's server keeps each draft (`src/leaf/serving/drafts.py`), because the words must
-   survive reload, version navigation, closing the tab where they were typed, and the
+   survive reload, revision navigation, closing the tab where they were typed, and the
    user moving to another tab or device. This document holds its copy of each
    (`draftCache`), which every box here reads and writes at once, and the copy goes on
    to the server behind the keystroke (`writeDraft`); a page going away sends what is
@@ -121,7 +121,7 @@ import {
   unhandledRunner,
 } from "../base/effect-runtime.js";
 import { DocumentConfig } from "../state/context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
@@ -183,8 +183,8 @@ import { createStateAtom, readAtom, stateOf } from "../base/state-atom.js";
 
 
 // ---------- draft persistence ----------
-// Text the user typed but hasn't sent must survive navigation, reload, version switches
-// and the tab itself. That last one needs a store outside the tab: each
+// Text the user typed but hasn't sent must survive navigation, reload, revision
+// switches and the tab itself. That last one needs a store outside the tab: each
 // round's reply hands the URL over again and the user opens the page from the turn in
 // front of them, so a page's tabs accumulate and the one holding a half-written sentence
 // is as likely to be closed as any other. Tab-local storage carries a draft through
@@ -322,7 +322,7 @@ function publish(ctx        ) {
 
 // The server's record as this document keeps it, less the version it carries apart.
 const recordOf = (
-  record                                          ,
+  record                                            ,
 )                     => {
   if (record === null) return null;
   const { version: _, ...rest } = record;
@@ -489,7 +489,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
     Drafts,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const layerClient = yield* LayerClient;
+      const serverClient = yield* ServerClient;
       const registry = yield* AtomRegistry.AtomRegistry;
       const runRead = yield* FiberHandle.makeRuntime
 
@@ -508,10 +508,10 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         Effect.gen(function* () {
           const payload = yield* executeHttp(
             config.pageUrl("api/drafts"),
-            { headers: layerClient.layerHeaders() },
+            { headers: serverClient.layerHeaders() },
             (response) =>
               Effect.gen(function* () {
-                if (!layerClient.admitResponse(response)) {
+                if (!serverClient.admitResponse(response)) {
                   return yield* new DraftTransferError({
                     message: "drafts belong to another delivery",
                   });
@@ -538,12 +538,12 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         expect                   ,
         record             ,
         keepalive          = false,
-      )                                                                  =>
+      )                                                                    =>
         executeHttp(
           config.pageUrl("api/draft"),
           {
             method: "POST",
-            headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.layerHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),
@@ -553,7 +553,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           },
           (response) =>
             Effect.gen(function* () {
-              if (!layerClient.admitResponse(response)) {
+              if (!serverClient.admitResponse(response)) {
                 return yield* new DraftTransferError({
                   message: "draft answer belongs to another delivery",
                 });
@@ -565,7 +565,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
               }
               return (yield* Effect.tryPromise(() =>
                 response.json(),
-              ))                    ;
+              ))                      ;
             }),
         );
 
@@ -619,7 +619,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       };
 
       const onBeforeUnload = (event                   ) => {
-        if (layerClient.takeLeafUnload()) return;
+        if (serverClient.takeLeafUnload()) return;
         const stranded = [...draftCache].some(
           ([ctx, { durable }]) =>
             !durable &&
@@ -720,7 +720,7 @@ export const draftsWaiting = () =>
 function heardWrite(
   ctx        ,
   sent             ,
-  { written, settled, store, version, record }                  ,
+  { written, settled, store, version, record }                    ,
   onReadNeeded            ,
   flushWrites            ,
 ) {

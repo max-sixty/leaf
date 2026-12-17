@@ -23,7 +23,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -486,7 +486,7 @@ def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_dra
     with sending(answering, "the added option"):
         field.press("Enter")
     assert [
-        event["action"]
+        event["verb"]
         for event in events_model.read_events(serve.page_dir)
         if event.get("widget") == "store-choice"
     ] == ["add", "choose"]
@@ -575,7 +575,7 @@ def test_an_answer_saves_the_open_draft_before_the_card_moves_on(browser, serve)
     edits = [
         event["detail"]["value"]
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ]
     assert edits == ["Thanks for the report. Sorry for the wait."], edits
 

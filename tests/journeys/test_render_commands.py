@@ -46,13 +46,13 @@ from render_harness import (
     reported_browser_errors,
 )
 
-from leaf.pages.render_gate import command as render_command_model
-from leaf.pages.render_gate.command import PIN_VARIABLE
-from leaf.pages.render_gate.page_code import run_page_code
-from leaf.pages.render_gate.screens import screens_dir
+from leaf.pages.render_check import command as render_command_model
+from leaf.pages.render_check.command import PIN_VARIABLE
+from leaf.pages.render_check.page_code import run_page_code
+from leaf.pages.render_check.screens import screens_dir
 from leaf.pages.validation.command import check_page
 from leaf.serving import user_views
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
 
@@ -170,7 +170,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             "author": "user",
             "revision": 1,
             "widget": "ship",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["ship-now"]},
             "answered": True,
         },
@@ -626,7 +626,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate import version as render_gate_model
+from leaf.pages.render_check import version as render_check_model
 
 
 @pytest.mark.shifts_unsurveyed
@@ -728,7 +728,7 @@ def test_render_reads_widget_chrome_where_it_stands(
     # Leaf's own modules (`test_page_fixture_renders`), not the gate's.
     assert [
         said
-        for said in render_checks_model.evaluate_probe(page, "wordsInFormControls")
+        for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")
         if said["at"] == "<lf-option id=c-lax>"
     ] == [
         {
@@ -741,7 +741,7 @@ def test_render_reads_widget_chrome_where_it_stands(
     consume_browser_errors(page, '<lf-shot id="shot-pair"> failed')
     page.close()
 
-    failures = render_gate_model.render_version(browser.unwatched, url).failures
+    failures = render_check_model.render_revision(browser.unwatched, url).failures
     pair = [f for f in failures if f.code == "console-error"]
     assert pair and all(
         "shot-pair" in f.values["text"]
@@ -836,7 +836,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
 
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.goto(url)
-    render_checks_model.wait_until_ready(page)
+    render_probes_model.wait_until_ready(page)
     comparison = page.locator("lf-shot .lf-shotcomparison")
     handle = comparison.get_by_role("slider")
     handle_face = comparison.locator(".lf-shot-divider-handle")
@@ -1064,7 +1064,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(slider).to_be_focused()
     # Wait for the shot's Busy and async image decoding after recovery from refusal.
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     expect(shot.locator(".lf-shotframe img").first).to_have_js_property(
         "naturalWidth", 1200
     )
@@ -1204,10 +1204,10 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     # and a page that cannot start is read no further. A page that refuses never
     # upgrades, so a reading that missed the refusal would wait out each page's
     # deadline, shortened here.
-    monkeypatch.setattr(render_checks_model, "HANDOVER_DEADLINE_MS", 20_000)
+    monkeypatch.setattr(render_probes_model, "HANDOVER_DEADLINE_MS", 20_000)
     routed = RoutedBrowser(fail_helper=True)
     folded = []
-    reading = render_gate_model.render_version(routed, url, page_code=folded)
+    reading = render_check_model.render_revision(routed, url, page_code=folded)
     assert folded == failed
     assert (reading.findings, routed.opened) == ([], 1)
 
@@ -1233,7 +1233,7 @@ def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, se
 
     clean = serve(leaf_page("Passes", '<p id="words">Words.</p>'))
     folded = []
-    reading = render_gate_model.render_version(
+    reading = render_check_model.render_revision(
         bidi_firefox.unwatched, clean, page_code=folded
     )
     assert (folded, reading.failures) == ([], []), reading.findings
@@ -1243,7 +1243,7 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
     browser, serve, monkeypatch
 ):
     """A module that throws only on a device with touch input leaves its widget drawn
-    at the desktop window, where the render gate reads the page, and failed on the
+    at the desktop window, where the render check reads the page, and failed on the
     phone the check opens for its phone screens. `page check --render` reports that
     as a failure in the page's own words, saying which screens the page was opened
     for, and saves no screens: the desktop screens it had taken by then leave the

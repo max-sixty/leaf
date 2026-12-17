@@ -17,7 +17,7 @@ from render_harness import (
     resized,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

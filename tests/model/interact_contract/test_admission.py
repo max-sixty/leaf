@@ -19,11 +19,11 @@ from interact_support import (
     fetch,
     lock_contention,
     model_layer,
-    publish,
-    published,
     queue_board_registry,
     refused_on,
     served_state_error,
+    stamp_version,
+    stamped,
     wait_for,
     with_modules,
 )
@@ -84,7 +84,7 @@ STATED_LOG = [
 ]
 
 
-STATED_PICK = {"kind": "action", "author": "user", "revision": 1, "action": "choose"}
+STATED_PICK = {"kind": "action", "author": "user", "revision": 1, "verb": "choose"}
 
 
 @pytest.mark.parametrize("unit", ["row", "widget"])
@@ -119,7 +119,7 @@ def test_an_outcome_field_does_not_make_a_domain_action_a_decision(unit):
             "id": "e1",
             "seq": 1,
             "widget": "review",
-            "action": "review",
+            "verb": "review",
             "detail": {"row": "test-row", "outcome": "pass"},
         },
     )
@@ -158,7 +158,7 @@ def test_an_ordinary_outcome_answers_its_condition_without_withdrawing_a_proposa
             {
                 **STATED_PICK,
                 "widget": "proposal",
-                "action": "review",
+                "verb": "review",
                 "detail": {"outcome": outcome},
                 "answered": answers,
             }
@@ -224,7 +224,7 @@ def test_instance_contracts_validate_complete_values_at_admission(
             {
                 **STATED_PICK,
                 "widget": widget,
-                "action": "submit",
+                "verb": "submit",
                 "detail": {"payload": payload},
             },
         )
@@ -266,7 +266,7 @@ def test_instance_contracts_read_the_sending_revision_and_recheck_changed_domain
             "id": "e1",
             "seq": 1,
             "widget": "input",
-            "action": "submit",
+            "verb": "submit",
             "detail": {"payload": {"count": 7}},
         },
     )
@@ -343,7 +343,7 @@ def test_instance_contracts_follow_the_widget_in_thread_markup(
         {
             "kind": "action",
             "widget": "thread-input",
-            "action": "submit",
+            "verb": "submit",
             "detail": {"payload": {"count": 7}},
         },
     ]
@@ -388,7 +388,7 @@ STATED_MOVE = {
     "author": "user",
     "revision": 1,
     "widget": "triage",
-    "action": "move",
+    "verb": "move",
 }
 
 
@@ -423,7 +423,7 @@ def test_a_pick_names_only_options_its_group_holds():
         {
             **STATED_PICK,
             "widget": "live-pick",
-            "action": "add",
+            "verb": "add",
             "detail": {"option": "live-mine", "text": "My own way"},
             "answered": False,
         },
@@ -452,7 +452,7 @@ def test_history_keeps_a_pick_as_made():
     retired = model.leaf_page(
         "Route", '<h1>Route</h1><lf-activity id="feed"></lf-activity>'
     )
-    pick = {"kind": "action", "widget": "route", "action": "choose", "answered": True}
+    pick = {"kind": "action", "widget": "route", "verb": "choose", "answered": True}
     events = (
         {**pick, "detail": {"value": ["fast"]}},
         {**pick, "detail": {"value": ["slow"]}},
@@ -463,7 +463,7 @@ def test_history_keeps_a_pick_as_made():
     history = model.reading({1: question, 2: retired}, events)["history"]
     for row in history:
         assert served_state_error(row, "HistoryRow") is None
-    assert [(row["id"], row["gesture"], row["undone"]) for row in history] == [
+    assert [(row["id"], row["action"], row["withdrawn"]) for row in history] == [
         ("e2", {"form": "choice", "chosen": ["Slow path"]}, True),
         ("e1", {"form": "choice", "chosen": ["Fast path"]}, False),
     ]
@@ -488,7 +488,7 @@ def test_history_words_a_pick_of_an_added_option_by_what_the_user_wrote():
         return {
             "kind": "action",
             "widget": "route",
-            "action": "add",
+            "verb": "add",
             "detail": {"option": "route-mine", "text": text},
             "answered": False,
         }
@@ -496,7 +496,7 @@ def test_history_words_a_pick_of_an_added_option_by_what_the_user_wrote():
     pick = {
         "kind": "action",
         "widget": "route",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["route-mine"]},
         "answered": True,
     }
@@ -512,7 +512,7 @@ def test_history_words_a_pick_of_an_added_option_by_what_the_user_wrote():
     history = model.reading(question, events)["history"]
     for row in history:
         assert served_state_error(row, "HistoryRow") is None
-    assert [(row["id"], row["gesture"]) for row in history] == [
+    assert [(row["id"], row["action"]) for row in history] == [
         ("e6", {"form": "choice", "chosen": ["Ship everything"]}),
         ("e5", {"form": "add", "words": "Ship everything"}),
         ("e2", {"form": "choice", "chosen": ["Ship half"]}),
@@ -546,13 +546,13 @@ def test_history_and_undo_say_the_value_a_user_set():
         {
             "kind": "action",
             "widget": "plan",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": "team"},
         },
         {
             "kind": "action",
             "widget": "detail",
-            "action": "set",
+            "verb": "set",
             "detail": {"value": "7"},
         },
     )
@@ -560,12 +560,12 @@ def test_history_and_undo_say_the_value_a_user_set():
     reading = model.reading(page, events, registry=registry)
     for row in reading["history"]:
         assert served_state_error(row, "HistoryRow") is None
-    assert [(row["id"], row["gesture"]) for row in reading["history"]] == [
+    assert [(row["id"], row["action"]) for row in reading["history"]] == [
         ("e2", {"form": "set", "value": "7"}),
         ("e1", {"form": "set", "value": "team"}),
     ]
     [view] = reading["views"].values()
-    assert view["undo"][0]["gesture"] == {"form": "set", "value": "7"}
+    assert view["undo"][0]["action"] == {"form": "set", "value": "7"}
 
 
 def test_history_and_undo_say_what_done_answered_with():
@@ -583,14 +583,14 @@ def test_history_and_undo_say_what_done_answered_with():
         {
             "kind": "action",
             "widget": "route",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["fast", "slow"]},
             "answered": False,
         },
         {
             "kind": "action",
             "widget": "route",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -600,9 +600,9 @@ def test_history_and_undo_say_what_done_answered_with():
     answered = {"form": "answer", "chosen": ["Fast path", "Slow path"]}
     for row in reading["history"]:
         assert served_state_error(row, "HistoryRow") is None
-    assert reading["history"][0]["gesture"] == answered
+    assert reading["history"][0]["action"] == answered
     [view] = reading["views"].values()
-    assert view["undo"][0]["gesture"] == answered
+    assert view["undo"][0]["action"] == answered
 
 
 def test_a_widget_that_asks_says_on_each_gesture_whether_it_is_answered():
@@ -758,13 +758,13 @@ def test_a_created_child_is_its_actions_unit_and_its_words_stay_payload():
     ) == ["group", "user-child"]
 
 
-def test_server_takes_back_only_a_gesture_in_force_of_the_users_own(server, page_dir):
+def test_server_withdraws_only_an_event_in_force_of_the_users_own(server, page_dir):
     """`undoes` is checked completely where it enters, so nothing downstream asks a
     second time whether it points at something real. What an undo may name is one
-    unwithdrawn gesture of the user's own: an agent's `leaf thread resolve` is not
-    theirs to take back, an undo is not itself undoable (that would be a redo), and
-    one gesture cannot be taken back twice."""
-    publish(page_dir)
+    unwithdrawn event of the user's own: an agent's `leaf thread resolve` is not
+    theirs to withdraw, an undo is not itself undoable (that would be a redo), and
+    one event cannot be withdrawn twice."""
+    stamp_version(page_dir)
     posted = json.loads(
         fetch(
             f"{server}/api/event",
@@ -783,10 +783,10 @@ def test_server_takes_back_only_a_gesture_in_force_of_the_users_own(server, page
 
     for bad, says in [
         ({"kind": "undo", "undoes": "nope"}, "unknown"),
-        # The user's own gestures only.
+        # The user's own events only.
         (
             {"kind": "undo", "undoes": agent_closed["id"]},
-            "not the user's own gesture",
+            "not the user's own event",
         ),
         # The one field it carries, and the door refuses it in any other shape.
         ({"kind": "undo"}, "'undoes' is a required property"),
@@ -810,7 +810,7 @@ def test_server_takes_back_only_a_gesture_in_force_of_the_users_own(server, page
     # user's history rather than toggling the last gesture on and off.
     status, body = fetch(f"{server}/api/event", data=json.dumps(undone).encode())
     refusal = json.loads(body)
-    assert status == 400 and refused_on(refusal).code == "withdrawn-gesture"
+    assert status == 400 and refused_on(refusal).code == "withdrawn-event"
     assert took_back in refusal["state"]["events"]
     assert refusal["state"]["browser"]["basis"]["through_seq"] >= took_back["seq"]
     status, body = fetch(
@@ -831,7 +831,7 @@ def test_two_concurrent_undos_cannot_both_take_back_one_gesture(
     may arrive together, but the second must read the first withdrawal before it can
     validate its own; otherwise both can truthfully validate against a state neither
     is allowed to append beside the other."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = json.loads(
         fetch(
             f"{server}/api/event",
@@ -910,7 +910,7 @@ def test_two_concurrent_undos_cannot_both_take_back_one_gesture(
     assert {status for status, _ in results} == {200, 400}
     refusal = next(json.loads(body) for status, body in results if status == 400)
     assert refusal["final"] is True
-    assert refused_on(refusal).code == "withdrawn-gesture"
+    assert refused_on(refusal).code == "withdrawn-event"
     undos = [
         event
         for event in events_model.read_events(page_dir)
@@ -922,7 +922,7 @@ def test_two_concurrent_undos_cannot_both_take_back_one_gesture(
 def test_an_empty_agent_name_uses_the_harness_default(
     page_dir, sessionless, monkeypatch
 ):
-    published(page_dir)
+    stamped(page_dir)
     monkeypatch.setenv("LEAF_SESSION_ID", "worker-1")
     monkeypatch.setenv("LEAF_AGENT", "")
 
@@ -939,7 +939,7 @@ def test_the_door_takes_any_one_emoji_from_either_side(page_dir, author):
     read as the ECMAScript it is written in (`registry.schema`): a plain, modified or
     joined emoji, a flag or a keycap goes in from either side, and words or two emoji
     are refused."""
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_command(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "why?"}
     )
@@ -957,7 +957,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
     the two and never both, one emoji, whether or not the layer offers it, and no
     suggestion, hold, or markup riding beside it. What the door lets through it
     also lets the user take back, answered or not."""
-    publish(page_dir)
+    stamp_version(page_dir)
     root = json.loads(
         fetch(
             f"{server}/api/event",
@@ -1031,7 +1031,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
     assert status == 400, body
     answer = json.loads(body)
     assert answer["final"] is True, body
-    assert refused_on(answer).code == "withdrawn-gesture", body
+    assert refused_on(answer).code == "withdrawn-event", body
     # Nothing stood on it, so every thread fold drops it, and nothing may name it as a
     # parent: a reply to it would open a thread with no root.
     status, body = fetch(
@@ -1077,13 +1077,13 @@ def test_admission_names_dependencies_and_revendoring_preserves_their_meaning(
 
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="picks">')
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
     revision = latest_revision(page_dir)
     command = {
         "kind": "action",
         "revision": revision,
         "widget": "picks",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["flag-first"]},
         "answered": True,
         "attempt": "named-dependencies",
@@ -1125,7 +1125,7 @@ def test_created_ids_cannot_collide_across_page_and_thread_content():
         {
             "kind": "action",
             "widget": "thread-options",
-            "action": "add",
+            "verb": "add",
             "detail": {"option": "elm", "text": "Elm"},
             "answered": False,
         },
@@ -1139,7 +1139,7 @@ def test_created_ids_cannot_collide_across_page_and_thread_content():
                     {
                         "kind": "action",
                         "widget": widget,
-                        "action": "add",
+                        "verb": "add",
                         "detail": {"option": identity, "text": "Duplicate"},
                         "answered": False,
                     },
@@ -1153,7 +1153,7 @@ def test_several_events_land_together_or_not_at_all(page_dir):
     none of them where any is refused, a retry naming another payload included."""
     from leaf.records.transaction import PageTransaction
 
-    publish(page_dir)
+    stamp_version(page_dir)
     before = events_model.read_events(page_dir)
     asked = {"kind": "comment", "author": "user", "revision": 1, "attempt": "a" * 16}
     with PageTransaction(page_dir) as page, pytest.raises(events_model.AttemptConflict):

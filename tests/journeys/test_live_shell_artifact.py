@@ -63,7 +63,7 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
     append_event(
         page_dir,
         {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": 1,
             "revision": activation.revision,

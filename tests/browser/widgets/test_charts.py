@@ -39,7 +39,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -80,11 +80,11 @@ def test_the_covered_words_gate_reads_a_chart_s_labels_and_what_is_shown(
               document.querySelector('main').append(box);
             }"""
         )
-        assert render_checks_model.evaluate_probe(page, "coveredWords") == []
+        assert render_probes_model.evaluate_probe(page, "coveredWords") == []
         page.locator("#saved-state").evaluate("node => node.style.display = 'inline'")
-        assert render_checks_model.evaluate_probe(page, "coveredWords")
+        assert render_probes_model.evaluate_probe(page, "coveredWords")
         page.locator("#saved-state").evaluate("node => node.style.display = 'none'")
-        assert render_checks_model.evaluate_probe(page, "coveredWords") == []
+        assert render_probes_model.evaluate_probe(page, "coveredWords") == []
         page.locator("#states").evaluate("box => box.remove()")
 
     with subtests.test("a tick naming its month on a second line"):
@@ -119,8 +119,8 @@ def test_the_covered_words_gate_reads_a_chart_s_labels_and_what_is_shown(
         )
         # The same named reading with its same-label hold disabled.
         held, reported = (
-            render_checks_model.evaluate_probe(page, "coveredWords"),
-            render_checks_model.evaluate_probe(
+            render_probes_model.evaluate_probe(page, "coveredWords"),
+            render_probes_model.evaluate_probe(
                 page, "coveredWords", {"holdLabelLines": False}
             ),
         )
@@ -158,7 +158,7 @@ def test_the_covered_words_gate_reads_a_chart_s_labels_and_what_is_shown(
         for scrolled in (False, True):
             if scrolled:
                 page.locator("#c-line").scroll_into_view_if_needed()
-            covered = render_checks_model.evaluate_probe(page, "coveredWords")
+            covered = render_probes_model.evaluate_probe(page, "coveredWords")
             assert [f for f in covered if {f["words"], f["covered"]} == set(moved)], (
                 f"two of a chart's labels stood on each other unreported: {covered}",
                 scrolled,
@@ -176,7 +176,7 @@ def test_a_chart_wears_the_page_s_colors_and_turns_over_with_the_scheme(browser,
     painted values would fail here and pass every static check.
 
     Before that, two readings of the same page. A chart that drew nothing still has a
-    box and no console error, so the render gate passes it: each body makes a different
+    box and no console error, so the render check passes it: each body makes a different
     shape of call — rows handed to a mark, a faceted mark, marks stacked by Plot, a line
     over ISO dates on a time scale, dots — and each is counted rather than merely found,
     because a call that lost its data would still draw axes. And a drawing is one
@@ -479,7 +479,7 @@ def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
     page.evaluate("() => import('/vendor/plot.esm.js').then(() => true)")
     held.pop().continue_()
     page.unroute("**/widgets/lf-chart.js")
-    render_checks_model.wait_until_ready(page)
+    render_probes_model.wait_until_ready(page)
     heights = """() => Object.fromEntries(['c-short', 'c-tall'].map(id => [id,
         Number(document.querySelector(`#${id} svg[role=img]`).getAttribute('height'))]))"""
     drawn_for_room = """() => ['c-short', 'c-tall'].every(id => {
@@ -826,7 +826,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     width = svg.get_attribute("width")
     chart.evaluate("el => { el.style.width = `${el.clientWidth - 80}px`; }")
     expect(svg).not_to_have_attribute("width", width)
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
     # A key's step is the user aiming again: it steps on from the point Escape put
@@ -878,7 +878,7 @@ def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
     # Focus by Tab puts the reader on the first point, so the step below goes to the
     # second; its ring says the chart has taken that focus in.
     expect(chart.locator(".lf-chart-at circle")).to_be_visible()
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
 
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.press("ArrowDown")
@@ -942,7 +942,7 @@ def test_a_line_chart_s_step_says_its_place_while_its_series_runs_past_the_windo
     assert top < 0 and bottom > height, (
         "the tall chart's drawing doesn't fill the window"
     )
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
@@ -989,7 +989,7 @@ def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, s
                    scrollBy(0, r.top + r.height / 2 - innerHeight / 2);
                    el.focus({preventScroll: true}); }"""
     )
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
@@ -1430,7 +1430,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
             expect(preview).to_be_hidden()
         page.keyboard.down("Alt")
         if not escaped:
-            render_checks_model.rendered(page)
+            render_probes_model.rendered(page)
             assert said(page) == words.split(", "), chart
         # The aim stands on the ring round a dot, and on the bar Plot drew for a bin.
         aimed = page.locator("[data-lf-aimed]")
@@ -1458,7 +1458,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     assert said(page) == ["week May 11, 2026", "team frontend", "hours 21"]
     # The points the keys reached join no list a reader picks from: each chart offers a
     # screen reader a response to the whole chart and to each of its axes.
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     expect(page.locator(".lf-visual-action")).to_have_text(
         [
             *("Respond to chart", "Respond to y axis, hours", "Respond to x axis"),
@@ -1585,7 +1585,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     )
     chart = page.locator("#p-parts")
     expect(chart.locator("svg[role=img]")).to_be_visible()
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     expect(page.locator(".lf-visual-action")).to_have_text(
         [
             "Respond to chart",
@@ -1714,7 +1714,7 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     # A dot's and a vertex's comment wears a ring round its datum; a bin's is marked on
     # the bar Plot drew, and takes no ring.
     def stands_on_its_datum():
-        render_checks_model.rendered(page)
+        render_probes_model.rendered(page)
         for chart in POINT_IDS:
             drawn = page.evaluate(
                 DATUM_AT, [chart, POINT_SHAPES.get(chart), index[chart]]

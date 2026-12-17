@@ -33,7 +33,7 @@ from leaf.commands import cli as cli_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model
-from leaf.source.render_checks import HANDOVER_DEADLINE_MS, rendered, wait_until_ready
+from leaf.source.render_probes import HANDOVER_DEADLINE_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -337,7 +337,7 @@ plot.fillRect(0, 0, 30, 20);
             "author": "user",
             "revision": 1,
             "widget": "offline-widget",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": "chosen"},
         },
     )

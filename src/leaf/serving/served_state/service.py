@@ -18,9 +18,9 @@ from leaf.agents import presence as presence_model
 from leaf.base.files import (
     latest_revision,
     missing_revision,
-    published_versions,
     revision_names,
     stamped_version,
+    stamped_versions,
 )
 from leaf.base.rows import compact_activity
 from leaf.log.event_log import read_events
@@ -43,7 +43,7 @@ from leaf.source.revision_artifact import (
     RevisionArtifact,
     read_artifact,
     read_revision,
-    version_written,
+    revision_written,
 )
 
 
@@ -65,7 +65,7 @@ class PageSource(Protocol):
     def artifact(self, revision: int) -> RevisionArtifact: ...
     def revision(self, revision: int) -> SourceReading: ...
     def events(self) -> list[dict]: ...
-    def published_versions(self, events: list[dict]) -> set[int]: ...
+    def stamped_versions(self, events: list[dict]) -> set[int]: ...
 
     def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
         """The active revision as the root serves it, or None before the first."""
@@ -123,8 +123,8 @@ class LivePage:
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
 
-    def published_versions(self, events: list[dict]) -> set[int]:
-        return set(published_versions(self.page_dir, events))
+    def stamped_versions(self, events: list[dict]) -> set[int]:
+        return set(stamped_versions(self.page_dir, events))
 
     def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
         with PageTransaction(self.page_dir) as page:
@@ -191,7 +191,7 @@ class LivePage:
                 and source_handed_over(
                     context.presence,
                     context.work.turn,
-                    version_written(self.page_dir),
+                    revision_written(self.page_dir),
                 )
                 else None
             )

@@ -96,7 +96,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
+from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 from leaf_dev.example_data import named_source, patch_manifest
 
@@ -881,7 +881,7 @@ def test_a_thread_on_words_a_decision_retired_stands_on_them_again_once_undone(
         "author": "user",
         "revision": 1,
         "widget": "sug-refill",
-        "action": "decide",
+        "verb": "decide",
         "detail": {"outcome": "accept"},
         "answered": True,
     }
@@ -3709,7 +3709,7 @@ def test_a_removed_subject_keeps_its_thread_open_and_detached(browser, serve):
     quote = thread_head(page, root["id"])
     expect(quote).to_contain_text("The version stamp never lands")
     expect(quote).to_have_attribute("data-lf-detached", "")
-    expect(quote.locator(".lf-anchor-status")).to_have_text("Not in the latest version")
+    expect(quote.locator(".lf-anchor-status")).to_have_text("Not on the page now")
     # With nowhere on the page to go, the view offers no way there.
     expect(
         page.locator(".lf-fp-aux button:enabled[aria-label='Show on page']")
@@ -3771,14 +3771,14 @@ def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
     quote = thread_head(page, option["id"])
     expect(quote).to_have_attribute("data-lf-detached", "")
     expect(quote.locator(".lf-quote-label")).to_have_text(
-        "Not in the latest version · § option · Flag first"
+        "Not on the page now · § option · Flag first"
     )
     expect(thread_head(page, reopened["id"]).locator(".lf-quote-label")).to_have_text(
-        "Not in the latest version · § option · Flag first"
+        "Not on the page now · § option · Flag first"
     )
     # An element with no name of its own goes by its words, as it did while it stood.
     expect(thread_head(page, note["id"]).locator(".lf-quote-label")).to_have_text(
-        "Not in the latest version · § paragraph · Both plans ship by Friday."
+        "Not on the page now · § paragraph · Both plans ship by Friday."
     )
 
 
@@ -4401,7 +4401,7 @@ def test_a_failed_comparison_clears_its_pending_choice_and_can_retry(browser, se
     holding(page, held, 1, "the replacement comparison")
     expect(page.locator("[data-lf-ins-block]")).to_have_count(0)
     held[0].fulfill(status=500, json={"error": "comparison unavailable"})
-    expect_panel_says(page, "Couldn't load v2")
+    expect_panel_says(page, "v2 not loaded")
     consume_browser_errors(page, http_error_console(500))
     page.unroute(comparison_view)
 

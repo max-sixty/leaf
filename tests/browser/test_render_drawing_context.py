@@ -47,7 +47,7 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     # both drawing measurements are over, so its timer cannot enter the counter.
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     audits = []
-    context.route("**/checks/view.js", lambda route: audits.append(route))
+    context.route("**/probes/view.js", lambda route: audits.append(route))
     page = open_page(browser, url, context=context)
     holding(page, audits, 1, "the optional user-view audit")
     assert (
@@ -93,7 +93,7 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     assert len(after_capture) <= 2, after_capture
     for route in audits:
         route.continue_()
-    context.unroute("**/checks/view.js")
+    context.unroute("**/probes/view.js")
 
 
 @pytest.mark.parametrize("scheme,touch", [("light", False), ("dark", True)])

@@ -138,7 +138,7 @@ def page_instructions(
         ]
         if said:
             parts.setdefault("author", []).append(
-                f"# Vocabulary `{name}`\n\n" + "\n\n".join(said)
+                f"# Element `{name}`\n\n" + "\n\n".join(said)
             )
     return {
         audience: "\n\n".join(sections).rstrip() + "\n"

@@ -73,8 +73,8 @@ from browser.threads import dispatch_paste, paste_image
 from leaf.agents import thread as thread_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.log import interaction_log as interaction_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.log import observation_log as observation_model
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import choose_threads_in_panel, open_on_me, panel_tab
 from leaf_dev.panel_paint import ROUTES, ink_box, mark_colours, near, settled
@@ -3442,7 +3442,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
     def visible():
         return [
             row
-            for row in interaction_model.read_interactions(serve.page_dir)
+            for row in observation_model.read_observations(serve.page_dir)
             if row["type"] == "reply_visible" and row.get("reply_id") == progress["id"]
         ]
 
@@ -3508,7 +3508,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     page.locator("body").click(position={"x": 5, "y": 5})
     page.evaluate(
         "async text => (await window.__lfCheckApi()).raiseError(text)",
-        "Couldn't save the draft",
+        "Draft not saved",
     )
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     seat.hover()
@@ -3579,7 +3579,7 @@ def test_floating_menu_tracks_stalled_detail_hidden_by_a_draft(browser, serve, r
     def feedback():
         return [
             row
-            for row in interaction_model.read_interactions(serve.page_dir)
+            for row in observation_model.read_observations(serve.page_dir)
             if row["type"] == "reply_visible" and row.get("reply_id") == progress["id"]
         ]
 
@@ -3852,7 +3852,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     cover = page.locator(".lf-fp-field .lf-compose-error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     value = "node => node.value"
-    page.evaluate(raise_error, ["Couldn't load v1", False])
+    page.evaluate(raise_error, ["v1 not loaded", False])
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     expect(dot).to_be_hidden()
     # A newer one takes the field, and the one it covers waits under the leaf's dot.
@@ -3871,8 +3871,8 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
 
     # Over words its editor holds, an error covers them, and Enter only uncovers
     # them, sending nothing, with the caret at their end for the next key.
-    page.evaluate(raise_error, ["Could not add image — disk full", True])
-    expect(cover).to_have_text("Could not add image — disk full")
+    page.evaluate(raise_error, ["Image not added — disk full", True])
+    expect(cover).to_have_text("Image not added — disk full")
     assert field(page).evaluate(value) == "Could"
     sent = len(events_model.read_events(serve.page_dir))
     page.keyboard.press("Enter")
@@ -3881,7 +3881,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     page.keyboard.type(" it")
     assert field(page).evaluate(value) == "Could it"
     # A caret key uncovers them too, moving the caret as it would.
-    page.evaluate(raise_error, ["Could not add image — disk full", True])
+    page.evaluate(raise_error, ["Image not added — disk full", True])
     page.evaluate("() => { window.fieldError = window.latestError; }")
     expect(cover).to_be_visible()
     page.keyboard.press("ArrowLeft")

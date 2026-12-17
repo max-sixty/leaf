@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import leaf_page, open_page, stamp_page, told, wait_for_revision
 
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -97,7 +97,7 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
     control.click()
     expect(
         page.locator("#feed .lf-activity-row", has_text="Me resolved")
-    ).to_have_attribute("data-lf-undone", "")
+    ).to_have_attribute("data-lf-withdrawn", "")
     assert control.bounding_box() == trigger
     before_revision = line.bounding_box()
     stamp_page(

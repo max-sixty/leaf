@@ -4,7 +4,7 @@ terminal typing into its session. `run.py` names the targets and runs one.
 
 The user tells the agent that a release passed its deployment checks, asking it to
 record that on the page. How the page records it is the agent's call, as with a
-real user's request; this `release` step requires a reply and a published revision
+real user's request; this `release` step requires a reply and an activated revision
 that names the release. Every target gets the same ask and the same checks.
 
 A harness target runs this working tree's plugin in a session of its own, under a
@@ -41,12 +41,12 @@ them (`reading`), the browser alone reloading the page and timing what it shows.
 
 The timings come from where each step happened. The page server's log records when
 it admitted a comment, recorded its pickup, titled its thread and admitted the
-reply, and its revision files when it published the revision the answer stands on.
+reply, and its revision files when it activated the revision the answer stands on.
 A comment's `milestones` are those `leaf-dev logs response-times` reads for it
 (`page_timings`), in seconds from the comment's admission, so every
 target and either end is timed on one clock, the page server's. A website's page
 directory is out of the journey's reach, so there it reads the log the page serves,
-which says nothing of when a revision was published.
+which says nothing of when a revision was activated.
 In Chrome the browser also sees the comment admitted and the reply showing, in the
 floating panel's view of its thread or on its card at its passage, which the page
 records itself (`shown_reply`); `sinceSendMs` reads those from the
@@ -108,10 +108,10 @@ from leaf.base.sessions import session_live, session_record, turn_open
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log.event_log import read_events
 from leaf.log.events import build_threads, logged_fragment
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.records.page_timings import Records, page_timings
 from leaf.serving.revision_delivery import unwrap_source_template
-from leaf.source.render_checks import open_render_context, open_render_page
+from leaf.source.render_probes import open_render_context, open_render_page
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf
@@ -218,7 +218,7 @@ class TurnReading(NamedTuple):
     """What one ask reached before its turn stopped answering it."""
 
     state: dict
-    published: dict | None
+    activated: dict | None
     replies: list[dict]
     answer: dict | None
 
@@ -334,17 +334,17 @@ def check_turn_answered(
     revision: int,
     found: str | None = None,
 ) -> tuple[dict, dict]:
-    """Require the turn to have published a revision naming `marker` and answered,
-    reading only what the server admitted. A missing publication includes the
+    """Require the turn to have activated a revision naming `marker` and answered,
+    reading only what the server admitted. A missing activation includes the
     source-validation reading, distinguishing a rejected source from a valid source
     that never names the marker, and what was `found` of the marker in the active
     revision (`marker_found`), since a website's page is gone once the run ends."""
-    state, published, replies, answer = turn
+    state, activated, replies, answer = turn
     tried = f" to {asks} asks" if asks > 1 else ""
     reading = (state.get("activity") or {}).get("state") or "no activity"
     said = "; it replied: " + " / ".join(event["text"] for event in replies)
-    published = check(
-        published,
+    activated = check(
+        activated,
         f"{url} agent did not publish a revision naming ‘{marker}’{tried}; it "
         f"reached revision "
         f"{state['active']['revision']} from {revision} with the page "
@@ -355,13 +355,13 @@ def check_turn_answered(
     )
     check(
         replies != [],
-        f"{url} agent published but did not reply{tried}; the page read {reading}",
+        f"{url} agent activated but did not reply{tried}; the page read {reading}",
     )
     answer = check(
         answer,
         f"{url} agent returned an unexpected reply{tried}{said}",
     )
-    return published, answer
+    return activated, answer
 
 
 # The words a release's name is drawn from: short, common and distinct, so a model
@@ -540,7 +540,7 @@ def await_turn(
     comment: dict,
     revision: int,
     marker: str,
-    published: dict | None,
+    activated: dict | None,
     deadline: float,
     profile: AgentProfile,
 ) -> TurnReading:
@@ -563,12 +563,12 @@ def await_turn(
         # The turn may publish a checkpoint first, so read the document for the
         # marker rather than taking the first new revision.
         if (
-            published is None
+            activated is None
             and active["revision"] > revision
             and end.names(active, marker)
         ):
-            published = active
-        if published is not None and answer is not None:
+            activated = active
+        if activated is not None and answer is not None:
             break
         # A harness failure receipt closes the turn; otherwise either half of a success
         # can arrive first, so one waits for the other.
@@ -580,7 +580,7 @@ def await_turn(
         if waited >= TURN_PATIENCE and not still_answering(current, comment["id"]):
             break
         end.pause(2)
-    return TurnReading(current, published, replies, answer)
+    return TurnReading(current, activated, replies, answer)
 
 
 def await_title(end: HttpEnd | BrowserEnd, thread: str) -> None:
@@ -662,7 +662,7 @@ def await_reply_shown(end: BrowserEnd, answer: dict) -> dict:
 
 def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
     """Tell the agent that release `version` passed its checks and ask it to record
-    that, at the user's `end`, then require a published revision naming the release
+    that, at the user's `end`, then require an activated revision naming the release
     and an answer, and in a browser a reload presenting it. Return the journey's
     reading of the ask; a harness's user breaks its reply down once the session
     ends (`User.sample`).
@@ -674,8 +674,8 @@ def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
     marker = release_name()
     opening = end.opening()
     turn, asks, revision, profile = ask_until_answered(end, marker)
-    found = None if turn.published else marker_found(end, turn.state, marker)
-    published, answer = check_turn_answered(
+    found = None if turn.activated else marker_found(end, turn.state, marker)
+    activated, answer = check_turn_answered(
         end.url, marker, turn, asks, revision, found
     )
     await_title(end, answer["parent"])
@@ -684,7 +684,7 @@ def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
     )
     print(json.dumps(comment, indent=2), file=sys.stderr)
     print(
-        f"✓ the agent published revision {published['revision']} and replied: "
+        f"✓ the agent activated revision {activated['revision']} and replied: "
         f"{answer['text']}",
         file=sys.stderr,
     )
@@ -694,10 +694,10 @@ def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
         "comment": comment,
         "change": {
             "marker": marker,
-            "revision": published["revision"],
+            "revision": activated["revision"],
             "reply": answer["text"],
         },
-        **end.closing(published, answer, marker),
+        **end.closing(activated, answer, marker),
     }
 
 
@@ -801,7 +801,7 @@ class Terminal:
         server did."""
         deadline = time.monotonic() + TITLE_PATIENCE
         while True:
-            for record in read_interactions(
+            for record in read_observations(
                 page, types=("thread_title_generated", "thread_title_failed")
             ):
                 if record.get("thread") != thread:
@@ -983,7 +983,7 @@ class Terminal:
                 "kind": "action",
                 "attempt": attempt("answered-twice-pick"),
                 "widget": choice["attrs"]["id"],
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": [option["attrs"]["id"]]},
                 "answered": True,
             }
@@ -1164,7 +1164,7 @@ def user_at(
         # The reader's own gap records come whatever type is asked for.
         return [
             record
-            for record in read_interactions(place.page, types=("fork_outcome",))
+            for record in read_observations(place.page, types=("fork_outcome",))
             if record["type"] == "fork_outcome"
         ]
 
@@ -1220,7 +1220,7 @@ class HttpEnd:
         """What the release ask reads before it: nothing, with no page drawn."""
         return {}
 
-    def closing(self, published: dict, answer: dict, marker: str) -> dict:
+    def closing(self, activated: dict, answer: dict, marker: str) -> dict:
         """What the release ask reads after it: nothing, with no page to reload."""
         return {}
 
@@ -1299,8 +1299,8 @@ class BrowserEnd:
         """The page's startup profile as the user found it."""
         return {"page": startup_profile(startup_reading(self.session.page))}
 
-    def closing(self, published: dict, answer: dict, marker: str) -> dict:
-        """Require a reload to present the published revision naming `marker`, and
+    def closing(self, activated: dict, answer: dict, marker: str) -> dict:
+        """Require a reload to present the activated revision naming `marker`, and
         return the reloaded page's profile."""
         with capture_script_responses(self.session.page):
             page, url, failures = self.session.page, self.url, self.session.failures
@@ -1319,7 +1319,7 @@ class BrowserEnd:
             followed_at = time.monotonic()
             try:
                 page.wait_for_function(
-                    "window.__leafVerifier.revisionAtLeast", arg=published["revision"]
+                    "window.__leafVerifier.revisionAtLeast", arg=activated["revision"]
                 )
             except PlaywrightTimeout:
                 pass
@@ -1332,13 +1332,13 @@ class BrowserEnd:
             # hears its server.
             status = page.evaluate("window.__leafVerifier.status")
             check(
-                (shown or "").isdigit() and int(shown) >= published["revision"],
-                f"{url} stands on revision {shown} rather than following the published "
-                f"{published['revision']}, with its status reading ‘{status}’",
+                (shown or "").isdigit() and int(shown) >= activated["revision"],
+                f"{url} stands on revision {shown} rather than following the activated "
+                f"{activated['revision']}, with its status reading ‘{status}’",
             )
             check(
                 page.evaluate(
-                    "window.__leafVerifier.revisionAtLeast", published["revision"]
+                    "window.__leafVerifier.revisionAtLeast", activated["revision"]
                 ),
                 f"{url} reached revision {shown} but did not finish presenting it, "
                 f"with its status reading ‘{status}’",
@@ -1352,7 +1352,7 @@ class BrowserEnd:
             check(
                 names_release(rendered, marker),
                 f"{url} rendered a page that never names ‘{marker}’, which the agent's "
-                "published revision did",
+                "activated revision did",
             )
             print(
                 f"  the reloaded page followed it {followed_in:.0f} ms after presentation",

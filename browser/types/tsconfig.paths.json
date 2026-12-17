@@ -147,8 +147,8 @@
       "leaf:/runtime/*": [
         "../runtime/*"
       ],
-      "/checks/*": [
-        "../../src/leaf/source/render-checks/*"
+      "/probes/*": [
+        "../../src/leaf/source/render-probes/*"
       ]
     }
   }

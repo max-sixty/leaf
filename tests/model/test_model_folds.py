@@ -567,7 +567,7 @@ def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
         {
             "kind": "action",
             "widget": "routes",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["route-a"]},
             "answered": True,
         },
@@ -726,7 +726,7 @@ def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it
             {
                 "kind": "action",
                 "widget": "feeder-board",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
             },
             {"kind": "comment", "text": "And the heater?"},
@@ -770,7 +770,7 @@ def test_gesture_sequence_keeps_surviving_edits_and_durable_retractions():
         ["e2"],
     ]
     assert {
-        entry["event"]["id"]: entry["stands"] for entry in projections[4]["entries"]
+        entry["event"]["id"]: entry["in_force"] for entry in projections[4]["entries"]
     } == {"e1": True, "e2": True, "e3": False}
     assert [projection["actions"] for projection in projections] == [
         [],
@@ -858,7 +858,7 @@ def test_thread_widget_obligation_attention_comes_from_its_widget_without_a_pros
         {
             "kind": "action",
             "widget": "routes",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["route-a"]},
             "answered": True,
         }
@@ -922,7 +922,7 @@ def test_an_answer_sends_a_held_reading_only_what_changed():
     pick = {
         "kind": "action",
         "widget": "pick",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["one"]},
         "answered": True,
         "attempt": "tail-pick-attempt-01",
@@ -1073,8 +1073,8 @@ def test_revision_labels_name_each_draft_after_the_newest_earlier_stamp():
     from leaf.base.files import revision_labels
 
     events = [
-        {"kind": "note", "revision": 2, "version": 1},
-        {"kind": "note", "revision": 5, "version": 2},
+        {"kind": "version", "revision": 2, "version": 1},
+        {"kind": "version", "revision": 5, "version": 2},
         {"kind": "activation", "revision": 6},
     ]
     assert revision_labels(events, range(1, 7)) == {

@@ -42,7 +42,7 @@ from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import HANDOVER_DEADLINE_MS, wait_until_ready
+from leaf.source.render_probes import HANDOVER_DEADLINE_MS, wait_until_ready
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
 from leaf_dev.commands import preview as preview_model

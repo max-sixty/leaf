@@ -1,5 +1,5 @@
 /* A leaf.page document reloads on the first answer from another release
-   (`admitResponse`, transport/layer-client.js), whatever layer that answer names: only the edge
+   (`admitResponse`, transport/server-client.js), whatever layer that answer names: only the edge
    names a release, so the edge has moved on and has a newer document to give. A
    revision asset the browser cached under the previous release is no such answer. */
 import assert from "node:assert/strict";
@@ -33,9 +33,9 @@ globalThis.fetch = async () => new Response("gone", { status: 404 });
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-const { LayerClient } = await import("/runtime/transport/layer-client.js");
+const { ServerClient } = await import("/runtime/transport/server-client.js");
 provideDocumentLayer(document, coreServicesLayer);
-const layerClient = getService(LayerClient);
+const serverClient = getService(ServerClient);
 
 // The registry's path is named by its bytes, so after a deploy that leaves them alone
 // the browser answers it from its cache, with the headers the previous release sent.
@@ -69,6 +69,6 @@ test("an answer from a new release with a new layer reloads the page", (t) => {
   const answer = new Response("{}", {
     headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
   });
-  assert.equal(layerClient.admitResponse(answer), false);
+  assert.equal(serverClient.admitResponse(answer), false);
   assert.equal(reload.mock.callCount(), 1);
 });

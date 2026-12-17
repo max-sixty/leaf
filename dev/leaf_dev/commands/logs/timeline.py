@@ -8,13 +8,13 @@ line per message saying how long each step took after the user sent it.
 PAGE is a page directory, or any directory holding a page's `events.jsonl` and
 `observations.jsonl`, as a journey's evidence directory does. The records it reads:
 
-- the page's log and diagnostics (`leaf.log.interaction_log.read_interactions`): each
+- the page's log and diagnostics (`leaf.log.observation_log.read_observations`): each
   message and the agent's words, pickups and receipts, and the records Leaf's hooks
   and commands leave: `follower`, as the session's pages follower first reads the page
   (`leaf.commands.hooks.cmd_pages`), so a message that got no line fork shows whether one ran;
   `fork_asked`, as Leaf gave a line fork its question; `fork_outcome`, what came of it
   (`leaf.agents.forks`); `turn_end_check`, the turn-end check's fork (`leaf.agents.turn_end_check`); `leaf_command`,
-  with the error where Leaf refused it; and `watch` (`leaf.log.interaction_log`); and the
+  with the error where Leaf refused it; and `watch` (`leaf.log.observation_log`); and the
   browser's own `event_submit` and `reply_visible`;
 - each Claude Code session the page names: its transcript, from `claude/` in the PAGE
   directory, where a journey keeps it, or Claude Code's configuration directory
@@ -49,7 +49,7 @@ from leaf.base.harnesses.claude_code import claude_code_config
 from leaf.base.state import now_iso
 from leaf.log.event_log import read_stored_events
 from leaf.log.events import is_answer
-from leaf.log.interaction_log import interaction_time, read_interactions
+from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.page_timings import page_timings
 from leaf.records.reply_phases import (
@@ -95,7 +95,7 @@ def page_entries(page: Path, since, until) -> tuple[list[dict], set[str], dict]:
     events = read_stored_events(page)
     threads = thread_names(events)
     messages = kinds_declaring("message")
-    rows = read_interactions(page, since=since, until=until, types=DIAGNOSTICS)
+    rows = read_observations(page, since=since, until=until, types=DIAGNOSTICS)
     lines = {
         row["line"] for row in rows if row["type"] == "fork_outcome" and "line" in row
     }
@@ -211,7 +211,7 @@ def event_entry(
                 message=identity,
             )
         if kind == "action":
-            return entry(at, "user", f"{event['action']} on {event['widget']}")
+            return entry(at, "user", f"{event['verb']} on {event['widget']}")
         if kind == "resolve":
             return entry(at, "user", "resolved the thread", thread=thread)
         return entry(at, "user", kind, thread=thread)
@@ -259,7 +259,7 @@ def event_entry(
         return entry(at, "leaf", f"revision {event['revision']} live")
     if kind == "status":
         return entry(at, "agent", f"status {event['state']}")
-    if kind in ("comment", "note"):
+    if kind in ("comment", "version"):
         return entry(
             at,
             "agent",
@@ -285,7 +285,7 @@ def fork_entries(row: dict) -> list[dict]:
     elapsed = row.get("elapsedMs")
     out = []
     if elapsed is not None:
-        began = (interaction_time(at) - timedelta(milliseconds=elapsed)).isoformat()
+        began = (observation_time(at) - timedelta(milliseconds=elapsed)).isoformat()
         out.append(entry(began, "fork", "forked the conversation", thread=thread))
     # Why no line went in, where none did, and the line the fork wrote, where it did.
     said = "; ".join(
@@ -588,8 +588,8 @@ def timeline(
     as_json: bool,
 ):
     """A page's and its Claude Code sessions' records in one time-ordered timeline."""
-    beginning = interaction_time(since) if since else None
-    cutoff = interaction_time(until or now_iso())
+    beginning = observation_time(since) if since else None
+    cutoff = observation_time(until or now_iso())
     for page in pages:
         page = page.resolve()
         if not (page / "events.jsonl").exists():
@@ -600,10 +600,10 @@ def timeline(
         events = {event["id"]: event for event in read_stored_events(page)}
         if message not in events:
             raise click.ClickException(f"{page} has no event {message}")
-        admitted = interaction_time(events[message]["ts"])
+        admitted = observation_time(events[message]["ts"])
         answered = next(
             (
-                interaction_time(event["ts"])
+                observation_time(event["ts"])
                 for event in events.values()
                 if is_answer(event) and event["responds"] == message
             ),
@@ -653,11 +653,11 @@ def show(
         (
             item
             for item in found
-            if (beginning is None or interaction_time(item["at"]) >= beginning)
-            and interaction_time(item["at"]) < cutoff
+            if (beginning is None or observation_time(item["at"]) >= beginning)
+            and observation_time(item["at"]) < cutoff
             and (thread is None or item.get("thread") in (None, thread))
         ),
-        key=lambda item: interaction_time(item["at"]),
+        key=lambda item: observation_time(item["at"]),
     )
     if as_json:
         for item in shown:
@@ -672,7 +672,7 @@ def show(
     click.echo()
     sent = focus[1] if focus else None
     for item in shown:
-        stamp = interaction_time(item["at"])
+        stamp = observation_time(item["at"])
         if item["source"] == "user" and item.get("message") and focus is None:
             sent = stamp
         offset = (

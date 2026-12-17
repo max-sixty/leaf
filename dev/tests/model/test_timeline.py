@@ -4,7 +4,7 @@ line fork, what came of it, and whether a pages follower ran."""
 from click.testing import CliRunner
 
 from leaf.log.event_log import append_event
-from leaf.log.interaction_log import append_interactions, read_interactions
+from leaf.log.observation_log import append_observations, read_observations
 from leaf_dev.cli import cli
 from leaf_dev.page_fixtures import copy_page_logs
 
@@ -68,7 +68,7 @@ def test_timeline_names_what_came_of_each_line_fork(tmp_path):
             **outcome,
         }
 
-    append_interactions(
+    append_observations(
         tmp_path,
         [
             {"ts": at(0, 30), "source": "cli", "type": "follower", "session": "s1"},
@@ -122,9 +122,9 @@ def test_a_run_s_evidence_keeps_diagnostics_its_page_rotated(tmp_path, monkeypat
     `observations/` reach the copy too."""
     page = tmp_path / "page"
     page.mkdir()
-    monkeypatch.setattr("leaf.log.interaction_log.MAX_OBSERVATIONS_BYTES", 200)
+    monkeypatch.setattr("leaf.log.observation_log.MAX_OBSERVATIONS_BYTES", 200)
     for n in range(3):
-        append_interactions(
+        append_observations(
             page,
             [
                 {
@@ -144,6 +144,6 @@ def test_a_run_s_evidence_keeps_diagnostics_its_page_rotated(tmp_path, monkeypat
 
     copy_page_logs(page, evidence)
 
-    commands = [row.get("command") for row in read_interactions(evidence)]
+    commands = [row.get("command") for row in read_observations(evidence)]
     assert sorted(c for c in commands if c) == ["c0", "c1", "c2"]
-    assert read_interactions(evidence) == read_interactions(page)
+    assert read_observations(evidence) == read_observations(page)

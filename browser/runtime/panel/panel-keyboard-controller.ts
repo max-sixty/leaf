@@ -240,8 +240,10 @@ export function createPanelKeyboardController({
 
   const isRestFolded = (get: AtomRead) =>
     isAnchored(get) ? isFolded(get) : get(restAtom) === "mark";
-  // Folding to the leaf is the page's command, so it has a key and a row in the menu. A
-  // listener hears the panel go, or come back, which nothing else says to them.
+  // Folding to the leaf is the page's command, so it has a key and a row in the menu.
+  // While `<lf-panel-trigger>` seats the panel, closing a view already folds it, so the
+  // menu leaves the row out. A listener hears the panel go, or come back, which nothing
+  // else says to them.
   const foldPanel = () => {
     const folding = !isRestFolded(readAtom);
     setRest(folding ? "mark" : "row");
@@ -336,6 +338,7 @@ export function createPanelKeyboardController({
   declareKeys(
     Atom.make((get): readonly KeyScope[] => {
       const folded = isRestFolded(get);
+      const anchored = isAnchored(get);
       const closesLeaf = leafCloses(get);
       return [
         {
@@ -356,12 +359,15 @@ export function createPanelKeyboardController({
               command: FOLD,
               title: folded ? "unfold" : "fold",
               keys: ["."],
-              does:
-                folded || !isAnchored(get) || canCloseRow(get) ? "runs" : "unavailable",
-              touch: {
-                words: folded ? "Unfold the panel" : "Fold to the leaf",
-                group: "page",
-              },
+              does: folded || !anchored || canCloseRow(get) ? "runs" : "unavailable",
+              ...(anchored
+                ? {}
+                : {
+                    touch: {
+                      words: folded ? "Unfold the panel" : "Fold to the leaf",
+                      group: "page",
+                    },
+                  }),
             },
           ],
         },

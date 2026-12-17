@@ -583,3 +583,40 @@ def test_panel_trigger_leaf_unfolds_row_for_selection(browser, serve, touch):
         expect(panel).to_have_attribute("data-lf-open", "threads")
         assert page.evaluate("() => getSelection().toString()") == "Panel opens"
         expect(field).to_be_visible()
+
+
+def test_panel_trigger_omits_fold_menu_row_while_anchored(browser, serve):
+    """While `<lf-panel-trigger>` seats the panel, closing Menu already folds back to the
+    seat, so `Fold to the leaf` stays out of Menu and Menu search; hiding the seat
+    restores the enabled row even without a resize or scroll."""
+    page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))
+    # Keep `lf-chrome-rest` at `"row"` so hiding the seat falls back straight to the open
+    # bar and a single leaf press opens Menu without an intervening unfold focus move.
+    page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"row\"')")
+    page.reload()
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    seat = page.locator("#pt-seat")
+    fold_row = page.locator('[data-lf-row="command:panel.floating.fold"]')
+
+    expect(panel).to_have_attribute("data-lf-anchored", "")
+    leaf.click()
+    expect(page.locator(panel_view("menu"))).to_be_visible()
+    expect(fold_row).to_have_count(0)
+    expect(page.locator('[data-lf-row="keyboard"]')).to_be_visible()
+    page.locator("input.lf-fp-search").fill("fold")
+    expect(page.locator(".lf-rows-empty")).to_be_visible()
+    expect(fold_row).to_have_count(0)
+    leaf.click()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # Hiding the seat without resizing or scrolling falls back to the corner bar and
+    # restores the working `Fold to the leaf` row in Menu.
+    seat.evaluate("el => { el.hidden = true; }")
+    expect(panel).not_to_have_attribute("data-lf-anchored", "")
+    rendered(page)
+    leaf.click()
+    expect(page.locator(panel_view("menu"))).to_be_visible()
+    expect(fold_row).to_be_enabled()
+    fold_row.click()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")

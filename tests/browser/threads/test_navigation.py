@@ -19,7 +19,13 @@ from render_harness import (
 )
 
 from browser.margin import CARD_AT_REST
-from browser.threads import append_agent_reply, open_panel_thread, summarize_thread
+from browser.threads import (
+    PANEL_NEWS,
+    PANEL_REPLY,
+    append_agent_reply,
+    open_panel_thread,
+    summarize_thread,
+)
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
@@ -198,6 +204,34 @@ def test_back_reopens_the_thread_its_departure_put_away(browser, serve, left):
         page.go_forward()
         expect(destination).to_be_focused()
         expect(thread).to_be_hidden()
+
+
+def test_back_to_a_thread_shows_what_its_view_held(browser, serve):
+    """News the panel's view held behind its notice while the user began a reply shows
+    once Back reopens the thread there after a link in it took the user away: the view
+    opening the thread shows what it holds, though Back returns the user to the link
+    with no arrival of their own (records/thread/held-news.ts;
+    panel/panel-thread-controller.ts, `showOpened`)."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Where does this end?", author="agent")
+    append_agent_reply(serve.page_dir, root, "See [the last paragraph](#p59).")
+    page = open_page(browser, url)
+    view = open_panel_thread(page, root)
+    page.locator(PANEL_REPLY).click()
+    page.keyboard.type("W")
+    append_agent_reply(serve.page_dir, root, "Held while the user writes.")
+    told(page)
+    expect(page.locator(PANEL_NEWS)).to_have_text("1 new")
+    page.keyboard.press("Backspace")
+    link = view.get_by_role("link", name="the last paragraph")
+    link.click()
+    expect(page.locator("#p59")).to_be_focused()
+    expect(view).to_be_hidden()
+
+    page.go_back()
+    expect(link).to_be_focused()
+    expect(view.get_by_text("Held while the user writes.")).to_be_visible()
+    expect(page.locator(PANEL_NEWS)).to_be_hidden()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

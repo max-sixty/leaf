@@ -1361,6 +1361,36 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
   }
 });
 
+// Threads' search opened where Threads stands, by `/` or its press, lands the user in
+// its field as the view draws it open; Threads arriving with its search already open,
+// as a live sample's host shows it, lands no one there (panel-view.js,
+// `threadsSearching`).
+test("story: Threads' search lands in its field as it opens where Threads stands", () => {
+  const find = (pressed) => ({
+    tabs: [],
+    aux: { kind: "find", pressed },
+    closeUnoffered: false,
+  });
+  const threads = threadsStage("t-find", [["t-first", "First"]]);
+  story(baseProps({ stage: threads, controls: find(false) }), (s) => {
+    s.props((props) => ({ ...props, searchMode: "threads", controls: find(true) }));
+    assert.deepEqual(settleHtmlCommands(s), [
+      ["HtmlCommand.focus", "FloatingPanel.search"],
+    ]);
+    s.props((props) => ({ ...props, query: "fir", queryEdit: 1 }));
+    assert.deepEqual(settleHtmlCommands(s), []);
+  });
+  story(baseProps(), (s) => {
+    s.props((props) => ({
+      ...props,
+      stage: threads,
+      searchMode: "threads",
+      controls: find(true),
+    }));
+    assert.deepEqual(settleHtmlCommands(s), []);
+  });
+});
+
 test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaActiveDescendantElement", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -1760,7 +1790,7 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
   try {
     await settle();
     const search = () => host.querySelector("input.lf-fp-search");
-    tell(PanelAct.SearchOpened());
+    tell(PanelAct.PageSearchAsked());
     await settle();
     assert.equal(document.activeElement, search());
     search()?.blur();
@@ -1769,7 +1799,7 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
     await settle();
     assert.notEqual(document.activeElement, search());
     // Told as one view goes and another draws, it reaches neither.
-    tell(PanelAct.SearchOpened());
+    tell(PanelAct.PageSearchAsked());
     root.close();
     root = mountChrome(view, host, props.atom);
     await settle();

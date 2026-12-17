@@ -197,19 +197,22 @@
  * The view owns every landing: where the user lands as an act shows them something in
  * the panel is the view's to decide (panel-view.js), in the draw that shows it, so no
  * draw comes between the act and the landing and nothing here focuses after one. An
- * act of the view's own controls or keys lands in the update handling it; a list the
+ * act of the view's own controls or keys lands in the update handling it, or, where
+ * the state it changes here draws what it lands on, as Threads' search opening does,
+ * as the view draws that state (panel-view.js, `onPropsChange`); a list the
  * user enters, by a key, a door or the way back, lands as its view draws it, from how
  * the act entered it, which the store publishes with the change that shows the list
  * (panel-state.js, `PanelEntry`); and an act from outside the view, as `g C` asking for
- * the page's field, history putting a thread away, or a refused send giving the page's
- * words back, reaches it as what happened (`PanelAct`), never as where to focus, and
- * the view decides the landing as it hears it. A landing on what the draw puts up runs
- * `HtmlCommand.focus`; one on what may already stand looks its node up after the draw
- * commits, in a Command. What waits on a draw for another reason waits on the mount
- * of what the draw puts up: the reader's pass over a view arriving, and a landing the
- * user's request for a thread asks (`focusThread`), on the view's (`Opening.shown`);
- * Resume writing's arrival on the page's box (field-controller.js, `mountPageBox`).
- * What needs no draw waits on none.
+ * the page's field, the page's search asked for, history putting a thread away,
+ * or a refused send giving the page's words back, reaches it as what happened
+ * (`PanelAct`), never as where to focus, and the view decides the landing as it hears
+ * it. A landing on what the draw puts up runs `HtmlCommand.focus`; one on what may
+ * already stand looks its node up after the draw commits, in a Command. What waits on
+ * a draw for another reason waits on the mount of what the draw puts up: a view's
+ * arrival (`arrival`), and a landing the user's request for a thread asks
+ * (`focusThread`) after it, on the view's (`Opening.shown`); Resume writing's arrival
+ * on the page's box (field-controller.js, `mountPageBox`). What needs no draw waits on
+ * none.
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
  * panel/box-motion-controller.ts) animate panel fold/unfold, More room, view switches,
@@ -247,6 +250,7 @@ import {
 import {
   createOpening,
   FOLD,
+  type Opening,
   LEAF_PRESSES,
   ON_DOORS,
   ON_TABS,
@@ -498,10 +502,7 @@ export function createFloatingPanel({
         getOpening().room = null;
         getOpening().rewriting = false;
         setReplyLanding(event.thread);
-        queueMicrotask(() => {
-          syncRoom(openView());
-          void present();
-        });
+        queueMicrotask(() => syncRoom(openView()));
         return;
       case "ReplyEditLast":
         openWalkedRewrite(openView()?.querySelector(messageWithId(event.id)) ?? null);
@@ -843,12 +844,6 @@ export function createFloatingPanel({
     search === "menu" || search === "threads";
   const isFolded = (state: PanelUiState = store.peek(), get: AtomRead = readAtom) =>
     get(chromeRest) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
-  // The search field survives a change of scope. The view lands in it once the new name
-  // and prompt are drawn, so a reader hearing the focus event learns which search
-  // opened (panel-view.js, `SearchOpened`).
-  function focusSearch() {
-    tellPanel(PanelAct.SearchOpened());
-  }
   function closeThreadSearch() {
     refit();
     store.dispatch({ _tag: "CloseThreadsSearch" });
@@ -1087,7 +1082,8 @@ export function createFloatingPanel({
   // Where the user stood in each list a view opened over (`placeOf`), which its way back
   // returns them to (`back`).
   const places = new WeakMap<PanelRoute, ListPlace>();
-  // A list the panel opens; a thread's view opens as the reading puts the thread here
+  // A list the panel opens, resolving with whether it stands once its arrival
+  // completes (`transition`); a thread's view opens as the reading puts the thread here
   // (`arrive`).
   function open(
     route: PanelRoute,
@@ -1102,15 +1098,15 @@ export function createFloatingPanel({
       focus?: boolean;
       entry?: PanelEntering | undefined;
     } = {},
-  ) {
+  ): Promise<boolean> {
     const before = getTrail().at(-1);
     if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
-      if (reopen) return;
+      if (reopen) return arrival(getOpening());
       // A view the menu launches, such as Versions, hands the user back to the leaf,
       // the menu's door, as the menu's own close does.
       if (viewOf(route).launcher) putAwayThen(() => {});
       else putAway();
-      return;
+      return Promise.resolve(false);
     }
     if (!viewOf(route).launcher) leavePageModes();
     const place = before && placeOf();
@@ -1122,7 +1118,7 @@ export function createFloatingPanel({
     });
     if (place && next.trail.at(-2) === before) places.set(before, place);
     openLayer(host);
-    transition(before);
+    return transition(before);
   }
   // Asking to write is asking for the field, so a folded panel unfolds, and the field
   // stands for the page again, with nothing open above it.
@@ -1256,87 +1252,67 @@ export function createFloatingPanel({
     readCorner,
     onRoomHeld: () => fitOpened(),
   });
-  function transition(before: PanelRoute | null | undefined) {
+  // A view's arrival completes once the view stands (`Opening.shown`), unless a newer
+  // opening has replaced it first, which wins: a thread opening in it shows what its
+  // card holds back (panel-thread-controller.js, `showOpened`). It resolves with whether
+  // the view stood. Whatever waits on a view the panel shows waits on the one arrival
+  // that shows it; a list takes its room as the draw that shows it commits
+  // (`afterCommit`).
+  function arrival(opening: Opening) {
+    return opening.shown.then(() => {
+      if (getOpening() !== opening) return false;
+      showOpened();
+      return true;
+    });
+  }
+  function transition(before: PanelRoute | null | undefined): Promise<boolean> {
     const after = getTrail().at(-1);
-    const reading = [before, after].some((route) => route?.thread);
     const changed =
       (before ? panelRouteKey(before) : null) !== (after ? panelRouteKey(after) : null);
     // The view going away goes in the paint that draws the one arriving, whose words
     // fade in as the card transitions to its new height.
     if (changed) extendViewMotion();
-    const targetOpening = getOpening();
-    let deferred = changed && reading;
-    const releaseDeferred = (play: boolean) => {
-      if (!deferred) return;
-      deferred = false;
-      deferHeightCount = Math.max(0, deferHeightCount - 1);
-      if (play && deferHeightCount === 0 && getOpening() === targetOpening)
-        playPendingHeight({ includeSend: true });
-    };
+    // Where no view arrives, nothing waits on the draw.
+    if (!changed || !after) return Promise.resolve(false);
+    const opening = getOpening();
+    // A view arriving in a thread's place, or a thread's arriving, plays the box's
+    // height once it has arrived, a send's included where the send starts the thread.
+    const deferred = Boolean(before?.thread || after.thread);
     if (deferred) deferHeightCount += 1;
-    // The reader lets go of the thread the view going held. Where a view arrives, it
-    // passes over it once it stands (`Opening.shown`), whose words fade in as the card
-    // transitions to its new height; where none does, it lets go at once.
-    const settle = () => {
-      let presented: Promise<void> | null;
-      try {
-        presented = reading ? present({ release: true }) : null;
-      } catch (error) {
-        releaseDeferred(false);
-        throw error;
-      }
-      if (deferred)
-        void Promise.resolve(presented).finally(() => releaseDeferred(true));
-      return presented;
-    };
-    if (!changed || !after) return Promise.resolve(settle());
-    return targetOpening.shown.then(() => {
-      if (getOpening() !== targetOpening) {
-        releaseDeferred(false);
-        return;
-      }
-      const arriving = shownView();
+    return arrival(opening).then((stood) => {
+      const current = stood && getOpening() === opening;
+      const arriving = current ? shownView() : null;
       if (arriving && !isSending())
         playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
           duration: fadeMs(),
           easing: "linear",
         });
-      return settle();
+      if (deferred) {
+        deferHeightCount -= 1;
+        if (current && deferHeightCount === 0) playPendingHeight({ includeSend: true });
+      }
+      return stood;
     });
   }
-  // A thread opens with the caret in its reply, as the one field means, once Leaf's
-  // reader has drawn the reply there, from a list's row by a key as by a press
-  // (records/thread/focus.js, `openingPart`, says why a row differs from a card); one
-  // taking no reply, as a resolved thread does, holds focus itself, so the user is in
-  // it. The thread a send starts lands the user on its view, as a send does
-  // (`landSent`). A finger opening a thread reads it first, standing in the view, whose
-  // box raises no keyboard; the keyboard rises when they tap in. A list the user
-  // enters lands them as its view draws it (panel-view.js, `entered`).
-  function focusThread(
-    route: PanelRoute,
-    drawn: PromiseLike<unknown> | null,
-    part: "reply" | "thread" = "reply",
-  ) {
+  // The thread the panel's own act opens lands the user on its view once the view has
+  // arrived, as a send does (`landSent`).
+  function focusThread(route: PanelRoute, arrived: PromiseLike<boolean>) {
     const intent = retainUserIntent();
-    void Promise.resolve(drawn).then(() => {
+    void arrived.then(() => {
       const at = shownView();
-      if (!at || getTrail().at(-1) !== route || !intent()) return;
-      if (part === "thread") landSent(at);
-      else
-        focusDestination((!coarsePointer.matches && viewParts.reply(at)) || at, "move");
+      if (at && getTrail().at(-1) === route && intent()) landSent(at);
     });
   }
 
   // ---------- thread presentation and handoff ----------
   const {
     openView,
-    viewParts,
     mountView,
     mountReplyOutlet,
     drawn: threadDrawn,
     showNews,
     settling,
-    present,
+    showOpened,
     hasPrimaryReader,
     isPackageReader,
     setReplyLanding,
@@ -1359,7 +1335,6 @@ export function createFloatingPanel({
     replyInput,
     fieldInput,
     holdThread,
-    holdRoom,
     refit,
     observeThreadView,
     getTrail,
@@ -1546,11 +1521,10 @@ export function createFloatingPanel({
   // ---------- the head and the controls: the view's name, and its presses ----------
   // Threads' own search, which its search button and `/` in Threads open: a fresh
   // search the first time, and the one standing, words kept, after that. The view lands
-  // the user in its field once it stands (panel-view.js, `SearchOpened`).
+  // the user in its field as it draws the search open (panel-view.js,
+  // `onPropsChange`).
   function findThreads() {
-    if (!store.dispatch({ _tag: "OpenThreadsSearch" }).changed) return;
-    refit();
-    focusSearch();
+    if (store.dispatch({ _tag: "OpenThreadsSearch" }).changed) refit();
   }
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
@@ -1841,17 +1815,19 @@ export function createFloatingPanel({
   });
 
   // A thread arriving in the view, which the reading of where the open thread is drawn
-  // puts here as a route the panel's reader takes does (`present`'s `reveal`) or the
-  // panel's own act does (`showThread`), opens as any view does (`transition`), once per
+  // puts here as a route the panel's reader takes does (its `reveal`) or the panel's
+  // own act does (`showThread`), opens as any view does (`transition`), once per
   // opening: over the list it opens from, whose place its way back returns to
   // (`places`), and leaving the page's mode, which a thread Leaf placed here keeps, as a
-  // send's last resort does (dom/keyboard/AGENTS.md, "Escape"). It lands no one; the
-  // route that opened the thread does (records/thread/destination.js). A move Leaf makes
-  // into the primary draws the thread here with no arrival, as a view the user didn't
-  // open (`carry`).
-  function arrive() {
+  // send's last resort does (dom/keyboard/AGENTS.md, "Escape"). A view already standing
+  // for the opening, as one a move Leaf made drew, or an arrival asked again, completes
+  // as it stands (`arrival`), and with no thread here nothing arrives. It lands no one;
+  // the route that opened the thread does (records/thread/destination.js). A move Leaf
+  // makes into the primary draws the thread here with no arrival, as a view the user
+  // didn't open (`carry`).
+  function arrive(): Promise<boolean> {
     const route = getTrail().at(-1);
-    if (!route?.thread) return present({ release: true });
+    if (!route?.thread) return Promise.resolve(false);
     // The view standing as the thread arrives: its own, where a move Leaf made drew it
     // here before the route, or the one the thread arrives in place of, whose reply's
     // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
@@ -1862,10 +1838,10 @@ export function createFloatingPanel({
     if (standing && !again && before && before !== route.thread) dismissReply(before);
     store.arrive(route.thread, { open: Boolean(shownView()), again });
     const opening = getOpening();
-    if (opening.arrived) return present({ release: true });
+    if (opening.arrived) return arrival(opening);
     opening.arrived = true;
     if (!drawn?.placed) leavePageModes();
-    if (opening.drawn) return present({ release: true });
+    if (opening.drawn) return arrival(opening);
     const parent = getTrail().at(-2) ?? null;
     if (parent && shownView()?.dataset.lfRoute === parent.view) {
       const place = placeOf();
@@ -1876,21 +1852,22 @@ export function createFloatingPanel({
   }
   // A thread the panel's own act opens here, as a page comment's send starts one or a
   // live sample's host shows one: the opening records it in the primary, the view draws
-  // it (`createPanelStore`), and the user lands in it once the reader has drawn it
-  // (`focusThread`).
-  function showThread(
-    key: string,
-    { part, focus = true }: { part: "reply" | "thread"; focus?: boolean },
-  ) {
-    if (isPackageReader()) {
-      openInPackage(key, { part, focus, travel: false });
-      return;
-    }
+  // it (`createPanelStore`), and the user lands on it once it has arrived
+  // (`focusThread`). It resolves with whether the thread's view stood. Where the page's
+  // package draws its conversations, its reader shows the thread itself, and says when
+  // it has.
+  function showThread(key: string, { focus = true } = {}): Promise<boolean> {
+    if (isPackageReader())
+      return Promise.resolve(
+        openInPackage(key, { part: "thread", focus, travel: false }),
+      ).then(() => true);
     threadOpening.record(key, "primary");
     const top = getTrail().at(-1);
-    if (top?.thread !== threadByKey(key, readAtom(threadStateAtom))?.key) return;
+    if (top?.thread !== threadByKey(key, readAtom(threadStateAtom))?.key)
+      return Promise.resolve(false);
     const arrived = arrive();
-    if (focus && top?.thread) focusThread(top, arrived, part);
+    if (focus && top?.thread) focusThread(top, arrived);
+    return arrived;
   }
 
   function mount() {
@@ -1982,11 +1959,15 @@ export function createFloatingPanel({
     searchPanel: {
       previous: shell("previous-match"),
       next: shell("next-match"),
+      // The page's search, asked for from outside the view (target-picker.js), takes the
+      // field afresh, its words cleared, each time it is asked for, standing or not: the
+      // view lands in the field once the page's name and prompt are drawn, so a reader
+      // hearing the focus event learns which search opened (panel-view.js,
+      // `PageSearchAsked`).
       present() {
-        if (pageSearchOpen(readAtom)) {
-          searchInput.value = "";
-          focusSearch();
-        }
+        if (!pageSearchOpen(readAtom)) return;
+        searchInput.value = "";
+        tellPanel(PanelAct.PageSearchAsked());
       },
     },
     doors,
@@ -2031,7 +2012,7 @@ export function createFloatingPanel({
       )
         return backTo(list);
       if (threadOf(top, readAtom(threadStateAtom))) close();
-      if (route && !showing(route)) open(route, { focus: false });
+      const opened = route && !showing(route) ? open(route, { focus: false }) : null;
       // With no list to return to, nothing the panel draws is waited on.
       if (!list) return Promise.resolve();
       // The view returns the user to the list as they left it (panel-view.js,
@@ -2047,9 +2028,9 @@ export function createFloatingPanel({
           coarse: coarsePointer.matches,
         }),
       );
-      return getOpening()
-        .shown.then(() => present())
-        .then(() => new Promise((settled) => afterSettling(() => settled(undefined))));
+      return Promise.resolve(opened).then(
+        () => new Promise((settled) => afterSettling(() => settled(undefined))),
+      );
     },
     listShown: () => {
       const top = getTrail().at(-1);

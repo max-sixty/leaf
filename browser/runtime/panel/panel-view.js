@@ -489,9 +489,10 @@ const FloatingPanelModel = Schema.Struct({
 /** What happened outside the panel's view that lands the user in it, as the panel
  *  tells the view (`PanelActs`): the page's field asked for, by `g C` or by a send the
  *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
- *  history names, as the user left it (`PutAway`); a search opened in the panel's
- *  search field, the page's or a list's (`SearchOpened`); On's open card folded back to
- *  its line (`ItemFolded`); a promise's to-do opened in On <agent> (`TodoShown`). */
+ *  history names, as the user left it (`PutAway`); the page's search asked for, which
+ *  takes the panel's search field, standing already or not (`PageSearchAsked`); On's
+ *  open card folded back to its line (`ItemFolded`); a promise's to-do opened in On
+ *  <agent> (`TodoShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
   PutAway: {
@@ -501,7 +502,7 @@ export const PanelAct = UiSchema.TaggedEnum({
     scroll: Schema.NullOr(Schema.Number),
     coarse: Schema.Boolean,
   },
-  SearchOpened: {},
+  PageSearchAsked: {},
   ItemFolded: { key: Schema.String },
   TodoShown: { key: Schema.String, press: Schema.Boolean },
 });
@@ -536,8 +537,10 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Entered: {},
   // Threads settled the rows its notice named (`PanelStageProps.landingGen`).
   Joined: {},
-  // `/` in a list, or Threads' search press, which opens or closes its search.
+  // `/` in a list, or Threads' search opening where Threads stood
+  // (`threadsSearching`).
   Found: {},
+  // Threads' search press, which opens or closes its search.
   ToggledFind: {},
   // A landing on a node that turned out not to stand, which lands on the list itself.
   Missed: {},
@@ -1846,6 +1849,13 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
   }),
 );
 
+// Whether Threads' search is open where Threads stands, as its find press says, else
+// null where Threads doesn't stand. Only the search opening where Threads stood answers
+// the view's own `/` or press; Threads arriving with its search open lands as a list
+// entered does (`entered`), or nowhere, as for a live sample's host.
+const threadsSearching = ({ controls }                    ) =>
+  controls?.aux?.kind === "find" ? controls.aux.pressed : null;
+
 export const FloatingPanelView = Html.component({
   name: "FloatingPanelView",
   props: FloatingPanelProps,
@@ -1861,14 +1871,17 @@ export const FloatingPanelView = Html.component({
 }).make({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
   subscriptions: () => [HearActs],
-  // A list the user entered lands them as the draw that shows it commits (`entered`).
+  // A list the user entered lands them as the draw that shows it commits (`entered`),
+  // and Threads' search opening where Threads stood lands them in its field (`Found`).
   onPropsChange: (props, previous) =>
     props.stage?.entry && !Equal.equals(props.stage.entry, previous.stage?.entry)
       ? FloatingPanelMessage.Entered()
       : props.stage?.landingKeys?.length &&
           props.stage.landingGen !== previous.stage?.landingGen
         ? FloatingPanelMessage.Joined()
-        : undefined,
+        : threadsSearching(props) && threadsSearching(previous) === false
+          ? FloatingPanelMessage.Found()
+          : undefined,
   update: {
     // What happened outside the view lands the user where it says (`PanelAct`).
     Acted: ($, { act }) => {
@@ -1878,7 +1891,7 @@ export const FloatingPanelView = Html.component({
           return stage?.route === "thread" || searchMode
             ? $.model
             : $.run(LandInPageField.make({}));
-        case "SearchOpened":
+        case "PageSearchAsked":
           return $.run(HtmlCommand.focus(SearchRef, noop));
         case "ItemFolded":
           return $.run(LandOnLine.make({ key: act.key }));
@@ -1909,9 +1922,9 @@ export const FloatingPanelView = Html.component({
       }
     },
     // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
-    // search, `/` or its press opens, is drawn by the panel's answer to the press, which
-    // tells the view once it has (`SearchOpened`); closing it hands the user to the list
-    // (floating-panel.js, `closeThreadSearch`).
+    // search, `/` or its press opens, stands once the panel's answer to the press draws
+    // it, and the view lands in its field as that draw commits (`onPropsChange`);
+    // closing it hands the user to the list (floating-panel.js, `closeThreadSearch`).
     Found: ($) =>
       $.props.searchMode
         ? $.run(HtmlCommand.focus(SearchRef, noop))

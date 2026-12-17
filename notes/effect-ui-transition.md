@@ -244,14 +244,28 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     from its props atom (`drawPanel`); the keep and the work after a draw of new props
     run around each flush of the root (`PanelFlush`), so `mountChrome` lost `keep`,
     `latest` and `keepAcross`. What waited on the panel's draw (`whenCommitted`) waits
-    on the mount of what the draw puts up: the view's (`Opening.shown`) for the reader's
-    pass, the sample command and history's put-away, the page's box for Resume
-    writing; a release with no view arriving presents in the act. Design mode reads
-    its first aim from its legend's mount, and a rewrite ↑ opens is entered as the draw
-    that shows it commits. A move to nowhere counts once the script that made it ends
+    on the mount of what the draw puts up: the view's (`Opening.shown`) for a view's
+    arrival, the page's box for Resume writing. Design mode reads its first aim from
+    its legend's mount, and a rewrite ↑ opens is entered as the draw that shows it
+    commits. A move to nowhere counts once the script that made it ends
     (`dom/focus.ts`, `blurred`, the maintainer's pick), so Chromium's blur of a node a
     draw removes tells no reader the user was nowhere when the draw lands them on
     another, and the write watch credits no flip: `panelBodyKeyFlip` is retired.
+  - **Done: the panel asks the document pass for nothing, and Threads' search lands
+    from the view (#9916).** A view's arrival completes once the view stands, unless a newer
+    opening has replaced it (`panel/floating-panel.ts`, `arrival`), and a thread
+    opening there shows what the panel's card holds back (`showOpened`); a list takes
+    its room as the draw that shows it commits. A route asking the panel's reader for a
+    thread, the panel's own opening of one, a list it opens and history's put-away wait
+    on the one arrival they start, and the sample command on the arrival of what it
+    shows. Threads' search opening where Threads stood lands in its field as the view
+    draws it open (`panel/panel-view.ts`, `onPropsChange`); the page's search, asked
+    for from outside the view, keeps its act (`PageSearchAsked`). It deleted the
+    panel's `present` with its `present({ release: true })` calls and second
+    `holdRoom`, the sample command's second wait and its own hand-off to a package's
+    reader, the pass a sent reply asked for, `focusSearch` and `SearchOpened`, the
+    reply landing no opening of the panel's own asked for, and `MeasureParts`' first
+    `follow`, which `changes` already starts with.
 - **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
@@ -279,8 +293,7 @@ zoomed-out review below; work continues unless it finds drift.
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
 - **2a. Item 12 (Stage scheduler & orphaned glue):** Once Milestone 1 removes the last
-  imperative callers of `documentStage` / `documentPass` (`application.ts:562`,
-  `records/thread/presentation.ts:208`), retire the stage scheduler
+  imperative callers of `documentStage` / `documentPass`, retire the stage scheduler
   (`base/presentation.ts:222+`), `state/semantic-state.ts`'s stages and whole-page waits
   (keeping region attachment at `semantic-state.ts:88–89`),
   `readings/anchor-resolution.ts`'s `anchoringReady`,
@@ -293,6 +306,14 @@ zoomed-out review below; work continues unless it finds drift.
   run. The `data-version` mark and `shift_watch` take the `Busy` report directly rather
   than reading `aria-busy` back off the DOM. Do not run a blanket `getService` sweep
   across runtime modules unrelated to these surfaces.
+  - _Callers left:_ the annotations stage (`application.ts`, `mountAnnotations`), and
+    the thread stage (`records/thread/presentation.ts`, `present`), which a route asks
+    before it lands in a primary reader (`destination.ts`, `taken`), a package's reader
+    asks as it draws (`threads.ts`, `PrimaryReader`), the primary reader asks as its
+    parts' news or reply change (`primary-reader.ts`), placement after a script and an
+    `lf-layout` ask (`asksForPass`), a reader's registering and leaving ask, and
+    version continuity, anchor travel and the comment box ask through `refreshThread`
+    (`application.ts`). The floating panel asks for none.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.
@@ -431,7 +452,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
-  (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
+  (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
+  the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).

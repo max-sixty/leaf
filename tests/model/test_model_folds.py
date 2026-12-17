@@ -15,8 +15,8 @@ import pytest
 from interact_support import (
     COMMAND_HUB_PACKAGE,
     package_path,
-    served_questions,
     served_promises,
+    served_questions,
 )
 
 from leaf.base import standing as standing_model
@@ -468,7 +468,7 @@ def test_progress_ends_survive_edits_and_explicit_summaries():
 
 def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
     """A step the thread owes no answer before stays shown across turn boundaries
-    while its session generation (or linked to-do start) holds, and ends once that
+    while its session generation (or linked task start) holds, and ends once that
     start or generation ends. A step after a message still owed stands past its
     session's end until the agent next speaks there."""
     agent = {"author": "agent", "agent": "Claude", "session": "session-1"}
@@ -518,8 +518,8 @@ def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
     )
     assert ends(line, ended) == {"e3": None}
 
-    # A step tied to a to-do's start stands across turns while the to-do runs and ends
-    # immediately once the to-do settles, even while the session stays alive.
+    # A step tied to a promise's start stands across turns while the task runs and ends
+    # immediately once the task settles, even while the session stays alive.
     started_todo = (
         {"kind": "comment", "text": "Run the migration."},
         {
@@ -541,7 +541,7 @@ def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
         },
     )
     assert ends(started_todo, {**claimed_gen, "turn_closed": model.NOW}) == {}
-    done_todo = (
+    done_promise = (
         *started_todo,
         {
             **agent,
@@ -551,7 +551,7 @@ def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
             "detail": "Migrated.",
         },
     )
-    assert ends(done_todo, claimed_gen) == {"e3": None}
+    assert ends(done_promise, claimed_gen) == {"e3": None}
 
     # A step tied to a widget pick's start holds while that workflow runs — even though
     # a widget pick is not a user message owed in the thread — and ends once settled.
@@ -708,9 +708,9 @@ def test_every_served_agent_record_carries_the_name_it_is_shown_under():
 def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it():
     """A card moved on a board the agent sent in a reply is served in that reply's
     thread, so every surface of the thread shows its receipt; but the move owes
-    nothing and publishes no obligation, so it leaves the thread the user's to answer,
+    nothing and publishes no question, so it leaves the thread the user's to answer,
     and no card reads it as work the agent is holding. The thread's own unanswered
-    input is the contrast: it publishes the obligation that holds its thread."""
+    input is the contrast: it publishes the question that holds its thread."""
     board = model.model_layer()["lf-board"]["example"]
     state = model.reading(
         HUB,
@@ -836,9 +836,9 @@ def test_questions_settle_one_by_one():
     ]
 
 
-def test_thread_widget_obligation_attention_comes_from_its_widget_without_a_prose_task():
+def test_thread_widget_question_attention_comes_from_its_widget_without_a_prose_task():
     """Thread widgets have no independent thread seat: their user and unanswered
-    lists agree, and later prose cannot retire the widget obligation."""
+    lists agree, and later prose cannot retire the widget question."""
     events = [
         {
             "kind": "comment",

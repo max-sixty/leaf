@@ -452,7 +452,7 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
 
 def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
     """Claude Code's record says `busy` of every turn it runs, so the page reads
-    working while one runs, in Leaf's word until the agent starts an item: a to-do
+    working while one runs, in Leaf's word until the agent starts an item: a task
     the agent opened and hasn't started doesn't make the page say the agent awaits
     the user, though the watch takes input all the while. The working grace ages
     only the stamps, so a long turn reads working past it. Once the turn ends, the
@@ -827,7 +827,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert again.exit_code == 0, again.output
     assert events_model.read_events(claimed) == events_before
 
-    # A page with an On Me obligation and an invalid saved edit surfaces both in
+    # A page with an On Me question and an invalid saved edit surfaces both in
     # the handoff summary fields.
     append_carried_log_record(
         claimed,
@@ -869,7 +869,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
         ),
     )
     runner = CliRunner()
-    todo = json.loads(
+    promise = json.loads(
         runner.invoke(
             cli_model.cli, ["task", "create", str(claimed), "page", "--title", "Ship"]
         ).stdout
@@ -877,7 +877,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert (
         runner.invoke(
             cli_model.cli,
-            ["task", "status", str(claimed), todo["id"], "running", "--text", "Going"],
+            ["task", "status", str(claimed), promise["id"], "running", "--text", "Going"],
         ).exit_code
         == 0
     )
@@ -1305,7 +1305,7 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
     session Leaf has only seen through its transcript. The served reading's phase is
     `sessions.turn_closed`'s, so the answers such a claim owes are left owed, and
     named, as after any other closed turn."""
-    obligation = {
+    owed = {
         "seq": 1,
         "queued": False,
         "input": "e1",
@@ -1316,11 +1316,11 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "started_by": [],
     }
     state = {
-        "activity": {"answers": [obligation]},
+        "activity": {"answers": [owed]},
         "cursor": 1,
         "claim_session": "s1",
         "session_alive": True,
         "turn": None,
         "turn_closed": "2026-10-28T12:00:00+00:00",
     }
-    assert activity_model.answers_left(state) == [obligation]
+    assert activity_model.answers_left(state) == [owed]

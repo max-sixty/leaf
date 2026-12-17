@@ -203,7 +203,7 @@ or reminder cadence:
 | `leaf.commands.hook_transport.CONFIRM_WITHIN`              | `10s`   | Deadline inside the hook timeout after which inline delivery falls back to a pointer                                                                                |
 | `leaf.base.sessions.STATUS_RENEWAL`                        | `2m`    | Minimum interval between tool-boundary status-line reminders                                                                                                        |
 | `leaf.agents.wake.MAX_WAKE_ATTEMPTS`                       | `6`     | Maximum failed unwatched wake attempts per turn ending before terminal `failed`                                                                                     |
-| `leaf.pages.render_check.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk question pass in `leaf page check --render`                                                     |
+| `leaf.pages.render_check.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk question pass in `leaf page check --render`                                                       |
 | `leaf.pages.render_check.screens.MOST_ARRANGEMENT_SCREENS` | `3`     | Maximum arrangement breakpoint screens captured per `leaf page check --render` run                                                                                  |
 | `leaf.pages.render_check.readings.MAX_ARRANGEMENT_CHANGES` | `3`     | Maximum distinct collapsed change groups listed in one arrangement screen's description                                                                             |
 

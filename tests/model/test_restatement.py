@@ -9,7 +9,7 @@
 - that version asks the question again, until the user's next gesture on it.
 
 Every reader of what stands agrees: the served projection the browser folds, the
-obligation and the undo list."""
+question and the undo list."""
 
 import model_folds as model
 

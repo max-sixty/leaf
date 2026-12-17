@@ -76,7 +76,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         "findingCodes": ["unowed-start"],
         "durationMs": 42.0,
         "session": sid,
-        "refused": "'a1b2c3d4' is not an open to-do",
+        "refused": "'a1b2c3d4' is not an open task",
         "context": {"harness": "claude-code"},
     }
     engaged = pages_dir / "engaged-page"
@@ -414,7 +414,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert by_cmd["task start"]["refused_by_harness"] == {"claude-code": 1}
     assert (
         by_cmd["task start"]["refusal_samples"][0]["refusal"]
-        == "'a1b2c3d4' is not an open to-do"
+        == "'a1b2c3d4' is not an open task"
     )
 
     assert report["automation"]["turn_end_check"]["counts"] == {

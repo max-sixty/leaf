@@ -9,13 +9,7 @@ import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import {
-  boundFile,
-  nameOf,
-  readHistory,
-  readWork,
-  says,
-} from "/runtime/widget-api.js";
+import { boundFile, nameOf, readHistory, readWork, says } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";

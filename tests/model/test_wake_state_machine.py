@@ -149,13 +149,13 @@ def test_a_start_holds_until_its_generation_ends():
         base + timedelta(minutes=8),
     )
     assert not interrupted.running and interrupted.ended == base + timedelta(minutes=7)
-    obligation = {
+    owed = {
         "seq": 1,
         "handed_seq": 2,
         "started_by": [{"session": "s1", "turn": "t2", "seq": 3, "ts": iso(6)}],
     }
     assert activity_model.in_hand(
-        obligation, present(live_turn={"state": "idle", "since": iso(7)})
+        owed, present(live_turn={"state": "idle", "since": iso(7)})
     )
 
 

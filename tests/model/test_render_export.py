@@ -214,7 +214,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "title": "TITLEWORD",
         },
     )
-    todo = append_carried_log_record(
+    promise = append_carried_log_record(
         claimed,
         {
             "kind": "task",
@@ -225,7 +225,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     )
     append_carried_log_record(
         claimed,
-        {"kind": "start", "author": "agent", "item": todo["id"], "text": "STATUSWORD"},
+        {"kind": "start", "author": "agent", "item": promise["id"], "text": "STATUSWORD"},
     )
     append_carried_log_record(
         claimed,
@@ -234,7 +234,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "author": "agent",
             "steps": [
                 {"depth": 0, "title": "PLANWORD"},
-                {"depth": 1, "item": todo["id"]},
+                {"depth": 1, "item": promise["id"]},
             ],
         },
     )

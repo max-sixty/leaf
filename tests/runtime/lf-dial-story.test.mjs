@@ -252,10 +252,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
 
     // Answering the remaining question while already at Skim keeps it in view instead
     // of folding it out from under the reader's hand.
-    publishReady([
-      question("pick-answered", "ended"),
-      question("pick-open", "ended"),
-    ]);
+    publishReady([question("pick-answered", "ended"), question("pick-open", "ended")]);
     await drawSettled();
     assert.equal(openSection()?.hasAttribute("hidden"), false);
   } finally {

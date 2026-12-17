@@ -274,7 +274,7 @@ def test_sample_admits_interactive_widgets(page_dir):
 
 def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
     """A widget that asks on a page stands in a named group, an `lf-group`: the group is
-    where going to the obligation starts and its `label` the obligation's prompt, read
+    where going to the question starts and its `label` the question's prompt, read
     from the markup with no heading or ARIA read. `page check` refuses a question with
     no words, as where no group holds a widget without a label of its own or the group's
     label is blank, and advises on one its own label alone names; the registry refuses
@@ -980,8 +980,8 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
     assert [json.loads(line)["kind"] for line in later.output.splitlines()] == ["reply"]
 
 
-def test_an_agent_reply_asks_the_user_only_through_a_declared_obligation(page_dir):
-    """A reply leaves the user something to answer only by declaring an obligation,
+def test_an_agent_reply_asks_the_user_only_through_a_declared_question(page_dir):
+    """A reply leaves the user something to answer only by declaring a question,
     such as `--question` on a question asked in words; its words alone ask
     nothing."""
     stamped(page_dir)

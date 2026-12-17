@@ -34,7 +34,7 @@
 #    it owes. Each clause has a `text` and may have a `when`, a JSON Schema that
 #    must hold for the clause to apply. It is tested against the log line together
 #    with its `answer`, its `thread`'s entry in the delivery's `threads` (step 4)
-#    and its batch's `on_hold` to-dos, of which this page has none. There are
+#    and its batch's `on_hold` tasks, of which this page has none. There are
 #    12; here they all are, with whether the comment satisfies each `when`:
 #
 #      clause 1, does not apply:
@@ -122,11 +122,11 @@
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
 #              they left On Me when the user wrote and return there once you answer,
-#              unless an open to-do names them in `gates`. Where your answer is a
+#              unless an open task names them in `gates`. Where your answer is a
 #              `--task` that one of them waits on, such as what the user asked to see
 #              before deciding or carrying out an answer they gave in words, add
 #              `--gates <id>` for it: the decision then stays off On Me until the
-#              to-do ends. Leave out one the user can decide now.
+#              task ends. Leave out one the user can decide now.
 #      clause 10, applies:
 #        (no `when`, so it always applies)
 #        text: Replies render as Markdown in a narrow card; keep points in short
@@ -141,14 +141,14 @@
 #              selects or unblocks, and answer in that thread.
 #      clause 12, does not apply:
 #        when: {"required": ["on_hold"]}
-#        text: Your to-dos in the batch's `on_hold` are on hold for what each one's
+#        text: Your tasks in the batch's `on_hold` are on hold for what each one's
 #              `waiting_on` names. For one with `following`, `leaf task show
 #              <following.page> <following.task>` reads the other task and its
 #              outcome. Where this input is what one waits on, or ends it, it frees
-#              that to-do: take its work up now with `leaf task status <page> <id>
+#              that task: take its work up now with `leaf task status <page> <id>
 #              running --text "<the work, in a line>"`, which ends its hold, and once
 #              the work is done finish it with `leaf task status <page> <id> done
-#              --text "<where the result is>"`. Leave on hold a to-do this input
+#              --text "<where the result is>"`. Leave on hold a task this input
 #              doesn't free.
 #
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
@@ -369,10 +369,10 @@ comment on a decision:
       text: >-
         The user's decisions in `discussed` are what their message is about, so
         they left On Me when the user wrote and return there once you answer, unless
-        an open to-do names them in `gates`. Where your answer is a `--task` that
+        an open task names them in `gates`. Where your answer is a `--task` that
         one of them waits on, such as what the user asked to see before deciding
         or carrying out an answer they gave in words, add `--gates <id>` for it:
-        the decision then stays off On Me until the to-do ends. Leave out one the
+        the decision then stays off On Me until the task ends. Leave out one the
         user can decide now.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
@@ -514,7 +514,7 @@ comment with a pasted image:
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
 
-comment on a page with a held to-do:
+comment on a page with a held task:
   event:
     kind: comment
     thread:
@@ -554,13 +554,13 @@ comment on a page with a held to-do:
         in `<details>`).
     - when: {"required": ["on_hold"]}
       text: >-
-        Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
+        Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
         names. For one with `following`, `leaf task show <following.page> <following.task>`
         reads the other task and its outcome. Where this input is what one waits
-        on, or ends it, it frees that to-do: take its work up now with `leaf task
+        on, or ends it, it frees that task: take its work up now with `leaf task
         status <page> <id> running --text "<the work, in a line>"`, which ends its
         hold, and once the work is done finish it with `leaf task status <page>
-        <id> done --text "<where the result is>"`. Leave on hold a to-do this input
+        <id> done --text "<where the result is>"`. Leave on hold a task this input
         doesn't free.
 
 comment a newer message answers through:
@@ -1425,7 +1425,7 @@ pick on the page:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
+        It answers the page's question, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
         or unblocks, name it with `leaf task status <page> <event-id> running --text
         "<the work, in a line>"`; then do it. Update the page with what came of
@@ -1456,7 +1456,7 @@ option the user added:
       text: >-
         This action owes no answer of its own.
 
-pick on a page with a held to-do:
+pick on a page with a held task:
   event:
     kind: action
     meaning:
@@ -1480,7 +1480,7 @@ pick on a page with a held to-do:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
+        It answers the page's question, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
         or unblocks, name it with `leaf task status <page> <event-id> running --text
         "<the work, in a line>"`; then do it. Update the page with what came of
@@ -1490,13 +1490,13 @@ pick on a page with a held to-do:
         `--text "<line>"` to note where the result is).
     - when: {"required": ["on_hold"]}
       text: >-
-        Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
+        Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
         names. For one with `following`, `leaf task show <following.page> <following.task>`
         reads the other task and its outcome. Where this input is what one waits
-        on, or ends it, it frees that to-do: take its work up now with `leaf task
+        on, or ends it, it frees that task: take its work up now with `leaf task
         status <page> <id> running --text "<the work, in a line>"`, which ends its
         hold, and once the work is done finish it with `leaf task status <page>
-        <id> done --text "<where the result is>"`. Leave on hold a to-do this input
+        <id> done --text "<where the result is>"`. Leave on hold a task this input
         doesn't free.
 
 pick before Done:
@@ -1550,7 +1550,7 @@ pick a thread's open question is about:
         thread still waits on them: `leaf thread resolve <page> <message>`, the
         message being its id after `message:`. Leave one that still needs the user.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
+        It answers the page's question, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
         or unblocks, name it with `leaf task status <page> <event-id> running --text
         "<the work, in a line>"`; then do it. Update the page with what came of
@@ -1581,7 +1581,7 @@ decided suggestion:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
+        It answers the page's question, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
         or unblocks, name it with `leaf task status <page> <event-id> running --text
         "<the work, in a line>"`; then do it. Update the page with what came of

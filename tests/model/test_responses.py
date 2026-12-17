@@ -64,7 +64,7 @@ QUESTION = (
 )
 
 
-def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
+def test_reply_is_fenced_to_the_exact_current_question(page_dir):
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "first", "author": "user", "text": "Use A."},
@@ -188,7 +188,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     assert titles()[other["id"]] is None
 
 
-def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
+def test_question_unifies_widget_and_prose_asks_on_thread_reply(
     page_dir,
 ):
     """Under bare `--question`, an asking widget in the message owns the On Me item
@@ -424,10 +424,10 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
         ] == [("same-id", "same-id", str(page)), ("same-id", None, "Again")]
 
 
-def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_dir):
+def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_task(page_dir):
     """An agent answers with `--task` while the work runs, then with `--done` on the
     same reference once it finishes. Both go in: the second posts in the thread and
-    answers nothing, and the command names the to-do the first opened, still open,
+    answers nothing, and the command names the task the first opened, still open,
     with the command that ends it. Repeated word for word it adds nothing."""
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Rebuild the chart."}
@@ -451,15 +451,15 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     )
     events = events_model.read_events(page_dir)
     assert events[-1] == delivered
-    assert [todo["id"] for todo in task_records.TaskReading(events).open_promises] == [
+    assert [promise["id"] for promise in task_records.TaskReading(events).open_promises] == [
         promise["id"]
     ]
     assert thread_model.successful_replies(events, asked["id"]) == [promise]
 
     assert reply("--done", "--text", "Rebuilt it.") == delivered
     assert events_model.read_events(page_dir) == events
-    # With the to-do ended, another reply at the reference still goes in, since the
-    # comment is still the thread's newest input, and names no to-do.
+    # With the task ended, another reply at the reference still goes in, since the
+    # comment is still the thread's newest input, and names no task.
     tasks_model.cmd_status(page_dir, promise["id"], "done", f"reply {delivered['id']}")
     again = reply("--done", "--text", "Rebuilt it again.")
     assert "responds" not in again and "findings" not in again
@@ -969,7 +969,7 @@ def test_a_task_reference_names_the_answer_owed_now(page_dir):
     assert refused_on(refused.value).values["answer"] is None
 
 
-def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_dir):
+def test_markup_question_cannot_be_discharged_by_reply_or_reply_failure(page_dir):
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     (page_dir / "index.html").write_text(source)
     stamp_version(page_dir)

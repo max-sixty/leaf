@@ -1,4 +1,4 @@
-"""The obligation a user's update publishes: one record per update an operation
+"""The task a user's update opens: one record per update an operation
 answers, named by every workflow that delivers toward it, and listed once on the lists
 by its next actor."""
 
@@ -95,7 +95,7 @@ OPTIONS = (
 def _listed_once(state) -> dict:
     """The lists of view 1, checked against the rule that keeps a widget the user
     discussed from being listed twice: a record stands on at most one list, On <agent>
-    lists update records and to-dos alone, and every widget record the agent holds
+    lists update records and tasks alone, and every widget record the agent holds
     stands beside an open update record the agent owes in the same thread."""
     view = state["views"]["1"]
     queues = view["on_lists"]
@@ -130,7 +130,7 @@ def _listed_once(state) -> dict:
 
 
 def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
-    """A comment on a widget's obligation, or a reply after a widget an agent sent
+    """A comment on a widget's question, or a reply after a widget an agent sent
     into a thread, hands the widget to the agent until the agent answers. The widget's
     record turns the agent's and the user's message publishes its own; On <agent> lists
     the message's alone, and On Me no longer lists the widget."""
@@ -169,7 +169,7 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
 def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
     """The answers that hold the turn and refuse idling are the ones the page owed
     before updates published records: the newest of two messages in a row, the newest
-    card of a finished queue sent in a thread, a pick on a page obligation, and nothing
+    card of a finished queue sent in a thread, a pick on a page question, and nothing
     for a draft edit or a message a harness handed back."""
     declare_on_page(
         claimed, lambda registry: registry.update(queue_board_registry(registry))

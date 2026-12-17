@@ -603,8 +603,7 @@ leaf thread create ./review --title "Revised policy" --question --text "Does the
                   carries the user’s decision across revisions. The user’s pick answers
                   the question and opens a <em>task</em> for the agent, which settles it
                   with <code>leaf task status … done</code> once it has acted on the
-                  decision (stamping a new revision only when the page itself
-                  changes).
+                  decision (stamping a new revision only when the page itself changes).
                 </p>
                 <details id="decision-example">
                   <summary>Example: answer a page choice</summary>
@@ -641,13 +640,12 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>leaf task status &lt;page&gt; &lt;event-id&gt; done</code>
                     once the agent has acted on it; the log keeps the pick across later
                     revisions, so the revised HTML does not echo it. A pick on a widget
-                    in a thread message receives a thread reply, because that
-                    message's HTML is fixed. Moving a card can require no answer; the
-                    agent still receives the event. Resolving a thread takes it off the
-                    user's list and leaves a comment the agent has not answered owed its
-                    reply, which goes into the resolved thread; the agent may reopen it.
-                    A multi-select question submits the choice when the user presses
-                    Done.
+                    in a thread message receives a thread reply, because that message's
+                    HTML is fixed. Moving a card can require no answer; the agent still
+                    receives the event. Resolving a thread takes it off the user's list
+                    and leaves a comment the agent has not answered owed its reply,
+                    which goes into the resolved thread; the agent may reopen it. A
+                    multi-select question submits the choice when the user presses Done.
                   </p>
                   <p id="delivery-envelope">
                     A delivery is one JSON document, whose
@@ -805,9 +803,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <p id="page-ending">
                   <code>leaf page close ./review</code> drops this session’s claim and
                   stops watching the page (a session server stops once no session holds
-                  it). Leaf refuses it while an update awaits its ack or an answer, or
-                  a task the agent opened is open. If the agent ends a turn with a delivered
-                  update unanswered, the Stop hook tells it so (<a href="#turn-end"
+                  it). Leaf refuses it while an update awaits its ack or an answer, or a
+                  task the agent opened is open. If the agent ends a turn with a
+                  delivered update unanswered, the Stop hook tells it so (<a
+                    href="#turn-end"
                     >Stop hook checks</a
                   >).
                 </p>
@@ -835,8 +834,7 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                   <p id="promise-completion">
                     A promise ends as <code>done</code>, <code>failed</code>, or
                     <code>dropped</code>, with a note saying where its result is or why
-                    there is none. Until then it stays on the agent's list, On
-                    Claude.
+                    there is none. Until then it stays on the agent's list, On Claude.
                   </p>
                 </details>
                 <details id="turn-end">
@@ -2066,8 +2064,8 @@ flowchart TD
               <h2>Records</h2>
               <p id="ontology-lede">
                 The page directory holds the durable record. The server derives threads,
-                questions, tasks, workflows and attention from it; the browser combines that
-                reading with authored values and pending updates. The table
+                questions, tasks, workflows and attention from it; the browser combines
+                that reading with authored values and pending updates. The table
                 distinguishes stored facts, computed records and browser state.
               </p>
               <table id="ontology-table" class="site-compact gist">
@@ -2194,8 +2192,8 @@ flowchart TD
                   <tr id="ontology-on-lists">
                     <th scope="row">On Me, On <em>agent</em>, Done</th>
                     <td>
-                      User list, agent list, and finished work selected from
-                      questions, tasks, and workflows.
+                      User list, agent list, and finished work selected from questions,
+                      tasks, and workflows.
                     </td>
                     <td>one selection per reading</td>
                   </tr>
@@ -2265,9 +2263,9 @@ flowchart TD
                   Threads hold messages and anchor to a passage, widget or page.
                   Workflows track an update’s delivery and work stage; questions track
                   what the user is asked and its next actor; tasks track what the agent
-                  owes, which its answer settles for an update and only its explicit
-                  end settles for a promise. The same records supply each thread’s attention and
-                  the page-wide lists, including widget questions.
+                  owes, which its answer settles for an update and only its explicit end
+                  settles for a promise. The same records supply each thread’s attention
+                  and the page-wide lists, including widget questions.
                 </figcaption>
               </figure>
             </section>
@@ -2950,8 +2948,8 @@ flowchart TD
                   >
                   <lf-note at="39"
                     >The widget said this pick answers its question, so it completes the
-                    question. <code>null</code> means it closes no thread; a widget
-                    with a <code>resolves</code> attribute would name one here.</lf-note
+                    question. <code>null</code> means it closes no thread; a widget with
+                    a <code>resolves</code> attribute would name one here.</lf-note
                   >
                   <lf-note at="61"
                     >An undo names the event to withdraw. Leaf excludes that event when
@@ -3098,14 +3096,14 @@ flowchart TD
               A request to permit an action is an ordinary decision: an
               <code>lf-options</code> whose options take the action its question's
               heading and prose describe or keep things as they are, so declining is an
-              answer too. Its pick answers the widget's question on On Me, and
-              choosing it again reopens it. Each request is independent of other
-              unanswered widgets and page stamps, and the pick persists with the
-              widget's id across unrelated edits. When the action or evidence changes
-              enough to invalidate that permission, the author explains the change and
-              marks the picked option <code>restated</code>, which takes the pick back
-              and asks again. A request that depends on another decision is presented
-              after that decision, once the action to permit is concrete.
+              answer too. Its pick answers the widget's question on On Me, and choosing
+              it again reopens it. Each request is independent of other unanswered
+              widgets and page stamps, and the pick persists with the widget's id across
+              unrelated edits. When the action or evidence changes enough to invalidate
+              that permission, the author explains the change and marks the picked
+              option <code>restated</code>, which takes the pick back and asks again. A
+              request that depends on another decision is presented after that decision,
+              once the action to permit is concrete.
             </p>
             <p id="permission-sample-guide">
               Choose Publish the report, then choose it again. The request changes
@@ -3262,10 +3260,9 @@ flowchart TD
               <p id="progress-lede" class="gist">
                 Leaf distinguishes <strong>progress on one update</strong> from
                 <strong>the page’s status</strong>. A busy agent has not necessarily
-                started every comment. The agent names the task it is
-                handling and the work it is doing, in one line. That line appears beside
-                the relevant thread or widget and in the panel; replies carry the
-                results.
+                started every comment. The agent names the task it is handling and the
+                work it is doing, in one line. That line appears beside the relevant
+                thread or widget and in the panel; replies carry the results.
               </p>
               <p id="progress-session">
                 A <em>session</em> is the agent conversation attached to the page; a
@@ -3359,8 +3356,8 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >How<span popover
                           >Via a progress message in the thread,
-                          <code>leaf task status ... running</code>, a task on a widget, or
-                          a Claude Code line fork.</span
+                          <code>leaf task status ... running</code>, a task on a widget,
+                          or a Claude Code line fork.</span
                         ></lf-gloss
                       >
                     </td>
@@ -3585,8 +3582,8 @@ flowchart TD
                   <tr>
                     <td>On Me</td>
                     <td>
-                      Open questions: each widget that asks, on the page or in a
-                      thread message; each agent message sent with
+                      Open questions: each widget that asks, on the page or in a thread
+                      message; each agent message sent with
                       <code>--question</code>; and each update the user needs to send
                       again.
                     </td>
@@ -3734,7 +3731,8 @@ flowchart TD
                       ></strong
                     >
                     Names the current operation beside the thread or widget and in All
-                    pages, and settles a page widget decision (or finishes a promise) with
+                    pages, and settles a page widget decision (or finishes a promise)
+                    with
                     <code>done</code>.
                   </li>
                   <li id="updates-written-idle">
@@ -3751,10 +3749,9 @@ flowchart TD
                     already answered thread.
                   </li>
                   <li id="updates-written-question">
-                    <strong><code>--question</code> questions</strong> open on On Me
-                    and clear immediately on any user reply or reaction; use choices
-                    when outcomes are enumerable, or resolve the thread if answered in
-                    chat.
+                    <strong><code>--question</code> questions</strong> open on On Me and
+                    clear immediately on any user reply or reaction; use choices when
+                    outcomes are enumerable, or resolve the thread if answered in chat.
                   </li>
                   <li id="updates-written-stamp">
                     <strong><code>leaf page stamp --text "…"</code></strong>
@@ -3806,9 +3803,9 @@ flowchart TD
                 the On view's list of the agent's work and which On Me can group by. It
                 shows each goal, the step under way, the steps finished with where their
                 results are, and the steps ahead, including those waiting on the user.
-                Each step is a task or a question and shows its title, owner and
-                state, and a goal is done once its steps are, so the outline never says
-                more than the work does.
+                Each step is a task or a question and shows its title, owner and state,
+                and a goal is done once its steps are, so the outline never says more
+                than the work does.
               </p>
               <details id="progress-plan-contract">
                 <summary>Plan commands and lifetime</summary>
@@ -5472,13 +5469,13 @@ sequenceDiagram
               <p id="fork-writes">
                 Leaf posts each ask as the agent's message, as the agent's
                 <code>leaf thread</code> command would. The user's pick answers a
-                choice, and any other ask carries a question, which their reply
-                answers. A question asked again goes in its thread, and reopens the
-                thread if the user closed it. Any other opens a thread of its own, on
-                that passage, or on the page as a whole where the fork named none. Where
-                the page doesn't show the passage's words once, the thread stands on the
-                element around the one copy the page's files hold, or else in Threads.
-                Nothing on the page marks where an ask came from.
+                choice, and any other ask carries a question, which their reply answers.
+                A question asked again goes in its thread, and reopens the thread if the
+                user closed it. Any other opens a thread of its own, on that passage, or
+                on the page as a whole where the fork named none. Where the page doesn't
+                show the passage's words once, the thread stands on the element around
+                the one copy the page's files hold, or else in Threads. Nothing on the
+                page marks where an ask came from.
               </p>
               <p id="fork-fixes">
                 Where a few of a page's words have gone stale, the fork can give the
@@ -5949,12 +5946,11 @@ sequenceDiagram
               <summary>The On Me walk can leave the panel's filtered list</summary>
               <p id="navigation-queue-rule">
                 <kbd>m</kbd> / <kbd>Shift</kbd> + <kbd>m</kbd> walk work waiting on the
-                user: open questions and updates to send again. The walk reveals
-                closed tabs or disclosures and can leave a filtered panel list. A
-                single-choice question ends when answered; a multi-select choice waits
-                for Done. Later presses walk the remaining work. The answer that leaves
-                none makes the panel say “Nothing waiting on me”, and so does each press
-                after it.
+                user: open questions and updates to send again. The walk reveals closed
+                tabs or disclosures and can leave a filtered panel list. A single-choice
+                question ends when answered; a multi-select choice waits for Done. Later
+                presses walk the remaining work. The answer that leaves none makes the
+                panel say “Nothing waiting on me”, and so does each press after it.
               </p>
               <p id="navigation-tab-rule">
                 Page walks through open threads and unsent comments (<kbd>t</kbd>), On
@@ -6052,10 +6048,9 @@ sequenceDiagram
               <p id="navigation-comment-return">
                 <kbd>m</kbd>, <kbd>c</kbd>, <kbd>Escape</kbd> returns to the question
                 and its option keys; another Escape lets it go. Commenting from an
-                option or aiming at that question has the same return. A visual
-                comment returns to its current response proxy. A whole-page comment
-                stays in the panel’s field; closing a comment on selected words clears
-                the selection.
+                option or aiming at that question has the same return. A visual comment
+                returns to its current response proxy. A whole-page comment stays in the
+                panel’s field; closing a comment on selected words clears the selection.
               </p>
               <p id="navigation-panel-exchange">
                 Opening On Me or Threads replaces the panel’s current view. Escape
@@ -6219,8 +6214,8 @@ flowchart TD
             </figure>
             <p id="browser-server-folds">
               The server supplies actions in effect for the displayed revision, threads,
-              questions, tasks and activity (<a href="#data-fold">Current state</a>). The
-              browser applies them to authored values and adds only what pending
+              questions, tasks and activity (<a href="#data-fold">Current state</a>).
+              The browser applies them to authored values and adds only what pending
               gestures decide by themselves.
             </p>
           </section>
@@ -6377,10 +6372,10 @@ flowchart TD
                 The server computes whether a question is answered from the whole log. A
                 user’s answer changes the widget and its answer in the On view
                 immediately, and a question whose widget declares <code>awaits</code>
-                leaves the list
-                in the same press; server state confirms it. Replies to thread questions
-                take effect locally at once. Thread turns also come from the server,
-                with local adjustments for a comment being sent or refused.
+                leaves the list in the same press; server state confirms it. Replies to
+                thread questions take effect locally at once. Thread turns also come
+                from the server, with local adjustments for a comment being sent or
+                refused.
               </p>
             </details>
           </section>
@@ -6459,10 +6454,10 @@ flowchart TD
             <p id="browser-drawing-proof">
               Computing state and drawing it are separate: what a renderer draws is a
               kept reading (<a href="#derived-data">Derived data</a>). Widgets, threads,
-              the question view, panel and page marks register as renderers. Each
-              state has an epoch number. Renderers report when they have presented it;
-              those reports stay outside state, so a slow or failed paint cannot change
-              the facts.
+              the question view, panel and page marks register as renderers. Each state
+              has an epoch number. Renderers report when they have presented it; those
+              reports stay outside state, so a slow or failed paint cannot change the
+              facts.
             </p>
             <figure id="browser-drawing-order" class="diagram-figure">
               <lf-diagram id="browser-drawing-order-diagram" data-height="326">
@@ -6659,8 +6654,7 @@ flowchart LR
               Undo need the served page. An agent need not be running to record a choice
               on a live server. Either way the file holds none of the conversation with
               the agent, on screen or in its source: no threads or their attachments,
-              tasks, plan or version notes. Pages containing live samples cannot
-              export.
+              tasks, plan or version notes. Pages containing live samples cannot export.
             </p>
           </section></lf-tab
         ><lf-tab id="package-interface" label="Package interface"

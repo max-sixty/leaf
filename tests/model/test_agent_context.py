@@ -158,7 +158,7 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
             "thread": {"title": "Rollout"},
             "answer": {"kind": "reply"},
         },
-        "action_page_obligation": {
+        "action_page_question": {
             "kind": "action",
             "meaning": {"scope": "page"},
             "answer": {"kind": "status"},
@@ -357,7 +357,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
         "comment_single": comment_budget,
         "reply_with_dead_progress_and_summary": reply_budget,
         "resolve_only": resolve_budget,
-        "action_page_obligation": action_budget,
+        "action_page_question": action_budget,
     }
 
 

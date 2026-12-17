@@ -1,5 +1,5 @@
 """What registry validation refuses in a widget declaration: detail schemas, extensions,
-formats, patterns, rendering owners, obligations, retirement and references."""
+formats, patterns, rendering owners, questions, retirement and references."""
 
 from copy import deepcopy
 
@@ -231,7 +231,7 @@ def test_check_refuses_malformed_registry_extensions(page_dir, key, value):
         (_report_without_module, "needs-module", {}),
         # Only an agent verb declares `text`.
         (_user_verb_text, "invalid-declaration", {}),
-        # The user answers their own obligation; the agent's news never does.
+        # The user answers their own question; the agent's news never does.
         (_agent_verb_answers, "awaits-value", {}),
         (_body_record_with_prose, "body-content", {}),
         (_body_record_with_nested_widget, "body-nested", {}),
@@ -665,7 +665,7 @@ def test_retirement_verbs_fold_by_the_parent_widget(page_dir, fault):
         decide["detail"]["required"].append("part")
         decide["unit"] = "part"
     else:
-        # An agent verb never answers an obligation, so the suggestion stops asking one.
+        # An agent verb never answers a question, so the suggestion stops asking one.
         suggestion.pop("awaits")
         suggestion["attributes"]["properties"].pop("resolves")
         decide["writer"] = "agent"
@@ -799,7 +799,7 @@ def test_check_holds_predicates_to_presence_or_declared_attribute_values(
         assert found(findings, code, f"<{tag}>", **values), findings
 
 
-def test_a_local_obligation_names_the_verb_that_answers_it(page_dir):
+def test_a_local_question_names_the_verb_that_answers_it(page_dir):
     """`awaits` needs its `value`, and one that names none is refused for that."""
     registry = vocabulary(page_dir)
     registry["lf-options"]["awaits"] = {"when": {"settled": [False]}}

@@ -265,7 +265,7 @@ def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
 
 @pytest.mark.parametrize(
     ("answer", "owed_move"),
-    (("task", _page_pick), ("reply", _message)),
+    (("status", _page_pick), ("reply", _message)),
 )
 def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     page_dir, monkeypatch, answer, owed_move
@@ -273,7 +273,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     """A turn that ends without answering settles what it was given, whatever it was.
 
     The hosted site starts a turn for every move that owes an answer: a message or
-    an answer to a page obligation. Each takes the failure its own answer takes, and each
+    an answer to a page press. Each takes the failure its own answer takes, and each
     leaves the next step with the user, so none stays owed with no turn coming for
     it. A pick stays in force on the page, and the workflow says it was
     not answered until the user answers again. A message is told in its own
@@ -318,7 +318,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     returned = [
         workflow for workflow in state["workflows"] if workflow["input"] == move["id"]
     ]
-    if answer == "task":
+    if answer == "status":
         [gave_up] = [
             event
             for event in events
@@ -333,7 +333,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     [record] = [
         item
         for item in state["browser"]["views"][str(state["active"]["revision"])][
-            "obligations"
+            "tasks"
         ]
         if item["id"] == workflow["task"]
     ]

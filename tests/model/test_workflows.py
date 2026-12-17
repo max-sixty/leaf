@@ -1,5 +1,5 @@
-"""Workflows and the record leading each thread: each user input's response
-obligation, where it stands and who acts next, the order surfaces show them in, and
+"""Workflows and the record leading each thread: the task each user input opens,
+where it stands and who acts next, the order surfaces show them in, and
 the record a thread's `leading` names from them."""
 
 import json
@@ -21,10 +21,10 @@ from interact_support import (
     freeze_events,
     fresh_process,
     last_deliverable_seq,
-    questions_on_user,
     owed,
     owed_answers,
     page_state,
+    questions_on_user,
     receive_through,
     served_questions,
     served_thread,
@@ -84,7 +84,7 @@ def test_a_users_turns_are_the_gestures_the_browser_hands_over(case):
     assert turns == case["turns"]
 
 
-def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
+def test_consecutive_user_inputs_share_one_exact_task(page_dir):
     """Each input keeps progress while the newest address owns batch settlement."""
     first = append_carried_log_record(
         page_dir,
@@ -127,7 +127,7 @@ def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
     assert page_state(page_dir)["workflows"] == []
 
 
-def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligation(
+def test_terminal_harness_failure_keeps_exact_user_recovery_without_a_stop_answer(
     page_dir,
 ):
     stamp_version(page_dir)
@@ -239,7 +239,7 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
     assert (record["next_actor"], record["workflow"]) == ("agent", resent["id"])
 
 
-def test_answering_an_older_input_leaves_the_newer_response_obligation(page_dir):
+def test_answering_an_older_input_leaves_the_newer_inputs_task(page_dir):
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "older-first", "author": "user", "text": "A"},
@@ -320,7 +320,7 @@ def test_input_after_a_settled_response_batch_does_not_revive_older_inputs(page_
     ]
 
 
-def test_unrelated_agent_update_does_not_clear_an_open_user_obligation(page_dir):
+def test_unrelated_agent_update_does_not_clear_an_open_question(page_dir):
     stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
@@ -643,11 +643,11 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
     assert on_me() == ended
 
 
-def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothing(
+def test_a_thread_move_that_answers_no_question_keeps_a_receipt_and_owes_nothing(
     page_dir,
 ):
     """A card moved on a board sent in a reply is a page move in another document:
-    it keeps its delivery receipt, owes the agent nothing, publishes no obligation
+    it keeps its delivery receipt, owes the agent nothing, opens no task
     and leaves the thread nobody's turn. A start makes it Working without making the
     thread the agent's, and the agent's next turn in the thread takes it in."""
     claim_page(page_dir)
@@ -833,7 +833,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
 
 def test_thread_attention_names_the_record_the_thread_waits_on():
     """A thread's attention is the record that speaks for it (`standing.leading`), an
-    update ahead of a to-do, and an update's record stands where the strongest
+    update's task ahead of a promise, and an update's task stands where the strongest
     workflow serving it does, which it names. An input a newer one covers serves the
     newer one's record, so its pickup or the work started on it keeps reading on the
     thread; a thread move that owes nothing serves none, so how far it got never
@@ -886,16 +886,16 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
             record["reason"],
             record["taken_in"],
         ) == expected
-    todo = {
+    promise = {
         "id": "t1",
         "source": {"kind": "promise", "id": "t1", "subject": thread},
         "thread": "root",
         **standing_model.on("agent"),
     }
-    # With no record open in it, an open to-do keeps the thread on the agent; an
+    # With no record open in it, an open task keeps the thread on the agent; an
     # owed update there speaks ahead of it.
-    assert standing_model.leading([todo]) is todo
-    assert standing_model.leading([todo, owed]) is owed
+    assert standing_model.leading([promise]) is promise
+    assert standing_model.leading([promise, owed]) is owed
 
 
 def test_served_workflows_list_the_strongest_first():
@@ -1650,7 +1650,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     log it admitted against is the reading of that log alone, so a later read in the
     process answers from the log the page holds."""
     stamp_version(page_dir)
-    todo = {
+    promise = {
         "kind": "task",
         "author": "agent",
         "agent": "Claude",
@@ -1661,7 +1661,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     with transaction_model.PageTransaction(page_dir) as page:
         with pytest.raises(Rejected):
             event_contracts_model.append_all_admitted(
-                page, [todo, {"kind": "plan", "author": "agent", "steps": "none"}]
+                page, [promise, {"kind": "plan", "author": "agent", "steps": "none"}]
             )
         work = presence_model.read_work(page_dir, page.events)
     assert work.durable.log.open_promises == []

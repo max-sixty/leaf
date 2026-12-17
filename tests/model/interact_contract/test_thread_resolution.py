@@ -114,7 +114,7 @@ def test_a_reaction_leaves_a_closed_thread_closed_and_owing_nothing(page_dir):
     assert event_folds_model.updates_to_answer(threads["question"]) == []
 
 
-def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation(
+def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_question(
     server, page_dir
 ):
     """Reopening restores the thread while its completed choice stays answered."""
@@ -510,7 +510,7 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
     )
     assert result["c1"]["resolved"]["id"] == accepted["id"]
     # The immutable old command document still admits a different answer; a reject
-    # declines the fix, so it answers the obligation and reopens the thread it was for.
+    # declines the fix, so it answers the question and reopens the thread it was for.
     rejected = send("decide", {"outcome": "reject"}, "rejected-proposal")
     assert rejected["meaning"]["answer"] is None
     result = event_folds_model.build_threads(

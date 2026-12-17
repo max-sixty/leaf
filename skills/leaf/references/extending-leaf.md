@@ -307,11 +307,12 @@ for `phase === "ready"` before showing counts. In `work`:
   first leads; count rows to match the panel). `answered`: past decisions, dropped ones
   included.
 - `on_agent`: open tasks (running first); `finished`: earlier results. Each carries
-  `record`, `status` (Leaf's words), and optional `detail` (current step or result).
+  `record` (the task), `status` (Leaf's words), and optional `detail` (current step or
+  result).
   An open update's `question` is the question it answers (first, if several), or null.
 - `plan`: nullable; nested `steps` give order and goals across both lists (match
-  `step.item?.id` to a record; `step.item.kind` is `question` or `task`; not
-  every task belongs to a plan).
+  `step.item?.id` to a question's or task's `id`; `step.item.kind` is `question` or
+  `task`; not every task belongs to a plan).
 
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 

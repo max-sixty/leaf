@@ -293,9 +293,9 @@ test("a promise whose start stopped keeps its last line on the thread, no longer
     text: "Rebuild the chart",
     ts: "2026-11-05T10:00:00Z",
   };
-  const served = servedReading("on lists on both sides").browser.views[
-    "1"
-  ].tasks.find(({ source }) => source.kind === "promise");
+  const served = servedReading("on lists on both sides").browser.views["1"].tasks.find(
+    ({ source }) => source.kind === "promise",
+  );
   const working = (standing) => {
     const promise = {
       ...served,
@@ -393,7 +393,10 @@ test("a thread an open promise holds waits on the agent in the promise's words",
   });
   // A running one's On it is dated by its start, for the age every seat gives it.
   const started = { ts: "2026-12-12T10:00:00+00:00", text: "Drafting it" };
-  assert.equal(leading(promise({ state: "running", start: started })).since, started.ts);
+  assert.equal(
+    leading(promise({ state: "running", start: started })).since,
+    started.ts,
+  );
   // A start that went quiet says so in Leaf's voice, as an update's does.
   assert.deepEqual(leading(promise({ state: "stalled", reason: "quiet" })).word, {
     text: "Gone quiet",

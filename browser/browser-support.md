@@ -185,7 +185,7 @@ aligned in both engines. Table cells' `vertical-align: baseline` aligns them in
 Chromium, but Firefox 155.0 then leaves the row short of the shifted contents and
 clips them, so it can't stand in. Recheck with the `browser` case of
 `test_cards_laid_across_align_their_titles_whatever_chips_open_them` in
-`tests/browser/widgets/test_obligations.py`, extended to its `all` row.
+`tests/browser/widgets/test_questions.py`, extended to its `all` row.
 
 Firefox 155.0 holds that shift only through a layout of the whole row. After a
 later reflow dirties one card, such as an absolutely positioned child inserted or

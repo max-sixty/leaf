@@ -262,12 +262,12 @@ delivery_clauses_index:
     applies_to: [answering.reply, answering.task]
     when:
       - {"required": ["on_hold"]}
-    opening: Your to-dos in the batch's `on_hold` are on hold for
+    opening: Your tasks in the batch's `on_hold` are on hold for
   c33:
     chars: 573
     applies_to: [answering.task]
     when: [always]
-    opening: It answers the page's obligation, which waits on you
+    opening: It answers the page's question, which waits on you
 
 delivery_framing:
   inline_opening: >-
@@ -391,7 +391,7 @@ remedies:
   owed_update: >-
     <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
   due_promise: >-
-    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
+    <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
     "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
@@ -438,7 +438,7 @@ wakes:
     and Leaf sees no work of yours going on for it. The user wrote “Add the camera
     first.”
   wake_due_promise: >-
-    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
+    <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
     "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
@@ -527,7 +527,7 @@ fork_prompts:
 
     2. Check that what the finding calls out of date still is, against the page
     as it reads now. Where it isn''t, or the fix needs a choice only the agent or
-    the user can make, or a change to Leaf''s records, such as a thread or a to-do,
+    the user can make, or a change to Leaf''s records, such as a thread or a task,
     change nothing.
 
     3. Otherwise rewrite only what the finding names, with Edit, in the page''s

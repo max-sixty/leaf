@@ -49,8 +49,8 @@ from interact_support import (
     leaf,
     lock_contention,
     model_layer,
-    questions_on_user,
     open_promises,
+    questions_on_user,
     read_page_data,
     refused_on,
     response_reference,
@@ -2247,7 +2247,7 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
     assert "c1" in delivery_model.current_answers(page_dir, before)
 
 
-def test_response_reference_selects_one_of_several_obligations(page_dir):
+def test_response_reference_selects_one_of_several_questions(page_dir):
     initial = revisioning_model.activate_source(page_dir)
     assert initial.error is None and initial.revision == 1
     comments = []
@@ -2488,7 +2488,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
     and the thread commands alike. Narrowed to a widget, the reading holds what
-    stands inside it: the obligation carries the pick on its choice."""
+    stands inside it: the question carries the pick on its choice."""
     live = OPTIONS.format(a="", b="", shim="Keep the old API.", stage="Two.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live)
@@ -2878,7 +2878,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
     }.items() <= state["source"].items()
     assert state["data"] == {"dir": "data", "errors": []}
     assert state["event_seq"] == events_model.read_events(page_dir)[-1]["seq"]
-    # The one asking group: PAGE's own is settled. The obligation names the region the
+    # The one asking group: PAGE's own is settled. The question names the region the
     # user is sent to and the group that answers it.
     assert questions_on_user(state) == [
         {
@@ -3441,10 +3441,10 @@ def test_data_set_wraps_an_unproductive_recursive_schema(page_dir):
     )
 
 
-def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
+def test_page_state_names_the_question_region_but_keeps_state_on_its_request(
     page_dir,
 ):
-    """An obligation retains its source identity under an authored context wrapper.
+    """A question retains its source identity under an authored context wrapper.
     The nested widget remains the canonical answer owner."""
     opts = """<lf-options id="g1">
       <lf-option id="o-shim" label="Shim it"><strong>Shim it</strong> Fastest to ship.</lf-option>
@@ -3725,8 +3725,8 @@ def test_page_state_marks_a_users_suggestion(page_dir):
     assert read()["suggestion"] is True
 
 
-def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
-    """A widget in thread markup presents an obligation like one on the page; `until` holds a
+def test_page_state_holds_a_thread_question_open_until_its_verb(page_dir):
+    """A widget in thread markup presents a question like one on the page; `until` holds a
     `multiple` group open across picks, and only the named verb closes it."""
     (page_dir / "index.html").write_text(PAGE)
     stamp_version(page_dir)
@@ -3974,7 +3974,7 @@ def test_page_state_before_first_stamp(page_dir):
     assert state["title"] == "t"
 
 
-def test_a_quoted_obligation_does_not_hide_a_real_request_in_the_same_goal(page_dir):
+def test_a_quoted_question_does_not_hide_a_real_request_in_the_same_goal(page_dir):
     markup = (
         '<lf-test-plan id="hub">'
         '<lf-test-task id="goal" status="blocked"><strong>Blocked goal</strong>'
@@ -4457,7 +4457,7 @@ def test_a_cold_source_check_reads_no_revision_history(page_dir, monkeypatch):
 
 def withdrawn_after_three_versions(page_dir) -> Path:
     """A page whose first version asks and whose three later ones settle the
-    question, so its obligation is known only from the version that asked; the live
+    question, so its question is known only from the version that asked; the live
     revision's file."""
     source = PAGE.replace(PAGE_GROUP, ASKING)
     for edit in range(4):
@@ -4477,7 +4477,7 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
     """A stamp that publishes the saved source names the new revision on its note,
     which records what the version it replaces held (`replaced_revisions`), as an
     activation does. Here the question the first version asked, which the stamped
-    version settles without restating, so the obligation stands withdrawn."""
+    version settles without restating, so the question stands withdrawn."""
     source = PAGE.replace(PAGE_GROUP, ASKING)
     (page_dir / "index.html").write_text(source)
     assert revisioning_model.activate_source(page_dir).error is None
@@ -4497,8 +4497,8 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
 
 def test_a_cold_work_reading_parses_the_live_version_alone(page_dir, monkeypatch):
     """What earlier versions asked comes from the log (`replaced_revisions`), so a new
-    process reads the page's obligations from the live version alone, however many
-    versions came before. The withdrawn obligation is the control: only the first
+    process reads the page's questions from the live version alone, however many
+    versions came before. The withdrawn question is the control: only the first
     version asked."""
     from leaf.agents.presence import read_work
 
@@ -4836,7 +4836,7 @@ def test_revisions_change_decision_words_labels_and_defaults_without_retracting(
     ]
     assert current["detail"] == {"value": ["o-shim"]}
     source.write_text(PAGE)
-    assert stamp(page_dir, "retire answered obligation").exit_code == 0
+    assert stamp(page_dir, "retire answered question").exit_code == 0
     assert picked in events_model.read_events(page_dir)
     assert not any(
         event.get("restated") for event in events_model.read_events(page_dir)
@@ -4844,7 +4844,7 @@ def test_revisions_change_decision_words_labels_and_defaults_without_retracting(
 
 
 def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir):
-    """An action admitted by an earlier Leaf stays in force, and keeps its obligation
+    """An action admitted by an earlier Leaf stays in force, and keeps its question
     answered, under a Leaf that records the same operation's definition with other
     fields. An earlier Leaf's definition carries `update` where this one names the
     verb flag `text`; matching every recorded field would drop each decision on a

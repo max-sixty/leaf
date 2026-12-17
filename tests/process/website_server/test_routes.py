@@ -505,7 +505,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
             == comment["id"]
         )
         assert comment["id"] in {
-            obligation["input"] for obligation in owed_answers(published)
+            answer["input"] for answer in owed_answers(published)
         }
 
         started, _ = post(

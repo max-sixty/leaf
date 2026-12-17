@@ -23,9 +23,9 @@ from interact_support import (
     found,
     fresh_process,
     leaf,
-    questions_on_user,
     owed_answers,
     page_state,
+    questions_on_user,
     refused_on,
     response_reference,
     served_thread,
@@ -2309,7 +2309,7 @@ def test_reopen_reopens_a_thread_in_agent_readings(page_dir):
 
 
 def test_a_closed_thread_stops_asking(page_dir):
-    """Resolving a thread suppresses its obligation attention while retaining inventory."""
+    """Resolving a thread suppresses its question attention while retaining inventory."""
     (page_dir / "index.html").write_text(PAGE)
     stamp_version(page_dir)
     root = append_carried_log_record(
@@ -2340,7 +2340,7 @@ def test_a_closed_thread_stops_asking(page_dir):
     assert questions_on_user(state_json(page_dir)) == []
 
 
-def test_thread_obligations_share_one_projection_across_open_fragments(page_dir):
+def test_thread_questions_share_one_projection_across_open_fragments(page_dir):
     """Independent thread widgets fold together while retaining their threads."""
     stamp_version(page_dir)
     roots = []

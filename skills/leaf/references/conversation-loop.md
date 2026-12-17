@@ -68,7 +68,8 @@ leaf thread reply <answer.ref> --ephemeral --text "<what you will do, in a line>
 ```
 
 That sets the thread's working message and the panel's status line and starts the update.
-Start any other task (your own, or a press on a page widget) chained before its command:
+Start any other task (your own, or one a press on a page widget opened) chained before
+its command:
 
 ```bash
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
@@ -193,7 +194,7 @@ resolving their thread.
 | Request                                                                          | Register it                                                                                | What answers it                                                                                                            |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | A decision or input recorded by a widget                                         | Author a widget that records it, on the page or in a thread message (`authoring-on-me.md`) | The widget's declared answer                                                                                               |
-| A question answered in words                                                     | `--question` on `thread create` or `thread reply` (`threads.md`)                         | The user's next message there                                                                                              |
+| A question answered in words                                                     | `--question` on `thread create` or `thread reply` (`threads.md`)                           | The user's next message there                                                                                              |
 | Permission for an action you take, such as merging a pull request                | Options to take the action or keep things as they are (`authoring-on-me.md`, "Permission") | The user's pick and its row in On Me                                                                                       |
 | An action only the user can take, such as trying a build or connecting a browser | A thread saying what to do and asking for the result (below)                               | Your resolve of its thread once you see its effect, which you check yourself wherever you can; or the user's pick or reply |
 

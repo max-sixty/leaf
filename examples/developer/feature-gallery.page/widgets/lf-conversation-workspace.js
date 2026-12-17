@@ -1,5 +1,5 @@
 /* The workspace chooses layout and local selection. Leaf owns its conversations,
- * reply drafts, obligation membership, and held news. `PrimaryReader` registers this
+ * reply drafts, On list membership, and held news. `PrimaryReader` registers this
  * widget as the page's primary conversation reader, emitting `Open` requests and held
  * `Threads` readings; each empty keyed outlet mounts `ThreadPart` (`runtime/threads.js`).
  *
@@ -59,7 +59,7 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedLayout: { mode: Mode },
   RequestedShowLists: {},
   ClickedThread: { key: Schema.String },
-  ClickedObligation: { id: Schema.String },
+  ClickedItem: { id: Schema.String },
   HeldSlots: { slots: Slots, pending: Schema.Boolean },
   RequestedThread: { token: Schema.Number, key: Schema.String, part: Part },
   ShownThreads: { token: Schema.Number, threads: Schema.Array(Thread) },
@@ -207,7 +207,7 @@ export const ConversationWorkspace = Html.component({
     RequestedShowLists: ($) => $.evolve({ release: $.model.release + 1 }),
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
-    ClickedObligation: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+    ClickedItem: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
     HeldSlots: ($, { slots, pending }) =>
       $.model.holding === pending && sameSlots($.model.slotOrder, slots)
         ? $
@@ -377,7 +377,7 @@ export const ConversationWorkspace = Html.component({
                                       .attrs(pressAttributes("word", "", label))
                                       .on(
                                         "click",
-                                        WorkspaceMessage.ClickedObligation({ id: key }),
+                                        WorkspaceMessage.ClickedItem({ id: key }),
                                       )
                                       .children(label),
                               ),

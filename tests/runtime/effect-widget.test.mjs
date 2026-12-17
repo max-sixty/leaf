@@ -4642,9 +4642,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
         invoke({ verb: "choose", detail: { value: "a" } }),
       );
       yield* Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" }));
-      yield* Effect.flatMap(Navigate, (invoke) =>
-        invoke({ to: { work: "work-2" } }),
-      );
+      yield* Effect.flatMap(Navigate, (invoke) => invoke({ to: { work: "work-2" } }));
     }).pipe(Effect.provide(serviceLayer)),
   );
   assert.deepEqual(calls, [

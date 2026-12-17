@@ -38,10 +38,10 @@ from interact_support import (
     inlined,
     last_deliverable_seq,
     let_a_pick_settle_a_thread,
-    questions_on_user,
     owed,
     owed_answers,
     page_state,
+    questions_on_user,
     queue_board_registry,
     receive_through,
     record_claim,
@@ -825,11 +825,11 @@ def test_stop_asks_once_what_carries_a_started_move(claimed, printing, capsys):
     lease.close()
 
 
-@pytest.mark.parametrize("started", ["update", "to-do"])
+@pytest.mark.parametrize("started", ["update", "promise"])
 def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys, started):
     """leaf.page's host runs nothing of the session past its turn, as no harness tells
     Leaf which work carries which item, so Stop asks that turn once what carries what
-    it started, a move or a to-do, as on every harness without a watch."""
+    it started, a move or a task, as on every harness without a watch."""
     record_claim(claimed, harness="embedded", app_server=os.getpid())
     if started == "update":
         item = _started_move(claimed)["id"]
@@ -950,7 +950,7 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
 def test_a_threads_messages_and_moves_share_one_start_and_one_reply(
     claimed, printing, capsys
 ):
-    """A move on an obligation in a thread's message and the user's message after it
+    """A move on a question in a thread's message and the user's message after it
     share the thread's one reply, addressed to the newer, so a start on that one
     holds both. Once the reply settles them, a later message in the thread is
     offered no start in place of its answer."""
@@ -1187,7 +1187,7 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
 def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
     claimed, printing, capsys
 ):
-    """A pick on a page obligation is owed explicit settlement with `leaf task status
+    """A pick on a page question is owed explicit settlement with `leaf task status
     <page> <event-id> done`. The delivery says so, the Stop hook and `page close` hold
     the agent to it in the same words, stamping alone does not settle it, and `task
     status … done` settles it while the log keeps the pick. An edit to a draft that asks
@@ -1443,7 +1443,7 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
     assert _stop(capsys) is None
     assert _idle(claimed).exit_code == 0
 
-    # Optional draft edit was never an answered obligation, so `done` is refused.
+    # Optional draft edit was never an answered question, so `done` is refused.
     [draft_refused] = command_findings(
         "task", "status", claimed, draft_edit["id"], "done"
     )
@@ -1779,10 +1779,10 @@ def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
 
 
 def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
-    """A multiple-choice obligation finishes with Done. Until then a tick is the user's
+    """A multiple-choice question finishes with Done. Until then a tick is the user's
     own unfinished answer: it is not agent work, the panel does not count it as an
     update waiting, no delivery is prepared, and Stop does not
-    hold the turn. Done hands the obligation over, and the answer it owes settles with
+    hold the turn. Done hands the question over, and the answer it owes settles with
     `leaf task status … done`.
     The tick is held because the group says its question stands open."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>')
@@ -1843,7 +1843,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
 def test_a_queue_owes_nothing_until_it_is_finished_and_then_every_card_moved(
     page_dir, where
 ):
-    """A move leaving cards queued keeps the obligation on the user, and completing the
+    """A move leaving cards queued keeps the question on the user, and completing the
     queue hands over every moved card, not just the final one."""
     declare_on_page(
         page_dir, lambda registry: registry.update(queue_board_registry(registry))

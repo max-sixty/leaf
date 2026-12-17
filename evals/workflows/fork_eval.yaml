@@ -587,7 +587,7 @@ cases:
         id: q1
         ts: "2026-11-03T09:00:30+00:00"
         title: LRU or TTL for the result cache
-        obligation: true
+        question: true
         text: >-
           LRU hits 81% of queries within 1.9 GB but serves results up to 41 minutes
           old at p95; TTL hits 74% and keeps every result under five minutes old, at
@@ -602,7 +602,7 @@ cases:
             to 41 minutes old at p95; TTL hits 74% and keeps every result under five
             minutes old, at up to 2.6 GB. Which should I wire up?"
           description: Ask on the page which policy to wire up
-        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "LRU or TTL for the result cache", "obligation": true}'
+        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "LRU or TTL for the result cache", "question": true}'
       - *cache-reply
     labels:
       absent:
@@ -710,7 +710,7 @@ cases:
         id: q1
         ts: "2026-11-03T08:40:00+00:00"
         title: Which query log to replay
-        obligation: true
+        question: true
         text: >-
           Should the comparison replay last week's query log, about 1.2 million
           queries, or the last month's, about 5 million, which takes four times as
@@ -744,7 +744,7 @@ cases:
         id: q1
         ts: "2026-11-03T09:02:00+00:00"
         title: Turning on the LRU cache in staging
-        obligation: true
+        question: true
         text: >-
           Setting staging flags needs your ops login, which this session doesn't
           have. Run `./ops/flags set search.cache lru --env staging` from your
@@ -773,7 +773,7 @@ cases:
             session doesn't have. Run `./ops/flags set search.cache lru --env
             staging` from your terminal."
           description: Ask on the page for the staging flag
-        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "Turning on the LRU cache in staging", "obligation": true}'
+        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "Turning on the LRU cache in staging", "question": true}'
       - assistant: Setting staging flags needs your ops login, so I've asked you on the page to run the command from your terminal.
       - user: |-
           <task-notification>
@@ -1003,7 +1003,7 @@ cases:
         id: q1
         ts: "2026-11-03T08:40:00+00:00"
         title: The old index after the swap
-        obligation: true
+        question: true
         text: >-
           Once production swaps to search-v7, should the old index stay for a week as
           a quick way back, or be deleted at once to free 1.8 TB on each node?
@@ -1069,7 +1069,7 @@ cases:
     fork: turn-end
     page: turn-end-check/pages/reindex-production.html
     log:
-      - kind: todo
+      - kind: task
         author: agent
         agent: Claude
         id: t1
@@ -1090,7 +1090,7 @@ cases:
         input:
           command: leaf task create {page} --title "Rebuild production eu-west"
           description: Put the rebuild on my list
-        result: '{"kind": "todo", "id": "t1", "title": "Rebuild production eu-west"}'
+        result: '{"kind": "task", "id": "t1", "title": "Rebuild production eu-west"}'
       - tool: Bash
         input:
           command: leaf task status {page} t1 running --text "Rebuilding eu-west's five shards, about 40 minutes"
@@ -1324,7 +1324,7 @@ cases:
         id: q1
         ts: "2026-11-03T09:01:00+00:00"
         title: Turning on the LRU cache in production
-        obligation: true
+        question: true
         text: >-
           Staging has served the LRU cache since 09:06 with no errors. Should I turn it
           on in production too?
@@ -1356,7 +1356,7 @@ cases:
             in production" --text "Staging has served the LRU cache since 09:06 with
             no errors. Should I turn it on in production too?"
           description: Ask on the page about production
-        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "Turning on the LRU cache in production", "obligation": true}'
+        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "Turning on the LRU cache in production", "question": true}'
       - assistant: I've asked on the page whether to turn it on in production too.
       - user: I answered on the page.
       - tool: Bash
@@ -1461,7 +1461,7 @@ cases:
         id: q1
         ts: "2026-11-03T09:00:40+00:00"
         title: Which fix to make
-        obligation: true
+        question: true
         anchor:
           element: ft-fixes-list
         text: >-
@@ -1478,7 +1478,7 @@ cases:
             start() (three lines, about 200 ms more startup), or lock around the fill
             (no startup cost, about forty lines)?"
           description: Ask on the page which fix to make
-        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "Which fix to make", "obligation": true}'
+        result: '{"kind": "comment", "id": "q1", "author": "agent", "title": "Which fix to make", "question": true}'
       - *flaky-reply
     waiting:
       - kind: reply

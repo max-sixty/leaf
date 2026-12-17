@@ -274,7 +274,10 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     [text, voice],
     [text, voice],
   ];
-  assert.deepEqual(said(thread(record("promise", "agent"))), both("Still to do", "agent"));
+  assert.deepEqual(
+    said(thread(record("promise", "agent"))),
+    both("Still to do", "agent"),
+  );
   assert.deepEqual(
     said(thread(record("promise", "agent", { state: "running" }), { unread: 1 })),
     both("On it", "agent"),

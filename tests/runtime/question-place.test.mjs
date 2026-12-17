@@ -259,10 +259,9 @@ test("a region's reading is the page's, holding what the region holds in the pag
         ids(queue[list]),
         ids(page[list].filter((item) => queue.all.includes(item))),
       );
-    assert.deepEqual(
-      ids(readWork(readAtom, document.getElementById("sent")).all),
-      ["widget:sent"],
-    );
+    assert.deepEqual(ids(readWork(readAtom, document.getElementById("sent")).all), [
+      "widget:sent",
+    ]);
   } finally {
     document.body.replaceChildren();
   }
@@ -276,9 +275,7 @@ test("a region no Source drew is read where the page stands it", () => {
     '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
   publish([served("ask")]);
   const held = (/** @type {string} */ region) =>
-    readWork(readAtom, document.getElementById(region)).all.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, document.getElementById(region)).all.map((item) => item.id);
   try {
     assert.deepEqual([held("first"), held("second")], [["widget:ask"], []]);
     document
@@ -442,8 +439,7 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
     expectScope("question:widget:q2");
 
     // A message-scoped panel never falls back to a page element with the same id.
-    const msgHeld = () =>
-      readWork(readAtom, msgPanel).all.map((item) => item.id);
+    const msgHeld = () => readWork(readAtom, msgPanel).all.map((item) => item.id);
     assert.deepEqual(msgHeld(), []);
     const msgV2 = reviseSource(
       msgV1,
@@ -523,9 +519,7 @@ test("a region of the Source holds a message's widget where the widget seating i
     saved: [],
   });
   const held = (region) =>
-    readWork(readAtom, sourceNodeById(readAtom, region)).user.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, sourceNodeById(readAtom, region)).user.map((item) => item.id);
   try {
     assert.deepEqual([held("tab"), held("other")], [[], []]);
     offer([{ outlet: "review-outlet", datum: null, hold: null }]);
@@ -605,9 +599,7 @@ test("whether a region asks the user is read from the captured widgets, not its 
   };
   try {
     assert.deepEqual(
-      regions
-        .filter((region) => readWork(readAtom, region).asks)
-        .map(({ id }) => id),
+      regions.filter((region) => readWork(readAtom, region).asks).map(({ id }) => id),
       ["page", "asks", "message"],
     );
   } finally {
@@ -773,13 +765,9 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     ],
   );
   const allIds = (/** @type {string} */ region) =>
-    readWork(readAtom, document.getElementById(region)).all.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, document.getElementById(region)).all.map((item) => item.id);
   const userIds = (/** @type {string} */ region) =>
-    readWork(readAtom, document.getElementById(region)).user.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, document.getElementById(region)).user.map((item) => item.id);
   try {
     // Widget progress in `.all` stays stable; conversational On Me rows live in `.user`.
     assert.deepEqual(allIds("prose"), []);
@@ -1139,10 +1127,7 @@ test("readThreads(region) and readWork(region).places share canonical resolved t
     readWith({ threads: readThreads(readAtom).threads });
     assert.equal(readThreads(readAtom, doc).places.get("t-broad"), undefined);
     assert.equal(readThreads(readAtom, doc).places.get("t-detached"), undefined);
-    assert.equal(
-      readWork(readAtom, doc).places.get("message:e-broad"),
-      undefined,
-    );
+    assert.equal(readWork(readAtom, doc).places.get("message:e-broad"), undefined);
   } finally {
     placeThreads({
       threads: [],

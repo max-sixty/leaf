@@ -307,7 +307,7 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
     """Where the fork's message holds a choice of the answers the agent's reply
     offered, as `threads.md` has the agent ask ("Ask for a pick"), Leaf posts it as
     the agent's command would, so the choice draws and asks in place of an
-    obligation: it waits on the user On Me until they pick, and a reply in words
+    question: it waits on the user On Me until they pick, and a reply in words
     doesn't answer it. The agent hears the choice it now owns, and the next fork sees
     it On Me."""
     page = claimed.resolve()
@@ -320,12 +320,12 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
     assert "question" not in record
 
     def choice() -> dict:
-        [obligation] = [
+        [question] = [
             o
             for o in cmd_page_state(claimed)["questions"]
             if o["message"] == record["id"]
         ]
-        return obligation
+        return question
 
     asking = choice()
     assert (asking["source"], asking["next_actor"]) == (
@@ -632,14 +632,14 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     them each item the agent has started with its line, which tells the fork what the
     page shows under way."""
     hook(capsys, "UserPromptSubmit")
-    todo = tasks_model.cmd_create(claimed, "page", "Revise the plan")
-    tasks_model.cmd_status(claimed, todo["id"], "running", "revising the plan")
+    promise = tasks_model.cmd_create(claimed, "page", "Revise the plan")
+    tasks_model.cmd_status(claimed, promise["id"], "running", "revising the plan")
     prompt = asked()["prompt"]
     assert turn_end_check_model.REFERENCE.read_text().strip() in prompt
     # What it asks follows the guidance the agent reads, each paragraph sent whole.
     rule, *rest = instructions_model.guidance(turn_end_check_model.GUIDANCE)
     assert rule.startswith("The user's **On Me** list holds everything waiting on them")
-    assert rule.endswith("is not an obligation.")
+    assert rule.endswith("is not a question.")
     assert f"## Leaf's guidance for asking\n\n{rule}\n\n" in prompt
     assert all(paragraph in prompt for paragraph in rest)
     # How a message reads is the writer's to follow, not the fork's.
@@ -650,7 +650,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     )
     assert (
         "Started items, which the page shows as under way, each with its line:\n"
-        f'- {todo["id"]}, the agent\'s to-do "Revise the plan": "revising the plan"'
+        f'- {promise["id"]}, the agent\'s task "Revise the plan": "revising the plan"'
     ) in prompt
     assert "each title short plain text" in prompt
 

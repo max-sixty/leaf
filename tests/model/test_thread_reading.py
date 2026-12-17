@@ -744,7 +744,7 @@ def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, sugg
         assert previous["id"] != thread["summary_hint"]["through"]
     assert consume_pending_input("s1") is None
 
-    # An answer clears the response obligation even when the agent leaves the
+    # An answer clears the update's task even when the agent leaves the
     # optional suggestion alone. It produces no separate summary delivery.
     thread_model.post_reply(
         claimed,
@@ -788,7 +788,7 @@ def test_agent_sees_a_real_summary_suggestion(page_dir, capsys, snapshot):
     envelope = json.loads(json.dumps(payload).replace(payload["id"], "<delivery>"))
     [batch] = envelope["batches"]
     assert batch["threads"][0]["summary_hint"]
-    # The event carries the obligation as well as the digest, so an agent that reads only
+    # The event carries the answer it owes as well as the digest, so an agent that reads only
     # what is new can still choose whether to summarize the older discussion.
     [event] = batch["events"]
     assert any("summary_hint" in batch["handling"][h] for h in event["handling"])

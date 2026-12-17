@@ -715,8 +715,9 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
     unfolded first (`unfold`). From the row the leaf opens the view on the tab its marks
-    point at; another view, mode or search is closed first by its exit. `page` may be
-    a live sample's frame."""
+    point at; another view, mode or search is closed first by its exit. A press on the
+    leaf that folds a bare anchored row or closes a view the On view led to is followed by
+    a second press to open the On view. `page` may be a live sample's frame."""
     # A mode's exit goes in the repaint frame. Read the controls only after the
     # previous input has rendered, before choosing a pointer route.
     rendered(
@@ -728,7 +729,10 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
         exit_control = page.locator(".lf-fp-exit")
         if exit_control.count():
             press(exit_control)
-        press(page.locator(LEAF))
+        leaf = page.locator(LEAF)
+        press(leaf)
+        if host.get_attribute("data-lf-open") is None:
+            press(leaf)
     return panel_tab(page, name)
 
 

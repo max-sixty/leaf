@@ -190,3 +190,71 @@ def test_viewed_records_the_last_visible_report_and_outlives_pruning(
     tabs = user_views.read_user_views(tmp_path, 1)["tabs"]
     assert [view["tab"] for view in tabs] == ["b" * 32]
     assert user_views.viewed_at(tmp_path) == shown
+
+
+def test_compact_user_views_filters_stale_tabs_and_trims_checks(tmp_path, monkeypatch):
+    instant = datetime(2026, 10, 2, tzinfo=UTC)
+    monkeypatch.setattr(user_views, "_now", lambda: instant)
+    empty = user_views.read_user_views(tmp_path, 1)
+    assert user_views.compact_user_views(empty) == (empty, 0)
+
+    def add(entry, step):
+        nonlocal instant
+        instant += timedelta(seconds=step)
+        user_views.observe_user_view(tmp_path, entry)
+
+    add(report(tab="1" * 32), 0)
+    add(report(tab="2" * 32), 5)
+
+    resized = report(tab="3" * 32)
+    resized["viewport"] = {"width": 600, "height": 700}
+    resized["checks"]["reading"] = {
+        "layout": {"arrangement": [{"at": "<div>", "place": {"id": "g"}}], "panes": []},
+        "node": {"at": "<p>", "place": {"id": "p"}},
+        "items": [{"at": "<div>", "place": {"id": "d"}}],
+        "nested": {"n": 10, "drawings": [{"at": "<svg>", "place": {"id": "s"}}]},
+    }
+    mismatched = report(tab="4" * 32)
+    mismatched["identity"] = {**IDENTITY, "url": "http://127.0.0.1/#after"}
+    mismatched["checks"]["reading"] = {
+        "layout": {
+            "arrangement": [{"at": "<g>"}],
+            "panes": [{"at": "<p>", "place": {"id": "p"}, "panes": 2}],
+        },
+    }
+    null_layout = report(tab="5" * 32)
+    null_layout["checks"]["reading"] = {"layout": None}
+    add(resized, 60)
+    add(mismatched, 1)
+    add(null_layout, 1)
+    add({**report(tab="6" * 32), "checks": None}, 1)
+
+    raw = user_views.read_user_views(tmp_path, 1)
+    snapshot = deepcopy(raw)
+    compacted, stale = user_views.compact_user_views(raw)
+    assert raw == snapshot
+    assert stale == 2
+    assert [t["tab"] for t in compacted["tabs"]] == [c * 32 for c in "6543"]
+
+    by_tab = {t["tab"]: t["checks"] for t in compacted["tabs"]}
+    assert by_tab["6" * 32] is None
+    assert "identity" not in by_tab["5" * 32] and by_tab["5" * 32]["matches_view"]
+    assert by_tab["5" * 32]["reading"] == {"layout": None}
+    assert "identity" not in by_tab["3" * 32] and not by_tab["3" * 32]["matches_view"]
+    assert by_tab["3" * 32]["reading"] == {
+        "layout": {"panes": []},
+        "node": {"at": "<p>"},
+        "items": [{"at": "<div>"}],
+        "nested": {"n": 10, "drawings": [{"at": "<svg>"}]},
+    }
+    assert by_tab["4" * 32]["identity"] == mismatched["checks"]["identity"]
+    assert by_tab["4" * 32]["reading"] == {
+        "layout": {"panes": [{"at": "<p>", "panes": 2}]}
+    }
+
+    instant += timedelta(seconds=60)
+    all_stale, stale_count = user_views.compact_user_views(
+        user_views.read_user_views(tmp_path, 1)
+    )
+    assert [t["tab"] for t in all_stale["tabs"]] == ["6" * 32]
+    assert stale_count == 5

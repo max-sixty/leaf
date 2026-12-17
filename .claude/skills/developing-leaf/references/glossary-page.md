@@ -96,7 +96,7 @@ dialog. The margin projection has its own terms:
 | Term | Identity criterion |
 |---|---|
 | **Rail** | The strip right of `main` where margin rows sit beside their targets, where there is room, without moving the column (`page-layout.md`, "The rail and the margin") |
-| **Margin content** | Something beside the prose: annotations read its native track; CSS arranges the reading map and notes (`page-layout.md`) |
+| **Margin content** | Something beside the prose: annotations read its native track; CSS arranges the reading map and notes (`page-layout.md`; `page-margins-and-layers.md`, "Margin notes and sticky asides") |
 | **Margin row** | A row of entries tied to a target, or to a passage or part in it, and aligned with it, placed in the `rail`, as a `pin`, or `withheld` (`groupFor` in `features/annotation-inventory.js` says which rows a target gets) |
 | **Marker** | The dot that leads a margin row and shows its primary reading or status (`.lf-margin-marker`) |
 | **Pin** | A margin row drawn over the page beside its target when the row can't sit in the rail (`rowPlacement`; `seatRow` in `margin-placement.js` places it) |

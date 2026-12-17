@@ -114,7 +114,7 @@ import { createOnListWalk, walkOnMeLayer } from "./panel/on-list-walk.js";
 import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
-import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
+import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
@@ -921,7 +921,7 @@ function createApplication({
     });
 
     const liveRepaintPainters = [
-      // Current location, margin selection, touch stand-ins and status.
+      // Current location, margin selection and status.
       items.markHere,
       () =>
         overlay?.paintSelectedMarginEntries([
@@ -931,7 +931,6 @@ function createApplication({
             target: placedThread(readAtom, currentLocationThreadId())?.place ?? null,
           },
         ]),
-      paintTouchControls,
       () => paintStatusContext(goToSequence.goToStatus),
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
@@ -973,6 +972,7 @@ function createApplication({
     revealOnShrink,
     dataProjectionLayer,
     repaintAsPageChanges,
+    ...(offlineInteractive ? [] : [touchControlsLayer]),
     Layer.mergeAll(
       commentMarks.pipe(Layer.provide(threadActionsLayer)),
       threadPresenter.layer,

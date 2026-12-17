@@ -298,8 +298,7 @@ export function createFieldController({
   // Whether a mode stands, so the row is its (`modeName`) and the field takes no
   // words (field-readings.js, `still`), as the mode's words in the repaint frame say
   // it (status-context.js), so the field and the row's ✕ change in the same paint.
-  const modeStands = (get           = readAtom) =>
-    get(statusContextAtom).mode !== null;
+  const modeStands = (get           = readAtom) => get(statusContextAtom).mode !== null;
   // Whether the field takes no words now (`closed`), read from the keyboard's reading as
   // the repaint frame reads it, so a command in the task that ends a mode, as a Go-to
   // destination's after `g i`, finds the field open before that frame paints it.

@@ -19,6 +19,7 @@ from render_harness import (
     available_commands,
     expect_panel_says,
     leaf_page,
+    mode_exit,
     open_page,
     panel_control,
     preview_parts,
@@ -26,7 +27,6 @@ from render_harness import (
     scroll_settled,
     selection_field,
     sending,
-    mode_exit,
     write,
 )
 

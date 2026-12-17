@@ -117,7 +117,8 @@ def test_overflowing_section_tabs_reveal_and_open_their_sections(browser, serve)
     narrow = "<style>#bg-rollout-tabs { max-inline-size: 26rem; }</style>"
     page = open_page(
         browser,
-        live_url(serve(leaf_page("Rollout review", body, head=narrow))) + "#bg-view-holder",
+        live_url(serve(leaf_page("Rollout review", body, head=narrow)))
+        + "#bg-view-holder",
     )
     resized(page, 1200, 900)
     tabs = page.locator("#bg-rollout-tabs")

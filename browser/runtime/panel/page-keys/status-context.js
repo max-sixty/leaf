@@ -39,8 +39,7 @@ const same = (a               , b               ) =>
 const context = createStateAtom               (EMPTY, { equals: same });
 export const statusContextAtom = context.atom;
 /** The words of the mode the user is in, or null where none stands. */
-export const modeSays = (get          ) =>
-  keyReading(get)?.reading.mode?.says ?? null;
+export const modeSays = (get          ) => keyReading(get)?.reading.mode?.says ?? null;
 
 /** Read the context again, `goToStatus` the Go-to sequence's word or null. */
 export function paintStatusContext(goToStatus                     ) {

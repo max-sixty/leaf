@@ -797,10 +797,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <h3>Wait for updates or finish</h3>
                 <p id="waiting-flow">
                   <code>leaf server start ./review</code> activates the source and
-                  leaves the page open to updates. Questions that need an answer
-                  go in thread messages with <code>--obligation</code>, which puts them
-                  in On Me. The harness integration keeps watching after the turn ends
-                  and sends later updates back to the same session.
+                  leaves the page open to updates. Questions that need an answer go in
+                  thread messages with <code>--obligation</code>, which puts them in On
+                  Me. The harness integration keeps watching after the turn ends and
+                  sends later updates back to the same session.
                 </p>
                 <p id="page-ending">
                   <code>leaf page close ./review</code> drops this session’s claim and
@@ -1081,8 +1081,7 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Close a page or report progress</strong><br />Close a
-                        page to updates, or report a widget’s declared state
-                        transition.
+                        page to updates, or report a widget’s declared state transition.
                       </td>
                       <td>
                         <code>leaf page close</code><br /><code>leaf page report</code>
@@ -6038,8 +6037,8 @@ sequenceDiagram
           <section id="navigation-other-contexts">
             <h2>Panels and Escape</h2>
             <p id="navigation-escape-summary">
-              Escape unwinds one layer at a time from wherever focus stands—comment box to
-              its target, search to its list, then covering panels—leaving unfinished
+              Escape unwinds one layer at a time from wherever focus stands—comment box
+              to its target, search to its list, then covering panels—leaving unfinished
               drafts intact.
             </p>
             <details id="navigation-escape-cases">
@@ -6152,8 +6151,9 @@ sequenceDiagram
                 coarse pointer.
               </li>
               <li id="phone-gap-exits">
-                <strong>Exits.</strong> The panel’s ✕ leaves an active mode, such as search
-                or Select mode. In Select mode it first removes a typed hint prefix.
+                <strong>Exits.</strong> The panel’s ✕ leaves an active mode, such as
+                search or Select mode. In Select mode it first removes a typed hint
+                prefix.
               </li>
               <li id="phone-gap-hover">
                 <strong>Hover detail.</strong> Authored hover explanations need a

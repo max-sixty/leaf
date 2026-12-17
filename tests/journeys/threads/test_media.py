@@ -10,10 +10,10 @@ from playwright.sync_api import expect
 from render_harness import (
     holding,
     leaf_page,
+    mode_exit,
     open_page,
     press_visible,
     resized,
-    mode_exit,
 )
 
 from leaf.log import event_log as events_model

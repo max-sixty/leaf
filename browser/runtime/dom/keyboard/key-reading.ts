@@ -159,9 +159,7 @@ export const KeyScope = Schema.Union([
     // A mode the user stands in, such as Draw mode: the words the panel names it by
     // beside its ✕, and the row the ✕ runs, which leaves the mode from any step inside
     // it where Escape would close that step first.
-    mode: Schema.optional(
-      Schema.Struct({ says: Schema.String, exit: Schema.String }),
-    ),
+    mode: Schema.optional(Schema.Struct({ says: Schema.String, exit: Schema.String })),
   }),
 ]);
 export type KeyScope = typeof KeyScope.Type;
@@ -516,9 +514,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
   const escape = closing(input, steps);
   // Leaf's own step; one the browser answers leaves Escape to it.
   const closes = escape?.row.does === "runs" ? escape : null;
-  const held = placed(input.scopes, "over", "open", "page").find(
-    (scope) => scope.mode,
-  );
+  const held = placed(input.scopes, "over", "open", "page").find((scope) => scope.mode);
   const exit =
     held?.mode && held.rows.find(({ command }) => command === held.mode?.exit);
   const keyOf = (command: string) =>

@@ -312,12 +312,15 @@ def _keyed(records: list) -> dict[tuple[str, str], Finding]:
     }
 
 
-def _overflow(overflow: int, misplaced: list) -> dict[tuple[str, str], Finding]:
+def _overflow(
+    overflow: int, misplaced: list, widest: list[dict] | None = None
+) -> dict[tuple[str, str], Finding]:
     """The sideways readings at one width, each keyed by its element's place and kind."""
     found = {}
     if overflow > 0:
+        values = {"past": overflow, **({"widest": widest} if widest else {})}
         found["<root scrollport>", "page-scrolls"] = Finding(
-            "page-scrolls", values={"past": overflow}
+            "page-scrolls", values=values
         )
     return found | _keyed(misplaced)
 
@@ -470,7 +473,7 @@ def swept_faults(samples) -> list[Finding]:
 
     def faults(reading):
         return (
-            _overflow(reading["overflow"], reading["misplaced"])
+            _overflow(reading["overflow"], reading["misplaced"], reading.get("widest"))
             | _keyed(reading["contained"])
             | _keyed(reading["clipped"])
             | _keyed(reading["covered"])

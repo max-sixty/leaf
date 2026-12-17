@@ -773,3 +773,74 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
     assert 'class="lf-scroll"' in page and "asReadingRegion" not in page
     assert 'class="lf-scroll"' not in built
     assert 'asReadingRegion({ name: "" })' in built and "package's CSS" in built
+
+
+def test_page_scrolls_names_its_widest_elements_when_present():
+    """`page-scrolls` keeps its `past` count and names the widest overflowing elements
+    at the run's narrowest width when reported, leaving empty or omitted widest lists
+    plain."""
+    empty = {"misplaced": [], "contained": [], "clipped": [], "covered": []}
+    plain = render_check_readings.swept_faults([(400, empty | {"overflow": 206})])
+    assert plain == [Finding("page-scrolls", values={"past": 206}, widths=(400, 400))]
+    assert str(plain[0]) == "at 400px wide, the page scrolls sideways by 206px"
+    assert (
+        render_check_readings.swept_faults(
+            [(400, empty | {"overflow": 206, "widest": []})]
+        )
+        == plain
+    )
+
+    widest_440 = [{"at": "<pre id=capture-lines>", "past": 643}]
+    widest_360 = [
+        {"at": "<pre id=capture-lines>", "past": 723},
+        {"at": "<table id=runs>", "past": 180},
+    ]
+    [named] = render_check_readings.swept_faults(
+        [
+            (440, empty | {"overflow": 643, "widest": widest_440}),
+            (360, empty | {"overflow": 723, "widest": widest_360}),
+        ]
+    )
+    assert (named.at, named.widths, named.values["past"]) == ("", (360, 440), 723)
+    assert str(named) == (
+        "at 360–440px wide, the page scrolls sideways by 723px"
+        " (widest: <pre id=capture-lines> 723px past, <table id=runs> 180px past)"
+    )
+
+
+def test_past_column_tailors_remedy_to_element_kind():
+    """Inline elements and non-root SVG descendants cannot take `data-width="wide"` or
+    their own scroll box, so `past-column` gives the remedy that works for each kind."""
+    inline = str(
+        Finding(
+            "past-column", "<a> in <section id=alerts>", {"past": 8, "kind": "inline"}
+        )
+    )
+    assert inline == (
+        "<a> in <section id=alerts> is set 8px past the column, out in the margin; "
+        "data-width does not widen an inline element — remove white-space: nowrap if"
+        " set and set overflow-wrap: anywhere so long tokens wrap"
+    )
+
+    svg_child = str(
+        Finding(
+            "past-column",
+            "<text> in <svg id=diagram>",
+            {"past": 3, "kind": "svg-child"},
+        )
+    )
+    assert svg_child == (
+        "<text> in <svg id=diagram> is set 3px past the column, out in the margin; "
+        "data-width does not apply inside an <svg> — widen the enclosing <svg>'s"
+        " viewBox (or its width, if it has no viewBox) so the content fits; if the"
+        ' <svg> then needs more room, give it data-width="wide" or "available", or'
+        ' wrap it in a box that scrolls sideways with class="lf-scroll"'
+    )
+    built_svg = str(
+        Finding(
+            "past-column",
+            "<text> in <lf-chart id=c>",
+            {"past": 3, "kind": "svg-child", "built": True},
+        )
+    )
+    assert 'asReadingRegion({ name: "" })' in built_svg

@@ -154,7 +154,7 @@ all field values together:
   <p>Recording saves the wording below without posting it.</p>
   <lf-playground id="notice-approval" submit-label="Record approved update">
     <label for="notice-body">Update wording</label>
-    <textarea id="notice-body" name="notice" rows="5">
+    <textarea id="notice-body" name="notice" rows="5" required>
 Scheduled maintenance is complete and all services are normal.</textarea>
     <lf-playground-output
       >Record this update without posting it: <output for="notice"></output

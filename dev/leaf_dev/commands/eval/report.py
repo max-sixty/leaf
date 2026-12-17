@@ -27,7 +27,7 @@ import json
 import shutil
 import subprocess
 import tempfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from html import escape
 from pathlib import Path
 from string import Template
@@ -87,7 +87,7 @@ STYLE = """
 .comparison-output-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-block: .5rem 1rem; }
 .comparison-output-links > div { min-width: 0; }
 .comparison-output-links strong { display: block; margin-block-end: .25rem; }
-.pair-shots img { display: block; box-sizing: border-box; max-width: 100%; height: auto; border: 1px solid var(--lf-rule, #ccc); }
+.pair-shots img, .visual-pairs img { display: block; box-sizing: border-box; max-width: 100%; height: auto; border: 1px solid var(--lf-rule, #ccc); }
 .pair-shots > figure > figcaption { display: flex; align-items: baseline; align-content: start; flex-wrap: wrap; gap: .35rem 1rem; margin-block: 0 .5rem; font-weight: 600; }
 .capture-actions { display: inline-flex; flex-wrap: wrap; gap: .35rem .8rem; font-weight: 400; }
 .comparison-views > details { margin-block: 1rem; }
@@ -118,6 +118,24 @@ main > lf-tabs, #report-views { border-radius: 0; }
 .output-status { color: var(--lf-muted); font-size: .875rem; }
 .capture-actions + .output-status { display: block; }
 .report-meta { color: var(--lf-muted); font-size: .875rem; }
+.visual-pairs { display: table; width: 100%; table-layout: fixed; }
+.visual-pairs thead th:first-child { width: 13rem; }
+.visual-pairs th:first-child { position: static; }
+.visual-pairs tbody th { font-weight: 400; }
+.visual-pair-title { display: block; font-weight: 600; margin-block-end: .35rem; }
+.visual-pair-verdict { display: flex; flex-wrap: wrap; gap: .25rem; margin-block-start: .25rem; }
+.visual-pair-verdict > small { flex: 1 0 100%; }
+.visual-pair-verdict > .lf-tag { white-space: nowrap; }
+.visual-pairs tbody td > a { display: block; width: fit-content; max-width: 100%; }
+.visual-pairs .report-meta { margin-block: .35rem 0; }
+.visual-pairs small { display: flow-root; }
+@media (max-width: 720px) {
+  .visual-pairs, .visual-pairs tbody, .visual-pairs tr, .visual-pairs th, .visual-pairs td { display: block; width: auto; }
+  .visual-pairs thead { display: none; }
+  .visual-pairs tbody tr { padding-block: .75rem; border-bottom: 1px solid var(--lf-border); }
+  .visual-pairs th, .visual-pairs td { border: 0; padding-inline: 0; padding-block: .25rem; }
+  .visual-pairs td::before { content: attr(data-label); display: block; font-size: .75rem; font-weight: 600; color: var(--lf-muted); margin-block-end: .2rem; }
+}
 main > lf-tabs:not(#report-views) > lf-tab:not(#all-results) :is(p, ul, ol) { max-width: 82ch; }
 """
 
@@ -261,13 +279,14 @@ def discovery_evidence(page: Path, attempt: Path, paths: list[str], anchor: str)
     )
 
 
-def shot(page: Path, path: str, alt: str, lazy: bool = False) -> str:
+def shot(page: Path, path: str, alt: str, lazy: bool = False, anchor: str = "") -> str:
     with Image.open(page / path.lstrip("/")) as image:
         width, height = image.size
+    ident = f' id="{anchor}"' if anchor else ""
     loading = ' loading="lazy"' if lazy else ""
     # With responsive height:auto, the explicit ratio reserves lazy-image space.
     return (
-        f'<a href="{path}"><img src="{path}" alt="{escape(alt)}"'
+        f'<a href="{path}"><img{ident} src="{path}" alt="{escape(alt)}"'
         f' width="{width}" height="{height}" style="aspect-ratio: {width} / {height}"{loading}></a>'
     )
 
@@ -996,6 +1015,20 @@ def sample_section(page: Path, sample: dict, label: str, output_url: str | None)
     )
 
 
+def unjudged_pairs(
+    xs: list[dict], ys: list[dict], compared: set[str]
+) -> list[tuple[dict, dict]]:
+    """Unjudged outputs matched within a shared run, never across revisions."""
+    matches = []
+    for run in dict.fromkeys(run for sample in xs for run in sample["runs"]):
+        left = [s for s in xs if run in s["runs"] and sample_anchor(s) not in compared]
+        right = [s for s in ys if run in s["runs"] and sample_anchor(s) not in compared]
+        for x, y in zip(left, right, strict=False):
+            if (x, y) not in matches:
+                matches.append((x, y))
+    return matches
+
+
 def task_section(
     page: Path,
     subject: str,
@@ -1048,18 +1081,9 @@ def task_section(
         (first, xs), (second, ys) = columns.items()
         # Unjudged outputs from a newer run remain comparable when older runs
         # already have judgments. Match within a run, never across its revisions.
-        matches = []
-        for run in dict.fromkeys(run for sample in xs for run in sample["runs"]):
-            left = [
-                s for s in xs if run in s["runs"] and sample_anchor(s) not in compared
-            ]
-            right = [
-                s for s in ys if run in s["runs"] and sample_anchor(s) not in compared
-            ]
-            for x, y in zip(left, right, strict=False):
-                if (x, y) not in matches:
-                    matches.append((x, y))
-        for number, (x, y) in enumerate(matches, len(judged) + 1):
+        for number, (x, y) in enumerate(
+            unjudged_pairs(xs, ys, compared), len(judged) + 1
+        ):
             try:
                 saved_comparison([x, y])
             except (KeyError, ValueError):
@@ -1226,8 +1250,12 @@ def pair_records(runs: tuple[Path, ...]) -> list[tuple[Path, dict]]:
             ref["column"]: ref["sample"]
             for ref in sorted(test["saved"], key=lambda ref: ref["column"])
         }
+        judge = recorded.get("metadata", {}).get("judge") or {}
+        judge_meta = judge.get("metadata") or {}
+        if name := judge_meta.get("model") or judge_meta.get("harness"):
+            pair["judge"] = name
         pair["orders"][test["order"]] = by_column(
-            recorded.get("metadata", {}).get("judge", {}).get("output"),
+            judge.get("output"),
             {p: ref["column"] for p, ref in zip("AB", test["saved"], strict=True)},
         )
     records = []
@@ -1260,6 +1288,43 @@ def pair_records(runs: tuple[Path, ...]) -> list[tuple[Path, dict]]:
     return records
 
 
+def pair_participants(
+    pair: dict, found: dict
+) -> dict[str, tuple[str | None, dict | None]]:
+    """Resolve each column in a pair record to its condition and saved sample."""
+    result = {}
+    for provider, identifier in pair["samples"].items():
+        matches = [
+            sample
+            for sample in found.get(pair["subject"], {}).get(provider, [])
+            if sample["sample"] == identifier
+        ]
+        conditions = {sample["diagnostics"].get("condition") for sample in matches}
+        condition = next(iter(conditions)) if len(conditions) == 1 else None
+        result[provider] = (condition, matches[0] if matches else None)
+    return result
+
+
+def order_outcome(
+    order: dict | None,
+    members_by_column: dict[str, tuple[str | None, dict | None]],
+    *,
+    format_pair: bool,
+) -> tuple[str, str | None]:
+    """One presentation order's label and, for completed format pairs, its side."""
+    if not order or order["status"] != "complete":
+        return (order["status"].replace("_", " ") if order else "No verdict", None)
+    preferred = order["overall"]
+    if preferred == "tie":
+        return ("Tie", "tie" if format_pair else None)
+    if format_pair:
+        side = members_by_column[preferred][0]
+        assert side in ("leaf", "html")
+        name = {"leaf": "Leaf", "html": "HTML"}[side]
+        return (f"{name} {order['margin']}", side)
+    return (f"{preferred} · {order['margin']}", None)
+
+
 def judge_preferences(
     page: Path,
     records: list[tuple[Path, dict]],
@@ -1271,28 +1336,15 @@ def judge_preferences(
     points, rows = [], []
     html_uses = defaultdict(set)
 
-    def participants(pair):
-        result = {}
-        for provider, identifier in pair["samples"].items():
-            matches = [
-                sample
-                for sample in found.get(pair["subject"], {}).get(provider, [])
-                if sample["sample"] == identifier
-            ]
-            conditions = {sample["diagnostics"].get("condition") for sample in matches}
-            condition = next(iter(conditions)) if len(conditions) == 1 else None
-            result[provider] = (condition, matches[0] if matches else None)
-        return result
-
     for _, pair in records:
-        for condition, sample in participants(pair).values():
+        for condition, sample in pair_participants(pair, found).values():
             if condition == "html" and sample:
                 html_uses[sample["work"].resolve()].add(
                     json.dumps(pair["samples"], sort_keys=True)
                 )
     for source, pair in sorted(records, key=lambda record: record[1]["subject"]):
         subject = pair["subject"]
-        members_by_column = participants(pair)
+        members_by_column = pair_participants(pair, found)
         conditions = [condition for condition, _ in members_by_column.values()]
         format_pair = len(conditions) == 2 and sorted(str(c) for c in conditions) == [
             "html",
@@ -1317,25 +1369,11 @@ def judge_preferences(
             )
         outcomes = []
         for number, order in enumerate(pair["orders"], 1):
-            if not order or order["status"] != "complete":
-                outcomes.append(
-                    escape(order["status"].replace("_", " ") if order else "No verdict")
-                )
-                continue
-            preferred = order["overall"]
-            category = (
-                "Tie"
-                if preferred == "tie"
-                else (
-                    {"leaf": "Leaf", "html": "HTML"}[members_by_column[preferred][0]]
-                    + " "
-                    + order["margin"]
-                    if format_pair
-                    else preferred + " · " + order["margin"]
-                )
+            category, side = order_outcome(
+                order, members_by_column, format_pair=format_pair
             )
             outcomes.append(escape(category))
-            if format_pair:
+            if format_pair and side is not None:
                 points.append({"task": subject, "category": category, "order": number})
         rows.append(
             f'<tr><th scope="row">{escape(subject)}</th><td>{"<br>".join(samples_text)}</td>'
@@ -1376,6 +1414,231 @@ def judge_preferences(
         + "".join(rows)
         + "</tbody></table></details></section>"
         + "</lf-tab>"
+    )
+
+
+def visual_pair_rank(entry: dict) -> int:
+    """Order rows from Plain HTML wins through split/tie and Leaf wins to unjudged."""
+    judged = [pair for _, pair, _ in entry["judgments"]]
+    if not judged:
+        return 4
+    if any(pair["status"] in ("split", "tie") for pair in judged):
+        return 1
+    winners = {pair["winner"] for pair in judged if pair["winner"]}
+    if winners == {entry["html_col"]}:
+        return 0
+    if winners == {entry["leaf_col"]}:
+        return 2
+    return 1 if winners else 3
+
+
+def primary_captures(
+    page: Path, comparison: dict, leaf_sample: dict, html_sample: dict
+) -> tuple[str | None, tuple[int, ...] | None, str, dict[str, str | None]]:
+    """The first captured final-phase viewport (preferring desktop) for a pair."""
+    phase = str(comparison["phases"][""])
+    widths = comparison["widths"]
+    by_side = {
+        "leaf": screens(page, leaf_sample, phase),
+        "html": screens(page, html_sample, phase),
+    }
+    ordered = sorted(widths, key=lambda name: name != "desktop")
+    chosen = next(
+        (
+            name
+            for name in ordered
+            if by_side["leaf"].get(name) or by_side["html"].get(name)
+        ),
+        ordered[0] if ordered else None,
+    )
+    size = tuple(widths[chosen]) if chosen else None
+    paths = {
+        side: (by_side[side].get(chosen) or [None])[0] if chosen else None
+        for side in ("leaf", "html")
+    }
+    return chosen, size, phase, paths
+
+
+def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> str:
+    """Show matched Leaf and Plain HTML pairs side by side for quick scanning.
+
+    Omits raw judge prose because pair reasons refer to swapped blind A/B labels;
+    each task title opens its Saved outputs tab with both orders' full reasons.
+    """
+    entries: dict[tuple[str, str, str], dict] = {}
+    compared: dict[str, set[str]] = defaultdict(set)
+
+    def by_cond(items) -> tuple[str, dict, str, dict] | None:
+        sides = {
+            cond: (col, sample)
+            for col, cond, sample in items
+            if cond in ("leaf", "html") and sample is not None
+        }
+        return (
+            (*sides["leaf"], *sides["html"]) if set(sides) == {"leaf", "html"} else None
+        )
+
+    def add_entry(
+        subject: str, leaf_col: str, leaf_sample: dict, html_col: str, html_sample: dict
+    ) -> dict | None:
+        try:
+            comparison = saved_comparison([leaf_sample, html_sample])
+        except (KeyError, ValueError):
+            return None
+        key = (subject, leaf_sample["identity"], html_sample["identity"])
+        return entries.setdefault(
+            key,
+            {
+                "subject": subject,
+                "leaf_col": leaf_col,
+                "leaf": leaf_sample,
+                "html_col": html_col,
+                "html": html_sample,
+                "comparison": comparison,
+                "judgments": [],
+            },
+        )
+
+    for source, pair in records:
+        subject = pair["subject"]
+        if subject not in found:
+            continue
+        members = pair_participants(pair, found)
+        sides = by_cond((col, cond, sample) for col, (cond, sample) in members.items())
+        if sides and (entry := add_entry(subject, *sides)):
+            compared[subject].update((sample_anchor(sides[1]), sample_anchor(sides[3])))
+            entry["judgments"].append((source, pair, members))
+
+    for subject, columns in found.items():
+        if len(columns) != 2:
+            continue
+        (first_col, xs), (second_col, ys) = columns.items()
+        for x, y in unjudged_pairs(xs, ys, compared[subject]):
+            if sides := by_cond(
+                (col, sample["diagnostics"].get("condition"), sample)
+                for col, sample in ((first_col, x), (second_col, y))
+            ):
+                add_entry(subject, *sides)
+
+    if not entries:
+        return ""
+    rows = list(entries.values())
+    has_judgments = any(row["judgments"] for row in rows)
+    if has_judgments:
+        rows.sort(
+            key=lambda row: (
+                visual_pair_rank(row),
+                task_title(found[row["subject"]]).casefold(),
+                row["subject"],
+                row["leaf"]["attempt"],
+                row["html"]["attempt"],
+            )
+        )
+    captures = [
+        primary_captures(page, row["comparison"], row["leaf"], row["html"])
+        for row in rows
+    ]
+    viewports = {(name, size) for name, size, _, _ in captures if name is not None}
+    show_viewport = len(viewports) > 1
+    subject_counts = Counter(row["subject"] for row in rows)
+
+    def judge_label(source: Path, pair: dict) -> str:
+        return pair.get("judge") or source.parent.name
+
+    judge_names = {
+        judge_label(source, pair)
+        for row in rows
+        for source, pair, _ in row["judgments"]
+    }
+    show_judge = len(judge_names) > 1
+    meta_parts = [f"{len(rows)} pair{'s' if len(rows) != 1 else ''}"]
+    if len(viewports) == 1:
+        vname, vsize = next(iter(viewports))
+        assert vsize is not None
+        meta_parts.append(f"{vname} ({vsize[0]} × {vsize[1]})")
+    if len(judge_names) == 1 and any(
+        pair.get("judge") for row in rows for _, pair, _ in row["judgments"]
+    ):
+        meta_parts.append(f"judge: {next(iter(judge_names))}")
+    if has_judgments:
+        meta_parts.append("ordered: HTML, split or tie, Leaf, unscored, unjudged")
+
+    body = []
+    for row, (vname, vsize, phase, paths) in zip(rows, captures, strict=True):
+        subject = row["subject"]
+        title = task_title(found[subject])
+        digest = hashlib.sha256(
+            json.dumps(
+                [subject, row["leaf"]["identity"], row["html"]["identity"]]
+            ).encode()
+        ).hexdigest()[:12]
+        row_id = f"visual-pair-{digest}"
+        head = [
+            f'<a class="visual-pair-title" href="#{task_anchor(subject)}-view">{escape(title)}</a>'
+        ]
+        if subject_counts[subject] > 1:
+            head.append(
+                f'<small class="report-meta">Output {row["leaf"]["attempt"]} / {row["html"]["attempt"]}</small>'
+            )
+        if show_viewport and vname and vsize:
+            head.append(
+                f'<small class="report-meta">{escape(vname)} · {vsize[0]} × {vsize[1]}</small>'
+            )
+        if row["judgments"]:
+            ordered_judgments = sorted(
+                row["judgments"],
+                key=lambda item: (
+                    judge_label(item[0], item[1]),
+                    item[0].parent.name,
+                    item[1]["pair"],
+                ),
+            )
+            for source, pair, members in ordered_judgments:
+                chips = []
+                for order in pair["orders"]:
+                    label, side = order_outcome(order, members, format_pair=True)
+                    tone = {"leaf": " ok", "html": " danger"}.get(side, "")
+                    chips.append(f'<span class="lf-tag{tone}">{escape(label)}</span>')
+                prefix = (
+                    f'<small class="report-meta">{escape(judge_label(source, pair))}</small> '
+                    if show_judge
+                    else ""
+                )
+                head.append(
+                    f'<div class="visual-pair-verdict">{prefix}{" ".join(chips)}</div>'
+                )
+        elif has_judgments:
+            head.append(
+                '<div class="visual-pair-verdict"><span class="lf-tag">Unjudged</span></div>'
+            )
+        cells = []
+        for side, side_label in (("leaf", "Leaf"), ("html", "Plain HTML")):
+            if path := paths[side]:
+                alt = (
+                    f"{title}, {side_label}, {vname} ({vsize[0]} × {vsize[1]})"
+                    if vname and vsize
+                    else f"{title}, {side_label}"
+                )
+                cells.append(
+                    f'<td data-label="{side_label}">'
+                    f"{shot(page, path, alt, lazy=True, anchor=f'{row_id}-{side}')}</td>"
+                )
+            else:
+                errors = capture_errors(row[side], phase)
+                note = f"No {vname} capture." if vname else "No capture."
+                fallback = f'<p class="output-status">{escape(note)}</p>'
+                cells.append(f'<td data-label="{side_label}">{errors or fallback}</td>')
+        body.append(
+            f'<tr id="{row_id}"><th scope="row">{" ".join(head)}</th>{"".join(cells)}</tr>'
+        )
+    return (
+        '<lf-tab id="visual-pairs" label="Visual pairs" group="Overview">'
+        '<section id="visual-pairs-overview"><h2>Visual pairs</h2>'
+        f'<p class="report-meta">{escape(" · ".join(meta_parts))}</p>'
+        '<table id="visual-pairs-table" class="visual-pairs" data-width="available">'
+        '<thead><tr><th scope="col">Task</th><th scope="col">Leaf</th>'
+        '<th scope="col">Plain HTML</th></tr></thead>'
+        f"<tbody>{''.join(body)}</tbody></table></section></lf-tab>"
     )
 
 
@@ -1654,6 +1917,7 @@ def eval_report(
     browser = (
         '<lf-tabs id="report-views" data-width="available">'
         + (judge_preferences(page, records, found, output_url) if records else "")
+        + visual_pairs(page, records, found)
         + '<lf-tab id="scores" label="Output index" group="Overview">'
         + f'<p class="report-meta">{len(found)} cases · {count} saved result records</p>'
         + overview(found)

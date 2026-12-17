@@ -102,10 +102,14 @@ class StreamNormalizer:
 
     Accumulates `ACTIVE` `agent_response` `text_delta` chunks per `step_index`
     until `DONE`, and emits `tool_result` for both `DONE` and `ERROR` tool steps.
+    Sets `result` to the latest non-empty completed `agent_response` (falling
+    back to `result.response` when none arrived) because `agy` concatenates all
+    mid-turn `agent_response` blocks into `result.response`.
     """
 
     def __init__(self) -> None:
         self._text_chunks: dict[int, list[str]] = {}
+        self._last_response = ""
 
     def feed(self, event: dict) -> list[dict]:
         kind = event.get("event")
@@ -146,6 +150,7 @@ class StreamNormalizer:
                 if state == "DONE":
                     text = "".join(self._text_chunks.pop(step_index, ()))
                     if text:
+                        self._last_response = text
                         return [
                             {
                                 "type": "assistant",
@@ -173,7 +178,7 @@ class StreamNormalizer:
                 "type": "result",
                 "session_id": res.get("conversation_id") or "",
                 "is_error": res.get("status") != "SUCCESS",
-                "result": res.get("response") or "",
+                "result": self._last_response or res.get("response") or "",
                 "error": res.get("error"),
                 "num_turns": res.get("num_turns") or 1,
                 "duration_ms": int(float(res.get("duration_seconds") or 0) * 1000),
@@ -450,6 +455,7 @@ class AntigravityChild:
         self.last_leaf_turn: str | None = None
         self.turn_started_at = time.monotonic()
         self.turn_chunks: list[str] = []
+        self.last_reply = ""
         self.transcript_offset = 0
         self.deadline = threading.Timer(limit, self._give_up)
         self.home = child_home(cwd)
@@ -533,6 +539,18 @@ class AntigravityChild:
             return None
         return summary_busy(read_antigravity_summary(self.session, str(self.app_data)))
 
+    def _flush_reply(self) -> None:
+        text = "".join(self.turn_chunks)
+        self.turn_chunks = []
+        if text:
+            self._emit(
+                {
+                    "type": "assistant",
+                    "message": {"content": [{"type": "text", "text": text}]},
+                }
+            )
+            self.last_reply = text
+
     def _begin_woken_turn(self) -> None:
         self.woken_turn = True
         self.turn_started_at = time.monotonic()
@@ -540,14 +558,8 @@ class AntigravityChild:
         self._emit({"type": "turn_started", "session_id": self.session})
 
     def _finish_woken_turn(self) -> None:
-        reply = "".join(self.turn_chunks)
-        if reply:
-            self._emit(
-                {
-                    "type": "assistant",
-                    "message": {"content": [{"type": "text", "text": reply}]},
-                }
-            )
+        self._flush_reply()
+        reply, self.last_reply = self.last_reply, ""
         record: dict = {
             "type": "result",
             "session_id": self.session,
@@ -561,7 +573,6 @@ class AntigravityChild:
         self._emit(record)
         self.woken_turn = False
         _, self.last_leaf_turn = self._leaf_turn_state()
-        self.turn_chunks = []
 
     def _poll_woken_state(self) -> None:
         if self.pending_prompt_id is not None:
@@ -579,15 +590,8 @@ class AntigravityChild:
         self.raw.flush()
         if "id" in message and message["id"] == self.pending_prompt_id:
             self.pending_prompt_id = None
-            reply = "".join(self.turn_chunks)
-            self.turn_chunks = []
-            if reply:
-                self._emit(
-                    {
-                        "type": "assistant",
-                        "message": {"content": [{"type": "text", "text": reply}]},
-                    }
-                )
+            self._flush_reply()
+            reply, self.last_reply = self.last_reply, ""
             error = message.get("error")
             result = message.get("result") or {}
             usage = result.get("usage")
@@ -631,6 +635,7 @@ class AntigravityChild:
         ):
             self._begin_woken_turn()
         if kind == "tool_call":
+            self._flush_reply()
             cid = str(update.get("toolCallId") or "")
             name = str(update.get("name") or "tool")
             params = update.get("rawInput") or {}

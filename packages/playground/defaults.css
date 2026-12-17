@@ -701,7 +701,6 @@ lf-playground[controls="rail"] {
     :where(:scope fieldset > label:has(> input[type="radio"])) {
       /* Allow shrinking so a single option wider than the rail wraps instead of overflowing. */
       flex: 1 1 auto;
-      justify-content: center;
     }
     :where(
       :scope

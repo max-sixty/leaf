@@ -17,6 +17,7 @@ import secrets
 from pathlib import Path
 from typing import Protocol
 
+from leaf.base.antigravity_conversation import antigravity_session_lives
 from leaf.base.claims import (
     CLAIM,
     claim_path,
@@ -147,10 +148,12 @@ def session_lives(lifetime: dict, record: dict | None) -> bool:
     lives: the job record a background job's lifetime points at, the Claude desktop
     app's record an `app` lifetime points at while it is unarchived and still names
     the session, the native source a persisted `chat` stands on (`record`'s), the
-    App Server process an `app_server` lifetime names, which outlives each unload of
-    the session's thread, or the process every other lifetime's pid names. The only reading of whether a session
-    lives: a claim and the sandbox bridge's registrations both carry a lifetime
-    beside the session's `id`.
+    Antigravity process an `antigravity` lifetime names while its conversation has
+    not been archived or deleted (`antigravity_session_lives`), the App Server
+    process an `app_server` lifetime names, which outlives each unload of the
+    session's thread, or the process every other lifetime's pid names. The only
+    reading of whether a session lives: a claim and the sandbox bridge's
+    registrations both carry a lifetime beside the session's `id`.
 
     A lifetime that names nothing yet has no owner, so nothing lives by it. A kind
     this Leaf doesn't know reads as live until the record says the session ended,
@@ -171,6 +174,8 @@ def session_lives(lifetime: dict, record: dict | None) -> bool:
         )
     if lifetime.get("chat") is True:
         return chat_exists(record)
+    if "antigravity" in lifetime:
+        return antigravity_session_lives(lifetime["id"], lifetime["antigravity"])
     if "app_server" in lifetime:
         return pid_alive(lifetime["app_server"])
     if "pid" in lifetime:

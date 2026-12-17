@@ -102,7 +102,7 @@ Usage: leaf server start [OPTIONS] PAGE
   itself keeps running in a session of its own. `leaf server stop` takes one
   down, and a session server goes down with the session that claimed it besides.
   A page already served reconnects delivery and prints that server's URL,
-  restarting it in place where another Leaf started it or `--host` or
+  restarting it in place where another Leaf started it or `--host`, `--port`, or
   `--lifetime persistent` changes how it serves. A persistent server claims no
   page and prepares no agent delivery. Refuses a session claim while this
   session already holds another page unless `--alongside` is passed. Beside the
@@ -123,6 +123,8 @@ Options:
                                   recorded in service.json. A page with no
                                   service.json takes NAME from `host` in
                                   ~/.config/leaf/config.toml where that is set
+  --port PORT                     listen on PORT instead of an OS-assigned port;
+                                  recorded in service.json  [1<=x<=65535]
   --alongside                     claim PAGE while this session holds other
                                   pages
   --help                          Show this message and exit.
@@ -185,8 +187,7 @@ Options:
   --text TEXT   the comment's text
   --file PATH   read the comment's text from PATH, - for stdin; with neither
                 option, from piped stdin
-  --title TEXT  a few words naming the thread's subject; one past 80 characters
-                is cut at a word  [required]
+  --title TEXT  a few words naming the thread's subject  [required]
   --obligation  put this message on On Me until the user replies
   --help        Show this message and exit.
 
@@ -255,8 +256,7 @@ Options:
   --text TEXT   the replacement text
   --file PATH   read the replacement text from PATH, - for stdin; with neither
                 option, from piped stdin
-  --title TEXT  rename MESSAGE's thread for the panel: a few words; one past 80
-                characters is cut at a word
+  --title TEXT  rename MESSAGE's thread for the panel: a few words
   --help        Show this message and exit.
 
 ## leaf thread resolve --help

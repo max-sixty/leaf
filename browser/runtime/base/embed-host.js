@@ -11,13 +11,6 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 
 
-
-
-
-
-
-
-
 function trustedParentOrigin()                {
   if (inSample || window.parent === window) return null;
   const parentUrl = URL.parse(location.ancestorOrigins?.[0] ?? "");

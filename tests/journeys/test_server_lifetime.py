@@ -16,6 +16,7 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
+    available_loopback_port,
     claim_page,
     declared,
     fetch,
@@ -477,6 +478,42 @@ def test_server_start_forwards_flags_and_restarts_in_place_on_flag_change(page_d
     assert rehosted_out["lifetime"] == "persistent"
     assert read_record(page_dir / "service.json")["host"] == "devbox.corp.example"
     assert read_record(page_dir / "service.json")["lifetime"] == "persistent"
+
+    # Changing --port restarts in place onto the requested port, keeping host & lifetime.
+    pinned_port = available_loopback_port()
+    assert pinned_port != session_port
+    reported = start_server_command(
+        page_dir, "--port", str(pinned_port), session_id="session-a"
+    )
+    assert reported.returncode == 0, reported.stderr
+    reported_out = json.loads(reported.stdout)
+    parsed_ported = urllib.parse.urlsplit(reported_out["url"])
+    assert parsed_ported.hostname == "devbox.corp.example"
+    assert parsed_ported.port == pinned_port
+    assert reported_out["lifetime"] == "persistent"
+    pinned_service = read_record(page_dir / "service.json")
+    assert pinned_service["port"] == pinned_port
+    assert pinned_service["host"] == "devbox.corp.example"
+    assert pinned_service["lifetime"] == "persistent"
+
+    # Passing the already-active --port reuses the server without restarting, and an
+    # invalid --port is refused before stopping the running server.
+    reused = start_server_command(
+        page_dir, "--port", str(pinned_port), session_id="session-a"
+    )
+    assert reused.returncode == 0, reused.stderr
+    assert (
+        read_record(page_dir / "service.json")["server_id"]
+        == pinned_service["server_id"]
+    )
+
+    bad_port = start_server_command(page_dir, "--port", "0", session_id="session-a")
+    assert bad_port.returncode != 0
+    assert "--port" in json.loads(bad_port.stdout)["error"]
+    assert (
+        read_record(page_dir / "service.json")["server_id"]
+        == pinned_service["server_id"]
+    )
 
 
 def test_a_sessionless_server_ignores_a_stale_claim_and_requires_explicit_stop(

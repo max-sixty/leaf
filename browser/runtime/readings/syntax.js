@@ -34,7 +34,7 @@ export const DATA_BODY = `:is(${DATA_CONTENT.map(
 // Tokens are cut at the text nodes' boundaries, so authored elements keep their
 // identity, attributes and listeners. A <br> supplies a line break absent from
 // textContent; leave those blocks alone rather than tokenize a different source.
-export const colourableAs = (code         ) => {
+const colourableAs = (code         ) => {
   if (code.matches(`${DATA_BODY} > code`) || code.querySelector("br")) return undefined;
   return codeLanguage(code);
 };
@@ -49,12 +49,11 @@ export const wearsCodeFace = (pre                ) =>
   !pre.isConnected ||
   getComputedStyle(pre).getPropertyValue("--lf-code-block").trim() === "1";
 // The language Leaf colours a block in, or none, read again when its tokens land: the
-// one it can colour, where the enclosing `<pre>` wears a Leaf code-block face. The render
-// gate reads the two together to name a block that declares a language and goes uncoloured.
+// one it can colour, where the enclosing `<pre>` wears a Leaf code-block face.
 //
 // The token palette is drawn for Leaf's code ground (`code-face.css`), so a block that
 // doesn't wear it, as on a page that takes no theme, keeps the colours its page gives it.
-export const colouredAs = (code         ) =>
+const colouredAs = (code         ) =>
   wearsCodeFace(code.parentElement) ? colourableAs(code) : undefined;
 
 

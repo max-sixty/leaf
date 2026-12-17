@@ -8,7 +8,7 @@ from leaf.log.gesture_words import GestureWords, RevisionReader
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
 from leaf.log.thread_context import thread_memberships
-from leaf.records.activity import turn_runs
+from leaf.records.activity import start_holds
 from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState
 from leaf.serving.served_state.context import PageRead
@@ -112,6 +112,24 @@ def browser_state(
     undo_reading = UndoReading(events, withdrawn=withdrawn)
     workflows = work.workflows
 
+    active_starts = {
+        start["seq"]
+        for item in work.activity["todos"]
+        if item["state"] == "running" and (start := item["start"])
+    } | {
+        start["seq"]
+        for item in work.activity["workflows"]
+        if item["state"] == "running"
+        for start in item["started_by"]
+    }
+
+    def progress_holds(event: dict) -> bool:
+        if "start" in event:
+            return event["seq"] in active_starts
+        return event.get("session") == work.presence.get(
+            "claim_session"
+        ) and start_holds(event, work.presence)
+
     words = GestureWords(events, active_registry, revisions)
     views = {}
     documents = {}
@@ -125,10 +143,7 @@ def browser_state(
         # widgets with the obligations and attention they give, under its registry.
         viewed = durable.viewing(page)
         reading = viewed.document
-        thread, thread_reading = browser_thread(
-            viewed,
-            lambda event: turn_runs(event, work.presence, work.turn),
-        )
+        thread, thread_reading = browser_thread(viewed, progress_holds)
         # The view's obligations are its own document's beside its threads', and
         # the page's updates' and to-dos', served once: a list row names a
         # record by its id.

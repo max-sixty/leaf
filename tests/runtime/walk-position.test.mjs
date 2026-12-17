@@ -14,6 +14,7 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
 import {
   beginWalk,
+  retireWalk,
   walkPosition,
   walkStops,
   WalkStop,
@@ -173,19 +174,28 @@ test("focus moving elsewhere leaves a place said on a stop that never held it", 
 
 test("a walk whose stops have a standing says each stop's mark", (t) => {
   row(t);
+  t.after(retireWalk);
   const marks = [
     { mark: "user", unread: true, working: false },
     { mark: "thread", unread: false, working: true },
     { mark: "draft", unread: false, working: false },
   ];
-  const read = () => ({ target: "b", position: 2, total: 3, qualifier: "", marks });
-  assert.equal(beginWalk("marked", "Thread", read), "Thread 2 of 3");
+  const read = () => ({
+    target: "b",
+    position: 2,
+    total: 3,
+    noun: "Thread",
+    qualifier: "",
+    marks,
+  });
+  assert.equal(beginWalk("marked", read), "Thread 2 of 3");
   assert.deepEqual(walkPosition()?.marks, marks);
   // A walk whose stops have none says no marks.
-  beginWalk("plain", "Match", () => ({
+  beginWalk("plain", () => ({
     target: 4,
     position: 4,
     total: 9,
+    noun: "Match",
     qualifier: "",
   }));
   assert.equal(walkPosition()?.marks, null);
@@ -208,4 +218,52 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
     walkStops({ marks: null, position: 2, total: 3, text: "Change 2 of 3" }),
     { stops: [plain, plain, plain], at: 1, label: "Change 2 of 3" },
   );
+});
+
+test("a walk follows stop changes, dynamic nouns, and retires once its reader returns null", (t) => {
+  row(t);
+  t.after(retireWalk);
+  let state = {
+    stops: ["a", "b"],
+    current: /** @type {string | null} */ ("a"),
+    noun: /** @type {string | null} */ ("Thread"),
+    qualifier: "",
+    active: true,
+  };
+  const read = () => {
+    if (!state.active || !state.stops.length) return null;
+    const index = state.current ? state.stops.indexOf(state.current) : -1;
+    return {
+      target: index >= 0 ? state.current : null,
+      position: index + 1,
+      total: state.stops.length,
+      noun: state.noun,
+      qualifier: state.qualifier,
+    };
+  };
+
+  assert.equal(beginWalk("thread", read), "Thread 1 of 2");
+  assert.equal(walkPosition()?.text, "Thread 1 of 2");
+
+  // Moving to another stop of the same walk and changing noun/qualifier stays live.
+  state = {
+    stops: ["a", "b", "d1"],
+    current: "b",
+    noun: null,
+    qualifier: "threads and drafts",
+    active: true,
+  };
+  assert.equal(walkPosition()?.text, "2 of 3 threads and drafts");
+
+  // Standing off any stop (`position: 0`) stays live while the reader reports remaining stops.
+  state = { stops: ["a"], current: null, noun: "Thread", qualifier: "", active: true };
+  assert.equal(walkPosition()?.position, 0);
+  assert.equal(walkPosition()?.text, "1 thread");
+
+  // Once the reader returns null (the user left the walk or the list emptied), the walk retires.
+  state = { ...state, active: false };
+  assert.equal(walkPosition(), null);
+  // Returning a reading later does not revive a retired walk without a new `beginWalk`.
+  state = { ...state, active: true };
+  assert.equal(walkPosition(), null);
 });

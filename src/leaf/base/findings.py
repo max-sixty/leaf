@@ -288,7 +288,6 @@ _DECLARED = "each widget's declaration means one thing to every part of Leaf"
 _CAPTURED = "each revision draws every file it names, the same wherever it is shown"
 _CONFINED = "no file from outside the page enters a revision or its export"
 _NAMES = "each write acts on the item its id names"
-_STANDS = "each step of the agent's plan reads where its work stands"
 _PUBLISHES = "a reply reaches the user with the page edits saved before it"
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
 _TASK_ANSWERS = (
@@ -355,20 +354,6 @@ def _squeezed(at: str, v: dict) -> str:
         " wrapped cells' words a few to a line; an identifier in <code> breaks inside"
         " its cell, and a shorter word in the widest column gives the rest the measure,"
         " while hiding a column at this width takes its facts from the reader"
-    )
-
-
-def _broken_names(at: str, v: dict) -> str:
-    # The reading knows which names break, not which column holds the row's name, so
-    # the words offer the remedy for either.
-    names = ", ".join(v["names"])
-    if (more := v["count"] - len(v["names"])) > 0:
-        names += f" and {more} more"
-    return (
-        f"{at} draws {names} on more than one line, though each is under a third of the"
-        " table's width; a name written as its row's <th scope=\"row\"> stays whole up"
-        " to a third of the column, and white-space: nowrap in the page's CSS keeps a"
-        " column of names on one line"
     )
 
 
@@ -814,9 +799,8 @@ _TEXT = {
             + f", but that value does not resolve to valid {v['property']}"
         ),
     ),
-    "tiny-boxes": _fails(
-        _WORKS,
-        lambda at, v: f"widgets rendered with no usable size: {json_value(v['boxes'])}",
+    "tiny-boxes": lambda at, v: (
+        f"widgets rendered with no usable size: {json_value(v['boxes'])}"
     ),
     "unmarkable": _fails(
         _MARKS,
@@ -891,20 +875,14 @@ _TEXT = {
     "past-room": lambda at, v: (
         f"{at} stands {v['past']}px past the room the page has for a wide widget"
     ),
-    "over-margin": _fails(
-        _REACHES,
-        lambda at, v: (
-            f"{at} grows into the margin and is drawn over {v['marginContent']}, which already"
-            " sits there; that side of the page has no free room for it"
-        ),
+    "over-margin": lambda at, v: (
+        f"{at} grows into the margin and is drawn over {v['marginContent']}, which already"
+        " sits there; that side of the page has no free room for it"
     ),
-    "clipped-out": _fails(
-        _REACHES,
-        lambda at, v: (
-            f"{at} is drawn {v['past']}px outside {v['container']}, which does not show it"
-        ),
+    "clipped-out": lambda at, v: (
+        f"{at} is drawn {v['past']}px outside {v['container']}, which does not show it"
     ),
-    "clipped-content": _fails(_REACHES, _clipped_content),
+    "clipped-content": _clipped_content,
     "clipped-control": _fails(
         _REACHES,
         lambda at, v: (
@@ -933,24 +911,16 @@ _TEXT = {
         f"code styled {json_value(v['style'])} reads at {v['ratio']:.1f}:1 against the"
         " block it is set on"
     ),
-    "covered-words": _fails(
-        _REACHES,
-        lambda at, v: (
-            f"{at} draws {json_value(v['words'])} in the same place as {v['under']}'s"
-            f" {json_value(v['covered'])}; move one of them, or, where one is"
-            " decoration, draw it as CSS generated content (::before or ::after"
-            " content), which this check doesn't read"
-        ),
+    "covered-words": lambda at, v: (
+        f"{at} draws {json_value(v['words'])} in the same place as {v['under']}'s"
+        f" {json_value(v['covered'])}; move one of them, or, where one is"
+        " decoration, draw it as CSS generated content (::before or ::after"
+        " content), which this check doesn't read"
     ),
     # What the author decides.
     "unreduced-motion": lambda at, v: (
         f"{at} keeps moving for a reader who asked for less motion; stop or shorten it"
         " under @media (prefers-reduced-motion: reduce)"
-    ),
-    "uncoloured-code": lambda at, v: (
-        f"{at} declares {v['language']}, but no theme styling reaches it, so Leaf"
-        " leaves its tokens uncoloured; select the ui or reading package to colour"
-        " code blocks"
     ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "
@@ -968,7 +938,6 @@ _TEXT = {
         ' column (page-layout.md, "Document flow")'
     ),
     "squeezed-table": _squeezed,
-    "broken-name": _broken_names,
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
         f"{at} draws labels below {v['threshold']}px, {v['labels']} at"
@@ -1076,10 +1045,6 @@ _TEXT = {
             " body, since Markdown inserts tags into its text at line breaks; write the"
             " body in a <pre> with & < > escaped"
         ),
-    ),
-    "noscript": lambda at, v: (
-        f"{at} at line {v['line']}: a browser running the page's scripts draws none"
-        " of its content, so the user never sees it; write it plainly or leave it out"
     ),
     "unnamed-sample": _refuses(
         _OPENS,
@@ -1324,10 +1289,6 @@ _TEXT = {
         else f"{v['file']}:{v['line']}: build controls by role with `pressAttributes`,"
         f" `offerAction`, or `actionPress` instead of spelling `{v['name']}`"
     ),
-    "js-spelled-key": lambda at, v: (
-        f"{v['file']}:{v['line']}: offer the action as a press or announce its key"
-        " with `Announce` and `keys: true` rather than spelling a shortcut glyph in copy"
-    ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
         " misses moves inside shadow trees; read where the user is from"
@@ -1353,20 +1314,6 @@ _TEXT = {
         f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
         f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
         " command reference stay unified"
-    ),
-    "js-widget-time": lambda at, v: (
-        f'{v["file"]}:{v["line"]}: draw `<lf-age datetime="…">` for relative ages'
-        " instead of formatting with `Intl.RelativeTimeFormat`"
-    ),
-    "js-widget-motion": lambda at, v: (
-        f"{v['file']}:{v['line']}: animate with CSS transitions or `motion()` from"
-        " `/runtime/widget-api.js` instead of `element.animate([...])` so reduced"
-        " motion and pre-presentation gates hold"
-    ),
-    "js-widget-viewport-width": lambda at, v: (
-        f"{v['file']}:{v['line']}: query a CSS `@container` inline-size container"
-        f" instead of `matchMedia({v['query']!r})` so the widget adapts to whatever"
-        " box holds it"
     ),
     "unserved-media": _refuses(
         _SHOWS,
@@ -1487,53 +1434,6 @@ _TEXT = {
     "loose-text": _refuses(
         _SHOWS,
         lambda at, v: f"{_line(at, v)}: loose text between its members isn't allowed",
-    ),
-    "pane-ends": lambda at, v: (
-        f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
-        " <header> or <footer>; its grid sets each one after the first beside it, in a"
-        " column of its own, so put what they hold in one <header> or <footer>"
-    ),
-    "pane-header-first": lambda at, v: (
-        f"{_line(at, v)}: `reading-role` {v['role']} holds its direct <header> after"
-        " other children; its grid still draws the header on top, but keyboard and"
-        " screen-reader order follow the markup"
-    ),
-    "pane-footer-last": lambda at, v: (
-        f"{_line(at, v)}: `reading-role` {v['role']} holds its direct <footer> before"
-        " other children; its grid still draws the footer at the bottom, but keyboard"
-        " and screen-reader order follow the markup"
-    ),
-    "pane-body": lambda at, v: (
-        f"{_line(at, v)}: `reading-role` {v['role']} "
-        + (
-            "holds loose text as its body, which stands without the body's padding"
-            " and doesn't scroll as the pane's body; wrap it in a <p> or <div>"
-            if v["body"] == ["#text"]
-            else f"holds {len(v['body'])} body blocks ({json_value(v['body'])}); its grid"
-            " places them all in its one body cell, where they overlap, and only the"
-            " first element among them scrolls as the pane's body, so wrap them in one"
-            " <div> or <section>"
-        )
-    ),
-    "workspace-bodies": lambda at, v: (
-        f"{_line(at, v)}: a workspace has one body beside its header and footer, and"
-        f" this one has {len(v['bodies'])} ({', '.join(v['bodies'])}). While the"
-        " workspace fills the window, the bodies it lays out split its height evenly,"
-        " and a short one leaves blank space under its lines. To add"
-        " material beside the regions' work, make the body a tab set with"
-        ' `flow="page"` whose first tab holds the regions, and give the material a tab'
-        ' of its own (page-layout.md, "A workspace")'
-    ),
-    "unnamed-group": lambda at, v: (
-        f"{_line(at, v)}: has no name; open it with a heading (or <hgroup>) or give"
-        ' its name in label="…"'
-    ),
-    "ungrouped-question": lambda at, v: (
-        f"{_line(at, v)}: asks the user, but no group holds its question, so On Me"
-        " names it by the widget's label alone and selects only the widget; where"
-        " its premise stands outside it, write that premise and this widget in"
-        f" {_question_group(v)}, opening with a heading or carrying a label asking"
-        " the question"
     ),
     "unnamed-question": _refuses(
         _ASKS,
@@ -1657,13 +1557,6 @@ _TEXT = {
     "unpointable-wide": lambda at, v: (
         "unpointable — a comment aimed at a block with no id lands on the whole of"
         f" the element named: {_blocks(v)}; give each block its own id"
-    ),
-    "uncoloured-language": lambda at, v: (
-        f'{_line(at, v)}: class="language-{v["language"]}" names no language Leaf'
-        " colours, so its code shows uncoloured; Leaf colours "
-        + ", ".join(v["names"])
-        + ", and short names for them such as py and sh, and typesets LaTeX in"
-        ' class="language-math" as a formula'
     ),
     "literal-markdown": lambda at, v: (
         "Markdown shown as typed — HTML reads no Markdown, so the page shows the"
@@ -2465,13 +2358,6 @@ _TEXT = {
             " `leaf page state`, or write a new step as a `todo` with its title"
         ),
     ),
-    "plan-empty-heading": _refuses(
-        _STANDS,
-        lambda at, v: (
-            f"plan heading {v['title']!r} has no step under it; write a step of work"
-            " as a `todo` with its title, or put steps one level below the heading"
-        ),
-    ),
     "unowed-start": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2805,10 +2691,6 @@ _TEXT = {
             " a reply, and nothing is owed for it now"
         ),
     ),
-    "title-fitted": lambda at, v: (
-        f"the title ran past {v['limit']} characters, so it was cut to"
-        f" {v['title']!r}; `leaf thread edit` with --title renames the thread"
-    ),
     "ephemeral-content": _refuses(
         _IN_THREAD,
         lambda at, v: (
@@ -2870,11 +2752,6 @@ _TEXT = {
         f"message {v['message']!r} is folded under summary {v['summary']!r}, which"
         " stands as you wrote it; if this edit changes what it reports, summarize"
         f" {v['from']!r} through {v['through']!r} again with `leaf thread summarize`"
-    ),
-    "multiple-summaries": lambda at, v: (
-        f"thread {v['thread']!r} now has {v['count']} active summaries; pass"
-        f" `--from {v['first']} --through {v['last']}` to fold the earlier summaries"
-        " into one account"
     ),
     "stays-closed": lambda at, v: (
         f"the user resolved thread {v['thread']!r}, so this message went into it"

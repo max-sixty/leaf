@@ -1952,11 +1952,12 @@ def test_an_addressed_link_leaves_the_user_at_its_destination(
     expect(page.locator(".lf-live")).to_have_text("Opened Leaf guide in a new tab")
 
 
-def test_an_external_link_wears_its_mark_and_opens_where_its_author_says(
+def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     browser, serve, other_leaf, one_user
 ):
     """A link that leaves the page wears the mark after it and keeps the attributes its
-    author wrote, so with no `target` it opens in the page's own tab."""
+    author wrote. With no `target` it opens in a new tab, as a Markdown link does, so
+    the page stays where the reader left it; a `target` its author wrote stands."""
     other_url, _ = other_leaf
     destination = f"{other_url}/?t={server_model.host_key()}"
     url = serve(
@@ -1968,6 +1969,7 @@ def test_an_external_link_wears_its_mark_and_opens_where_its_author_says(
   aria-describedby="source-note">other leaf</a>.</p>
 <span id="source-note" hidden>curated source</span>
 <p>Return to <a id="fragment" href="#top">the heading</a>.</p>
+<p>Or <a id="same-tab" href="{destination}" target="_self">stay here</a>.</p>
 <p>
   <a id="img-external" href="{destination}"><img alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="16" height="16"></a>
   <a id="icon-label-external" href="{destination}"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg> Docs</a>
@@ -1981,7 +1983,10 @@ def test_an_external_link_wears_its_mark_and_opens_where_its_author_says(
     page = open_page(browser, url, context=one_user)
     external = page.locator("#external")
 
-    expect(external).not_to_have_attribute("target", re.compile(".*"))
+    expect(external).to_have_attribute("target", "_blank")
+    expect(page.locator("#same-tab")).to_have_attribute("target", "_self")
+    expect(page.locator("#fragment")).not_to_have_attribute("target", re.compile(".*"))
+    expect(page.locator("#img-external")).to_have_attribute("target", "_blank")
     expect(external).to_have_accessible_name("other leaf documentation")
     expect(external).to_have_accessible_description("curated source")
     # The mark stands inside the link, so the paragraph ends where it was written: an
@@ -2003,5 +2008,6 @@ def test_an_external_link_wears_its_mark_and_opens_where_its_author_says(
         "data-lf-external", ""
     )
 
-    external.click()
-    expect(page).to_have_url(f"{other_url}/")
+    tab = opened_tab(page, destination, external.click)
+    expect(tab).to_have_url(f"{other_url}/")
+    expect(page.locator("#external")).to_be_visible()

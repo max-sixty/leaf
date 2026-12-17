@@ -1608,18 +1608,17 @@ def test_version_descriptors_select_only_available_stamped_revisions():
     ]
 
 
-def test_check_advises_on_noscript_words_no_anchor_reaches(page_dir):
-    """In a scripting browser noscript is hidden, so the check says the user never
-    sees its words, and the file reader, like the browser, keeps them out of the
-    page's words, so no comment anchors on text no user can see."""
+def test_check_admits_noscript_while_keeping_its_words_unquotable(page_dir):
+    """In a scripting browser noscript is hidden, so `page check` accepts it without
+    advice and the file reader, like the browser, keeps its words out of the page's
+    quotable text."""
     source = PAGE.replace(
         "<h2>Plan</h2>", "<h2>Plan</h2><noscript>Fallback words.</noscript>"
     )
     (page_dir / "index.html").write_text(source)
     status, findings = check_findings(page_dir)
     assert status == 0
-    [advice] = found(findings, "noscript", "<noscript>")
-    assert advice.severity == "advice"
+    assert findings == []
     text = passages_model.page_passages(structure_model.SourceDocument(source), {}).text
     assert "Plan" in text
     assert "Fallback words." not in text
@@ -1900,53 +1899,6 @@ def test_pane_grammar_follows_the_declared_role_across_packages(page_dir):
         )
     )
     assert check(page_dir).exit_code == 0, check(page_dir).output
-    # The same grammar reaches the package's pane, as advice.
-    version.write_text(
-        version.read_text().replace(
-            "<p>First</p></lf-zone>", "<p>First</p><p>Split</p></lf-zone>"
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    (pane,) = found(findings, "pane-body", "<lf-zone>", body=["p", "p"])
-    assert pane.severity == "advice"
-
-
-def test_pane_grammar_advises_on_misplaced_slots_and_split_content(page_dir):
-    """A pane whose children aren't a header, one body and a footer, in that order,
-    still passes, and `page check` says what its grid does with each. A message
-    holding the same panes is admitted, and its command says the same beside its
-    result."""
-    panes = """<lf-pane id="queue" label="Queue"><p>Before.</p><header><h3>Queue</h3></header></lf-pane>
-<lf-pane id="detail" label="Detail"><p>First</p><p>Split</p></lf-pane>
-<lf-pane id="loose" label="Loose">Loose text</lf-pane>"""
-    version = page_dir / "index.html"
-    version.write_text(PAGE.replace("<h2>Plan</h2>", f"<h2>Plan</h2>\n{panes}"))
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert found(findings, "pane-header-first", "<lf-pane>", line=10)
-    # The split body and the loose text, each named by its own line.
-    assert [
-        (f.values["line"], f.values["body"]) for f in found(findings, "pane-body")
-    ] == [(11, ["p", "p"]), (12, ["#text"])]
-    assert {f.severity for f in findings if f.code.startswith("pane-")} == {"advice"}
-
-    version.write_text(PAGE)
-    publish(page_dir)
-    noted = command_notes(
-        "thread",
-        "create",
-        page_dir,
-        "--text",
-        f"Panes:\n\n<div>\n{panes}\n</div>",
-        "--title",
-        "Agent thread",
-    )
-    assert [(f.code, f.values["line"]) for f in noted] == [
-        ("pane-header-first", 3),
-        ("pane-body", 4),
-        ("pane-body", 5),
-    ]
 
 
 def test_unlayered_universal_reset_advises_without_flagging_layered_or_box_sizing(

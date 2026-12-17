@@ -23,7 +23,7 @@ current log.
 
 A progress message (`ephemeral`) is never unread. The thread draws its newest step
 as one dim line, its working message, not as a reply, until the agent's next message
-or the end of its turn ends it, as `served_state.thread.progress_ends` says. The
+or the end of its work ends it, as `served_state.thread.progress_ends` says. The
 answer itself needs read evidence. An edit to other content
 is a new version needing fresh evidence. Writing a summary marks nothing read; the
 user reading it does, through that `read` event. Unread is independent of turn-taking and of the

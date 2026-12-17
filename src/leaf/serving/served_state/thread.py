@@ -46,19 +46,16 @@ def progress_ends(
 ) -> dict[str, str | None]:
     """What ended each progress message `thread` no longer shows, by its id: the
     agent message that superseded it (`events.progress_completions`), or None where
-    the turn that wrote it has ended (`runs`, `activity.turn_runs`) and no message of
-    the user's said before it still waits on an answer (`owed_since`, the seq of the
-    oldest one that does, or None). So a thread shows only its newest steps, and only
-    while the work they belong to goes on.
+    its work no longer holds (`runs`: its linked `start` is no longer active, or an
+    unstarted step's session generation has ended, `activity.start_holds`) and no
+    message of the user's said before it still waits on an answer (`owed_since`, the
+    seq of the oldest one that does, or None). So a thread shows only its newest
+    steps, and only while the work they belong to goes on.
 
     A step toward an answer still owed stands until the agent next speaks in its
     thread (`events.progress_completions`), whichever turn or session writes that, as
     the line a line fork writes for the session does (`forks.py`), which names no
-    turn of its own. The user chose that a
-    step otherwise goes with its turn, rather than standing as the thread's last word
-    until the agent next speaks there, and that owed work keeps the rule before, under
-    which every step stood until then, even past its session's end, when its On it
-    goes."""
+    start of its own."""
     superseded = progress_completions(thread)
     ends: dict[str, str | None] = {}
     for message in spoken_turns(thread):
@@ -90,10 +87,11 @@ def browser_thread(
     never becomes durable work authority.
 
     An agent's message whose current Markdown holds HTML carries `html`
-    (`events.thread_structure`), which the browser draws as markup. A progress message the thread no longer shows carries `completed_by`
-    (`progress_ends`), where `runs` says whether the turn that wrote an event still
-    runs. A thread carries `gone_element` (`gone_element`), so the page can name the
-    element it is about where the latest version doesn't hold it."""
+    (`events.thread_structure`), which the browser draws as markup. A progress message
+    the thread no longer shows carries `completed_by` (`progress_ends`), where `runs`
+    says whether a step's work still holds. A thread carries `gone_element`
+    (`gone_element`), so the page can name the element it is about where the latest
+    version doesn't hold it."""
     events, threads = work.events, work.threads
     reading = work.thread
     fragments = reading.structure.fragments

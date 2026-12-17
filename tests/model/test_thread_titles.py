@@ -26,7 +26,7 @@ from leaf.agents import completions, thread_titles
 from leaf.agents.inference import base as inference_base
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.agents.inference import codex as codex_inference
-from leaf.agents.thread_titles import fit_title
+from leaf.agents.thread_titles import FALLBACK_TITLE_CHARS
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
@@ -356,10 +356,9 @@ def test_a_generated_title_yields_to_one_the_agent_wrote_first(page_dir):
     assert titles == ["Intro"]
 
 
-def test_a_generated_title_is_fitted_to_a_thread_title(page_dir):
-    """A model can't count characters or keep to one line, so a generated title past
-    the limit, or broken over lines, is fitted as the turn-end check's are rather than refused,
-    which would leave the thread untitled."""
+def test_a_generated_title_is_collapsed_onto_one_line(page_dir):
+    """A multiline generated title is collapsed onto one line and stored whole rather
+    than refused or truncated."""
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Tighten the intro"}
     )
@@ -385,8 +384,7 @@ def test_a_generated_title_is_fitted_to_a_thread_title(page_dir):
         for e in events_model.read_events(page_dir)
         if e["kind"] == "thread_title"
     ]
-    assert title == fit_title(words)
-    assert title.startswith("Tightening the long introduction") and title.endswith("…")
+    assert title == " ".join(words.split())
 
 
 def test_a_comment_on_a_claude_code_page_is_named_as_it_arrives(claimed):
@@ -822,8 +820,10 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
         for e in events_model.read_events(page_dir)
         if e["kind"] == "reply" and "title" in e
     }
+    from leaf.source.passages import fitted as fit_excerpt
+
     assert titles == {
-        spoken["id"]: fit_title(spoken["text"]),
+        spoken["id"]: fit_excerpt(spoken["text"], FALLBACK_TITLE_CHARS),
         quoted["id"]: "Export runs nightly",
     }
 

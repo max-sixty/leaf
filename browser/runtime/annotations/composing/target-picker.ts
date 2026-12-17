@@ -709,13 +709,14 @@ export function createTargetPicker({
       target: matchIdentity(query, selected),
       position: active + 1,
       total: found.length,
+      noun: "Match",
       qualifier: "",
       marks: matchMarks(found),
     };
   }
 
   const beginMatchWalk = (query: string, press: FieldPress | null = null) =>
-    beginWalk("page-search", "Match", () => matchWalkPosition(query), {
+    beginWalk("page-search", () => matchWalkPosition(query), {
       press,
       jump: (next) => jumpToMatch(query, next),
     }) ?? matchPlace();

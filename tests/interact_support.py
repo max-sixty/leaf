@@ -1089,7 +1089,7 @@ def record_claim(page, /, harness="claude-code", **fields):
         "turn_closed": observed["turn_closed"] if observed else None,
         **fields,
     }
-    lifetimes = ("job", "chat", "app_server")
+    lifetimes = ("job", "chat", "app_server", "antigravity")
     lifetime = {key: record[key] for key in lifetimes if key in record}
     if not lifetime:
         lifetime = {"pid": record["pid"]}

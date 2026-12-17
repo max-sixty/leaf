@@ -159,10 +159,10 @@ runtime targets).
 Leaf's browser runtime is partway through a move onto idiomatic Effect
 (`browser/AGENTS.md`, "Renderers"). Targets apply once the move is done; until then,
 judge each step and prototype by idiom, never add a custom cache or index that the
-idiomatic form wouldn't have, and answer only for growth (`!` in `leaf-dev bench`, base
-beside head: fix a new `!` or a raised order before landing). Beyond that run and its
-`!` fixes, no step, prototype or review compares designs by timings, holds a merge on a
-timing, or investigates one.
+idiomatic form wouldn't have, and answer only for growth (`leaf-dev bench`, base
+beside head: fix a reading newly over its limit, or a raised order, before landing).
+Beyond that run and those growth fixes, no step, prototype or review compares designs by
+timings, holds a merge on a timing, or investigates one.
 
 ## Pages across Leaf updates
 

@@ -69,7 +69,12 @@
 import { questionFor, workGroups, workResult, workStatus } from "./work.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
-import { sourceParentsOf,                    } from "../../state/page-source.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  sourceKeysOf,
+  sourceParentsOf,
+
+} from "../../state/page-source.js";
 import { planAtom, queuesAtom,                       } from "../../state/queue-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -152,7 +157,7 @@ export function readObligations(
         return get(workAtom);
       },
     };
-  const key = regionKey(region);
+  const key = regionKey(get, region);
   const all = heldBy(get, region, key, page);
   const { items: user, inMessages } = userBy(get, region, key);
   let places                                      = null;
@@ -321,15 +326,28 @@ const onPagePlace = (item                  ) =>
     : obligationSource(item);
 
 // Where a region is read: the key its filings hold it under, which is the Source
-// element it stands for (a node's is the element it was drawn from, `drawnFrom`) or an
-// id, or null for a node no Source drew, such as the page's body or what a widget
-// draws, which is read where the page stands now.
-const regionKey = (region              )                                =>
-  typeof region === "string" || "tag" in region
-    ? region
-    : region instanceof Element
-      ? drawnFrom(region)
-      : null;
+// element it stands for or an id, or null for a node no Source drew, such as the
+// page's body or what a widget draws, which is read where the page stands now. A live
+// node's `drawnFrom` stays on the prior revision's Source until Effect UI's draw writes
+// `lfDrawn`, so resolve it through its own scope's reactive index by Seat key first and
+// then id, without crossing from a message scope into the page scope.
+const regionKey = (
+  get          ,
+  region              ,
+)                                => {
+  if (typeof region === "string" || "tag" in region) return region;
+  if (!(region instanceof Element)) return null;
+  const source = drawnFrom(region);
+  if (!source) return null;
+  const index = readSourceIndex(get, source.scope ?? PAGE_OUTPUT_SCOPE);
+  return (
+    sourceKeysOf(index).get(source.key) ??
+    (source.attrs.id
+      ? (index.get(source.attrs.id)                             )
+      : undefined) ??
+    source
+  );
+};
 
 // Which of `items` a region holds: those its filing holds under the region's key, or,
 // for a region read where it stands, those whose place, found by `at`, stands under it.

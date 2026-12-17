@@ -56,7 +56,9 @@ export const hasObligationSource =
  * its name among its `data-lf-key-scope` names: the widget's host, the margin's controls
  * the widget contributes (features/contribution-controls.ts), the group its author
  * declares round it (readings/authored-tree.ts), a drawing of the thread that asks it
- * (records/thread/thread-keys.ts, `askedScope`) and On Me's card for it. */
+ * (records/thread/thread-keys.ts, `askedScope`), On Me's card for it, and (not ideal,
+ * but useful) a focused selected tab (dom/keyboard/key-location.ts,
+ * `declareContainerScope`). */
 export const questionScope = (obligation        ) => `question:${obligation}`;
 
 

@@ -160,6 +160,10 @@ const inRewrite = (node             )          =>
 
 
 
+
+
+
+
 export function createBoxMotionController({
   restBox,
   host,
@@ -173,13 +177,17 @@ export function createBoxMotionController({
   shownView,
   readCorner,
   onRoomHeld,
+  isAnchored,
+  isFlipped,
+  isFolded,
+  getLeaf,
 }                            ) {
   const fadeMs = () => motionTime("--lf-motion-view-in", host);
 
   let gesturing                   = null;
   const gestureLeaf = (moment        ) => {
     const motion = GESTURES[moment];
-    const leaf = host.querySelector(".lf-fp-leaf > svg");
+    const leaf = getLeaf()?.querySelector("svg") ?? null;
     if (!leaf) return;
     gesturing?.cancel();
     gesturing = playMotion(leaf, MOTIONS[motion], {
@@ -271,7 +279,9 @@ export function createBoxMotionController({
   // outgoing open view so commands like Align measure the cleared page immediately.
   const closedRowRect = () =>
     !getTop() && host.hasAttribute("data-lf-open")
-      ? (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
+      ? isAnchored() && isFolded()
+        ? new DOMRect()
+        : (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
       : null;
 
   // The fixed rest box follows the destination of the CSS width and left rules.
@@ -279,14 +289,14 @@ export function createBoxMotionController({
   const restRect = ()          => {
     const closed = closedRowRect();
     if (closed) return closed;
-    const { left, width } = restBox.getBoundingClientRect();
     const rect = card.getBoundingClientRect();
+    const { left, width } = isAnchored() ? rect : restBox.getBoundingClientRect();
     const target = heightMotion.targetHeight();
     if (target === null) return new DOMRect(left, rect.top, width, rect.height);
     const { height } = elementBorderFrame(card);
     const scaleY = height > 0 ? rect.height / height : 1;
     const h = target * scaleY;
-    return new DOMRect(left, rect.bottom - h, width, h);
+    return new DOMRect(left, isFlipped() ? rect.top : rect.bottom - h, width, h);
   };
 
   function playHeight(kind            ) {
@@ -301,6 +311,12 @@ export function createBoxMotionController({
     // Cancel active host/inner WAAPIs first so `card` and `row` measure their natural
     // resting heights at the destination width.
     clearBoxMotion();
+    const anchored = isAnchored();
+    if (anchored && kind === "fold") {
+      heightMotion.cancel();
+      announceReach();
+      return false;
+    }
     const toBox = readBox();
     const durationToken =
       kind === "fold" ? "--lf-motion-panel-fold" : "--lf-motion-box-resize";
@@ -310,12 +326,14 @@ export function createBoxMotionController({
     const restCard =
       !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
     const toRow = readRowHeight();
-    const widthChanged = Boolean(
-      fromBox &&
-      toBox &&
-      (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
-        Math.abs(toBox.left - fromBox.left) >= 0.5),
-    );
+    const widthChanged =
+      !anchored &&
+      Boolean(
+        fromBox &&
+        toBox &&
+        (Math.abs(toBox.width - fromBox.width) >= 0.5 ||
+          Math.abs(toBox.left - fromBox.left) >= 0.5),
+      );
     const duration = motionTime(durationToken, host);
     const easing = motionEasing(easingToken, host);
     if (widthChanged && fromBox && toBox) {

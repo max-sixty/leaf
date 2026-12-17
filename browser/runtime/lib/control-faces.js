@@ -20,7 +20,10 @@
      accent (`data-lf-tone="accent"`). A disc (`data-lf-disc`) is drawn in its
      action's own ink (`data-lf-tone`: `accent`, `ink`, `positive` or `negative`) and
      shows its state on a disc behind the glyph rather than a chip, as the composer's
-     Send and Dictate and a thread's Resolve and Reopen do.
+     Send and Dictate and a thread's Resolve and Reopen do. One seated inside a
+     page-owned box (`data-lf-seated`), as the panel's leaf is inside
+     `<lf-panel-trigger>`, inherits its seat's corner radius so its focus ring follows
+     the seat's shape.
    - `word`: a press that says what it does in words, quiet as a symbol is. A toggle
      is a word whose `aria-pressed` the theme draws as selected. A selection the page
      shows only in part (`data-lf-partial`), as the Skim control's Skim once the reader

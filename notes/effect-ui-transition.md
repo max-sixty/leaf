@@ -323,7 +323,7 @@ Each document-pass stage goes in the PR that removes its last user.
   outside that pairing, since A and C cross the rail's disclosure, outline and
   outside-dismiss. Each verifies Chromium and Firefox keyboard journeys locally before
   merge.
-  - **A. Margin bars: done (#PR).** `MarginBars` (`features/margin-bars.ts`, the
+  - **A. Margin bars: done (#9986).** `MarginBars` (`features/margin-bars.ts`, the
     header is the contract), which `ChromeRoot` draws, draws the at-work bars, the change
     bars and gaps, the outline and ring, the change card and the gaps' stand-ins from
     readings: the inventory's at-work targets, the comparison, the outline the rail
@@ -603,7 +603,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
-  margin bars (#PR).
+  margin bars (#9986).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

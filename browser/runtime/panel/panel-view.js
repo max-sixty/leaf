@@ -104,6 +104,7 @@ import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
+import { attachPanelLeaf, drawnPanelLeaf, PanelSeat } from "./panel-trigger.js";
 import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
@@ -140,7 +141,6 @@ import {
 
 const SearchRef = Html.ref("FloatingPanel.search", "input");
 const ViewRef = Html.ref("FloatingPanel.view", "div");
-const LeafRef = Html.ref("FloatingPanel.leaf", "button");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
 const JoinedNoticeProps = Schema.Struct({
@@ -668,9 +668,8 @@ export const PanelFocus = Mount.makeStream(
 // Leaving the comment field while a view stands open returns focus to the leaf beside it
 // with cause `"return"` rather than `"move"`.
 export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const leaf = Option.getOrNull(yield* refs.lookup(LeafRef));
+  Effect.sync(() => {
+    const leaf = drawnPanelLeaf();
     if (leaf) focusDestination(leaf, "return");
     return Component.noop;
   }),
@@ -1858,6 +1857,101 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
 const threadsSearching = ({ controls }                    ) =>
   controls?.aux?.kind === "find" ? controls.aux.pressed : null;
 
+export const ActiveLeaf = Mount.make(
+  "FloatingPanel.leaf",
+  { args: { seated: Schema.Boolean } },
+  (button             , { seated }                     ) =>
+    Effect.acquireRelease(
+      Effect.sync(() => attachPanelLeaf(button, seated)),
+      (stop) => Effect.sync(stop),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+/** The panel's `.lf-fp-leaf` button, shared between `<leaf-floating-panel>` (when no
+ *  page trigger is visible) and the active `<lf-panel-trigger>` (`panel-host.ts`). */
+export function panelLeafView     (
+  h             ,
+  {
+    leaf,
+    badges,
+    seated = false,
+    unfocused = false,
+    onPress,
+  }
+
+
+
+
+
+   ,
+) {
+  // The leaf names `o`, the page's key that presses it, where that key runs it
+  // (`aria-keyshortcuts`), and so does its tooltip.
+  return ScopeKeys(h, {
+    key: "leaf-keys",
+    props: { scope: "page" },
+    view: (keys                ) =>
+      actionPress(
+        h,
+        "symbol",
+        "lf-fp-leaf",
+        leaf.name,
+        {
+          action: "menu",
+          key: "leaf",
+          name: leaf.says?.name ?? "",
+          face:
+            leaf.says &&
+            LeafSays(h, {
+              props: {
+                counts: leaf.says.counts,
+                status: leaf.says.status,
+                observeFeedback: leaf.says.observeFeedback,
+              },
+            }),
+          disabled: leaf.says === null,
+        },
+        (press) =>
+          keys.control(
+            press
+              .onMount(ActiveLeaf({ seated }))
+              .attr("data-lf-tone", leaf.tone || undefined)
+              .attr("data-lf-seated", seated ? "" : undefined)
+              .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)
+              .attr(KEY_SCOPE, seated ? PANEL_SCOPE : undefined)
+              .attr(
+                "aria-expanded",
+                leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",
+              )
+              .on("click", () => onPress)
+              .children(
+                h.span
+                  .class("lf-badges")
+                  .attr("aria-hidden", "true")
+                  .children(
+                    h.span
+                      .class("lf-fp-error-dot")
+                      .attr("data-lf-shown", badges.unseen ? "" : undefined),
+                    h.span
+                      .class("lf-fp-news-dot lf-unread-dot")
+                      .attr(
+                        "data-lf-shown",
+                        badges.news > 0 || badges.kept > 0 ? "" : undefined,
+                      )
+                      .attr("data-lf-drafts", !badges.news ? "" : undefined)
+                      .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
+                    h.span
+                      .class("lf-fp-badge lf-badge-count")
+                      .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
+                      .children(badges.onUser > 0 ? String(badges.onUser) : undefined),
+                  ),
+              ),
+            LEAF,
+          ),
+      ),
+  });
+}
+
 export const FloatingPanelView = Html.component({
   name: "FloatingPanelView",
   props: FloatingPanelProps,
@@ -1869,6 +1963,7 @@ export const FloatingPanelView = Html.component({
     // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
     panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
     comment: CommentSeat,
+    seat: PanelSeat,
   },
 }).make({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
@@ -2226,64 +2321,6 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .children(boxes ? fieldBoxes(h, boxes, props.callbacks) : null);
-    // The leaf names `o`, the page's key that presses it, where that key runs it
-    // (`aria-keyshortcuts`), and so does its tooltip.
-    const leafPress = (keys                ) =>
-      actionPress(
-        h,
-        "symbol",
-        "lf-fp-leaf",
-        leaf.name,
-        {
-          action: "menu",
-          key: "leaf",
-          name: leaf.says?.name ?? "",
-          face:
-            leaf.says &&
-            LeafSays(h, {
-              props: {
-                counts: leaf.says.counts,
-                status: leaf.says.status,
-                observeFeedback: leaf.says.observeFeedback,
-              },
-            }),
-          disabled: leaf.says === null,
-        },
-        (press) =>
-          keys.control(
-            press
-              .ref(LeafRef)
-              .attr("data-lf-tone", leaf.tone || undefined)
-              .attr(
-                "aria-expanded",
-                leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",
-              )
-              .on("click", emit(FloatingPanelEvents.PressedLeaf()))
-              .children(
-                h.span
-                  .class("lf-badges")
-                  .attr("aria-hidden", "true")
-                  .children(
-                    h.span
-                      .class("lf-fp-error-dot")
-                      .attr("data-lf-shown", badges.unseen ? "" : undefined),
-                    h.span
-                      .class("lf-fp-news-dot lf-unread-dot")
-                      .attr(
-                        "data-lf-shown",
-                        badges.news > 0 || badges.kept > 0 ? "" : undefined,
-                      )
-                      .attr("data-lf-drafts", !badges.news ? "" : undefined)
-                      .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
-                    h.span
-                      .class("lf-fp-badge lf-badge-count")
-                      .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
-                      .children(badges.onUser > 0 ? String(badges.onUser) : undefined),
-                  ),
-              ),
-            LEAF,
-          ),
-      );
     return h
       .el("leaf-floating-panel")
       .attrs({
@@ -2464,11 +2501,13 @@ export const FloatingPanelView = Html.component({
                           .on("click", emit(FloatingPanelEvents.PressedExit())),
                     )
                   : null,
-                ScopeKeys(h, {
-                  key: "leaf-keys",
-                  props: { scope: "page" },
-                  view: leafPress,
-                }),
+                h.reads.seat === null
+                  ? panelLeafView(h, {
+                      leaf,
+                      badges,
+                      onPress: emit(FloatingPanelEvents.PressedLeaf()),
+                    })
+                  : null,
               ),
             ),
           ),

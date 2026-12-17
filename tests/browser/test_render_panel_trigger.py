@@ -73,7 +73,9 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     expect(leaf).to_have_attribute("aria-expanded", "false")
     assert not seat.evaluate("el => el.matches(':state(open)')")
-    assert card.evaluate("el => getComputedStyle(el).boxShadow") == "none"
+    expect(card).to_be_hidden()
+    expect(seat.locator(".lf-fp-leaf")).to_have_count(1)
+    expect(panel.locator(".lf-fp-leaf")).to_have_count(0)
 
     seat_box = seat.bounding_box()
     leaf_box = leaf.bounding_box()
@@ -138,7 +140,7 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     page.locator("#pt-intro").click()
     page.keyboard.press("w")
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Page menu\b"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Menu\b"))
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert "Folded" not in (
@@ -297,15 +299,147 @@ def test_panel_trigger_ignores_rendered_reply_trigger(browser, serve):
     reply_trigger = plain.locator(".lf-msg-body lf-panel-trigger")
     expect(reply_trigger).to_have_count(1)
     expect(reply_trigger).to_be_hidden()
+    expect(reply_trigger.locator(".lf-fp-leaf")).to_have_count(0)
     assert reply_trigger.evaluate("el => getComputedStyle(el).anchorName") == "none"
     expect(plain.locator(".lf-floating-panel")).not_to_have_attribute(
         "data-lf-anchored", ""
     )
 
 
-def test_panel_trigger_is_stripped_from_static_export(serve, tmp_path):
-    """Static exports drop `<lf-panel-trigger>` beside Leaf's own chrome."""
+def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser, serve):
+    """A seated `<lf-panel-trigger>` renders the real `.lf-fp-leaf` inside itself so
+    `color-scheme`, custom properties, `border-radius`, `:hover`, inline Tab order, and
+    ordinary stacking all inherit; a second visible trigger stays dormant until the first
+    hides, and `:state(open)` applies only to the winning seat."""
+    html = leaf_page(
+        "panel-trigger-lightdom",
+        """<style>
+  .row { display: flex; gap: 8px; align-items: center; }
+  #seat-a {
+    color-scheme: dark;
+    --lf-muted: rgb(255, 0, 0);
+    border-radius: 999px;
+  }
+  #cover { position: fixed; inset: 0; z-index: 9999; background: transparent; }
+  @media (max-width: 700px) { #seat-a { display: none; } }
+</style>
+<main>
+  <h1 id="title">Light-DOM inheritance</h1>
+  <div class="row">
+    <button id="before-seat" type="button">Before</button>
+    <lf-panel-trigger id="seat-a"></lf-panel-trigger>
+    <button id="after-seat" type="button">After</button>
+  </div>
+  <button id="show-cover" type="button">Show cover</button>
+  <lf-panel-trigger id="seat-b"></lf-panel-trigger>
+  <div id="cover" hidden></div>
+</main>
+<script>
+  const cover = document.getElementById("cover");
+  document.getElementById("show-cover").addEventListener("click", () => { cover.hidden = false; });
+  cover.addEventListener("click", () => { cover.hidden = true; });
+</script>""",
+    )
+    url = serve(html)
+    panel_comment(serve.page_dir, "Unread message for dot check", author="agent")
+    page = open_page(browser, url)
+    panel = page.locator(".lf-floating-panel")
+    seat_a = page.locator("#seat-a")
+    seat_b = page.locator("#seat-b")
+    leaf_a = seat_a.locator(".lf-fp-leaf")
+
+    expect(panel).to_have_attribute("data-lf-anchored", "")
+    expect(seat_a).to_have_attribute("data-lf-panel-seat", "")
+    expect(seat_b).not_to_have_attribute("data-lf-panel-seat", "")
+    expect(leaf_a).to_have_count(1)
+    expect(seat_b.locator(".lf-fp-leaf")).to_have_count(0)
+    expect(panel.locator(".lf-fp-leaf")).to_have_count(0)
+
+    # Color scheme, custom tokens, and border-radius inherit straight into `.lf-fp-leaf`.
+    styles = leaf_a.evaluate(
+        """el => {
+            const s = getComputedStyle(el);
+            return { scheme: s.colorScheme, radius: s.borderTopLeftRadius, muted: s.getPropertyValue('--lf-muted').trim(), color: s.color };
+        }"""
+    )
+    assert styles["scheme"] == "dark"
+    assert styles["radius"] == "999px"
+    assert styles["muted"] == "rgb(255, 0, 0)"
+    assert styles["color"] == "rgb(255, 0, 0)"
+
+    # Hover reaches the host `<lf-panel-trigger>` and opens the leaf's tooltip.
+    leaf_a.hover()
+    assert seat_a.evaluate("el => el.matches(':hover')")
+    tip = page.locator(".lf-preview")
+    expect(tip).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(tip).to_be_hidden()
+    page.mouse.move(0, 0)
+
+    # Tab walks directly from `#before-seat` into the seated leaf, and `:state(open)`
+    # applies only to the winning seat; Leaf-handled keys do not leak to `body` bubble.
+    page.evaluate(
+        "() => { window.__leaked = []; document.body.addEventListener('keydown', e => window.__leaked.push(e.key)); }"
+    )
+    page.locator("#before-seat").focus()
+    page.keyboard.press("Tab")
+    expect(leaf_a).to_be_focused()
+    page.keyboard.press("o")
+    expect(panel).to_have_attribute("data-lf-open", "threads")
+    assert seat_a.evaluate("el => el.matches(':state(open)')")
+    assert not seat_b.evaluate("el => el.matches(':state(open)')")
+    assert "o" not in page.evaluate("() => window.__leaked")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # A non-`<dialog>` overlay above `<lf-panel-trigger>` intercepts hits and clicks.
+    box = leaf_a.bounding_box()
+    assert box
+    page.locator("#show-cover").click()
+    hit = page.evaluate(
+        "([x, y]) => document.elementFromPoint(x, y)?.id ?? null",
+        [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+    )
+    assert hit == "cover"
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # Hiding the first seat hands the button and anchor cleanly to the second seat.
+    leaf_a.focus()
+    expect(leaf_a).to_be_focused()
+    page.set_viewport_size({"width": 640, "height": 720})
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-anchored", "")
+    expect(seat_a).not_to_have_attribute("data-lf-panel-seat", "")
+    expect(seat_b).to_have_attribute("data-lf-panel-seat", "")
+    expect(seat_a.locator(".lf-fp-leaf")).to_have_count(0)
+    expect(seat_b.locator(".lf-fp-leaf")).to_have_count(1)
+    expect(seat_b.locator(".lf-fp-leaf")).to_be_focused()
+
+
+def test_panel_trigger_is_stripped_from_static_export(browser, serve, tmp_path):
+    """Static exports drop `<lf-panel-trigger>`, and interactive runtime exports render
+    it hidden with no leaf button and no runtime errors."""
     serve(FIXTURE)
     out = tmp_path / "static.html"
     exporting_model.cmd_export(serve.page_dir, out, None)
     assert "<lf-panel-trigger" not in out.read_text(encoding="utf-8")
+
+    rt_out = tmp_path / "runtime.html"
+    exporting_model.cmd_export(serve.page_dir, rt_out, None, runtime=True)
+    rt_html = rt_out.read_text(encoding="utf-8")
+    page = browser.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.route(
+        "https://export.leaf.local/page.html",
+        lambda route: route.fulfill(body=rt_html, content_type="text/html"),
+    )
+    page.goto("https://export.leaf.local/page.html", wait_until="load")
+    expect(page.locator("#pt-title")).to_be_visible()
+    seat = page.locator("#pt-seat")
+    expect(seat).to_be_hidden()
+    expect(seat.locator(".lf-fp-leaf")).to_have_count(0)
+    assert not errors
+    page.close()

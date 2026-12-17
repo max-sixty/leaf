@@ -162,6 +162,7 @@ const inRewrite = (node             )          =>
 
 
 
+
 export function createBoxMotionController({
   restBox,
   host,
@@ -177,13 +178,14 @@ export function createBoxMotionController({
   onRoomHeld,
   isAnchored,
   isFolded,
+  getLeaf,
 }                            ) {
   const fadeMs = () => motionTime("--lf-motion-view-in", host);
 
   let gesturing                   = null;
   const gestureLeaf = (moment        ) => {
     const motion = GESTURES[moment];
-    const leaf = host.querySelector(".lf-fp-leaf > svg");
+    const leaf = getLeaf()?.querySelector("svg") ?? null;
     if (!leaf) return;
     gesturing?.cancel();
     gesturing = playMotion(leaf, MOTIONS[motion], {

@@ -20,6 +20,16 @@ const OverridesRef = strictRef                           (
   (v)                                 => v === undefined || typeof v === "object",
 );
 
+const ElementProps = Schema.Struct({ node: SourceElementRef, overrides: OverridesRef });
+
 export class SeatFeature extends Feature.Service             ()("leaf/Seat", {
-  props: Schema.Struct({ node: SourceElementRef, overrides: OverridesRef }),
+  props: ElementProps,
 }) {}
+
+/** Built-in `<lf-panel-trigger>` feature contract, provided by `panel/panel-host.ts`
+ *  so `authored-tree` (`readings/`) renders the trigger inside the single document root
+ *  without importing upward into `panel/`. */
+export class PanelTriggerFeature extends Feature.Service                     ()(
+  "leaf/PanelTrigger",
+  { props: ElementProps },
+) {}

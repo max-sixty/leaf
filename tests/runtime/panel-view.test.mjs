@@ -14,6 +14,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
+  ActiveLeaf,
   FloatingPanelView,
   PanelAct,
   PanelActs,
@@ -28,6 +29,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
+import { PanelSeat } from "/runtime/panel/panel-trigger.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
@@ -84,6 +86,7 @@ const scene = (props, steps) =>
     s.shared(AdvertisesKeys, true);
     // No comment box stands in the panel's row (comment-bar.js).
     s.shared(CommentSeat, null);
+    s.shared(PanelSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
@@ -109,6 +112,7 @@ const scene = (props, steps) =>
       }),
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
+    s.expectMount(ActiveLeaf({ seated: false }));
     // The row of filters scrolls sideways.
     if (props.controls) s.expectMount(ReadingRegion({ name: "" }));
     return steps(s);

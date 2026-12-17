@@ -160,6 +160,7 @@ export interface BoxMotionControllerOptions {
   onRoomHeld: () => void;
   isAnchored: () => boolean;
   isFolded: () => boolean;
+  getLeaf: () => HTMLElement | null;
 }
 
 export function createBoxMotionController({
@@ -177,13 +178,14 @@ export function createBoxMotionController({
   onRoomHeld,
   isAnchored,
   isFolded,
+  getLeaf,
 }: BoxMotionControllerOptions) {
   const fadeMs = () => motionTime("--lf-motion-view-in", host);
 
   let gesturing: Animation | null = null;
   const gestureLeaf = (moment: Moment) => {
     const motion = GESTURES[moment];
-    const leaf = host.querySelector(".lf-fp-leaf > svg");
+    const leaf = getLeaf()?.querySelector("svg") ?? null;
     if (!leaf) return;
     gesturing?.cancel();
     gesturing = playMotion(leaf, MOTIONS[motion], {

@@ -14,12 +14,7 @@
    the views' own `/` and comment-field Escape are the view's (`panel-view.ts`). */
 import { afterScript } from "../base/rendering.js";
 import { landingNode,              } from "../dom/arrival-plan.js";
-import {
-  currentLocationIn,
-  focusDestination,
-  focused,
-  onCurrentLocation,
-} from "../dom/focus.js";
+import { currentLocationIn, focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
@@ -38,7 +33,7 @@ import {
 
 } from "../features/version-picker.js";
 import { pagesOffered } from "../host/live-pages.js";
-import { renderedUnder, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -95,10 +90,14 @@ export function isLatestVersionOffered(reading                 )          {
 
 
 
+
+
 export function createPanelKeyboardController({
   host,
   opened,
-  leaf,
+  focusLeaf,
+  inPanel,
+  underPanel,
   onMeLists,
   viewOf,
   getTrail,
@@ -139,7 +138,7 @@ export function createPanelKeyboardController({
   const closes = (get          ) => {
     const trail = getTrail(get);
     // Whether the user is in the panel, whom closing what they are in hands back.
-    const inside = currentLocationIn(get, host);
+    const inside = inPanel(get);
     const top = trail.at(-1);
     if (!top) {
       if (isAnchored(get) && !isFolded(get) && canCloseRow(get))
@@ -172,7 +171,7 @@ export function createPanelKeyboardController({
             title: "close menu",
             out: () => {
               close();
-              if (inside) focusDestination(leaf, "return");
+              if (inside) focusLeaf();
             },
           }
         : {
@@ -471,7 +470,7 @@ export function createPanelKeyboardController({
     getService(Notifications).announce("Folded to the leaf");
   }
   onCurrentLocation((node, cause) => {
-    if (!node || cause === "drop" || renderedUnder(node, host)) return;
+    if (!node || cause === "drop" || underPanel(node)) return;
     if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
     else if (cause === "step" && standsOver(node, landedBox(node))) close();
     reached = node;

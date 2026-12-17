@@ -81,21 +81,21 @@ export function handKey(event               ) {
   return false;
 }
 
-/** On the chrome's root (document-root.js, `ChromeRoot`): a key pressed anywhere in Leaf's
- *  chrome is heard after the focused control and everything around it in the chrome have
- *  had it, and before the page's listeners on `body`, the document and the window. A key
- *  Leaf runs stops here. Any other goes on to the page and to the keyboard on the
- *  document, which leaves it too; one the control prevented stays with it. */
+/** On a chrome root (or a chrome control rendered inside page content): hears keys after
+ *  the focused control and before the page's bubble listeners, stopping any key Leaf runs. */
+export function keepChromeKeys(node             )             {
+  const hear = (event               ) => {
+    if (!event.defaultPrevented && handKey(event)) event.stopPropagation();
+  };
+  node.addEventListener("keydown", hear);
+  return () => node.removeEventListener("keydown", hear);
+}
+
+/** `Mount` wrapper around `keepChromeKeys` for `ChromeRoot` (document-root.js). */
 export const KeepChromeKeys = Mount.make("KeepChromeKeys", {}, (node             ) =>
   Effect.acquireRelease(
-    Effect.sync(() => {
-      const hear = (event               ) => {
-        if (!event.defaultPrevented && handKey(event)) event.stopPropagation();
-      };
-      node.addEventListener("keydown", hear);
-      return hear;
-    }),
-    (hear) => Effect.sync(() => node.removeEventListener("keydown", hear)),
+    Effect.sync(() => keepChromeKeys(node)),
+    (stop) => Effect.sync(stop),
   ).pipe(Effect.as(Component.noop)),
 );
 

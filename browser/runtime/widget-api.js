@@ -109,7 +109,6 @@ export { answerWordsWith as answerWords } from "./records/questions/answer.js";
 // the editing, the errors over the box and the keys that send it.
 export { WidgetField } from "./records/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
-export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
 export { scrollerFor } from "./readings/reading-regions.js";

@@ -853,7 +853,7 @@ Affected 43 customer workspaces.</textarea>
     with sending(page, "the revised playground wording"):
         playground.get_by_role("button", name="Record approved reply").click()
     action = events_model.read_events(serve.page_dir)[-1]
-    assert action["action"] == "choose"
+    assert action["verb"] == "choose"
     assert action["detail"] == {
         "values": {"reply": "Affected 34 customer workspaces."},
         "instruction": "Record: Affected 34 customer workspaces.",
@@ -2370,7 +2370,9 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
           return [s.color, s.boxShadow, pill.backgroundColor, pill.borderTopColor];
         })"""
     )
-    assert case_on == btn_on
+    # A chosen Preview radio sits on the radio group's raised thumb and a pressed toggle
+    # keeps its own chip fill, but both take the same neutral ink.
+    assert case_on[:2] == btn_on[:2]
     assert case_off == btn_off
     assert case_on != case_off
     assert cutoff_on != cutoff_off

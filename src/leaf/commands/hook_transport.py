@@ -685,18 +685,19 @@ def carry_turn(
             if take_status_check(sid, deadline=deadline)
             else []
         )
+        trailing = [*renewals, *told]
         message = (
             _delivery_message(
                 harness,
                 event,
                 sid,
                 offered.payload,
-                [*renewals, *told],
+                trailing,
                 expected=expected,
                 deadline=deadline,
             )
             if offered is not None
-            else "\n".join([*renewals, *told])
+            else "\n".join(trailing)
         )
         if message:
             print(json.dumps(harness.hook_context(event, message)), flush=True)

@@ -722,16 +722,14 @@ def command_notes(*args) -> list[Finding]:
     return [Finding.loads(f) for f in json.loads(result.stdout).get("findings", [])]
 
 
-def heard_next(session: str | None = None) -> list[str]:
-    """What Leaf queued for the next step of `session`'s agent, by default the
-    session the test runs as, such as a note on a command it ran
-    (`agent_queue.tell`), taken off the queue as the hook that prints it takes it."""
-    if session is None:
-        harness = session_harness()
-        assert harness is not None
-        session = harness.session
-    lines = agent_queue_model.queued(session)
-    agent_queue_model.heard(session, lines)
+def heard_next() -> list[str]:
+    """What Leaf queued for the next step of the agent the test runs as, such as a
+    note on a command it ran (`agent_queue.tell`), taken off the queue as the hook
+    that prints it takes it."""
+    harness = session_harness()
+    assert harness is not None
+    lines = agent_queue_model.queued(harness.session)
+    agent_queue_model.heard(harness.session, lines)
     return lines
 
 

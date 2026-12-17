@@ -81,11 +81,12 @@ def cmd_delivery_read(delivery_id: str, *, part: int = 1, no_ack: bool = False) 
     return reading
 
 
-def cmd_delivery_ack(delivery_id: str) -> None:
-    """Accept the reader's attestation that every part reached its context. A
-    page the delivery names that has gone refuses it in the system's own words. A
-    delivery an earlier turn already picked up is noted as a repeat
-    (`delivery.earlier_pickup`)."""
+def cmd_delivery_ack(delivery_id: str) -> dict:
+    """Accept the reader's attestation that every part reached its context, and
+    return the delivery's id and receipt as `delivery read` names them. A page the
+    delivery names that has gone refuses it in the system's own words. A delivery an
+    earlier turn already picked up is noted as a repeat (`delivery.earlier_pickup`)."""
     payload = read_delivery(delivery_id)
     acting_on_delivery(payload)
     confirm_delivery(payload)
+    return {"id": payload["id"], "receipt": "confirmed"}

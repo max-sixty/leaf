@@ -1076,12 +1076,12 @@ def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
 
 @delivery.command("ack", short_help="Confirm receipt of a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
-def delivery_ack(delivery_id: str) -> None:
+def delivery_ack(delivery_id: str) -> dict:
     """Confirm that every part of DELIVERY_ID is in your context, so its updates
     read Delivered. Run it where a delivery's `acknowledge` names it."""
     from leaf.commands.delivery_ack import cmd_delivery_ack
 
-    cmd_delivery_ack(delivery_id)
+    return cmd_delivery_ack(delivery_id)
 
 
 @cli.group(short_help="Create, answer, edit, summarize, or resolve a thread.")

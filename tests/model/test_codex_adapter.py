@@ -39,6 +39,7 @@ from interact_support import (
     fresh_imports,
     inlined,
     last_deliverable_seq,
+    leaf,
     page_state,
     publish,
     receive_through,
@@ -47,7 +48,6 @@ from interact_support import (
     unlisted_dependencies,
 )
 
-from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import codex as codex_model
 from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.agents import codex_desktop as codex_desktop_model
@@ -205,30 +205,31 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
     assert [event["id"] for event in envelope["batches"][0]["events"]] == [later["id"]]
 
 
-def test_a_codex_tool_step_hears_what_leaf_queued_for_it(page_dir, capsys):
-    """Codex's tool hook prints what Leaf queued for the agent's next step, as
-    Claude Code's tool batch does, so a note on a command the agent just ran
-    (`agent_queue.tell`) reaches it before its next call, and only once."""
-    harness = harness_base_model.EmbeddedHarness(
-        "hosted-thread", "Leaf guide", os.getpid()
-    )
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "make this editable"}
-    )
-    prompt = codex_model.prepare_codex_delivery(page_dir, harness)
-    sessions_model.prompt_turn("hosted-thread", "app-turn")
-    codex_model.accept_codex_delivery("hosted-thread", prompt.payload["id"], "app-turn")
-    note = "Leaf's note on `leaf page state`: saved index.html failed activation"
-    agent_queue_model.queue("hosted-thread", [note])
+def test_a_codex_tool_step_hears_a_command_s_note(page_dir, codex_loop, capsys):
+    """What a command a Codex agent ran noted beside its result reaches it at its
+    next tool step (`agent_queue.tell`), as at Claude Code's tool batch, and only
+    once, rather than in the JSON its pipe may cut."""
+    codex_loop(page_dir)
+    sessions_model.record_hook_seen("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "turn-1")
+    (page_dir / "index.html").write_text("<lf-unknown>broken</lf-unknown>")
+    state = leaf("page", "state", page_dir)
+    assert state.exit_code == 0, state.output
+    assert "findings" not in json.loads(state.stdout)
     tool_step = {
         "hook_event_name": "PostToolUse",
-        "session_id": "hosted-thread",
-        "turn_id": "app-turn",
+        "session_id": "codex-thread",
+        "turn_id": "turn-1",
     }
 
     hooks_model.cmd_hook("codex", tool_step)
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert note in context["additionalContext"].splitlines()
+    assert any(
+        line.startswith(
+            "Leaf's note on `leaf page state`: saved index.html failed activation"
+        )
+        for line in context["additionalContext"].splitlines()
+    )
 
     hooks_model.cmd_hook("codex", tool_step)
     assert capsys.readouterr().out == ""

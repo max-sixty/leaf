@@ -296,11 +296,11 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     ref = delivered_ref(claimed, asked["id"])
     reply = ["thread", "reply", str(claimed), asked["id"], "--text", "B"]
 
-    def owed_note(session: str) -> str:
+    def owed_note() -> str:
         posted = leaf(*reply)
         assert posted.exit_code == 0, posted.output
         assert "findings" not in json.loads(posted.stdout)
-        [owed] = heard_next(session)
+        [owed] = heard_next()
         assert owed.startswith(
             f"Leaf's note on `leaf thread reply` ({json.loads(posted.stdout)['id']}): "
             f"thread {asked['id']!r} still owes the user an answer"
@@ -310,12 +310,12 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
         )
         return owed
 
-    assert f"`leaf thread reply {ref}` answers it" in owed_note("s1")
+    assert f"`leaf thread reply {ref}` answers it" in owed_note()
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
     sessions_model.record_hook_seen("s2")
     claim_page(claimed)
-    noted = owed_note("s2")
+    noted = owed_note()
     assert ref not in noted
     assert f"`leaf wait {claimed}` delivers for {asked['id']}" in noted
 

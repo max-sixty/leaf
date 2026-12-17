@@ -635,6 +635,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert posted.exit_code == 0, posted.output
     created = json.loads(posted.output)
     assert "findings" not in created
+    assert heard_next() == []
     assert created == logged(created)
     assert created["title"] == expected
 
@@ -642,6 +643,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert followed.exit_code == 0, followed.output
     [followed] = [json.loads(line) for line in followed.stdout.splitlines()]
     assert "findings" not in followed
+    assert heard_next() == []
     assert followed == logged(followed)
     assert followed["parent"] == root
     assert [

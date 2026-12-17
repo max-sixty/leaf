@@ -766,7 +766,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         None,
     )
     assert "findings" not in early_body
-    assert heard_next("s1") == [
+    assert heard_next() == [
         "Leaf's note on `leaf page claim`: 1 user update with no answer (`leaf "
         "thread reply <answer.ref>` with the `answer.ref` that `leaf wait "
         f"{claimed}` delivers for {comment}); serving or claiming the page does not "
@@ -789,7 +789,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert settled.stderr == ""
     settled_body = said(settled.stdout)
     assert "findings" not in settled_body
-    assert heard_next("s1") == []
+    assert heard_next() == []
     assert (
         settled_body["on_user"],
         settled_body["on_agent"],
@@ -886,6 +886,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     )
     assert events_model.read_events(claimed) == events_before
     assert page_state(claimed)["activity"]["detail"] == "Going"
+    assert heard_next() == []
 
     # A persistent server skips handoff notes, both for `--lifetime persistent`
     # and for a bare-shell serve with no session.
@@ -898,6 +899,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert persistent.exit_code == 0, persistent.output
     persistent_body = json.loads(persistent.stdout)
     assert "on_user" not in persistent_body and "findings" not in persistent_body
+    assert heard_next() == []
 
     for name in harness_model.IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)

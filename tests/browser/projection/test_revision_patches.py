@@ -1541,8 +1541,8 @@ def test_a_live_revision_reorders_the_page_and_obligation_inventory_together(
     page = open_page(browser, live_url(serve(first)))
     expect_obligations_answered(page, "0/3")
     page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="queue")
-    cards = f"{panel_view('queue')} .lf-fp-on-item"
+    panel_settled(page, view="on-list")
+    cards = f"{panel_view('on-list')} .lf-fp-on-item"
     expect(page.locator(cards)).to_have_count(3)
 
     def identities(selector, attribute):
@@ -1577,7 +1577,7 @@ def test_a_live_revision_reorders_the_page_and_obligation_inventory_together(
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     expect(page.locator(cards)).to_have_count(2)
     assert asked() == [
         "widget:second-options",

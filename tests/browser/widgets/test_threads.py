@@ -263,7 +263,7 @@ def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
         box = page.locator('.lf-fp-field leaf-text[name="reply"]')
     if reader == "on-me":
         page.locator(".lf-fp-leaf").click()
-        panel_settled(page, view="queue")
+        panel_settled(page, view="on-list")
         mark = page.locator(f"{PANEL} #ps-redis").get_by_role("checkbox")
     else:
         mark = thread.locator("#ps-redis").get_by_role("checkbox")

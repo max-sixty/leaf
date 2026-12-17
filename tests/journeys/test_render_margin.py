@@ -25,7 +25,7 @@ from render_cases_interaction import (
     OBLIGATION_PAGE,
 )
 from render_cases_layout import (
-    toggle_queue,
+    toggle_on_me,
 )
 from render_harness import (
     LONG_PAGE,
@@ -627,7 +627,7 @@ def test_the_thread_card_survives_the_on_view(browser, serve):
     marker.click()
     expect(page.locator(".lf-margin-thread")).to_have_count(1)
 
-    toggle_queue(page)
+    toggle_on_me(page)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     # The press on the marker puts On Me away and opens the card, not a thread view.
     marker.click()

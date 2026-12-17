@@ -71,7 +71,7 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
 
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     done = show_done(page)
     expect(done).to_have_count(1)
     expect(done).to_contain_text("Pick one")
@@ -106,7 +106,7 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
     # With nothing left on the user, On Me opens on its folded Done.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     expect(show_done(page)).to_have_count(1)
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")

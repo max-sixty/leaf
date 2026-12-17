@@ -191,8 +191,8 @@ const ON_ME_NEWS: StopMark = Object.freeze({ ...ON_ME, unread: true });
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
 const ON_LIST_WALK = [
-  { command: "queue.next", key: "m", title: "Next On Me" },
-  { command: "queue.previous", key: "Shift+m", title: "Previous On Me" },
+  { command: "navigation.on-list.next", key: "m", title: "Next On Me" },
+  { command: "navigation.on-list.previous", key: "Shift+m", title: "Previous On Me" },
 ] as const;
 const ON_LIST_WALK_KEYS = ON_LIST_WALK.map(({ key }) => key);
 export const NEXT_ON_ME = Object.freeze({
@@ -597,7 +597,7 @@ export function createOnListWalk({
     stopsAmong(get, inWalkOrder(get(onListsAtom).on_user, seatsWith(get))),
   ).pipe(Atom.keepAlive);
 
-  // The stops of a walk within `region`: every On Me stop whose queue item `region`
+  // The stops of a walk within `region`: every On Me stop whose item `region`
   // holds (`readObligations(get, region).user`), in page order whatever On Me's grouping,
   // as the region is read on the page.
   function stopsWithin(region: Element) {
@@ -760,7 +760,7 @@ export function createOnListWalk({
     const onObligation =
       Boolean(origin && obligationIn(readAtom, origin.node)) &&
       (!region || Boolean(origin?.place && under(origin.place, region)));
-    if (!current && !onObligation && !walkCursorHolds("queue")) return null;
+    if (!current && !onObligation && !walkCursorHolds("on-list")) return null;
     const index = current
       ? stops.list.findIndex((stop) => stop.key === current.key)
       : -1;
@@ -791,7 +791,7 @@ export function createOnListWalk({
     const target = targetIndex !== undefined ? list[targetIndex] : undefined;
     if (targetIndex !== undefined && !target) return Promise.resolve(false);
     return stepWalk({
-      walk: "queue",
+      walk: "on-list",
       keys: region === null ? ON_LIST_WALK_KEYS : [],
       dir,
       ...(target !== undefined ? { target } : {}),
@@ -835,7 +835,7 @@ export function createOnListWalk({
       const landedOnOwn = position(null)?.target === key;
       const said =
         (landedOnOwn
-          ? beginWalk("queue", () => position(null), {
+          ? beginWalk("on-list", () => position(null), {
               press: NEXT_ON_ME,
               jump: (index) => walk(1, null, undefined, null, index),
             })

@@ -243,7 +243,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
 @pytest.mark.parametrize(
     ("command", "suffix", "surface"),
     [
-        ("navigation.panel.queue", "M", panel_view("queue")),
+        ("navigation.panel.user", "M", panel_view("on-list")),
         ("navigation.page-map", "P", ".lf-page-map-dialog"),
         ("version.open", "V", panel_view("versions")),
     ],
@@ -256,12 +256,12 @@ def test_the_reference_enters_named_go_to_destinations(
     page = open_page(browser, serve_obligations(serve, comments=2))
     destination = page.locator(surface)
     if suffix == "M":
-        panel_control(page, "queue").click()
+        panel_control(page, "on-list").click()
         expect(destination).to_be_visible()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
-        panel_control(page, "queue").press("Enter")
+        panel_control(page, "on-list").press("Enter")
         expect(destination).to_be_visible()
         page.wait_for_function(
             "selector => document.querySelector(selector).contains(document.activeElement)",
@@ -590,9 +590,9 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
 
     # On Me still exposes option 10+ and Another option (both keyless in a 10-option
     # group) and runs Another option through its command route rather than a dead click.
-    panel_control(multi, "queue").click()
+    panel_control(multi, "on-list").click()
     card = multi.locator(
-        f'{panel_view("queue")} .lf-fp-on-item[data-lf-key="widget:opts-4"]'
+        f'{panel_view("on-list")} .lf-fp-on-item[data-lf-key="widget:opts-4"]'
     )
     ten = card.get_by_role("button", name="Option 10", exact=True)
     expect(ten).to_be_visible()

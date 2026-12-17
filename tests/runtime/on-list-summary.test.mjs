@@ -147,7 +147,7 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
     reading: () => ({ drawn: null, handedOn: null, primary: true }),
     letGo: () => {},
   });
-  store.dispatch({ _tag: "Open", route: { view: "queue" } });
+  store.dispatch({ _tag: "Open", route: { view: "on-list" } });
   store.dispatch({ _tag: "SelectOnListTab", tab: "agent" });
   store.dispatch({ _tag: "ToggleFoldGroup", key: "done:agent" });
   const none = () => {};

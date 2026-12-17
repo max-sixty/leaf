@@ -1486,7 +1486,7 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     # The failed reader gives its place back to Leaf's own, so the floating panel opens
     # the thread, the live native Ask in it, where the package's reader would have.
     page.wait_for_function("() => !packageReader.presentation.primary")
-    panel_control(page, "queue").click()
+    panel_control(page, "on-list").click()
     page.locator(
         f'{PANEL} [data-lf-obligation-id="widget:channel-options"]'
     ).get_by_role("button", name="Show", exact=True).click()

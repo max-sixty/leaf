@@ -398,7 +398,7 @@ def test_pending_progress_is_the_threads_working_message_and_never_unread(
     # The comment's line on the agent's list says the agent's last step on it, as the
     # page's status does, rather than only that it is working.
     open_on_me(page)
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.locator(".lf-fp-filters button").filter(has_text="On Codex").click()
     card = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
     expect(card.locator(".lf-fp-on-line .lf-fp-running")).to_have_text(

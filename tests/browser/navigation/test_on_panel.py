@@ -1,4 +1,4 @@
-"""What waits on the user: the `m` queue, the panel's On Me count and its On view,
+"""What waits on the user: the `m` walk, the panel's On Me count and its On view,
 and tallies."""
 
 import re
@@ -66,7 +66,7 @@ QUEUE_PAGE = leaf_page(
 
 def test_m_keeps_its_position_at_a_chrome_stop_without_a_page_target(browser, serve):
     source = leaf_page(
-        "Chrome queue stops",
+        "Chrome On Me stops",
         "<h1>Release</h1><p>Review the release.</p>",
     )
     url = serve(source)
@@ -652,11 +652,11 @@ def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
     url = serve(UNDER_PANEL_PAGE, anchored=[("tail", "The notes go out")])
     page = open_page(browser, url)
     resized(page, 1280, 900)
-    on_me = page.locator(panel_view("queue"))
+    on_me = page.locator(panel_view("on-list"))
     page.locator("#h").click()
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("m")
     expect_walk_position(page, "2 of 2 waiting on me")
     expect(page.locator("#foot-ask")).to_be_focused()
@@ -687,10 +687,10 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serv
     expect(tab).to_contain_text("On Me")
     expect(page.locator(".lf-fp-on-item").first).to_be_focused()
     for name, route in (
-        (agent, "queue"),
+        (agent, "on-list"),
         ("Threads", "threads"),
         ("Menu", "menu"),
-        ("On Me", "queue"),
+        ("On Me", "on-list"),
     ):
         page.keyboard.press("ArrowRight")
         expect(tab).to_contain_text(name)
@@ -1088,10 +1088,10 @@ def test_on_me_says_when_a_revision_removes_its_last_obligation(browser, serve):
     page = open_page(browser, live_url(url))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     cards = page.locator('.lf-fp-on-item[data-lf-list="user"]')
     expect(cards).to_have_count(1)
-    note = page.locator(f"{panel_view('queue')} .lf-rows-empty")
+    note = page.locator(f"{panel_view('on-list')} .lf-rows-empty")
     expect(note).to_have_count(0)
 
     stamp_page(
@@ -1101,7 +1101,7 @@ def test_on_me_says_when_a_revision_removes_its_last_obligation(browser, serve):
     )
     wait_for_revision(page, 2)
     expect(cards).to_have_count(0)
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "queue")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "on-list")
     expect(note).to_be_visible()
     expect(note).to_have_text("Nothing waiting on me.")
     # The agent's tab says the same of its list.
@@ -1211,7 +1211,7 @@ def test_m_lands_what_it_reaches_above_the_open_on_me_view(browser, serve):
     )
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     card = page.locator(".lf-fp-card")
     suggestion = page.locator("#insert")
     page.keyboard.press("m")

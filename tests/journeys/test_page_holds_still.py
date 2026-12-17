@@ -927,7 +927,7 @@ def put_on_me(back_from=None, answer=None, finger=False, words=False):
             tabs.filter(has_text="On Me").click()
             expect(cards).to_have_count(ASKS)
         # The wheel goes where the view stands once its opening clip has finished.
-        panel_settled(page, view="queue")
+        panel_settled(page, view="on-list")
         view = page.locator(".lf-floating-panel .lf-fp-view")
         box = view.bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

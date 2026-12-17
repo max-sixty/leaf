@@ -13,7 +13,7 @@
    neither the obligation nor its answer.
 
    Focus, through records/current-target.js, determines which obligation wears the location
-   ring. The m/M work walk visits the user's current queue; an answered obligation can
+   ring. The m/M walk visits On Me; an answered obligation can
    still receive an explicit review arrival, where its digits revise the answer.
    The selected destination has a lent tab stop at its opening, preserving document
    order so its controls are the next Tab stops. A boxless destination lands on its
@@ -277,7 +277,7 @@ export function createObligationView({
   //
   // The obligation and every box it shows through wear its stamp and its ring
   // (readings/target-paint.js, `paintLocation`): the obligation is what carries the id
-  // captureView writes down and the place the queue walk measures from, while a landing
+  // captureView writes down and the place the m/M walk measures from, while a landing
   // keeps the ring's room at a scroller's edge round each box it lands on (chrome.css).
   function markHere() {
     const held = focused(readAtom);
@@ -440,7 +440,7 @@ export function createObligationView({
     );
   }
 
-  // Being on one obligation: what m and Shift+m do once the queue walk has decided on an obligation
+  // Being on one obligation: what m and Shift+m do once their walk has decided on an obligation
   // (panel/on-list-walk.js), what an On Me row does, and what a Page Map entry does having
   // been told outright. One
   // function because it is one act — a second would be a second answer to "how do I put

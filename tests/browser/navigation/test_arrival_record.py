@@ -206,7 +206,7 @@ def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where)
     if where == "On Claude":
         on_tab(page, "On Claude").click()
         expect(title).to_have_text("On Claude")
-        view = page.locator(panel_view("queue"))
+        view = page.locator(panel_view("on-list"))
     elif where == "Versions":
         view = panel_menu(page, "versions")
         expect(title).to_have_text("Versions")

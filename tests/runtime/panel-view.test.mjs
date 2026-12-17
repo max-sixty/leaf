@@ -329,11 +329,11 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       },
       stage: {
         openingKey: "3",
-        route: "queue",
+        route: "on-list",
         threadId: null,
         rises: false,
         body: {
-          kind: "queue",
+          kind: "on-list",
           props: {
             kind: "list",
             empty: null,
@@ -726,11 +726,11 @@ test("renders Menu and Threads views inline and emits their events directly", as
         callbacks,
         stage: {
           openingKey: "5",
-          route: "queue",
+          route: "on-list",
           threadId: null,
           rises: false,
           body: {
-            kind: "queue",
+            kind: "on-list",
             props: {
               kind: "summary",
               summary: {
@@ -956,11 +956,11 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   });
   const onListStage = (doneOpen) => ({
     openingKey: "q-1",
-    route: "queue",
+    route: "on-list",
     threadId: null,
     rises: false,
     body: {
-      kind: "queue",
+      kind: "on-list",
       props: {
         kind: "list",
         groups: [
@@ -1003,11 +1003,11 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
   for (const emptyStage of [
     {
       openingKey: "qs-1",
-      route: "queue",
+      route: "on-list",
       threadId: null,
       rises: false,
       body: {
-        kind: "queue",
+        kind: "on-list",
         props: {
           kind: "summary",
           summary: {
@@ -1560,11 +1560,11 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     },
     {
       openingKey: "c-queue",
-      route: "queue",
+      route: "on-list",
       threadId: null,
       rises: false,
       body: {
-        kind: "queue",
+        kind: "on-list",
         props: {
           kind: "list",
           groups: [

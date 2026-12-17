@@ -926,10 +926,10 @@ export const onListView = <Msg>(
     thread,
     messages,
   }));
-  const list = h.div.key("list").class("lf-fp-on-list lf-rows lf-rows-group");
+  const list = h.div.key("list").class("lf-fp-on-rows lf-rows lf-rows-group");
   return h.div
-    .key("queue")
-    .class("lf-fp-queue")
+    .key("on-list")
+    .class("lf-fp-on-list")
     .attr("aria-busy", loading ? "true" : undefined)
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,

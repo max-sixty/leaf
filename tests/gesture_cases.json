@@ -41,7 +41,7 @@
       },
       "differs": [
         {
-          "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off On <agent> at once (`localQueues`).",
+          "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off On <agent> at once (`localOnLists`).",
           "paths": ["obligations.e1"]
         }
       ]
@@ -218,7 +218,7 @@
       },
       "fails": [
         {
-          "reason": "A widget a to-do gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localQueues`).",
+          "reason": "A widget a to-do gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localOnLists`).",
           "paths": ["on_lists.done.widget:pick"]
         }
       ],

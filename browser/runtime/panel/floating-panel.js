@@ -1064,7 +1064,7 @@ export function createFloatingPanel({
     thread: {
       title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
     },
-    queue: {
+    "on-list": {
       title: (_route, get) => tabLabel(get(store.atom).onListTab, get(agentAtom)),
       quiet: () => true,
       listed: (get) => get(onListsAtom).phase === "ready",
@@ -1117,8 +1117,8 @@ export function createFloatingPanel({
         return { kind: "menu", props: groupProps(route.group.name, get) };
       case "threads":
         return { kind: "threads", props: threadsProps(get) };
-      case "queue":
-        return { kind: "queue", props: onListProps(get) };
+      case "on-list":
+        return { kind: "on-list", props: onListProps(get) };
       case "thread":
         return {
           kind: "thread",
@@ -1575,7 +1575,7 @@ export function createFloatingPanel({
     toggleFoldGroup,
     getTop: () => getTrail().at(-1),
     getOpening,
-    showingOnList: () => showing({ view: "queue" }),
+    showingOnList: () => showing({ view: "on-list" }),
     shownView,
     hasPrimaryReader,
     open,
@@ -1684,8 +1684,8 @@ export function createFloatingPanel({
         return;
       }
       chooseOnListTab(tab, entry);
-      if (!showing({ view: "queue" }))
-        open({ view: "queue" }, { replace: true, focus: false, entry });
+      if (!showing({ view: "on-list" }))
+        open({ view: "on-list" }, { replace: true, focus: false, entry });
     });
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
@@ -1697,7 +1697,7 @@ export function createFloatingPanel({
     get          ,
   )                     {
     const current =
-      top.view === "queue"
+      top.view === "on-list"
         ? state.onListTab
         : top.view === "threads"
           ? "threads"
@@ -1705,7 +1705,7 @@ export function createFloatingPanel({
     const aux                            =
       top.view === "threads"
         ? { kind: "find", pressed: state.searching }
-        : top.view === "queue"
+        : top.view === "on-list"
           ? onListControlsAux(get)
           : null;
     return {
@@ -2161,7 +2161,7 @@ export function createFloatingPanel({
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
       return {
         view: top.view,
-        tab: top.view === "queue" ? getOnListTab() : null,
+        tab: top.view === "on-list" ? getOnListTab() : null,
         ...place,
       };
     },

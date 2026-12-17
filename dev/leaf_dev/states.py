@@ -1866,7 +1866,7 @@ def go_to_on_me(page: Page) -> None:
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    expect(page.locator(panel_view("queue"))).to_be_visible()
+    expect(page.locator(panel_view("on-list"))).to_be_visible()
 
 
 def on_me(page: Page) -> None:
@@ -1959,7 +1959,7 @@ def on_agent(page: Page) -> None:
     page.locator(".lf-fp-filters button").filter(
         has_text=re.compile(r"^\s*On (?!Me\b)")
     ).first.click()
-    expect(page.locator(panel_view("queue"))).to_be_visible()
+    expect(page.locator(panel_view("on-list"))).to_be_visible()
 
 
 def on_agent_running(page: Page) -> None:

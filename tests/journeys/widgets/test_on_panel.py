@@ -91,7 +91,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     page.mouse.wheel(0, distance)
     page.wait_for_function(
         """target => Math.abs(document.querySelector(
-          '.lf-fp-view[data-lf-route="queue"]').scrollTop - target) < 2""",
+          '.lf-fp-view[data-lf-route="on-list"]').scrollTop - target) < 2""",
         arg=target,
     )
     before = read.bounding_box()

@@ -657,7 +657,7 @@ export const walkKeys = ({ id, noun }: { id: string; noun: string }): KeyRow[] =
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
 // is over. A walk that comes round at its ends steps with `ListNavigation.step` and
-// `"wrap"`; the page's queue walk steps by document position.
+// `"wrap"`; the m/M walk steps by document position.
 export function rowWalk({
   id,
   noun,

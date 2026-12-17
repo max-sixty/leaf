@@ -153,7 +153,7 @@ def test_show_from_on_me_lands_in_the_card_it_opens(browser, serve):
     would let On Me closing drop them on the page."""
     page = open_page(browser, serve(named_source("ship-review")))
     open_on_me(page)
-    card = page.locator(f"{panel_view('queue')} .lf-fp-on-item").filter(
+    card = page.locator(f"{panel_view('on-list')} .lf-fp-on-item").filter(
         has_text="Blocking on the vendor's fix"
     )
     card.locator(".lf-fp-show").click()
@@ -328,7 +328,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     panel_comment(serve.page_dir, "Ship it today?", author="agent", obligation=True)
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
-    panel = page.locator(panel_view("queue"))
+    panel = page.locator(panel_view("on-list"))
     ringed = """() => getComputedStyle(document.querySelector('.lf-fp-leaf'))
       .outlineStyle !== 'none'"""
     top = "() => document.scrollingElement.scrollTop"
@@ -373,7 +373,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     # Opened by a key, the user stands in the view, on its first row where it has one.
     page.wait_for_function(
         "view => document.querySelector(view)?.contains(document.activeElement)",
-        arg=panel_view("queue"),
+        arg=panel_view("on-list"),
     )
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

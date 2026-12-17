@@ -1211,7 +1211,7 @@ def test_the_obligation_walk_uses_the_visible_reading_after_its_focus_is_release
     page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("m")
     expect(page.locator("#question-2")).to_be_focused()
     page.keyboard.press("Shift+m")

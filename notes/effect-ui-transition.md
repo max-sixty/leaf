@@ -264,7 +264,7 @@ Each document-pass stage goes in the PR that removes its last user.
     panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
   - **Done: On Me draws its asked messages in the panel's tree (PR B).** Each asked or
     carried message draws once as a part of its thread (`records/thread/message-part.ts`,
-    `MessagePart`, the contract's home) in the queue view, every part acting by one set
+    `MessagePart`, the contract's home) in the On-list view, every part acting by one set
     of commands (`partCommands`), and the On Me list measures each thread's news once
     across every part it draws (`MeasureParts`, the parts place, with the one movement
     test `partsMove`, the watch on held parts and the handling of arrivals in them the

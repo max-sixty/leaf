@@ -206,7 +206,7 @@ class LivePage:
 def _on_user_items(view: dict) -> list[dict]:
     """On Me's rows in the served `view`, in On Me's order (`rows.ROW` owns the
     item shape). A row in a thread takes its thread's title (null while untitled),
-    as the panel's card heads it (`queueItemProps` in `panel/on-list-controller.js`),
+    as the panel's card heads it (`onListItemProps` in `panel/on-list-controller.js`),
     never the Markdown it was asked in; any other row takes its obligation's prompt."""
     records = {item["id"]: item for item in view["obligations"]}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}

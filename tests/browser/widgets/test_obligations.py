@@ -753,7 +753,7 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_contain_text("Next On Me")
     page.keyboard.press("Escape")
-    assert "m" in available_commands(page).get("queue.next", [])
+    assert "m" in available_commands(page).get("navigation.on-list.next", [])
 
     # Leaving the obligation takes the place off the count the way it takes the ring off the
     # page: a click into the prose is the user located nowhere in the list.
@@ -1365,7 +1365,7 @@ def test_the_obligation_walk_starts_from_where_the_user_is(browser, serve):
 
     # The tab's press opens On Me and takes the focus into the panel, which holds the
     # suggestion as the user's place, so the walk steps on rather than restarting.
-    panel_control(page, "queue").click()
+    panel_control(page, "on-list").click()
     page.keyboard.press("m")
     expect(page.locator("#t-baffles-decision")).to_have_attribute(
         "data-lf-obligation", "1"

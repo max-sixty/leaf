@@ -10,7 +10,7 @@ A browser view serves these lists and `page state` prints them, so their counts 
 membership agree. Which list a row stands on is a function of its record (`row_list`),
 so the browser keeps each served row, and places it and a row for each record its
 unresolved sends publish on the list its own record of the row says
-(`browser/runtime/state/semantic-application.js`, `localQueues`).
+(`browser/runtime/state/semantic-application.js`, `localOnLists`).
 
 On Me holds records whose next actor is the user. On <agent> holds the open update
 records the agent owes, then the agent's to-dos. A widget's obligation becomes the

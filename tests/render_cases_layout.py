@@ -525,14 +525,14 @@ def with_one_obligation(html):
     return html.replace("</main>", ONE_OBLIGATION + "</main>")
 
 
-def toggle_queue(page, open=True):
+def toggle_on_me(page, open=True):
     """Open the panel's On Me view from the leaf, or close it by its ✕, and wait for it
     to stand or go."""
     if open:
         open_on_me(page)
     else:
         page.locator(".lf-fp-close").click()
-    panel_settled(page, open=open, view="queue" if open else None)
+    panel_settled(page, open=open, view="on-list" if open else None)
 
 
 # Enough code for the colors to differ from each other and from the block: a comment, a

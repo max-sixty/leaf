@@ -391,7 +391,7 @@ export function pageStatus(
 // one count.
 const TO_ANSWER = Object.freeze(["to answer", "to answer"] as const);
 const TODO = Object.freeze(["to-do", "to-dos"] as const);
-const QUEUE_WORDS = Object.freeze({
+const ON_LIST_WORDS = Object.freeze({
   widget: TO_ANSWER,
   message: TO_ANSWER,
   resend: ["update to send again", "updates to send again"],
@@ -403,7 +403,7 @@ function onListKinds(items: readonly OnListItem[]) {
   const byWords: Map<readonly [string, string], { count: number; titles: Said[] }> =
     new Map();
   for (const item of items) {
-    const nouns = QUEUE_WORDS[itemNoun(item)];
+    const nouns = ON_LIST_WORDS[itemNoun(item)];
     let group = byWords.get(nouns);
     if (!group) {
       group = { count: 0, titles: [] };

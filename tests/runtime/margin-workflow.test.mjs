@@ -61,8 +61,7 @@ test("an entry draws the receipts it is given and keeps those a seat painted", (
   });
   assert.equal(control.getAttribute("data-lf-agent-workflow"), "working");
   assert.equal(control.getAttribute("data-lf-turn"), "user");
-  // A seat that paints the receipts on every pass redraws the entry without them
-  // (`materializeContributionControls`).
+  // A face painted again without the receipts keeps those it last painted.
   presentContributionEntry(control, entry);
   assert.equal(control.getAttribute("data-lf-agent-workflow"), "working");
   assert.equal(control.getAttribute("data-lf-turn"), "user");

@@ -1159,13 +1159,18 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
             expect(view.locator("#external")).to_have_attribute(
                 "href", "https://example.com/"
             )
-            view.get_by_role("link", name="Open handoff").click()
-            settle(view)
+            with view.expect_popup() as popup:
+                view.get_by_role("link", name="Open handoff").click()
+            handoff_view = popup.value
+            settle(handoff_view)
             expect(
-                view.get_by_role("heading", name=f"Handoff phase {phase}")
+                handoff_view.get_by_role("heading", name=f"Handoff phase {phase}")
             ).to_be_visible()
-            view.get_by_role("link", name="Back to queue").click()
-            expect(view.locator("#keep .lf-pick")).to_have_attribute(
+            with handoff_view.expect_popup() as back:
+                handoff_view.get_by_role("link", name="Back to queue").click()
+            back_view = back.value
+            settle(back_view)
+            expect(back_view.locator("#keep .lf-pick")).to_have_attribute(
                 "aria-checked", "true"
             )
     assert {p: p.read_bytes() for p in originals} == originals

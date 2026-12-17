@@ -37,7 +37,7 @@ import turbohtml
 from leaf.base.files import latest_revision, list_revisions
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
-from leaf.serving.user_views import read_user_views
+from leaf.serving.user_views import compact_user_views, read_user_views
 from leaf.source.passages import page_passages
 from leaf.source.registry.contract import MODULES
 from leaf.source.resource_urls import resolve_dependency
@@ -362,7 +362,12 @@ def compare_artifacts(
 def cmd_inspect(
     page_dir: Path, revision: int | None = None, compare_to: int | None = None
 ) -> dict:
-    """Inspect mutable candidate inputs, or an explicitly named captured revision."""
+    """Inspect saved source, or an explicitly named captured revision.
+
+    Compacts `views` with `compact_user_views` (recording omitted stale tabs
+    under `omitted.stale_user_views`); `/api/inspect` calls `inspection_views`
+    directly for the full retained records.
+    """
     with page_locked(page_dir):
         if revision is not None:
             if revision not in list_revisions(page_dir):
@@ -377,7 +382,11 @@ def cmd_inspect(
                 raise Refused("page has no layer; run `leaf page init` first")
             artifact = capture_artifact(page_dir, document, vocabulary.registry)
         report = inspect_artifact(artifact, revision)
-        report["views"] = inspection_views(page_dir, artifact.digest)
+        report["views"], stale_user_views = compact_user_views(
+            inspection_views(page_dir, artifact.digest)
+        )
+        if stale_user_views:
+            report["omitted"] = {"stale_user_views": stale_user_views}
         if compare_to is not None:
             if compare_to not in list_revisions(page_dir):
                 raise Refused(f"unknown revision r{compare_to}")

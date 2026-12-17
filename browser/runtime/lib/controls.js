@@ -222,7 +222,7 @@ export function searchFieldView                (
     ),
   );
 }
-// Leaf's pill radio group as an Effect UI view: headless `RadioGroup` (`effect/ui/kit`)
+// Leaf's segmented radio group as an Effect UI view: headless `RadioGroup` (`effect/ui/kit`)
 // wearing Leaf's `.lf-radio-group` and word-role `<button role="radio">` face, with
 // roving `tabindex`, RTL-aware arrow navigation and host focus.
 export function radioGroup                   (

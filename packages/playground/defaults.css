@@ -333,11 +333,16 @@ lf-playground:not([controls="rail"]) {
 /* ---------- Opt-in right-rail layout (`controls="rail"`) ---------- */
 
 /* Moves `.lf-playground-controls` into a sticky right column at `>= 44rem` (matching
- * `layouts.css`'s enclosing container); below `44rem` it stays in the shared 1-column
- * grid above the stage. Stage children carry their own vertical margin so `span 100`
- * creates zero phantom gaps across empty tracks. */
+ * `layouts.css`'s enclosing container). Below `44rem`, the 1-column grid uses
+ * `row-gap` so adjacent parts (controls, Preview bar, stage, output) stay separated
+ * in any order and a missing deck leaves no top margin; at `>= 44rem`, it swaps
+ * to margins so `span 100` creates no phantom gaps across empty tracks. */
 lf-playground[controls="rail"] {
-  --lf-playground-stage-gap: var(--lf-sp-3);
+  row-gap: var(--lf-sp-3);
+
+  & > lf-playground-output {
+    margin-block-start: 0;
+  }
 
   & > .lf-playground-controls {
     --lf-ground: var(--lf-card);
@@ -368,8 +373,9 @@ lf-playground[controls="rail"] {
   }
 
   @container (width >= 44rem) {
+    row-gap: 0;
+
     &:has(> .lf-playground-controls) {
-      --lf-playground-stage-gap: 0px;
       grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
       align-items: start;
       column-gap: var(--lf-sp-4);
@@ -403,6 +409,7 @@ lf-playground[controls="rail"] {
 
     & > lf-playground-output {
       grid-column: 1 / -1;
+      margin-block-start: var(--lf-sp-3);
     }
 
     @media screen and (height >= 30rem) {
@@ -424,7 +431,6 @@ lf-playground[controls="rail"] {
     lf-playground[controls="rail"]:has(> .lf-playground-controls) {
       margin-block: 0;
       min-block-size: 0;
-      row-gap: 0;
       --lf-full-height: inherit;
     }
 
@@ -438,6 +444,7 @@ lf-playground[controls="rail"] {
      * stage track (keeping `max(12rem, 50dvh)` floor so dense top bars never collapse
      * `contain: size` to 0 px). */
     lf-playground:has(> [data-lf-scroll="preview"]) {
+      row-gap: 0;
       grid-template-rows: auto auto minmax(max(12rem, 50dvh), 1fr) auto;
       align-content: stretch;
 
@@ -453,12 +460,15 @@ lf-playground[controls="rail"] {
 
       & > :is(footer.lf-playground-actions, lf-playground-output) {
         grid-row: 4;
+        margin-block-start: var(--lf-sp-3);
       }
     }
 
     lf-playground[controls="rail"]:has(> [data-lf-scroll="preview"]):has(
         > .lf-playground-controls
       ) {
+      --lf-playground-stage-gap: var(--lf-sp-3);
+
       @container (width >= 44rem) {
         grid-template-rows: auto minmax(0, 1fr) auto;
         align-items: stretch;
@@ -513,7 +523,7 @@ lf-playground[controls="rail"] {
 
 /* Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` take kernel
  * radio capsules via `--lf-radio-group: 1` (idioms.css, `@layer lf-idioms`); this
- * scope adds only the neutral Preview selection tint, standalone `button[aria-pressed]`
+ * scope adds only the neutral Preview selection ink, standalone `button[aria-pressed]`
  * toggles, `<small>` option tooltips, and preset-aim highlights. */
 @scope (
   lf-playground > aside,
@@ -601,16 +611,15 @@ lf-playground[controls="rail"] {
     border-color: var(--lf-accent);
     background: var(--lf-accent-tint);
   }
-  /* Neutral selected capsule face for local Preview controls (`<form method="dialog">`). */
+  /* Neutral selected face for local Preview controls (`<form method="dialog">`): radio
+   * groups keep the shared recessed track and raised thumb with `--lf-ink` words, while
+   * standalone `button[aria-pressed]` toggles keep their own chip fill. */
   :where(
     form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
   ),
   :where(form[method="dialog" i]:scope button[aria-pressed="true"]) {
     color: var(--lf-ink);
   }
-  :where(
-    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
-  )::before,
   :where(form[method="dialog" i]:scope button[aria-pressed="true"])::before {
     border-color: var(--lf-border);
     background: var(--lf-chip);
@@ -692,7 +701,6 @@ lf-playground[controls="rail"] {
     :where(:scope fieldset > label:has(> input[type="radio"])) {
       /* Allow shrinking so a single option wider than the rail wraps instead of overflowing. */
       flex: 1 1 auto;
-      justify-content: center;
     }
     :where(
       :scope

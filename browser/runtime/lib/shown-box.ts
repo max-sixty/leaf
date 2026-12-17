@@ -10,6 +10,7 @@ import {
 } from "./shadow-tree.js";
 import { sizeObserver } from "./frame-pass.js";
 import { hasArea, union } from "./rect.js";
+import { paper } from "./paper.js";
 
 // What a node's contents are drawn in, read through the one range this module keeps.
 // A Range a page makes stays live until a collection reclaims it, and every change to
@@ -155,7 +156,6 @@ export function elementBox(el: Element) {
 // screen, since the browser reports only a change from the size it last delivered and
 // the screen may lay the box out at the size paper did.
 const measurements: WeakMap<Element, () => void> = new WeakMap();
-const paper = matchMedia("print");
 const onPaper: Set<Element> = new Set();
 paper.addEventListener("change", () => {
   if (paper.matches) return;

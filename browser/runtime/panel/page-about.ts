@@ -13,6 +13,7 @@ import {
   PAGE_CONTROL_RANK,
   registerPageControl,
   type PageControlFact,
+  type PageControlFactKind,
 } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import type { AtomRead } from "../base/state-atom.js";
@@ -50,7 +51,11 @@ registerPageControl({
   },
 });
 
-const field = (label: string, value: string): PageControlFact => ({ label, value });
+const field = (
+  label: string,
+  value: string,
+  kind?: PageControlFactKind,
+): PageControlFact => ({ label, value, kind });
 
 const formatDiagnostics = (heading: string, fields: readonly PageControlFact[]) =>
   [
@@ -63,8 +68,8 @@ const formatDiagnostics = (heading: string, fields: readonly PageControlFact[]) 
 // plugin cache, which drops `.git`, carries the time it copied the commit, one update
 // sweep after it landed (`layer.payload_provenance`).
 const payloadDateFields = (provenance: ServedProvenance): PageControlFact[] => [
-  ...(provenance.committed ? [field("Committed", provenance.committed)] : []),
-  ...(provenance.installed ? [field("Installed", provenance.installed)] : []),
+  ...(provenance.committed ? [field("Committed", provenance.committed, "time")] : []),
+  ...(provenance.installed ? [field("Installed", provenance.installed, "time")] : []),
 ];
 // A payload's commit as a row names it, `+` marking uncommitted changes.
 const shortCommit = (provenance: ServedProvenance) =>
@@ -94,9 +99,9 @@ function claimantFields(state: ServedReading): PageControlFact[] {
   return [
     field("Agent", state.agent),
     ...(state.session_name ? [field("Name", state.session_name)] : []),
-    field("ID", state.claim_session ?? ""),
-    ...(state.session_cwd ? [field("Directory", state.session_cwd)] : []),
-    field("Running", String(state.session_alive !== false)),
+    field("ID", state.claim_session ?? "", "code"),
+    ...(state.session_cwd ? [field("Directory", state.session_cwd, "code")] : []),
+    field("Running", String(state.session_alive !== false), "boolean"),
   ];
 }
 export function claimantDiagnostics(state: ServedReading) {
@@ -134,23 +139,25 @@ function previewFields(
   const producer = identity.layer?.producer ?? {};
   const { example, checkout, interaction, started } = reading;
   return [
-    field("Example", example),
-    field("Checkout", checkout),
+    field("Example", example, "code"),
+    field("Checkout", checkout, "code"),
     field("Interaction", interaction),
-    ...(producer.commit ? [field("Commit", producer.commit)] : []),
-    ...(producer.dirty !== undefined ? [field("Dirty", String(producer.dirty))] : []),
+    ...(producer.commit ? [field("Commit", producer.commit, "code")] : []),
+    ...(producer.dirty !== undefined
+      ? [field("Dirty", String(producer.dirty), "boolean")]
+      : []),
     ...payloadDateFields(producer),
-    field("Started", started),
+    field("Started", started, "time"),
     ...runtimeFields(),
-    field("Layer generation", String(identity.layer?.generation)),
+    field("Layer generation", String(identity.layer?.generation), "code"),
     ...(identity.layer?.fingerprint
-      ? [field("Layer fingerprint", identity.layer.fingerprint)]
+      ? [field("Layer fingerprint", identity.layer.fingerprint, "code")]
       : []),
     ...(runtime.currentRevision
       ? [field("Revision", String(runtime.currentRevision))]
       : []),
-    field("Event sequence", String(runtime.lastEventSeq ?? 0)),
-    field("URL", identity.url),
+    field("Event sequence", String(runtime.lastEventSeq ?? 0), "number"),
+    field("URL", identity.url, "code"),
   ];
 }
 function previewDiagnostics(reading: NonNullable<ServedReading["preview"]>) {
@@ -180,7 +187,7 @@ registerPageControl({
 // (`runtime_selection.py`); a website release names it instead.
 function runtimeFields(): PageControlFact[] {
   const { delivery } = pageIdentity();
-  return delivery.runtime ? [field("Runtime", delivery.runtime)] : [];
+  return delivery.runtime ? [field("Runtime", delivery.runtime, "code")] : [];
 }
 
 // The layer names the Leaf that composed this page's registry, theme and widgets:
@@ -206,16 +213,18 @@ function layerFields(): PageControlFact[] {
   const producer = identity.layer?.producer ?? {};
   const fingerprint = identity.layer?.fingerprint;
   return [
-    ...(producer.commit ? [field("Commit", producer.commit)] : []),
-    ...(producer.dirty !== undefined ? [field("Dirty", String(producer.dirty))] : []),
+    ...(producer.commit ? [field("Commit", producer.commit, "code")] : []),
+    ...(producer.dirty !== undefined
+      ? [field("Dirty", String(producer.dirty), "boolean")]
+      : []),
     ...payloadDateFields(producer),
-    ...(fingerprint ? [field("Fingerprint", fingerprint)] : []),
-    field("Generation", String(identity.layer?.generation)),
+    ...(fingerprint ? [field("Fingerprint", fingerprint, "code")] : []),
+    field("Generation", String(identity.layer?.generation), "code"),
     ...runtimeFields(),
     ...(runtime.currentRevision
       ? [field("Revision", String(runtime.currentRevision))]
       : []),
-    field("URL", identity.url),
+    field("URL", identity.url, "code"),
   ];
 }
 function layerDiagnostics() {

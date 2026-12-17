@@ -291,12 +291,11 @@
 
   /* Native radio `<fieldset class="lf-radio-group">` (and any radio `<fieldset>` inside a
    * container setting `--lf-radio-group: 1`, such as a playground's `<aside>` or
-   * `<form method="dialog">`) shares the capsule face of `.lf-radio-group` (controls.css)
-   * without wrapping `<legend>` inside the pill track: a `--lf-ground` capsule with
-   * transparent unselected options, accent toggle selection, visually hidden radio
-   * inputs, and focus delegated to the active `<label>` (`focus-box.ts`). Keying on a
-   * style query keeps first paint free of native-radio flash without runtime class
-   * stamping or duplicate package CSS. */
+   * `<form method="dialog">`) wears the `.lf-radio-group` face (controls.css) while
+   * keeping `<legend>` outside the track, visually hiding the radio inputs, and
+   * delegating focus to the active `<label>` (`focus-box.ts`). Keying on a style query
+   * keeps first paint free of native-radio flash without runtime class stamping or
+   * duplicate package CSS. */
   fieldset.lf-radio-group {
     --lf-radio-group: 1;
     display: inline-flex;
@@ -333,16 +332,17 @@
       isolation: isolate;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: var(--lf-sp-1);
       margin: 0;
       padding: 4px 10px;
       min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
       min-inline-size: var(--lf-aim-floor);
       box-sizing: border-box;
-      border-block: 1px solid var(--lf-rule);
+      border-block: 1px solid transparent;
       border-inline: 0;
       border-radius: 0;
-      background: var(--lf-ground);
+      background: var(--lf-radio-track);
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;
@@ -353,27 +353,21 @@
     fieldset > label:has(> input[type="radio"])::before {
       content: "";
       position: absolute;
-      inset: 2px 1px;
+      inset: 2px;
       border: 1px solid transparent;
-      border-radius: calc(var(--lf-r) * 2 - 2px);
+      border-radius: var(--lf-r-s);
       z-index: -1;
       pointer-events: none;
     }
     fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *) {
-      border-inline-start: 1px solid var(--lf-rule);
-      border-start-start-radius: calc(var(--lf-r) * 2);
-      border-end-start-radius: calc(var(--lf-r) * 2);
-    }
-    fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *)::before {
-      inset-inline-start: 2px;
+      border-inline-start: 1px solid transparent;
+      border-start-start-radius: var(--lf-r);
+      border-end-start-radius: var(--lf-r);
     }
     fieldset > label:has(> input[type="radio"]):last-child {
-      border-inline-end: 1px solid var(--lf-rule);
-      border-start-end-radius: calc(var(--lf-r) * 2);
-      border-end-end-radius: calc(var(--lf-r) * 2);
-    }
-    fieldset > label:has(> input[type="radio"]):last-child::before {
-      inset-inline-end: 2px;
+      border-inline-end: 1px solid transparent;
+      border-start-end-radius: var(--lf-r);
+      border-end-end-radius: var(--lf-r);
     }
     fieldset > label > input[type="radio"] {
       position: absolute;
@@ -397,8 +391,8 @@
       color: var(--lf-accent);
     }
     fieldset > label:has(> input[type="radio"]:checked)::before {
-      border-color: var(--lf-accent);
-      background: var(--lf-accent-tint);
+      border-color: var(--lf-rule);
+      background: var(--lf-radio-thumb);
     }
     fieldset > label:has(> input[type="radio"]:disabled) {
       opacity: 1;

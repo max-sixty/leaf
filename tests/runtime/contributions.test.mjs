@@ -1,14 +1,30 @@
 /* A margin contribution's registration (features/contributions.js): the focus it owns
-   across its controls, an update's one publication, what its entries may state, and a
-   chosen offer's reading. */
+   across its controls, where two focuses asked in one script land, what its entries may
+   state, and a chosen offer's reading. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Effect, Fiber, Stream } from "/vendor/effect-ui.js";
+
+// Stands `control` for `offered`'s entry `key` on `surface` as a view's Mount does,
+// until the returned function lets it go.
+async function stand(surface, control, offered, key) {
+  const { standContributionControl } =
+    await import("/runtime/features/contribution-controls.js");
+  const standing = Effect.runFork(
+    standContributionControl(
+      surface,
+      control,
+      Stream.concat(Stream.make(null), Stream.never),
+      () => ({ offered, key }),
+    ),
+  );
+  await new Promise((resolve) => setTimeout(resolve));
+  return () => Effect.runPromise(Fiber.interrupt(standing));
+}
 
 test("a contribution owns current focus across its controls' shadow roots", async () => {
   const { registerContribution, contributionEntries } =
-    await import("../../browser/runtime/features/contributions.js");
-  const { trackContributionControl } =
-    await import("../../browser/runtime/features/contribution-controls.js");
+    await import("/runtime/features/contributions.js");
   const owner = document.createElement("section");
   const control = document.createElement("div");
   const outside = document.createElement("button");
@@ -32,7 +48,7 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
     activate: () => {},
   });
   const offered = [...contributionEntries()].find((item) => item.target() === owner);
-  trackContributionControl(offered, "map", "inspect", control);
+  const letGo = await stand("map", control, offered, "inspect");
   try {
     inner.focus();
     assert.equal(registration.contains(inner), true);
@@ -40,16 +56,15 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
     outside.focus();
     assert.equal(registration.hasCurrentLocation(), false);
   } finally {
+    await letGo();
     registration.unregister();
     owner.remove();
   }
 });
 
-test("a batched contribution focus uses the completed render without publishing again", async () => {
-  const { registerContribution, contributionEntries, watchContributions } =
-    await import("../../browser/runtime/features/contributions.js");
-  const { trackContributionControl } =
-    await import("../../browser/runtime/features/contribution-controls.js");
+test("two focuses asked in one script land where the later one asks", async () => {
+  const { registerContribution, contributionEntries } =
+    await import("/runtime/features/contributions.js");
   const owner = document.createElement("section");
   const first = document.createElement("button");
   const second = document.createElement("button");
@@ -69,26 +84,23 @@ test("a batched contribution focus uses the completed render without publishing 
     activate() {},
   });
   const offered = [...contributionEntries()].find((item) => item.target() === owner);
-  trackContributionControl(offered, "margin", "first", first);
-  trackContributionControl(offered, "margin", "second", second);
-  let renders = 0;
-  const stop = watchContributions(() => renders++);
+  const letGoFirst = await stand("margin", first, offered, "first");
+  const letGoSecond = await stand("margin", second, offered, "second");
   try {
     registration.update({ focus: "first" });
     registration.update({ focus: "second" });
     await new Promise((resolve) => setTimeout(resolve));
     assert.equal(document.activeElement, second);
-    assert.equal(renders, 1);
   } finally {
-    stop();
+    await letGoFirst();
+    await letGoSecond();
     registration.unregister();
     owner.remove();
   }
 });
 
 test("each contribution publication validates its current activation capability", async () => {
-  const { registerContribution } =
-    await import("../../browser/runtime/features/contributions.js");
+  const { registerContribution } = await import("/runtime/features/contributions.js");
   const target = document.createElement("section");
   document.body.append(target);
   let action = false;
@@ -117,8 +129,7 @@ test("each contribution publication validates its current activation capability"
 });
 
 test("a margin entry refuses what its grammar and its owner cannot state", async () => {
-  const { registerContribution } =
-    await import("../../browser/runtime/features/contributions.js");
+  const { registerContribution } = await import("/runtime/features/contributions.js");
   const { contributionEntry } =
     await import("../../browser/runtime/base/contribution-model.js");
   const entry = { key: "cancel", icon: "cross", label: "Cancel" };
@@ -151,8 +162,6 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
 test("a chosen contribution offer retains its exact reading across a later update", async () => {
   const { registerContribution, contributionEntries } =
     await import("/runtime/features/contributions.js");
-  const { materializeContributionControls } =
-    await import("/runtime/features/contribution-controls.js");
   const owner = document.createElement("section");
   document.body.append(owner);
   let label = "Before the update";
@@ -171,11 +180,8 @@ test("a chosen contribution offer retains its exact reading across a later updat
     registration.update();
     assert.equal(chosen.source(), source);
     assert.equal(chosen.source, source.model.source);
-    const [before] = materializeContributionControls(chosen);
-    assert.equal(before.title, "Before the update");
-    const [after] = materializeContributionControls(source.model);
-    assert.equal(after, before);
-    assert.equal(after.title, "After the update");
+    assert.equal(chosen.reading.entries[0].label, "Before the update");
+    assert.equal(source.model.reading.entries[0].label, "After the update");
   } finally {
     registration.unregister();
     owner.remove();

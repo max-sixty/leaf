@@ -12,10 +12,10 @@ import pytest
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
-    declare_open,
     declare_work,
     record_claim,
     working,
+    write_handover,
 )
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -768,6 +768,36 @@ def test_entering_a_mode_closes_a_panel_thread_while_go_to_keeps_it_open(
     expect(thread).to_be_visible()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Reply"))
     assert not field(page).evaluate("el => el.readOnly")
+
+
+def test_page_search_from_a_panel_thread_keeps_its_reply_and_words(browser, serve):
+    """Page search keeps an open view (dom/page-modes.js, `keepsView`): searching from
+    the panel's thread, with a reply half written, leaves the thread and its reply
+    standing behind the search, and Escape puts the user back where search opened from,
+    with the words they typed still in the reply."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    thread = page.locator(panel_view("thread"))
+    expect(thread).to_be_visible()
+    reply = field(page)
+    expect(reply).to_have_attribute("placeholder", re.compile("^Reply"))
+    reply.click()
+    page.keyboard.type("Long enough for now")
+    # A reply keeps the letters typed in it, `/` among them; Escape steps out to the
+    # thread's view, where `/` searches the page.
+    page.keyboard.press("Escape")
+    expect(thread).to_be_focused()
+    page.keyboard.press("/")
+    expect(page.locator(".lf-page-search").get_by_role("searchbox")).to_be_focused()
+    expect(thread).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-page-search")).to_be_hidden()
+    expect(thread).to_be_focused()
+    expect(reply).to_have_accessible_name("Reply to Is the window long enough?")
+    expect(reply).to_have_js_property("value", "Long enough for now")
 
 
 def test_the_thread_walk_stands_on_each_thread_it_opens(browser, serve):
@@ -3751,7 +3781,7 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     page.mouse.click(5, 5)
     expect(field(page)).to_have_attribute("placeholder", status)
     sheen(True)
-    declare_open(serve.page_dir)
+    write_handover(serve.page_dir)
     told(page)
     expect(field(page)).not_to_have_attribute("placeholder", status)
     sheen(False)
@@ -3815,7 +3845,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     expect(peek).to_be_hidden()
 
     page.route("**/api/state*", lambda route: route.fulfill(status=401, body="{}"))
-    declare_open(serve.page_dir)
+    write_handover(serve.page_dir)
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile("^This tab lost access")

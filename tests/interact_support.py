@@ -82,7 +82,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import server_rows as server_rows_model
 from leaf.serving.http_assets import assets_path
@@ -976,7 +976,7 @@ def open_todos(state: dict) -> list[dict]:
     return [
         item
         for item in state["obligations"]
-        if item["source"]["kind"] == "todo" and item["state"] != "done"
+        if item["source"]["kind"] == "todo" and item["state"] != "ended"
     ]
 
 
@@ -1315,7 +1315,7 @@ def obligations_on_user(state):
             "widget_tag": records[row["id"]]["source"]["tag"],
             "thread": row["thread"],
         }
-        for row in state["queues"]["on_user"]
+        for row in state["on_lists"]["on_user"]
         if row["kind"] == "widget"
     ]
 
@@ -1907,11 +1907,11 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
     return server_model.page_url("127.0.0.1", port, server_model.host_key())
 
 
-def declare_open(page_dir):
-    """Write a `status` declaration directly, for a test whose subject is how
-    one behaves (handing over saved source or clearing starts)."""
+def write_handover(page_dir):
+    """Write a `handover` directly, for a test whose subject is how one behaves
+    (handing over saved source or clearing starts)."""
     with transaction_model.PageTransaction(page_dir) as page:
-        return set_status(page)
+        return hand_over(page)
 
 
 def drop_claim(page_dir):
@@ -1922,21 +1922,20 @@ def drop_claim(page_dir):
     remove_claim(claim_path(page_dir))
 
 
-def declared(page_dir):
-    """The agent's declaration as the page's log holds it (`activity.declaration`)."""
-    from leaf.records.activity import declaration
+def handed_over(page_dir):
+    """The agent's newest handover as the page's log holds it (`activity.handover`)."""
+    from leaf.records.activity import handover
 
-    return declaration(events_model.read_events(page_dir))
+    return handover(events_model.read_events(page_dir))
 
 
 def declare(page_dir, *, ts=None, **voice):
-    """Seed a `status` declaration as the log holds it, dated `ts` (now by
-    default) and spoken in `voice` (`agent`, `session`). Raw, so a test can date
-    it in the past."""
+    """Seed a `handover` as the log holds it, dated `ts` (now by default) and
+    spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past."""
     return append_carried_log_record(
         page_dir,
         {
-            "kind": "status",
+            "kind": "handover",
             "author": "agent",
             **({"ts": ts} if ts else {}),
             **voice,

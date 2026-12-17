@@ -2,7 +2,7 @@
 
    Python says where every obligation record and every update's delivery (its
    workflow) stands, in one vocabulary (`standing.py`): whose turn it is (`next_actor`),
-   `state` (waiting, running, stalled, later, on_hold, done), the `reason` a state leaves out, and on an
+   `state` (waiting, running, stalled, later, on_hold, ended), the `reason` a state leaves out, and on an
    update whether a turn has taken it in (`taken_in`). It names the record that speaks for
    each thread (`leading`), the workflow each update's record stands by (`workflow`),
    which thread each workflow stands in (`thread`) and the workflows strongest first

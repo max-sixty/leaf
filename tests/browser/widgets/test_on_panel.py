@@ -87,7 +87,7 @@ def test_on_me_lists_open_and_answered_obligations(browser, serve):
     cards = page.evaluate(ON_ITEM_SAYS)
     assert [(c["id"], c["list"]) for c in cards] == [
         *(
-            (at, "you")
+            (at, "user")
             for at in [
                 "widget:live-question",
                 "widget:sug-refill",
@@ -98,7 +98,7 @@ def test_on_me_lists_open_and_answered_obligations(browser, serve):
         ("widget:honored", "done"),
     ]
     for card in cards:
-        if card["list"] == "you":
+        if card["list"] == "user":
             assert card["w"] > 100 and card["h"] > 20, (
                 f"{card['id']}'s card has no size"
             )
@@ -1543,7 +1543,7 @@ def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
 ):
     """Answered on the page, a decision moves off On Me in the press's own task, and its
     row keeps the agent's answer it carries until the server's reading of the choice
-    moves that answer, so nothing it carried drops out of the queues in between."""
+    moves that answer, so nothing it carried drops out of the On lists in between."""
     url = serve(TWO_DECISIONS_PAGE)
     _, reply = thread_about_the_timeline(serve.page_dir)
     page = open_page(browser, url)
@@ -1552,15 +1552,15 @@ def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     page.route("**/api/event", lambda route: held.append(route))
     page.locator("#tl-land").click()
     holding(page, held, 1, "the held choice")
-    queues = """async () => {
+    lists = """async () => {
       const {readApplication} = await window.__lfCheckApi();
-      const queues = readApplication().effective.queues;
+      const lists = readApplication().effective.on_lists;
       const rows = (list) => list.map((row) => [row.id, row.also]);
-      return {on_user: rows(queues.on_user), done: rows(queues.done)};
+      return {on_user: rows(lists.on_user), done: rows(lists.done)};
     }"""
-    held_queues = page.evaluate(queues)
-    assert held_queues["on_user"] == [["widget:ship", []]]
-    assert ["widget:timeline", [f"message:{reply}"]] in held_queues["done"]
+    held_lists = page.evaluate(lists)
+    assert held_lists["on_user"] == [["widget:ship", []]]
+    assert ["widget:timeline", [f"message:{reply}"]] in held_lists["done"]
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("1")
     held[0].continue_()
     page.unroute("**/api/event")

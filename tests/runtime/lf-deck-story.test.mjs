@@ -11,7 +11,7 @@ import {
 const waiting = (id) => ({ waiting: id, mark: "waiting", held: [{ state: "open" }] });
 const answered = {
   mark: "done",
-  held: [{ state: "done", answered: true, answer: { value: "yes" } }],
+  held: [{ state: "ended", answered: true, answer: { value: "yes" } }],
 };
 const withAgent = { mark: "agent", held: [{ state: "open" }] };
 const reading = (first) => ({
@@ -145,7 +145,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
   };
   const aAnsweredBWaiting = {
     held: [
-      { id: "widget:a", state: "done", answered: true, answer: { value: "keep" } },
+      { id: "widget:a", state: "ended", answered: true, answer: { value: "keep" } },
     ],
     waiting: "message:b",
     waitingIds: ["message:b"],
@@ -153,7 +153,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
   };
   const bWithdrawn = {
     held: [
-      { id: "widget:a", state: "done", answered: true, answer: { value: "keep" } },
+      { id: "widget:a", state: "ended", answered: true, answer: { value: "keep" } },
     ],
     waitingIds: [],
     mark: "done",
@@ -179,7 +179,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     s.shared(DeckReading, {
       cards: [proseDone, twoWaiting],
       byId: new Map([
-        ["message:e1", { id: "message:e1", state: "done", answered: true }],
+        ["message:e1", { id: "message:e1", state: "ended", answered: true }],
         ["widget:a", { id: "widget:a", state: "waiting", answered: false }],
         ["message:b", { id: "message:b", state: "waiting", answered: false }],
       ]),
@@ -192,8 +192,8 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     s.shared(DeckReading, {
       cards: [proseDone, aAnsweredBWaiting],
       byId: new Map([
-        ["message:e1", { id: "message:e1", state: "done", answered: true }],
-        ["widget:a", { id: "widget:a", state: "done", answered: true }],
+        ["message:e1", { id: "message:e1", state: "ended", answered: true }],
+        ["widget:a", { id: "widget:a", state: "ended", answered: true }],
         ["message:b", { id: "message:b", state: "waiting", answered: false }],
       ]),
       count: "1 left to answer",
@@ -207,9 +207,9 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     s.shared(DeckReading, {
       cards: [proseDone, bWithdrawn],
       byId: new Map([
-        ["message:e1", { id: "message:e1", state: "done", answered: true }],
-        ["widget:a", { id: "widget:a", state: "done", answered: true }],
-        ["message:b", { id: "message:b", state: "done", answered: false }],
+        ["message:e1", { id: "message:e1", state: "ended", answered: true }],
+        ["widget:a", { id: "widget:a", state: "ended", answered: true }],
+        ["message:b", { id: "message:b", state: "ended", answered: false }],
       ]),
       count: "Answered",
     });
@@ -290,7 +290,7 @@ test("A card retains an item passed to the agent while another waits, and does n
       ],
       byId: new Map([
         ["widget:a", rec("widget:a", "agent", "waiting", false)],
-        ["message:b", rec("message:b", null, "done", true)],
+        ["message:b", rec("message:b", null, "ended", true)],
         ["widget:c", rec("widget:c", "user", "waiting", false)],
       ]),
       count: "1 left to answer",
@@ -302,15 +302,15 @@ test("A card retains an item passed to the agent while another waits, and does n
     s.shared(DeckReading, {
       cards: [
         {
-          held: [rec("widget:a", null, "done", true)],
+          held: [rec("widget:a", null, "ended", true)],
           waitingIds: [],
           mark: "done",
         },
         waitingCard1,
       ],
       byId: new Map([
-        ["widget:a", rec("widget:a", null, "done", true)],
-        ["message:b", rec("message:b", null, "done", true)],
+        ["widget:a", rec("widget:a", null, "ended", true)],
+        ["message:b", rec("message:b", null, "ended", true)],
         ["widget:c", rec("widget:c", "user", "waiting", false)],
       ]),
       count: "1 left to answer",

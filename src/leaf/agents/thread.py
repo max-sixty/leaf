@@ -578,10 +578,9 @@ def _gate_command(page_dir: Path, record: dict, returned: list[str]) -> str:
     """The `leaf task status` command that keeps `returned` off On Me under the to-do
     `record` opened, preserving any gates `record` already carries."""
     spec = record["todo"]
-    state = spec.get("state") or "waiting"
-    status = {"waiting": "active", "on_hold": "on-hold"}.get(state, state)
+    status = spec.get("state") or "waiting"
     parts = ["leaf", "task", "status", str(page_dir), record["id"], status]
-    if status == "on-hold":
+    if status == "on_hold":
         parts.extend(["--text", spec["waiting_on"]])
     for target in (*(spec.get("gates") or ()), *returned):
         parts.extend(["--gates", target])
@@ -772,7 +771,7 @@ def post_reply(
             after = read_work(page_dir, page.events)
             returned = [
                 item["id"]
-                for item in after.durable.all_obligations["all"]
+                for item in after.durable.questions["all"]
                 if item["id"] in addressed.gated_decisions
                 and item["next_actor"] == "user"
             ]
@@ -1002,7 +1001,7 @@ def _resolve_obligation(
     gated_decisions = (
         tuple(
             item["id"]
-            for item in work.durable.all_obligations["all"]
+            for item in work.durable.questions["all"]
             if item["source"]["kind"] == "widget" and item["next_actor"] == "agent"
         )
         if answers is not None

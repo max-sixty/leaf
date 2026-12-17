@@ -3540,7 +3540,7 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
             "resolved": None,
             "unread": [answered["id"]],
             # The reply names no `responds`, so the comment is still owed an answer.
-            "leading": f"update:{opened['id']}",
+            "leading": opened["id"],
         }
     ]
     history = leaf("page", "state", page_dir, opened["id"])
@@ -4488,7 +4488,7 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
     assert (note["revision"], note["replaced"]["asked"]) == (2, ["choice"])
     state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
     assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
-        ("done", "dropped")
+        ("ended", "dropped")
     ]
 
 
@@ -4510,8 +4510,8 @@ def test_a_cold_work_reading_parses_the_live_version_alone(page_dir, monkeypatch
     with fresh_process():
         work = read_work(page_dir, events_model.read_events(page_dir))
     assert [
-        (item["state"], item["outcome"]) for item in work.durable.all_obligations["all"]
-    ] == [("done", "dropped")]
+        (item["state"], item["outcome"]) for item in work.durable.questions["all"]
+    ] == [("ended", "dropped")]
     assert parsed == [active.read_text()]
 
 
@@ -4534,7 +4534,7 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
     with fresh_process():
         state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
     assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
-        ("done", "dropped")
+        ("ended", "dropped")
     ]
     assert set(authored) == {active.read_text()}
 
@@ -4882,7 +4882,7 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
     [item] = [
         item for item in reading["obligations"] if item["source"]["kind"] == "widget"
     ]
-    assert (item["state"], item["outcome"], item["end"]) == ("done", "done", None)
+    assert (item["state"], item["outcome"], item["end"]) == ("ended", "done", None)
     assert item["answer"]["event"]["id"] == picked["id"]
 
 

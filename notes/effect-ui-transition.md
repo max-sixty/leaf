@@ -350,13 +350,24 @@ Each document-pass stage goes in the PR that removes its last user.
     returns, so the legend measures its tags after that draw, as the rail lays out after
     `homesDrawn`, and the chips, which `chip-seats.ts` now measures synchronously after
     `draw`, are drawn unplaced first and measured before the same frame places them.
-  - **B. Page modes**: one provider owns the transitions (a search from an open thread
-    keeps its editor, capture nests inside Design, and opening a writing surface
-    dismisses floating responses with no mode active), and the shared reading derives
-    from it. It deletes `onPageModeEnter`, `onPageModesLeave`, `modeYields` and
-    `leaveYields`, and takes the stationary-pointer Design aim defect below. Tests:
-    `runtime/page-modes.test.mjs`, `test_render_floating_panel.py`,
-    `threads/test_media.py`.
+  - **B. Page modes: done (#10033).** One provider owns every transition
+    (`dom/page-modes.ts`, the header is the contract): `enterPageMode` enters, nests
+    and replaces, `leavePageMode` releases a mode that ended on its own, and
+    `leavePageModes` leaves them for a reading or writing surface. What stands
+    (`pageModeStands`) is each mode's answer to whether it is on. The provider reaches
+    the surfaces that give way through one document service the application supplies
+    (`PageModeSurfaces`, `Layer.succeed`): after a mode's stance it puts the panel's
+    views and the margin's card away unless the mode keeps them, and stands floating
+    comment boxes down on every entry and every reading or writing request, inline in
+    the caller's task and batch, each by the surface's own close. The maintainer chose
+    this form for now, though it may not be Effect's most idiomatic (the header names
+    the alternatives). The comparison keeps
+    its own state (`features/version.ts`) until 2b. It deleted `onPageModeEnter`,
+    `onPageModesLeave`, `modeYields`, `leaveYields`, the module's `active` slot, Draw
+    mode's and Design mode's own on state, Capture area's `opening` and Select mode's
+    `closed`. Design mode's legend reads the aim again as the panel's cover moves
+    (`watchCovers`), so turned on from the menu under full motion it names what a
+    still pointer stands over once the card has gone.
   - **F, first part: the focus proof**, before C and E. An outer landing wins where one
     is supplied, else the first inner one (`dom/focus-layers.ts`); a restored rail
     option lands on the later commit; one gesture makes one effective landing, possibly
@@ -407,11 +418,6 @@ Each document-pass stage goes in the PR that removes its last user.
     Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
     would take the first Escape that two test files expect to close Other responses;
     E settles which Escape closes what.
-  - Design mode (item 11) shows no aim when turned on from the menu under full motion
-    with the pointer left still, until the pointer moves: its legend reads the aim
-    (`annotations/design.ts`, `PaintLegend`) while the closing panel card still covers
-    the point. Reduced motion is unaffected. Suggested fix: read the aim again when the
-    panel's cover stops moving, which `box-motion-controller.ts` reports (`watchCovers`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
 zoomed-out review below; work continues unless it finds drift. It checks a map of the
@@ -603,7 +609,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
-  margin bars (#9986).
+  margin bars (#9986), page modes (#10033).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

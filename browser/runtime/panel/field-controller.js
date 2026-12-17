@@ -65,7 +65,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, walkWords,                } from "../records/walk-position.js";
-import { onUserCountAtom } from "../state/queue-api.js";
+import { onUserCountAtom } from "../state/on-list-api.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
@@ -77,7 +77,7 @@ import { getService } from "../base/document-context.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
 import { hasThreadStops, NEXT_THREAD } from "./navigation.js";
-import { NEXT_ON_ME } from "./queue-walk.js";
+import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {

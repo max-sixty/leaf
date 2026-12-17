@@ -60,7 +60,7 @@ const menu = (keys, query = "", searching = true) =>
     controls: {
       tabs: [
         { id: "menu", label: "Menu", current: true, count: null, command: null },
-        { id: "you", label: "On Me", current: false, count: 0, command: null },
+        { id: "user", label: "On Me", current: false, count: 0, command: null },
       ],
       aux: null,
       closeUnoffered: false,

@@ -64,7 +64,7 @@ import { pressHolds, pressRecords } from "../../dom/press.js";
 import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
-import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
+import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
@@ -210,9 +210,6 @@ export function createDrawingController({
   paintDrawings,
   shiftDrawingPaint,
 }: DrawingOptions) {
-  // Whether the user is in Draw mode, which the mode's scope, its rung and its door read
-  // through `get`, so their keys follow it.
-  const drawMode = createStateAtom(false);
   let stroke: Stroke | null = null;
   // The anchor of the draft this session's first stroke went to.
   let session: { anchor: Anchor } | null = null;
@@ -229,13 +226,14 @@ export function createDrawingController({
   const claimsPointer = (event: PointerEvent) =>
     Boolean(claimed.kept()) && pressHolds(event);
 
-  const drawModeActive = (get: AtomRead = readAtom) => get(drawMode.atom);
+  // Whether the user is in Draw mode, which the page's modes say (dom/page-modes.js) and
+  // the mode's scope, its rung and its door read through `get`, so their keys follow it.
+  const drawModeActive = (get: AtomRead = readAtom) => pageModeStands(get, "draw");
 
   function setDrawMode(on: boolean, { spoken = true }: { spoken?: boolean } = {}) {
     on = Boolean(on);
     if (on) enterPageMode("draw", () => setDrawMode(false, { spoken: false }));
     else leavePageMode("draw");
-    drawMode.set(on);
     session = null;
     if (!on) stroke = null;
     document.documentElement.toggleAttribute("data-lf-draw-mode", on);
@@ -433,7 +431,7 @@ export function createDrawingController({
   }
 
   function begin(event: PointerEvent) {
-    if (!drawMode.peek()) return;
+    if (!drawModeActive()) return;
     // A second finger makes the touch a pan or a zoom, the browser's (chrome.css),
     // which doesn't always cancel the first finger's pointer: one that landed earlier
     // and kept drawing lifts as an ordinary pointerup. So the second finger takes back
@@ -696,7 +694,6 @@ export function createDrawingController({
     }
     mounted = false;
     leavePageMode("draw");
-    drawMode.set(false);
     stroke = null;
     session = null;
     lastDrawn.set(null);

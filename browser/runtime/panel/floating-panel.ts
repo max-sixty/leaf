@@ -1,7 +1,7 @@
 /* The floating panel: Leaf's chrome, as one box hovering over the foot of the page. It
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
- * base/page-controls.js), the threads (`readThreads`), the queues (`queuesAtom`), the
+ * base/page-controls.js), the threads (`readThreads`), the On lists (`onListsAtom`), the
  * versions (`versionPicker`), the drafts (records/drafts.js), the passing notices
  * (transport/notifications.js) and the errors (transport/errors.js). It decides only how they are shown.
  *
@@ -277,10 +277,10 @@ import { contentTop, createBoxMotionController } from "./box-motion-controller.j
 import { createMenuController } from "./menu-controller.js";
 import { createThreadsController } from "./threads-controller.js";
 import {
-  createQueueController,
-  type QueueControllerOptions,
+  createOnListController,
+  type OnListControllerOptions,
   tabLabel,
-} from "./queue-controller.js";
+} from "./on-list-controller.js";
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
@@ -295,12 +295,12 @@ import {
   commentSeat,
   anchoredCommentBoxOpen,
 } from "../annotations/composing/anchored-comment-box.js";
-import type { createQueueWalk } from "./queue-walk.js";
+import type { createOnListWalk } from "./on-list-walk.js";
 import { statusEntryAtom } from "./page-status.js";
 import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
-import type { createQueueActions } from "../state/queue-api.js";
+import type { createOnListActions } from "../state/on-list-api.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -319,7 +319,7 @@ import type { createReadTracking } from "../records/thread/read.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
-import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
+import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
 import { placedThread } from "../records/thread/placement.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
@@ -349,7 +349,7 @@ import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
-import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
+import { leavePageModes } from "../dom/page-modes.js";
 
 // What the leaf's marks count, as its label and tooltip say them: what waits on the user,
 // and the threads with news or, where none has news, the drafts put away.
@@ -367,7 +367,7 @@ const leafMarks = (onUser: number, news: number, kept: number) =>
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
 
-type QueueWalk = ReturnType<typeof createQueueWalk>;
+type OnListWalk = ReturnType<typeof createOnListWalk>;
 type SearchMode = "" | keyof typeof SEARCH_PROMPTS;
 type RunPress = { control: WeakRef<Element> | null; draws: number };
 type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
@@ -377,10 +377,10 @@ export type FloatingPanelOptions = {
   searchPageText: (value: string) => void;
   threadActions: ReturnType<typeof createThreadActions>;
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
-  queueActions: ReturnType<typeof createQueueActions>;
+  onListActions: ReturnType<typeof createOnListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
-  onMe: QueueWalk["onMe"];
+  onMe: OnListWalk["onMe"];
   openThreadSubject: ReturnType<typeof createThreadDestinations>["openThreadSubject"];
   showsOnPage: ReturnType<typeof createThreadDestinations>["showsOnPage"];
   // Where the open thread is drawn, and the opening the panel's own acts change
@@ -393,7 +393,7 @@ export type FloatingPanelOptions = {
   // What a thread's messages the panel draws act by, its resolution among them
   // (records/thread/thread-card.js).
   messageCommands: ThreadCommands;
-  commentOnTarget: QueueControllerOptions["commentOnTarget"];
+  commentOnTarget: OnListControllerOptions["commentOnTarget"];
 };
 
 export function createFloatingPanel({
@@ -402,7 +402,7 @@ export function createFloatingPanel({
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread, observeFeedback },
-  queueActions,
+  onListActions,
   onMe,
   withdraw,
   openThreadSubject,
@@ -478,7 +478,7 @@ export function createFloatingPanel({
     const prev = observedState;
     observedState = next;
     if (next.trail !== prev.trail) {
-      onQueueTransition(prev.trail.at(-1), next.trail.at(-1), prev.trail, next.trail);
+      onOnListTransition(prev.trail.at(-1), next.trail.at(-1), prev.trail, next.trail);
       if (
         prev.trail.at(-1)?.thread &&
         !next.trail.at(-1)?.thread &&
@@ -493,7 +493,7 @@ export function createFloatingPanel({
   const hasPointerAtom = Atom.make((get) => get(pointerState.atom) !== "out");
   const longDraftAtom = createStateAtom(false, { registry });
   const getTrail = () => store.peek().trail;
-  const getQueueTab = (get: AtomRead = readAtom) => get(store.atom).queueTab;
+  const getOnListTab = (get: AtomRead = readAtom) => get(store.atom).onListTab;
   const shownThreadAtom: Atom.Atom<string | null> = Atom.make((get) => {
     const key = get(store.trailAtom).at(-1)?.thread;
     return key ? (threadNamed(key, get(threadStateAtom))?.id ?? null) : null;
@@ -624,8 +624,8 @@ export function createFloatingPanel({
       case "ThreadsEvent":
         heardThreads(event.event);
         return;
-      case "QueueEvent":
-        heardQueue(event.event);
+      case "OnListEvent":
+        heardOnList(event.event);
         return;
     }
   }
@@ -672,8 +672,8 @@ export function createFloatingPanel({
       anchored && leafCloses
         ? "Close"
         : folded && !anchored
-          ? leafTarget === "you"
-            ? LEAF_PRESSES.you
+          ? leafTarget === "user"
+            ? LEAF_PRESSES.user
             : "Unfold Leaf"
           : LEAF_PRESSES[leafTarget];
     return {
@@ -1064,9 +1064,9 @@ export function createFloatingPanel({
       title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
     },
     queue: {
-      title: (_route, get) => tabLabel(get(store.atom).queueTab, get(agentAtom)),
+      title: (_route, get) => tabLabel(get(store.atom).onListTab, get(agentAtom)),
       quiet: () => true,
-      listed: (get) => get(queuesAtom).phase === "ready",
+      listed: (get) => get(onListsAtom).phase === "ready",
     },
     versions: {
       title: () => "Versions",
@@ -1117,7 +1117,7 @@ export function createFloatingPanel({
       case "threads":
         return { kind: "threads", props: threadsProps(get) };
       case "queue":
-        return { kind: "queue", props: queueProps(get) };
+        return { kind: "queue", props: onListProps(get) };
       case "thread":
         return {
           kind: "thread",
@@ -1535,32 +1535,32 @@ export function createFloatingPanel({
     };
   };
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
-  // or On's card, whose question it draws as a part of the thread (queue-view.js,
+  // or On's card, whose question it draws as a part of the thread (on-list-view.js,
   // `askedMessage`).
   // ---------- On: obligations answered where they are read ----------
   const {
-    chooseQueueTab,
+    chooseOnListTab,
     openOnList,
-    queueLists,
+    panelLists,
     visibleOpenItem,
-    afterCommit: afterQueueCommit,
+    afterCommit: afterOnListCommit,
     fitOpened,
     foldItem,
     showTodo,
     selectArrangement,
-    queueControlsAux,
-    onTransition: onQueueTransition,
-    queueProps,
-    heardQueue,
-  } = createQueueController({
+    onListControlsAux,
+    onTransition: onOnListTransition,
+    onListProps,
+    heardOnList,
+  } = createOnListController({
     stage,
-    queueActions,
+    onListActions,
     withdraw,
     onMe,
     commentOnTarget,
-    getQueueTab,
-    selectQueueTab: (tab, entry) =>
-      store.dispatch({ _tag: "SelectQueueTab", tab, ...(entry ? { entry } : {}) })
+    getOnListTab,
+    selectOnListTab: (tab, entry) =>
+      store.dispatch({ _tag: "SelectOnListTab", tab, ...(entry ? { entry } : {}) })
         .changed,
     entering,
     getOpenItem: (get = readAtom) => get(store.atom).openItem,
@@ -1574,7 +1574,7 @@ export function createFloatingPanel({
     toggleFoldGroup,
     getTop: () => getTrail().at(-1),
     getOpening,
-    showingQueue: () => showing({ view: "queue" }),
+    showingOnList: () => showing({ view: "queue" }),
     shownView,
     hasPrimaryReader,
     open,
@@ -1652,10 +1652,10 @@ export function createFloatingPanel({
   // Threads; the leaf opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
   function onTabsProps(current: PanelTabId, get: AtomRead): PanelControlsProps["tabs"] {
-    const lists = queueLists(get);
+    const lists = panelLists(get);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
-    const counted = get(queuesAtom).phase === "ready";
+    const counted = get(onListsAtom).phase === "ready";
     const agent = get(agentAtom);
     return ON_TABS.map((tab) => ({
       id: tab,
@@ -1682,7 +1682,7 @@ export function createFloatingPanel({
         open({ view: tab }, { replace: true, focus: false, entry });
         return;
       }
-      chooseQueueTab(tab, entry);
+      chooseOnListTab(tab, entry);
       if (!showing({ view: "queue" }))
         open({ view: "queue" }, { replace: true, focus: false, entry });
     });
@@ -1697,7 +1697,7 @@ export function createFloatingPanel({
   ): PanelControlsProps {
     const current =
       top.view === "queue"
-        ? state.queueTab
+        ? state.onListTab
         : top.view === "threads"
           ? "threads"
           : "menu";
@@ -1705,7 +1705,7 @@ export function createFloatingPanel({
       top.view === "threads"
         ? { kind: "find", pressed: state.searching }
         : top.view === "queue"
-          ? queueControlsAux(get)
+          ? onListControlsAux(get)
           : null;
     return {
       tabs: onTabsProps(current, get),
@@ -1736,7 +1736,7 @@ export function createFloatingPanel({
     holdRoom({ fit: false });
     syncFlip();
     if (deferHeightCount === 0) playPendingHeight();
-    afterQueueCommit();
+    afterOnListCommit();
   }
 
   // ---------- gestures ----------
@@ -1755,11 +1755,11 @@ export function createFloatingPanel({
       return;
     }
     if (isFolded()) {
-      const opensYou =
-        leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)) === "you";
+      const opensUser =
+        leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)) === "user";
       Atom.batch(() => {
         registry.set(restAtom, "row");
-        if (opensYou) openDoor("you");
+        if (opensUser) openDoor("user");
       });
       return;
     }
@@ -1776,7 +1776,7 @@ export function createFloatingPanel({
   function openDoor(door: PanelDoor) {
     Atom.batch(() => {
       store.dispatch({ _tag: "SetQuery", query: "" });
-      if (door === "you" || door === "agent") openOnList(door);
+      if (door === "user" || door === "agent") openOnList(door);
       else {
         if (door === "threads") refit();
         open({ view: door });
@@ -1814,7 +1814,7 @@ export function createFloatingPanel({
     get: AtomRead = readAtom,
   ): keyof typeof LEAF_PRESSES {
     if (modeHolds(get) || errorsWaiting(reading, get)) return "menu";
-    if (get(onUserCountAtom)) return "you";
+    if (get(onUserCountAtom)) return "user";
     return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
   }
   // Folded, the leaf's peek carries passing notices, since there is no field to show
@@ -1907,7 +1907,7 @@ export function createFloatingPanel({
       if (focused(readAtom) !== searchInput) focusDestination(searchInput, "return");
     },
     threadsSearching: (get) => get(store.atom).searching,
-    getQueueTab: (get) => get(store.atom).queueTab,
+    getOnListTab: (get) => get(store.atom).onListTab,
     openDoor,
     back,
     close,
@@ -1983,12 +1983,16 @@ export function createFloatingPanel({
     return arrived;
   }
 
+  // Giving way to a page mode as it enters, unless the mode keeps an open view
+  // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
+  // views open go away.
+  function yieldToMode() {
+    if (isPanelAnchored()) anchoredRest.set("mark");
+    if (getTrail().length) putAway();
+  }
+
   function mount() {
     keepPageSession();
-    onPageModeEnter(({ keepsView }) => {
-      if (!keepsView && isPanelAnchored()) anchoredRest.set("mark");
-      if (!keepsView && getTrail().length) putAway();
-    });
     mountBoxMotion();
     mountThreadPresentation();
     // Each moment the leaf answers has a beat of its own (transport/notifications.js), so
@@ -2071,6 +2075,7 @@ export function createFloatingPanel({
   return {
     host,
     mount,
+    yieldToMode,
     clearFor,
     pageComment,
     searchPanel: {
@@ -2121,7 +2126,7 @@ export function createFloatingPanel({
     putThreadAway: (list: RecordList | null, from: string | null) => {
       const top = getTrail().at(-1);
       const route = list && ({ view: list.view } as PanelRoute);
-      if (list?.tab) chooseQueueTab(list.tab);
+      if (list?.tab) chooseOnListTab(list.tab);
       if (
         threadOf(top, readAtom(threadStateAtom)) &&
         route &&
@@ -2155,7 +2160,7 @@ export function createFloatingPanel({
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
       return {
         view: top.view,
-        tab: top.view === "queue" ? getQueueTab() : null,
+        tab: top.view === "queue" ? getOnListTab() : null,
         ...place,
       };
     },

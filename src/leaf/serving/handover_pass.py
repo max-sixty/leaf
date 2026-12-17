@@ -10,9 +10,9 @@ and the agent hears what it found at its next delivery.
 surface a failing save's `source_error`), no file its revision
 is built from has been written for `QUIET_S` (`revision_written`), and its live revision
 is not the one the latest reading read. A handover is the turn's end, as the activity
-fold reads it (`presence.claimant_reading`), or a `status` declaration (from
+fold reads it (`presence.claimant_reading`), or a `handover` event (from
 `leaf wait` or a host) after its last save, whichever its harness records first: a
-turn record can close only as the session ends, if at all. The declaration keeps its time to
+turn record can close only as the session ends, if at all. The event keeps its time to
 the millisecond, so one made in the millisecond of the save counts as after it. Saves
 inside a turn coalesce into the one reading at its handover, and `QUIET_S` coalesces
 saves that keep landing after it, such as a build the agent left running. The server

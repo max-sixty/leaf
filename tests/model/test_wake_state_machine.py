@@ -124,7 +124,7 @@ def test_a_start_holds_until_its_generation_ends():
             "turn_closed": None,
             "session_began": iso(4),
             "live_turn": None,
-            "status": {"ts": iso(0)},
+            "handover": {"ts": iso(0)},
             **overrides,
         }
 
@@ -164,7 +164,7 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
     (`delivery.reminded`). The start that sets an item running moves it; one that
     restates an item already running doesn't, so the running check asks once however
     often the agent restates it. A status change ends the running and moves the item,
-    a `status` declaration ends every running item, and a new delivery of an update
+    a `handover` ends every running item, and a new delivery of an update
     moves it, each so that the next start moves it again. Another session's reminder
     is no reminder to this one."""
 
@@ -184,7 +184,7 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
         return delivery_model.reminded(list(events), {"t"}, "s1")
 
     moved = {"kind": "task_status", "seq": 4, "item": "t", "state": "later"}
-    declared = {"kind": "status", "seq": 4}
+    declared = {"kind": "handover", "seq": 4}
     delivered = {
         "kind": "pickup",
         "phase": "opened",
@@ -870,7 +870,7 @@ def _fold_case():
         "turn_closed": None,
         "session_began": at(0),
         "live_turn": None,
-        "status": {},
+        "handover": {},
         "cursor": 99,
         "listening": True,
         "turn_takes_input": True,

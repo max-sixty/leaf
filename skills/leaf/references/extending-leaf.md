@@ -316,11 +316,12 @@ for `phase === "ready"` before showing counts. In `work`:
 
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 
-For other live pages served on this machine, read `readLivePages(get)` from
-`/runtime/widget-api.js` (empty when none are live). Each entry holds `page_key`,
-`title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`,
-`title`, `target`, `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`,
-`title`). Link to a target with `#<target>` on `url`, or a thread with `?thread=<id>`.
+For other live pages on this machine, read `readLivePages(get)` from
+`/runtime/widget-api.js`. The list is empty without a reactive subscriber, until its
+first answer, or when none are live. Each entry holds `page_key`, `title`, `url`,
+`agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`, `title`, `target`,
+`thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`, `title`). Append
+`#<target>` or `?thread=<id>` to `url`.
 
 ## Keyboard commands, focus, and input
 

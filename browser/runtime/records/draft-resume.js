@@ -23,7 +23,7 @@ import {
   PAGE_DRAFT,
   atEnd,
   currentWritingPlace,
-  findWritingPlace,
+  dropWritingPlace,
   hasWritingPlaceAtom,
   isSavedPageDraft,
   keepWritingPlace,
@@ -32,12 +32,12 @@ import {
   noticeDraftKept,
   pageDraftContext,
   saveDraft,
+  savedWritingSelection,
 } from "./drafts.js";
 import {
   editorsForContext,
   findDraftHost,
   firstEditorForContext,
-  forgetWritingPlace,
   hasEditorsForContext,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
@@ -45,7 +45,6 @@ import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
-
 
 
 
@@ -61,14 +60,12 @@ const onPage = (words        ) =>
 function moveToPage(ctx        ) {
   const words = loadDraft(ctx)?.text ?? "";
   const text = onPage(words);
-  const place = currentWritingPlace();
-  const editor = firstEditorForContext(ctx) ?? firstEditorForContext(PAGE_DRAFT);
-  const selection =
-    place?.context === ctx ? place.selection : readCaret(editor?.input ?? null);
+  const editor = firstEditorForContext(ctx);
+  const selection = savedWritingSelection(ctx) ?? readCaret(editor?.input ?? null);
   const moved = moveDraft(ctx, PAGE_DRAFT, text);
   if (moved === null) return false;
   const shift = text.length - words.length;
-  const [start, end, ...direction] = selection ?? [0, 0];
+  const [start, end, ...direction] = selection ?? [words.length, words.length];
   keepWritingPlace({
     context: PAGE_DRAFT,
     selection: [start + shift, end + shift, ...direction],
@@ -99,34 +96,30 @@ export function parkPageDraft(selection              )                {
   if (!current?.text.trim()) return null;
   const target = pageDraftContext(randomId());
   if (moveDraft(PAGE_DRAFT, target, current.text) === null) return null;
-  forgetWritingPlace(PAGE_DRAFT);
+  dropWritingPlace(PAGE_DRAFT);
   keepWritingPlace({ context: target, selection, generation: randomId() });
   return target;
 }
 
-function promoteSavedPageDraft(
-  ctx        ,
-  selection              ,
-)                      {
+function promoteSavedPageDraft(ctx        , selection              )          {
   const source = loadDraft(ctx);
   if (!source) {
-    forgetWritingPlace(ctx);
-    return null;
+    dropWritingPlace(ctx);
+    return false;
   }
   const editor = firstEditorForContext(PAGE_DRAFT);
   const currentSelection = readCaret(editor?.input ?? null) ?? atEnd(PAGE_DRAFT);
   const parked = parkPageDraft(currentSelection);
   const moved = moveDraft(ctx, PAGE_DRAFT, source.text);
-  if (moved === null) return null;
-  const place               = {
+  if (moved === null) return false;
+  keepWritingPlace({
     context: PAGE_DRAFT,
     selection: selection ?? [moved.length, moved.length],
     generation: randomId(),
-  };
-  keepWritingPlace(place);
-  forgetWritingPlace(ctx);
+  });
+  dropWritingPlace(ctx);
   if (parked) noticeDraftKept();
-  return place;
+  return true;
 }
 
 // The command resumes the writing place; `resumeDraft` resumes the draft a press names,
@@ -159,51 +152,35 @@ export function createWritingResume({
   };
   const resume = () => {
     const place = currentWritingPlace();
-    return place ? resumeAt(place) : Promise.resolve();
+    return place ? resumeDraft(place.context) : Promise.resolve();
   };
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
-  const resumeDraft = (ctx        , route             = {}) => {
-    const place = findWritingPlace(ctx) ?? {
-      context: ctx,
-      selection: atEnd(ctx),
-      generation: randomId(),
-    };
-    return resumeAt(route.caret ? { ...place, selection: route.caret } : place, route);
-  };
-  const resumeAt = async (
-    place              ,
-    route             = {},
-  )                => {
-    if (isSavedPageDraft(place.context)) {
-      const promoted = promoteSavedPageDraft(
-        place.context,
-        route.caret ?? place.selection,
-      );
-      if (!promoted) {
+  const resumeDraft = async (ctx        , route             = {})                => {
+    const selection = route.caret ?? savedWritingSelection(ctx) ?? atEnd(ctx);
+    let target = ctx;
+    if (isSavedPageDraft(ctx)) {
+      if (!promoteSavedPageDraft(ctx, selection)) {
         getService(Errors).raiseError(
           `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
         );
         return;
       }
-      place = promoted;
+      target = PAGE_DRAFT;
     }
     // A route a restoration starts runs under its intent (history.js).
     const intent = route.intent ?? retainUserIntent();
-    const host = findDraftHost(place.context);
+    const host = findDraftHost(target);
     const input = host?.reveal
-      ? await host.reveal(place.context, intent, route)
-      : await arriveEditor(
-          () => findDraftHost(place.context)?.destination?.(place.context),
-          {
-            intent,
-            caret: place.selection,
-            travel: route.travel ?? true,
-          },
-        );
+      ? await host.reveal(target, intent, route)
+      : await arriveEditor(() => findDraftHost(target)?.destination?.(target), {
+          intent,
+          caret: selection,
+          travel: route.travel ?? true,
+        });
     if (input === undefined || !intent()) return;
     let editor                         ;
-    for (const view of editorsForContext(place.context)) {
+    for (const view of editorsForContext(target)) {
       if (view.input === input) {
         editor = view;
         break;
@@ -224,15 +201,15 @@ export function createWritingResume({
       // Coming back to the words is the user dealing with any error over them, as a
       // press on it is (transport/errors.js, `passErrorsAt`).
       intent.handoff(() => {
-        getService(Errors).passErrorsAt(place.context);
+        getService(Errors).passErrorsAt(target);
         if (within && within !== box) focusDestination(within, "return");
-        else focusDestination(field, "move", { caret: place.selection });
+        else focusDestination(field, "move", { caret: selection });
       });
       return;
     }
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
-    if (runtime.showsActive && !holdsBox(place.context) && moveToPage(place.context)) {
+    if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
       getService(Notifications).notice(
         "Its box is gone, so its words moved to a comment on the page",
       );

@@ -8,7 +8,7 @@ import re
 import shutil
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, wait_for
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, THREAD_DIFF_PAGE, panel_comment
@@ -29,6 +29,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stored_draft_text,
+    stored_drafts,
     told,
     write,
 )
@@ -1237,6 +1238,98 @@ def test_a_discarded_rewrite_hands_resume_writing_back(browser, serve, previous)
     if previous == "drawing":
         expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     expect(message.locator(".lf-msg-editor")).to_have_count(0)
+
+
+def test_edit_restores_saved_caret_for_a_kept_rewrite_after_reload(browser, serve):
+    """Opening Edit on a message with an unsent rewrite draft restores the saved caret
+    after a reload, matching Resume writing, while discarding clears it so Edit starts
+    at the end again."""
+    page, _, message = _rewrite_surface(browser, serve, "panel")
+    mine = message.get_attribute("data-lf-event")
+    original = message.locator(".lf-msg-text").inner_text()
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+
+    message.locator(".lf-msg-edit").click()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    assert editor.evaluate(caret) == [len(original), len(original)]
+
+    page.keyboard.type(" edited")
+    updated = f"{original} edited"
+    for _ in range(4):
+        page.keyboard.press("ArrowLeft")
+    saved_at = len(updated) - 4
+    assert editor.evaluate(caret) == [saved_at, saved_at]
+    page.keyboard.press("Escape")
+    wait_for(
+        lambda: stored_draft_text(page, f"rewrite:{mine}"),
+        lambda text: text == updated,
+        failure="the rewrite draft never reached the server",
+    )
+
+    page.reload()
+    wait_until_ready(page)
+    open_panel_thread(page, mine)
+    reopened = page.locator(f'.lf-msg[data-lf-event="{mine}"]')
+    reopened.locator(".lf-msg-edit").click()
+    editor = reopened.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    assert editor.evaluate(caret) == [saved_at, saved_at]
+    page.keyboard.type("Z")
+    expect(editor).to_have_js_property(
+        "value", f"{updated[:saved_at]}Z{updated[saved_at:]}"
+    )
+
+    reopened.get_by_role("button", name="Discard").click()
+    expect(reopened.locator(".lf-msg-edit")).to_be_focused()
+    reopened.locator(".lf-msg-edit").click()
+    expect(editor).to_be_focused()
+    assert editor.evaluate(caret) == [len(original), len(original)]
+
+
+def test_drawing_only_draft_and_earlier_caret_survive_reload(browser, serve):
+    """A drawing-only anchored comment has a null selection; reloading keeps it at the
+    top of the writing-place stack and preserves an earlier draft's saved caret."""
+    page, _, message = _rewrite_surface(browser, serve, "panel")
+    mine = message.get_attribute("data-lf-event")
+    reply = page.locator(PANEL_REPLY)
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+
+    reply.click()
+    page.keyboard.type("Earlier reply")
+    for _ in range(5):
+        page.keyboard.press("ArrowLeft")
+    assert reply.evaluate(caret) == [8, 8]
+    wait_for(
+        lambda: stored_draft_text(page, f"reply:{mine}"),
+        lambda text: text == "Earlier reply",
+        failure="the earlier reply draft never reached the server",
+    )
+    page.keyboard.press("Escape")
+
+    draw_over(page, page.locator("#cd-q"))
+    expect(page.locator(".lf-drawing-pending")).to_have_count(1)
+    page.keyboard.press("Escape")
+    wait_for(
+        lambda: any(
+            (entry.get("payload") or {}).get("drawing")
+            for entry in stored_drafts(page).values()
+        ),
+        bool,
+        failure="the drawing draft never reached the server",
+    )
+
+    page.reload()
+    wait_until_ready(page)
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-drawing-pending")).to_have_count(1)
+
+    page.keyboard.press("Escape")
+    open_panel_thread(page, mine)
+    expect(reply).to_have_js_property("value", "Earlier reply")
+    assert reply.evaluate(caret) == [8, 8]
 
 
 def test_a_long_rewrite_keeps_its_caret_in_view(browser, serve, subtests):

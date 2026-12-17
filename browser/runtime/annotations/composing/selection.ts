@@ -709,7 +709,6 @@ export function createAnchoredCommentBox({
     const record = anchoredCommentBoxRecord(ctx);
     if (!record) return null;
     return {
-      hasContent: Boolean(record.text || record.drawing),
       // A detached draft's destination is its native editor, not a guessed passage.
       // Arrival clears covering surfaces before this same field is materialized.
       where: anchorTravelAt(record.anchor) ?? commentBox()?.input ?? document.body,

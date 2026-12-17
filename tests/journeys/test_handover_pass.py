@@ -6,6 +6,7 @@ import json
 
 from click.testing import CliRunner
 from interact_support import STATED_TIMEOUT, wait_for
+from render_cases_layout import UNMARKABLE_PAGE
 from render_harness import LONG_PAGE
 
 from leaf.base import sessions as sessions_model
@@ -20,14 +21,7 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
 ):
     monkeypatch.delenv(handover_pass_model.VARIABLE)
     sessions_model.prompt_turn("s1")
-    (claimed / "index.html").write_text(
-        LONG_PAGE.replace(
-            "</main>",
-            "<div id='short-box' style='height: 3rem; overflow: hidden'>"
-            "<p>First of three.</p><p>Second of three.</p><p>Third of three.</p>"
-            "</div>\n</main>",
-        )
-    )
+    (claimed / "index.html").write_text(UNMARKABLE_PAGE)
     runner = CliRunner()
     started = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
     assert started.exit_code == 0, started.output
@@ -45,11 +39,11 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
         )
         assert told["attention"] is True
         assert told["revision"] == latest_revision(claimed)
-        # The box that cuts off its own words fails the check.
+        # Words in no box, where no mark can land, fail the check.
         failed = [
             f
             for f in told["findings"]
-            if f["severity"] == "error" and "short-box" in f.get("at", "")
+            if f["severity"] == "error" and f.get("at") == "<div id=ghost>"
         ]
         assert failed, json.dumps(told)
 

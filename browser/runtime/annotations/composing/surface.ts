@@ -1678,7 +1678,7 @@ export function createResponseSurface({
       ...(get(composerOpen.atom) && !withheld
         ? [
             {
-              scope: "comment box" as const,
+              scope: "comment-box" as const,
               title: "In the comment box",
               stands: "open" as const,
               rows: [

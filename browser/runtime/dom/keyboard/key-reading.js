@@ -121,7 +121,7 @@ const PLACES = [
   // messages' copy keys each in one of their own.
   "card",
   ...MESSAGE_PLACES,
-  "comment box",
+  "comment-box",
   "selection",
   "change card",
   "margin options",

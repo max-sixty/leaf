@@ -859,7 +859,7 @@ const CommentBarNoDeps = Html.component({
       .attr("aria-label", bar.label)
       // The composer's place, whose keys work wherever the user is in the bar
       // (surface.js, `composerKeys`).
-      .attr(KEY_SCOPE, "comment box")
+      .attr(KEY_SCOPE, "comment-box")
       // A public part a theme restyles (`layer.chrome_restyle`), its ground inside it.
       .attr("part", "comment-box")
       // In flow, as an outlet and the floating panel's row stand it, or floating.

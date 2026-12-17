@@ -317,7 +317,10 @@ for `phase === "ready"` before showing counts. In `work`:
 Use `Navigate` with `to: { work: id }` for a destination (page-wide tasks have none).
 
 For other live pages served on this machine, read `readLivePages(get)` from
-`/runtime/widget-api.js` (empty when none are live). Each entry holds `page_key`,
+`/runtime/widget-api.js` inside a reactive atom or Effect UI `reads`. Leaf tracks the
+list only while a reactive reader subscribes, so it is empty until its first answer
+arrives, when none are live, or on a one-shot read without an active subscriber. Each
+entry holds `page_key`,
 `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`,
 `title`, `target`, `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`,
 `title`). Link to a target with `#<target>` on `url`, or a thread with `?thread=<id>`.

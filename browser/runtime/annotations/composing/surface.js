@@ -231,7 +231,7 @@ export function createResponseSurface({
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
-  currentTarget,
+  commentTarget,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -1398,7 +1398,7 @@ export function createResponseSurface({
     const inline = threadHere(get);
     const inlineBox = inline && threadInput(inline);
     return {
-      here: currentTarget(get),
+      here: commentTarget(get),
       threadId: threadAtCurrentLocation(get),
       said:
         currentLocationThread(get) ??

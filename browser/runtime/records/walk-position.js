@@ -458,7 +458,7 @@ const WalkPlace = Schema.Struct({
 // The place a widget's walk stands at, for as long as the widget applies the part,
 // whether or not the panel says it, and past the step's moment. A reading of what a
 // widget names on its focused element follows it, as the comment target follows a
-// chart's keys (annotations/composing/current-target.ts).
+// chart's keys (annotations/composing/comment-target.ts).
 const standingPlace = Atom.make                  (null).pipe(Atom.keepAlive);
 /** The place a widget's walk stands at now, or null where none does. */
 export const widgetPlace = (get          ) => get(standingPlace);

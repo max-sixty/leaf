@@ -81,7 +81,7 @@ import type { createResponseSurface } from "./composing/surface.js";
 import type { createMarginProjection } from "./annotation-overlay/margin-projection.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createUndo } from "../records/undo.js";
-import type { createCurrentTarget } from "./composing/current-target.js";
+import type { createCommentTarget } from "./composing/comment-target.js";
 
 type ResponseSurface = ReturnType<typeof createResponseSurface>;
 type Margin = ReturnType<typeof createMarginProjection>;
@@ -115,14 +115,14 @@ export function createReactionController({
   openMarginEntryOptions,
   designModeActive,
   response,
-  currentTarget,
+  commentTarget,
 }: {
   marginEntryChoices: Margin["marginEntryChoices"] | undefined;
   marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
   openMarginEntryOptions: Margin["openMarginEntryOptions"] | undefined;
   designModeActive: () => boolean;
   response: ReactionResponseSurface;
-  currentTarget: ReturnType<typeof createCurrentTarget>;
+  commentTarget: ReturnType<typeof createCommentTarget>;
 }) {
   const {
     hideComposer,
@@ -218,11 +218,11 @@ export function createReactionController({
     get: AtomRead,
   ):
     | { kind: "anchor" | "selection" }
-    | { kind: "target"; target: NonNullable<ReturnType<typeof currentTarget>> }
+    | { kind: "target"; target: NonNullable<ReturnType<typeof commentTarget>> }
     | null {
     if (fabAnchorAt(get)) return { kind: "anchor" };
     if (hasPageSelectionTarget(get)) return { kind: "selection" };
-    const target = currentTarget(get);
+    const target = commentTarget(get);
     return target ? { kind: "target", target } : null;
   }
   // Whether words stand selected on the page, read again as the selection moves.

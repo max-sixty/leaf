@@ -115,7 +115,7 @@ export function createReactionController({
   openMarginEntryOptions,
   designModeActive,
   response,
-  currentTarget,
+  commentTarget,
 }
 
 
@@ -222,7 +222,7 @@ export function createReactionController({
            {
     if (fabAnchorAt(get)) return { kind: "anchor" };
     if (hasPageSelectionTarget(get)) return { kind: "selection" };
-    const target = currentTarget(get);
+    const target = commentTarget(get);
     return target ? { kind: "target", target } : null;
   }
   // Whether words stand selected on the page, read again as the selection moves.

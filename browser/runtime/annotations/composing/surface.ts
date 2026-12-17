@@ -167,7 +167,7 @@ import type { Anchor, ComposerBox, ComposerOptions } from "./selection.js";
 import type { EventMap } from "../../../types/contract.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
-import type { createCurrentTarget } from "./current-target.js";
+import type { createCommentTarget } from "./comment-target.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
@@ -205,7 +205,7 @@ type ResponseOptions = Pick<
   threadHere: ThreadDestinations["threadHere"];
   threadAtCurrentLocation: (get: AtomRead) => string | null;
   threadTarget: ThreadDestinations["threadTarget"];
-  currentTarget: ReturnType<typeof createCurrentTarget>;
+  commentTarget: ReturnType<typeof createCommentTarget>;
   visualActionAnchor: (anchor: Anchor | null) => Element | null;
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
@@ -231,7 +231,7 @@ export function createResponseSurface({
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
-  currentTarget,
+  commentTarget,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -1398,7 +1398,7 @@ export function createResponseSurface({
     const inline = threadHere(get);
     const inlineBox = inline && threadInput(inline);
     return {
-      here: currentTarget(get),
+      here: commentTarget(get),
       threadId: threadAtCurrentLocation(get),
       said:
         currentLocationThread(get) ??
@@ -1416,7 +1416,7 @@ export function createResponseSurface({
     box: Element | null;
     onWords?: boolean;
     go: () => unknown;
-    rest?: NonNullable<ReturnType<ResponseOptions["currentTarget"]>>;
+    rest?: NonNullable<ReturnType<ResponseOptions["commentTarget"]>>;
   } {
     const anchor = fabAnchorAt(get);
     // Words selected on the page outrank where the user stands, and a comment on them

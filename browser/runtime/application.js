@@ -104,7 +104,7 @@ import {
   createTargetPicker,
   pickerLayer,
 } from "./annotations/composing/target-picker.js";
-import { createCurrentTarget } from "./annotations/composing/current-target.js";
+import { createCommentTarget } from "./annotations/composing/comment-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import {
   visualActionAnchor,
@@ -861,7 +861,7 @@ function createApplication({
       commentBadge: (get) =>
         responseSurface?.commentBadge(get) ?? { box: null, seat: null },
     });
-    const currentTarget = createCurrentTarget({
+    const commentTarget = createCommentTarget({
       currentLocationIn: items.currentLocationIn,
     });
 
@@ -895,7 +895,7 @@ function createApplication({
       threadHere: (get) => threadDestinations.threadHere(get),
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
-      currentTarget,
+      commentTarget,
       visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
@@ -920,7 +920,7 @@ function createApplication({
       openMarginEntryOptions: overlay?.openMarginEntryOptions,
       designModeActive: designMode.active,
       response: responseSurface,
-      currentTarget,
+      commentTarget,
     });
     targets = createTargetPicker({
       commentOnTarget: responseSurface.commentOnTarget,

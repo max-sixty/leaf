@@ -73,7 +73,7 @@ import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { ThreadDraft } from "../../records/thread/anchor-placement.js";
 import type { Thread } from "../../records/thread/placement.js";
 import type { ComposerBox } from "./selection.js";
-import type { createCurrentTarget } from "./current-target.js";
+import type { createCommentTarget } from "./comment-target.js";
 import type { ReactionCommands } from "../reactions.js";
 import {
   advertisesKeys,
@@ -156,7 +156,7 @@ export const composerStands = createStateAtom(false);
 // the id each element wears, which the composer keeps for as long as the box stays
 // open on its target (selection.js, `refuseSeat`).
 export const refusedSeats = createStateAtom<ReadonlySet<string>>(new Set());
-type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCurrentTarget>>>;
+type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCommentTarget>>>;
 // The target the box rests beside, the one `c` would open it on, which the response
 // surface decides (surface.js, `restFab`).
 export const restingOn = createStateAtom<RestingTarget | null>(null);

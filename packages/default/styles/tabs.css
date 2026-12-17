@@ -894,6 +894,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
           margin-block: 0;
           margin-inline: calc(-1 * var(--lf-focus-region-room));
           padding: 0 var(--lf-focus-region-room) var(--lf-focus-region-room);
+          --lf-top-start: 0px;
           --lf-full-height: inherit;
         }
         :scope:is(lf-tabs) > .lf-tabstrip {

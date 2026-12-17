@@ -292,8 +292,12 @@ describe("product-site delivery", () => {
       }
     }
     expect(allocationFetch).toHaveBeenCalledOnce();
-    expect(containerFetch).toHaveBeenCalledTimes(paths.length * 2);
-    expect(pages.idFromString).toHaveBeenCalledTimes(paths.length * 2);
+    const forwarded = paths.filter(([method]) => method !== "OPTIONS").length * 2;
+    expect(containerFetch).toHaveBeenCalledTimes(forwarded);
+    expect(pages.idFromString).toHaveBeenCalledTimes(forwarded);
+    expect(
+      containerFetch.mock.calls.every(([req]) => req.headers.get("Cookie") === null),
+    ).toBe(true);
     expect(pages.idFromString.mock.calls.every(([value]) => value === objectId)).toBe(
       true,
     );
@@ -2463,6 +2467,37 @@ describe("website page agent", () => {
       expect(await (await state()).text()).toBe("container");
       expect(destroy).toHaveBeenCalledOnce();
       expect(ctx.container.start).toHaveBeenCalledOnce();
+    } finally {
+      close();
+    }
+  });
+
+  it("answers 404 with CORS for sample routes when the container is stopped", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const ctx = sessionContext(storage);
+      const session = new LeafSession(ctx as never, environment());
+      const sampleUrl = `https://leaf.page/examples/triage-board/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/api/state`;
+      for (const init of [
+        { method: "GET" },
+        { method: "POST", body: JSON.stringify({ kind: "comment" }) },
+      ]) {
+        const response = await session.fetch(
+          new Request(sampleUrl, {
+            ...init,
+            headers: {
+              Origin: "null",
+              "Access-Control-Request-Headers": "Leaf-Held-Basis",
+            },
+          }),
+        );
+        expect(response.status).toBe(404);
+        expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+        expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
+          "Leaf-Held-Basis",
+        );
+      }
+      expect(ctx.container.start).not.toHaveBeenCalled();
     } finally {
       close();
     }

@@ -61,7 +61,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     """
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Which detail should we keep?", {"section": "p0"}
+        serve.page_dir, "Which detail should we keep?", {"element": "p0"}
     )
     answer = append_carried_log_record(
         serve.page_dir,
@@ -181,7 +181,7 @@ def test_opening_a_line_under_the_last_moves_no_words(browser, serve):
     stands on every line, so no keystroke at the end changes where the lines above
     wrap."""
     url = serve(LONG_PAGE)
-    panel_comment(serve.page_dir, "Keep the first paragraph.", {"section": "p0"})
+    panel_comment(serve.page_dir, "Keep the first paragraph.", {"element": "p0"})
     page = open_page(
         browser,
         url,

@@ -237,7 +237,11 @@ def execute_scenario(
                 }
                 for row, move in zip(injections, moves, strict=False):
                     replies = successful_replies(events, row["input_id"])
-                    texts[row["name"]] = "\n\n".join(reply["text"] for reply in replies)
+                    texts[row["name"]] = "\n\n".join(
+                        body
+                        for reply in replies
+                        if (body := reply.get("text") or reply.get("emoji", ""))
+                    )
                     checks[f"replied-{row['name']}"] = bool(replies)
                     if "during" in move:
                         # The agent took the comment before the operation it was

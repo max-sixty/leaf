@@ -774,11 +774,11 @@ def test_server_takes_back_only_a_gesture_in_force_of_the_users_own(server, page
     resolved = json.loads(
         fetch(
             f"{server}/api/event",
-            data=json.dumps({"kind": "resolve", "parent": posted["id"]}).encode(),
+            data=json.dumps({"kind": "resolve", "thread": posted["id"]}).encode(),
         )[1]
     )["event"]
     agent_closed = append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "agent", "parent": posted["id"]}
+        page_dir, {"kind": "resolve", "author": "agent", "thread": posted["id"]}
     )
 
     for bad, says in [
@@ -843,7 +843,7 @@ def test_two_concurrent_undos_cannot_both_take_back_one_gesture(
     target = json.loads(
         fetch(
             f"{server}/api/event",
-            data=json.dumps({"kind": "resolve", "parent": comment["id"]}).encode(),
+            data=json.dumps({"kind": "resolve", "thread": comment["id"]}).encode(),
         )[1]
     )["event"]
 
@@ -997,7 +997,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
                     "kind": "comment",
                     "revision": 1,
                     "emoji": "🤷🏽‍♀️",
-                    "anchor": {"section": "plan", "quote": "Ship dark"},
+                    "anchor": {"element": "plan", "quote": "Ship dark"},
                 }
             ).encode(),
         )[1]

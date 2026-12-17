@@ -570,11 +570,11 @@ export function createAnnotationInventory({
     // it is about where the user stands, null where it is about another part, and
     // undefined for any other thread.
     const partRank = ({ anchor }              , element         ) => {
-      if (!anchor?.visual || element === target) return undefined;
+      if (!anchor?.part || element === target) return undefined;
       if (under(place, element)) return 3;
       if (place !== target) return null;
       if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
-      return standsOn === anchor.visual ? 3 : null;
+      return standsOn === anchor.part ? 3 : null;
     };
     let best = null;
     for (const { thread, placement } of filed) {
@@ -694,8 +694,8 @@ export function createAnnotationInventory({
             element: point,
             name: pointName(placement.pointWords),
           }
-        : anchor.visual
-          ? partRow(target, placement, anchor.visual)
+        : anchor.part
+          ? partRow(target, placement, anchor.part)
           : passage
             ? {
                 key: rows.get(target)?.shift()          ,

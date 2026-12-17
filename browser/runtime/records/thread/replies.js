@@ -18,7 +18,7 @@
    box, a Tab into its row, or a command that takes them there (`c`, Enter on a thread,
    or Dictate; `beginReplyAt`, landing.js). Everything that asks whether the user is
    writing reads it (`replyIsEditing`), a margin card's news as a margin's entry
-   (annotations/annotation-overlay/thread-preview.js, `endNewsMoves`); the line the card
+   (annotations/annotation-overlay/margin-card.js, `endNewsMoves`); the line the card
    keeps asks only whether the user is typing words in its reply box (`keptLine`), not
    the engagement, which stands through a send until the server accepts it. Rejected:
    beginning on every `focusin`, which made an opening's caret a session nobody began
@@ -29,7 +29,7 @@
    the thread opens the box again for the next message. A refusal gives the words back
    to the box, and the user with them while they have done nothing since the send
    (records/draft-delivery.js, `sendMessage`). A saved draft preserves words independently of the
-   editor. External settlement retains a reply the user is
+   editor. External resolution retains a reply the user is
    editing; deliberate Resolve leaves that editing place and closes the editor. Native
    Tab preserves the row's engagement independently of focus.
 
@@ -140,7 +140,7 @@ export const replyCompositionHasDraft = (node                ) => {
 };
 
 // Writing belongs to the reply's engagement, including Send and native Tab browsing.
-// Persisted words alone never reopen an editor after settlement or reload.
+// Persisted words alone never reopen an editor after resolution or reload.
 export const repliesTo = (editing                     , key        ) =>
   editing.has(replyContext(key));
 export const replyIsEditing = (get          , key        ) =>

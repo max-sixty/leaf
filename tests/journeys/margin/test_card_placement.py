@@ -39,7 +39,7 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
     the card grows down, keeping the draft's words."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Make the banner quieter", {"section": "h-how"}
+        serve.page_dir, "Make the banner quieter", {"element": "h-how"}
     )
     address = {"parent": root, "responds": root}
     thread_model.post_reply(
@@ -57,7 +57,7 @@ def test_an_open_card_takes_news_without_moving_its_controls(browser, serve):
     rendered(page)
     controls = {
         name: preview.get_by_role("button", name=name, exact=True)
-        for name in ("Resolve thread", "Dismiss thread view")
+        for name in ("Resolve thread", "Close thread card")
     }
     opened = preview.bounding_box()
     boxes = {name: control.bounding_box() for name, control in controls.items()}
@@ -267,7 +267,7 @@ SWEEP_READ = """async (id) => {
   const box = plain(card.getBoundingClientRect());
   const cut = Object.fromEntries(['top', 'right', 'bottom', 'left'].map((edge) =>
     [edge, Math.max(0, parseFloat(card.style.getPropertyValue(`--lf-cut-${edge}`)) || 0)]));
-  // A card whose subject is not drawn withholds itself (thread-preview.js).
+  // A card whose subject is not drawn withholds itself (margin-card.js).
   const seen = getComputedStyle(card).visibility === 'hidden'
     ? {left: 0, top: 0, right: 0, bottom: 0}
     : meet({left: box.left + cut.left, top: box.top + cut.top,
@@ -440,7 +440,7 @@ def test_every_card_keeps_the_placement_rules(browser, serve, kind, width):
     roots = {}
     for target in targets:
         roots[target] = panel_comment(
-            serve.page_dir, f"Why {target}?", {"section": target}
+            serve.page_dir, f"Why {target}?", {"element": target}
         )
         thread_model.post_reply(
             serve.page_dir,
@@ -556,9 +556,9 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     from the box, which stays where it stands, and the watch credits the rise the card
     declares. With the user on a message, by a click on its words, the next step waits,
     with no notice, since progress is no unread news, and shows when the user opens the
-    card again (thread-preview.js, `endNewsMoves`)."""
+    card again (margin-card.js, `endNewsMoves`)."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Make the banner quieter", {"section": "m19"})
+    root = panel_comment(serve.page_dir, "Make the banner quieter", {"element": "m19"})
     address = {"parent": root, "responds": root}
     thread_model.post_reply(
         serve.page_dir, address, "Reading the banner's styles.", ephemeral=True
@@ -628,7 +628,7 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     expect(preview.locator(".lf-thread-news")).to_have_count(0)
     rendered(page)
     assert preview.bounding_box() == pytest.approx(reading, abs=0.5)
-    preview.get_by_role("button", name="Dismiss thread view", exact=True).click()
+    preview.get_by_role("button", name="Close thread card", exact=True).click()
     expect(preview).to_be_hidden()
     page.locator(".lf-margin-marker").first.click()
     expect(working).to_contain_text("contrast")

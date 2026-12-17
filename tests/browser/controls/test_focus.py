@@ -754,7 +754,7 @@ def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
             "author": "user",
             "revision": 1,
             "emoji": "👍",
-            "anchor": {"section": "first-control"},
+            "anchor": {"element": "first-control"},
         },
     )
     page = open_page(browser, url)

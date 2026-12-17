@@ -60,7 +60,7 @@ const bar = () => {
 };
 
 test("a box whose handoff leaves the user elsewhere takes no focus from them as the next box stands", async () => {
-  composer.openComposer({ section: "session" }, "", { focus: false });
+  composer.openComposer({ element: "session" }, "", { focus: false });
   const a = bar();
   // The user comes into the field.
   a.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));

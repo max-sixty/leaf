@@ -361,7 +361,7 @@ test("a region of the Source holds a message's widget where the widget seating i
             author: "user",
             revision: 1,
             text: "Look here.",
-            anchor: { section: "review" },
+            anchor: { element: "review" },
           },
           {
             id: "m-1",
@@ -372,7 +372,7 @@ test("a region of the Source holds a message's widget where the widget seating i
             text: "Choose.",
           },
         ],
-        { anchor: { section: "review" }, seat: "review" },
+        { anchor: { element: "review" }, outlet: "review" },
       ),
     ],
   );
@@ -542,7 +542,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     reason: "handed_back",
     outcome: null,
   });
-  const thread = (id, anchor, attention, resolved = null) =>
+  const thread = (id, anchor, leading, resolved = null) =>
     servedThread(
       [
         {
@@ -555,7 +555,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
           anchor,
         },
       ],
-      { anchor, attention, resolved },
+      { anchor, leading, resolved },
     );
   const proseMsg = messageItem("e-prose", "t-prose");
   const keepWidget = served("keep", { next_actor: null, state: "done" });
@@ -603,18 +603,18 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
       unanchoredMsg,
     ],
     [
-      thread("t-prose", { section: "prose-p" }, proseMsg.id),
-      thread("t-mixed", { section: "mixed-p" }, mixedMsg.id),
-      thread("t-joined", { section: "ask" }, joinedMsg.id),
-      thread("t-two", { section: "two-p" }, tw1.id),
+      thread("t-prose", { element: "prose-p" }, proseMsg.id),
+      thread("t-mixed", { element: "mixed-p" }, mixedMsg.id),
+      thread("t-joined", { element: "ask" }, joinedMsg.id),
+      thread("t-two", { element: "two-p" }, tw1.id),
       thread(
         "t-q-broad",
-        { section: "quoted", quote: "Unique quoted sentence here." },
+        { element: "quoted", quote: "Unique quoted sentence here." },
         quotedBroader.id,
       ),
       thread("t-q-only", { quote: "Unique quoted sentence here." }, quotedOnly.id),
-      thread("t-resend", { section: "resend-p" }, threadResend.id),
-      thread("t-agent", { section: "quiet-p" }, agentMsg.id),
+      thread("t-resend", { element: "resend-p" }, threadResend.id),
+      thread("t-agent", { element: "quiet-p" }, agentMsg.id),
       thread("t-unanchored", null, unanchoredMsg.id),
     ],
     [
@@ -664,8 +664,8 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
         messageItem("e-mixed", "t-mixed", null, "done"),
       ],
       [
-        thread("t-prose", { section: "prose-p" }, null),
-        thread("t-mixed", { section: "mixed-p" }, null),
+        thread("t-prose", { element: "prose-p" }, null),
+        thread("t-mixed", { element: "mixed-p" }, null),
       ],
       [],
     );
@@ -704,10 +704,10 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
             agent: "Claude",
             revision: 1,
             text: "Choose.",
-            anchor: { section: "outer-p" },
+            anchor: { element: "outer-p" },
           },
         ],
-        { anchor: { section: "outer-p" }, attention: mw1.id, resolved: null },
+        { anchor: { element: "outer-p" }, leading: mw1.id, resolved: null },
       ),
     ],
     [row(mw1), row(mw2)],
@@ -813,12 +813,12 @@ test("readThreads(region) and readObligations(region).places share canonical res
             agent: "Claude",
             revision: 1,
             text: "Broader section + quote.",
-            anchor: { section: "outer", quote: "Distinct inner quote phrase." },
+            anchor: { element: "outer", quote: "Distinct inner quote phrase." },
           },
         ],
         {
-          anchor: { section: "outer", quote: "Distinct inner quote phrase." },
-          attention: broadAsk.id,
+          anchor: { element: "outer", quote: "Distinct inner quote phrase." },
+          leading: broadAsk.id,
           resolved: null,
         },
       ),
@@ -836,7 +836,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
         ],
         {
           anchor: { quote: "Distinct inner quote phrase." },
-          attention: quoteAsk.id,
+          leading: quoteAsk.id,
           resolved: null,
         },
       ),
@@ -894,10 +894,10 @@ test("readThreads(region) and readObligations(region).places share canonical res
       draft = { open: false, anchor: null, about: null, drawing: null },
     } = {}) => placeThreads({ threads, saved, draft });
     const readArgs = {
-      saved: [{ context: "draft-1", anchor: { section: "outer-p" } }],
+      saved: [{ context: "draft-1", anchor: { element: "outer-p" } }],
       draft: {
         open: true,
-        anchor: { section: "inner-p" },
+        anchor: { element: "inner-p" },
         about: null,
         drawing: null,
       },
@@ -911,7 +911,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       ...readArgs,
       draft: {
         open: true,
-        anchor: { section: "outer-p" },
+        anchor: { element: "outer-p" },
         about: null,
         drawing: null,
       },
@@ -965,11 +965,11 @@ test("readThreads(region) and readObligations(region).places share canonical res
           agent: "Claude",
           revision: 1,
           text: "Detached on outer.",
-          anchor: { section: "outer", quote: "No longer here.", detached: true },
+          anchor: { element: "outer", quote: "No longer here.", detached: true },
         },
       ],
       {
-        anchor: { section: "outer", quote: "No longer here.", detached: true },
+        anchor: { element: "outer", quote: "No longer here.", detached: true },
         resolved: null,
       },
     );

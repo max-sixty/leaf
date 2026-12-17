@@ -1052,6 +1052,7 @@ def test_review_citations_become_leaf_elements_the_page_check_accepts(tmp_path):
         "report-introduction",
         "all-results",
     ]
+    assert document.select_one("#visual-pairs") is None
     assert written.count("<lf-shot ") == 1
     assert written.count('<lf-diff id="patch" collapsed>') == 1
     assert "\n&#32;\n-old" in written
@@ -1083,6 +1084,285 @@ def test_review_citations_become_leaf_elements_the_page_check_accepts(tmp_path):
         result = CliRunner().invoke(eval_report.eval_report, arguments)
         assert result.exit_code != 0 and said in result.output
     assert (page / "index.html").read_text() == written
+
+
+def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
+    """`Visual pairs` groups matched Leaf and Plain HTML captures side by side with
+    stable ids, keeps missing captures visible, handles multiple judges, orders rows by
+    verdict when judgments exist, and stays absent without Leaf-vs-HTML pairs."""
+    from collections import Counter
+
+    import turbohtml
+    from PIL import Image
+
+    from leaf_dev.commands.eval import report as eval_report
+
+    leaf_col, html_col = "antigravity/head", "antigravity/html"
+    authored = tmp_path / "authored"
+    authored.mkdir()
+    providers = [
+        {
+            "label": col,
+            "config": {
+                "harness": "antigravity",
+                "model": "author-m",
+                "condition": cond,
+            },
+        }
+        for col, cond in ((leaf_col, "leaf"), (html_col, "html"))
+    ]
+    tasks = [
+        ("alpha-leaf-win", "alpha leaf win", {"desktop": [1280, 800]}, True),
+        ("beta-html-win", "beta html win", {"phone": [390, 844]}, True),
+        ("gamma-mixed", "gamma mixed", {"desktop": [1280, 800]}, True),
+        ("delta-missing", "delta missing", {"desktop": [1280, 800]}, False),
+    ]
+    results = []
+    sample_ids: dict[tuple[str, str], tuple[str, str]] = {}
+    alpha_leaf_first: Path | None = None
+    color = 0
+
+    def add_sample(
+        subject: str, title: str, col: str, cond: str, widths: dict, save_shot: bool
+    ) -> None:
+        nonlocal color, alpha_leaf_first
+        slug = f"{subject}-{cond}"
+        result_id = f"res-{slug}"
+        work = authored / "samples" / slug
+        if save_shot:
+            shots = authored / "screenshots" / slug
+            shots.mkdir(parents=True)
+            vname = next(iter(widths))
+            first = shots / f"p1-{vname}-0.png"
+            color += 10
+            Image.new("RGB", (16, 10), (color, 20, 30)).save(first)
+            if subject == "alpha-leaf-win" and cond == "leaf":
+                Image.new("RGB", (16, 10), (color, 200, 30)).save(
+                    shots / f"p1-{vname}-1.png"
+                )
+                alpha_leaf_first = first
+        results.append(
+            {
+                "id": result_id,
+                "provider": {"label": col},
+                "testCase": {"description": title, "metadata": {"case": subject}},
+                "response": {
+                    "output": f"{title} {cond}",
+                    "metadata": {
+                        "work": str(work),
+                        "diagnostics": {
+                            "subject": subject,
+                            "condition": cond,
+                            "comparison": {
+                                "brief": title,
+                                "phases": {"": "1"},
+                                "widths": widths,
+                            },
+                            "phases": {"1": {"page": str(work / "page-phase1")}},
+                        },
+                    },
+                },
+            }
+        )
+        sample_ids[(subject, cond)] = (result_id, slug)
+
+    for subject, title, widths, has_html in tasks:
+        add_sample(subject, title, leaf_col, "leaf", widths, True)
+        add_sample(subject, title, html_col, "html", widths, has_html)
+    add_sample(
+        "epsilon-unpaired",
+        "epsilon unpaired",
+        leaf_col,
+        "leaf",
+        {"desktop": [1280, 800]},
+        True,
+    )
+    (authored / "results.json").write_text(
+        json.dumps(
+            {"config": {"providers": providers}, "results": {"results": results}}
+        )
+    )
+
+    page = tmp_path / "report"
+    res = CliRunner().invoke(eval_report.eval_report, [str(page), str(authored)])
+    assert res.exit_code == 0, res.output
+
+    def one(node, selector: str):
+        found = node.select_one(selector)
+        assert found is not None, selector
+        return found
+
+    doc = turbohtml.parse((page / "index.html").read_text())
+    assert [
+        tab.attrs["id"]
+        for tab in doc.select('#report-views > lf-tab[group="Overview"]')
+    ] == ["visual-pairs", "scores"]
+    tab = one(doc, "#visual-pairs")
+    assert tab.attrs["label"] == "Visual pairs"
+    assert [th.text.strip() for th in tab.select("thead th[scope='col']")] == [
+        "Task",
+        "Leaf",
+        "Plain HTML",
+    ]
+    rows = tab.select("tbody > tr")
+    assert [one(row, "th[scope='row'] a").text.strip() for row in rows] == [
+        "Alpha leaf win",
+        "Beta html win",
+        "Delta missing",
+        "Gamma mixed",
+    ]
+    assert "Unjudged" not in tab.text
+    anchors_before: dict[str, tuple[str, list[str]]] = {}
+    for row in rows:
+        title = one(row, "th[scope='row'] a").text.strip()
+        imgs = row.select("td img")
+        anchors_before[title] = (
+            str(row.attrs["id"]),
+            [str(i.attrs["id"]) for i in imgs],
+        )
+        assert all(i.attrs.get("loading") == "lazy" for i in imgs)
+    delta_row = rows[2]
+    assert len(delta_row.select("td img")) == 1
+    assert "No desktop capture." in delta_row.select("td")[1].text
+    assert "phone · 390 × 844" in one(rows[1], "th").text
+    # First retained screen (p1-desktop-0.png) is chosen over later scrolled screens.
+    assert alpha_leaf_first is not None
+    alpha_leaf_src = str(one(rows[0].select("td")[0], "img").attrs["src"])
+    assert (
+        page / alpha_leaf_src.lstrip("/")
+    ).read_bytes() == alpha_leaf_first.read_bytes()
+
+    def write_judge_run(
+        name: str, model: str, verdicts: dict[str, tuple[str, str]]
+    ) -> Path:
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        jresults = []
+        for idx, (subject, (winner_cond, margin)) in enumerate(verdicts.items(), 1):
+            refs = {
+                cond: {
+                    "run": str(authored),
+                    "result": sample_ids[(subject, cond)][0],
+                    "column": col,
+                    "sample": sample_ids[(subject, cond)][1],
+                }
+                for col, cond in ((leaf_col, "leaf"), (html_col, "html"))
+            }
+            for order, saved in (
+                (1, [refs["leaf"], refs["html"]]),
+                (2, [refs["html"], refs["leaf"]]),
+            ):
+                win_pos = "A" if (order == 1) == (winner_cond == "leaf") else "B"
+                jresults.append(
+                    {
+                        "id": f"{name}-{subject}-{order}",
+                        "testCase": {
+                            "metadata": {
+                                "judgment": "pair",
+                                "subject": subject,
+                                "pair": idx,
+                                "order": order,
+                                "saved": saved,
+                            }
+                        },
+                        "gradingResult": {
+                            "componentResults": [
+                                {
+                                    "metadata": {
+                                        "judge": {
+                                            "metadata": {"model": model},
+                                            "output": {
+                                                "status": "complete",
+                                                "overall": win_pos,
+                                                "margin": margin,
+                                                "defects_A": [],
+                                                "defects_B": [],
+                                                "reason": "",
+                                            },
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                    }
+                )
+        (run_dir / "results.json").write_text(
+            json.dumps({"config": {"providers": []}, "results": {"results": jresults}})
+        )
+        return run_dir
+
+    codex_run = write_judge_run(
+        "judge-codex",
+        "gpt-6.3-astra",
+        {
+            "beta-html-win": ("html", "clear"),
+            "gamma-mixed": ("html", "slight"),
+            "alpha-leaf-win": ("leaf", "clear"),
+        },
+    )
+    gemini_run = write_judge_run(
+        "judge-gemini",
+        "gemini-4-neon-xhigh",
+        {"gamma-mixed": ("leaf", "slight")},
+    )
+
+    res = CliRunner().invoke(
+        eval_report.eval_report,
+        [str(page), str(authored), str(codex_run), str(gemini_run)],
+    )
+    assert res.exit_code == 0, res.output
+    doc = turbohtml.parse((page / "index.html").read_text())
+    assert [
+        tab.attrs["id"]
+        for tab in doc.select('#report-views > lf-tab[group="Overview"]')
+    ] == ["judge-preferences", "visual-pairs", "scores"]
+    tab = one(doc, "#visual-pairs")
+    assert "ordered: HTML, split or tie, Leaf, unscored, unjudged" in tab.text
+    rows = tab.select("tbody > tr")
+    assert [one(row, "th[scope='row'] a").text.strip() for row in rows] == [
+        "Beta html win",
+        "Gamma mixed",
+        "Alpha leaf win",
+        "Delta missing",
+    ]
+    for row in rows:
+        link = one(row, "th[scope='row'] a")
+        title = link.text.strip()
+        imgs = row.select("td img")
+        assert (
+            str(row.attrs["id"]),
+            [str(i.attrs["id"]) for i in imgs],
+        ) == anchors_before[title]
+        assert str(link.attrs["href"]).endswith("-view")
+    assert [s.text.strip() for s in rows[1].select(".visual-pair-verdict > small")] == [
+        "gemini-4-neon-xhigh",
+        "gpt-6.3-astra",
+    ]
+    assert [tag.text.strip() for tag in rows[1].select(".lf-tag")] == [
+        "Leaf slight",
+        "Leaf slight",
+        "HTML slight",
+        "HTML slight",
+    ]
+    assert [tag.text.strip() for tag in rows[3].select(".lf-tag")] == ["Unjudged"]
+
+    found = run_samples((authored,))
+    assert eval_report.visual_pairs(
+        page, eval_report.pair_records((codex_run, gemini_run)), found
+    ) == eval_report.visual_pairs(
+        page, eval_report.pair_records((gemini_run, codex_run)), found
+    )
+
+    all_ids = [str(el.attrs["id"]) for el in doc.select("[id]")]
+    assert not [ident for ident, count in Counter(all_ids).items() if count > 1]
+    hrefs = {str(link.attrs["href"])[1:] for link in doc.select('a[href^="#"]')}
+    assert hrefs <= set(all_ids)
+    eval_report.leaf("page", "check", str(page))
+
+    # Judgment runs without matching authored samples omit the tab cleanly.
+    assert (
+        eval_report.visual_pairs(page, eval_report.pair_records((codex_run,)), {}) == ""
+    )
 
 
 def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, browser):
@@ -1175,14 +1455,14 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
             )
     assert {p: p.read_bytes() for p in originals} == originals
 
-    # The judge receives delivered addresses as well as navigable page links.
+    # The judge receives delivered addresses and navigable page links without the reply.
     reply = f"Review the queue at {urls[main]} and the handoff at {urls[handoff]}."
     evidence = tmp_path / "judge"
 
     def inspect_judge(_cwd, instructions, *args, **kwargs):
         restored = json.loads((evidence / "restored-pages.json").read_text())["final"]
         assert set(restored) == set(urls.values())
-        assert reply in instructions
+        assert reply not in instructions
         assert all(address in instructions for address in restored.values())
         raise RuntimeError("Judge prompt inspected without invoking a model")
 
@@ -1235,6 +1515,65 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
         assert serving.read_page_state(ROOT, cleanup.state, page)["server"] is None
     shutil.rmtree(cleanup_work)
     shutil.rmtree(child_home(cleanup_work))
+
+
+def test_judge_pages_lists_only_extra_urls_without_author_reply(tmp_path, monkeypatch):
+    """Single-page restorations omit the extra-pages section and `author_reply`;
+    a primary-unserved secondary page exposes only its disposable URL."""
+    from contextlib import contextmanager
+
+    from leaf_dev import eval_pages
+
+    served = {
+        "empty": ("http://127.0.0.1:1001/", {}),
+        "same": ("http://127.0.0.1:1002/", {"http://orig/a": "http://127.0.0.1:1002/"}),
+        "extra": (
+            "http://127.0.0.1:1003/",
+            {"http://orig/b": "http://127.0.0.1:1004/"},
+        ),
+    }
+
+    @contextmanager
+    def fake_restored(saved):
+        yield served[saved["page"]]
+
+    prompts: list[str] = []
+
+    def inspect_judge(_cwd, instructions, *_args, **_kwargs):
+        prompts.append(instructions)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(eval_pages, "restored_page", fake_restored)
+    monkeypatch.setattr(eval_pages, "run_agent", inspect_judge)
+    monkeypatch.setattr(eval_pages.pane_readings, "read", lambda *_args: {})
+
+    def page(name, reply):
+        return {
+            "page": name,
+            "payload": tmp_path,
+            "condition": "leaf",
+            "author_reply": reply,
+        }
+
+    single = {"A": page("empty", "Reply A"), "B": page("same", "Reply B")}
+    assert (
+        eval_pages.judge_pages(single, {}, "Check.", {}, tmp_path / "single")["error"]
+        == "stop"
+    )
+    assert "Additional delivered pages" not in prompts[-1]
+    assert "Reply A" not in prompts[-1] and "Reply B" not in prompts[-1]
+    assert (
+        "http://127.0.0.1:1001/" in prompts[-1]
+        and "http://127.0.0.1:1002/" in prompts[-1]
+    )
+
+    extra = {"C": page("extra", "Reply C")}
+    assert (
+        eval_pages.judge_pages(extra, {}, "Check.", {}, tmp_path / "extra")["error"]
+        == "stop"
+    )
+    assert "Additional delivered pages" in prompts[-1]
+    assert "http://127.0.0.1:1004/" in prompts[-1] and "Reply C" not in prompts[-1]
 
 
 def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path):
@@ -1420,6 +1759,15 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
         {
             "event": "step_update",
             "step_update": {
+                "step_index": 1,
+                "state": "DONE",
+                "step_type": "agent_response",
+                "text_delta": "Waiting for leaf page check --render...",
+            },
+        },
+        {
+            "event": "step_update",
+            "step_update": {
                 "step_index": 2,
                 "state": "ACTIVE",
                 "step_type": "tool",
@@ -1490,7 +1838,7 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
             "result": {
                 "conversation_id": "conv-1",
                 "status": "SUCCESS",
-                "response": '{"ok": true}',
+                "response": "Waiting for leaf page check --render...Built the page.",
                 "structured_output": {"ok": True},
                 "duration_seconds": 12.5,
                 "num_turns": 1,
@@ -1530,9 +1878,13 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
         for block in rec["message"]["content"]
         if block.get("type") == "text"
     ]
-    assert text_blocks == ["Built the page."]
+    assert text_blocks == [
+        "Waiting for leaf page check --render...",
+        "Built the page.",
+    ]
     summary = trace_summary(trace)
     assert summary["completed"] is True
+    assert summary["reply"] == "Built the page."
     assert summary["input_tokens"] == 10000
     assert summary["output_tokens"] == 250
 
@@ -1710,6 +2062,7 @@ def test_antigravity_turn_streams_trace_and_judge_surfaces_stderr(
     )
     records = [json.loads(line) for line in out.read_text().splitlines()]
     assert len(records) == 1 and records[0]["type"] == "result"
+    assert records[0]["result"] == "ok"
     assert records[0]["structured_output"] == {"pass": True, "score": 1, "reason": "ok"}
     assert '"event": "result"' in err.with_suffix(".agy.jsonl").read_text()
     turn_argv = json.loads(seen.read_text())["argv"]
@@ -1823,6 +2176,7 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
     """A stale summary after `session/prompt` never starts a phantom turn, while a
     new Leaf turn starts and finishes cleanly once Leaf and the summary report idle."""
     from leaf_dev.eval_antigravity import AntigravityChild
+    from leaf_dev.traces import blocks
 
     child = AntigravityChild(
         tmp_path,
@@ -1840,41 +2194,93 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
         monkeypatch.setattr(child, "_summary_running", lambda: state["summary"])
         monkeypatch.setattr(child, "_read_woken_usage", lambda: None)
 
-        # Prompt turn finishes while summary SQLite still reports RUNNING.
+        def update(payload):
+            child._hear({"method": "session/update", "params": {"update": payload}})
+
+        def say(text):
+            update(
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": text},
+                }
+            )
+
+        def call(cid):
+            update(
+                {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": cid,
+                    "name": "run_command",
+                    "rawInput": {"CommandLine": "true"},
+                }
+            )
+
+        # Prompt turn flushes on `tool_call`, ignores interleaved `tool_call_update`,
+        # and keeps only the final block in `result` while summary stays RUNNING.
         child.pending_prompt_id = 1
-        child.turn_chunks = ["Answer"]
+        say("Checking...")
+        call("t1")
+        say("Ans")
+        update(
+            {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "t1",
+                "status": "completed",
+                "rawOutput": {"output": "", "exit_code": 0},
+            }
+        )
+        say("wer")
         child._hear({"id": 1, "result": {"stopReason": "end_turn"}})
         emitted = list(child.queue)
         child.queue.clear()
-        assert [r["type"] for r in emitted] == ["assistant", "result"]
+        assert [r["type"] for r in emitted] == [
+            "assistant",
+            "assistant",
+            "user",
+            "assistant",
+            "result",
+        ]
+        assert [b["text"] for b in blocks(emitted) if b.get("type") == "text"] == [
+            "Checking...",
+            "Answer",
+        ]
         assert emitted[-1]["result"] == "Answer"
 
         # Polling while summary stays RUNNING emits nothing without a new turn.
         child._poll_woken_state()
         assert list(child.queue) == []
 
-        # A real Leaf wake opens a turn, streams a reply, and closes back to IDLE.
+        # A real Leaf wake opens a turn, keeps only the final block in `result`,
+        # and closes back to IDLE.
         state["leaf"] = (True, "turn-2")
         child._poll_woken_state()
         assert [r["type"] for r in child.queue] == ["turn_started"]
         child.queue.clear()
-        child._hear(
-            {
-                "method": "session/update",
-                "params": {
-                    "update": {
-                        "sessionUpdate": "agent_message_chunk",
-                        "content": {"type": "text", "text": "Handled."},
-                    }
-                },
-            }
-        )
-        state["leaf"] = (False, "turn-2")
-        state["summary"] = False
+        say("Working...")
+        call("t2")
+        say("Handled.")
+        state["leaf"], state["summary"] = (False, "turn-2"), False
         child._poll_woken_state()
-        woken = list(child.queue)
-        assert [r["type"] for r in woken] == ["assistant", "result"]
-        assert woken[-1]["result"] == "Handled."
+        assert [r["type"] for r in child.queue] == [
+            "assistant",
+            "assistant",
+            "assistant",
+            "result",
+        ]
+        assert child.queue[-1]["result"] == "Handled."
+        child.queue.clear()
+
+        # A trailing tool call keeps the last flushed block once and never leaks.
+        child.pending_prompt_id = 2
+        say("Saved.")
+        call("t3")
+        child._hear({"id": 2, "result": {"stopReason": "end_turn"}})
+        assert [r["type"] for r in child.queue] == ["assistant", "assistant", "result"]
+        assert child.queue[-1]["result"] == "Saved."
+        child.queue.clear()
+        child.pending_prompt_id = 3
+        child._hear({"id": 3, "result": {"stopReason": "end_turn"}})
+        assert child.queue[-1]["result"] == ""
     finally:
         child.raw.close()
 
@@ -2304,3 +2710,226 @@ def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
             {*arms.API_KEY_VARIABLES, "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
             & set(env)
         )
+
+
+def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
+    page_dir, tmp_path
+):
+    """`comment_answer` returns edited reply text and handles `no_reply` and emoji."""
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, arrangement_eval, eval_pages
+
+    publish(page_dir)
+    sample = tmp_path / "sample"
+    sample.mkdir()
+    run = eval_pages.Run("document", ROOT, sample, tmp_path / "shots")
+
+    asked = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"}
+    )
+    reply = thread_model.post_reply(
+        page_dir, {"parent": asked["id"], "responds": asked["id"]}, "blank  text"
+    )
+    assert reply is not None
+    thread_model.cmd_edit(page_dir, reply["id"], "`finance-ops pages`")
+    run.record("comment", {"event": asked["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == (
+        "Scope?\n`finance-ops pages`"
+    )
+
+    quiet = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks"}
+    )
+    thread_model.post_reply(
+        page_dir, {"parent": quiet["id"], "responds": quiet["id"]}, None, no_reply=True
+    )
+    run.record("comment", {"event": quiet["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == ""
+
+    reacted = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Looks good"},
+    )
+    thread_model.post_reply(
+        page_dir, {"parent": reacted["id"], "responds": reacted["id"]}, None, emoji="👍"
+    )
+    run.record("comment", {"event": reacted["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == "Looks good\n👍"
+
+    html_run = eval_pages.Run(
+        "document", ROOT, tmp_path / "html", tmp_path / "shots", condition="html"
+    )
+    assert arrangement_eval.comment_answer(html_run, "chat reply", page_dir) == (
+        "chat reply"
+    )
+
+
+def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
+    page_dir, tmp_path, monkeypatch
+):
+    """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, arrangement_eval
+
+    publish(page_dir)
+
+    def fake_author(run, _cwd):
+        (run.directory / "stream.jsonl").write_text(
+            "".join(
+                json.dumps({"type": "eval_phase", "phase": phase})
+                + "\n"
+                + json.dumps(
+                    {
+                        "type": "result",
+                        "result": f"chat phase {phase}",
+                        "is_error": False,
+                    }
+                )
+                + "\n"
+                for phase in (1, 2, 3, 4)
+            )
+        )
+        if not run.leaf_condition:
+            for phase in (1, 2, 3, 4):
+                dest = run.directory / f"page-phase{phase}"
+                dest.mkdir()
+                (dest / "index.html").write_text(f"<p>phase {phase}</p>")
+            return
+        source = tmp_path / f"live-{run.condition}"
+        shutil.copytree(page_dir, source)
+        for phase in (1, 2):
+            shutil.copytree(source, run.directory / f"page-phase{phase}")
+        asked = append_command(
+            source,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"},
+        )
+        run.record("comment", {"event": asked["id"]})
+        reply = thread_model.post_reply(
+            source, {"parent": asked["id"], "responds": asked["id"]}, "unedited"
+        )
+        assert reply is not None
+        shutil.copytree(source, run.directory / "page-phase3")
+        thread_model.cmd_edit(source, reply["id"], "edited in phase 4")
+        shutil.copytree(source, run.directory / "page-phase4")
+
+    monkeypatch.setattr(arrangement_eval, "author", fake_author)
+    monkeypatch.setattr(arrangement_eval, "capture", lambda _run: {})
+
+    leaf_work = tmp_path / "leaf-work"
+    leaf_work.mkdir()
+    leaf_result = arrangement_eval.execute_scenario(
+        "document", ROOT, leaf_work, shots=tmp_path / "shots", condition="leaf"
+    )
+    assert "error" not in leaf_result, leaf_result.get("error")
+    assert "edited in phase 4" in leaf_result["output"]
+    assert "unedited" not in leaf_result["output"]
+
+    html_work = tmp_path / "html-work"
+    html_work.mkdir()
+    html_result = arrangement_eval.execute_scenario(
+        "document", ROOT, html_work, shots=tmp_path / "shots", condition="html"
+    )
+    assert "error" not in html_result, html_result.get("error")
+    assert "<answer>\nchat phase 3\n</answer>" in html_result["output"]
+
+
+def test_delivery_eval_reads_edited_and_wordless_replies(
+    page_dir, tmp_path, monkeypatch
+):
+    """`delivery_eval` reads folded edited text and handles `no_reply` and emoji."""
+    from contextlib import contextmanager
+
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, delivery_eval
+
+    publish(page_dir)
+    work = tmp_path / "work"
+    work.mkdir()
+    scratch_dir = tmp_path / "scratch"
+    scratch_dir.mkdir()
+    page = scratch_dir / "page"
+
+    @contextmanager
+    def fake_scratch():
+        yield scratch_dir
+
+    class FakeSession:
+        url, running, answered, heard = "http://127.0.0.1:1/", False, 1, -10.0
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def records(self, **_kwargs):
+            yield from ({}, {}, {}, {})
+
+        def note(self, _record):
+            pass
+
+    answers = [
+        ("unedited", {}, "edited delivery answer"),
+        (None, {"no_reply": True}, None),
+        (None, {"emoji": "👍"}, None),
+    ]
+    count = 0
+
+    def fake_post(_self, payload):
+        nonlocal count
+        comment = append_command(
+            page,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": payload["text"],
+            },
+        )
+        text, kwargs, edited = answers[count]
+        count += 1
+        reply = thread_model.post_reply(
+            page, {"parent": comment["id"], "responds": comment["id"]}, text, **kwargs
+        )
+        if edited is not None:
+            assert reply is not None
+            thread_model.cmd_edit(page, reply["id"], edited)
+        return comment
+
+    monkeypatch.setattr(delivery_eval, "scratch", fake_scratch)
+    monkeypatch.setattr(
+        delivery_eval, "prepare", lambda _p, _s, dst: shutil.copytree(page_dir, dst)
+    )
+    monkeypatch.setattr(delivery_eval, "LiveChild", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery_eval, "LiveSession", FakeSession)
+    monkeypatch.setattr(
+        delivery_eval,
+        "PageClient",
+        type("FakeClient", (), {"__init__": lambda self, _u: None, "post": fake_post}),
+    )
+    monkeypatch.setattr(delivery_eval, "run_leaf", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        delivery_eval,
+        "comments",
+        lambda _case: [
+            {"name": str(i + 1), "text": f"m{i}", "injection": "idle"} for i in range(3)
+        ],
+    )
+    monkeypatch.setattr(delivery_eval.time, "monotonic", lambda: 0.0)
+    monkeypatch.setattr(
+        delivery_eval, "capture_measurements", lambda *_a: {"samples": []}
+    )
+    delivered = delivery_eval.execute_scenario("idle", ROOT, work)
+    assert delivered["metadata"]["texts"]["1"] == "edited delivery answer"
+    assert delivered["metadata"]["texts"]["2"] == ""
+    assert delivered["metadata"]["texts"]["3"] == "👍"
+    assert all(delivered["metadata"]["checks"][f"replied-{i}"] for i in (1, 2, 3))

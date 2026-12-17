@@ -144,7 +144,7 @@ const headLine = (scroller         ) =>
 // hold of where the user stepped in from, and a revision's handoff of the panel's view
 // (panel/floating-panel.js, `captureCurrentLocation`). A card holding its transcript through
 // one placement keeps the offset it reads and writes within that fit instead
-// (thread-preview.js), since the drawing it measures stays the same.
+// (margin-card.js), since the drawing it measures stays the same.
 export function readingIn(held         )                       {
   const transcript = held.querySelector(".lf-thread-transcript");
   if (!transcript) return null;

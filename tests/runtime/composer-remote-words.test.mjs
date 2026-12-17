@@ -89,7 +89,7 @@ const elsewhere = async (drafts) => {
 };
 
 test("words another tab types in an open comment paint no thread; a stroke or the box closing paints them once", async () => {
-  const anchor = { section: "remote-words" };
+  const anchor = { element: "remote-words" };
   composer.openComposer(anchor, "Words");
   const ctx = composerCtx(anchor);
   await elsewhere({ [ctx]: { words: "Words", anchor } });
@@ -104,7 +104,7 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   assert.deepEqual(paints, [stroke(1)]);
   // A reading that also lists another passage's draft still paints them once.
   paints = [];
-  const other = { section: "remote-other" };
+  const other = { element: "remote-other" };
   await elsewhere({
     [ctx]: { words: "Words....", anchor, drawing: stroke(2) },
     [composerCtx(other)]: { words: "Elsewhere", anchor: other },

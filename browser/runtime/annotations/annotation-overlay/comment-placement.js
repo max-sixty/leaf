@@ -1,6 +1,6 @@
 /* Compiled from comment-placement.ts by build/typescript.mjs; edit that file. */ /* Where a comment's surfaces stand: the comment box the user types in
    (annotations/composing/surface.js) and the thread card the sent comment becomes
-   (thread-preview.js). They are one comment at two moments, so one rule places
+   (margin-card.js). They are one comment at two moments, so one rule places
    both, and Send changes the surface without moving the place. What a reader sees
    them do is stated rule by rule in `placement-rules.json`, beside this module; this
    header says how the code keeps each rule, by its id, and which designs it rejected.
@@ -141,7 +141,7 @@
    grows a card clear of its words down over them. What joins it under its line never
    stands it taller than the room, unless it has stood that tall: in a card that
    fills the room, the transcript gives way to the draft and the line rises. One
-   that `rises` (`size-rises`, decided in thread-preview.js)
+   that `rises` (`size-rises`, decided in margin-card.js)
    holds its top but has the boundary's whole height, so the boundary
    lifts it as it outgrows the room below; its held top is the spot before that lift,
    so shrinking brings it back down to where it stood. Against
@@ -166,7 +166,7 @@
    target's bottom edge. The maintainer chose to keep this unpainted frame despite
    those downsides so typed words do not move at Send. Rejected alternatives:
    - Dropping the transparent padding (and gliding the card into bounds during Send's
-     `cardMotion` in `thread-preview.js`), which uses the empty edge space while typing
+     `cardMotion` in `margin-card.js`), which uses the empty edge space while typing
      and clamps onto nearby targets less often, but moves the typed words at Send near
      viewport edges or when placed above or below a target.
    - Letting the reserved row on the growing edge overhang the boundary, which lets the
@@ -184,13 +184,13 @@
    side, the left included, and its attachment limit stretches to take in the spot it
    was dropped at, so it stands there and still leaves with what it is about.
 
-   The card's preview (`thread-preview.js`) chooses the edge to preserve.
+   The card's preview (`margin-card.js`) chooses the edge to preserve.
    This solver knows only its physical attachment and landed rectangle. Focus and
    transcript landing at Send belong to `records/thread/reply-landing.js`; width retention
-   belongs to the preview's lifetime (`thread-preview.js`).
+   belongs to the preview's lifetime (`margin-card.js`).
 
    The maintainer approved the user-visible placement behavior this module shares with
-   `thread-preview.js`: the comment box's unpainted card-sized frame, typing-width growth
+   `margin-card.js`: the comment box's unpainted card-sized frame, typing-width growth
    and slim-to-wide card widening (`size-width`), split growth around the reply box
    (`under`, `stood`, `rises`), inner `data-bound` block clipping (`room-block`), and
    under/over height capping when at least `LEAST_CAPPED_HEIGHT` clears the subject with
@@ -753,7 +753,7 @@ const cardLine = () => rootLength("--lf-card-line");
 // Where `size-width` widens a card by its text: a block of words wider than it is tall
 // reads at a glance at the least width; a taller one reads as a column, which the
 // measure's lines halve. The shape needs no constant, so it follows the card's width
-// and face (thread-preview.js records the choice).
+// and face (margin-card.js records the choice).
 /** Whether any of `texts`, laid out at the width it stands at, stands taller than wide. */
 export const standsTall = (texts                   ) => {
   for (const text of texts) {

@@ -309,10 +309,10 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 83,
+    "protocol": 84,
     "draft": {
-      "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's section, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the composer reads only its current format.",
-      "since": 53,
+      "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the composer reads only its current format.",
+      "since": 54,
       "schema": {
         "type": "object",
         "properties": {
@@ -416,7 +416,7 @@
               }
             }
           },
-          "text": "A design comment is about how the page looks or behaves. Its anchor's `section` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-composer`. `part`, when present, describes the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Improve Leaf through use\"). Your reply names the stamped version that carries the fix."
+          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-composer`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Improve Leaf through use\"). Your reply names the stamped version that carries the fix."
         },
         {
           "when": {
@@ -519,7 +519,7 @@
           "text": "The user resolved the thread, which takes it off their list and retires any question you asked in it. A message or a pick of theirs there you have not answered stays owed: answer it as usual. What you say in the thread goes into it without reopening it, unless it asks them something. `leaf thread reopen <page> <message>` brings the thread back to their list, for news they would want to stop and read, such as that you could not do what they asked (`references/threads.md`)."
         }
       ],
-      "unresolve": [
+      "reopen": [
         {
           "text": "The user reopened a closed thread. Reopening needs no separate answer; if the thread's latest user message was never answered, `leaf page state <page> <message>` shows the `answer` still owed."
         }
@@ -628,14 +628,14 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose move your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\"; add `--resolve` with either to close the thread."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\"; add `--resolve` with either to close the thread."
         },
         {
           "when": { "required": ["discussed"] },
           "text": "The user's decisions in `discussed` are what their message is about, so they left On Me when the user wrote and return there once you answer, unless an open to-do names them in `gates`. Where your answer is a `--todo` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays off On Me until the to-do ends. Leave out one the user can decide now."
         },
         {
-          "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or section, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
+          "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
         },
         {
           "when": {
@@ -690,7 +690,7 @@
             "anchor": {
               "type": "object",
               "properties": {
-                "section": { "type": ["string", "null"] },
+                "element": { "type": ["string", "null"] },
                 "quote": { "type": "string" },
                 "datum": { "type": "string", "minLength": 1 },
                 "from": { "type": "string", "minLength": 1 },
@@ -698,16 +698,16 @@
                 "source_revision": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
                 "value": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
                 "identity": { "type": "string", "minLength": 1 },
-                "visual": { "type": "string", "minLength": 1 },
+                "part": { "type": "string", "minLength": 1 },
                 "prefix": { "type": "string" },
                 "suffix": { "type": "string" },
                 "detached": { "const": true },
-                "part": { "type": "string" }
+                "name": { "type": "string" }
               },
               "anyOf": [
                 {
-                  "required": ["section"],
-                  "properties": { "section": { "type": "string", "minLength": 1 } }
+                  "required": ["element"],
+                  "properties": { "element": { "type": "string", "minLength": 1 } }
                 },
                 {
                   "required": ["quote"],
@@ -719,15 +719,15 @@
                 }
               ],
               "dependentRequired": {
-                "datum": ["section"],
+                "datum": ["element"],
                 "source": ["datum"],
                 "source_revision": ["datum", "source"],
                 "value": ["datum", "source"],
                 "identity": ["datum"],
                 "from": ["datum", "quote"],
-                "part": ["section"],
+                "name": ["element"],
                 "detached": ["quote"],
-                "visual": ["section"]
+                "part": ["element"]
               },
               "additionalProperties": false
             },
@@ -833,7 +833,7 @@
             "holds": { "type": "string", "minLength": 1 },
             "obligation": { "const": true },
             "element": {
-              "description": "What the element the anchor's section names is, as the version the message was made on reads it, its words cut to fit (`gesture_words.element_words`). Admission writes it on any anchor with a section and no datum, so a thread about the element, or moved onto it off words in it, names it without reading that version, after a later one removes it too.",
+              "description": "What the element the anchor names is, as the version the message was made on reads it, its words cut to fit (`gesture_words.element_words`). Admission writes it on any anchor with an element and no datum, so a thread about the element, or moved onto it off words in it, names it without reading that version, after a later one removes it too.",
               "type": "object",
               "properties": {
                 "tag": { "type": "string", "minLength": 1 },
@@ -870,7 +870,7 @@
               "properties": {
                 "anchor": {
                   "not": {
-                    "anyOf": [{ "required": ["quote"] }, { "required": ["part"] }]
+                    "anyOf": [{ "required": ["quote"] }, { "required": ["name"] }]
                   }
                 }
               },
@@ -960,7 +960,7 @@
             "anchor": {
               "type": ["object", "null"],
               "properties": {
-                "section": { "type": ["string", "null"] },
+                "element": { "type": ["string", "null"] },
                 "quote": { "type": "string" },
                 "datum": { "type": "string", "minLength": 1 },
                 "from": { "type": "string", "minLength": 1 },
@@ -968,16 +968,16 @@
                 "source_revision": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
                 "value": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
                 "identity": { "type": "string", "minLength": 1 },
-                "visual": { "type": "string", "minLength": 1 },
+                "part": { "type": "string", "minLength": 1 },
                 "prefix": { "type": "string" },
                 "suffix": { "type": "string" },
                 "detached": { "const": true },
-                "part": { "type": "string" }
+                "name": { "type": "string" }
               },
               "anyOf": [
                 {
-                  "required": ["section"],
-                  "properties": { "section": { "type": "string", "minLength": 1 } }
+                  "required": ["element"],
+                  "properties": { "element": { "type": "string", "minLength": 1 } }
                 },
                 {
                   "required": ["quote"],
@@ -989,20 +989,20 @@
                 }
               ],
               "dependentRequired": {
-                "datum": ["section"],
+                "datum": ["element"],
                 "source": ["datum"],
                 "source_revision": ["datum", "source"],
                 "value": ["datum", "source"],
                 "identity": ["datum"],
                 "from": ["datum", "quote"],
-                "part": ["section"],
+                "name": ["element"],
                 "detached": ["quote"],
-                "visual": ["section"]
+                "part": ["element"]
               },
               "additionalProperties": false
             },
             "element": {
-              "description": "What the element the anchor's section names is, as the version the reply was made on reads it (`kinds.comment.record.properties.element`).",
+              "description": "What the element the anchor names is, as the version the reply was made on reads it (`kinds.comment.record.properties.element`).",
               "type": "object",
               "properties": {
                 "tag": { "type": "string", "minLength": 1 },
@@ -1758,12 +1758,12 @@
             "anchor": {
               "type": ["object", "null"],
               "properties": {
-                "section": {
+                "element": {
                   "type": "string",
                   "minLength": 1
                 }
               },
-              "required": ["section"],
+              "required": ["element"],
               "additionalProperties": false
             }
           },
@@ -1792,17 +1792,17 @@
             "author": { "type": "string", "minLength": 1 },
             "kind": { "const": "resolve" },
             "seq": { "type": "integer", "minimum": 1 },
-            "parent": { "type": "string", "minLength": 1 },
+            "thread": { "type": "string", "minLength": 1 },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" }
           },
-          "required": ["attention", "id", "ts", "author", "kind", "seq", "parent"],
+          "required": ["attention", "id", "ts", "author", "kind", "seq", "thread"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "parent"] }
+        "browser": { "required": ["kind", "thread"] }
       },
-      "unresolve": {
+      "reopen": {
         "undoable": true,
         "record": {
           "type": "object",
@@ -1811,17 +1811,17 @@
             "id": { "type": "string", "minLength": 1 },
             "ts": { "type": "string", "minLength": 1 },
             "author": { "type": "string", "minLength": 1 },
-            "kind": { "const": "unresolve" },
+            "kind": { "const": "reopen" },
             "seq": { "type": "integer", "minimum": 1 },
-            "parent": { "type": "string", "minLength": 1 },
+            "thread": { "type": "string", "minLength": 1 },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" }
           },
-          "required": ["attention", "id", "ts", "author", "kind", "seq", "parent"],
+          "required": ["attention", "id", "ts", "author", "kind", "seq", "thread"],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "parent"] }
+        "browser": { "required": ["kind", "thread"] }
       },
       "action": {
         "undoable": true,

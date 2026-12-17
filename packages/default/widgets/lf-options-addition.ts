@@ -1,7 +1,7 @@
 /* The option the author did not list: its draft, the `add` and `choose` bound to that
  * draft generation, and the inline-Markdown markup of each `add` in force.
  *
- * The field is Leaf's comment field (`CommentField`) on the draft Leaf keeps for `add`
+ * The field is Leaf's widget field (`WidgetField`) on the draft Leaf keeps for `add`
  * (`draft`), which the group's view draws in its cell (`AnotherOption`). Its words go
  * to the draft as the user writes them, with the pick they were written beside, and a
  * send records the add, as the draft's generation, and its pick through `RecordAction`:
@@ -16,7 +16,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { CommentField, draft, pageLinks } from "/runtime/widget-api.js";
+import { WidgetField, draft, pageLinks } from "/runtime/widget-api.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
 
@@ -159,7 +159,7 @@ export const AnotherOption = Html.component({
         : undefined,
     view: (h) => {
       const { group, canChoose } = h.props;
-      return CommentField(h, {
+      return WidgetField(h, {
         key: "field",
         props: {
           widget: group,

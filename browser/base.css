@@ -497,7 +497,7 @@ body {
   inherits: true;
   initial-value: 0px;
 }
-/* Lengths a script reads (thread-preview.js reads a card's shadow reach to leave room
+/* Lengths a script reads (margin-card.js reads a card's shadow reach to leave room
  * around reading-region clips; margin-layout.js reads the rail's hang), registered so it
  * gets resolved pixels whatever units the theme writes them in. */
 @property --lf-raise-1-drop {

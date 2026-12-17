@@ -95,7 +95,7 @@ leaf wait:
           - id: 1946b466
             title: null
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             resolved: null
             elided:
@@ -113,7 +113,7 @@ leaf wait:
             --file reply.md`: what changed and where it shows, in a sentence or
             two (or answer at once if no work is needed). The reply checks your
             saved edit and makes it live before posting. The declaration says whose
-            move your answer leaves, which completing what was asked doesn't settle.
+            turn your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When choices
@@ -128,7 +128,7 @@ leaf wait:
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
-            own passage or section, so describe changes there in words and link
+            own passage or element, so describe changes there in words and link
             only sections elsewhere as `[name](#section-id)`. Where an answer rests
             on a source, quote the whole passage it turns on, conditions included
             (collapse long passages in `<details>`).
@@ -137,7 +137,7 @@ leaf wait:
             revision: 1
             text: why here?
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             author: user
             id: 1946b466
@@ -175,7 +175,7 @@ Claude Code hook:
             - id: 1946b466
               title: null
               anchor:
-                section: plan
+                element: plan
                 quote: moves to Tuesdays
               resolved: null
               elided:
@@ -193,7 +193,7 @@ Claude Code hook:
               --file reply.md`: what changed and where it shows, in a sentence or
               two (or answer at once if no work is needed). The reply checks your
               saved edit and makes it live before posting. The declaration says
-              whose move your answer leaves, which completing what was asked doesn't
+              whose turn your answer leaves, which completing what was asked doesn't
               settle. `--obligation` when it is the user's (a decision, something
               to try or review before deciding, or an answer or permission) — puts
               the reply on On Me even where the decision itself is already there.
@@ -208,7 +208,7 @@ Claude Code hook:
             h2: >-
               Replies render as Markdown in a narrow card; keep points in short
               paragraphs or list items and fence code or markup. The thread already
-              reaches its own passage or section, so describe changes there in words
+              reaches its own passage or element, so describe changes there in words
               and link only sections elsewhere as `[name](#section-id)`. Where an
               answer rests on a source, quote the whole passage it turns on, conditions
               included (collapse long passages in `<details>`).
@@ -217,7 +217,7 @@ Claude Code hook:
               revision: 1
               text: why here?
               anchor:
-                section: plan
+                element: plan
                 quote: moves to Tuesdays
               author: user
               id: 1946b466
@@ -255,7 +255,7 @@ Codex queue:
           - id: 1946b466
             title: null
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             resolved: null
             elided:
@@ -273,7 +273,7 @@ Codex queue:
             --file reply.md`: what changed and where it shows, in a sentence or
             two (or answer at once if no work is needed). The reply checks your
             saved edit and makes it live before posting. The declaration says whose
-            move your answer leaves, which completing what was asked doesn't settle.
+            turn your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When choices
@@ -288,7 +288,7 @@ Codex queue:
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
-            own passage or section, so describe changes there in words and link
+            own passage or element, so describe changes there in words and link
             only sections elsewhere as `[name](#section-id)`. Where an answer rests
             on a source, quote the whole passage it turns on, conditions included
             (collapse long passages in `<details>`).
@@ -297,7 +297,7 @@ Codex queue:
             revision: 1
             text: why here?
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             author: user
             id: 1946b466
@@ -339,7 +339,7 @@ Codex App Server:
                 - id: 1946b466
                   title: null
                   anchor:
-                    section: plan
+                    element: plan
                     quote: moves to Tuesdays
                   resolved: null
                   elided:
@@ -357,7 +357,7 @@ Codex App Server:
                   <answer.ref> <declaration> --file reply.md`: what changed and
                   where it shows, in a sentence or two (or answer at once if no
                   work is needed). The reply checks your saved edit and makes it
-                  live before posting. The declaration says whose move your answer
+                  live before posting. The declaration says whose turn your answer
                   leaves, which completing what was asked doesn't settle. `--obligation`
                   when it is the user's (a decision, something to try or review
                   before deciding, or an answer or permission) — puts the reply
@@ -373,7 +373,7 @@ Codex App Server:
                 h2: >-
                   Replies render as Markdown in a narrow card; keep points in short
                   paragraphs or list items and fence code or markup. The thread
-                  already reaches its own passage or section, so describe changes
+                  already reaches its own passage or element, so describe changes
                   there in words and link only sections elsewhere as `[name](#section-id)`.
                   Where an answer rests on a source, quote the whole passage it
                   turns on, conditions included (collapse long passages in `<details>`).
@@ -382,7 +382,7 @@ Codex App Server:
                   revision: 1
                   text: why here?
                   anchor:
-                    section: plan
+                    element: plan
                     quote: moves to Tuesdays
                   author: user
                   id: 1946b466

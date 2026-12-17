@@ -187,7 +187,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     assert thread_id
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": thread_id},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": thread_id},
     )
     told(fresh)
     expect(

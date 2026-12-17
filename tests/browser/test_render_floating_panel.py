@@ -506,7 +506,7 @@ def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     for other in others:
         append_carried_log_record(
             serve.page_dir,
-            {"kind": "resolve", "author": "user", "parent": roots[other]},
+            {"kind": "resolve", "author": "user", "thread": roots[other]},
         )
     page = floating(browser, url)
     open_threads(page)
@@ -555,7 +555,7 @@ def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     (resolved,) = (
         event["id"]
         for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "resolve" and event["parent"] == roots[first]
+        if event["kind"] == "resolve" and event["thread"] == roots[first]
     )
     append_carried_log_record(
         serve.page_dir,
@@ -573,7 +573,7 @@ def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     # Another tab of the user's reopens one of the others, so ⌘Z would take that.
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "unresolve", "author": "user", "parent": roots[others[0]]},
+        {"kind": "reopen", "author": "user", "thread": roots[others[0]]},
     )
     told(page)
     expect(undo).to_have_count(0)
@@ -1148,7 +1148,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     box.focus()
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     expect(words).to_have_text("Reply…")
-    agent({"kind": "resolve", "parent": root})
+    agent({"kind": "resolve", "thread": root})
     notice = page.locator(".lf-fp-head .lf-thread-news")
     expect_preview_words(notice, "Resolved")
     expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
@@ -1222,7 +1222,7 @@ def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
     root = panel_comment(
         serve.page_dir,
         "Which jobs should start first once the export and the reconciler have landed?",
-        {"section": "p0"},
+        {"element": "p0"},
         author="agent",
     )
     context = browser.new_context(
@@ -1266,7 +1266,7 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(browser, s
     root = panel_comment(
         serve.page_dir,
         "Which jobs should start first once the export has landed?",
-        {"section": "p0"},
+        {"element": "p0"},
         author="agent",
     )
     agent_said(
@@ -1469,7 +1469,7 @@ def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
     url = serve(LONG_PAGE, comments=3)
     settled_thread = panel_comment(serve.page_dir, "Is the window long enough?")
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": settled_thread}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": settled_thread}
     )
     page = floating(browser, url)
     open_threads(page)
@@ -1853,9 +1853,9 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
     lands on the first row it named. Later news holds the rows still behind the notice.
     A tab press draws the list whole, a row it held included."""
     url = serve(LONG_PAGE, comments=3)
-    root = panel_comment(serve.page_dir, "Is the opening right?", {"section": "p0"})
+    root = panel_comment(serve.page_dir, "Is the opening right?", {"element": "p0"})
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": root}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": root}
     )
     page = floating(browser, url)
     show_resolved(page)
@@ -1916,7 +1916,7 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
 
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Claude", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Claude", "thread": root},
     )
     told(page)
     expect_preview_words(notice, "1 thread resolved")
@@ -1983,7 +1983,7 @@ def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     and Enter on the notice unfolds Resolved, where the row now stands, and lands on
     it."""
     url = serve(LONG_PAGE, comments=2)
-    settling = panel_comment(serve.page_dir, "Is the opening right?", {"section": "p0"})
+    settling = panel_comment(serve.page_dir, "Is the opening right?", {"element": "p0"})
     page = floating(browser, url)
     open_threads(page)
     view = page.locator(panel_view("threads"))
@@ -1993,7 +1993,7 @@ def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     notice = page.locator(".lf-fp-joined .lf-thread-news")
 
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": settling}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": settling}
     )
     told(page)
     expect_preview_words(notice, "1 thread resolved")
@@ -2023,11 +2023,11 @@ def agenda_threads(page_dir):
     """Three threads in the log in the order they were started: one on the later
     passage, one on the page as a whole, then one on the earlier passage."""
     panel_comment(
-        page_dir, "Is lunch provided?", {"section": "lunch", "quote": "schedule leaves"}
+        page_dir, "Is lunch provided?", {"element": "lunch", "quote": "schedule leaves"}
     )
     panel_comment(page_dir, "Who signs off?")
     panel_comment(
-        page_dir, "Kickoff length", {"section": "agenda", "quote": "one more topic"}
+        page_dir, "Kickoff length", {"element": "agenda", "quote": "one more topic"}
     )
 
 
@@ -3173,7 +3173,7 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     panel_comment(
         serve.page_dir,
         "Is the window long enough?",
-        {"section": "gone", "quote": words + "FINAL WORDS"},
+        {"element": "gone", "quote": words + "FINAL WORDS"},
     )
     page = floating(browser, url)
     # First verify the 3-line quote clamp & expand control on the panel's thread view.
@@ -4234,7 +4234,7 @@ def test_thread_walk_pips_stay_through_resolving_and_switching(browser, serve):
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": section},
+                "anchor": {"element": section},
                 "text": text,
             },
         )
@@ -5370,7 +5370,7 @@ def test_a_failed_save_is_an_error_until_the_next_valid_one(browser, serve):
 
 def test_a_hosted_copies_agent_is_on_call(browser, serve):
     """On a host that answers every comment itself, as Leaf's website does, the agent
-    is on call: the leaf wears listening's tone and the field says the host's agent
+    is on call: the leaf wears the ready tone and the field says the host's agent
     awaits."""
     page = floating(
         browser,
@@ -6260,7 +6260,7 @@ def test_a_thread_the_page_draws_nowhere_opens_in_the_panel(browser, serve):
     panel_comment(
         serve.page_dir,
         "Should the rollout pause on Fridays?",
-        anchor={"section": "p3", "quote": "Paragraph 3."},
+        anchor={"element": "p3", "quote": "Paragraph 3."},
         author="agent",
         obligation=True,
     )
@@ -6283,7 +6283,7 @@ def test_a_reply_s_widget_stands_in_its_card(browser, serve):
     root = panel_comment(
         serve.page_dir,
         "Which job should come first?",
-        {"section": "p3", "quote": "Paragraph 3."},
+        {"element": "p3", "quote": "Paragraph 3."},
     )
     thread_model.post_reply(
         serve.page_dir,
@@ -6309,7 +6309,7 @@ def test_a_thread_s_messages_read_alike_in_its_card_and_the_panel(browser, serve
     panel_comment(
         serve.page_dir,
         "Which job should come first?",
-        {"section": "p3", "quote": "Paragraph 3."},
+        {"element": "p3", "quote": "Paragraph 3."},
     )
     page = floating(browser, url)
     page.locator("body").focus()
@@ -6399,7 +6399,7 @@ def test_a_thread_whose_words_are_gone_keeps_its_quotation_in_the_panel(browser,
     panel_comment(
         serve.page_dir,
         "Does this still apply?",
-        {"section": "gone", "quote": words + "FINAL WORDS"},
+        {"element": "gone", "quote": words + "FINAL WORDS"},
     )
     page = floating(browser, url)
     page.locator("body").focus()
@@ -6432,7 +6432,7 @@ def test_a_thread_s_words_start_on_its_head_s_edge(browser, serve):
     root = panel_comment(
         serve.page_dir,
         "Is the window long enough?",
-        anchor={"section": "p3", "quote": "Paragraph 3."},
+        anchor={"element": "p3", "quote": "Paragraph 3."},
     )
     # An untitled thread's head reads Untitled; measure an actual thread title.
     append_carried_log_record(
@@ -7611,7 +7611,7 @@ def test_a_tall_thread_view_expands_from_its_head_and_collapses_from_its_height(
     height instead of clamping to narrow headroom on frame 0."""
     url = serve(LONG_PAGE)
     thread_id = panel_comment(
-        serve.page_dir, "Opening turn in a tall thread.", anchor={"section": "p0"}
+        serve.page_dir, "Opening turn in a tall thread.", anchor={"element": "p0"}
     )
     for i in range(18):
         append_carried_log_record(
@@ -7956,7 +7956,7 @@ def test_on_me_card_comment_button_opens_anchored_composer(browser, serve):
     section = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();
       const { readAtom } = await window.__lfWidgetApi();
-      return readThreads(readAtom).composing?.anchor?.section ?? null;
+      return readThreads(readAtom).composing?.anchor?.element ?? null;
     }""")
     assert section == "ship-q"
     editor.press("Escape")

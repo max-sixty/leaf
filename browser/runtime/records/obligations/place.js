@@ -35,7 +35,7 @@
      thread's resolved anchor (`resolveThreadPlace`, sharing `anchor-placement.js`'s
      quote index) for a row about an anchored thread; a widget an agent's message holds
      is matched where the page draws it in `userBy`, just as `heldBy` matches
-     `inMessages`. Unanchored threads and page-wide to-dos stand in no region.
+     `inMessages`. Page comments and page-wide to-dos stand in no region.
      `places` maps each obligation id in `user` or `all` to its resolved `Element` inside
      `region`, as the page stands when it is read. Because the queues' `on_user` already
      groups conversational questions onto their unanswered page widget via `also` while
@@ -394,7 +394,7 @@ function drawnInMessages   (
     return Boolean(
       thread &&
       seated.has(thread.id) &&
-      inSource(page, thread.anchor?.section ?? undefined),
+      inSource(page, thread.anchor?.element ?? undefined),
     );
   });
 }

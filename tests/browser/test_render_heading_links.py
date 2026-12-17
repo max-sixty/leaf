@@ -293,7 +293,7 @@ def test_a_headings_link_follows_the_last_line_when_narrow_and_stacks_below_pins
             "revision": 1,
             "id": "c-narrow",
             "text": "Which is simpler?",
-            "anchor": {"section": "q-narrow"},
+            "anchor": {"element": "q-narrow"},
         },
         {
             "kind": "comment",
@@ -301,7 +301,7 @@ def test_a_headings_link_follows_the_last_line_when_narrow_and_stacks_below_pins
             "revision": 1,
             "id": "c-tight",
             "text": "Note on tight section",
-            "anchor": {"section": "tight"},
+            "anchor": {"element": "tight"},
         },
     ]
     url = live_url(serve(source, events=events))

@@ -79,7 +79,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
     assert page.evaluate("() => document.scrollingElement.scrollTop") == before
     expect(page.locator(".lf-margin-thread")).to_have_count(1)
     expect(preview).not_to_contain_text("options · choose")
-    close = preview.get_by_role("button", name="Dismiss thread view", exact=True)
+    close = preview.get_by_role("button", name="Close thread card", exact=True)
     resolve = preview.get_by_role("button", name="Resolve thread", exact=True)
     expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
     expect(resolve.locator('svg[data-lf-icon="check"]')).to_have_count(1)
@@ -143,7 +143,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
                 "kind": "resolve",
                 "author": "agent",
                 "agent": "Codex",
-                "parent": preview.locator(".lf-page-thread").get_attribute(
+                "thread": preview.locator(".lf-page-thread").get_attribute(
                     "data-lf-thread"
                 ),
             },

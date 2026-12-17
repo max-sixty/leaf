@@ -69,7 +69,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
 
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"
-    assert event["anchor"] == {"section": "map-trail"}
+    assert event["anchor"] == {"element": "map-trail"}
     assert event["text"] == "This bend is the part I mean."
     drawing = event["drawing"]
     assert drawing["viewport"] == page.evaluate(
@@ -373,7 +373,7 @@ def test_strokes_join_one_drawing_until_it_is_sent_and_escape_leaves(browser, se
         page.keyboard.press("ControlOrMeta+Enter")
 
     event = events_model.read_events(serve.page_dir)[-1]
-    assert event["anchor"] == {"section": "prose"}
+    assert event["anchor"] == {"element": "prose"}
     assert event["text"] == "All of these."
     first, second, third = event["drawing"]["strokes"]
     assert min(len(first), len(second), len(third)) >= 2
@@ -426,7 +426,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
     with sending(page, "the drawing on the swatch"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = events_model.read_events(serve.page_dir)[-1]
-    assert event["anchor"] == {"section": "swatch"}
+    assert event["anchor"] == {"element": "swatch"}
     ink = page.locator(f'.lf-drawing-posted[data-lf-thread="{event["id"]}"] path')
     ink_color = ink.evaluate("path => getComputedStyle(path).stroke")
     page.set_viewport_size({"width": 1200, "height": 900})
@@ -505,7 +505,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": event["revision"],
-            "anchor": {"section": "gone"},
+            "anchor": {"element": "gone"},
             "drawing": event["drawing"],
         },
     )

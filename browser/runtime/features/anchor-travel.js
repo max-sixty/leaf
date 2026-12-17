@@ -65,7 +65,7 @@ import {
   resolveAnchor,
   revealAddressed,
   revealAnchor,
-  sectionOf,
+  elementOf,
   awaitsDrawing,
 } from "../readings/anchor-resolution.js";
 import { placeHolder, showsContents } from "../dom/geometry.js";
@@ -422,7 +422,7 @@ export function createAnchorTravel({
     };
     const destination = resolve();
     const datum = anchor.datum;
-    const source = datum ? sectionOf(anchor) : null;
+    const source = datum ? elementOf(anchor) : null;
     if (!destination && !source) return false;
     const departure = prepareNavigationStep();
     departure.plan(destination?.where ?? source, {
@@ -431,7 +431,7 @@ export function createAnchorTravel({
     if (source && datum) {
       const drawn = revealAnchor(source, anchor, mayArrive);
       if (drawn) await drawn;
-      if (!mayArrive() || sectionOf(anchor) !== source) return false;
+      if (!mayArrive() || elementOf(anchor) !== source) return false;
     }
     return arrive(resolve, { intent: mayArrive, departure });
   }
@@ -713,11 +713,11 @@ export function createAnchorTravel({
   // diff opens the file an earlier line was in.
   async function drawThread(id        , mayArrive            ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
-    if (!anchor?.visual && !anchor?.datum) return mayArrive();
-    const source = sectionOf(anchor);
+    if (!anchor?.part && !anchor?.datum) return mayArrive();
+    const source = elementOf(anchor);
     const drawn = source && revealAnchor(source, anchor, mayArrive);
     if (drawn) await drawn;
-    if (!mayArrive() || sectionOf(anchor) !== source) return false;
+    if (!mayArrive() || elementOf(anchor) !== source) return false;
     await refreshThread();
     return mayArrive();
   }
@@ -776,7 +776,7 @@ export function createAnchorTravel({
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
     if (drawn) {
-      if ((anchor?.visual || anchor?.datum) && !targetElement(placement)) return false;
+      if ((anchor?.part || anchor?.datum) && !targetElement(placement)) return false;
       if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
       const landing = threadLanding(id, null, block);
       if (!landing || !mayArrive()) return false;
@@ -789,7 +789,7 @@ export function createAnchorTravel({
     // stands in for opens thousands of pixels below it. One readable now is already
     // there where the landing below, at its `block`, would move nothing, so history
     // judges the placement the scroll makes (`threadLanding`).
-    if (destination || anchor?.visual || anchor?.datum)
+    if (destination || anchor?.part || anchor?.datum)
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
         there: () => destination !== null && alreadyShown(destination, { block }),
       });
@@ -807,12 +807,12 @@ export function createAnchorTravel({
     return arrive(
       () => {
         const placement = placedThread(readAtom, id);
-        const source = anchor?.visual ? sectionOf(anchor) : null;
+        const source = anchor?.part ? elementOf(anchor) : null;
         const target = !focus
           ? null
           : part
             ? threadFocusTarget(id, { part, page: true })
-            : (anchor?.visual && source && addressedFocus(source, anchor.visual)) ||
+            : (anchor?.part && source && addressedFocus(source, anchor.part)) ||
               (targetElement(placement) ?? targetPlace(placement));
         return threadLanding(id, target, block);
       },

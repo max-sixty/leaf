@@ -274,7 +274,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     comment = next(
         e for e in events_model.read_events(directory) if e["kind"] == "comment"
     )
-    assert comment["anchor"]["visual"] == target
+    assert comment["anchor"]["part"] == target
     user.keyboard.press("Escape")
     second_page_source.click()
     user.keyboard.press("t")
@@ -471,7 +471,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         user.keyboard.press("ControlOrMeta+Enter")
     drawing = events_model.read_events(directory)[-1]
     assert drawing["kind"] == "comment" and drawing["drawing"]
-    assert drawing["anchor"]["visual"] == captured
+    assert drawing["anchor"]["part"] == captured
     posted = user.locator(f'.lf-drawing-posted[data-lf-thread="{drawing["id"]}"]')
     expect(posted).to_have_count(1)
     user.keyboard.press("Escape")

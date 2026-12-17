@@ -1,9 +1,9 @@
-Use `lf-playground` when the reader judges a design by operating it:
-tuning settings against a live preview, comparing candidates through
-controls they share, or stepping through states without submitting a
-choice (`explore`). A choice the reader can
-judge from each option's own pictures and words can use `lf-options`
-instead.
+Use `lf-playground` when the reader tunes settings against a live
+preview, compares candidates through shared controls, approves editable
+wording or a multi-field proposal as one submitted snapshot, or steps
+through states without submitting a choice (`explore`). A fixed choice
+the reader judges from each option's own pictures and words can use
+`lf-options` instead.
 
 ## What the reader is deciding
 
@@ -14,15 +14,12 @@ control for scale can help them explore quickly if they can also see
 the type sizes in points that will go to the printer.
 
 For a change to an existing design, put today's version beside the
-candidates. Put `class="lf-compare"` on the container holding side-by-side
-preview cards or candidates (`.lf-compare` in the vocabulary) so matching
-headers, captions, and previews stay level when text wraps. Use the real
-component with its own assets and behaviour where possible. Hold the
-starting content, scale and state constant so differences mean what they
-appear to mean. Keep the controls and the parts being compared still as
-settings change. Whole pages can run in `<lf-sample window>`
-(`references/live-samples.md`), and `lf-motion` can play several
-animations in sync.
+candidates. Use the real component with its own assets and behaviour
+where possible. Hold the starting content, scale and state constant so
+differences mean what they appear to mean. Keep the controls and the
+parts being compared still as settings change. Whole pages can run in
+`<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can
+play several animations in sync.
 
 ## Arrange the comparison
 
@@ -32,7 +29,10 @@ stage container so the preview and controls fill the window (especially with
 `controls="rail"`). Use `data-width="available"` when embedding a playground
 inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
-change. Direct stage children stay unwrapped inside `<lf-playground>`:
+change. Set side-by-side candidates in a `.lf-compare` container (its
+vocabulary entry says how) so their headers, captions and previews stay
+level when one wraps. Direct stage children stay unwrapped inside
+`<lf-playground>`:
 
 - A direct `<aside>` puts shared submitted choices in a sticky top bar by
   default, with any `<lf-playground-preset>` buttons above it. Add

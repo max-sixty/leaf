@@ -2926,7 +2926,7 @@
     return true;
   };
   // A runtime box that declares it may widen (`data-lf-widens`), as a thread card at its
-  // least width does until a long message arrives (thread-preview.js), may grow at one
+  // least width does until a long message arrives (margin-card.js), may grow at one
   // inline edge, keeping the other and its top, and carry all it holds as its words
   // take the new width. It is the one case where news may carry controls or words
   // sideways, which the user chose for a card that widens once. One that also declares
@@ -3007,7 +3007,7 @@
   //
   // A scrollport that declares it stands on its foot (`data-lf-rises`), as the floating
   // panel's thread view stands on its row and a margin card on the edge it holds
-  // (thread-preview.js), instead rises at its head as it grows with that growth,
+  // (margin-card.js), instead rises at its head as it grows with that growth,
   // keeping its sides. It may grow at its foot too, by the rest: a margin card held by
   // its top grows down to the window's foot and rises for the rest in one frame. Its
   // rise and its foot's growth together come to no more than the growth. Its
@@ -3017,7 +3017,7 @@
   // scrollport, such as the view's name, rises with it by the same distance and no
   // more. This is the one place news may carry what is read without a gesture (the
   // user's choices, recorded at `answersAtOnce` in `panel/panel-thread-controller.ts`, where an answer
-  // the user waits for grows the panel's thread view, and in thread-preview.js's header,
+  // the user waits for grows the panel's thread view, and in margin-card.js's header,
   // where news lifts a margin card's head as it holds its foot or its reply box's top,
   // or rises beside its subject). A port whose floating surface switched planes in
   // the step, as a margin card does when it grows past the window's foot, is judged

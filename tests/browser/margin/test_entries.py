@@ -233,7 +233,7 @@ def test_an_unchanged_repaint_cannot_cancel_a_margin_entry_press(browser, serve)
         "author": "user",
         "revision": 1,
         "text": "Hold this thread margin entry across a state repaint.",
-        "anchor": {"section": "how-cap"},
+        "anchor": {"element": "how-cap"},
     }
     another = {
         **comment,
@@ -1139,7 +1139,7 @@ def test_a_row_leaving_renames_the_focused_row_after_it(browser, serve):
     last.focus()
     expect(last).to_have_attribute("aria-label", re.compile(r"3 of 3"))
     append_command(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": roots[0]["id"]}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": roots[0]["id"]}
     )
     told(page)
     expect(page.locator('[data-lf-margin-for="line-1"]')).to_have_count(0)
@@ -1185,7 +1185,7 @@ def test_threads_on_two_parts_of_a_picture_stand_an_entry_each_tracing_its_part(
     url = serve(
         PICTURE_PARTS_PAGE,
         events=[
-            {**_comment_on(picture), "anchor": {"section": picture, "visual": visual}}
+            {**_comment_on(picture), "anchor": {"element": picture, "part": visual}}
             for picture, visuals in parts.items()
             for visual in visuals
         ],
@@ -1276,9 +1276,7 @@ def test_a_thread_s_margin_entry_follows_its_part_to_where_a_new_version_draws_i
     url = serve(
         leaf_page("moved parts", '<h1 id="t">Parts</h1>' + before),
         packages=("default", "diagram", "timeline"),
-        events=[
-            {**_comment_on(picture), "anchor": {"section": picture, "visual": part}}
-        ],
+        events=[{**_comment_on(picture), "anchor": {"element": picture, "part": part}}],
     )
     page = open_page(browser, live_url(url))
     resized(page, 1440, 900)

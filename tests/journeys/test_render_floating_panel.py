@@ -700,7 +700,7 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
 <script id="history" type="application/json">
 [{"id":"question","kind":"comment","author":"user","text":"Can we schedule lunch?"},
  {"id":"answered","kind":"comment","author":"user","text":"Is the room booked?"},
- {"id":"settled","kind":"resolve","author":"user","parent":"answered"}]
+ {"id":"settled","kind":"resolve","author":"user","thread":"answered"}]
 </script>
 <lf-sample id="sample" window>
   <template id="sample-page" data-sample data-sample-events="history">
@@ -897,7 +897,7 @@ def test_a_thread_s_keys_answer_in_its_view(browser, serve):
     expect(thread).to_be_focused()
     with sending(page, "the reopen"):
         page.keyboard.press("Shift+r")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "unresolve"
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "reopen"
     expect(settle).to_have_accessible_name("Resolve thread")
 
 
@@ -1045,7 +1045,7 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     panel_comment(
         serve.page_dir,
         "First thread with a comparison table to read.",
-        anchor={"section": "p0"},
+        anchor={"element": "p0"},
     )
     panel_comment(serve.page_dir, "Second thread in the queue.")
     page = floating(browser, url)

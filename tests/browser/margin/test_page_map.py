@@ -94,7 +94,7 @@ DUPLICATE_REGION_COMMENTS = [
         "author": "user",
         "revision": 1,
         "text": "Check this subject.",
-        "anchor": {"section": section},
+        "anchor": {"element": section},
     }
     for section in ("current-deployment", "current-summary", "proposed-deployment")
 ]
@@ -160,7 +160,7 @@ PAGE_MAP_EVENTS = [
         "author": "user",
         "revision": 1,
         "text": f"Map note {n}",
-        "anchor": {"section": f"map-{n}"},
+        "anchor": {"element": f"map-{n}"},
     }
     for n in range(1, 13)
 ]
@@ -1150,7 +1150,7 @@ def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):
         "author": "user",
         "revision": 1,
         "text": "Check the squirrel baffle fit.",
-        "anchor": {"section": "t-parser"},
+        "anchor": {"element": "t-parser"},
     }
     url = serve(REPORT_PAGE, events=[comment])
     sent = CliRunner().invoke(
@@ -1203,7 +1203,7 @@ def test_a_page_drawing_its_own_annotations_keeps_page_map_and_the_at_work_bar(
             "author": "user",
             "revision": 1,
             "text": "Say which way?",
-            "anchor": {"section": "b", "quote": "Beta reads one way."},
+            "anchor": {"element": "b", "quote": "Beta reads one way."},
         },
     )
     record_claim(serve.page_dir)
@@ -1417,7 +1417,7 @@ def test_an_open_small_screen_map_reconciles_arriving_meanings(browser, serve):
             "agent": "Claude",
             "revision": 1,
             "text": "A second reading arrived while the map was open.",
-            "anchor": {"section": "bracket"},
+            "anchor": {"element": "bracket"},
         },
     )
     told(page)
@@ -1462,7 +1462,7 @@ COMMENT_ON_TOPIC = {
     "author": "user",
     "revision": 1,
     "text": "Is this the plan?",
-    "anchor": {"section": "topic"},
+    "anchor": {"element": "topic"},
 }
 
 

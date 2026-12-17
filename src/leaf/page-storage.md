@@ -127,7 +127,7 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   locating it for the owning session's discovery, which admits a locator only when the
   claim names that session, so a stale locator cannot take back a transferred page
   (`claims.held_claims`, `claims.retire_claim`). `page init` on a fresh page clears the
-  prior claim and its locator.
+  prior claim across shapes and its locator.
 
 - `<state-home>/http-connections/<page-key>.json` — the host's grants of authenticated
   HTTPS reads (`http_connections.CONNECTIONS`), each one origin, one credential header
@@ -136,7 +136,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   from the binding process's environment. Grants sit outside page resources, revisions
   and exports, so copying or publishing a page confers no access; samples and captured
   previews can't use them. The grant trusts every GET path on its origin, and the
-  module header owns what a request may do.
+  module header owns what a request may do. `page init` on a fresh page removes every
+  stored grant for the path across shapes.
 
 - `<state-home>/rows/<page-key>.json` — disposable output of a serving page's own
   activity, for its neighbours (`server_rows.py`). No page's fold reads it.
@@ -145,7 +146,7 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   (`render_reading.py`), for its server (`handover_pass.py`), for the
   parts `leaf page state` lists and for the parts `leaf thread create --part` and
   `leaf thread reply --part` take. No page's fold reads it, and without it a version is
-  read again.
+  read again. `page init` on a fresh page removes the prior reading across shapes.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — disposable single-pass visual-parts
   cache written by on-demand `drawn_anchor.drawn_visuals` (targeted

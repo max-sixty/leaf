@@ -1,14 +1,16 @@
 /* Distinguish the outer Fleet page's floating chrome from framed child Leaf pages.
- * Derive the intermediate token on `.lf-chrome` from inherited `--lf-ground` (which
- * equals `--lf-paper` on `:root`) so overriding `--lf-paper` on the chrome parts neither
- * self-references nor reads `--lf-paper` directly. Clamped lightness keeps the
- * lavender/plum tint visible even when the ground is pure white (`l = 1`) or near-black. */
-& {
+ * The tint keys on the page holding `<lf-fleet>`, so another page in the same layer
+ * keeps Leaf's chrome as it is. Derive the intermediate token on `.lf-chrome` from
+ * inherited `--lf-ground` (which equals `--lf-paper` on `:root`) so overriding
+ * `--lf-paper` on the chrome parts neither self-references nor reads `--lf-paper`
+ * directly. Clamped lightness keeps the lavender/plum tint visible even when the
+ * ground is pure white (`l = 1`) or near-black. */
+:root:has(lf-fleet) & {
   --lf-fleet-chrome-paper: oklch(
     from var(--lf-ground) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
   );
 }
 
-:is([part~="panel"], [part~="card"], [part~="comment-box"]) {
+:root:has(lf-fleet) & :is([part~="panel"], [part~="card"], [part~="comment-box"]) {
   --lf-paper: var(--lf-fleet-chrome-paper);
 }

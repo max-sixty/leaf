@@ -471,11 +471,9 @@ schemes (such as `reading`), check both in the screenshots `page check --render`
 
 ### Leaf's chrome
 
-Chrome inherits the tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`), colour
-scheme, and text direction set on `:root` or `body`. It ignores other page rules, except
-rules heavier than a single class (`body.dark button`) or inside a cascade layer — which
-also style chrome unless their selectors target the page's own elements. To restyle one
-chrome surface, target its public `part`:
+Chrome inherits role tokens, colour scheme, and text direction from `:root` or `body`. It
+ignores other page rules unless heavier than one class (`body.dark button`) or in a
+cascade layer — scope those to page elements. Target a chrome surface by its `part`:
 
 | Part       | Surface                                             |
 | ---------- | --------------------------------------------------- |
@@ -483,16 +481,14 @@ chrome surface, target its public `part`:
 | `card`     | a thread card                                       |
 | `composer` | the comment box, and the choices a selection offers |
 
-Set role tokens (`--lf-paper`, `--lf-ink`, `--lf-accent`, `--lf-ok`, `--lf-r`, `--lf-sans`)
-on `[part~="panel"]`, `[part~="card"]` or `[part~="composer"]` from any sheet, and Leaf
-derives that part's surfaces, neutrals, tints, focus ring, corners and fonts from them.
-Each part derives these itself, so the parts ignore a derived token such as `--lf-card`
-set only on `:root`; set it on the parts as well. Put non-token rules in `chrome.css`:
-Leaf nests them inside `.lf-chrome` above its own rules (use `&` for outer selectors such
-as `html.dark & [part~="panel"]`). `ThreadCards` threads sit outside chrome.
+Set role tokens (`--lf-paper`, `--lf-ink`, `--lf-accent`, `--lf-ok`, `--lf-r`,
+`--lf-sans`) on those parts from any sheet; Leaf derives each part's surfaces, neutrals,
+tints, focus ring, corners, and fonts locally, so derived tokens like `--lf-card` set
+only on `:root` do not reach them (set those on the parts too). Put non-token rules in
+`chrome.css` (nested in `.lf-chrome`; use `&` for outer selectors like
+`html.dark & [part~="panel"]`). `ThreadCards` sit outside chrome.
 
 ## Pages without Leaf
 
-Widget modules run only with Leaf's runtime (served pages or exports including it). For
-a standalone copy without Leaf (to attach or host elsewhere), run `leaf page export`
+Widgets need Leaf's runtime. For a standalone HTML copy, run `leaf page export`
 (`serving-pages.md`, "Exported files"); it preserves what each widget drew.

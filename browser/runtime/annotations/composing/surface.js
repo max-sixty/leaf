@@ -1751,7 +1751,6 @@ export function createResponseSurface({
     closeBox: anchoredCommentBox.closeBox,
     syncResponseOptions: anchoredCommentBox.syncResponseOptions,
     draftDrawing: anchoredCommentBox.draftDrawing,
-    heldDrawings: anchoredCommentBox.heldDrawings,
     setDraftDrawing: anchoredCommentBox.setDraftDrawing,
     commentHint,
     commentBadge,

@@ -86,7 +86,10 @@ import {
   alike,
   commentContext,
   anchoredCommentBoxCtx,
+  draftContexts,
   draftsAtom,
+  isAnchoredCommentBoxDraft,
+  loadDraft,
 } from "../../records/drafts.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
@@ -133,6 +136,33 @@ export const anchoredCommentBoxDraft = (get: AtomRead): ThreadDraft => ({
   about: get(pendingAbout.atom),
   drawing: get(pendingDrawing.atom),
 });
+/** A passage's draft as the box keeps it, its words beside the rest, or null. */
+export const anchoredCommentBoxRecord = (ctx: string) => {
+  const draft = loadDraft(ctx);
+  return draft && isAnchoredCommentBoxDraft(draft.payload)
+    ? { ...draft.payload, text: draft.text }
+    : null;
+};
+/** Every passage's draft that holds a drawing, box up or not, read through `get`: each is
+ *  ink the user drew and has neither sent nor taken back, so the page shows all of it.
+ *  The open box's drawing is the one it holds now; `open` says the box stands on it. */
+export function heldDrawings(get: AtomRead) {
+  get(draftsAtom);
+  const at = anchoredCommentBoxCtx(get(pendingAnchor.atom));
+  const held = [];
+  for (const ctx of draftContexts()) {
+    if (!ctx.startsWith(COMMENT_SESSION)) continue;
+    const record = anchoredCommentBoxRecord(ctx);
+    const drawing = ctx === at ? get(pendingDrawing.atom) : record?.drawing;
+    if (!record || !drawing) continue;
+    held.push({
+      anchor: record.anchor,
+      drawing,
+      open: get(anchoredCommentBoxOpen.atom) && ctx === at,
+    });
+  }
+  return held;
+}
 
 // What the box draws besides its draft, each a state atom its one writer sets: the
 // target the box stands for, open or not, which the response surface sets (surface.js),

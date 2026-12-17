@@ -70,17 +70,17 @@ const standsOn = (place            ) => {
   return here.key === place.key && here.url === place.url;
 };
 
-/** Hand the user on from `dialog`, which the update that issued this drew closed, read
- *  through `get`: once that draw has committed, let go of a field in it that still
+/** Hand the user on from `layer`, which the update that issued this drew closed or away,
+ *  read through `get`: once that draw has committed, let go of a field in it that still
  *  holds focus, since the browser's focus fixup comes later, and `land` them. */
-export const handOn = (
+export const handOn =                    (
   get          ,
-  dialog                                 ,
+  layer                 ,
   land               ,
 ) =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const shown = Option.getOrNull(yield* refs.lookup(dialog));
+    const shown = Option.getOrNull(yield* refs.lookup(layer));
     if (currentLocationIn(get, shown)) blurFocused();
     land();
   });

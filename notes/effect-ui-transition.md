@@ -343,13 +343,15 @@ Each document-pass stage goes in the PR that removes its last user.
     `Component.child`) and placing it in its home as the rail places its rows; host code
     only measures and writes styles onto the nodes the view registers, and never
     inserts, moves or removes one (`paintHomes`, `readings/target-paint-geometry.ts`).
-    `paintSet` keeps its imperative contract, sharing `paintHomes`' reading, until its
-    last user ports: drawing ink (C, `drawing-ink.ts`), Design mode's legend (C,
-    `design.ts`'s `PaintLegend`) and key chips (G, `chip-seats.ts`), whose port deletes
-    `paintSet`. A box's node stands once the view has drawn the homes, not when `place`
-    returns, so the legend measures its tags after that draw, as the rail lays out after
-    `homesDrawn`, and the chips, which `chip-seats.ts` now measures synchronously after
-    `draw`, are drawn unplaced first and measured before the same frame places them.
+    The set draws its stands for the view (`drawStands`) and stands each frame and box
+    through its own Mount (`Stand`), and writes the rest of what a pass read for a box
+    with its placement (an item's `style`). `paintSet` keeps its imperative contract,
+    sharing `paintHomes`' reading, until its last user, the key chips (G,
+    `chip-seats.ts`), ports and deletes it. A box's node stands once the view has drawn
+    the homes, not when `place` returns, so the legend places its tags as each tag's
+    Mount stands, as the rail lays out after `homesDrawn`, and the chips, which
+    `chip-seats.ts` now measures synchronously after `draw`, are drawn unplaced first and
+    measured before the same frame places them.
   - **B. Page modes: done (#10033).** One provider owns every transition
     (`dom/page-modes.ts`, the header is the contract): `enterPageMode` enters, nests
     and replaces, `leavePageMode` releases a mode that ended on its own, and
@@ -391,12 +393,34 @@ Each document-pass stage goes in the PR that removes its last user.
     thread row, an opener gone), `journeys/controls/test_focus.py`. It deleted the
     dialogs' `closeLayer` and `layerLanding`. The margin's card-plus-map nesting gets
     its proof where D and F's rest cut it over.
-  - **C. Drawing and Capture area**: a view draws the draft, the posted and the live
-    ink; pointer capture is a `Layer.effect`; the area overlay is a view that lands focus
-    in its draw. It deletes `drawingPaint`'s layer append and its paint in the thread
-    stage, and the region selector's own. The ink and Design mode's legend
-    (`design.ts`, `PaintLegend`) draw by A's placement contract (`paintHomes`). Tests: `test_render_drawing.py`,
-    `test_render_drawing_context.py`, `threads/test_media.py`.
+  - **C. Drawing and Capture area: done.** `DrawingInk`
+    (`annotations/composing/drawing-ink.ts`, the header is the contract), which
+    `ChromeRoot` draws, draws the sent, the drafted and the live ink from one reading
+    (`inkAtom`): the threads where placement stands them, the drafts holding drawings
+    (`heldDrawings`, now module state in `anchored-comment-box.ts`) and the stroke being
+    drawn (`liveStroke`, which the drawing controller alone sets). Each mark draws its
+    strokes in their own frame (a `viewBox`, `vector-effect: non-scaling-stroke`), so a
+    mark is drawn again only as its drawing changes; one Mount stands each box over its
+    frame by `paintHomes`, sized by the frame's scale and turned by its transform. The
+    page's pointer while Draw mode or Capture area stands is one document-lifetime
+    `Layer.effect` (`pointerClaimLayer`, `annotations/composing/pointer-claim.ts`): the
+    press record, pointer capture, the compatibility clicks, Capture area's touch claim
+    and the root's mode attributes; Draw mode's strokes hear their events as each
+    dispatches, Capture area's view through a Subscription. Capture area is a view
+    (`CaptureArea`, `annotations/composing/capture-area.ts`) whose Model is the area,
+    whose keys are its own `KeyScopeRows`, which focuses its overlay in its draw and
+    closes in the focus proof's form (`handOn`, now generic over the layer's element):
+    Escape lands back where it opened, an attachment in the comment box it opens.
+    Design mode's legend draws its boxes and tags by `paintHomes` from a reading of the
+    page's addressables. It deleted `createDrawingInk` with its retained-node maps,
+    `drawingPaint` and its layer append, the thread stage's ink paint and its reading of
+    drafts' drawings (a stroke claims no thread pass), `postedDrawings`
+    (`drawing-paint.ts`), the controller's `paintDrawings`, `shiftDrawingPaint`, `mount`
+    and `destroy`, page geometry's `shiftDrawings`, `region-selector.ts` with its
+    hand-built overlay, `closeLayer` close and `done` promise, `createCaptureArea`'s
+    document listeners and `declareKeys`, the two press records and claim copies, the
+    legend's `legendPainter` boxes and `.lf-in` class, and margin bars' own stand Mount
+    and stands drawing.
   - **D, reduced**, beside C: draws the missing bar grip and the writing beacon as
     views, and with the beacon deletes `paintFace`, `presentContributionEntry` and its
     `widget-api.ts` export, moving the feature gallery's `lf-margin-entry-gallery.js`
@@ -623,7 +647,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
-  (#10046).
+  (#10046), drawing and Capture area.
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

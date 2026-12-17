@@ -48,8 +48,6 @@ import {
   anchoredCommentBoxCtx,
   anchoredCommentBoxPayload,
   draftContexts,
-  draftsAtom,
-  isAnchoredCommentBoxDraft,
   loadDraft,
   noticeDraftKept,
   saveDraft,
@@ -96,6 +94,7 @@ import { focusDestination } from "../../dom/focus.js";
 import { holdsDraft } from "../../records/comment-field.js";
 import {
   COMMENT_SESSION,
+  anchoredCommentBoxRecord,
   anchoredCommentBoxOpen,
   anchoredCommentBoxOpened,
   optionsOpen,
@@ -285,39 +284,11 @@ export function createAnchoredCommentBox({
       text,
       anchoredCommentBoxDraftPayload(),
     );
-  // Words and their submission metadata belong to the shared draft generation.
-  // The draft store parses and caches it once for every reader, including parked ink.
-  const anchoredCommentBoxRecord = (ctx        ) => {
-    const draft = loadDraft(ctx);
-    return draft && isAnchoredCommentBoxDraft(draft.payload)
-      ? { ...draft.payload, text: draft.text }
-      : null;
-  };
   // The drawing a passage's draft holds, whether or not its box is up: putting the box
   // away keeps the draft, strokes included.
   const draftDrawing = (anchor               ) => {
     return anchoredCommentBoxRecord(anchoredCommentBoxCtx(anchor))?.drawing ?? null;
   };
-  // Every passage's draft that holds a drawing, box up or not: each is ink the user drew
-  // and has neither sent nor taken back, so the page shows all of it. `open` says the
-  // anchored comment box stands on it now.
-  function heldDrawings(get          ) {
-    get(draftsAtom);
-    const at = anchoredCommentBoxCtx(get(pendingAnchor.atom));
-    const held = [];
-    for (const ctx of draftContexts()) {
-      if (!ctx.startsWith(ANCHORED_COMMENT_BOX_KEY)) continue;
-      const record = anchoredCommentBoxRecord(ctx);
-      const drawing = ctx === at ? get(pendingDrawing.atom) : record?.drawing;
-      if (!record || !drawing) continue;
-      held.push({
-        anchor: record.anchor,
-        drawing,
-        open: get(anchoredCommentBoxOpen.atom) && ctx === at,
-      });
-    }
-    return held;
-  }
   // Replace the drawing a passage's draft holds, or take it off with null, leaving the
   // words. The anchored comment box on that passage, up or put away, holds the draft's
   // current reading, so it takes the change and saves it; any other draft is rewritten
@@ -933,7 +904,6 @@ export function createAnchoredCommentBox({
     composition: () => syncAnchoredCommentBox.composition(),
     pendingAnchoredCommentBox,
     draftDrawing,
-    heldDrawings,
     setDraftDrawing,
     anchoredCommentBoxHolds,
     responseOptionsAreOpen,

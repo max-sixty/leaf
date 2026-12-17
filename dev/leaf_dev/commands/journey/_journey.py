@@ -444,7 +444,7 @@ def marker_found(end: HttpEnd | BrowserEnd, state: dict, marker: str) -> str:
 def ask_to_record(
     session: Session, marker: str, profile: AgentProfile, ask: int
 ) -> dict:
-    """Send one ask through the user's real composer; return its admitted comment."""
+    """Send one ask through the user's real anchored comment box; return its admitted comment."""
     clock = "window.__leafVerifier.startVisibleReplyClock" if ask == 1 else None
     return send_comment(session, release_ask(marker), profile, clock)
 
@@ -492,7 +492,7 @@ def write_comment(session: Session, text: str, passage: str | None = None) -> Lo
     else:
         select_passage(page, f"#{passage}")
         page.locator(".lf-fab-input").click()
-        box = page.locator(".lf-composer leaf-text")
+        box = page.locator(".lf-anchored-comment-box leaf-text")
     box.focus()
     page.keyboard.insert_text(text)
     return box

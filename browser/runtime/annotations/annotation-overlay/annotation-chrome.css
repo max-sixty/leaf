@@ -178,7 +178,8 @@
   /* Floating, the comment box draws its own frame, border, and shadow directly on
      `.lf-compose-field`, so typing resizes it in one frame and its focus ring moves with
      it without clipping. */
-  .lf-fab-bar:not([data-lf-presentation="inline"]) > .lf-composer[data-lf-open] {
+  .lf-fab-bar:not([data-lf-presentation="inline"])
+    > .lf-anchored-comment-box[data-lf-open] {
     display: grid;
     grid-column: 1;
     grid-row: 1;
@@ -267,7 +268,7 @@
      none. Under the field, the marks on the pictures' top corners face it, so the
      pictures stand clear of it by the marks' reach too, which a finger's aim floor
      makes wider than the gap: a tap on the field stays the field's. */
-  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-composer-media:not([hidden]) {
+  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-media:not([hidden]) {
     position: absolute;
     /* Out of the grid, so its offsets read from the box's edge, not the field's cell. */
     grid-area: auto;
@@ -282,16 +283,14 @@
     pointer-events: none;
   }
   .lf-fab-bar:not([data-lf-presentation="inline"])[data-lf-media-side="top"]
-    .lf-composer-media:not([hidden]) {
+    .lf-compose-media:not([hidden]) {
     inset-block: auto
       calc(
         100% - var(--lf-comment-frame-top) + var(--lf-media-gap) - var(--lf-media-room)
       );
     align-items: flex-end;
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"])
-    .lf-composer-media:not([hidden])
-    > * {
+  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-media:not([hidden]) > * {
     pointer-events: auto;
   }
   /* margin-card.js writes the width and height cap the card's placement gives it
@@ -672,7 +671,7 @@
     align-items: stretch;
     margin: 0 calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-thread-pad));
   }
-  .lf-margin-thread .lf-thread-reply .lf-composer-media {
+  .lf-margin-thread .lf-thread-reply .lf-compose-media {
     grid-row: 1;
   }
   .lf-margin-thread .lf-thread-reply .lf-compose-field {

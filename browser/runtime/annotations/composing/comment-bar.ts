@@ -7,13 +7,13 @@
    widget draws its own outlet (the maintainer's pick).
 
    The bar draws what the comment holds, which this module keeps as state atoms, each
-   set by the one module that decides it: the composer (selection.js), the response
+   set by the one module that decides it: the anchored comment box (selection.js), the response
    surface (surface.js) or the reactions (reactions.js). It holds whether the box stands
    for a target, and only for its target before Comment opens; what it answers; the face
    it rests with beside the target `c` would open it on; the quote its field is
    described by; Suggest and the reactions under Other responses, and whether they stand
    open. The views that draw a bar read only this module, so they load none of the
-   composer's behavior. Its presses are the surface's to act on (`CommentBox`).
+   anchored comment box's behavior. Its presses are the surface's to act on (`CommentBox`).
 
    What the bar holds of the user's own lives in the comment's session (selection.js,
    `standBox`): the field each bar wires as it stands takes up the words, caret and undo
@@ -22,7 +22,7 @@
    overlay's, made for that bar as it stands and let go as it goes (`FloatingPlace`).
 
    Other responses are the kit's `Popover` (effect/ui/kit) over the field's end, opened
-   from the ⋯ in the field, Tab in it, or `e`, as the composer says (selection.ts,
+   from the ⋯ in the field, Tab in it, or `e`, as the anchored comment box says (selection.ts,
    `setResponseOptions`). The ⋯ names the options it controls, so the kit takes a press on
    it as its trigger's, and the field is where the kit hands focus back as they close.
    They stay open while the user goes back to the field, and close on a press outside
@@ -62,7 +62,7 @@ import { reactionAvailable } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { drawInline, InlineSchema, inlineText } from "../../lib/inline.js";
-import { composerOutlet } from "../../records/thread/outlets.js";
+import { anchoredCommentBoxOutlet } from "../../records/thread/outlets.js";
 import { threadList } from "../../records/thread/state.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";
 import { spellingOf } from "../../readings/quote-search.js";
@@ -72,7 +72,7 @@ import { emojiChoices, reactionsAt } from "../../state/thread/model.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { ThreadDraft } from "../../records/thread/anchor-placement.js";
 import type { Thread } from "../../records/thread/placement.js";
-import type { ComposerBox } from "./selection.js";
+import type { AnchoredCommentBoxParts } from "./selection.js";
 import type { createCommentTarget } from "./comment-target.js";
 import type { ReactionCommands } from "../reactions.js";
 import {
@@ -85,14 +85,14 @@ import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import {
   alike,
   commentContext,
-  composerCtx,
+  anchoredCommentBoxCtx,
   draftsAtom,
 } from "../../records/drafts.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { drawingThumbnail } from "./drawing-context.js";
 
-/** The comment's editing session, which the composer keeps whatever passage the box
+/** The comment's editing session, which the anchored comment box keeps whatever passage the box
  *  stands on (selection.js; records/editor-sessions.js). */
 export const COMMENT_SESSION = commentContext("");
 
@@ -103,32 +103,32 @@ export const COMMENT_SESSION = commentContext("");
 /** The ids of the bar's Other responses and of the quote its field is described by,
  *  which only one bar stands at a time to wear. */
 const RESPONSE_OPTIONS = "lf-response-options";
-const COMPOSER = "lf-composer";
+const ANCHORED_COMMENT_BOX = "lf-anchored-comment-box";
 /** The id of the field the user writes the comment in, which Other responses stand
  *  over (selection.ts, `standBox`). */
 const COMMENT_FIELD = "lf-comment-field";
-const COMPOSER_QUOTE = "lf-composer-quote";
+const ANCHORED_COMMENT_BOX_QUOTE = "lf-anchored-comment-box-quote";
 
-// What the page's threads draw of the comment box (`composerDraft`): whether it is
+// What the page's threads draw of the comment box (`anchoredCommentBoxDraft`): whether it is
 // open, where it stands, what it is about and its drawing. Each is a state atom, which
 // its readers follow: the bar, the threads' presenter and the keys whose rows it
-// decides. The composer alone sets them (selection.js). A stored draft read again, as
+// decides. The anchored comment box alone sets them (selection.js). A stored draft read again, as
 // another tab's write is, holds new objects for the same anchor and drawing, so those
 // two compare by content (`alike`), and words alone change none of them.
-export const composerOpen = createStateAtom(false);
+export const anchoredCommentBoxOpen = createStateAtom(false);
 // Whether the comment box has opened on this page, which draws its field from then on:
 // a field on the page builds its editor, which a page nobody comments on is spared, and
 // once drawn the field stays, unshown while the box is put away, so the box the user
-// comes back to is the one they left. The composer alone sets it (selection.js).
-export const composerOpened = createStateAtom(false);
+// comes back to is the one they left. The anchored comment box alone sets it (selection.js).
+export const anchoredCommentBoxOpened = createStateAtom(false);
 export const pendingAnchor = createStateAtom<Anchor | null>(null, { equals: alike });
 export const pendingAbout = createStateAtom<"design" | null>(null);
 export const pendingDrawing = createStateAtom<DraftDrawing | null>(null, {
   equals: alike,
 });
-export const composerAbout = (get: AtomRead) => get(pendingAbout.atom);
-export const composerDraft = (get: AtomRead): ThreadDraft => ({
-  open: get(composerOpen.atom),
+export const anchoredCommentBoxAbout = (get: AtomRead) => get(pendingAbout.atom);
+export const anchoredCommentBoxDraft = (get: AtomRead): ThreadDraft => ({
+  open: get(anchoredCommentBoxOpen.atom),
   anchor: get(pendingAnchor.atom),
   about: get(pendingAbout.atom),
   drawing: get(pendingDrawing.atom),
@@ -138,7 +138,7 @@ export const composerDraft = (get: AtomRead): ThreadDraft => ({
 // target the bar stands for, open or not, which the response surface sets (surface.js),
 // compared by content as the draft's anchor is; whether the draft suggests replacement
 // text rather than comments, whether Suggest is offered, and whether Other responses
-// stands open, with the choice it opens on, which the composer sets (selection.js); the
+// stands open, with the choice it opens on, which the anchored comment box sets (selection.js); the
 // plane its target paints in, which the surface sets. Its resting face and its reactions it derives from what their
 // owners hold here (`restingOn`, `reactionCommands`, `marginRaise`).
 export const barAnchor = createStateAtom<Anchor | null>(null, { equals: alike });
@@ -149,11 +149,11 @@ export const optionsOpen = createStateAtom<OptionsOpen | null>(null);
 // which the reactions hold (reactions.js, `buildReactBar`): the bar offers reactions
 // while they stand.
 export const reactionCommands = createStateAtom<ReactionCommands | null>(null);
-// Whether the composer stands, once the response surface that acts for the bar has
+// Whether the anchored comment box stands, once the response surface that acts for the bar has
 // mounted (surface.js), so a surface draws no bar before something can act on it.
-export const composerStands = createStateAtom(false);
+export const anchoredCommentBoxStands = createStateAtom(false);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
-// the id each element wears, which the composer keeps for as long as the box stays
+// the id each element wears, which the anchored comment box keeps for as long as the box stays
 // open on its target (selection.js, `refuseSeat`).
 export const refusedSeats = createStateAtom<ReadonlySet<string>>(new Set());
 type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCommentTarget>>>;
@@ -172,12 +172,12 @@ export const marginRaise = createStateAtom<
 
 /** The outlet the open comment box stands in, read through `get`: the one a widget
  *  offers for its target, where placement finds that target exactly
- *  (records/thread/outlets.js, `composerOutlet`), which draws the box; null where none
+ *  (records/thread/outlets.js, `anchoredCommentBoxOutlet`), which draws the box; null where none
  *  does, and the box floats, or stands in the floating panel's row. */
 export const commentSeatAtom = Atom.make((get) => {
-  const anchor = get(composerOpen.atom) ? get(barAnchor.atom) : null;
+  const anchor = get(anchoredCommentBoxOpen.atom) ? get(barAnchor.atom) : null;
   const offer = anchor
-    ? composerOutlet(get, { anchor, about: get(pendingAbout.atom) })
+    ? anchoredCommentBoxOutlet(get, { anchor, about: get(pendingAbout.atom) })
     : null;
   return offer && !get(refusedSeats.atom).has(offer.outlet) ? offer : null;
 }).pipe(Atom.withEquality(alike));
@@ -204,7 +204,7 @@ const standsOn = (anchor: Anchor) => {
 const targetName = (get: AtomRead, anchor: Anchor, about: string | null) =>
   inlineText(anchorLabelWith(get, anchor, about)).replace(/^§\s*/, "");
 /** Other responses on the bar's target, read through `get`: whether any stands, Suggest
- *  where the composer offers it or a reaction once the page offers them, and whether
+ *  where the anchored comment box offers it or a reaction once the page offers them, and whether
  *  they would open now, which takes a target. */
 export const responseOffer = (get: AtomRead) => {
   const stands =
@@ -237,7 +237,7 @@ const OptionsOpen = Schema.Struct({
 export type OptionsOpen = typeof OptionsOpen.Type;
 const BarReading = Schema.Struct({
   // What the bar answers, as its group names it, and whether a target stands with the
-  // composer closed, so only its target is chosen and Comment is the press.
+  // anchored comment box closed, so only its target is chosen and Comment is the press.
   label: Schema.String,
   targetOnly: Schema.Boolean,
   open: Schema.Boolean,
@@ -269,7 +269,7 @@ const BarReading = Schema.Struct({
   ),
   // Whether the margin raised its reactions for the target (reactions.js).
   raised: Schema.Boolean,
-  // Whether the field is drawn (`composerOpened`).
+  // Whether the field is drawn (`anchoredCommentBoxOpened`).
   drawn: Schema.Boolean,
   // The comment's field (records/comment-field.js): the draft it writes, the passage's, and
   // what it says and sends, which the draft's mode decides; why it takes no picture,
@@ -301,7 +301,7 @@ const restFace = (get: AtomRead) => {
   const target = get(restingOn.atom);
   const key = target ? commentKeys(get).join(" ") : "";
   if (!target || !key) return null;
-  const ctx = composerCtx(target.anchor);
+  const ctx = anchoredCommentBoxCtx(target.anchor);
   const draft = get(draftsAtom).find(({ context }) => context === ctx);
   return {
     label: targetName(get, target.anchor, null),
@@ -312,7 +312,7 @@ const restFace = (get: AtomRead) => {
 const readBar = (get: AtomRead): BarReading => {
   const offer = responseOffer(get);
   const anchor = get(barAnchor.atom);
-  const draft = composerDraft(get);
+  const draft = anchoredCommentBoxDraft(get);
   const open = draft.open;
   const label = anchor ? targetName(get, anchor, draft.about) : "";
   // The box is named for the target of the draft it writes, which stands while the
@@ -348,9 +348,9 @@ const readBar = (get: AtomRead): BarReading => {
         }
       : null,
     raised: get(marginRaise.atom) !== null,
-    drawn: get(composerOpened.atom),
+    drawn: get(anchoredCommentBoxOpened.atom),
     field: {
-      draft: composerCtx(draft.anchor),
+      draft: anchoredCommentBoxCtx(draft.anchor),
       label: named ? `Comment on ${named}` : "Comment",
       hint: get(suggesting.atom)
         ? "Replacement text"
@@ -409,9 +409,9 @@ const home = offlineInteractive
 /** Where the comment box stands: in the outlet whose element wears this id
  *  (`commentSeatAtom`), which draws the bar (threads.ts, `ThreadCards`), else at its
  *  home, `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"`
- *  (panel/panel-view.ts), or nowhere, before the composer stands. */
+ *  (panel/panel-view.ts), or nowhere, before the anchored comment box stands. */
 export const commentSeat = Atom.make((get) =>
-  get(composerStands.atom) ? (get(commentSeatAtom)?.outlet ?? home) : null,
+  get(anchoredCommentBoxStands.atom) ? (get(commentSeatAtom)?.outlet ?? home) : null,
 );
 export const CommentSeat = UiAtom.share(commentSeat, {
   name: "CommentSeat",
@@ -431,7 +431,7 @@ export class CommentBox extends Context.Service<
     admits: (bar: HTMLElement) => boolean;
     refuseSeat: (bar: HTMLElement) => unknown;
     standBox: (
-      box: ComposerBox,
+      box: AnchoredCommentBoxParts,
       inline: boolean,
     ) => { placed: () => void; go: () => void };
     floatBar: (bar: HTMLElement) => () => void;
@@ -497,20 +497,21 @@ const pressing = (press: typeof Press.Type, words = "") =>
 // The bar's own nodes
 // ---------------------------------------------------------------------------
 
-// The bar's comment box stands on its composer while the composer is open: the
+// The bar's comment box stands in its `.lf-anchored-comment-box` wrapper while the box is open: the
 // comment's field (records/comment-field.js), with Other responses' trigger beside its words,
 // which takes up what the comment held as the last box went, as it presents the
 // comment's editing session. An outlet judges whether it takes the box as the box comes
 // to it, and one that turns it away leaves it at its home (surface.js, `admits`); one
-// that takes it stands it for those waiting on where the box is, and the composer takes
+// that takes it stands it for those waiting on where the box is, and the anchored comment box takes
 // the user into it where they were writing in the last (selection.js, `standBox`).
 const StandBox = Mount.make(
   "CommentBar.standBox",
   { args: { inline: Schema.Boolean, draft: Schema.NullOr(Schema.String) } },
-  (composer: HTMLElement, args, changes) =>
+  (anchoredCommentBox: HTMLElement, args, changes) =>
     Effect.gen(function* () {
       const box = yield* CommentBox;
-      const bar = composer.closest<HTMLElement>(".lf-fab-bar") ?? composer;
+      const bar =
+        anchoredCommentBox.closest<HTMLElement>(".lf-fab-bar") ?? anchoredCommentBox;
       if (args.inline && !box.admits(bar)) {
         box.refuseSeat(bar);
         return Component.noop;
@@ -518,11 +519,12 @@ const StandBox = Mount.make(
       let stood: { input: Element; go: () => void } | null = null;
       const stand = (draft: string | null) => {
         const input = draft
-          ? composer.querySelector<ComposerBox["input"]>(
+          ? anchoredCommentBox.querySelector<AnchoredCommentBoxParts["input"]>(
               `:scope ${COMMENT_FIELD_EDITOR}`,
             )
           : null;
-        const trigger = composer.querySelector<HTMLElement>(".lf-response-trigger");
+        const trigger =
+          anchoredCommentBox.querySelector<HTMLElement>(".lf-response-trigger");
         if (stood?.input === input) return;
         stood?.go();
         stood = null;
@@ -540,7 +542,7 @@ const StandBox = Mount.make(
 const COMMENT_FIELD_EDITOR = "leaf-text";
 
 // The comment's field (records/comment-field.js), keyed by the passage's draft, in the comment's
-// editing session, which the composer keeps for the page's life, so the field each bar
+// editing session, which the anchored comment box keeps for the page's life, so the field each bar
 // draws takes up the caret and history the last held (selection.js, `standBox`): what
 // the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
 // beside its words, which follows whether its options stand, would open, and stand
@@ -570,7 +572,7 @@ const field = (
       marks: {
         id: COMMENT_FIELD,
         class: "lf-ui lf-response-control lf-fab-input",
-        "aria-describedby": COMPOSER_QUOTE,
+        "aria-describedby": ANCHORED_COMMENT_BOX_QUOTE,
         "data-final-focus": RESPONSE_OPTIONS,
       },
     },
@@ -861,8 +863,8 @@ const CommentBarNoDeps = Html.component({
       .attr("data-lf-runtime", "")
       .attr("role", "group")
       .attr("aria-label", bar.label)
-      // The composer's place, whose keys work wherever the user is in the bar
-      // (surface.js, `composerKeys`).
+      // The anchored comment box's place, whose keys work wherever the user is in the bar
+      // (surface.js, `anchoredCommentBoxKeys`).
       .attr(KEY_SCOPE, "comment-box")
       // A public part a theme restyles (`layer.chrome_restyle`), its ground inside it.
       .attr("part", "comment-box")
@@ -874,9 +876,9 @@ const CommentBarNoDeps = Html.component({
       .attr("data-lf-margin-raised", bar.raised ? "1" : undefined);
     return (surface === "floating" ? shell.onMount(FloatingPlace({})) : shell).children(
       h.div
-        .key("composer")
-        .class("lf-ui lf-composer")
-        .attr("id", COMPOSER)
+        .key("anchoredCommentBox")
+        .class("lf-ui lf-anchored-comment-box")
+        .attr("id", ANCHORED_COMMENT_BOX)
         .attr("data-lf-open", bar.open ? "" : undefined)
         .onMount(StandBox({ inline, draft: bar.open ? bar.field.draft : null }))
         .children(
@@ -886,7 +888,7 @@ const CommentBarNoDeps = Html.component({
           h.blockquote
             .key("quote")
             .class(bar.quote.quiet ? "lf-ui lf-quiet" : "lf-ui")
-            .attr("id", COMPOSER_QUOTE)
+            .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
             .attr("hidden", "")
             .children(bar.quote.words),
           bar.drawn

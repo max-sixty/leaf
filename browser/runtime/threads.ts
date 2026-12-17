@@ -134,7 +134,7 @@ const ThreadCardsNoDeps = Html.component({
         // The comment box being written on the outlet's target stands in its row
         // (annotations/composing/comment-bar.js).
         slots: {
-          composer:
+          anchoredCommentBox:
             h.reads.comment === id
               ? CommentBar(h, { key: "comment", props: { surface: "inline" } })
               : null,

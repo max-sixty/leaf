@@ -47,7 +47,7 @@ def test_drawing_preview_contains_theme_colored_svg_strokes_inside_a_sample(
     page.keyboard.press("w")
     expect(sample.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     trace(page, points)
-    preview = sample.locator(".lf-composer-drawing canvas")
+    preview = sample.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
     # The colour as the browser paints it: a stepped token computes to `oklab()`, whose
     # numbers are no channels.

@@ -252,7 +252,7 @@ test("a live walk's press stands at the page field's end past the step readout",
   // Past the step readout, the status claims the words while the live walk keeps the end.
   const afterStep = readField(facts(walking));
   assert.deepEqual([afterStep.says, afterStep.end], ["status", NEXT_MATCH]);
-  // In Comparison mode, stepping changes takes the end over Close; at rest Close holds.
+  // In Changes, stepping changes takes the end over Close; at rest Close holds.
   assert.equal(
     readField(facts({ ...walking, still: true, walkPress: () => NEXT_CHANGE })).end,
     NEXT_CHANGE,

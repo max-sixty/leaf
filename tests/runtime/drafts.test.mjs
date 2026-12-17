@@ -73,8 +73,8 @@ const {
   isSavedPageDraft,
   latestSavedPageDraft,
   loadDraft,
-  composerCtx,
-  composerPayload,
+  anchoredCommentBoxCtx,
+  anchoredCommentBoxPayload,
   draftAtom,
   draftsAtom,
   hasWritingPlaceAtom,
@@ -149,9 +149,9 @@ test("words one copy already holds don't come twice", async () => {
 test("words joined from both copies keep this document's payload, else the other's", async () => {
   await writesSettled();
   const before = draftWrites.length;
-  writtenElsewhere("composer:mine", "Theirs.", { drawing: "theirs" });
-  const mine = told("composer:mine");
-  saveDraft("composer:mine", "Mine.", { drawing: "mine" });
+  writtenElsewhere("comment:mine", "Theirs.", { drawing: "theirs" });
+  const mine = told("comment:mine");
+  saveDraft("comment:mine", "Mine.", { drawing: "mine" });
   assert.deepEqual(await mine, {
     value: "Theirs.\n\nMine.",
     payload: { drawing: "mine" },
@@ -163,9 +163,9 @@ test("words joined from both copies keep this document's payload, else the other
     "a conflict merge sends one rejected write and one merged write, not a duplicate third",
   );
 
-  writtenElsewhere("composer:theirs", "Theirs.", { drawing: "theirs" });
-  const theirs = told("composer:theirs");
-  saveDraft("composer:theirs", "Mine.");
+  writtenElsewhere("comment:theirs", "Theirs.", { drawing: "theirs" });
+  const theirs = told("comment:theirs");
+  saveDraft("comment:theirs", "Mine.");
   assert.deepEqual(await theirs, {
     value: "Theirs.\n\nMine.",
     payload: { drawing: "theirs" },
@@ -173,14 +173,14 @@ test("words joined from both copies keep this document's payload, else the other
 });
 
 test("words already standing write nothing more, whatever their payload", async () => {
-  writtenElsewhere("composer:touched", "Same words.", { touched: 1 });
-  const same = told("composer:touched");
-  saveDraft("composer:touched", "Same words.", { touched: 2 });
+  writtenElsewhere("comment:touched", "Same words.", { touched: 1 });
+  const same = told("comment:touched");
+  saveDraft("comment:touched", "Same words.", { touched: 2 });
   assert.deepEqual(await same, {
     value: "Same words.",
     payload: { touched: 1 },
   });
-  assert.equal(server.get("composer:touched")?.attempt, "elsewhere-composer:touched");
+  assert.equal(server.get("comment:touched")?.attempt, "elsewhere-comment:touched");
 });
 
 test("words this document is sending give way to another tab's", async () => {
@@ -287,14 +287,14 @@ test("leaving asks first while a drawing waits that no write carries", async () 
   const waiting = draftsWaiting();
   assert.equal(leave(), true);
   unreachable = true;
-  saveDraft("composer:drawn", "", { drawing });
+  saveDraft("comment:drawn", "", { drawing });
   await writesSettled();
   assert.equal(draftsWaiting(), waiting + 1);
   assert.equal(leave(), false);
   unreachable = false;
-  saveDraft("composer:drawn", "", { drawing });
+  saveDraft("comment:drawn", "", { drawing });
   await writesSettled();
-  assert.deepEqual(server.get("composer:drawn")?.payload, { drawing });
+  assert.deepEqual(server.get("comment:drawn")?.payload, { drawing });
   assert.equal(draftsWaiting(), waiting);
   assert.equal(leave(), true);
 });
@@ -303,16 +303,16 @@ test("leaving asks first while a drawing waits that no write carries", async () 
 // only whitespace, and the box's own payload rather than the sent message's.
 test("words given back to a box holding only whitespace keep it and its payload", async () => {
   const own = { anchor: { says: "the bracket" }, mode: "comment" };
-  saveDraft("composer:spaced", "  ", own);
+  saveDraft("comment:spaced", "  ", own);
   await writesSettled();
-  const back = told("composer:spaced");
-  giveBackWords("composer:spaced", "Fit the bracket.", {
+  const back = told("comment:spaced");
+  giveBackWords("comment:spaced", "Fit the bracket.", {
     anchor: { says: "the cable" },
   });
   const { value, payload } = await back;
   assert.equal(value, "Fit the bracket.\n\n  ");
   assert.deepEqual(payload, own);
-  assert.deepEqual(loadDraft("composer:spaced")?.payload, own);
+  assert.deepEqual(loadDraft("comment:spaced")?.payload, own);
 });
 
 // A reaction writes no words, so taking back one that opened a thread gives back only
@@ -322,12 +322,12 @@ test("words given back with none of their own bring only the reply under them", 
   saveDraft("reply:reacted", "Also check the cap.", {});
   await writesSettled();
   const passage = { anchor: { says: "the cap" } };
-  giveBackWords("composer:reacted", "", passage, "reply:reacted");
-  assert.equal(loadDraft("composer:reacted")?.text, "Also check the cap.");
-  assert.deepEqual(loadDraft("composer:reacted")?.payload, passage);
+  giveBackWords("comment:reacted", "", passage, "reply:reacted");
+  assert.equal(loadDraft("comment:reacted")?.text, "Also check the cap.");
+  assert.deepEqual(loadDraft("comment:reacted")?.payload, passage);
   assert.equal(loadDraft("reply:reacted"), null);
-  giveBackWords("composer:untouched", "", passage, "reply:none");
-  assert.equal(loadDraft("composer:untouched"), null);
+  giveBackWords("comment:untouched", "", passage, "reply:none");
+  assert.equal(loadDraft("comment:untouched"), null);
 });
 
 /** Has this document look at the server and read the drafts it holds, as a look that
@@ -615,13 +615,13 @@ test("a comment draft's words leave the drafts list as it stood, and its drawing
   // The page's ink follows the list (records/thread/presentation.js), so words typed
   // here or in another tab repaint none of it.
   const anchor = { element: "ink-list" };
-  const ctx = composerCtx(anchor);
+  const ctx = anchoredCommentBoxCtx(anchor);
   /** @param {string} text @param {number[][]} strokes @param {object} [at] */
   const save = (text, strokes, at = anchor) =>
     saveDraft(
       ctx,
       text,
-      composerPayload({
+      anchoredCommentBoxPayload({
         anchor: at,
         revision: 1,
         suggest: false,

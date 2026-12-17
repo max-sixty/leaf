@@ -5,7 +5,7 @@
    as Effect UI hears one (base/field-keys.ts; dom/keyboard/keyboard.ts, `KeyListener`).
 
    A surface standing over the user that claims every key, as Go-to, a margin entry's
-   reactions and the target picker's hints do, owns the keyboard while it stands, though
+   reactions and Select mode's hints do, owns the keyboard while it stands, though
    focus stays where the user left it on the page, so none of its own elements is on the
    key's path. A key aimed at the page is Leaf's first then, and one Leaf runs stops here.
 

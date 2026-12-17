@@ -1,5 +1,5 @@
 /* Shared message delivery, passage marks and the hang of a code line's wrapped rows.
- * The document, every declared shadow stage and the composer's root adopt this sheet. */
+ * The document, every declared shadow stage and the anchored comment box's root adopt this sheet. */
 
 /* Delivery feedback follows reading content into every declared shadow stage.
    A busy action control keeps its cursor: the document's chrome sheet alone owns its
@@ -114,7 +114,7 @@
   background-color: var(--lf-mark-pending);
   color: var(--lf-mark-pending-text);
 }
-/* Page search matches (annotations/composing/target-picker.js): every match on the page
+/* Page search matches (annotations/composing/select-mode.js): every match on the page
    takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search
    currently stands on paints above it in the user's green (`lf-search-active`,
    priority 5), so the active match stands out among many matches on plain prose, code,

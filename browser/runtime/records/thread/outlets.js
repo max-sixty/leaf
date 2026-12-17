@@ -19,7 +19,7 @@
    exactly: the widget itself, for a thread anchored to the widget's element and nothing
    inside it (state/thread/model.js, `outletOf`), or a datum the widget projects. A quote or
    visual part of a widget stays the margin's. The comment box being written on such a
-   target stands in the same outlet (`composerOutlet`).
+   target stands in the same outlet (`anchoredCommentBoxOutlet`).
 
    Only a widget of the page offers outlets: an anchor names its section by an id of the
    page, so a widget in an agent's message has no place of its own for one to name. A
@@ -249,7 +249,7 @@ export const seatedThreadsAtom = Atom.make((get) => {
 
 /** The outlet the comment box being written on `composing` stands in, read through
  *  `get`: the offer for its target, where placement finds it exactly. */
-export function composerOutlet(
+export function anchoredCommentBoxOutlet(
   get          ,
   composing                                                 ,
 )                   {

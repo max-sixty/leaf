@@ -1,7 +1,7 @@
-/* Compiled from drawing-context.ts by build/typescript.mjs; edit that file. */ /* A composer's drawing preview is a frozen picture of the page beneath its ink.
+/* Compiled from drawing-context.ts by build/typescript.mjs; edit that file. */ /* An anchored comment box's drawing preview is a frozen picture of the page beneath its ink.
  *
  * The drawing record remains geometry, independent of this disposable local picture.
- * `pageImage` draws the crop, as region capture does, leaving out Leaf's apparatus so
+ * `pageImage` draws the crop, as Capture area does, leaving out Leaf's apparatus so
  * the preview cannot contain itself; a live sample beneath the ink draws its own part.
  * Rendering is requested only for a changed drawing, never on scroll or ordinary input
  * repaint. The compact thumbnail retains bounded native pixels for the shared image

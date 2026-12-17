@@ -127,13 +127,13 @@ const bindTo = (filter, target) => ({
 
 /**
  * Leaf's edits to CodeMirror, which every bundle holding CodeMirror's core applies:
- * the runtime's, for its composers, and the file editor's own.
+ * the runtime's, for its comment fields, and the file editor's own.
  */
 const codemirrorAdaptations = (fullViewport = false) => [
   // The view's wrapping estimates must refresh when the content width changes.
-  // CodeMirror compares the width with the previous measure's, so a composer that
+  // CodeMirror compares the width with the previous measure's, so a comment field that
   // widens by less than a character per measure never refreshes them, leaving the
-  // height oracle at an old line length. An expanding composer can then exhaust
+  // height oracle at an old line length. An expanding comment field can then exhaust
   // the measurement loop as each newly rendered line corrects that guess. Compare
   // against the oracle's measured line length, with its five-column floor, so
   // sub-character resizes accumulate until they warrant a measurement.
@@ -702,7 +702,7 @@ const bundles = {
     },
   }),
 
-  // The CodeMirror 6 core for the runtime's composers. The runtime owns the
+  // The CodeMirror 6 core for the runtime's comment fields. The runtime owns the
   // live-preview decorations and reads a draft with markdown-it alone, so the core
   // carries no language of its own.
   codemirror: () => ({

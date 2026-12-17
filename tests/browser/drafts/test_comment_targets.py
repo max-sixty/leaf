@@ -226,7 +226,7 @@ def test_an_unsent_comment_stays_with_its_passage_when_another_is_selected(
     expect(field).to_have_js_property("value", "")
     expect(field).not_to_be_focused()
     composed = [
-        context for context in stored_drafts(page) if context.startswith("composer:")
+        context for context in stored_drafts(page) if context.startswith("comment:")
     ]
     assert len(composed) == 1
 
@@ -335,7 +335,7 @@ def test_an_explicit_target_does_not_overwrite_its_existing_draft(
     Two passages may already hold independent work. Choosing the second from the first
     tab should therefore reopen the draft at the chosen destination and leave the source
     draft where it was, rather than tombstoning the source and replacing the destination.
-    The target picker is the real explicit gesture.
+    Select mode is the real explicit gesture.
     """
     url = serve(
         leaf_page(
@@ -364,7 +364,7 @@ def test_an_explicit_target_does_not_overwrite_its_existing_draft(
     write(second.locator(".lf-fab-input"), destination)
 
     first.keyboard.press("Escape")
-    expect(first.locator(".lf-composer")).to_be_hidden()
+    expect(first.locator(".lf-anchored-comment-box")).to_be_hidden()
     choose_comment_target(first, "#p9")
     expect(first.locator(".lf-fab-input")).to_have_js_property("value", destination)
 

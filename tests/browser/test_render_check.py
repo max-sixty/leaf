@@ -2266,8 +2266,8 @@ IN_THREAD = """async () => {
   return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? 'reply' : 'card';
 }"""
 SURFACES = {
-    "composer": (["c"], None),
-    "target picker": (["s"], None),
+    "anchored comment box": (["c"], None),
+    "select mode": (["s"], None),
     "page search": (["/"], None),
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),

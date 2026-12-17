@@ -570,7 +570,7 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
     "View image, 1 of 2",
     "View image, 2 of 2",
   ]);
-  field.box.querySelectorAll(".lf-composer-media-remove")[0].click();
+  field.box.querySelectorAll(".lf-compose-media-remove")[0].click();
   await drawn();
   assert.deepEqual(field.heard.at(-1), {
     _tag: "Edited",
@@ -578,5 +578,5 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
   });
   // One picture says no ordinal.
   assert.deepEqual(names(".lf-media-open[data-lf-media-url]"), ["View image"]);
-  assert.deepEqual(names(".lf-composer-media-remove"), ["Remove image"]);
+  assert.deepEqual(names(".lf-compose-media-remove"), ["Remove image"]);
 });

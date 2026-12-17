@@ -334,17 +334,17 @@ def drawing_comment(page: Page) -> None:
     page.mouse.move(box["x"] + 180, box["y"] + 32, steps=12)
     page.mouse.move(box["x"] + 80, box["y"] + 48, steps=12)
     page.mouse.up()
-    page.locator(".lf-composer-drawing").wait_for(state="visible")
+    page.locator(".lf-compose-drawing").wait_for(state="visible")
     settle(page)
     page.locator(
-        '.lf-composer-drawing canvas[data-lf-drawing-context="ready"]'
+        '.lf-compose-drawing canvas[data-lf-drawing-context="ready"]'
     ).wait_for(state="visible")
 
 
 def drawing_comment_hover(page: Page) -> None:
     """The drawing's corner marks a pointer over it reveals."""
     drawing_comment(page)
-    page.locator(".lf-composer-drawing .lf-media-open").hover()
+    page.locator(".lf-compose-drawing .lf-media-open").hover()
 
 
 def drawing_comment_keyboard(page: Page) -> None:
@@ -403,7 +403,7 @@ def page_comment_photo_hover(page: Page) -> None:
     """The panel's attached screenshot under a resting pointer, which shows its removal
     and the preview naming the press that views it."""
     page_comment_photo(page)
-    page.locator(".lf-fp-field .lf-composer-media-open").hover()
+    page.locator(".lf-fp-field .lf-compose-media-open").hover()
     rest_past_dwell(page)
 
 
@@ -478,7 +478,7 @@ def diff_file_comment(page: Page) -> None:
     scroll_settled(page)
     file.locator(".lf-diff-file-comment").click()
     expect(
-        page.locator(".lf-fab-bar .lf-composer[data-lf-open] leaf-text")
+        page.locator(".lf-fab-bar .lf-anchored-comment-box[data-lf-open] leaf-text")
     ).to_be_focused()
     settle(page)
 
@@ -2161,7 +2161,7 @@ def diagram_shape_comment(page: Page) -> None:
     """A comment on one named diagram box, rather than the whole drawing."""
     diagram_flow(page)
     page.locator('#pr-flow-diagram g[data-id="Unified"]').click(modifiers=["Alt"])
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · + unified diff"
     )
 
@@ -2414,7 +2414,7 @@ def options_startup(page: Page) -> None:
 def image_in_page(page: Page) -> None:
     """An authored image in the reading flow, before its viewer opens."""
     page.get_by_role("tab", name="Threads", exact=True).click()
-    page.locator("#bg-image-preview").scroll_into_view_if_needed()
+    page.locator("#bg-image-viewer").scroll_into_view_if_needed()
 
 
 def thread_picture(page: Page) -> None:
@@ -2425,7 +2425,7 @@ def thread_picture(page: Page) -> None:
     picture.scroll_into_view_if_needed()
 
 
-def image_preview(page: Page) -> None:
+def image_viewer(page: Page) -> None:
     """Inspect the gallery's pasted screenshot through the shared image viewer."""
     open_thread(page, "2be2443f0bb6cc49fc86b52f340e6073")
     page.locator(f"{panel_view('thread')} .lf-media-open").first.click()
@@ -2450,7 +2450,7 @@ def panel_by_keyboard(page: Page) -> None:
     )
 
 
-def composer_resting(page: Page) -> None:
+def anchored_comment_box_resting(page: Page) -> None:
     """An empty anchored comment opened by selecting a passage, without focus."""
     coarse = page.evaluate("matchMedia('(pointer: coarse)').matches")
     if coarse:
@@ -2469,16 +2469,16 @@ def composer_resting(page: Page) -> None:
         page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click()
 
 
-def composer_empty(page: Page) -> None:
+def anchored_comment_box_empty(page: Page) -> None:
     """An empty comment on a passage selected by pointer, with its field focused."""
-    composer_resting(page)
+    anchored_comment_box_resting(page)
     page.locator(".lf-fab-input").click()
-    page.locator(".lf-composer leaf-text").focus()
+    page.locator(".lf-anchored-comment-box leaf-text").focus()
 
 
-def composer(page: Page) -> None:
+def anchored_comment_box(page: Page) -> None:
     """A comment being typed on a passage selected by pointer."""
-    composer_empty(page)
+    anchored_comment_box_empty(page)
     page.keyboard.insert_text("A comment being drafted on the selected words")
 
 
@@ -2499,9 +2499,9 @@ def page_comment_resting(page: Page) -> None:
     )
 
 
-def composer_caret_motion(page: Page) -> None:
+def anchored_comment_box_caret_motion(page: Page) -> None:
     """A line-end caret in the last frame of the comment box's growth."""
-    composer_empty(page)
+    anchored_comment_box_empty(page)
     settle(page)
     page.evaluate("""() => {
       const animate = Element.prototype.animate;
@@ -2519,15 +2519,15 @@ def composer_caret_motion(page: Page) -> None:
     )
 
 
-def composer_space(page: Page) -> None:
+def anchored_comment_box_space(page: Page) -> None:
     """A narrow comment ending in a space, beside Send."""
-    composer(page)
+    anchored_comment_box(page)
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.insert_text("this is a nice feature; is it in leaf, or you")
     page.keyboard.press("Space")
 
 
-# A draft of two paragraphs whose lines run past the composer's width, so every field
+# A draft of two paragraphs whose lines run past the anchored comment box's width, so every field
 # shows how its words wrap beside the action in its corner, on the lines above the last
 # as well as the last.
 LONG_DRAFT = (
@@ -2537,35 +2537,35 @@ LONG_DRAFT = (
 )
 
 
-def composer_send_focused(page: Page) -> None:
+def anchored_comment_box_send_focused(page: Page) -> None:
     """The same comment with the keyboard on its Send. Firefox draws focus a script
     places after a Tab without the keyboard's ring, so the focus asks for it."""
-    composer(page)
+    anchored_comment_box(page)
     keyboard_modality(page)
-    send = page.locator(".lf-composer .lf-compose-submit")
+    send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
     send.evaluate("node => node.focus({focusVisible: true})")
-    expect(page.locator(".lf-composer .lf-compose-submit:focus-visible")).to_have_count(
-        1
-    )
+    expect(
+        page.locator(".lf-anchored-comment-box .lf-compose-submit:focus-visible")
+    ).to_have_count(1)
 
 
-def composer_long(page: Page) -> None:
+def anchored_comment_box_long(page: Page) -> None:
     """A comment of two wrapped paragraphs being typed on a selected passage."""
-    composer(page)
+    anchored_comment_box(page)
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.insert_text(LONG_DRAFT)
 
 
-def composer_error(page: Page) -> None:
+def anchored_comment_box_error(page: Page) -> None:
     """A comment being typed on a selected passage, with an error about its box standing
     over its words."""
-    composer_long(page)
+    anchored_comment_box_long(page)
     error_about(page, ".lf-fab-bar")
 
 
-def composer_scrolling(page: Page) -> None:
+def anchored_comment_box_scrolling(page: Page) -> None:
     """A floating draft that fills its available height and scrolls its words."""
-    composer_empty(page)
+    anchored_comment_box_empty(page)
     page.keyboard.insert_text((LONG_DRAFT + "\n\n") * 8)
     page.wait_for_function("""() => {
       const field = document.querySelector('.lf-fab-input');
@@ -2574,9 +2574,9 @@ def composer_scrolling(page: Page) -> None:
     page.locator(".lf-fab-input").hover()
 
 
-def composer_sent(page: Page) -> None:
+def anchored_comment_box_sent(page: Page) -> None:
     """That comment just sent: its card shares the draft's text column and wrapping."""
-    composer_long(page)
+    anchored_comment_box_long(page)
     if page.evaluate("matchMedia('(pointer: coarse)').matches"):
         page.locator(".lf-fab-bar").get_by_role(
             "button", name="Comment", exact=True
@@ -2590,7 +2590,7 @@ def composer_sent(page: Page) -> None:
     page.mouse.move(0, 0)
 
 
-def composer_sent_zoomed(page: Page) -> None:
+def anchored_comment_box_sent_zoomed(page: Page) -> None:
     """A short sent comment at fractional zoom keeps its one line."""
     page.evaluate("document.documentElement.style.zoom = '1.1'")
     page.locator("#plan-lede").click(click_count=3)
@@ -2660,7 +2660,7 @@ def page_comment_send_shown(page: Page) -> None:
 
 
 def error_about(page: Page, box: str) -> None:
-    """An error about the composer `box` names, standing over its words: an error about
+    """An error about the anchored comment box `box` names, standing over its words: an error about
     the draft its field writes."""
     page.locator(f"{box} leaf-text").evaluate("""async (field) => {
         const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
@@ -3174,8 +3174,8 @@ def diff_line_thread_walked(page: Page) -> None:
     settle(page)
 
 
-def diff_line_composer(page: Page) -> None:
-    """A line's thread control, number and shared composer in one reading."""
+def diff_line_anchored_comment_box(page: Page) -> None:
+    """A line's thread control, number and shared anchored comment box in one reading."""
     diff = page.locator("#pr-exact-patch")
     head = diff.locator("summary").first
     head.scroll_into_view_if_needed()
@@ -3427,13 +3427,13 @@ def capture_menu(page: Page) -> None:
     page with no area drawn until a drag draws one."""
     more_menu(page)
     page.locator('.lf-fp-item[data-lf-row="group:annotate"]').click()
-    page.locator('.lf-fp-item[data-lf-row="command:capture.region.open"]').click()
+    page.locator('.lf-fp-item[data-lf-row="command:capture.area.open"]').click()
     expect(page.get_by_role("region", name="Capture area", exact=True)).to_be_visible()
 
 
 def capture_area(page: Page) -> None:
     """Draw a page area, held before the lift that would attach it, with the way out
-    of area capture in the panel's row."""
+    of Capture area in the panel's row."""
     page.locator("#plan-context").scroll_into_view_if_needed()
     capture_menu(page)
     page.mouse.move(100, 200)
@@ -4268,7 +4268,7 @@ STATES = (
         "image-in-page",
         "feature-gallery",
         image_in_page,
-        region="#bg-image-preview",
+        region="#bg-image-viewer",
     ),
     State(
         "thread-picture",
@@ -4276,7 +4276,7 @@ STATES = (
         thread_picture,
         region=".lf-fp-opened",
     ),
-    State("image-preview", "feature-gallery", image_preview),
+    State("image-viewer", "feature-gallery", image_viewer),
     State("image-steps", "feature-gallery", image_steps),
     State("diff-long-lines", "diff-thread-gallery", diff_long_lines),
     State(
@@ -4779,50 +4779,58 @@ STATES = (
         card_reply_resolved_elsewhere,
         region=".lf-margin-preview",
     ),
-    State("triage-composer", "triage-board", composer),
-    State("triage-composer-send-focused", "triage-board", composer_send_focused),
+    State("triage-anchored-comment-box", "triage-board", anchored_comment_box),
     State(
-        "triage-composer-empty",
+        "triage-anchored-comment-box-send-focused",
         "triage-board",
-        composer_empty,
-        region=".lf-composer .lf-compose-field",
+        anchored_comment_box_send_focused,
     ),
     State(
-        "triage-composer-resting",
+        "triage-anchored-comment-box-empty",
         "triage-board",
-        composer_resting,
+        anchored_comment_box_empty,
+        region=".lf-anchored-comment-box .lf-compose-field",
+    ),
+    State(
+        "triage-anchored-comment-box-resting",
+        "triage-board",
+        anchored_comment_box_resting,
         region=".lf-fab-bar",
     ),
     State(
-        "triage-composer-error",
+        "triage-anchored-comment-box-error",
         "triage-board",
-        composer_error,
+        anchored_comment_box_error,
         region=".lf-fab-bar",
     ),
     State(
-        "triage-composer-caret-motion",
+        "triage-anchored-comment-box-caret-motion",
         "triage-board",
-        composer_caret_motion,
+        anchored_comment_box_caret_motion,
         region=".lf-fab-bar",
     ),
     State(
-        "triage-composer-space",
+        "triage-anchored-comment-box-space",
         "triage-board",
-        composer_space,
+        anchored_comment_box_space,
         window=Window((362, 900)),
     ),
     State(
-        "triage-composer-scrolling",
+        "triage-anchored-comment-box-scrolling",
         "triage-board",
-        composer_scrolling,
+        anchored_comment_box_scrolling,
         region=".lf-fab-bar",
     ),
-    State("triage-composer-long", "triage-board", composer_long),
-    State("triage-composer-sent", "triage-board", composer_sent),
     State(
-        "plan-composer-sent-zoomed",
+        "triage-anchored-comment-box-long", "triage-board", anchored_comment_box_long
+    ),
+    State(
+        "triage-anchored-comment-box-sent", "triage-board", anchored_comment_box_sent
+    ),
+    State(
+        "plan-anchored-comment-box-sent-zoomed",
         "review-a-plan",
-        composer_sent_zoomed,
+        anchored_comment_box_sent_zoomed,
         window=Window((1200, 900)),
     ),
     State("alert-queue-tally", "alert-review", tally_after_an_answer),
@@ -4894,7 +4902,7 @@ STATES = (
     State("diagram-flow", "pr-walkthrough", diagram_flow, region="#pr-flow-diagram"),
     State("diagram-shape-comment", "pr-walkthrough", diagram_shape_comment),
     State("walkthrough-code", "pr-walkthrough", code_note),
-    State("walkthrough-diff-comment", "pr-walkthrough", diff_line_composer),
+    State("walkthrough-diff-comment", "pr-walkthrough", diff_line_anchored_comment_box),
     State("walkthrough-copy-hover", "pr-walkthrough", code_copy_by_pointer),
     State("walkthrough-copy-keyboard", "pr-walkthrough", code_copy_by_keyboard),
     State(

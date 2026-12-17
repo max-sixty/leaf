@@ -1,4 +1,4 @@
-/* Compiled from target-picker.ts by build/typescript.mjs; edit that file. */ /* This module owns the target picker and whole-page text search. Its transient hints
+/* Compiled from select-mode.ts by build/typescript.mjs; edit that file. */ /* This module owns Select mode and whole-page text search. Its transient hints
  * are the hint session's chips (readings/key-badges/hints.js), and its search marks and
  * count status are synchronous projections over native controller state. */
 import { selectEnds } from "../../dom/native-selection.js";
@@ -109,7 +109,7 @@ const NEXT_MATCH = Object.freeze({
 // chosen target; `/` opens the page's text search directly or from that map. The leaf
 // menu's Annotations → Select mode opens this same picker. A choice
 // in Design mode keeps that mode's design intent; Draw reserves the page for ink and
-// offers no picker. Area capture also claims the page until it ends. While the picker
+// offers no picker. Capture area also claims the page until it ends. While the picker
 // stands, the page is armed as it is under a held Alt (aim.js): a mouse shows the target
 // under it, and a press, by finger or mouse, chooses that target without activating
 // authored controls. The key and the modifier are two ways into one gesture, so a press
@@ -168,7 +168,7 @@ export const choosingTarget = (get          ) => get(pickerMode.atom) === "hints
 
 // The map the picker's keys and chips read (readings/key-badges/hints.js, `hintState`).
 const pickerHints = hintState                 ({
-  id: "target.picker.hint",
+  id: "select.mode.hint",
   choose: { title: "choose target" },
 });
 /** The picker's chips, which the chrome draws (document-root.js), and none while page
@@ -176,14 +176,14 @@ const pickerHints = hintState                 ({
 export const PickerHints = hintChips(
   "PickerHints",
   pickerHints,
-  "lf-ui lf-key-chips lf-target-picker-hints",
+  "lf-ui lf-key-chips lf-select-mode-hints",
   (get) => pageSearchOpen(get),
 );
 
 const canChoose = (get          ) => anchoringIsReady(get);
 
 // What the picker shows, as its keys and the panel read it.
-const targetPickerOpen = (get          ) => get(pickerMode.atom) !== "closed";
+const selectModeOpen = (get          ) => get(pickerMode.atom) !== "closed";
 const pageSearchOpen = (get          ) => get(pickerMode.atom) === "search";
 // The search's matches are a state atom because the walk's rows read them through `get`
 // for the arrows' availability: a query that arrives with no key, as a paste does,
@@ -275,7 +275,7 @@ const pickerScopes = Atom.make((get)                      => {
     title: null,
     rows: [
       {
-        command: "target.picker.open",
+        command: "select.mode.open",
         title: "select mode",
         description: typesHints
           ? "Choose an element by pressing it or typing its hint, then comment"
@@ -294,14 +294,14 @@ const pickerScopes = Atom.make((get)                      => {
     return [
       page,
       {
-        scope: "target-picker",
+        scope: "select-mode",
         stands: "over",
         title: "In Select mode",
         claims: "all",
         mode: { says: "Select", exit: "targeting.back" },
         rows: [
           {
-            command: "target.picker.hint.type",
+            command: "select.mode.hint.type",
             title: "type hint",
             keys: HINT_KEYS,
             label: "a–z",
@@ -323,7 +323,7 @@ const pickerScopes = Atom.make((get)                      => {
           // A printed key no hint begins with says so, any other key the picker has no
           // use for does only what the browser does with it, and the hints stay.
           {
-            command: "target.picker.hint.miss",
+            command: "select.mode.hint.miss",
             title: "say no hint begins with the key",
             keys: [],
             misses: true,
@@ -365,10 +365,10 @@ class PressPicker extends Command.Service             ()("leaf/PressPicker", {
   args: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 }) {}
 /** The picker's Command, which the application provides. The picker is the chrome's
- *  (`createTargetPicker`), which the application makes once the document's root has
+ *  (`createSelectMode`), which the application makes once the document's root has
  *  mounted, so the Command asks for it at the press. */
 export const pickerLayer = (
-  picker                                                               ,
+  picker                                                             ,
 ) =>
   PressPicker.toLayer(
     Effect.gen(function* () {
@@ -408,13 +408,13 @@ export const PickerKeys = Html.component({
     ),
 });
 
-export function createTargetPicker({
+export function createSelectMode({
   commentOnTarget,
   updateFab,
   readTargets,
   armChanged,
   searchPanel,
-}                     ) {
+}                   ) {
   // The page's reading `matches` were found in, which a change to the page's words
   // replaces (`pageText`).
   let matchesIn                     = null;
@@ -545,7 +545,7 @@ export function createTargetPicker({
   // without it for the picker's own paint to put back; and the picker's paint reads the
   // aim with Draw mode already gone, rather than painting Draw mode's crosshair for its
   // exit to take off again.
-  function setTargetPicker(
+  function setSelectMode(
     on         ,
     restore          = false,
     mode                     = "hints",
@@ -553,20 +553,20 @@ export function createTargetPicker({
     if (on && !canChoose(readAtom)) return;
     if (on) {
       openLayer(pickerMode);
-      enterPageMode("target-picker", () => closeTargetPicker(), {
+      enterPageMode("select-mode", () => closeSelectMode(), {
         nestIn: "design",
         keepsView: mode === "search",
-        stand: () => paintTargetPicker(on, mode),
+        stand: () => paintSelectMode(on, mode),
       });
       return;
     }
-    leavePageMode("target-picker");
+    leavePageMode("select-mode");
     // An opener of nowhere hands back nothing, and `handBack` lets the user go.
-    const landing = restore && targetPickerOpen(readAtom);
+    const landing = restore && selectModeOpen(readAtom);
     const opener = openerOf(pickerMode);
-    closeLayer(() => paintTargetPicker(on, mode), landing && (() => handBack(opener)));
+    closeLayer(() => paintSelectMode(on, mode), landing && (() => handBack(opener)));
   }
-  function paintTargetPicker(on         , mode                    ) {
+  function paintSelectMode(on         , mode                    ) {
     if (on) clearMatches();
     searchReturnsToHints.set(false);
     if (on && mode === "search") {
@@ -628,9 +628,9 @@ export function createTargetPicker({
   }
 
   function openPageSearch() {
-    const fromHints = targetPickerOpen(readAtom);
+    const fromHints = selectModeOpen(readAtom);
     if (fromHints) setPageSearch(true);
-    else setTargetPicker(true, false, "search");
+    else setSelectMode(true, false, "search");
     searchReturnsToHints.set(fromHints);
   }
 
@@ -961,7 +961,7 @@ export function createTargetPicker({
 
   function chooseTarget(candidate              ) {
     const target = captured(candidate);
-    closeTargetPicker();
+    closeSelectMode();
     releaseFocus();
     commentOnTarget(target);
     getService(Notifications).announce(`Chosen ${target.label}.`);
@@ -974,7 +974,7 @@ export function createTargetPicker({
     repeatedSearch = { query: matchesFor, index: active };
     // Closing the prompt transfers the match to a native selection. Its position stays
     // live until that selection is left, just as a subsequent n/N landing does.
-    setTargetPicker(false);
+    setSelectMode(false);
     const said = landOnMatch(segments, repeatedSearch.query);
     const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
     getService(Notifications).announce(
@@ -1026,11 +1026,11 @@ export function createTargetPicker({
   function back() {
     if (pageSearchOpen(readAtom)) {
       if (searchReturnsToHints.peek()) return setPageSearch(false);
-      closeTargetPicker(true);
+      closeSelectMode(true);
       getService(Notifications).announce("Page search closed.");
       return;
     }
-    closeTargetPicker(true);
+    closeSelectMode(true);
     getService(Notifications).announce("Select mode closed.");
   }
 
@@ -1045,7 +1045,7 @@ export function createTargetPicker({
           candidate: target,
           face: {
             key: hintRenderKey(hintElement(target)),
-            className: "lf-target-picker-hint",
+            className: "lf-select-mode-hint",
             inside: rect.top < 0,
           },
           target: rect,
@@ -1179,7 +1179,7 @@ export function createTargetPicker({
     }
   }
 
-  function paintTargetPickerHints() {
+  function paintSelectModeHints() {
     if (pageSearchOpen(readAtom)) return paintSearchMatches();
     clearSearchPaint();
     hints.paint();
@@ -1188,17 +1188,17 @@ export function createTargetPicker({
   // What Select mode says beside its words as it stands up: its own keys and search's,
   // which the page still answers over the hints, read off the reading (`sayKeys`).
   const choosingKeys = (get          ) =>
-    sayKeys(get, ({ scope }) => scope === "target-picker");
+    sayKeys(get, ({ scope }) => scope === "select-mode");
   // What a chosen match says it can do next: search again from it, or comment on it with
   // the page's `c`, declared where commenting is (surface.js).
   const SELECTED_SAID = ({ scope, command }            ) =>
     scope === "page" &&
     ["page.search.next", "page.search.previous", "comment.create"].includes(command);
 
-  const openTargetPicker = () => setTargetPicker(true);
-  const closeTargetPicker = (restore = false) => {
+  const openSelectMode = () => setSelectMode(true);
+  const closeSelectMode = (restore = false) => {
     clearMatches();
-    setTargetPicker(false, restore);
+    setSelectMode(false, restore);
   };
 
   // A press on the marked match selects it, as Enter does: the match is what the user is
@@ -1259,8 +1259,8 @@ export function createTargetPicker({
       if (searchStands(readAtom)) moveMatch(direction);
     };
     switch (command) {
-      case "target.picker.open":
-        openTargetPicker();
+      case "select.mode.open":
+        openSelectMode();
         break;
       case "page.search.open":
         openPageSearch();
@@ -1270,11 +1270,11 @@ export function createTargetPicker({
         if (repeatedSearch) repeatSearch(command === "page.search.next" ? 1 : -1);
         else say.notice("No search to repeat");
         break;
-      case "target.picker.hint.type":
+      case "select.mode.hint.type":
         if (binding === null) return;
         hints.type(binding, say);
         break;
-      case "target.picker.hint.miss":
+      case "select.mode.hint.miss":
         if (binding === null) return;
         hints.reportMiss([...hints.prefix(), spell(binding)], say);
         break;
@@ -1302,11 +1302,11 @@ export function createTargetPicker({
     visibleTargets,
     chooseTarget,
     choosing: choosingTarget,
-    paintTargetPickerHints,
-    targetPickerOpen,
+    paintSelectModeHints,
+    selectModeOpen,
     pageSearchOpen,
     search,
-    closeTargetPicker,
+    closeSelectMode,
     mount,
     pressRow,
   };

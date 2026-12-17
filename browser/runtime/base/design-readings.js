@@ -10,7 +10,7 @@ import { addressableWord } from "../lib/element-word.js";
 // Kept per tab across document travel and reload, the way the panel's open state is.
 export const DESIGN_MODE_KEY = "lf-design-mode";
 
-// The name a design target wears — under the pointer, in the composer, beside its
+// The name a design target wears — under the pointer, in the anchored comment box, beside its
 // thread. A widget is its tag and id, because both are what a fix is written against; a
 // page element takes the user's word for its kind.
 export function designName(element         ) {

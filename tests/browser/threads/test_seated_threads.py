@@ -1605,7 +1605,7 @@ def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Half a thought")
     assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
-    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    expect(page.locator(".lf-anchored-comment-box[data-lf-open]")).to_have_count(1)
     assert writes == []
     assert stored_drafts(page) == drafts
     page.keyboard.type(" tr")
@@ -1686,7 +1686,7 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     else:
         assert handed_over(page)
     # The field a move leaves blurs in Chromium, which changes nothing the user sees.
-    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    expect(page.locator(".lf-anchored-comment-box[data-lf-open]")).to_have_count(1)
     assert writes == []
     assert stored_drafts(page) == drafts
     # Nothing was typed after the patch, so an undo that changes the words reaches
@@ -1894,7 +1894,7 @@ def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         uploads[0].continue_()
     expect(box).not_to_have_attribute("aria-busy", "true")
-    expect(page.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(page.locator(".lf-compose-media-item")).to_have_count(1)
     expect(box).to_be_focused()
     page.keyboard.type(" and more")
     expect(box).to_have_js_property("value", "Keep my draft and more")

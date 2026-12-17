@@ -545,7 +545,7 @@ HONORED_PICK = {
     "author": "user",
     "revision": 1,
     "widget": "honored",
-    "action": "choose",
+    "verb": "choose",
     "detail": {"value": ["hon-tiers"]},
     "answered": True,
 }

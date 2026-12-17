@@ -9,7 +9,7 @@ installed packages, using the order and merge granularity in
 result). The browser runtime comes from the same Leaf (`runtime_selection.py`), so a
 page's widgets, theme, vocabulary, and runtime always ship together. Each revision
 captures its authored content, its own declarations and modules, and the package
-selection, so an approved version keeps what the user wrote and decided while the current
+selection, so an approved revision keeps what the user wrote and decided while the current
 Leaf draws it. `page init` writes the selection; re-running it with a different
 selection restarts a served page's server (`../../skills/leaf/references/serving-pages.md`,
 "Leaf updates"). `vendoring.cmd_init` decides whether `page init` changes anything, and
@@ -19,7 +19,7 @@ writes (`page-storage.md`).
 
 Before `page init` writes a selection, the selection must compose and the page's own
 declarations must validate against the composed layer. Historical actions and reports
-never block a layer change. Each admitted state gesture records its operation and detail
+never block a layer change. Each admitted state change records its operation and detail
 domain in `meaning.state`, so a past decision that the new domain still accepts keeps
 painting, while one outside the domain — or whose widget is gone, no longer declares the
 operation, or changed writer — stays in history only.
@@ -162,7 +162,7 @@ complete schema:
   by its `reference`).
 
 Composition then stamps browser-facing facts (`source/registry/layer.stamp_composition`),
-overwriting any values a layer declared, and finishes the attribute schemas that
+overwriting any values a package declared, and finishes the attribute schemas that
 validation reads:
 
 - **`$decisions`**: each widget's deciding verb (`verbs`) and the member tags that each of
@@ -183,4 +183,4 @@ entry). Because it ships with the runtime, both Python and the browser read the 
 Leaf's copy (the browser through `runtime/state/kernel-facts.js`). Composition layers
 packages over it while keeping the kernel's values for those facts (none of them are
 stamped into the composed layer for the browser), and check commands warn the author if a
-layer tries to override one (`registry.layer.kernel_fact_advice`).
+package tries to override one (`registry.layer.kernel_fact_advice`).

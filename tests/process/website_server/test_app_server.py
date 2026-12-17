@@ -30,7 +30,7 @@ def test_hosted_agent_receives_the_response_instructions_and_delivery(
     """Capture real instructions and deliveries at the App Server wire boundary.
 
     Only the external App Server connection is replaced. Event admission, delivery
-    preparation, response addressing, and both request builders run normally.
+    preparation, answer addressing, and both request builders run normally.
     """
     event = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "Use backfill first."}

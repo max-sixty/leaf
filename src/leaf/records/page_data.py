@@ -2,8 +2,8 @@
 sources: `leaf data set` (`cmd_data_set`) and `leaf data clear` (`cmd_data_clear`).
 
 A source's binding is read from every document the page has held, in order: what
-the log records each replaced version bound (`replaced_versions.replaced_bindings`),
-each message's markup as it now reads, the live revision's document and the current
+the log records each replaced revision bound (`replaced_revisions.replaced_bindings`),
+each message's markup as it now reads, the live revision's document and the saved
 source. A later document's binding replaces an earlier one's (`page_bindings`).
 
 Reading a message's markup as it now reads takes the log
@@ -26,7 +26,7 @@ from leaf.base.json_block import json_value
 from leaf.base.schema import DATA_SOURCE_NAME
 from leaf.base.state import now_iso
 from leaf.log.events import thread_structure
-from leaf.log.replaced_versions import replaced_bindings
+from leaf.log.replaced_revisions import replaced_bindings
 from leaf.records.transaction import PageTransaction
 from leaf.source.data import (
     PUBLICATION,
@@ -84,7 +84,7 @@ def page_data_document_readings(
 def page_bindings(
     events: list, documents: list[tuple[list, str, dict]]
 ) -> tuple[dict, list[Finding]]:
-    """Source → contract: the bindings the log records of replaced versions, each
+    """Source → contract: the bindings the log records of replaced revisions, each
     replaced by a binding of the same source in `documents`, read in order."""
     bindings, errors = merge_data_document_readings(documents)
     return {**replaced_bindings(events), **bindings}, errors
@@ -95,7 +95,7 @@ def working_data_bindings(
     registry: dict,
     events: list,
 ) -> tuple[dict, list[Finding]]:
-    """Latest source bindings, with the current authored document taking precedence."""
+    """Latest source bindings, with the saved source taking precedence."""
     return page_bindings(
         events,
         [
@@ -107,8 +107,8 @@ def working_data_bindings(
 
 def bound_data(page_dir: Path, registry: dict, events: list) -> dict:
     """The page's data (`data.read_data`) less each source no revision or message of
-    the page binds, such as a file the page grants an editor alone or one only an
-    unpublished source binds (`data.data_of`)."""
+    the page binds, such as a file the page grants an editor alone or one only a
+    source not yet activated binds (`data.data_of`)."""
     bindings, _errors = page_bindings(
         events, page_data_document_readings(page_dir, events, registry)
     )
@@ -121,13 +121,13 @@ def page_data_binding_inventory(
     events: list,
 ) -> dict:
     """Current producer bindings and their consumers in the documents the page holds
-    now: its messages and its live version (`page_data_document_readings`).
+    now: its messages and its live revision (`page_data_document_readings`).
 
     A later binding replaces an earlier contract for the same source. Consumers of
     that former contract keep their captured registry and may receive a missing or
     invalid current value; they do not constrain the producer's next write. The log
-    records the contract a replaced version bound a source under, not the widgets it
-    bound it on, so a source only replaced versions bind lists no consumer.
+    records the contract a replaced revision bound a source under, not the widgets it
+    bound it on, so a source only replaced revisions bind lists no consumer.
     """
     documents = page_data_document_readings(page_dir, events, registry)
     bindings, errors = page_bindings(events, documents)
@@ -207,7 +207,7 @@ def _write_source(
             ]
             suffix = f"; {' or '.join(choices)}" if choices else ""
             raise DataError(
-                f"source {source!r} is not bound by the page source, a version, or "
+                f"source {source!r} is not bound by the saved source, a revision, or "
                 f"a thread widget{suffix}"
             )
         if error := payload_error(f"source {source!r}", selected, value, registry):

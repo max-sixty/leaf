@@ -107,7 +107,7 @@ const after = (head: string, words: string, step = false) =>
 // Leaf's voice like every sentence the agent didn't write (glossary.md,
 // "Reader-facing words").
 const OFFLINE_LINE =
-  "Lost the connection — reconnecting. Keep this page open so changes made here go through.";
+  "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
 const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
 const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
@@ -115,7 +115,7 @@ const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // next request carries, so its pending changes send without a reload.
 const KEY_REFUSED_LINE =
   "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.";
-const BROKEN_LINE = "Couldn't show the latest — reload";
+const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
 // position from the combined status. The agent's status line carries its `source`;

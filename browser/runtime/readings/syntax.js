@@ -2,7 +2,7 @@
    Highlight API (`CSS.highlights`), with failures reported to the page. Authored text
    nodes and inline elements stay untouched in place. state/registry.js (`langForPath`)
    owns a filename's language reading. */
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 import { elementsIn } from "../base/elements-in.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -226,7 +226,7 @@ export async function highlightBlocks(root                                      
           break;
         }
       } catch (err) {
-        getService(LayerClient).reportPageError(
+        getService(ServerClient).reportPageError(
           err,
           `<pre><code class="language-${current}"> failed to highlight`,
         );

@@ -57,8 +57,8 @@ from interact_support import (
     append_carried_log_record,
     declare_work,
     package_path,
-    publish,
     record_claim,
+    stamp_version,
     wait_for,
     write_record,
 )
@@ -85,12 +85,12 @@ from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
 from leaf.commands import cli as cli_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_gate import scheme as render_gate_model
-from leaf.records import publishing as publishing_model
-from leaf.source import render_checks as render_checks_model
+from leaf.pages.render_check import scheme as render_check_model
+from leaf.records import stamping as stamping_model
+from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source.registry.contract import element_declarations
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
@@ -229,9 +229,7 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
     """
     order = max(files_model.list_revisions(page_dir), default=0) + 1
     source = html.replace("</body>", f"<!-- test revision {order} -->\n</body>")
-    previous = publishing_model.authored_files(
-        page_dir / "index.html", page_dir / "page"
-    )
+    previous = stamping_model.authored_files(page_dir / "index.html", page_dir / "page")
     # The candidate sits beside the page, in the test's own directory, and goes
     # with the stamp.
     candidate = page_dir.with_name(f"{page_dir.name}.candidate-{order}")
@@ -251,7 +249,7 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
                 text,
                 "--replace",
                 str(candidate),
-                publishing_model.authored_digest(previous),
+                stamping_model.authored_digest(previous),
             ],
             catch_exceptions=False,
         )
@@ -678,7 +676,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
             lines = log.read_text(encoding="utf-8").splitlines()
             for index in range(len(lines) - 1, -1, -1):
                 event = json.loads(lines[index])
-                if event["kind"] == "note":
+                if event["kind"] == "version":
                     event["ts"] = datetime.now(UTC).isoformat(timespec="seconds")
                     lines[index] = json.dumps(event, separators=(",", ":"))
                     log.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -710,7 +708,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         for event in events:
             append_carried_log_record(d, event)
         if fixture is None:
-            assert publish(d, "t")["revision"] == 1
+            assert stamp_version(d, "t")["revision"] == 1
         for i in range(comments):
             append_carried_log_record(
                 d,
@@ -757,18 +755,18 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
 
 
 def page_registry(page):
-    """The registry this page was served, read the way the render gate reads it.
+    """The registry this page was served, read the way the render check reads it.
 
-    The readings `render_version` runs are handed their registry rather than fetching
+    The readings `render_revision` runs are handed their registry rather than fetching
     one, so a test driving one directly supplies the same thing from the same place —
     the page's own server, not this repo's tree, since what a vendored page holds is
     the whole question those readings answer.
     """
-    return render_gate_model.served(page, page.url, "/registry.json").json()
+    return render_check_model.served(page, page.url, "/registry.json").json()
 
 
 def page_declarations(page):
-    """The element declarations of this page's registry, which is what the render gate
+    """The element declarations of this page's registry, which is what the render check
     hands every reading that takes declarations (`version._render_page`). The registry
     also describes HTML elements and selectors, such as `button`, which no reading asks
     after as a widget."""
@@ -860,7 +858,7 @@ def _until(page, fact, wanted):
     forever cannot keep a false fact alive."""
     traffic = _traffic(page)
     began = None
-    deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     while True:
         raw = traffic._raw()
         reading = traffic._parse(raw)
@@ -890,7 +888,7 @@ def _until(page, fact, wanted):
 # not its delivery, because the outbox keeps the same attempt and retries; `acked` alone
 # would return on that ambiguous edge. A post that skips the outbox — a bookkeeping
 # event such as `read` (host/delivery.js), the page's own `error` report, a media upload
-# (transport/layer-client.js) — leaves `pending` empty while it is still on the wire; `pending`
+# (transport/server-client.js) — leaves `pending` empty while it is still on the wire; `pending`
 # alone returns before the server has it. And the page adopts the server's reading of a
 # gesture after its attempt leaves `pending`, once the frame painting the gesture has
 # drawn (host/state-application.js), so a read straight after delivery alone finds the
@@ -1040,7 +1038,7 @@ def holding(page, held, count, what):
     """Wait until `held` has collected `count` requests the route put there. Call it
     before reading the list, since the ledger counts a send before the route's
     handler runs."""
-    deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     while len(held) < count:
         if time.monotonic() >= deadline:
             raise AssertionError(
@@ -1831,7 +1829,7 @@ def _picture_pages(test, pages, when):
         try:
             page.screenshot(
                 path=screens / f"{name}-{n}.png",
-                timeout=render_checks_model.SERVED_TIMEOUT_MS,
+                timeout=render_probes_model.SERVED_TIMEOUT_MS,
             )
         except PlaywrightError:
             continue
@@ -1848,7 +1846,7 @@ def _picture_pages(test, pages, when):
                 page.set_viewport_size(view)
             page.emulate_media(color_scheme="dark" if dark else "light")
             # The scheme's colours land through transitions, as the sweep's did.
-            render_checks_model.evaluate_probe(page, "finishMoving")
+            render_probes_model.evaluate_probe(page, "finishMoving")
             if _picture_element(page, element, path):
                 saved.append((path, said))
         except PlaywrightError:
@@ -1867,7 +1865,7 @@ def _picture_element(page, element, path):
     that isn't, or is no longer in its document, shows nothing to picture."""
     if not element.is_visible():
         return False
-    element.scroll_into_view_if_needed(timeout=render_checks_model.SERVED_TIMEOUT_MS)
+    element.scroll_into_view_if_needed(timeout=render_probes_model.SERVED_TIMEOUT_MS)
     box = element.bounding_box()
     if box is None:
         return False
@@ -1880,7 +1878,7 @@ def _picture_element(page, element, path):
         return False
     capture = page.screenshot(
         clip={"x": 0, "y": top, "width": width, "height": bottom - top},
-        timeout=render_checks_model.SERVED_TIMEOUT_MS,
+        timeout=render_probes_model.SERVED_TIMEOUT_MS,
     )
     gallery.marked(
         Image.open(io.BytesIO(capture)),
@@ -1947,7 +1945,7 @@ _JUDGE_FRAME = """() => {
 def _judge_frame_watches(frame):
     """Drain a frame while its page owns it; the caller handles native detachment."""
     frame.wait_for_function(
-        _JUDGE_FRAME, polling=10, timeout=render_checks_model.SERVED_TIMEOUT_MS
+        _JUDGE_FRAME, polling=10, timeout=render_probes_model.SERVED_TIMEOUT_MS
     )
 
 
@@ -1955,7 +1953,7 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     """Collect browser problems into one retained list per page, each a record
     (`leaf/base/findings.py`) a test reads by its fields.
 
-    The browser's own reports, taken from Playwright's events as the render gate takes
+    The browser's own reports, taken from Playwright's events as the render check takes
     them: console warnings and errors, and uncaught exceptions. Firefox's warning that
     a module failed to load counts where the network shows that module's load failing
     too: its request failed other than by the browser's own cut (`NS_BINDING_ABORTED`),
@@ -1964,7 +1962,7 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     there failed, the cut modules and those waiting on them, though no reader sees
     any of it; the network shows no failure for those.
     Window errors without exceptions join them, installed through the same
-    `install_window_errors` helper the render gate uses, and so do the health
+    `install_window_errors` helper the render check uses, and so do the health
     sensors' findings, which each sensor hands over as a record through the
     `__leafWatchFinding` binding: DOM writes that change nothing and scroll writes that
     move nothing (`write_watch.js`),
@@ -1999,7 +1997,7 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
             failed_loads.add(response.url)
 
     def console_message(message):
-        problem = render_gate_model.console_finding(message)
+        problem = render_check_model.console_finding(message)
         cut = _MODULE_LOAD_FAILED.match(message.text)
         if problem is not None and (cut is None or cut[1] in failed_loads):
             errors.append(problem)
@@ -2007,7 +2005,7 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
     def window_error(error):
         # `navigate` takes the ResizeObserver notices of a navigation it is making;
         # any other notice, like every other error, reaches the fixture.
-        problem = render_gate_model.window_finding(error)
+        problem = render_check_model.window_finding(error)
         notices = getattr(page, "lf_resize_notices", None)
         if problem.code == "resize-loop" and notices is not None:
             notices.append(problem)
@@ -2018,10 +2016,10 @@ def watched(page, *, java_script_enabled=True, native_frames=False):
         page.on("requestfailed", request_failed)
         page.on("response", responded)
     page.on("console", console_message)
-    render_gate_model.collect_page_exceptions(page, errors)
+    render_check_model.collect_page_exceptions(page, errors)
     if not java_script_enabled:
         return errors
-    render_checks_model.install_window_errors(page, window_error)
+    render_probes_model.install_window_errors(page, window_error)
     page.expose_binding(
         "__leafWatchFinding", lambda _source, found: errors.append(Finding.read(found))
     )
@@ -2072,11 +2070,11 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
           window.__lfCheckApi = () => entry('runtime/check-api.js');
           window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');
           window.__lfClientApi = async () => {
-            const [{ getService }, { LayerClient }] = await Promise.all([
+            const [{ getService }, { ServerClient }] = await Promise.all([
               entry('runtime/check-api.js'),
-              entry('runtime/transport/layer-client.js'),
+              entry('runtime/transport/server-client.js'),
             ]);
-            return getService(LayerClient);
+            return getService(ServerClient);
           };
           window.__lfLibImport = name => entry(`runtime/lib/${name}`);
           window.__lfVendorImport = name => entry(`vendor/${name}`);
@@ -2120,7 +2118,7 @@ def restarting(page):
 
 
 def names(finding, *words):
-    """Whether a render-gate finding names an element whose name holds one of
+    """Whether a render-check finding names an element whose name holds one of
     `words`: the element it is about, or another it names in its values, such as the
     box that clips it. A probe's record (a dict) answers the same way."""
     if isinstance(finding, dict):
@@ -2234,7 +2232,7 @@ def reported_browser_errors(page, *expected):
 def await_browser_errors(page, arrived):
     """Pump the driver until `arrived(page.lf_errors)` holds or the served deadline
     passes, leaving the list for the caller to read. A closed page sends nothing more."""
-    deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     while (
         not arrived(page.lf_errors)
         and not page.is_closed()
@@ -2268,7 +2266,7 @@ def navigate(page, url, *, wait_until="load", upgraded=True):
         page.goto(
             url,
             wait_until=wait_until,
-            timeout=render_checks_model.HANDOVER_DEADLINE_MS,
+            timeout=render_probes_model.HANDOVER_DEADLINE_MS,
         )
         if upgraded:
             wait_until_ready(page)
@@ -2278,7 +2276,7 @@ def navigate(page, url, *, wait_until="load", upgraded=True):
         else:
             page.wait_for_function(
                 "() => document.querySelector('.lf-floating-panel') !== null",
-                timeout=render_checks_model.HANDOVER_DEADLINE_MS,
+                timeout=render_probes_model.HANDOVER_DEADLINE_MS,
             )
         # Let the rendering turn that earned the readiness stamp finish. A loop
         # notice is delivered by that turn, rather than by the DOM write alone.
@@ -2292,7 +2290,7 @@ def confirming_resize_notices(page, attempt, again=None):
 
     A platform notice seen once under load is not a page fault; one that the
     confirming attempt, `again` or else `attempt` itself, repeats is, reported with the
-    `confirmation` value `recurred`, as the render gate reports one. Every other
+    `confirmation` value `recurred`, as the render check reports one. Every other
     problem stands once: the confirming attempt's record starts empty, and a problem
     only the first attempt raised is kept beside it, so one a load raises each time,
     as a widget's refusal, isn't counted twice. Anything arriving after this helper
@@ -2437,7 +2435,7 @@ def panel_settled(page, open=True, view=None):
               .lfRenderingState().updatesSettled;
         }""",
         arg=[open, view],
-        polling=render_checks_model.PROBE_POLL_MS,
+        polling=render_probes_model.PROBE_POLL_MS,
     )
 
 
@@ -2592,7 +2590,7 @@ def expect_open_threads(page, count):
         page.wait_for_function(
             "(want) => window.__lfOpenThreads() === want",
             arg=count,
-            polling=render_checks_model.PROBE_POLL_MS,
+            polling=render_probes_model.PROBE_POLL_MS,
         )
     except PlaywrightTimeout as error:
         held = page.evaluate("() => window.__lfOpenThreads()")
@@ -2776,7 +2774,7 @@ def expect_obligations_answered(page, answered: str) -> None:
         page.wait_for_function(
             "(want) => window.__lfObligationsAnswered() === want",
             arg=answered,
-            timeout=render_checks_model.SERVED_TIMEOUT_MS,
+            timeout=render_probes_model.SERVED_TIMEOUT_MS,
         )
     except PlaywrightTimeout as error:
         held = page.evaluate("() => window.__lfObligationsAnswered()")
@@ -2945,7 +2943,7 @@ def opened_tab(page, destination, press):
 
     before = set(page_targets())
     opened = {}
-    deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     try:
         try:
             press()
@@ -2992,7 +2990,7 @@ def opened_tab(page, destination, press):
                 )
             if opened:
                 close_deadline = (
-                    time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+                    time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
                 )
                 while set(opened) & set(page_targets()):
                     if time.monotonic() >= close_deadline:
@@ -3060,7 +3058,7 @@ def _arm(page):
     # page server's has no quiet address to probe.
     if not page.url.startswith(("http://", "https://")):
         return
-    deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     for attempt in itertools.count():
         probe = page.evaluate(
             """attempt => {
@@ -3110,7 +3108,7 @@ Page.unroute_all = _disarming
 # takes `SERVED_TIMEOUT_MS`, the bound on one probe or request: an `expect` assertion
 # on any page, and every page action, wait and request in a context that `readable`
 # prepares a page of. A wait that spans a page handover names `HANDOVER_DEADLINE_MS`.
-render_checks_model.bound_expectations()
+render_probes_model.bound_expectations()
 
 
 def readable(page, *, java_script_enabled=True, native_frames=False):
@@ -3140,7 +3138,7 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
         slow_cpu(page, _CPU_THROTTLE)
     # On the context, since `page.request` takes the context's default and not the
     # page's; the page inherits it.
-    page.context.set_default_timeout(render_checks_model.SERVED_TIMEOUT_MS)
+    page.context.set_default_timeout(render_probes_model.SERVED_TIMEOUT_MS)
     page.lf_armed = False
     if getattr(page.context, "lf_routed", False):
         _arm(page)
@@ -3373,7 +3371,7 @@ def margins_laid_out(page):
     )
     page.wait_for_function(
         "() => window.__lfMarginLaidOut",
-        timeout=render_checks_model.SERVED_TIMEOUT_MS,
+        timeout=render_probes_model.SERVED_TIMEOUT_MS,
     )
 
 
@@ -3527,13 +3525,13 @@ def caret_truthful_probe(page, draft):
     if not before or "skipped" in before:
         return None
     page.keyboard.type("Z")
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     after = draft.evaluate(
         _CARET_PROBE,
         {"phase": "after", "lineFrom": before["lineFrom"], "col": before["col"]},
     )
     page.keyboard.press("ControlOrMeta+z")
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     restored = draft.locator("leaf-text").evaluate("field => field.value")
     if restored != before["value"]:
         return (
@@ -4161,10 +4159,10 @@ def assert_follows_in_every_frame(page, scroller):
 
 
 def root_overflow(page) -> float:
-    """How far the page scrolls sideways, as the render gate reads it (`rootOverflow`):
+    """How far the page scrolls sideways, as the render check reads it (`rootOverflow`):
     at the root scrollport the runtime scrolls. `body` is not that scroller, and a page
     that narrows it reads as overflowing where the window scrolls nothing."""
-    return render_checks_model.evaluate_probe(page, "rootOverflow")
+    return render_probes_model.evaluate_probe(page, "rootOverflow")
 
 
 def wide_width(page) -> float:
@@ -4176,10 +4174,10 @@ def wide_width(page) -> float:
 
 
 def painted_words(page, selector: str) -> list[dict]:
-    """Where the words under `selector` are painted, as the render gate reads them
+    """Where the words under `selector` are painted, as the render check reads them
     (`paintedWords`): one `{left, top, right, bottom, text}` per run, each cut to what
     the boxes holding it show, so a word said only to a screen reader hides nothing."""
-    return render_checks_model.evaluate_probe(page, "paintedWords", selector)
+    return render_probes_model.evaluate_probe(page, "paintedWords", selector)
 
 
 def hold_selection(page, start, end, steps=8, frame_the_press=False):
@@ -4557,7 +4555,7 @@ def left_alone(page):
     prepare_children(page.main_frame)
     page.evaluate(RELEASE_FOCUS)
     page.mouse.move(2, 300)
-    deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     # A passing notice stands in the panel's empty field or in the leaf's peek
     # (transport/notifications.js).
     notice = (

@@ -207,7 +207,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         def answer(comment, text):
             response = next(
                 key
-                for key, expected in delivery_model.current_responses(
+                for key, expected in delivery_model.current_answers(
                     page, events_model.read_events(page)
                 ).items()
                 if expected["kind"] == "reply" and expected["parent"] == comment["id"]

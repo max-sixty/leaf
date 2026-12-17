@@ -17,7 +17,7 @@ from render_harness import (
 )
 
 from leaf.commands import cli
-from leaf.source.render_checks import asked_again, wait_until_ready
+from leaf.source.render_probes import asked_again, wait_until_ready
 
 
 def _source():

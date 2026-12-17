@@ -148,8 +148,9 @@ export interface Thread {
   msgs: readonly Message[];
   title: string | null;
   anchor: Anchor | null;
-  /** The element the thread is about, where the latest version doesn't hold it, as the
-   * version that placed the thread on it read it (`served_state.thread.gone_element`). */
+  /** The element the thread is about, where the latest revision doesn't hold it, as
+   * the revision that placed the thread on it read it
+   * (`served_state.thread.gone_element`). */
   gone_element: ServedThread["gone_element"];
   resolved: CompleteUnion<
     | NonNullable<
@@ -189,7 +190,7 @@ export interface ProjectionEntry {
   value: unknown;
   restated?: readonly string[];
   rank?: string | null;
-  stands?: boolean;
+  inForce?: boolean;
   scope?: string;
   terminal?: boolean;
   localOrder?: number;
@@ -278,7 +279,7 @@ export type ClassifiedEntry =
       e: Event;
       terminal: boolean;
       coordinate?: never;
-      stands?: never;
+      inForce?: never;
       localOrder?: never;
       unit?: never;
       spec?: never;

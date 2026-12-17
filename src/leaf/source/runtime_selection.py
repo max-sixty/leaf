@@ -3,7 +3,7 @@
 A revision captures what its author owns — the document, its modules and media, and
 its own declarations (`revision_artifact`). Everything else comes from the Leaf
 serving, checking or exporting the page: `leaf.js`, `runtime/`, the kernel's
-`vendor/` modules and the render-check probes, and the layer composed from the
+`vendor/` modules and the render probes, and the layer composed from the
 packages the revision selects (`layer.selected_layer`), its registry, theme,
 widgets and package modules. So neither the state a server serves nor the widgets
 it draws with cross a version gap. What still crosses one, the event log and the
@@ -20,7 +20,7 @@ answering a document's later imports with the bytes its first ones came from.
 `identity` is a digest of every runtime input, so a restart of the same build keeps
 it and any runtime change moves it. A served document and every answer name it, so a
 tab from before a restart under another runtime refuses the answer and reloads rather
-than reading a newer server's state with older code (`runtime/transport/layer-client.js`).
+than reading a newer server's state with older code (`runtime/transport/server-client.js`).
 
 An execution's identity (`executing`) covers every byte a page server answers under
 the address it gives the execution's resources (`http_assets.assets_path`): the runtime, the
@@ -66,7 +66,7 @@ from leaf.source.layer import (
     selected_layer,
     stylesheet,
 )
-from leaf.source.render_checks import PROBE_SOURCES
+from leaf.source.render_probes import PROBE_SOURCES
 from leaf.source.revision_artifact import (
     PAGE_DECLARATIONS,
     Resource,
@@ -131,7 +131,7 @@ class ServingRuntime:
     def identity(self) -> str:
         """Names every runtime input and browser layer contribution this tree holds, so a
         change to a bundled widget, like one to the runtime, gives an open document
-        a server that refuses it. Render-check probes, package scripts, their generated
+        a server that refuses it. Render probes, package scripts, their generated
         files and author instructions do not run in an open page and do not change the
         browser's runtime identity."""
         return files_identity(

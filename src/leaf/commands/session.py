@@ -50,7 +50,7 @@ from leaf.base.sessions import (
 from leaf.base.state import session_file, still_named
 from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
-from leaf.log.interaction_log import record_command, record_watch
+from leaf.log.observation_log import record_command, record_watch
 from leaf.records.event_contracts import set_status, write_refusal
 from leaf.records.transaction import PageTransaction, held_pages
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots

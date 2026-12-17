@@ -27,7 +27,7 @@ from interact_support import (
 
 from leaf.base import server, service
 from leaf.commands import cli as cli_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.records import transaction
 from leaf.serving.user_views import USER_VIEWS
 from leaf.source.registry.storage import layer_record
@@ -81,13 +81,13 @@ def test_preview_publishes_companion_edits_at_its_existing_url(
     def changes(watched):
         assert str(widget) in watched.paths
         [context] = [
-            row for row in read_interactions(page) if row.get("type") == "run_context"
+            row for row in read_observations(page) if row.get("type") == "run_context"
         ]
         assert context["purpose"] == "author-preview"
         assert context["run"] == str(page)
         assert context["authored_source"] == str(source)
         record_run_context(page, purpose="test", run=tmp_path, test=request.node.nodeid)
-        contexts = read_interactions(page, types=("run_context",))
+        contexts = read_observations(page, types=("run_context",))
         url = next(
             line
             for line in capsys.readouterr().out.splitlines()
@@ -131,7 +131,7 @@ def test_preview_publishes_companion_edits_at_its_existing_url(
         assert at(resource()) == (200, revised)
         assert at(old_resource) == (200, original)
         assert (page / "events.jsonl").read_bytes().startswith(before)
-        assert read_interactions(page, types=("run_context",)) == contexts
+        assert read_observations(page, types=("run_context",)) == contexts
 
         delivered = page / "page/widgets/lf-reading.js"
         delivered.write_text("export const reading = 'Preview edit';")
@@ -263,7 +263,7 @@ def test_preview_refreshes_replaced_inputs_even_without_a_native_file_batch(
 def test_preview_tracks_committed_layer_across_refused_source_edits(
     tmp_path, monkeypatch
 ):
-    """Real preparation, vendoring and revision publication consume scripted events.
+    """Real preparation, vendoring and revision activation consume scripted events.
 
     The scripted filesystem stream batches real edits without relying on timing.
     A committed layer survives a later source refusal without being re-vendored on
@@ -468,7 +468,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
         assert status == 200, body
         contexts = [
             row
-            for row in read_interactions(page, types=("run_context",))
+            for row in read_observations(page, types=("run_context",))
             if row["purpose"] == "user-review"
         ]
         assert len(contexts) == number
@@ -476,7 +476,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
         assert contexts[-1]["run"] == str(page)
         assert contexts[-1]["authored_source"] == str(source)
         record_run_context(page, purpose="test", run=tmp_path, test=request.node.nodeid)
-        assert read_interactions(page, types=("run_context",))[-1]["purpose"] == "test"
+        assert read_observations(page, types=("run_context",))[-1]["purpose"] == "test"
         return task, url, log
 
     def stop(task):
@@ -496,7 +496,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
             "kind": "action",
             "revision": 1,
             "widget": "route",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["second"]},
             "answered": True,
             "attempt": "restart-choice-0001",
@@ -588,7 +588,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     assert "Revised reading" in fetch(resumed, token=None)[1].decode()
     stop(task)
 
-    # A rejected authored update leaves the old publication and its feedback live.
+    # A rejected authored update leaves the old revision and its feedback live.
     valid_source = source.read_text()
     source.write_text(
         valid_source.replace("</main>", "<lf-undefined></lf-undefined></main>")

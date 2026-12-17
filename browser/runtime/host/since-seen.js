@@ -27,7 +27,7 @@
    changes since v12") and offers Show changes as its press (transport/notifications.js,
    `press`), which marks those changes. A return to a draft they watched land says
    nothing, though it differs from that version, since nothing in it is news. The
-   notice is news, as a version's arrival is: it waits behind the user's own commands
+   notice is news, as a revision's arrival is: it waits behind the user's own commands
    and passes with its press after a notice's time (transport/notifications.js), and Versions
    keeps the lasting route. A revision landing while the notice is counted starts the
    count again. The page arrives unmarked: the user chose to call the marks
@@ -53,7 +53,7 @@
 
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
-   (transport/layer-client.js), neither records nor is told. */
+   (transport/server-client.js), neither records nor is told. */
 import { Atom, AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig } from "../state/context.js";
@@ -63,7 +63,7 @@ import {
   watchReadingContinuity,
 } from "../base/reading-continuity.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
@@ -102,7 +102,7 @@ export const sinceSeenLayer = ({ markSeen }                  ) =>
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const registry = yield* AtomRegistry.AtomRegistry;
-      const layerClient = yield* LayerClient;
+      const serverClient = yield* ServerClient;
       const notifications = yield* Notifications;
       const read           = (atom) => registry.get(atom);
 
@@ -129,7 +129,7 @@ export const sinceSeenLayer = ({ markSeen }                  ) =>
       const takesPart = (hasState         ) =>
         window === window.top &&
         config.liveRoot &&
-        layerClient.sessionIsActive() &&
+        serverClient.sessionIsActive() &&
         hasState;
       const attended = () =>
         document.visibilityState === "visible" &&
@@ -220,7 +220,7 @@ export const sinceSeenLayer = ({ markSeen }                  ) =>
         if (!continuous) arriving = true;
         present();
       });
-      const stopActive = layerClient.onSessionActive(present);
+      const stopActive = serverClient.onSessionActive(present);
       // Focus moving into a frame of this page blurs the window but keeps the user
       // here, which `hasFocus` answers once the move is done.
       const onBlur = () =>

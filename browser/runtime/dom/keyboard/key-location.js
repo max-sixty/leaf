@@ -31,12 +31,23 @@
    as a tooltip or a list of reactions, stands over a user inside the modal only where the
    surface stands within the modal, as a tooltip over one of its controls does. Such a
    surface's layer carries its place's name (`KEY_SCOPE`), and a modal names the places
-   standing within it (`within`); any other stands beneath it (key-reading.ts). */
+   standing within it (`within`); any other stands beneath it (key-reading.ts).
+
+   Not ideal, but useful (maintainer-approved): when focus sits on or inside a selected tab
+   (`[role="tab"][aria-selected="true"]`) whose controlled panel sits in the same native
+   layer (`nativeLayerHolding`), `keyLocation` also includes the single-question scope
+   returned by `declareContainerScope` (wired in `application.ts` so `dom/keyboard/` stays
+   below `records/`). Requiring the same native layer keeps a tab inside an open popover
+   drawer from activating shortcuts for a panel behind it. The scope stands right after
+   the tab's enclosing `[role="tablist"]` (or the tab itself when none encloses it), so the
+   tab list's own navigation and activation keys take precedence. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
+import { invalidate, invalidation,               } from "../../base/state-atom.js";
 import { focused } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { nativeLayers } from "../layer-stack.js";
 import {
+  nativeLayerHolding,
   nativeLayerKind,
   renderedParent,
   renderedUnder,
@@ -49,6 +60,17 @@ import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.j
 export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
 export const DOCUMENT = "document";
+
+
+let readContainerScope                 = () => null;
+const containerScopeChanged = invalidation();
+
+/** Register the reader that maps a selected tab's controlled panel to the scope of its
+ *  sole widget question, or null when it holds none or several. */
+export function declareContainerScope(read                ) {
+  readContainerScope = read;
+  invalidate(containerScopeChanged);
+}
 
 /** The scopes the elements on and around `element` name, where a scope that works only
  *  in the element carrying its name reaches it. */
@@ -78,7 +100,19 @@ export const keyLocation                         = Atom.make((get)              
   const here = on ? scopesOn(on) : [];
   // A summary's <details> holds whether it stands open.
   const details = on?.matches("details > summary") ? on.parentElement : null;
+  const tab = on?.closest('[role="tab"]') ?? null;
   const reported = nativeLayers(get);
+  const panel =
+    tab?.getAttribute("aria-selected") === "true"
+      ? (tab.ariaControlsElements?.[0] ?? null)
+      : null;
+  let controlled                = null;
+  let tabHost                 = null;
+  if (tab && panel && nativeLayerHolding(tab) === nativeLayerHolding(panel)) {
+    get(containerScopeChanged);
+    controlled = readContainerScope(get, panel);
+    if (controlled) tabHost = tab.closest('[role="tablist"]') ?? tab;
+  }
   // A modal names the places whose surfaces stand within it (see the header).
   const layerOf = (root         , layer                     ) =>
     layer === "modal"
@@ -98,9 +132,16 @@ export const keyLocation                         = Atom.make((get)              
       at,
       at === on
         ? { attributes: true }
-        : { attributeFilter: at === details ? [KEY_SCOPE, "open"] : [KEY_SCOPE] },
+        : {
+            attributeFilter: [
+              KEY_SCOPE,
+              ...(at === details ? ["open"] : []),
+              ...(at === tab ? ["aria-selected", "aria-controls"] : []),
+            ],
+          },
     );
     if (at !== on) around.push(...scopesOn(at).map((scope) => ({ scope })));
+    if (at === tabHost && controlled) around.push({ scope: controlled });
     const layer = nativeLayerKind(at);
     if (!layer || at.getAttribute("popover") === "hint") continue;
     around.push(layerOf(at, layer));

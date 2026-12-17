@@ -399,7 +399,7 @@ export function createResponseSurface({
   // Everything else stands on its element.
   //
   // One rule, because two callers ask it: placement, below, and the route back to a kept
-  // draft, which must not offer a passage this version no longer holds.
+  // draft, which must not offer a passage this revision no longer holds.
   const standsIn = (anchor        , found                                  ) => {
     if (!found) return false;
     if (anchor.quote) {

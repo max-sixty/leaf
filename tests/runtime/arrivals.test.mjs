@@ -546,8 +546,8 @@ test("a frame refuses to paint after removal even before departure delivery", as
 });
 
 test("a clock render reports its failure once and recovers on the next reading", async (t) => {
-  const { LayerClient } = await import("/runtime/transport/layer-client.js");
-  const { reportCarried } = getService(LayerClient);
+  const { ServerClient } = await import("/runtime/transport/server-client.js");
+  const { reportCarried } = getService(ServerClient);
   const { tickClock } = getService(ServerClock);
   const { documentStage, whenApplicationPresented } =
     await import("/runtime/state/semantic-state.js");

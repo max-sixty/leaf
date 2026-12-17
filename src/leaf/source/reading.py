@@ -62,31 +62,31 @@ class SourceReading:
     @cached_property
     def asks(self) -> frozenset[str]:
         """The ids of the widgets here that ask the user (`obligation_sources.asking_ids`),
-        which the log records of a version once another replaces it
-        (`replaced_versions`)."""
+        which the log records of a revision once another replaces it
+        (`replaced_revisions`)."""
         return asking_ids(self.obligation_sources, self.registry)
 
     @cached_property
     def obligation_sources(self) -> ObligationSources:
-        """The widgets this version declares that can ask the user, which every
+        """The widgets this document declares that can ask the user, which every
         reading of its obligations starts from
         (`obligation_sources.ObligationSources`)."""
         return obligation_sources(self.document, self.registry)
 
     @cached_property
     def passages(self) -> Passages:
-        """The version as authored: every slot pending, every body the agent's."""
+        """The document as authored: every slot pending, every body the agent's."""
         return page_passages(self.document, self.registry)
 
     @cached_property
     def spoken(self) -> dict:
-        """id → Spoken, for every element the version carries.
+        """id → Spoken, for every element the document carries.
 
-        This is the version's own reading of itself, so it is `page_passages`
+        This is the document's own reading of itself, so it is `page_passages`
         sliced by id rather than a second walk: chrome skipped, whitespace collapsed
-        the way a captured quote is. Asking whether two versions still say the same thing has
-        to mean the same text a user could have selected, or the question is about
-        something else.
+        the way a captured quote is. Asking whether two revisions still say the same
+        thing has to mean the same text a user could have selected, or the question is
+        about something else.
 
         Each id's words are its `Passages.spans` slice of the text, the range a
         quote scoped to that id searches.
@@ -98,8 +98,8 @@ class SourceReading:
         nothing is somewhere all the same. Keyed on words, an image-only option and
         a card holding one diagram would be in no chain at all, so `action_rests_on`
         would drop them from what an action rests on (a floor would stop replaying),
-        and `markup_value` would read a version that honoured a pick on such an option
-        as showing no pick, which is the state gate refusing the very version that
+        and `markup_value` would read a revision that honoured a pick on such an option
+        as showing no pick, which is the state gate refusing the very revision that
         agreed with the user."""
         return _spoken(self.passages)
 

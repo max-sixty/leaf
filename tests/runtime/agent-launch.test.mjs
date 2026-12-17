@@ -5,20 +5,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { getService } from "/runtime/base/document-context.js";
-import { LayerClient } from "/runtime/transport/layer-client.js";
+import { ServerClient } from "/runtime/transport/server-client.js";
 
-const layerClient = () => getService(LayerClient);
+const serverClient = () => getService(ServerClient);
 
 /** @param {Record<string, string>} headers */
 const answer = (headers) =>
-  layerClient().admitResponse(new Response(null, { headers }));
+  serverClient().admitResponse(new Response(null, { headers }));
 
 test("a write launches the agent after a passive or saved answer, not a live one", () => {
-  assert.equal(layerClient().writeLaunchesAgent(), false);
+  assert.equal(serverClient().writeLaunchesAgent(), false);
   answer({ "Leaf-Session": "passive" });
-  assert.equal(layerClient().writeLaunchesAgent(), true);
+  assert.equal(serverClient().writeLaunchesAgent(), true);
   answer({ "Leaf-Session": "active" });
-  assert.equal(layerClient().writeLaunchesAgent(), false);
+  assert.equal(serverClient().writeLaunchesAgent(), false);
   answer({ "Leaf-Session": "active", "Leaf-State-Source": "durable" });
-  assert.equal(layerClient().writeLaunchesAgent(), true);
+  assert.equal(serverClient().writeLaunchesAgent(), true);
 });

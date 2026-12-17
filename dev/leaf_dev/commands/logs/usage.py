@@ -25,7 +25,7 @@ feature costs beside it.
   them all. A widget that registers a command per element, as `lf-options` does per
   option, shows as one row ending `-*`.
 - **`leaf` commands**: each command the CLI declares, with the runs agents made
-  against a page (`leaf.log.interaction_log.record_command`). A command that names no
+  against a page (`leaf.log.observation_log.record_command`). A command that names no
   page, such as `leaf wait` over a session's pages, records nothing.
 
 `--since` bounds the observations and `leaf` commands by host time; widgets and
@@ -42,10 +42,10 @@ import click
 
 from leaf.base.claims import known_pages
 from leaf.base.service import is_preview
-from leaf.log.interaction_log import (
+from leaf.log.observation_log import (
     distinct_observations,
-    interaction_time,
-    read_interactions,
+    observation_time,
+    read_observations,
 )
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.storage import layer_packages
@@ -129,7 +129,7 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             layered += 1
             for package in packages:
                 selected[Path(package).name] += 1
-        rows = read_interactions(
+        rows = read_observations(
             page, since=since, types=("tab_start", "command", "leaf_command")
         )
         headless = {
@@ -210,7 +210,7 @@ def usage(since: str | None, as_json: bool) -> None:
     """Count what this machine's pages used: widgets, packages, commands, `leaf` commands."""
     pages = [page for page in known_pages() if not is_preview(page)]
     try:
-        beginning = interaction_time(since) if since else None
+        beginning = observation_time(since) if since else None
     except ValueError as error:
         raise click.ClickException(str(error)) from error
     result = survey(pages, beginning)

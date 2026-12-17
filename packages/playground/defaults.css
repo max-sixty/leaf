@@ -685,6 +685,15 @@ lf-playground[controls="rail"] {
     :where(:scope > :not(fieldset, label:has(> input[type="checkbox"]))) {
       justify-self: stretch;
     }
+    :where(:scope fieldset:has(> label > input[type="radio"])) {
+      justify-self: stretch;
+      inline-size: 100%;
+    }
+    :where(:scope fieldset > label:has(> input[type="radio"])) {
+      /* Allow shrinking so a single option wider than the rail wraps instead of overflowing. */
+      flex: 1 1 auto;
+      justify-content: center;
+    }
     :where(
       :scope
         label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))

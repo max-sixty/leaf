@@ -27,7 +27,7 @@ and candidate before the author's assessment.
 ## Derive
 
 For a recurring sweep, start from a user workflow in the examples.
-`browser/AGENTS.md` holds the UI contracts, render gates, and the
+`browser/AGENTS.md` holds the UI contracts, render checks, and the
 ownership map. Read the source as part of the audit, including when delegating it.
 
 Keep a short working model of the interaction: the user's goal; the source, control,
@@ -144,7 +144,7 @@ reproduced and fixed, disproved with evidence, or unresolved with the missing ev
 named. Fix a reproduced defect at its owning boundary, then repeat the failing
 experiment and a sibling derived from the same relationship.
 
-Pin a measurable page defect in `render_version` and a gesture defect in the owning
+Pin a measurable page defect in `render_revision` and a gesture defect in the owning
 `test_render_*.py` module, and put the bug back once to watch the new check fail.
 Report established behavior, unresolved findings, and untested relationships, counting
 an uncompleted transition as untested. Report functional and visual coverage

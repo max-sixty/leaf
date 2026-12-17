@@ -20,7 +20,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
 from leaf.source.data import PUBLICATION, source_file
-from leaf.source.render_checks import OUTSTANDING, rendered, wait_until_ready
+from leaf.source.render_probes import OUTSTANDING, rendered, wait_until_ready
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import (
     CHECK_API,

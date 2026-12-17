@@ -112,7 +112,7 @@ from leaf.base.state import (
     launcher,
     still_named,
 )
-from leaf.log.interaction_log import record_follower
+from leaf.log.observation_log import record_follower
 from leaf.records.transaction import held_pages
 
 
@@ -373,7 +373,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     to an older module, which runs its instructions as any (`instructions.py`).
 
     Under Claude Code, the follower notes once in each page it holds that it
-    runs (`interaction_log.record_follower`), so a round that got no line fork
+    runs (`observation_log.record_follower`), so a round that got no line fork
     says whether a follower had run (`leaf-dev logs timeline`). Its listing also
     carries `title` where the session's name must change to show what is On Me
     on its pages (`_listing`)."""

@@ -2,7 +2,7 @@
 
    News arriving without the user's send gesture may show a notice but does not move
    focus or scroll the panel. `notice` is the one visible surface for a moment's news,
-   such as an arrived version or an undo, and it stands in one seat: the floating
+   such as an arrived revision or an undo, and it stands in one seat: the floating
    panel's seat for passing words, whose own words come back when the notice's time is
    up (panel/field-readings.js). A walk's step holds the seat for the same moment,
    said in the walk's live position rather than words given here (`answerStep`). A

@@ -105,7 +105,7 @@ hooks module (`hooks/claude-code.ts`).
 
 The line goes in as the agent's own (`thread.post_reply` with the claim's identity),
 and nothing once the page is no longer the session's. The page's diagnostics
-(`interaction_log`) note each question as Leaf gives it to the module (`fork_asked`),
+(`observation_log`) note each question as Leaf gives it to the module (`fork_asked`),
 so a line fork that never answers shows; and every outcome of a line fork
 (`fork_outcome`): its line posted, dropped and why, refused by the message's checks, or
 the fork failed, with its tokens and time and what it resent of the main thread's
@@ -121,7 +121,7 @@ import json
 from pathlib import Path
 
 from leaf.agents import summary_fork
-from leaf.agents.delivery import DeliveryRefused, batch_data, current_responses
+from leaf.agents.delivery import DeliveryRefused, batch_data, current_answers
 from leaf.agents.instructions import WORDS, light_fork, read_answer, run_facts
 from leaf.agents.thread import OwedOnly, post_reply
 from leaf.base.findings import Rejected
@@ -129,7 +129,7 @@ from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
 from leaf.base.state import page_key
 from leaf.log.events import build_threads, unanswered_updates, unlined
-from leaf.log.interaction_log import note
+from leaf.log.observation_log import note
 from leaf.records.transaction import PageTransaction
 from leaf.source.revision_artifact import active_enclosing
 
@@ -285,9 +285,9 @@ def ask(session_id: str, basis: dict, running: list[dict]) -> list[dict]:
     return [light_fork(f"fork:{named}", line_prompt(whole, running), forked), *beside]
 
 
-def _owed(page: PageTransaction, thread: str, responses: dict) -> str | None:
-    """The input `thread`'s one owed reply is addressed to, among `responses`
-    (`delivery.current_responses`): the newest owed input waiting there, which may
+def _owed(page: PageTransaction, thread: str, answers: dict) -> str | None:
+    """The input `thread`'s one owed reply is addressed to, among `answers`
+    (`delivery.current_answers`): the newest owed input waiting there, which may
     be newer than the round's turns, as a pick on an option the agent sent in the
     thread is (`workflows.handed_over`); None where the thread owes no reply."""
     from leaf.log.events import settle
@@ -297,7 +297,7 @@ def _owed(page: PageTransaction, thread: str, responses: dict) -> str | None:
         (
             turn["id"]
             for turn in reversed(settle(held).waiting if held else [])
-            if responses.get(turn["id"], {}).get("kind") == "reply"
+            if answers.get(turn["id"], {}).get("kind") == "reply"
         ),
         None,
     )
@@ -309,8 +309,8 @@ def _thread_data(page: PageTransaction, basis: dict) -> dict | None:
     from leaf.agents.presence import read_work
 
     work = read_work(page.page_dir, page.events)
-    responses = current_responses(page.page_dir, page.events, work)
-    if _owed(page, basis["thread"], responses) is None:
+    answers = current_answers(page.page_dir, page.events, work)
+    if _owed(page, basis["thread"], answers) is None:
         return None
     by_id = {event["id"]: event for event in page.events}
     return batch_data(
@@ -436,7 +436,7 @@ def _line(session_id: str, basis: dict, text: str) -> dict:
             owed = _owed(
                 page,
                 basis["thread"],
-                current_responses(page.page_dir, page.events),
+                current_answers(page.page_dir, page.events),
             )
         record = (
             post_reply(

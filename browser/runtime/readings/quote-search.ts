@@ -47,8 +47,8 @@ import type {
 //
 // Context identifies a passage only when its neighbours are still exactly what they were.
 // A partial match is not weak evidence for the right copy — it is evidence the page moved
-// on, and acting on it is how a comment ends up somewhere it was never made: a version that
-// rewrites the sentence beside the anchored copy can leave an untouched copy elsewhere
+// on, and acting on it is how a comment ends up somewhere it was never made: a revision
+// that rewrites the sentence beside the anchored copy can leave an untouched copy elsewhere
 // matching better, and the comment would follow it there. Demanding the whole stored
 // context prevents that: without one exact contextual match, only a quote with a sole
 // candidate resolves, and repeated candidates resolve to no passage rather than

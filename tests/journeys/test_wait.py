@@ -16,8 +16,8 @@ from interact_support import (
     claim_page,
     declare,
     fetch,
-    publish,
     record_claim,
+    stamp_version,
     yaml_document,
 )
 
@@ -43,7 +43,7 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
     the listener's backlog before `connect` returns, so a listener with nothing to
     accept once the POST has answered was never messaged."""
     closed = "2026-09-17T09:00:00+00:00"
-    publish(page_dir)
+    stamp_version(page_dir)
     config = tmp_path / "claude"
     (config / "sessions").mkdir(parents=True)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))

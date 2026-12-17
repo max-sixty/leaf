@@ -40,7 +40,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed

@@ -83,21 +83,21 @@ Options:
   --help  Show this message and exit.
 
 Commands:
-  check         Check the mutable page source.
+  check         Check the saved page source.
   claim         Claim a page for this session.
   close         Finish a page and drop this session's claim.
   events        Print the event log as JSON lines.
-  export        Export a stamped version or current draft to one HTML file.
+  export        Export a stamped version or the saved source to one HTML file.
   init          Create a page directory or change its packages.
-  inspect       Read page source metrics and browser observations.
+  inspect       Read page source metrics and browser views.
   instructions  Read selected vocabulary instructions by audience as JSON.
-  interactions  Read browser interactions and request diagnostics.
   list          List this machine's pages and who holds each.
   media         Add images, video, or audio and print their page paths.
+  observations  Read observations: browser interactions and request diagnostics.
   picture       Picture a drawing comment as the user saw it.
   release       Drop this session's claim on a page.
   report        Report a state change onto a page widget, as a worker.
-  stamp         Stamp the current source as the next version.
+  stamp         Stamp the saved source as the next version.
   state         Print where the page, a thread, or a widget stands.
   vocabulary    Print the vocabulary the page is written in as JSON.
 

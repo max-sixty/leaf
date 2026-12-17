@@ -69,7 +69,7 @@ omit a theme when the page carries its own design (`references/page-authoring.md
 the page"). Running `page init` again with `--package` replaces the page's packages, so
 name every one it keeps.
 
-Read the applicable references under **Author a version** below. For substantial new
+Read the applicable references under **Author a revision** below. For substantial new
 material, including a new section or a full rewrite of a document shown on the page,
 start an author subagent, without this session's history where a brief can give it what
 it needs, so that it works from the material rather than from earlier drafts. Hand it
@@ -79,15 +79,16 @@ page is for and what it has to hold, and leave its design to the author. Keep th
 page with you and integrate the returned files.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save becomes a live immutable revision. An invalid
-save leaves the last valid one live and reports the error in page state and the browser.
+write `<page>/index.html`. Each valid save that changes the page becomes a live
+immutable revision. An invalid save leaves the last valid one live and reports the
+error in page state and the browser.
 You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
 Widget actions and resolutions can be undone; sent words stay in the log.
 
-## Publish and review
+## Check and review
 
 Before the first handoff, run `leaf page check <page>` and fix every failure. A revision
-answering a user's message goes straight to the reply, which checks the saved edits and
+answering a user's message goes straight to the reply, which checks the saved source and
 refuses errors, since a separate check delays the answer the user is waiting for.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
@@ -101,7 +102,7 @@ user reacts to once and then revises or drops needs no browser review.
 
 A record is a page used beyond this conversation, so it is always important.
 After each review of a record, run
-`leaf page stamp <page> --text "<changelog>"`.
+`leaf page stamp <page> --text "<version note>"`.
 `references/page-checkpoints.md`, "Stamp checkpoints", owns its checkpoints.
 
 Read `references/harnesses.md` and follow it with
@@ -175,9 +176,9 @@ Read references from this skill directory. Read each one when its condition
 arises unless its text is still in your context: what you remember of it, or a
 summary from before a compaction, doesn't carry its rules.
 
-### Author a version
+### Author a revision
 
-- `references/page-authoring.md`: all of it, before writing or revising any version.
+- `references/page-authoring.md`: all of it, before writing a page or revising one.
 - `references/page-layout.md`: before giving a page a Layout other than the reading
   column or adding a block to a page that has one, widening or bounding a block,
   placing notes in the margin or a region beside the body, styling Leaf's controls, or

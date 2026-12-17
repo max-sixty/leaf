@@ -11,9 +11,9 @@ from interact_support import (
     STATED_TIMEOUT,
     TOKEN,
     fetch,
-    publish,
     read_page_data,
     record_claim,
+    stamp_version,
 )
 from websockets.exceptions import WebSocketException
 
@@ -190,7 +190,7 @@ def test_llm_on_a_pi_page_validates_the_answer_against_the_schema(server, page_d
 def test_llm_is_unavailable_in_samples_and_read_only_previews(server, claimed, module):
     template = '<template id="practice" data-sample><h1>Practice</h1></template>'
     (claimed / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
-    publish(claimed)
+    stamp_version(claimed)
     status, raw = fetch(server + "/api/samples", data=b'{"template":"practice"}')
     assert status == 200, raw
     child = server + json.loads(raw)["url"].rstrip("/")

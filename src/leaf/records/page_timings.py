@@ -12,9 +12,9 @@ settlement follow `events.settle` — one agent reply or failure answer settles
 every waiting input at or before its `responds` in the same thread — and each
 sample's `owed` reflects `events.owed_updates` at the cutoff.
 `titled` is when the input's thread got its first title, for an input admitted while
-it had none. `published` is when the page published the revision the input's answer
+it had none. `activated` is when the page activated the revision the input's answer
 stands on, where that came after the input. Nothing records which input a revision
-serves, so one published while several inputs were open counts for each answer that
+serves, so one activated while several inputs were open counts for each answer that
 stands on it. It reads the revision files, so a directory holding only a log has none.
 
 Diagnostics carry host receipt `ts` and browser `observed_at`; the cutoff uses
@@ -39,7 +39,7 @@ no current claim or timestamp proximity supplies this identity.
 
 Every input a session answered carries the time the session's `leaf` commands
 took on it (`leaf_commands_s`), from the `leaf_command` record each writes in the
-page (`leaf.log.interaction_log.record_command`), on any harness: those that started
+page (`leaf.log.observation_log.record_command`), on any harness: those that started
 between the harness taking the input and the answer. Where the input has a reply
 breakdown (below), the harness took it at the boundary the breakdown finds;
 elsewhere at its opened pickup, else its admission, which leaves out a
@@ -84,8 +84,14 @@ from functools import cache
 from pathlib import Path
 
 from leaf.base.files import list_revisions
-from leaf.log.events import build_threads, is_answer, owed_updates, settle, taken_back
-from leaf.log.interaction_log import interaction_time, read_interactions
+from leaf.log.events import (
+    build_threads,
+    is_answer,
+    owed_updates,
+    settle,
+    withdrawn_ids,
+)
+from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.reply_phases import (
     claude_code_records,
@@ -106,7 +112,7 @@ def visible_feedback(
 ) -> dict[str, dict]:
     """Pair submission and visible words in the same originating document.
 
-    Retry copies are removed by read_interactions. The first observed submit for
+    Retry copies are removed by read_observations. The first observed submit for
     an attempt in one tab anchors that tab's measurement; a viewer in another tab
     cannot provide its endpoint.
     """
@@ -129,7 +135,7 @@ def visible_feedback(
             continue
         submitted.add(key)
         origin = origins.get(identity)
-        if origin is None or interaction_time(row["ts"]) < interaction_time(
+        if origin is None or observation_time(row["ts"]) < observation_time(
             origin["ts"]
         ):
             origins[identity] = row
@@ -191,7 +197,7 @@ def transcript_of(milestone: dict) -> list[dict] | None:
     return session_records(milestone["session"])
 
 
-# The observation types `page_timings` reads from `read_interactions`.
+# The observation types `page_timings` reads from `read_observations`.
 TIMING_OBSERVATIONS = (
     "event",
     "event_submit",
@@ -222,7 +228,7 @@ def page_timings(
     """
     page = page.resolve()
     if observations is None:
-        observations = read_interactions(
+        observations = read_observations(
             page,
             until=until,
             types=TIMING_OBSERVATIONS,
@@ -233,7 +239,7 @@ def page_timings(
         for row in observations
         if row["source"] == "developer" and row["type"] == "run_context"
     ]
-    context_times = [interaction_time(row["ts"]) for row in contexts]
+    context_times = [observation_time(row["ts"]) for row in contexts]
     semantic = sorted(
         (row for row in observations if row["source"] == "semantic"),
         key=lambda row: row["event"]["seq"],
@@ -254,7 +260,7 @@ def page_timings(
     messages = kinds_declaring("message")
     events = [observation["event"] for observation in semantic]
     threads = thread_names(events)
-    withdrawn = taken_back(events)
+    withdrawn = withdrawn_ids(events)
     folded = build_threads(events, {}, withdrawn=withdrawn)
     # Canonical thread settlement (`events.settle`): each agent answer or failure
     # answer settles every waiting input at or before its `responds` in the thread,
@@ -274,7 +280,7 @@ def page_timings(
     answers: dict[str, dict] = {}
     for observation in semantic:
         event = observation["event"]
-        stamp = interaction_time(event["ts"])
+        stamp = observation_time(event["ts"])
         in_cohort = since is None or stamp >= since
         identity, kind = event["id"], event["kind"]
         if event["author"] == "user" and kind in messages | {"edit"}:
@@ -388,7 +394,7 @@ def page_timings(
                 row["first_reply_agent"] = event.get("agent")
             for name in marked:
                 row["milestones"].setdefault(name, milestone)
-    # When the page published each revision this directory holds.
+    # When the page activated each revision this directory holds.
     activated = {
         revision: read_revision(page, revision).activated_at
         for revision in list_revisions(page)
@@ -397,9 +403,9 @@ def page_timings(
         if input_id not in rows or answer.get("revision") not in activated:
             continue
         at = activated[answer["revision"]]
-        elapsed = (interaction_time(at) - admitted_times[input_id]).total_seconds()
+        elapsed = (observation_time(at) - admitted_times[input_id]).total_seconds()
         if 0 <= elapsed < rows[input_id]["observed_for_s"]:
-            rows[input_id]["milestones"]["published"] = {
+            rows[input_id]["milestones"]["activated"] = {
                 "event_id": answer["id"],
                 "revision": answer["revision"],
                 "at": at,
@@ -490,22 +496,22 @@ def waited(row: dict, watches: list[dict], records: Records) -> dict | None:
     """What the input waited on before its opened pickup (`pickup_wait`), where
     `records` reads the record of the session that opened it, with the `watch`
     record of that session's watch running at the admission
-    (`leaf.log.interaction_log.record_watch`), or None where none recorded one."""
+    (`leaf.log.observation_log.record_watch`), or None where none recorded one."""
     opened = row["milestones"].get("opened")
     if opened is None:
         return None
     read = records(opened)
     if read is None:
         return None
-    admitted = interaction_time(row["admitted_at"])
+    admitted = observation_time(row["admitted_at"])
     watch = next(
         (
             watch
             for watch in watches
             if watch["session"] == opened["session"]
-            and interaction_time(watch["started"])
+            and observation_time(watch["started"])
             <= admitted
-            <= interaction_time(watch["ts"])
+            <= observation_time(watch["ts"])
         ),
         None,
     )

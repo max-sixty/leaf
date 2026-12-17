@@ -18,7 +18,7 @@ import { unhandledRunner } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
-import type { ServedLivePage, ServedPagesAnswer } from "../../types/contract.js";
+import type { ServedLivePage, ServedPagesResponse } from "../../types/contract.js";
 
 export type LivePagesService = Readonly<{
   hearPages: (heard: string | null | undefined) => void;
@@ -69,7 +69,7 @@ export class LivePages extends Context.Service<LivePages, LivePagesService>()(
             }
             return (yield* Effect.tryPromise(() =>
               response.json(),
-            )) as ServedPagesAnswer;
+            )) as ServedPagesResponse;
           }),
         ),
       ).pipe(

@@ -43,7 +43,7 @@ and input, and only the envelope holds what a ref points to. The ack copies each
 batch's refs into the page log (`record_pickup`'s `refs`), so a reader of the page
 alone, such as a refusal naming the update a thread owes, can name the ref. An
 update no delivery has carried has no ref. `leaf thread reply` resolves a ref with
-`response_address`, and `thread.post_reply` then checks,
+`answer_address`, and `thread.post_reply` then checks,
 under the page lock, that the claim the batch was captured under still owns the
 page and the input is still owed. The agent may pass a ref to a worker, which
 writes as the same author. Once another session claims the page, the ref stops
@@ -87,7 +87,7 @@ from leaf.base.state import (
     state_home,
 )
 from leaf.log.event_log import jsonl_line
-from leaf.log.interaction_log import acting_on
+from leaf.log.observation_log import acting_on
 from leaf.records.transaction import (
     PageTransaction,
     held_pages,
@@ -109,8 +109,8 @@ _ANCHOR = {
         {"$ref": "leaf:event/reanchor#/properties/anchor"},
     ]
 }
-# Widget gestures, unfolded (`thread_context.ACTION_FIELDS`).
-_GESTURES = {
+# Widget actions, unfolded (`thread_context.ACTION_FIELDS`).
+_ACTIONS = {
     "type": "array",
     "items": object_schema(
         {
@@ -118,7 +118,7 @@ _GESTURES = {
             "seq": _INTEGER,
             "author": STRING,
             "widget": STRING,
-            "action": STRING,
+            "verb": STRING,
             "detail": {"type": "object"},
         }
     ),
@@ -135,7 +135,7 @@ _THREAD_DIGEST = object_schema(
             {"type": ["string", "null"]},
         ),
         "elided": described(
-            "How many earlier messages (apart from progress messages) and gestures "
+            "How many earlier messages (apart from progress messages) and actions "
             "the digest leaves out of `messages` and `actions`.",
             object_schema({"messages": _INTEGER, "actions": _INTEGER}),
         ),
@@ -229,9 +229,9 @@ _THREAD_DIGEST = object_schema(
             },
         ),
         "actions": described(
-            "Gestures in force on widgets sent in the thread, other than the "
+            "Actions in force on widgets sent in the thread, other than the "
             "batch's own (`thread_context.ACTION_FIELDS`).",
-            _GESTURES,
+            _ACTIONS,
         ),
     },
     {
@@ -299,12 +299,12 @@ _DELIVERED_EVENT = {
         },
         {
             "says": described(
-                "The words of each element the gesture names, by id, as the page "
+                "The words of each element the event names, by id, as the page "
                 "it was made on wrote them.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(
-                "The name of each element in `says`, by id, in the gesture's own "
+                "The name of each element in `says`, by id, in the event's own "
                 "document (its declared name or leading title, else its words), and "
                 "the declared name or leading title of each visible element in "
                 "`viewing`.",
@@ -326,7 +326,7 @@ _DELIVERED_EVENT = {
                 "sending it (`$verbs.unsent`), as it stood when they wrote: what "
                 "the widget showed them (`thread_context.unsent_at_messages`). "
                 "Absent where none stood.",
-                _GESTURES,
+                _ACTIONS,
             ),
             "waiting": described(
                 "The agent's questions the input may have answered though it "
@@ -369,7 +369,7 @@ _DELIVERED_EVENT = {
             ),
             "answer": described(
                 "The response the event owed at capture "
-                "(`obligations.response_address`); absent where it owes none.",
+                "(`obligations.answer_address`); absent where it owes none.",
                 _ANSWER,
             ),
             "handling": described(
@@ -460,7 +460,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=78,
+    since=79,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -566,13 +566,13 @@ def _registry(page_dir: Path):
         return None
 
 
-def current_responses(
+def current_answers(
     page_dir: Path, events: list[dict], work: "WorkState | None" = None
 ) -> dict[str, dict]:
-    """Map every event that owns an answer to its exact response address.
+    """Map every event that owns an answer to its exact answer address.
 
     The address is the owed answer `activity` derives from the input's obligation
-    record (`obligations.response_address`), so a delivery, a writer's refusal and
+    record (`obligations.answer_address`), so a delivery, a writer's refusal and
     the Stop hook name the same operation. An input a newer one in its thread covers
     publishes no record and owns none; the newest carries the thread's one answer.
     """
@@ -635,7 +635,7 @@ def batch_data(
     )
     if work is None:
         work = read_work(page_dir, events)
-    responses = current_responses(page_dir, events, work)
+    answers = current_answers(page_dir, events, work)
     durable = work.durable if reads_obligations else None
     settled = (
         settled_by_message(durable.all_obligations["all"])
@@ -658,7 +658,7 @@ def batch_data(
         event["id"]
         for event in batch
         if event.get("author") == "user"
-        and (owed := responses.get(event["id"])) is not None
+        and (owed := answers.get(event["id"])) is not None
         and owed["kind"] == "reply"
     }
     in_discussion = (
@@ -688,7 +688,7 @@ def batch_data(
             entry["meaning"] = {
                 key: value for key, value in meaning.items() if key != "state"
             }
-        if (answer := responses.get(event["id"])) is not None:
+        if (answer := answers.get(event["id"])) is not None:
             entry["answer"] = answer
         if (
             waiting := about(event["widget"])
@@ -749,7 +749,7 @@ def batch_data(
     }
 
 
-def response_addresses(payload: dict) -> Iterator[dict]:
+def answer_addresses(payload: dict) -> Iterator[dict]:
     """Read each address exactly as its immutable envelope captured it."""
     for batch in payload["batches"]:
         for event in batch["events"]:
@@ -780,7 +780,7 @@ def reads_reference(reference: str) -> bool:
     return stored_delivery(reference.partition(":")[0]) is not None
 
 
-def response_address(reference: str) -> dict:
+def answer_address(reference: str) -> dict:
     """Resolve only a complete reference emitted by an immutable delivery.
 
     Page-local event ids are not addresses. The delivery and batch qualify them;
@@ -788,11 +788,11 @@ def response_address(reference: str) -> dict:
     The writer rechecks the captured event against the page log under its lock.
     """
     payload = read_delivery(reference.partition(":")[0])
-    for address in response_addresses(payload):
+    for address in answer_addresses(payload):
         if address["ref"] == reference:
             acting_on(Path(address["page"]))
             return address
-    raise Refused(f"unknown response reference {reference!r}")
+    raise Refused(f"unknown answer reference {reference!r}")
 
 
 def handled(
@@ -945,7 +945,7 @@ def read_delivery(delivery_id: str) -> dict:
 
 def acting_on_delivery(payload: dict) -> None:
     """Note each page the delivery `payload` carries input from as one the running
-    command acts on (`interaction_log.acting_on`)."""
+    command acts on (`observation_log.acting_on`)."""
     for batch in payload["batches"]:
         acting_on(Path(batch["page"]))
 
@@ -1337,11 +1337,11 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     """The user's own words and picks among `inputs`, quoted for the line that wakes
     their session, or "" where they hold none. Each quote is the delivery's own fact
     (`event_facts`): the text of the user's message or rewrite, or what the elements
-    a gesture names say (`says`).
+    an action names say (`says`).
 
-    A gesture is quoted only where it answers its widget's question
+    An action is quoted only where it answers its widget's question
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
-    elements another gesture names, such as a card moved between columns, would
+    elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
     from leaf.records.event_facts import EventFacts
 

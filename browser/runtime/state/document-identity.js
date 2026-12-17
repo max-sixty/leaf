@@ -1,6 +1,6 @@
 /* Compiled from document-identity.ts by build/typescript.mjs; edit that file. */ /* The immutable identity delivered with this document.
  *
- * The server's runtime markers say which revision and public stamp the document is
+ * The server's runtime markers say which revision and stamp the document is
  * (every delivery of a stamped revision writes `lf-version`, whatever its address,
  * so the address is never read for it),
  * and whether its executable graph can take a revision in place. The composition root initializes the single semantic publisher

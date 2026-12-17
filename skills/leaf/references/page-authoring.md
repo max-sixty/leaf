@@ -47,7 +47,8 @@ Link each pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision and reply that names it. The user reaches each
 of those on its own, from the contents or On Me, and opens what it names from there to
 check it. A fragment link (`<a href="#decision">`) previews its target's name, first
-lines, answer, and threads on hover or focus.
+lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link to a
+widget's addressed part when its instructions define a key.
 
 ## Read the registry
 

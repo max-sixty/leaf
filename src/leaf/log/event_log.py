@@ -71,15 +71,15 @@ APPEND_STAMPED = {"id": "pending", "ts": "pending", "seq": 1}
 
 
 def _attempt_payload(event: dict) -> dict:
-    # Kind is part of the gesture. Only fields the server assigns disappear from
+    # Kind is part of the command. Only fields the server assigns disappear from
     # the equality check: the append envelope, what admission derives, the author
-    # each writer stamps, and the publication a revision write names with what it
-    # records of the version it replaces.
+    # each writer stamps, and the activation a revision write names with what it
+    # records of the revision it replaces.
     assigned = {
         *APPEND_STAMPED,
         *kernel_event_ownership()["derived"],
         "author",
-        "publication",
+        "activation",
         "replaced",
     }
     return {key: value for key, value in event.items() if key not in assigned}
@@ -324,7 +324,7 @@ def read_events(page_dir: Path) -> list[dict]:
 
 def read_stored_events(page_dir: Path) -> list[dict]:
     """Every event in the page's log as stored, private session context included,
-    for the page's diagnostics (`interaction_log.read_interactions`)."""
+    for the page's diagnostics (`observation_log.read_observations`)."""
     path = page_dir / EVENTS_FILE
     if not path.exists():
         return []

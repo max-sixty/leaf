@@ -32,10 +32,10 @@ from interact_support import (
     markup_findings,
     owed,
     page_state,
-    publish,
-    published,
     refused_on,
     response_reference,
+    stamp_version,
+    stamped,
     state_json,
     words,
 )
@@ -54,7 +54,7 @@ from leaf.records import todos as todos_model
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.admission import (
     check_markup,
-    revision_publication,
+    message_reading,
 )
 from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.records.markup_checks.instances import question_errors
@@ -117,7 +117,7 @@ def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
 def test_a_message_cannot_take_an_id_an_earlier_version_authored(page_dir):
     """A message can't take an id that a version the page replaced authored, though
     the live version no longer holds it. The log records those ids as each version
-    is replaced (`replaced_versions`)."""
+    is replaced (`replaced_revisions`)."""
     source = page_dir / "index.html"
     source.write_text(PAGE.replace("</main>", '<p id="gone">Old.</p></main>'))
     assert revisioning_model.activate_source(page_dir).error is None
@@ -222,7 +222,9 @@ def test_stamp_assigns_versions_to_the_exact_immutable_revision(page_dir):
     second = leaf("page", "stamp", page_dir, "--text", "second cut")
     assert second.exit_code == 0, second.output
     notes = [
-        event for event in events_model.read_events(page_dir) if event["kind"] == "note"
+        event
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "version"
     ]
     assert [(event["version"], event["revision"]) for event in notes] == [
         (1, 1),
@@ -237,7 +239,7 @@ def test_page_events_name_revisions_and_stamps_name_both(page_dir):
     for kind in ("comment", "action", "report"):
         required = kinds[kind]["record"]["required"]
         assert "revision" in required and "version" not in required
-    required = kinds["note"]["record"]["required"]
+    required = kinds["version"]["record"]["required"]
     assert "revision" in required and "version" in required
     result = leaf("page", "--help")
     assert result.exit_code == 0
@@ -581,7 +583,7 @@ def test_a_message_refuses_a_playground_preset_without_an_id(
                 "reply",
                 markup,
                 [],
-                publication=revision_publication(
+                reading=message_reading(
                     page_dir, files_model.latest_revision(page_dir)
                 ),
             )
@@ -608,7 +610,7 @@ def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("</section>", subjects + "</section>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "Act?"}
     )
@@ -877,7 +879,7 @@ def test_each_agent_session_posts_as_its_own_voice(page_dir, monkeypatch):
     monkeypatch.setenv("LEAF_AGENT", "Hub")
     _tasks_version(page_dir, "active")
     claim_page(page_dir)
-    published(page_dir)
+    stamped(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "status?"}
     )
@@ -903,7 +905,7 @@ def test_each_agent_session_posts_as_its_own_voice(page_dir, monkeypatch):
     assert reply("crawl running").exit_code == 0
 
     events = events_model.read_events(page_dir)
-    notes = [e for e in events if e["kind"] == "note"]
+    notes = [e for e in events if e["kind"] == "version"]
     assert [(e["agent"], e["session"]) for e in notes] == [("Hub", "hub")]
     report = next(e for e in events if e["kind"] == "report")
     assert (report["agent"], report["session"]) == ("Indexer", "worker-1")
@@ -923,7 +925,7 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
     """Progress on a move the agent owes is the user's first sign it is handled: one
     write posts it in the thread and takes the move in hand, Working with the update's text as its line,
     while the answer stays owed. The line is the status's, so the update is one line."""
-    published(claimed)
+    stamped(claimed)
     root = append_command(
         claimed,
         {
@@ -982,7 +984,7 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_obligation(page_di
     """A reply leaves the user something to answer only by declaring an obligation,
     such as `--obligation` on a question asked in words; its words alone ask
     nothing."""
-    published(page_dir)
+    stamped(page_dir)
     root = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "status?"},
@@ -1021,7 +1023,7 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
     copying either into page state. A successor agent may revise predecessor agent
     speech; user-authored messages remain outside the author edit operation.
     """
-    publish(page_dir)
+    stamp_version(page_dir)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
     monkeypatch.setenv("LEAF_AGENT", "Indexer")
 
@@ -1145,7 +1147,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     from leaf.agents import delivery as delivery_model
     from leaf.log.event_log import EventRefused
 
-    publish(page_dir)
+    stamp_version(page_dir)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
 
     def reply_for(event_id, text):
@@ -1297,7 +1299,7 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
     takes it and inherits the user's answer."""
     from leaf.log.events import thread_structure
 
-    published(page_dir)
+    stamped(page_dir)
 
     def options(name, *picks):
         return (
@@ -1321,7 +1323,7 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "ship",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["ship-now"]},
             "answered": True,
         },
@@ -1329,18 +1331,18 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
 
     def said():
         """What the user's choice says, in the words they chose it in."""
-        from leaf.log.gesture_words import GestureWords
+        from leaf.log.action_words import ActionWords
         from leaf.source.vocabulary import require_registry
 
         events = events_model.read_events(page_dir)
-        words = GestureWords(events, require_registry(page_dir), {}.__getitem__)
-        return words.gesture(next(e for e in events if e["id"] == chosen["id"]))
+        words = ActionWords(events, require_registry(page_dir), {}.__getitem__)
+        return words.action(next(e for e in events if e["id"] == chosen["id"]))
 
     # The page moves on to a second revision, which the edit is checked against.
     (page_dir / "index.html").write_text(
         PAGE.replace("<title>t</title>", "<title>Second</title>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     relabel = options("ship", "tonight", "later").replace("ship-tonight", "ship-now")
     relabelled = edit(asked["id"], "Ship it?\n\n" + relabel)
     assert relabelled.exit_code == 0, relabelled.output
@@ -1368,7 +1370,7 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
                 "author": "user",
                 "revision": 2,
                 "widget": "route",
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 "answered": answered,
             },
@@ -1424,7 +1426,7 @@ def test_a_rewrite_is_delivered_with_the_words_it_replaced_then(page_dir):
     taking back an earlier rewrite later changes nothing it replaced."""
     from leaf.agents import delivery as delivery_model
 
-    publish(page_dir)
+    stamp_version(page_dir)
     asked = append_command(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "A."}
     )
@@ -1457,7 +1459,7 @@ def test_a_rewritten_message_stays_out_of_the_suggested_summary(page_dir, monkey
     from leaf.log.thread_context import batch_threads
     from leaf.source.revision_artifact import active_enclosing
 
-    publish(page_dir)
+    stamp_version(page_dir)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
     opened = append_command(
         page_dir,
@@ -1508,7 +1510,7 @@ def test_a_rewrite_lands_only_on_the_words_it_was_written_over(page_dir):
     no rewrite. Undoing a rewrite gives the message back the words it replaced, and the
     rewrite before it is the one the next lands on. A rewrite the agent has answered
     is taken back too, and the agent is told, since it may have acted on its words."""
-    publish(page_dir)
+    stamp_version(page_dir)
     said = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "North."},
@@ -1619,7 +1621,7 @@ def test_html_the_user_types_stays_words(server, page_dir):
     `check_markup`, which is what lets the thread structure and the panel index it
     unasked. A tag the user types through the browser door is words: the message
     holds no markup."""
-    publish(page_dir)
+    stamp_version(page_dir)
     status, body = fetch(
         f"{server}/api/event",
         data=json.dumps(
@@ -1663,7 +1665,7 @@ def test_reply_refuses_a_missing_current_layer(page_dir, markup):
 
 
 def test_comment_requires_the_registry_its_runtime_reads(page_dir):
-    published(page_dir)
+    stamped(page_dir)
     (page_dir / schema_model.LAYER_FILE).unlink()
     before = events_model.read_events(page_dir)
     result = comment(page_dir, "--quote", "Ship dark", "--text", "Still posts")
@@ -1708,7 +1710,7 @@ def test_page_state_reads_a_reaction_as_a_message(page_dir):
     """`page state` lists a thread a reaction opened as any other, answered or not, and
     the thread's history reads the reaction's emoji where a message reads its words;
     the agent reads it as the user meant it."""
-    published(page_dir)
+    stamped(page_dir)
     bare = append_carried_log_record(
         page_dir,
         {
@@ -1740,7 +1742,7 @@ def test_the_agent_answers_with_an_emoji_as_with_words(page_dir):
     """`thread reply --emoji` is the agent's reaction: one emoji in place of words,
     which answers the update its reference names and declares what it leaves as
     words do, and is refused beside words or as anything but one emoji."""
-    published(page_dir)
+    stamped(page_dir)
     thanks = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks!"},
@@ -1771,7 +1773,7 @@ def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
     nothing is owed to it. A reaction on a message keeps its place the same way, and one
     nothing stands on still leaves every reading. The agent hears of each withdrawal
     as it heard of the reaction."""
-    published(page_dir)
+    stamped(page_dir)
     mark = append_command(
         page_dir,
         {
@@ -1847,7 +1849,7 @@ def test_a_message_the_user_sent_is_taken_back_into_its_place(page_dir):
     answered leaves every reading, and nothing is owed to it; a comment nothing answered
     takes its thread with it. The agent hears of each withdrawal as it heard of the
     message, and a rewrite of a message taken back is refused."""
-    published(page_dir)
+    stamped(page_dir)
     asked = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Too long?"},
@@ -1941,7 +1943,7 @@ def test_a_message_the_user_sent_is_taken_back_into_its_place(page_dir):
 def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
     page_dir,
 ):
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
         {
@@ -2006,7 +2008,7 @@ def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
 
 
 def test_thread_titles_require_an_existing_thread_and_short_agent_prose(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
         {

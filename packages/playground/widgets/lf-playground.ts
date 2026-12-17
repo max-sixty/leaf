@@ -2233,6 +2233,18 @@ export const Playground = Html.component({
                                   }),
                                 ),
                             ),
+                            actionPress(
+                              h,
+                              "symbol",
+                              undefined,
+                              "Close instruction",
+                              { key: "close", action: "close" },
+                              (press) =>
+                                press.attrs({
+                                  popovertarget: instructionId,
+                                  popovertargetaction: "hide",
+                                }),
+                            ),
                           ),
                           output !== null
                             ? h.div

@@ -68,7 +68,8 @@
    `data-lf-said` is nearer than `.lf-ui` and declares that a label inside
    chrome-looking structure is still one of the page's words. This lets a tab label or
    draft heading remain quotable while runtime controls stay outside the passage.
-   A module writes the said marker on its words; `offer` writes the control marker.
+   A module writes the said marker on its words; `offerAttributes` writes the control
+   marker.
    They are independent facts and neither clears the other.
 
    A label copied off another element on the page is a route to those words rather

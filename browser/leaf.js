@@ -84,7 +84,6 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
-import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
@@ -321,7 +320,7 @@ async function boot() {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);
-      chromeRoot.append(marginBarLayer, drawingPaint.layer, chromeForeground);
+      chromeRoot.append(drawingPaint.layer, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();

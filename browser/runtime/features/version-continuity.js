@@ -756,9 +756,10 @@ export function createVersionContinuity({
 
   // Each composition change in progress (`preserveReadingRegions`), by its owner: the
   // user's intent when it began and the places of its own scrollers then. Inside a
-  // composition only its own scrollers are restored: document travel belongs to the
-  // navigation that changed it. A widget may recompose without the user, so what it
-  // captures serves its own restore and is no place the user recorded.
+  // composition only scrollers strictly inside it are restored: moving its own body or
+  // the document belongs to the navigation that changed it. A widget may recompose
+  // without the user, so what it captures serves its own restore and is no place the
+  // user recorded.
   const compositionChanges
 
 
@@ -768,6 +769,7 @@ export function createVersionContinuity({
       .filter(
         (region) =>
           regionScrollBehavior(region) === "bounded" &&
+          region.body !== owner &&
           under(region.body, owner) &&
           shownRegionBounds(region),
       )

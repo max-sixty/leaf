@@ -1340,8 +1340,8 @@ export function createResponseSurface({
   // A press that ends holding words it did not begin with took them, and is that
   // selection's mouseup rather than a click on whatever lies under it: the user was
   // reaching for the words, and the 💬 is already up on them (updateBox, on the same
-  // mouseup). The same complaint `offer` answers for a press on a control
-  // (reachedForWords), and it governs the whole of what a click on prose means: the
+  // mouseup). The same complaint `offerAttributes`' mark answers for a press on a
+  // control (reachedForWords), and it governs the whole of what a click on prose means: the
   // block Design mode comments on, and the thread a mark opens. Marked words show it
   // most: a gesture inside one would travel to its thread, and with Threads open the
   // reply box it lands in would collapse the selection the user just made, taking the

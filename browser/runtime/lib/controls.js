@@ -6,8 +6,8 @@
  *
  * A press the user activates, such as a button, is built by its role (`offerAction`,
  * `pressAttributes`, `actionPress`, `selectableOffer` with a face), so it wears the
- * face Leaf draws for that kind of press. `offer` marks a field, a box of controls, or
- * a press whose look the module draws itself.
+ * face Leaf draws for that kind of press. `offerAttributes` marks a field, a box of
+ * controls, or a press whose look the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
  * its own words writes the same attributes itself (extending-leaf.md, "Connection and Effect lifetimes"):
@@ -38,9 +38,9 @@ import { tooltip,                     } from "./tooltip.js";
 // the pressability marker cannot disagree. Custom controls opt in (`pressable`) when
 // their host exposes the complete activation method that the go-to sequence can call,
 // `focus()` and `click()`.
-// The marks a press or box of controls wears, as attributes: what `offer` writes
-// on a node and what a view that builds its own elements, such as an Effect UI
-// component's, sets (`pressAttributes` for a worded press). `type` is a button's or
+// The marks a press or box of controls wears, as attributes, which a view that builds
+// its own elements, such as an Effect UI component's, sets (`pressAttributes` for a
+// worded press). `type` is a button's or
 // input's own type, where it has one; a button without one becomes `type="button"`.
 export function offerAttributes(
   localName        ,
@@ -77,40 +77,6 @@ const ownType = (node         ) =>
 const writeAttributes = (node         , attributes                        ) => {
   for (const [name, value] of Object.entries(attributes)) keeps(node, name, value);
 };
-// A native control, or a box of controls, built and marked: `offer(tag, className,
-// label, inputType, pressable)`, where `inputType` is an input's type and `label` its
-// words.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-export function offer(
-  tag        ,
-  cls         ,
-  label                ,
-  inputType         ,
-  pressable = false,
-) {
-  const node = document.createElement(tag);
-  if (inputType !== undefined) {
-    if (tag !== "input")
-      throw new TypeError("only an input offer can declare an input type");
-    node.setAttribute("type", inputType);
-  }
-  writeAttributes(node, offerAttributes(tag, cls, { type: ownType(node), pressable }));
-  if (label !== undefined) node.textContent = label;
-  return node;
-}
 // `label` names the press. A worded role shows it, and `offerAction` writes it as the
 // words; the element writer leaves the words to whoever owns the element's content,
 // such as a template. A symbol or mark says it as the accessible name, which its tooltip
@@ -492,7 +458,8 @@ export function offerAction(
   return node;
 }
 // The same face, symbol and name written onto an element the caller made, a custom
-// host among them, which opts into the press contract as `offer`'s does (`pressable`).
+// host among them, which opts into the press contract as `offerAttributes`' does
+// (`pressable`).
 export function offerActionElement                   (
   node   ,
   role                ,

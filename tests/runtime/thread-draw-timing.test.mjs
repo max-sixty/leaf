@@ -92,7 +92,7 @@ test("Resume writing answers none where the message can no longer be rewritten",
       opening: () => {},
       reveal: () => {},
     },
-    showTodo: () => {},
+    showTask: () => {},
     reaction: { actions: {} },
   };
   const props = Atom.make({

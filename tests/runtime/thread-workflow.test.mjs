@@ -7,7 +7,7 @@ import {
   strongestWorkflow,
   datedWords,
   threadLeading,
-  todoSince,
+  promiseSince,
   workflowSince,
   workflowWord,
 } from "../../browser/runtime/records/thread/workflow.js";
@@ -209,10 +209,10 @@ test("On it carries the age of the agent's last word on the item, and nothing el
   );
   assert.equal(workflowSince(null), null);
   const start = { ts: at };
-  assert.equal(todoSince({ state: "running", reason: null, start }), at);
-  assert.equal(todoSince({ state: "running", reason: "terminal", start }), null);
-  assert.equal(todoSince({ state: "stalled", reason: "quiet", start }), null);
-  assert.equal(todoSince({ state: "waiting", reason: null, start: null }), null);
+  assert.equal(promiseSince({ state: "running", reason: null, start }), at);
+  assert.equal(promiseSince({ state: "running", reason: "terminal", start }), null);
+  assert.equal(promiseSince({ state: "stalled", reason: "quiet", start }), null);
+  assert.equal(promiseSince({ state: "waiting", reason: null, start: null }), null);
   // The words a seat says it in: the word, then its age, where it has one.
   const onIt = { text: "On it", voice: "agent" };
   assert.deepEqual(datedWords(onIt, at), [onIt, { since: at }]);

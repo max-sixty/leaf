@@ -491,8 +491,8 @@ type FloatingPanelModel = typeof FloatingPanelModel.Type;
  *  server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); the page's search asked for, which
  *  takes the panel's search field, standing already or not (`PageSearchAsked`); On's
- *  open card folded back to its line (`ItemFolded`); a promise's to-do opened in On
- *  <agent> (`TodoShown`). */
+ *  open card folded back to its line (`ItemFolded`); a promise's row opened in On
+ *  <agent> (`TaskShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
   PutAway: {
@@ -504,7 +504,7 @@ export const PanelAct = UiSchema.TaggedEnum({
   },
   PageSearchAsked: {},
   ItemFolded: { key: Schema.String },
-  TodoShown: { key: Schema.String, press: Schema.Boolean },
+  TaskShown: { key: Schema.String, press: Schema.Boolean },
 });
 export type PanelAct = typeof PanelAct.Type;
 /** What happened outside the panel's view (`PanelAct`), as the panel publishes it: a
@@ -1985,7 +1985,7 @@ export const FloatingPanelView = Html.component({
           return $.run(HtmlCommand.focus(SearchRef, noop));
         case "ItemFolded":
           return $.run(LandOnLine.make({ key: act.key }));
-        case "TodoShown":
+        case "TaskShown":
           return $.run(
             act.press
               ? HtmlCommand.focus(ViewRef, noop)

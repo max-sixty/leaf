@@ -1537,7 +1537,7 @@ export function createFloatingPanel({
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
   // or On's card, whose question it draws as a part of the thread (on-list-view.js,
   // `askedMessage`).
-  // ---------- On: obligations answered where they are read ----------
+  // ---------- On: questions answered where they are read ----------
   const {
     chooseOnListTab,
     openOnList,
@@ -1546,7 +1546,7 @@ export function createFloatingPanel({
     afterCommit: afterOnListCommit,
     fitOpened,
     foldItem,
-    showTodo,
+    showTask,
     selectArrangement,
     onListControlsAux,
     onTransition: onOnListTransition,
@@ -2095,7 +2095,7 @@ export function createFloatingPanel({
     doors,
     showForSample,
     openThread,
-    showTodo,
+    showTask,
     captureCurrentLocation,
     restoreCurrentLocation,
     // Putting the open thread's view away, which the entry's thread address asks for

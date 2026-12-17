@@ -116,7 +116,7 @@ and `src/leaf/records/tasks.py` and `src/leaf/records/plans.py` own to-dos and t
 
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
-| **Obligation** | What one side owes the other, under a stable id; the parent of the four kinds below. A thread is never one | | `obligations`, `Obligation`, `readObligations()` | | | *item* |
+| **Obligation** | What one side owes the other, under a stable id; the parent of the four kinds below. A thread is never one | | `obligations`, `Obligation`, `readWork()` | | | *item* |
 | **Widget question** | A widget's question to the user, declared by `awaits`; id `widget:<id>` | `action`'s `answered` | `source.kind: "widget"` | `--gates widget:<id>` | the widget's own word | *widget decision* |
 | **Message question** | A question an agent message asks in words; id `message:<id>` of the message that first asked it | `obligation` on a `comment` or `reply` | `source.kind: "message"` | `--obligation`, which declares the user's move | **Reply** | |
 | **Owed update** | An update the agent owes an answer; id the update's event id | the user's event | `source.kind: "update"` | `thread reply <answer.ref>` | **Reply** | *`update:`* |

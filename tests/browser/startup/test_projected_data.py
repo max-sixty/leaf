@@ -1210,7 +1210,7 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
             failed[name] = 0;
             const owner = owned(`failing-${name}`, (el) => {
               failed[name] += 1;
-              api.readObligations(api.readAtom);
+              api.readWork(api.readAtom);
               if (name === 'rejecting') {
                 el.work = Promise.reject(new Error(`${name} paint failed`));
                 el.work.catch(() => {});
@@ -1227,7 +1227,7 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
           const finished = new Promise((resolve) => { finish = resolve; });
           const owner = owned('pending-paint', (el) => {
             paints += 1;
-            api.readObligations(api.readAtom);
+            api.readWork(api.readAtom);
             el.work = finished;
           });
           owners.push(owner);

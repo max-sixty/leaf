@@ -1000,7 +1000,7 @@ handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
 Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
 
 In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to an
-obligation, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
+question, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
 the browser. On that runner
 Chromium dropped the step in 3 to 10 of 108 such presses in each dispatch. The
 user's press is then ignored, and a second press steps as usual. Left as it is: the

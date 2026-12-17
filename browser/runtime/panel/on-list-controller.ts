@@ -25,22 +25,22 @@ import { paintProxyRing } from "../readings/target-paint.js";
 import { standsAt } from "../readings/user-place.js";
 import {
   answerWordsWith,
-  obligationEndingWith,
-} from "../records/obligations/answer.js";
-import { answeredInWords } from "../records/obligations/model.js";
+  questionEndingWith,
+} from "../records/questions/answer.js";
+import { answeredInWords } from "../records/questions/model.js";
 import {
-  obligationPlace,
-  obligationsAtom,
-  readObligations,
-} from "../records/obligations/place.js";
-import { choicesOf, pressAnswer } from "../records/obligations/offered.js";
+  questionPlace,
+  workAtom,
+  readWork,
+} from "../records/questions/place.js";
+import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import {
   messageReading,
   threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import { todoWord, workflowStep } from "../records/thread/workflow.js";
+import { promiseWord, workflowStep } from "../records/thread/workflow.js";
 import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
@@ -53,7 +53,7 @@ import {
   itemOutcome,
   onList,
 } from "../state/on-lists.js";
-import type { ObligationRecord } from "../state/semantic-application.js";
+import type { Question, Task } from "../state/semantic-application.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { preference } from "../state/storage.js";
 import { statusContextAtom } from "./page-keys/status-context.js";
@@ -72,7 +72,7 @@ import {
   workResult,
   deliveryFor,
   questionFor,
-} from "../records/obligations/work.js";
+} from "../records/on-list-work.js";
 import type {
   ItemHeadingProps,
   PlanCardProps,
@@ -147,7 +147,7 @@ const planWord = (step: ServedPlanStep) =>
   step.state === "on_hold" ||
   step.state === "later" ||
   step.reason !== null
-    ? todoWord(step).text
+    ? promiseWord(step).text
     : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
 
 // Each goal counts its children (plans.py). A task at the top of the plan
@@ -192,14 +192,14 @@ function planStepProps(
       : step.detail
         ? [agentSays(step.detail)]
         : step.waiting_on
-          ? runOf(todoWord(step))
+          ? runOf(promiseWord(step))
           : null,
     steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`, get)),
   };
 }
 
 // Each goal of the plan: a heading over its steps, with how many are done, or a
-// to-do or obligation at the top, drawn as a step is, its own steps under it.
+// task or question at the top, drawn as a step is, its own steps under it.
 const planCardsProps = (
   goals: readonly ServedPlanStep[],
   get: AtomRead,
@@ -215,19 +215,22 @@ const planCardsProps = (
       : goal.steps.map((child, j) => planStepProps(child, `goal:${i}.${j}`, get)),
   }));
 
-// What the agent's list calls an item: a to-do, or the reply or answer it owes.
-const agentNoun = (item: PanelOnListItem) =>
-  item.kind === "todo" ? "" : capitalized(itemNoun(item));
+// What the agent's list calls an item: a task of its own, or the reply or answer it
+// owes.
+const agentNoun = (item: PanelOnListItem) => {
+  const noun = itemNoun(item);
+  return noun === "task" ? "" : capitalized(noun);
+};
 
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
 // says it, and since when.
 const workOn = (item: PanelOnListItem, agent: string) => ({
   word: workStatus(item, agent),
-  ...(item.obligation.source.kind === "todo"
+  ...(item.kind === "task" && item.record.source.kind === "promise"
     ? {
-        line: item.obligation.start ? agentSays(item.obligation.start.text) : null,
-        since: item.obligation.start?.ts ?? null,
+        line: item.record.start ? agentSays(item.record.start.text) : null,
+        since: item.record.start?.ts ?? null,
       }
     : {
         line: workflowStep(item.workflow),
@@ -235,9 +238,9 @@ const workOn = (item: PanelOnListItem, agent: string) => ({
       }),
 });
 
-// The undo list's entry for the gesture that answered an obligation, where it can still
+// The undo list's entry for the gesture that answered a question, where it can still
 // be taken back (records/undo.js).
-const answerGesture = (item: ObligationRecord, get: AtomRead = readAtom) => {
+const answerGesture = (item: Question | Task, get: AtomRead = readAtom) => {
   const id = item.answer?.event?.id ?? item.answer?.event;
   if (!id) return null;
   const entry = get(runtimeAtoms.undo).find(
@@ -505,7 +508,7 @@ export function createOnListController({
   // the list then leaves empty. So the pressed line holds still unless the view must
   // grow to show its card, and then rises only by the room the card needs.
   // A card opened as the list refits, as one a promise opens from its thread does
-  // (`showTodo`), is fitted once the list holds its room again.
+  // (`showTask`), is fitted once the list holds its room again.
   function fitOpened() {
     if (!fitting) return;
     const view = shownView();
@@ -581,13 +584,13 @@ export function createOnListController({
         return;
       }
       case "PressedUndo": {
-        const record = readObligations(readAtom).byId.get(event.key);
+        const record = readWork(readAtom).byId.get(event.key);
         const gesture = record ? answerGesture(record) : null;
         if (gesture) withdraw(gesture);
         return;
       }
       case "PressedChoice": {
-        const record = readObligations(readAtom).byId.get(event.key);
+        const record = readWork(readAtom).byId.get(event.key);
         const choice = record
           ? choicesOf(readAtom, record)?.find(
               (candidate) => candidate.key === event.choiceKey,
@@ -626,7 +629,7 @@ export function createOnListController({
     } = {},
     get: AtomRead = readAtom,
   ): OnListItemProps {
-    const record = asksQuestion(item) ? item.obligation : null;
+    const record = asksQuestion(item) ? item.record : null;
     const threads = item.thread || also.length ? get(threadStateAtom) : null;
     const thread = item.thread && threads ? threadByKey(item.thread, threads) : null;
     const inWords = record !== null && answeredInWords(record);
@@ -660,7 +663,7 @@ export function createOnListController({
             : threadName(message.thread)))
         : asking && thread
           ? threadName(thread)
-          : onListTitleWith(get, item.obligation);
+          : onListTitleWith(get, item.record);
     const said = message
       ? ""
       : asking
@@ -668,9 +671,9 @@ export function createOnListController({
             .plainText
         : record?.prompt.text;
     const prompt = said && said.trim() !== inlineText(title).trim() ? said : "";
-    const obligations = also.length ? get(obligationsAtom) : null;
+    const pageWork = also.length ? get(workAtom) : null;
     const carried = also.flatMap((id) => {
-      const other = obligations?.byId.get(id);
+      const other = pageWork?.byId.get(id);
       if (!other) return [];
       const where = other.thread && threads ? threadByKey(other.thread, threads) : null;
       if (!where) return [];
@@ -702,13 +705,13 @@ export function createOnListController({
       record &&
       record.thread === null &&
       record.source.kind === "widget"
-        ? obligationPlace(record, obligations ?? get(obligationsAtom), null, get)
+        ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
     let answers: OnListItemProps["answers"] = { kind: "none" };
     let discussHere = true;
     const ending =
-      !record && item.obligation.state === "ended" ? itemEnding(item) : null;
+      !record && item.record.state === "ended" ? itemEnding(item) : null;
     if (ending) {
       if (card)
         answers = {
@@ -724,7 +727,7 @@ export function createOnListController({
       answers = {
         kind: "answered",
         handoff: next ? workStatus(next, get(agentAtom)) : null,
-        ending: runOf(obligationEndingWith(get, record)),
+        ending: runOf(questionEndingWith(get, record)),
         canUndo: Boolean(gesture),
         waitingThreadKey: waiting ? waiting.thread.key : null,
       };
@@ -752,11 +755,14 @@ export function createOnListController({
     let previewAt: string | null = null;
     const work = !card && list === "agent" ? workOn(item, get(agentAtom)) : null;
     if (work) {
-      const { state, reason } = item.obligation;
-      // The group already says when a to-do is due. A wait or interruption
+      const { state, reason } = item.record;
+      // The group already says when a promise is due. A wait or interruption
       // still needs its reason, and a running step still needs its age.
       const showStage =
-        item.kind !== "todo" || reason || state === "on_hold" || state === "stalled";
+        item.record.source.kind !== "promise" ||
+        reason ||
+        state === "on_hold" ||
+        state === "stalled";
       if (showStage || work.since)
         end = {
           kind: "words",
@@ -774,7 +780,7 @@ export function createOnListController({
     } else if (!card && answered && record && !opened) {
       end = {
         kind: "words",
-        words: runOf(obligationEndingWith(get, record)),
+        words: runOf(questionEndingWith(get, record)),
         age: null,
       };
     } else if (!card && where) {
@@ -788,13 +794,13 @@ export function createOnListController({
         ? heading
         : thread
           ? threadHeadingProp(thread)
-          : { kind: "text", text: onListTitleWith(get, item.obligation) };
+          : { kind: "text", text: onListTitleWith(get, item.record) };
     return {
       key,
       list,
       card,
       opened,
-      obligationId: record?.id ?? null,
+      questionId: record?.id ?? null,
       walked,
       where,
       kind,
@@ -828,7 +834,7 @@ export function createOnListController({
       end,
       runningLine: work?.line ?? null,
       result: answer || (ending ? workResult(get, item) : null),
-      state: item.obligation.state,
+      state: item.record.state,
       previewAt,
     };
   }
@@ -1044,7 +1050,7 @@ export function createOnListController({
   function latestResult(item: PanelOnListItem, get: AtomRead) {
     const { ended } = itemEnding(item);
     return {
-      title: onListTitleWith(get, item.obligation),
+      title: onListTitleWith(get, item.record),
       outcome: itemOutcome(item),
       detail: workResult(get, item),
       ended: ended ? ageProps(ended, get) : null,
@@ -1143,14 +1149,14 @@ export function createOnListController({
     fromTop = true;
   }
 
-  // A promise's word in a message's head hands its to-do here
-  // (records/thread/messages.js): On <agent> opens at the to-do's row with its card
+  // A promise's word in a message's head hands its task here
+  // (records/thread/messages.js): On <agent> opens at the task's row with its card
   // open, which says what the agent is doing about it and where it stands among the
   // rest. The keys land on the row's line, as `g M` lands on a list's first row; a
-  // pointer leaves focus on the view (panel-view.js, `TodoShown`), and the card stands in view either
+  // pointer leaves focus on the view (panel-view.js, `TaskShown`), and the card stands in view either
   // way (`fitOpened`). Only the List layout draws rows, so the press turns a Summary to
   // it, as its chooser would, and the chooser turns it back.
-  function showTodo(todo: string) {
+  function showTask(task: string) {
     Atom.batch(() => {
       chooseOnListTab("agent");
       if (readAtom(agentLayout) !== "list") {
@@ -1158,13 +1164,13 @@ export function createOnListController({
         refit();
       }
       if (!showingOnList()) open({ view: "queue" }, { focus: false });
-      setOpenItem(todo);
+      setOpenItem(task);
     });
     fitting = true;
-    // The view lands the user in the panel (panel-view.js, `TodoShown`), where the
+    // The view lands the user in the panel (panel-view.js, `TaskShown`), where the
     // card's fit still brings it into view (`fitOpened`).
     fitIntent = retainUserIntent({ source: stage });
-    tell(PanelAct.TodoShown({ key: todo, press: pressLed() }));
+    tell(PanelAct.TaskShown({ key: task, press: pressLed() }));
   }
 
   // On Me, put away under a view opened over it, seats again what still waits on the
@@ -1200,7 +1206,7 @@ export function createOnListController({
     afterCommit,
     fitOpened,
     foldItem,
-    showTodo,
+    showTask,
     selectArrangement,
     onListControlsAux,
     onTransition,

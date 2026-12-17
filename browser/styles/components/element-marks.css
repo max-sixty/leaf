@@ -91,7 +91,7 @@
   outline: var(--lf-focus-ring);
   outline-offset: var(--lf-band-gap);
 }
-/* A boxless obligation wrapper (`display: contents`, such as an inline `lf-suggestion`)
+/* A boxless question wrapper (`display: contents`, such as an inline `lf-suggestion`)
    draws no outline of its own when focused; `paintLocation` stamps `data-lf-question`
    onto each shown part (`lf-old`, `lf-new`), which carries the focus ring while the
    wrapper itself holds visible focus. */
@@ -441,7 +441,7 @@
   );
 }
 /* The unanswered decision the user is in (`data-lf-question`, `paintLocation`) keeps
-   focus-ring room at its scroller's edge, as a margin entry's does (controls.css): an obligation
+   focus-ring room at its scroller's edge, as a margin entry's does (controls.css): a question
    landed at the top of a scrolling pane stood flush with it, the top of its ring cut
    off under the pane's header rule. At no weight, in the theme's tier, so a widget
    whose box wears the mark keeps a margin of its own, as a deck's card keeps its

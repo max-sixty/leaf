@@ -6,7 +6,7 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedObligationRow, servedState } from "../served.mjs";
+import { servedOnListRow, servedState } from "../served.mjs";
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
   const { agentLayout, createOnListController } =
@@ -46,7 +46,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
   const state = servedState();
   state.browser.views[1].obligations = [record];
   state.browser.views[1].on_lists.done = [
-    servedObligationRow(record, {
+    servedOnListRow(record, {
       kind: "update",
       owner: "agent",
       subject: { kind: "widget", id: "w1" },
@@ -136,10 +136,10 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   const state = servedState();
   state.browser.views[1].obligations = [running, finished];
   state.browser.views[1].on_lists.on_agent = [
-    servedObligationRow(running, { kind: "todo", owner: "agent" }),
+    servedOnListRow(running, { kind: "todo", owner: "agent" }),
   ];
   state.browser.views[1].on_lists.done = [
-    servedObligationRow(finished, { kind: "todo", owner: "agent" }),
+    servedOnListRow(finished, { kind: "todo", owner: "agent" }),
   ];
   applicationState.identify(1);
   applicationState.adopt(state);

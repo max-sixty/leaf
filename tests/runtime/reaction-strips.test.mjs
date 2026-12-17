@@ -63,7 +63,7 @@ function reply({ liked = false } = {}) {
           opening: () => {},
           reveal: () => {},
         },
-        showTodo: () => {},
+        showTask: () => {},
         reaction: {
           actions: { setReaction: (...args) => order.push(["send", ...args]) },
           pressed: () => order.push("news"),

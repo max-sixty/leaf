@@ -186,7 +186,7 @@
       },
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
           "paths": ["obligations.widget:pick.answer.event"]
         },
         {
@@ -224,7 +224,7 @@
       ],
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
           "paths": ["obligations.widget:pick.answer.event"]
         },
         {
@@ -275,7 +275,7 @@
       },
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
           "paths": ["obligations.widget:way.answer.event"]
         },
         {

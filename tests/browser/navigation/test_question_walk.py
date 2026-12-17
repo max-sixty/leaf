@@ -718,8 +718,8 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     def questions():
         return page.evaluate(
             """async () => {
-              const {readAtom, readObligations} = await window.__lfWidgetApi();
-              return readObligations(readAtom).all
+              const {readAtom, readWork} = await window.__lfWidgetApi();
+              return readWork(readAtom).all
                 .filter((item) => item.source.kind === "widget");
             }"""
         )
@@ -740,8 +740,8 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
     rendered(page)
     assert (
         page.evaluate("""async () => {
-      const {heldObligation, readAtom} = await window.__lfCheckApi();
-      return heldObligation(readAtom)?.id;
+      const {heldQuestion, readAtom} = await window.__lfCheckApi();
+      return heldQuestion(readAtom)?.id;
     }""")
         == "second"
     )
@@ -796,8 +796,8 @@ def test_digits_leave_an_obligation_the_user_scrolled_away_from(browser, serve):
     def answer():
         return page.evaluate(
             """async () => {
-              const {readAtom, readObligations} = await window.__lfWidgetApi();
-              return readObligations(readAtom).all
+              const {readAtom, readWork} = await window.__lfWidgetApi();
+              return readWork(readAtom).all
                 .find((item) => item.id === "widget:routes").answer?.value ?? null;
             }"""
         )
@@ -1567,7 +1567,7 @@ def test_walking_to_an_obligation_opens_its_discussion(browser, serve, family):
         suggestion_control(page, "work", "accept").focus()
     assert (
         page.evaluate(
-            "async () => { const api = await window.__lfCheckApi(); return api.heldObligation(api.readAtom)?.id; }"
+            "async () => { const api = await window.__lfCheckApi(); return api.heldQuestion(api.readAtom)?.id; }"
         )
         == "work"
     )

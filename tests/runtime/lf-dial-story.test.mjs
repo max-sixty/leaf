@@ -11,7 +11,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
-import { servedObligationRow, servedState } from "../served.mjs";
+import { servedOnListRow, servedState } from "../served.mjs";
 import { Dial, DialReading, planSkim } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
@@ -181,7 +181,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     const rows = obligations
       .filter((item) => item.next_actor === "user" && item.state !== "ended")
       .map((item) =>
-        servedObligationRow({
+        servedOnListRow({
           id: item.id,
           kind: "widget",
           subject: { kind: "widget", id: item.source.id },

@@ -1428,7 +1428,7 @@ export function fragmentTarget(fragment: string | null | undefined) {
 // so a copy of a page id that Leaf draws in a reply never answers for the page's own.
 // An id neither holds names what the whole document holds, as a fragment's arrival
 // reads it: a widget in a reply Leaf draws, which every count of a region's
-// obligations places where the reply stands (records/obligations/place.js). Content a
+// questions places where the reply stands (records/questions/place.js). Content a
 // revision settled away names nothing, as for a fragment.
 function elementNamedBy(
   away: (element: Element) => boolean,

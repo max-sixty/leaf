@@ -18,7 +18,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { answerWords, nameOf, readObligations } from "/runtime/widget-api.js";
+import { answerWords, nameOf, readWork } from "/runtime/widget-api.js";
 import {
   OpenThread,
   PrimaryReader,
@@ -401,7 +401,7 @@ const LIST_LABELS = { "on-user": "On Me", "on-agent": "On Claude", done: "Done" 
 /** @param {typeof import("/runtime/widget-api.js").readAtom} get */
 function indexReading(get) {
   const { threads } = readThreads(get);
-  const { all, user } = readObligations(get);
+  const { all, user } = readWork(get);
   const answered = all.filter((item) => item.answered);
   const labels = answered
     .filter((item) => item.source.kind === "widget")

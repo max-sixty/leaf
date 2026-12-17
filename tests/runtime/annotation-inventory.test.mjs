@@ -21,7 +21,7 @@ import {
   saveDraft,
 } from "/runtime/records/drafts.js";
 import { registry } from "/runtime/state/registry.js";
-import { obligationContexts } from "/runtime/state/obligations/source.js";
+import { questionContexts } from "/runtime/state/questions/source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
@@ -36,7 +36,7 @@ const obligation = (id) => ({
 // What a collection draws on in place of the page's own reading: `user` the obligations
 // the user owes.
 const readingWith = (user = []) => ({
-  obligations: { all: user, user, contexts: obligationContexts(user) },
+  obligations: { all: user, user, contexts: questionContexts(user) },
 });
 
 // An inventory over the page's reading, with the fields a collection is handed in place
@@ -196,7 +196,7 @@ test("a press on a package's reading runs its own target's reading", () => {
   const inventory = inventoryOf();
   const act = createItemActs({
     openThread() {},
-    goToObligation: () => Promise.resolve(false),
+    goToQuestion: () => Promise.resolve(false),
     resumeDraft: () => Promise.resolve(),
   });
   try {

@@ -83,7 +83,7 @@ user is choosing a trip.
 Add `explore` on `<lf-playground>` when the reader is inspecting appearance
 across options rather than recording a choice. With `explore`, Leaf omits
 Submit, Reset, and `lf-playground-output`, posts no `tune` or `choose` events,
-and places no obligation on On Me.
+and places no question on On Me.
 
 Name submitted fields with lowercase letters, digits and hyphens,
 starting with a letter or digit. Range and number inputs send numbers,

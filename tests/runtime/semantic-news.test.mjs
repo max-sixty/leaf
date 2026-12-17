@@ -51,7 +51,7 @@ const item = (id, thread = null) => ({
   next_actor: "user",
 });
 // A question asked in words: the agent's message `id` carrying `obligation`.
-const replyObligation = (id) => ({
+const replyQuestion = (id) => ({
   id,
   thread: "t",
   message: id,
@@ -61,11 +61,11 @@ const replyObligation = (id) => ({
 const reading = ({
   threads = [],
   pageObligations = [],
-  threadObligations = [],
+  threadQuestions = [],
   workflows = [],
   onMe = 0,
 } = {}) => ({
-  obligations: [...pageObligations, ...threadObligations],
+  obligations: [...pageObligations, ...threadQuestions],
   thread: { threads },
   workflows,
   onMe,
@@ -105,7 +105,7 @@ test("accepted messages and user obligations arrive together after a quiet basel
       ),
     ],
     pageObligations: [item("existing"), item("new")],
-    threadObligations: [replyObligation("new")],
+    threadQuestions: [replyQuestion("new")],
   });
   const arrived = observeSemanticNews(baseline.observed, next);
   // A reply and both scopes of obligation may share a source id. Combining notices
@@ -114,8 +114,8 @@ test("accepted messages and user obligations arrive together after a quiet basel
     arrived.news.map((item) => [item.kind, item.thread, item.source ?? item.version]),
     [
       ["agent_content", "t", "new"],
-      ["user_obligation", null, "new"],
-      ["user_obligation", "t", "new"],
+      ["user_question", null, "new"],
+      ["user_question", "t", "new"],
     ],
   );
   assert.deepEqual(combineSemanticNews(arrived.news, arrived.news), arrived.news);
@@ -127,15 +127,15 @@ test("structural questions own their thread obligation and reopening starts a ne
   const owed = reading({
     threads: [thread("t", [message("question")], "choice")],
     pageObligations: [item("other")],
-    threadObligations: [item("choice", "t")],
+    threadQuestions: [item("choice", "t")],
   });
   const first = observeSemanticNews(baseline.observed, owed);
   assert.deepEqual(
     first.news.map((item) => [item.kind, item.thread, item.source ?? item.version]),
     [
       ["agent_content", "t", "question"],
-      ["user_obligation", null, "other"],
-      ["user_obligation", "t", "choice"],
+      ["user_question", null, "other"],
+      ["user_question", "t", "choice"],
     ],
   );
   const answered = observeSemanticNews(
@@ -151,7 +151,7 @@ test("structural questions own their thread obligation and reopening starts a ne
   const reopened = observeSemanticNews(answered.observed, reopenedReading);
   assert.deepEqual(
     reopened.news.map(({ kind, thread, source }) => [kind, thread, source]),
-    [["user_obligation", "t", "choice"]],
+    [["user_question", "t", "choice"]],
   );
   assert.equal(said(reopened.news), "New On Me");
   const queued = combineSemanticNews(first.news, reopened.news);
@@ -160,8 +160,8 @@ test("structural questions own their thread obligation and reopening starts a ne
   assert.deepEqual(
     current.map(({ kind, thread, source }) => [kind, thread, source]),
     [
-      ["user_obligation", null, "other"],
-      ["user_obligation", "t", "choice"],
+      ["user_question", null, "other"],
+      ["user_question", "t", "choice"],
     ],
   );
   assert.equal(said(current), "2 new On Me");
@@ -171,14 +171,14 @@ test("structural questions own their thread obligation and reopening starts a ne
 
 test("a second question in the same waiting thread has its own source version", () => {
   const firstQuestion = reading({
-    threadObligations: [replyObligation("first")],
+    threadQuestions: [replyQuestion("first")],
     threads: [thread("t", [message("first")], "first")],
   });
   const baseline = observeSemanticNews(null, firstQuestion);
   const next = observeSemanticNews(
     baseline.observed,
     reading({
-      threadObligations: [replyObligation("second")],
+      threadQuestions: [replyQuestion("second")],
       threads: [
         thread("t", [message("first"), message("second", { seq: 2 })], "second"),
       ],
@@ -188,7 +188,7 @@ test("a second question in the same waiting thread has its own source version", 
     next.news.map((item) => [item.kind, item.thread, item.source ?? item.version]),
     [
       ["agent_content", "t", "second"],
-      ["user_obligation", "t", "second"],
+      ["user_question", "t", "second"],
     ],
   );
 });
@@ -247,7 +247,7 @@ test("an update handed back to the user is news once, as its failed response", (
   const handedBack = observeSemanticNews(
     baseline.observed,
     reading({
-      threadObligations: [
+      threadQuestions: [
         {
           id: "input",
           thread: "t",
@@ -375,7 +375,7 @@ test("a reading that empties On Me says so while the list stays empty", () => {
 test("a new message speaks for itself, with what it asks of the user", () => {
   const baseline = observeSemanticNews(null, reading());
   const current = reading({
-    threadObligations: [replyObligation("answer")],
+    threadQuestions: [replyQuestion("answer")],
     threads: [
       thread(
         "t",
@@ -393,7 +393,7 @@ test("a new message speaks for itself, with what it asks of the user", () => {
   // Something else new on the user's list is its own fact, counted by the list's name.
   const more = reading({
     pageObligations: [item("elsewhere")],
-    threadObligations: [replyObligation("answer")],
+    threadQuestions: [replyQuestion("answer")],
     threads: current.thread.threads,
   });
   const both = observeSemanticNews(baseline.observed, more);
@@ -441,7 +441,7 @@ test("a notice sets the agent's words apart from Leaf's news", () => {
     voices([
       { kind: "agent_content", key: "content:m1", thread: "a", message: message("m1") },
       { kind: "response_failure", key: "failure:f1" },
-      { kind: "user_obligation", key: "obligation:o1", message: "another" },
+      { kind: "user_question", key: "obligation:o1", message: "another" },
     ]),
     [
       ["Words of m1.", "agent"],
@@ -660,7 +660,7 @@ test("a reading's news gives the leaf one moment, its most pressing", () => {
     message: message("m"),
   };
   const asked = {
-    kind: "user_obligation",
+    kind: "user_question",
     key: "obligation:q",
     sourceKey: "q",
     episode: 1,

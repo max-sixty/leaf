@@ -8,7 +8,7 @@ import { createSemanticApplication } from "../../browser/runtime/state/semantic-
 const registry = AtomRegistry.make();
 import {
   servedGestureSequence,
-  servedObligationRow,
+  servedOnListRow,
   servedReading,
   servedState,
   servedThread,
@@ -90,7 +90,7 @@ const question = (thread, message = thread) => ({
   thread,
   message,
 });
-const wireObligation = (
+const wireQuestion = (
   target,
   tag,
   source = target,
@@ -109,9 +109,9 @@ const wireObligation = (
 });
 // A view's obligations as the served lists hold them: each the user owes on their list, On Me,
 // and each that is no longer open, done.
-const obligationOnLists = (records) => {
+const questionOnLists = (records) => {
   const item = (record) =>
-    servedObligationRow(record, {
+    servedOnListRow(record, {
       subject: { kind: "widget", id: record.source.id },
     });
   return {
@@ -928,7 +928,7 @@ test("semantic readings include visible revision facts but not transport metadat
       semanticMoves += 1;
     });
   const asked = state(2);
-  const choice = wireObligation("choice", "lf-choice");
+  const choice = wireQuestion("choice", "lf-choice");
   asked.browser.views[1].obligations = [choice];
   const before = semanticMoves;
   app.adopt(asked);
@@ -937,7 +937,7 @@ test("semantic readings include visible revision facts but not transport metadat
   const beforeRevisionFacts = semanticMoves;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
-  revisionFacts.browser.views[1].on_lists = obligationOnLists([choice]);
+  revisionFacts.browser.views[1].on_lists = questionOnLists([choice]);
   app.adopt(revisionFacts);
   assert.ok(semanticMoves > beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
@@ -1486,11 +1486,11 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
     ...ANSWERED,
   };
   accepted.browser.views[1].obligations = [answered];
-  const done = servedObligationRow(answered, {
+  const done = servedOnListRow(answered, {
     kind: "message",
     subject: { kind: "thread", id: item.id },
   });
-  accepted.browser.views[1].on_lists = { ...obligationOnLists([]), done: [done] };
+  accepted.browser.views[1].on_lists = { ...questionOnLists([]), done: [done] };
   accepted.browser.views[1].thread.threads = [servedThread([item, kept])];
   app.adopt(accepted);
 
@@ -1508,9 +1508,9 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
   const answeredUndo = state(3, [kept, undo]);
   answeredUndo.browser.views[1].obligations = [reopened];
   answeredUndo.browser.views[1].on_lists = {
-    ...obligationOnLists([]),
+    ...questionOnLists([]),
     on_user: [
-      servedObligationRow(reopened, {
+      servedOnListRow(reopened, {
         kind: "message",
         subject: { kind: "thread", id: item.id },
       }),
@@ -1538,9 +1538,9 @@ test("the publisher carries the server's obligation reading, page obligations be
   }
 
   const read = state(2);
-  const page = wireObligation("question", "section", "choice", "lf-choice");
+  const page = wireQuestion("question", "section", "choice", "lf-choice");
   const threadAsk = {
-    ...wireObligation("thread-ask", "section", "thread-choice", "lf-choice", "root-1"),
+    ...wireQuestion("thread-ask", "section", "thread-choice", "lf-choice", "root-1"),
     ...WITHDRAWN,
   };
   read.browser.views[1].obligations = [page, threadAsk];
@@ -1779,9 +1779,9 @@ test("An obligation contains the local typed answer while completion waits for a
   };
   const app = capture([[declared.id, declared]]);
   const reading = state(2);
-  const item = wireObligation("choice-context", "lf-context", "choice", "lf-choice");
+  const item = wireQuestion("choice-context", "lf-context", "choice", "lf-choice");
   reading.browser.views[1].obligations = [item];
-  reading.browser.views[1].on_lists = obligationOnLists([item]);
+  reading.browser.views[1].on_lists = questionOnLists([item]);
   app.adopt(reading);
   assert.equal(app.peek().effective.obligations.all[0].answer, null);
   app.enqueue(action("typed"), "now");
@@ -1826,12 +1826,12 @@ test("empty completed answer and wrapper changes preserve obligation identity", 
   );
   const reading = state(2);
   const item = {
-    ...wireObligation("choice", "lf-choice"),
+    ...wireQuestion("choice", "lf-choice"),
     ...ANSWERED,
     answer: { value: [], event: null },
   };
   reading.browser.views[1].obligations = [item];
-  reading.browser.views[1].on_lists = obligationOnLists([item]);
+  reading.browser.views[1].on_lists = questionOnLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, []);
   assert.equal(app.peek().effective.on_lists.on_user.length, 0);
@@ -1889,12 +1889,12 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     entry.spec = answer;
     entry.event.meaning.state = definition(declared.tag, answer);
     const item = {
-      ...wireObligation("choice", "lf-choice"),
+      ...wireQuestion("choice", "lf-choice"),
       ...ANSWERED,
       answer: { value, event: accepted },
     };
     reading.browser.views[1].obligations = [item];
-    reading.browser.views[1].on_lists = obligationOnLists([item]);
+    reading.browser.views[1].on_lists = questionOnLists([item]);
     app.adopt(reading);
     assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, value);
     // The widget says the undo leaves its question open, as the runtime asks it.
@@ -1934,7 +1934,7 @@ test("pending undo withdraws a decision an earlier Leaf recorded with another fi
   const reading = state(2, [accepted]);
   reading.browser.views[1].obligations = [
     {
-      ...wireObligation("choice", "lf-choice"),
+      ...wireQuestion("choice", "lf-choice"),
       ...ANSWERED,
       answer: { value: { outcome: "accept" }, event: accepted },
     },
@@ -1956,12 +1956,12 @@ test("pending undo removes a custom obligation answer before authoritative compl
   const accepted = { ...action("decided"), id: "e1", seq: 1 };
   const reading = state(2, [accepted]);
   const item = {
-    ...wireObligation("choice", "lf-choice"),
+    ...wireQuestion("choice", "lf-choice"),
     ...ANSWERED,
     answer: { value: { outcome: "accept" }, event: accepted },
   };
   reading.browser.views[1].obligations = [item];
-  reading.browser.views[1].on_lists = obligationOnLists([item]);
+  reading.browser.views[1].on_lists = questionOnLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, {
     outcome: "accept",

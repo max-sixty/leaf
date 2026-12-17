@@ -21,7 +21,7 @@
  *
  * An in-place patch is no navigation, so it restores the page's
  * place, the margin's and the panel's thread location, focus, and the selected
- * obligation by id itself; it gives an unnamed replaced control no guessed focus.
+ * question by id itself; it gives an unnamed replaced control no guessed focus.
  *
  * `captureView` records a place (readings/reading-place.js) for the page and each
  * reading region, and the decision landmark. `restoreView` returns the user to them.
@@ -148,13 +148,13 @@ type Controls = readonly (CarryRecord | TypedWords)[];
 export function createVersionContinuity({
   openThread,
   refreshThread,
-  captureObligationCurrentLocation,
-  restoreObligationCurrentLocation,
+  captureQuestionCurrentLocation,
+  restoreQuestionCurrentLocation,
 }: {
   openThread: Parameters<typeof replyDestination>[1];
   refreshThread: () => unknown;
-  captureObligationCurrentLocation: () => string | null;
-  restoreObligationCurrentLocation: (currentLocation: string | null) => void;
+  captureQuestionCurrentLocation: () => string | null;
+  restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
 }) {
   // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
   const savedViews = stateOf(tabValue("lf-view"));
@@ -165,7 +165,7 @@ export function createVersionContinuity({
   let departing = (held: Controls): Controls => held;
 
   // Patch against the authored baselines. Retained nodes keep their live state;
-  // replacement nodes recover eligible state through carry and obligation restoration.
+  // replacement nodes recover eligible state through carry and question restoration.
   function captureEditingContinuity() {
     const draftEditing = captureDraftEditing();
     return {
@@ -174,11 +174,11 @@ export function createVersionContinuity({
       // A replaced reply box takes focus back either way, but is brought into view only
       // where it was where the user is (readings/user-place.js, `focusPlace`).
       replyInView: focusPlace() !== null,
-      // Obligation location is the fallback for unnamed controls. An exact editor already
-      // has a replacement identity, so its parent obligation does not also own focus.
-      obligationCurrentLocation: draftEditing
+      // Question location is the fallback for unnamed controls. An exact editor already
+      // has a replacement identity, so its parent question does not also own focus.
+      questionCurrentLocation: draftEditing
         ? null
-        : captureObligationCurrentLocation(),
+        : captureQuestionCurrentLocation(),
     };
   }
 
@@ -198,10 +198,10 @@ export function createVersionContinuity({
     currentIntent: UserIntent,
   ) {
     if (!currentIntent()) return;
-    const { draftEditing, replyThread, replyInView, obligationCurrentLocation } =
+    const { draftEditing, replyThread, replyInView, questionCurrentLocation } =
       continuity;
     currentIntent.handoff(() =>
-      restoreObligationCurrentLocation(obligationCurrentLocation),
+      restoreQuestionCurrentLocation(questionCurrentLocation),
     );
     if (!draftEditing) return;
     const mayRestore = restrictUserIntent(currentIntent, () =>

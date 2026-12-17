@@ -151,7 +151,7 @@ const buildDocument = ({ docRegistry = REGISTRY } = {}) => ({
   ]),
 });
 
-const widgetObligation = (id, tag = "lf-options") => ({
+const widgetQuestion = (id, tag = "lf-options") => ({
   id: `widget:${id}`,
   source: { kind: "widget", id, tag },
   thread: null,
@@ -168,7 +168,7 @@ const widgetObligation = (id, tag = "lf-options") => ({
 
 let lastUndo = [];
 let lastProjection = [];
-let lastObligations = [];
+let lastQuestions = [];
 let taken = 0;
 
 const adoptUndo = (
@@ -178,7 +178,7 @@ const adoptUndo = (
 ) => {
   lastUndo = undo;
   lastProjection = projectionEntries;
-  lastObligations = obligations;
+  lastQuestions = obligations;
   return applicationState.adopt(
     servedState({
       taken: ++taken,
@@ -209,7 +209,7 @@ const installDocument = ({
   settled = false,
   inExhibit = false,
   shipLabel = "",
-  obligations = lastObligations,
+  obligations = lastQuestions,
   docRegistry = REGISTRY,
 } = {}) => {
   documentRuntime.registry.set(
@@ -440,11 +440,11 @@ test("readUndo tracks optimistic and durable actions, labels, nesting, optional/
   // 7. Retired asking widget (`widget:<id>` in `obligations` AND `awaits.when` false,
   //    such as `<lf-options settled>`) clears region undo.
   adoptUndo([{ event: eventA, newest: true }], [projectionEntry(eventA)], {
-    obligations: [widgetObligation("ship-opts")],
+    obligations: [widgetQuestion("ship-opts")],
   });
   undo.retainGesture("att-a", { says: "Chose “Option A”" });
   assert.equal(readUndo(readAtom, "ship-q"), "Undo: Chose “Option A”");
-  installDocument({ settled: true, obligations: [widgetObligation("ship-opts")] });
+  installDocument({ settled: true, obligations: [widgetQuestion("ship-opts")] });
   assert.equal(readUndo(readAtom, "ship-q"), null);
 
   // 8. Unprojected unresolved entries (unknown verb with `projection: null`, or a

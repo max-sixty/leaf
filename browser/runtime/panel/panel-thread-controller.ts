@@ -29,11 +29,11 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { focusByKey, focusKey } from "../records/carry.js";
 import { declareSide } from "../records/current-target.js";
 import {
-  obligationPlace,
-  readObligations,
-  obligationsAtom,
-} from "../records/obligations/place.js";
-import { ON_CARD } from "../records/obligations/view-elements.js";
+  questionPlace,
+  readWork,
+  workAtom,
+} from "../records/questions/place.js";
+import { ON_CARD } from "../records/questions/view-elements.js";
 import type { OpenPrimary } from "../records/thread/destination.js";
 import { openingPart } from "../records/thread/focus.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
@@ -137,7 +137,7 @@ export function createPanelThreadController({
   // (records/thread/presentation.js, `registerChromeThreadPresentation`), yielding to one
   // the page's package registers, in whose reader its threads then open, and its view
   // draws the open thread's card, as a card on the page draws it (records/thread/card.js):
-  // the words it is about, its to-dos, and its messages, work under way
+  // the words it is about, its tasks, and its messages, work under way
   // as the dim working message and an ended step nowhere, New in each unread reply's
   // head, with their reactions, rewrites and agent-authored widgets. The user chose
   // that over every message at full size, which stands each progress step as a reply
@@ -364,12 +364,12 @@ export function createPanelThreadController({
   };
 
   // A thread's view, its head and its reply stand at what the thread is about, and an On
-  // card at the obligation it shows (records/current-target.js, `declareSide`), as the side
+  // card at the question it shows (records/current-target.js, `declareSide`), as the side
   // panel's thread cards and On rows did. So an ask a thread or card in the panel is
   // about wears its ring and takes its digits there, whether the thread is open or
   // resolved. In a thread's view the thread's own keys stay its own, so only `m`, where
   // the thread is not a stop of its own, steps from the ask; from an On card `m`, `t`,
-  // `c` and `e` all start at its obligation. An ask in a reply stands for itself. The
+  // `c` and `e` all start at its question. An ask in a reply stands for itself. The
   // panel shows them beside the page, so the user in it has not arrived at the ask
   // (`beside`).
   declareSide(
@@ -381,8 +381,8 @@ export function createPanelThreadController({
       if (thread) return placedThread(get, thread.id)?.place ?? null;
       const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
       const id = card?.getAttribute("data-lf-question-id");
-      const record = id ? readObligations(get).byId.get(id) : null;
-      return record ? obligationPlace(record, get(obligationsAtom), card).node : null;
+      const record = id ? readWork(get).byId.get(id) : null;
+      return record ? questionPlace(record, get(workAtom), card).node : null;
     },
     { beside: true },
   );

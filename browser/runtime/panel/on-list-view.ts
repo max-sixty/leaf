@@ -1,5 +1,5 @@
 /* On Me and On <agent>, the floating panel's On-list views (`panel/floating-panel.js`):
-   On Me's open obligation cards grouped by place, kind or plan with Done folded at the
+   On Me's open question cards grouped by place, kind or plan with Done folded at the
    foot; On <agent>'s plan cards, state-grouped work lines (expandable into cards), and
    Summary mode.
 
@@ -41,7 +41,7 @@ import {
   type PartCommands,
 } from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { questionScope } from "../state/obligations/source.js";
+import { questionScope } from "../state/questions/source.js";
 import type { View } from "effect/ui";
 import {
   type AtomRegistry,
@@ -75,9 +75,9 @@ import {
 } from "./panel-helpers.js";
 
 // An item that asks a question carries the question's name, so its digits answer it from
-// the item as from the thread asking it (state/obligations/source.ts, `questionScope`).
-const askedHere = ({ obligationId }: { obligationId: string | null }) =>
-  obligationId === null ? undefined : questionScope(obligationId);
+// the item as from the thread asking it (state/questions/source.ts, `questionScope`).
+const askedHere = ({ questionId }: { questionId: string | null }) =>
+  questionId === null ? undefined : questionScope(questionId);
 const PlanFace = Schema.Literals([
   "waiting",
   "running",
@@ -232,7 +232,7 @@ const OnListItemProps = Schema.Struct({
   list: OnListKind,
   card: Schema.Boolean,
   opened: Schema.Boolean,
-  obligationId: Schema.NullOr(Schema.String),
+  questionId: Schema.NullOr(Schema.String),
   walked: Schema.Boolean,
   where: InlineSchema,
   kind: Schema.String,
@@ -561,7 +561,7 @@ const answersNodes = <Msg>(
     ];
   }
   if (answers.kind === "choices") {
-    const obligationKey = item.obligationId ?? item.key;
+    const questionKey = item.questionId ?? item.key;
     return answers.choices.map((choice) => {
       if (choice.commits)
         return actionPress(
@@ -570,7 +570,7 @@ const answersNodes = <Msg>(
           "lf-fp-commit",
           undefined,
           {
-            key: `choice:${obligationKey}:${choice.key}`,
+            key: `choice:${questionKey}:${choice.key}`,
             detail: choice.description ? [drawInline(h, choice.description)] : [],
           },
           (press) =>
@@ -580,7 +580,7 @@ const answersNodes = <Msg>(
                 "click",
                 onEvent(
                   OnListViewEvents.PressedChoice({
-                    key: obligationKey,
+                    key: questionKey,
                     choiceKey: choice.key,
                   }),
                 ),
@@ -593,7 +593,7 @@ const answersNodes = <Msg>(
         "answer",
         "lf-fp-answer",
         undefined,
-        { key: `choice:${obligationKey}:${choice.key}` },
+        { key: `choice:${questionKey}:${choice.key}` },
         (press) =>
           press
             .attr("data-lf-told", told ? "" : undefined)
@@ -602,7 +602,7 @@ const answersNodes = <Msg>(
               "click",
               onEvent(
                 OnListViewEvents.PressedChoice({
-                  key: obligationKey,
+                  key: questionKey,
                   choiceKey: choice.key,
                 }),
               ),
@@ -773,7 +773,7 @@ const onListItemView = <Msg>(
       .attr("data-lf-answered", item.answered ? "" : undefined)
       .attr("data-lf-list", item.list)
       .attr("data-lf-key", item.key)
-      .attr("data-lf-question-id", item.obligationId ?? undefined)
+      .attr("data-lf-question-id", item.questionId ?? undefined)
       .attr("data-lf-walked", item.walked ? "" : undefined)
       .children(
         h.div
@@ -832,7 +832,7 @@ const onListItemView = <Msg>(
     .attr("data-lf-list", item.list)
     .attr("data-lf-state", item.state)
     .attr("data-lf-key", item.key)
-    .attr("data-lf-question-id", item.obligationId ?? undefined)
+    .attr("data-lf-question-id", item.questionId ?? undefined)
     .attr("data-lf-open", item.opened ? "" : undefined)
     .attr("data-lf-walked", item.walked ? "" : undefined)
     .children(

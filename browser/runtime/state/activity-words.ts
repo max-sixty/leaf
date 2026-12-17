@@ -116,7 +116,7 @@ const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
 // position from the combined status. The agent's status line carries its `source`;
-// a to-do's title is the agent's too. The wordings below write Leaf's own words as
+// a task's title is the agent's too. The wordings below write Leaf's own words as
 // strings, which become Leaf's parts here.
 const agentLine = (text: string, source: Activity["detail_source"]) =>
   Object.freeze({ ...agentSays(text), source });
@@ -384,20 +384,19 @@ export function pageStatus(
 }
 
 // The page's two On lists (`served_state.on_lists`), as the status's explanation names
-// them: each side's kinds and each open to-do's title. The floating panel counts what
+// them: each side's kinds and each open promise's title. The floating panel counts what
 // waits on the user on its leaf. What a widget registered is counted as what is
-// left to answer, since only On Me's By kind names it by its widget (`obligationWord`).
+// left to answer, since only On Me's By kind names it by its widget (`questionWord`).
 // A question asked in a message is counted with them, so kinds that share words share
 // one count.
 const TO_ANSWER = Object.freeze(["to answer", "to answer"] as const);
-const TODO = Object.freeze(["to-do", "to-dos"] as const);
+const TASK = Object.freeze(["task", "tasks"] as const);
 const QUEUE_WORDS = Object.freeze({
-  widget: TO_ANSWER,
-  message: TO_ANSWER,
+  question: TO_ANSWER,
   resend: ["update to send again", "updates to send again"],
   answer: ["answer", "answers"],
   reply: ["reply", "replies"],
-  todo: TODO,
+  task: TASK,
 } as const);
 function onListKinds(items: readonly OnListItem[]) {
   const byWords: Map<readonly [string, string], { count: number; titles: Said[] }> =
@@ -410,7 +409,7 @@ function onListKinds(items: readonly OnListItem[]) {
       byWords.set(nouns, group);
     }
     group.count++;
-    const title = item.kind === "todo" ? item.obligation.prompt.text : null;
+    const title = item.record.source.kind === "promise" ? item.record.prompt.text : null;
     if (title !== null) {
       if (group.titles.length) group.titles.push(leafSays(" · "));
       group.titles.push(agentSays(title));
@@ -418,8 +417,8 @@ function onListKinds(items: readonly OnListItem[]) {
   }
   return [...byWords].map(([nouns, { count: size, titles }]) => {
     const count = counted(size, nouns[0], nouns[1]);
-    if (nouns !== TODO) return [leafSays(count)];
-    // A to-do outlasts the turns and the thread that opened it (`todos.py`), so each
+    if (nouns !== TASK) return [leafSays(count)];
+    // A promise outlasts the turns and the thread that opened it (`tasks.py`), so each
     // open one is named, including one on a thread the user has resolved.
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
@@ -475,7 +474,7 @@ const statusKind = (
 // beside the page's On lists (`onListsAtom`) and the `agent` they wait on: the leaf's
 // `tone`, the row's `summary`, the `explanation` and
 // what it `adds` to the summary, and whether the status `asks` the user to act. The
-// explanation names each open to-do, so it is joined only when a seat reads it: most
+// explanation names each open promise, so it is joined only when a seat reads it: most
 // reads of a status ask only its tone or summary.
 export function statusModel(status: Status, lists: OnLists, agent: string) {
   const { kind, tone, summary, adds, asks = false } = status;

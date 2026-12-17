@@ -87,7 +87,7 @@ import { OutsideScopes, askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
-import { choicesOf, pressAnswer } from "/runtime/records/obligations/offered.js";
+import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
 import { servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
 
@@ -4454,12 +4454,12 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       Layer.succeed(
         PageNavigation,
         /** @type {any} */ ({
-          openObligation: (id, caller) => {
-            calls.push(["openObligation", id, caller]);
+          openWork: (id, caller) => {
+            calls.push(["openWork", id, caller]);
             return Promise.resolve(true);
           },
-          nextObligation: (within, caller) => {
-            calls.push(["nextObligation", within, caller]);
+          nextOnMe: (within, caller) => {
+            calls.push(["nextOnMe", within, caller]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -4549,8 +4549,8 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["takeBack", identity, { verb: "choose" }],
       ["takeBackInRegion", "scoped-widget"],
       ["reply", ["t1", "ok", {}]],
-      ["openObligation", "ob-1", identity],
-      ["nextObligation", "queue-1", identity],
+      ["openWork", "ob-1", identity],
+      ["nextOnMe", "queue-1", identity],
       [
         "navigateToDatum",
         identity,
@@ -4621,8 +4621,8 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     Layer.succeed(
       PageNavigation,
       /** @type {any} */ ({
-        openObligation: (id, caller) => {
-          calls.push(["openObligation", id, caller]);
+        openWork: (id, caller) => {
+          calls.push(["openWork", id, caller]);
           return Promise.resolve(true);
         },
       }),
@@ -4653,7 +4653,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ["reply", ["t1", "ok", {}]],
     ["record", identity, { verb: "choose", detail: { value: "a" } }],
     ["takeBack", identity, { verb: "choose" }],
-    ["openObligation", "ob-2", identity],
+    ["openWork", "ob-2", identity],
   ]);
 });
 

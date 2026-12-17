@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 import { itemEnding, itemOutcome } from "../../browser/runtime/state/on-lists.js";
-import { todoWord } from "../../browser/runtime/records/thread/workflow.js";
+import { promiseWord } from "../../browser/runtime/records/thread/workflow.js";
 import { servedReading } from "../served.mjs";
 
 const adopted = (name) => {
@@ -64,7 +64,7 @@ test("a start gone quiet holds nothing, so its to-do reads Gone quiet, not On it
   const words = Object.fromEntries(
     published(app).on_agent.map(({ obligation }) => [
       obligation.prompt.text,
-      todoWord(obligation).text,
+      promiseWord(obligation).text,
     ]),
   );
   assert.deepEqual(words, {

@@ -1233,7 +1233,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         assert held == arrived - 40, "the page did not take the user's own adjustment"
 
         # The press's own announcement is the edge this absence stands behind.
-        # `goToObligation` travels before it announces, so a live region that has spoken
+        # `goToQuestion` travels before it announces, so a live region that has spoken
         # again is a press whose travel has already been decided and begun. Waiting on
         # the scroll alone cannot say that: frames held still before a glide starts read
         # the same as a page that never moved, and only the announcement puts the read

@@ -1530,7 +1530,7 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
 
     other_thread.click()
     asked = page.evaluate(
-        "() => api.readObligations(api.readAtom).user"
+        "() => api.readWork(api.readAtom).user"
         ".find(item => item.source.kind === 'widget').id"
     )
     issue(

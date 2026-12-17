@@ -3,11 +3,11 @@
    actions withdrawn by undo, member-unit records and complete position maps. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { foldWidgetStates, obligationValue } from "/runtime/state/projection/model.js";
+import { foldWidgetStates, questionValue } from "/runtime/state/projection/model.js";
 
-import { servedObligationValues } from "../served.mjs";
+import { servedQuestionValues } from "../served.mjs";
 
-const cases = servedObligationValues();
+const cases = servedQuestionValues();
 
 for (const fixture of cases) {
   test(`Obligation value agrees with Python: ${fixture.name}`, () => {
@@ -25,7 +25,7 @@ for (const fixture of cases) {
     };
     const widgets = foldWidgetStates(authored, projection);
     assert.deepEqual(
-      obligationValue(widgets.get("owner"), "set", fixture.answered),
+      questionValue(widgets.get("owner"), "set", fixture.answered),
       fixture.expected,
     );
   });

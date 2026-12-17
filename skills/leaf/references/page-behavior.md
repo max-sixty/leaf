@@ -84,7 +84,7 @@ Page CSS and scripts can use a `data-lf-*` attribute that a package's instructio
 document. The others are Leaf's own and change without notice.
 
 See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing
-obligations in its own layout reads them with `readObligations(get, regionId)` and issues
+obligations in its own layout reads them with `readWork(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).
 
 `leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or

@@ -290,7 +290,7 @@ verbs.
 ## Reading the page and content helpers
 
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
-`readObligations(get, regionId)`, `readThreads(get, regionId)`, `readUndo(get, regionId)`
+`readWork(get, regionId)`, `readThreads(get, regionId)`, `readUndo(get, regionId)`
 (undo label or null; `TakeBack.make({})` undoes it), `sourceText`, and `sourceInline` in
 atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in `Mount`s/`Command`s to
 exclude `data-lf-gen` chrome. `drawnFrom(element)` gives an element's `Source`.
@@ -300,7 +300,7 @@ On a generated view holder (`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-me
 search reads its active view; quotes without `datum` resolve only in its first view,
 while `datum` anchors resolve in any.
 
-For a page-wide work list, read `const { phase, work } = readObligations(get)`, waiting
+For a page-wide work list, read `const { phase, work } = readWork(get)`, waiting
 for `phase === "ready"` before showing counts. In `work`:
 
 - `on_user`: On Me's rows in order, each the obligations one answer reaches (the

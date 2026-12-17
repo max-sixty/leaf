@@ -13,7 +13,7 @@ import {
   boundFile,
   nameOf,
   readHistory,
-  readObligations,
+  readWork,
   says,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
@@ -175,7 +175,7 @@ test("a widget reading the obligations follows them", async () => {
   };
   await follows({
     read: (get) =>
-      readObligations(get)
+      readWork(get)
         .all.map((item) => item.id)
         .join(),
     before: "",

@@ -1,6 +1,6 @@
 /* What a widget says of its question: whether a gesture of it leaves the question
    answered (`widgetAnswered`), the word the gesture carries to the log, and the words an
-   obligation's canonical answer is shown in. The wording is presentation only:
+   question's canonical answer is shown in. The wording is presentation only:
    membership, typed values and completion come from the application publication.
    A widget family formats answerWords(value, element, state, get); prose uses its typed text
    or token. The element is the widget's authored markup wherever it stands: on the page,
@@ -15,7 +15,7 @@ import { addressableAt } from "../thread/messages.js";
 import { registry } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
 import { inlineWords, leafSays } from "../../base/voice.js";
-import { hasObligationSource } from "../../state/obligations/source.js";
+import { hasSource } from "../../state/questions/source.js";
 import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
 import {
   sourceNodeById,
@@ -27,13 +27,12 @@ import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { reportFailure } from "../../lib/failure.js";
 import type { SourceElement } from "../../state/page-source.js";
 
-import type { AnswerableObligation } from "../../state/obligations/source.js";
-import type { ObligationRecord, WidgetWord } from "../../state/semantic-application.js";
+import type { Question, Task, WidgetWord } from "../../state/semantic-application.js";
 
-/* What On Me's By kind groups call an obligation on the user's list: a widget's own
+/* What On Me's By kind groups call a question on the user's list: a widget's own
    word (readings/addressable-names.js, `kindWord`), so lf-options reads Options and a
    suggestion its kind of change. */
-export function obligationWord(item: AnswerableObligation) {
+export function questionWord(item: Question) {
   if (answeredInWords(item)) return "Reply";
   const { tag, id } = item.source;
   const element = addressableAt(id);
@@ -44,7 +43,7 @@ export function obligationWord(item: AnswerableObligation) {
  * page or in the message that sent it. Beside the element Leaf hands the class the
  * widget's `state`: `answerWords` the application's reading of it, read through `get`
  * (`widgetStateWith`), so a caller that words an answer as it reads it, as `inputs`
- * beside `readObligations` does, words it from one reading and follows that widget's
+ * beside `readWork` does, words it from one reading and follows that widget's
  * state; `answered` the state a gesture leaves (`widgetAnswered`). A class reads only
  * these, never what its module draws. */
 function widgetStatic<N extends "answerWords" | "answered">(
@@ -103,11 +102,11 @@ export const widgetAnswered: WidgetWord = (widget, tag, next) => {
   }
 };
 
-export function answerWordsWith(get: AtomRead, item: ObligationRecord): Inline {
+export function answerWordsWith(get: AtomRead, item: Question | Task): Inline {
   if (item.answer === null) return "";
   if (answeredInWords(item))
     return item.answer.value.text ?? item.answer.value.emoji ?? "";
-  if (!hasObligationSource(item, "widget")) return "";
+  if (!hasSource(item, "widget")) return "";
   const { tag, id } = item.source;
   const formatter = widgetStatic(get, tag, id, "answerWords");
   const raw = formatter?.source
@@ -116,16 +115,16 @@ export function answerWordsWith(get: AtomRead, item: ObligationRecord): Inline {
   return typeof raw === "string" ? labelWords(raw) : raw;
 }
 
-/* How a finished obligation ended, in the words a Done row and the floating panel show:
+/* How a finished question ended, in the words a Done row and the floating panel show:
    its answer, after a colon so the two never read as one phrase, or its withdrawal.
    Leaf says what became of what the page asked of the user (base/voice.js); the answer
    itself is the user's value, in the interface's face. A view reads it through `get`,
    which follows what the answer is worded from (`answerWordsWith`); a link's card or a
-   press reads it once (`obligationEnding`). */
-export function obligationEndingWith(get: AtomRead, item: AnswerableObligation) {
+   press reads it once (`questionEnding`). */
+export function questionEndingWith(get: AtomRead, item: Question) {
   if (item.outcome === "dropped") return leafSays("Withdrawn");
   const words = answerWordsWith(get, item);
   return words ? [leafSays("Answered: "), inlineWords(words)] : leafSays("Answered");
 }
-export const obligationEnding = (item: AnswerableObligation) =>
-  obligationEndingWith(readAtom, item);
+export const questionEnding = (item: Question) =>
+  questionEndingWith(readAtom, item);

@@ -232,7 +232,7 @@ const previewCommands = {
   reaction: { actions: {} },
   resolution: {},
   openThread() {},
-  showTodo() {},
+  showTask() {},
 };
 
 // The opening a card records and the reading that puts its thread in the card, as the
@@ -740,7 +740,7 @@ test("the page presents a thread message once its code is dressed, and again aft
       opening: () => {},
       reveal: () => {},
     },
-    showTodo: () => {},
+    showTask: () => {},
   };
   const propsOf = (html) => ({
     message: {

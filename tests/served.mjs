@@ -88,7 +88,7 @@ export function servedReading(name) {
 
 // The On Me row naming `obligation`; `changes` set where it stands, for a test whose served
 // reading states its obligations by hand.
-export const servedObligationRow = (item, changes) =>
+export const servedOnListRow = (item, changes) =>
   served("obligation_row", { id: item.id, thread: item.thread, ...changes });
 
 // The same admitted undo/refusal/revision sequence used by the Python fold test.
@@ -99,7 +99,7 @@ export const servedGestureSequence = () => structuredClone(RECORDS.gestures);
 export const servedTails = () => structuredClone(RECORDS.tails);
 
 // Cross-runtime typed obligation values use the same real server fold.
-export const servedObligationValues = () => structuredClone(RECORDS.question_values);
+export const servedQuestionValues = () => structuredClone(RECORDS.question_values);
 
 // `state_definition_cases.json`'s pairs as the definitions Python records.
 export const servedStateDefinitions = () => structuredClone(RECORDS.state_definitions);

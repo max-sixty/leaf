@@ -1946,7 +1946,7 @@
     margin-right: 4px;
   }
   /* The thread, drawn as a card's (records/thread/thread-card.js), stands on the view's
-     padding, as the quote's rule does, and its to-dos and transcript inset their words
+     padding, as the quote's rule does, and its tasks and transcript inset their words
      onto the thread's edge. The transcript runs to the view's padding at its end, as a
      card's runs to the card's, so each message's head, and its controls, its last
      item, end react and copy under the view head's ✕, and each message ends its words

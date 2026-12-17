@@ -286,11 +286,11 @@
               </button>
               <pre id="bg-question-reading" hidden></pre>
               <script type="module">
-                import { readAtom, readObligations } from "/runtime/widget-api.js";
+                import { readAtom, readWork } from "/runtime/widget-api.js";
 
                 document.body.addEventListener("click", (event) => {
                   if (!event.target.closest("#bg-read-question")) return;
-                  const { all } = readObligations(readAtom);
+                  const { all } = readWork(readAtom);
                   const reading = document.getElementById("bg-question-reading");
                   reading.textContent = JSON.stringify(
                     all.find(({ id }) => id === "widget:bg-choice"),

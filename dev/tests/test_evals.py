@@ -998,16 +998,16 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
 
 
 def test_pair_report_separates_personas(tmp_path):
-    """`report` groups pair verdicts by persona (keeping legacy `None`), renders sorted
-    chart personas with `"—"` for legacy rows, and numbers unjudged pairs after the max
-    judged pair number rather than the persona-expanded row count."""
+    """`report` groups pair verdicts by persona, renders sorted chart personas with a
+    legend, and numbers unjudged pairs after the max judged pair number rather than the
+    persona-expanded row count."""
     from html import unescape
 
     import turbohtml
 
     from leaf_dev.commands.eval import report as eval_report
 
-    def row(persona: str | None, order: int, winner: str) -> dict:
+    def row(persona: str, order: int, winner: str) -> dict:
         refs = [
             {"column": c, "sample": f"{c}-0"}
             for c in (("html", "leaf") if order == 1 else ("leaf", "html"))
@@ -1016,9 +1016,10 @@ def test_pair_report_separates_personas(tmp_path):
             "judgment": "pair",
             "subject": "triage",
             "pair": 1,
+            "persona": persona,
             "order": order,
             "saved": refs,
-        } | ({"persona": persona} if persona is not None else {})
+        }
         out = {
             "status": "complete",
             "overall": "A" if refs[0]["column"] == winner else "B",
@@ -1037,7 +1038,7 @@ def test_pair_report_separates_personas(tmp_path):
 
     judging = tmp_path / "judging"
     judging.mkdir()
-    cases = [("low-ceremony", "leaf"), ("clarity-first", "html"), (None, "leaf")]
+    cases = [("low-ceremony", "leaf"), ("clarity-first", "html")]
     (judging / "results.json").write_text(
         json.dumps(
             {"results": {"results": [row(p, o, w) for p, w in cases for o in (1, 2)]}}
@@ -1063,27 +1064,21 @@ def test_pair_report_separates_personas(tmp_path):
             for c in ("html", "leaf")
         }
     }
-    mixed_html = eval_report.judge_preferences(page, records, found, None)
+    rendered = eval_report.judge_preferences(page, records, found, None)
     assert [
         tuple(cell.text for cell in tr.select("th, td"))[:2]
-        for tr in turbohtml.parse_fragment(mixed_html, context="main").select(
+        for tr in turbohtml.parse_fragment(rendered, context="main").select(
             "#preference-outcomes tbody tr"
         )
-    ] == [("triage", "—"), ("triage", "clarity-first"), ("triage", "low-ceremony")]
-    assert (
-        f"legend: true, domain: {json.dumps(['clarity-first', 'low-ceremony', '—'])}"
-        in unescape(mixed_html)
+    ] == [("triage", "clarity-first"), ("triage", "low-ceremony")]
+    assert 'legend: true, domain: ["clarity-first", "low-ceremony"]' in unescape(
+        rendered
     )
-    legacy_html = eval_report.judge_preferences(
-        page, [r for r in records if r[1]["persona"] is None], found, None
-    )
-    assert f"legend: false, domain: {json.dumps(['—'])}" in unescape(legacy_html)
 
     assert (
         eval_report.pair_label(3, {"pair": 1, "persona": "clarity-first"}),
-        eval_report.pair_label(3, {"pair": 1, "persona": None}),
         eval_report.pair_label(2, None),
-    ) == ("Pair 1 · clarity-first", "Pair 1", "Pair 2")
+    ) == ("Pair 1 · clarity-first", "Pair 2")
     columns = run_samples((saved_run(tmp_path / "saved"),))["document-live-status"]
     judged = [
         {

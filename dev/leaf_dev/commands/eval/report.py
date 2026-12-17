@@ -439,9 +439,7 @@ def comparison_screens(
 
 
 def pair_label(number: int, pair: dict | None) -> str:
-    if not pair:
-        return f"Pair {number}"
-    return f"Pair {pair['pair']}" + (f" · {pair['persona']}" if pair["persona"] else "")
+    return f"Pair {pair['pair']} · {pair['persona']}" if pair else f"Pair {number}"
 
 
 def pair_section(
@@ -1121,13 +1119,8 @@ def task_section(
         )
         for index, (column, arm) in enumerate(columns.items(), 1)
     )
-    pair_heading = (
-        "Pairwise judgments (per pair and persona)"
-        if any(p["persona"] for p in judged)
-        else "Pairwise judgments"
-    )
     pair_notes = (
-        f"<p>{pair_heading}: {escape(outcome(subject, judged, labels))}</p>"
+        f"<p>Pairwise judgments (per pair and persona): {escape(outcome(subject, judged, labels))}</p>"
         if judged
         else ""
     )
@@ -1240,7 +1233,7 @@ def pair_records(runs: tuple[Path, ...]) -> list[tuple[Path, dict]]:
     pairs: dict[tuple, dict] = {}
     for run, result, recorded in judgments(runs, "pair"):
         test = result["testCase"]["metadata"]
-        persona = test.get("persona")
+        persona = test["persona"]
         pair = pairs.setdefault(
             (run, test["subject"], test["pair"], persona, result.get("repeatIndex", 0)),
             {
@@ -1323,7 +1316,7 @@ def judge_preferences(
         key=lambda record: (
             record[1]["subject"],
             record[1]["pair"],
-            record[1]["persona"] or "",
+            record[1]["persona"],
         ),
     ):
         subject = pair["subject"]
@@ -1376,11 +1369,11 @@ def judge_preferences(
                         "task": subject,
                         "category": category,
                         "order": number,
-                        "persona": pair["persona"] or "—",
+                        "persona": pair["persona"],
                     }
                 )
         rows.append(
-            f'<tr><th scope="row">{escape(subject)}</th><td>{escape(pair["persona"] or "—")}</td><td>{"<br>".join(samples_text)}</td>'
+            f'<tr><th scope="row">{escape(subject)}</th><td>{escape(pair["persona"])}</td><td>{"<br>".join(samples_text)}</td>'
             + "".join(f"<td>{outcome}</td>" for outcome in outcomes)
             + f"<td>{linked_file(page, source, output_url, 'Native pair ' + str(pair['pair']))}</td></tr>"
         )
@@ -1396,7 +1389,7 @@ def judge_preferences(
             tickFormat: d => width < 650 ? d.replace(" ", "\n") : d},
           y: {type: "point", domain: $TASKS, label: null,
             tickFormat: d => d.replaceAll("-", width < 650 ? "\n" : " ")},
-          color: {legend: $LEGEND, domain: $PERSONAS},
+          color: {legend: true, domain: $PERSONAS},
           marks: [
             Plot.ruleX(["Tie"], {stroke: "var(--lf-rule)"}),
             ...$PERSONAS.flatMap((persona, index) => [1, 2].map(order =>
@@ -1413,7 +1406,6 @@ def judge_preferences(
             "TASKS": plotted_subjects,
             "POINTS": points,
             "PERSONAS": personas,
-            "LEGEND": personas != ["—"],
         }
         options = Template(options).substitute(
             {key: json.dumps(value) for key, value in values.items()}

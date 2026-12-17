@@ -45,6 +45,7 @@ from leaf.base.harnesses.base import Harness
 from leaf.base.leases import page_locked, serving_locked
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.locations import first_overlap, located, path_is_within, paths_same
+from leaf.base.machine import user_instructions
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import (
     HTML_NAME,
@@ -94,7 +95,8 @@ def cmd_init(
 ) -> dict:
     """Create a page, or rewrite an existing one's layer record inside a restart of
     its service. The result names the page and the packages its record now selects,
-    so whoever chose them reads the whole selection back, as after an init that
+    with `user_instructions` first when `instructions` is set in `config.toml`, so
+    whoever chose them reads the whole selection back, as after an init that
     replaced it, with a note naming each package the replaced selection held and
     the new one leaves out.
 
@@ -115,6 +117,7 @@ def cmd_init(
     whose URL carries the machine key. A directory the caller already made keeps
     the mode they chose, and a refused init takes back the empty directory it made.
     """
+    instructions = user_instructions()
     made = not page_dir.exists()
     if dry_run and made:
         raise Refused(
@@ -152,7 +155,8 @@ def cmd_init(
     assert plan is not None
     # What the selected packages advise their authors, who chose them here.
     note(*plan.advice)
-    return {"page": str(page_dir), "packages": plan.record["packages"]}
+    result = {"page": str(page_dir), "packages": plan.record["packages"]}
+    return {"user_instructions": instructions, **result} if instructions else result
 
 
 def _can_renew(page_dir: Path, harness: Harness | None) -> bool:

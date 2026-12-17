@@ -34,6 +34,7 @@ from leaf.agents import summary_fork as summary_fork_model
 from leaf.agents import thread as thread_model
 from leaf.agents import turn_end_check as turn_end_check_model
 from leaf.agents import wake as wake_model
+from leaf.base import machine as machine_model
 from leaf.base import schema as schema_model
 from leaf.base import state as state_model
 from leaf.base.harness import HARNESSES, HOOK_HARNESSES, hook_harness
@@ -96,6 +97,7 @@ def _normalize(text: str, page: Path) -> str:
     return (
         text.replace(str(page.resolve()), "<page>")
         .replace(str(schema_model.SKILL_FILE), "<skill>")
+        .replace(str(machine_model.settings_path()), "<config>")
         .replace(str(state_model.PLUGIN_ROOT), "<plugin-root>")
     )
 
@@ -638,8 +640,17 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         },
     )
 
+    config_path = machine_model.settings_path()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text("instructions = 'Load the leaf-preferences skill.'\n")
+    try:
+        compact_with_instructions = hooks_model.reload_skill("s1") or ""
+    finally:
+        config_path.unlink()
+
     lifecycle_notices = {
         "session_start_compact": hooks_model.reload_skill("s1") or "",
+        "session_start_compact_with_instructions": compact_with_instructions,
         "turn_end_check_found_fixed": turn_end_check_model._found(
             str(page),
             stale_item,

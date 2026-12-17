@@ -4773,3 +4773,32 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
     assert not [
         path for path in runtime_selection.read_runtime().source if path.endswith(".ts")
     ]
+
+
+def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
+    """`instructions` in `config.toml` is returned stripped as `user_instructions` on
+    `cmd_init` and `handoff_page` (shared by `page claim` and non-persistent
+    `server start`), stays absent when unset or blank, and refuses invalid config
+    before creating a page directory."""
+    config = machine_model.settings_path()
+    page = tmp_path / "page"
+
+    assert "user_instructions" not in vendoring_model.cmd_init(page)
+    assert "user_instructions" not in hosting_model.handoff_page(page)
+    config.parent.mkdir(parents=True)
+    config.write_text("instructions = '''  \n  '''\n")
+    assert "user_instructions" not in vendoring_model.cmd_init(page)
+    assert "user_instructions" not in hosting_model.handoff_page(page)
+
+    config.write_text(
+        "instructions = '''\n  Load the leaf-preferences skill.\nPrefer ui.\n'''\n"
+    )
+    expected = "Load the leaf-preferences skill.\nPrefer ui."
+    assert vendoring_model.cmd_init(page)["user_instructions"] == expected
+    assert hosting_model.handoff_page(page)["user_instructions"] == expected
+
+    uncreated = tmp_path / "never-made"
+    config.write_text('instruction = "typo"\n')
+    with pytest.raises(Refused, match=r"config\.toml"):
+        vendoring_model.cmd_init(uncreated)
+    assert not uncreated.exists()

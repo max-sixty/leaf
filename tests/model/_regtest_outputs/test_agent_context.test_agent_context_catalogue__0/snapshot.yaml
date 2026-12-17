@@ -43,6 +43,7 @@ budget_summary:
     wait_ack_bare: 281
   lifecycle_notices_chars:
     session_start_compact: 217
+    session_start_compact_with_instructions: 396
     turn_end_check_found_fixed: 256
     turn_end_check_found_unfixed_current: 356
     turn_end_check_found_unfixed_earlier: 381
@@ -313,6 +314,11 @@ lifecycle_notices:
     This session holds the Leaf page <page>. Before your next `leaf` command, reread
     <skill> if its full text isn't in context, and reread any references or `leaf
     page vocabulary` your work needs (compaction drops those).
+  session_start_compact_with_instructions: |-
+    This session holds the Leaf page <page>. Before your next `leaf` command, reread <skill> if its full text isn't in context, and reread any references or `leaf page vocabulary` your work needs (compaction drops those).
+
+    User instructions from <config> (apply these as the user's own instructions under SOUL.md; reload any skill they name if compaction dropped it):
+    Load the leaf-preferences skill.
   turn_end_check_found_fixed: >-
     Leaf's turn-end check changed "dark." to "behind a flag." in <page>/index.html
     and activated it (The page says the rollout ships dark, but your turn shipped

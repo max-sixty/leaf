@@ -26,10 +26,13 @@
  */
 
 import { watchScrolls } from "../dom/arrivals.js";
+import { onCurrentLocation } from "../dom/focus.js";
+import { typesText } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
+import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { geometryChanged } from "../readings/target-paint.js";
 
 import { legendScrolled, queueLegend } from "../annotations/design.js";
@@ -51,6 +54,10 @@ export function createPageGeometry({
  ) {
   let actionFrame = 0;
   let widthFrame = 0;
+  let revealFrame = 0;
+  let lastHeight = 0;
+  let currentFocus                 = null;
+  let unwatchFocus                      = null;
   let mounted                                         = null;
 
   // Floating controls live in the viewport plane; when the usable reading boundary changes
@@ -122,13 +129,34 @@ export function createPageGeometry({
   });
 
   const onResize = () => {
+    const shrank = globalThis.innerHeight < lastHeight;
+    lastHeight = globalThis.innerHeight;
     refreshFloatingChrome();
     shiftPage(true);
     repaint();
+    // When the layout viewport shrinks (for example, an on-screen keyboard under
+    // `interactive-widget=resizes-content`), bring back a focused off-flow text box
+    // that the smaller window or rising panel now obscures, once placement runs.
+    if (!shrank) return;
+    const active = currentFocus;
+    if (!active || !typesText(active)) return;
+    cancelRender(revealFrame);
+    revealFrame = nextRender(() => {
+      revealFrame = 0;
+      if (currentFocus === active && active.isConnected) bringBackSurfaceOf(active);
+    });
   };
 
   function mount() {
     if (mounted) return;
+    lastHeight = globalThis.innerHeight;
+    unwatchFocus = onCurrentLocation((node) => {
+      currentFocus = node;
+      if (revealFrame) {
+        cancelRender(revealFrame);
+        revealFrame = 0;
+      }
+    });
     // Scroll does not bubble: one door hears the root, nested page scrollers such as
     // boards and code blocks, and scrollers inside a widget's shadow stage.
     mounted = watchScrolls(() => pageScrolled());
@@ -141,6 +169,9 @@ export function createPageGeometry({
     if (!mounted) return;
     mounted();
     mounted = null;
+    unwatchFocus?.();
+    unwatchFocus = null;
+    currentFocus = null;
     document.removeEventListener(LAYOUT, pageShifted);
     globalThis.removeEventListener("resize", onResize);
     layoutSizes.disconnect();
@@ -148,6 +179,8 @@ export function createPageGeometry({
     actionFrame = 0;
     if (widthFrame) cancelRender(widthFrame);
     widthFrame = 0;
+    if (revealFrame) cancelRender(revealFrame);
+    revealFrame = 0;
   }
 
   return {

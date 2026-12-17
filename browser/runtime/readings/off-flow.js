@@ -18,7 +18,10 @@
      replaced handing focus to its successor, is no move of the user's. Nor is a press:
      the pointer found the control where it stands, so a click into a card's reply
      leaves the page, and the box under the pointer, still. The first word typed
-     there is an edit, which brings the card back if the window doesn't show the box.
+     there is an edit, which brings the card back if the window doesn't show the box;
+   - a layout-viewport height shrink (`panel/page-geometry.js`, `onResize`) that leaves a
+     focused text box obscured or outside the window, as when an on-screen keyboard
+     resizes the layout viewport.
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in

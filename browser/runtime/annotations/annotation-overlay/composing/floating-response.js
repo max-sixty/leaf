@@ -133,6 +133,7 @@ export function createFloatingResponsePlacement({
     },
   });
   let nativeAttachment = false;
+  let placementLanding                          = null;
   // The attachment the seated editor last landed on, separate from whichever
   // geometry a later read resolves. Only a completed placement advances this tenure.
   let editingAttachment                                                  = null;
@@ -287,6 +288,7 @@ export function createFloatingResponsePlacement({
   function stopBoxPositioning({ reset = false } = {}) {
     carry.placed();
     nativeAttachment = false;
+    placementLanding = null;
     boxPosition.stop();
     cancelRender(boxPositionFrame);
     boxPositionFrame = 0;
@@ -590,7 +592,7 @@ export function createFloatingResponsePlacement({
     const epoch = boxPosition.begin();
     const stillCurrent = () =>
       boxPosition.current(epoch) && response.anchor && response.floating;
-    void floatingUi()
+    const pending                   = floatingUi()
       .then((ui) => {
         if (!stillCurrent()) return null;
         watchBoxPosition(owner ?? document.documentElement, ui);
@@ -627,7 +629,8 @@ export function createFloatingResponsePlacement({
         );
       })
       .then((position) => {
-        if (!position || !stillCurrent()) return;
+        if (placementLanding === pending) placementLanding = null;
+        if (!position || !stillCurrent()) return false;
         boxPlacement.landed(position);
         editingAttachment = response.open ? attachment : null;
         // A scroll carries the box beside its words by CSS anchors, and its solve moves
@@ -644,10 +647,12 @@ export function createFloatingResponsePlacement({
         return true;
       })
       .catch((error) => {
-        if (!stillCurrent()) return;
+        if (placementLanding === pending) placementLanding = null;
+        if (!stillCurrent()) return false;
         dismiss();
         throw error;
       });
+    placementLanding = pending;
     return true;
   }
   // Withholds the box while the usable window cannot contain it, keeping its draft,
@@ -697,6 +702,14 @@ export function createFloatingResponsePlacement({
     undeclare = declareOffFlowSurface(boxElement, {
       floats: () => Boolean(response.anchor && response.floating),
       away: () => boxWithheld.peek(),
+      standing: () => {
+        if (boxPositionFrame) {
+          cancelRender(boxPositionFrame);
+          boxPositionFrame = 0;
+          placeBox();
+        }
+        return placementLanding;
+      },
       box: boxField,
       bringBack: (behavior                ) => {
         const found = response.resolved;

@@ -45,6 +45,31 @@ same way in every engine, use the second.
 
 ## Known gaps
 
+### Safari before 27.3 and iOS 26.1
+
+On 2026-12-17, Mobile Safari on the Xcode 26.1 `iPhone 17 Pro` simulator (iOS 26.1, build
+`23B86`, plain `http://`) failed unshimmed startup because `window.navigation` is
+undefined (`browser/runtime/records/history.ts`, `mountHistory`), leaving the page in
+"Couldn't show the latest — reload" without activating reads or uploads. Through a local
+proxy that stubbed `window.navigation` (and stripped CSP) so startup finished, a
+subsequent state read threw because `document.caretPositionFromPoint` is undefined
+(`browser/runtime/readings/user-place.ts`), `.lf-floating-panel` stayed behind the
+on-screen keyboard (`top: 652–692` while `visualViewport.height` dropped to `367` of
+`innerHeight` `714–754`), and an open anchored comment box's painted frame stretched
+behind the keyboard while its editable field stayed 24 px tall. At `402×714` (`scrollY`
+0 and 342), Playwright WebKit 27.2 (build `2405`) and Chromium 160.0.8195.19 (build
+`1259`) rendered `.lf-compose-field` at 50 px.
+
+Published WebKit notes add `window.navigation` and `document.caretPositionFromPoint` in
+[Safari 26.2](https://webkit.org/blog/17640/webkit-features-for-safari-26-2/) and
+`interactive-widget=resizes-content` in
+[Safari 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/)
+(2026-12-14). Disposition: left unguarded, because current stable engines ship these APIs
+(`browser/AGENTS.md`). Recheck on an iOS 27.3+ simulator or device by opening
+`examples/catch-up.html` unshimmed, pasting and sending an image from the bottom comment
+box, and opening an anchored comment box to verify the panel, thumbnail, Send, and
+single-line anchored field stay above the keyboard.
+
 ### Select width under Antigravity
 
 On 2026-12-13, Antigravity Desktop 2.40.0 (embedded Chrome 152.0.7977.167) injected a

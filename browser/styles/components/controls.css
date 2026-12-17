@@ -134,7 +134,7 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
 }
 /* A message's own controls stand as one group at its head's end, centred on its line:
    an agent's reply its reactions, the user's own words their rewrite, and an open
@@ -2072,7 +2072,7 @@ input[data-lf-voice="leaf"]::placeholder {
   box-sizing: border-box;
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--lf-sp-1);
+  gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
   inline-size: fit-content;
   max-inline-size: 100%;
   min-block-size: var(--lf-chooser);

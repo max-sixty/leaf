@@ -1162,7 +1162,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px;
+    gap: max(2px, 2 * var(--lf-reach-room)) 2px;
     /* Its padding over a head's height, which holds a line of the name face, so a
        title arriving never makes the line taller (surfaces.css). */
     min-height: var(--lf-fp-head-height);
@@ -1867,6 +1867,22 @@
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  /* On phone-width panels, drop the place label below the title so two 44px touch
+     actions plus a 30% place label do not squeeze the question into a narrow column. */
+  @media screen and (width <= 30rem) {
+    .lf-fp-on-head {
+      flex-wrap: wrap;
+      row-gap: var(--lf-sp-1);
+    }
+    .lf-fp-on-head > :first-child {
+      flex: 1 1 0;
+    }
+    .lf-fp-on-head > .lf-fp-on-place {
+      order: 1;
+      flex: 1 0 100%;
+      max-inline-size: none;
+    }
+  }
   .lf-fp-on-head > :is(.lf-fp-comment, .lf-fp-show) {
     flex: none;
     align-self: flex-start;
@@ -2289,12 +2305,16 @@
     position-try-fallbacks: flip-block;
     justify-self: anchor-center;
     align-self: end;
-    margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2);
+    margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-right))
+      var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2 + var(--lf-safe-left));
     width: var(--lf-fp-width);
     max-height: max(
-      100% - 2 * var(--lf-floating-gap),
-      (100dvh - anchor-size(height, var(--lf-fp-folded))) / 2 - 2 *
-        var(--lf-floating-gap)
+      100% - 2 * var(--lf-floating-gap) - var(--lf-safe-top) - var(--lf-safe-bottom),
+      (
+          100dvh - anchor-size(height, var(--lf-fp-folded)) - var(--lf-safe-top) -
+            var(--lf-safe-bottom)
+        ) /
+        2 - 2 * var(--lf-floating-gap)
     );
     display: flex;
     flex-direction: column;

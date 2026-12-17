@@ -14,7 +14,7 @@ from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.panel_paint import settled
 
 FIXTURE = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "panel-trigger.html"
+    Path(__file__).resolve().parents[1] / "fixtures" / "pages" / "panel-trigger.html"
 ).read_text(encoding="utf-8")
 
 # Add a responsive hide rule so hiding the rail during editing mirrors a real breakpoint

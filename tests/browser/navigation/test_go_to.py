@@ -1481,7 +1481,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
         """async () => {
           const {keyReading, readAtom} = await window.__lfCheckApi();
           const generated = 'navigation.target';
-          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go to');
+          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go-to');
           return [...new Set(scope.rows.filter(row => row.command !== generated)
             .flatMap(row => row.keys).filter(key => /^[a-z]$/.test(key)))];
         }"""

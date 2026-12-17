@@ -602,9 +602,10 @@ CODE_CONTROL_PAGE = LONG_PAGE.replace(
 # Two sets, because pointing at a control and pressing it are different questions.
 #
 # What must hold still is everything a user aims at, however the widget that built
-# one made it: the runtime's real buttons and selects, the spans `offer` builds, a tab, a
-# pick mark, a reference. Naming the ways a control is constructed rather than the widgets
-# that construct them is what lets a twelfth widget's join this sweep without editing it.
+# one made it: the runtime's real buttons and selects, the spans `selectableOffer`
+# builds, a tab, a pick mark, a reference. Naming the ways a control is constructed
+# rather than the widgets that construct them is what lets a twelfth widget's join this
+# sweep without editing it.
 NEIGHBOUR = (
     "[data-lf-offer], [role=tab], [role=button], .lf-btn, .lf-pick, "
     "button, select, summary, a[href]"
@@ -834,8 +835,9 @@ AIM_CURSOR = """async ([x, y]) => {
   return {cursor: el ? getComputedStyle(el).cursor : null, control};
 }"""
 # Where focus ended up, which is the effect a press has that leaves no mark in the markup:
-# `offer` gives every press it builds a tabindex, so a press the page received lands on
-# the control, where the aim's own leaves focus to the anchored comment box it opened.
+# every press Leaf builds takes focus, a native control by itself and a `selectableOffer`
+# span by its tabindex, so a press the page received lands on the control, where the
+# aim's own leaves focus to the anchored comment box it opened.
 FOCUS_IN_PAGE = """() => {
   const at = document.activeElement;
   return !!at && at !== document.body && !at.closest(".lf-chrome");

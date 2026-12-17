@@ -91,10 +91,10 @@ def test_short_inline_code_selection_offers_comment(browser, serve):
         page.get_by_text(term, exact=True).select_text()
         expect(selection_field(page)).to_be_visible()
         assert page.evaluate("() => getSelection().toString()") == term
-        expect(page.locator(".lf-fab-input:focus")).to_have_count(0)
+        expect(page.locator(".lf-response-control:focus")).to_have_count(0)
 
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "Name this variable more clearly.")
     with sending(page, "the short-code comment"):
@@ -132,7 +132,7 @@ def test_desktop_select_mode_arms_the_page_as_alt_does(browser, serve):
     expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     # The first click chooses and closes the picker; the second is the same gesture's.
     link.dblclick()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     expect(page.locator("[data-lf-aimed]")).to_have_count(0)
     assert not page.url.endswith("#elsewhere"), "the picker's press followed the link"
@@ -205,7 +205,7 @@ def test_select_mode_takes_a_margin_press_as_the_target_it_stands_by(browser, se
     promised = page.evaluate(AIMED)
     assert promised, "the picker painted no target over the margin row"
     accept.click()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     assert page.evaluate(DRAFT_MARK) == promised
     assert not [
         e
@@ -307,7 +307,7 @@ def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
         "Chosen paragraph: A paragraph with enough words"
     )
     expect(hints).to_have_count(0)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
 
     # Text entry owns letters. Tab extends the same response surface; Escape restores
@@ -332,7 +332,7 @@ def test_a_keyboard_comment_gesture_opens_its_targets_own_draft(browser, serve):
     """Keyboard and pointer Comment gestures take the same explicit target: the chosen
     target's own draft opens, and the words typed about the heading stay with it."""
     page = open_page(browser, serve(TARGETS_PAGE))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     draft = "Words about the heading."
 
     page.locator("h1").click(modifiers=["Alt"])
@@ -377,13 +377,13 @@ def test_a_selected_target_keeps_escape_when_the_layer_has_no_reactions(browser,
     bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("aria-label", re.compile(r"^Respond to "))
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_attribute(
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_have_attribute(
         "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
     )
 
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 # Sixty figures beside a heading: more targets than letters, so the tail of the hint
@@ -452,7 +452,7 @@ def test_dense_selection_hints_stay_short_and_reach_an_atomic_visual(browser, se
     expect(shown).to_have_count(sum(code.startswith(last[0]) for code in held))
     page.keyboard.press(last[1])
     expect(hints).to_have_count(0)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     geometry = page.evaluate(
         """() => {
           const figure = document.querySelector('#visual-59').getBoundingClientRect();
@@ -463,11 +463,11 @@ def test_dense_selection_hints_stay_short_and_reach_an_atomic_visual(browser, se
     assert abs(geometry["barTop"] - geometry["figureTop"]) < 100, geometry
 
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     page.keyboard.press("s")
     page.keyboard.type(last)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
 
 
@@ -565,7 +565,7 @@ def test_identical_nested_target_hints_choose_the_innermost_target(browser, serv
     hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(1)
     page.keyboard.type(hints.get_attribute("data-lf-hint-code"))
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate(DRAFT_MARK) == "inner"
 
@@ -649,7 +649,7 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
         page.keyboard.type(start_code)
 
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     start = page.locator('#flow [data-id="S"]')
     expect(start.locator('[data-lf-mark~="action"]')).to_have_count(0)
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
@@ -660,7 +660,7 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     expect(page.locator("#flow")).not_to_have_attribute("data-lf-mark")
     assert page.evaluate("() => getSelection().toString()") == ""
-    write(page.locator(".lf-fab-input"), "Explain this shape.")
+    write(page.locator(".lf-response-control"), "Explain this shape.")
     with sending(page, "the selected shape comment"):
         submit = page.locator(".lf-anchored-comment-box .lf-compose-submit")
         submit.tap() if route == "touch" else submit.click()
@@ -750,7 +750,7 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     expect(page.locator(".lf-page-search")).to_be_hidden()
     expect_panel_says(page, "Match 1 of 1")
     expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate("() => getSelection().toString()") == "button the key"
     assert pending_text(page) == "button the key"
@@ -903,7 +903,7 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     page.keyboard.press("n")
     expect_panel_says(page, "Match 1 of 2")
 
-    anchored_comment_box = page.locator(".lf-fab-input")
+    anchored_comment_box = page.locator(".lf-response-control")
     anchored_comment_box.focus()
     expect(next_match).to_have_count(0)
     page.keyboard.type("nN")
@@ -962,7 +962,7 @@ def test_touch_search_keeps_its_match_position_and_comment_route(browser, serve)
     expect(search).to_be_hidden()
     expect_panel_says(page, "Match 2 of 2")
     selection_field(page).tap()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     assert pending_text(page) == "needle"
     assert (
         page.evaluate(
@@ -1066,7 +1066,7 @@ def test_selection_search_scrolls_to_the_match_inside_a_tall_text_block(browser,
     assert mark["y"] > 0 and mark["y"] + mark["height"] < row_top
 
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert page.evaluate("() => getSelection().toString()") == "copper needle"
     assert pending_text(page) == "copper needle"
 
@@ -1096,7 +1096,7 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
         "No q shortcut here. The current hints are unchanged."
     )
     expect(hints).to_have_count(3)
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     page.evaluate(
         """() => {
@@ -1386,7 +1386,7 @@ def test_selection_search_opens_when_the_viewport_has_no_hint_targets(browser, s
     wait_for_search_mark(page)
 
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert page.evaluate("() => getSelection().toString()") == "phrase only appears"
     assert pending_text(page) == "phrase only appears"
 

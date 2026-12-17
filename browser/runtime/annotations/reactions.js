@@ -32,9 +32,9 @@
    after admission to the local ledger. Its durable answer never closes a newer anchored comment box
    or returns focus: those belong to the gesture that has already ended.
 
-   The bar draws its chips from the reactions in force on its target
-   (composing/anchored-comment-box.js, `barChoices`) once boot offers them (`buildReactBar`), and a press of one
-   reacts there (`reactOnBar`). Boot constructs the reaction controller with
+   The box draws its chips from the reactions in force on its target
+   (composing/anchored-comment-box.js, `boxChoices`) once boot offers them (`buildReactBox`), and a press of one
+   reacts there (`reactOnBox`). Boot constructs the reaction controller with
    auxiliary-surface and anchored comment box capabilities. mount installs the mode teardown
    listeners after composition. */
 
@@ -44,7 +44,7 @@ import { runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
 import { commentBox } from "./composing/selection.js";
 import {
-  barChoices,
+  boxChoices,
   anchoredCommentBoxOpen,
   marginRaise,
   reactionCommands,
@@ -94,7 +94,7 @@ import { PRESS } from "../lib/keys.js";
 // The choices on one anchor, from the threads' current reading: none where the page
 // takes no reactions now.
 const anchorChoices = (anchor               ) =>
-  reactionAvailable(readAtom) ? barChoices(readAtom, anchor) : [];
+  reactionAvailable(readAtom) ? boxChoices(readAtom, anchor) : [];
 
 
 
@@ -125,29 +125,29 @@ export function createReactionController({
 
  ) {
   const {
-    hideAnchoredCommentBox,
+    closeBox,
     syncResponseOptions,
-    fabAnchorAt,
-    fabReturnPlaces,
-    fabTargetAt,
+    boxAnchorAt,
+    boxReturnPlaces,
+    boxTargetAt,
     hasPageSelectionTarget,
-    showFab,
-    showFabOptions,
-    updateFab,
+    showBox,
+    showBoxOptions,
+    updateBox,
   } = response;
   let marginOffer                                                 = null;
   let marginTarget                 = null;
   let marginAnchor                = null;
   const marginReactionKey = (emoji        , ordinal        ) =>
     `reaction:${String(ordinal).padStart(4, "0")}:${emoji}`;
-  // The page offers its reactions in the bar once it can post them (composing/anchored-comment-box.js).
-  function buildReactBar(commands                  ) {
+  // The page offers its reactions in the box once it can post them (composing/anchored-comment-box.js).
+  function buildReactBox(commands                  ) {
     reactionCommands.set(commands);
     syncResponseOptions();
   }
-  // A press of a reaction in the bar, which reacts on the bar's target while the page's
+  // A press of a reaction in the box, which reacts on the box's target while the page's
   // reading has settled and reactions can be posted.
-  function reactOnBar(emoji        ) {
+  function reactOnBox(emoji        ) {
     const commands = reactionCommands.peek();
     if (commands && savedReadingSettled(readAtom) && reactionAvailable(readAtom))
       void reactHere(emoji, commands);
@@ -164,16 +164,16 @@ export function createReactionController({
   async function reactHere(
     emoji        ,
     commands                  ,
-    anchor                = fabAnchorAt(readAtom),
+    anchor                = boxAnchorAt(readAtom),
   ) {
     const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
     if (!choice) return;
     const { inForce } = choice;
-    // Read before the bar goes, because the reading is about the bar that is open.
-    // The bar owns what that answer is. `setReact(false)` runs after the bar goes and the
+    // Read before the box goes, because the reading is about the box that is open.
+    // The box owns what that answer is. `setReact(false)` runs after the box goes and the
     // margin's list makes a return of its own, so the user lands once, when everything
-    // has settled, rather than once as the bar goes and again after the list.
-    const returnTo = fabReturnPlaces();
+    // has settled, rather than once as the box goes and again after the list.
+    const returnTo = boxReturnPlaces();
     const revision = runtime.currentRevision;
     if (!anchor || revision === null) return;
     let sent;
@@ -190,8 +190,8 @@ export function createReactionController({
     }
     closeLayer(
       () => {
-        hideAnchoredCommentBox();
-        showFab(null);
+        closeBox();
+        showBox(null);
         setReact(false);
       },
       () => handBack(...returnTo),
@@ -200,7 +200,7 @@ export function createReactionController({
     await sent;
   }
 
-  // `e` raises the reactions on the target the user has named: an already raised bar, a
+  // `e` raises the reactions on the target the user has named: an already raised box, a
   // completed native selection, or the addressable element holding focus. This same
   // reading decides whether the page command exists, so dispatch cannot advertise a
   // reaction before its target. Whether the margin's list is raised, which the mode's
@@ -219,7 +219,7 @@ export function createReactionController({
 
 
            {
-    if (fabAnchorAt(get)) return { kind: "anchor" };
+    if (boxAnchorAt(get)) return { kind: "anchor" };
     if (hasPageSelectionTarget(get)) return { kind: "selection" };
     const target = commentTarget(get);
     return target ? { kind: "target", target } : null;
@@ -228,8 +228,8 @@ export function createReactionController({
   const selectsWords = selectsPageWords;
 
   function raiseMarginSurface() {
-    const anchor = fabAnchorAt(readAtom);
-    const target = anchor && fabTargetAt();
+    const anchor = boxAnchorAt(readAtom);
+    const target = anchor && boxTargetAt();
     const commands = reactionCommands.peek();
     if (!commands || !target || !openMarginEntryOptions) return false;
     lowerMarginSurface();
@@ -310,13 +310,13 @@ export function createReactionController({
       // The target's margin row may stand where the target itself is off screen. Keep
       // the semantic anchor without asking a floating comment box to find geometry; the shared
       // element is the surface.
-      showFab(target.target.anchor, {
+      showBox(target.target.anchor, {
         place: false,
       });
       reactRaised = true;
     }
     if (!raiseMarginSurface()) {
-      if (reactRaised) showFab(null);
+      if (reactRaised) showBox(null);
       reactRaised = false;
       openLayer(reactLayer, null);
       getService(Errors).raiseError("That reaction target is no longer available");
@@ -332,36 +332,36 @@ export function createReactionController({
   }
 
   // Putting the reaction choices away is closing a layer (dom/focus-layers.js, `closeLayer`):
-  // a user who was in the choices, the bar or the margin's raise goes back once, to the
-  // bar's field or the control the press stood them on, whichever stands as the choices
+  // a user who was in the choices, the box or the margin's raise goes back once, to the
+  // box's field or the control the press stood them on, whichever stands as the choices
   // go; one they covered then is no way back, and a later frame showing it again must not
   // pull the user onto it. `handBack` tries again a frame later only where the one it
   // chose is swapped by a repaint in that frame. A press armed from nowhere has only the
-  // bar's field. A press armed from a margin entry the raise covered, an option among the
+  // box's field. A press armed from a margin entry the raise covered, an option among the
   // cluster's that the reactions stood in place of, goes back to it as the margin draws
   // it again, once the close has let the raise go (margin-projection.js,
   // `openMarginEntryOptions`), while nothing since has put the user anywhere else.
   function closeReact(active                ) {
     const from = reactFrom();
-    const bar = commentBox()?.bar;
+    const box = commentBox()?.element;
     const input = commentBox()?.input ?? null;
     const owed =
-      Boolean(bar?.contains(from)) ||
+      Boolean(box?.contains(from)) ||
       marginOffer?.contains(active) ||
       active === document.body;
     const covered = owed && from?.matches(".lf-margin-entry") && !drawn(from);
     // Which candidates the user may go back to is read before the close, since it ends
     // the reading of where the press came from; which of them stand is read after it,
-    // since the close itself may show one, as putting the bar back does its field.
+    // since the close itself may show one, as putting the box back does its field.
     const candidates = from ? [input, from] : [input];
     closeLayer(
       () => {
         reactArmed.set(false);
         openLayer(reactLayer, null);
-        if (reactRaised) showFab(null);
+        if (reactRaised) showBox(null);
         reactRaised = false;
         lowerMarginSurface(covered ? from : null);
-        if (fabAnchorAt(readAtom)) showFab(fabAnchorAt(readAtom));
+        if (boxAnchorAt(readAtom)) showBox(boxAnchorAt(readAtom));
       },
       owed && !covered && (() => handBack(...candidates.filter(drawn))),
     );
@@ -440,12 +440,12 @@ export function createReactionController({
     sayRan(row, binding);
     // The list stands whole around the ring, so the step says no position.
     if (row.command === "reaction.move")
-      return stepFocus(marginEntryChoices?.(fabTargetAt()) ?? [], binding ?? "Tab");
+      return stepFocus(marginEntryChoices?.(boxTargetAt()) ?? [], binding ?? "Tab");
     if (row.command === "reaction.cancel") return setReact(false);
     // The choice focus is on, where it is one of the open list's.
     if (row.command === "response.activate") {
       const at = focused(readAtom);
-      if ((marginEntryChoices?.(fabTargetAt()) ?? []).some((choice) => choice === at))
+      if ((marginEntryChoices?.(boxTargetAt()) ?? []).some((choice) => choice === at))
         nativePress(at)?.();
       return;
     }
@@ -460,7 +460,7 @@ export function createReactionController({
 
   const isReactArmed = () => reactArmed.peek();
   const reactionContextContains = (get          , node                ) =>
-    get(reactArmed.atom) && marginEntryContextContains?.(fabTargetAt(), node);
+    get(reactArmed.atom) && marginEntryContextContains?.(boxTargetAt(), node);
 
   function mount() {
     document.addEventListener("lf-margin-entry-options-closed", () => {
@@ -475,7 +475,7 @@ export function createReactionController({
       if (reactArmed.peek() && takesLetters(focused(readAtom))) setReact(false);
     });
     // A reaction put on or taken back, in this tab or another, changes the threads,
-    // which say which of the bar's chips and of the margin's offer stand pressed.
+    // which say which of the box's chips and of the margin's offer stand pressed.
     documentRuntime.registry.subscribe(
       threadStateAtom,
       () => {
@@ -522,9 +522,9 @@ export function createReactionController({
     // `e` may arrive before that turn even though the native Selection is already
     // complete. Capture it now so the command cannot advertise reaction digits while
     // opening no corresponding choices.
-    if (pageSelection() && !fabAnchorAt(readAtom)) updateFab();
-    if (readAtom(anchoredCommentBoxOpen.atom) && fabAnchorAt(readAtom))
-      showFabOptions({ reaction: true });
+    if (pageSelection() && !boxAnchorAt(readAtom)) updateBox();
+    if (readAtom(anchoredCommentBoxOpen.atom) && boxAnchorAt(readAtom))
+      showBoxOptions({ reaction: true });
     else setReact(true);
     sayRan(row, binding);
   });
@@ -535,14 +535,14 @@ export function createReactionController({
   function marginPainted() {
     if (
       reactArmed.peek() &&
-      (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
+      (!marginTarget?.isConnected || boxTargetAt() !== marginTarget)
     )
       setReact(false);
   }
 
   return {
-    buildReactBar,
-    reactOnBar,
+    buildReactBox,
+    reactOnBox,
     syncReactLayout,
     setReact,
     isReactArmed,

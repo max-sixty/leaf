@@ -2166,7 +2166,7 @@ export function createFloatingPanel({
     },
     // The anchored comment box opening in its home in the row (panel-view.js) clears
     // the row for it, where the anchored comment box then takes the caret
-    // (annotations/composing/surface.js, `fabPositioned`).
+    // (annotations/composing/surface.js, `boxPositioned`).
     revealResponse: clearRow,
     // The thread whose row in Threads holds `under`, the element under the pointer, and
     // the row Threads draws for a thread, through which hover links a row and its

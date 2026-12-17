@@ -640,8 +640,8 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         ".lf-text-document-preview p", has_text="Keeping conversations"
     )
     paragraph.click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Tighten this sentence.",
@@ -1000,8 +1000,8 @@ def test_a_new_anchored_comment_keeps_the_users_thread_view(
     if threads_open:
         open_threads(page)
     page.locator("#mounts-p").click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Check the January failure mode.",
@@ -1150,7 +1150,7 @@ def test_a_card_is_one_press_to_leave_however_it_came_to_its_thread(
         stood.focus()
         expect(stood).to_be_focused()
         page.keyboard.press("c")
-        expect(page.locator(".lf-fab-input")).to_be_focused()
+        expect(page.locator(".lf-response-control")).to_be_focused()
         page.keyboard.type(words)
         with sending(page, "the comment on the chosen option"):
             page.keyboard.press("ControlOrMeta+Enter")
@@ -1251,7 +1251,7 @@ def test_a_comment_raised_inside_a_card_s_target_takes_the_card_down(browser, se
     expect(preview).to_be_visible()
 
     page.locator("#mounts-p").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(preview).to_be_hidden()
     assert page.evaluate(

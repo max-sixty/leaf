@@ -309,7 +309,7 @@ def test_a_reload_leaves_a_kept_draft_shut(serve, browser):
     )
     scroll_settled(page)
     reload(page)
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     assert page.evaluate(CARET) is None
     assert page.evaluate(FOCUS_SEEN)
     page.keyboard.press("t")

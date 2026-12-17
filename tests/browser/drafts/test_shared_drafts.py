@@ -102,14 +102,14 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
     choose_comment_target(first, "#p9")
-    write(first.locator(".lf-fab-input"), "About the ninth paragraph.")
+    write(first.locator(".lf-response-control"), "About the ninth paragraph.")
     first.keyboard.press("Escape")
     open_threads(first)
     rows = first.locator(".lf-fp-draft")
     expect(rows).to_have_count(1)
 
     choose_comment_target(second, "#p3")
-    write(second.locator(".lf-fab-input"), "About the third.")
+    write(second.locator(".lf-response-control"), "About the third.")
     second.keyboard.press("Escape")
     notice = first.locator(".lf-fp-joined .lf-thread-news")
     expect_preview_words(notice, "1 new draft")
@@ -976,7 +976,7 @@ def _open_box(page, box):
     the thread's reply, or a rewrite of the user's own message."""
     if box == "comment":
         compose(page, "#mounts-p")
-        return page.locator(".lf-fab-input")
+        return page.locator(".lf-response-control")
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
     card = page.locator(".lf-margin-preview")
     if box == "reply":

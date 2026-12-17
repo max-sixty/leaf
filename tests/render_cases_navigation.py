@@ -849,11 +849,11 @@ def compose(page, passage, text=None):
     page.locator(passage).scroll_into_view_if_needed()
     page.locator(passage).click(click_count=3)
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
-    expect(page.locator(".lf-fab-input:focus")).to_have_count(0)
+    expect(page.locator(".lf-response-control:focus")).to_have_count(0)
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     if text is not None:
-        write(page.locator(".lf-fab-input"), text)
+        write(page.locator(".lf-response-control"), text)
 
 
 # The two presses this asks about, on one page: a draft's ✎ (a thing to do) and a pick

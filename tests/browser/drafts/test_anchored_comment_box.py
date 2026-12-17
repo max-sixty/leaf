@@ -66,7 +66,7 @@ def test_a_single_space_is_message_content_in_every_comment_box(browser, serve):
     for box in ("reply", "general", "anchored-comment-box"):
         if box == "anchored-comment-box":
             select_words(page, "#p0")
-            expect(page.locator(".lf-fab-input")).to_be_visible()
+            expect(page.locator(".lf-response-control")).to_be_visible()
             page.keyboard.press("c")
             surface = page.locator(".lf-anchored-comment-box-draft")
         elif box == "general":
@@ -115,7 +115,7 @@ def test_a_caret_moving_in_a_comment_field_moves_what_keys_read_of_it(browser, s
         browser,
         serve(leaf_page("Caret", '<h1>Caret</h1>\n<p id="first">A paragraph.</p>')),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     page.locator("#first").click(modifiers=["Alt"])
     write(field, "abc def")
     # A reading that follows the field's caret through `get`, counting each time it is
@@ -199,8 +199,8 @@ def test_a_draft_the_chrome_stands_down_says_so_and_keeps_an_address(browser, se
 
     def came_back():
         expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-        expect(page.locator(".lf-fab-input")).to_be_focused()
-        expect(page.locator(".lf-fab-input")).to_have_js_property("value", kept)
+        expect(page.locator(".lf-response-control")).to_be_focused()
+        expect(page.locator(".lf-response-control")).to_have_js_property("value", kept)
         assert pending_text(page), "the box came back on nothing"
 
     put_away(lambda: open_threads(page)).click()
@@ -266,7 +266,7 @@ def test_picture_paste_belongs_to_the_anchored_comment_box_not_the_shared_text_f
         press_draft_control(page, "cancel", "text-only")
 
         compose(page, "#passage")
-        anchored_comment_box = page.locator(".lf-fab-input")
+        anchored_comment_box = page.locator(".lf-response-control")
         write(anchored_comment_box, "Keep WORD tail")
         with page.expect_response(lambda response: response.url.endswith("/api/media")):
             paste(anchored_comment_box, "Pasted words", True)
@@ -304,7 +304,7 @@ def _a_picture_uploading(browser, serve):
     )
     page = open_page(controlled, serve(LONG_PAGE))
     compose(page, "#p3")
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     box.evaluate(
         """(box, encoded) => {
@@ -412,7 +412,7 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
     image_markdown = "![Attached image](/media/051bee487bfb5d13.png)"
     compose(page, "#p3")
     paste_image(
-        page.locator(".lf-fab-input"),
+        page.locator(".lf-response-control"),
         (example_media() / "051bee487bfb5d13.png").read_bytes(),
     )
     shelf = page.locator(".lf-anchored-comment-box-draft .lf-compose-media")
@@ -426,7 +426,7 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_have_js_property("value", "")
+    expect(page.locator(".lf-response-control")).to_have_js_property("value", "")
     expect(shelf.locator("img")).to_be_visible()
 
     # Sent: the box is empty because the send emptied it, and says nothing about drafts.
@@ -611,7 +611,7 @@ def test_resume_writing_beside_the_window_s_side_leaves_the_page_still(browser, 
     page.keyboard.down("Alt")
     page.locator("#target").click()
     page.keyboard.up("Alt")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     # A line long enough to widen the box until its placement stands it at the side.
     page.keyboard.type("These work, so keep them and cut the options further from them")
@@ -626,10 +626,10 @@ def test_resume_writing_beside_the_window_s_side_leaves_the_page_still(browser, 
     expect(field).to_be_focused()
     rendered(page)
     reading = page.evaluate("""() => {
-      const field = document.querySelector('.lf-fab-input').getBoundingClientRect();
+      const field = document.querySelector('.lf-response-control').getBoundingClientRect();
       const target = document.querySelector('#target').getBoundingClientRect();
       return {y: scrollY, gap: document.documentElement.clientWidth - field.right,
-              room: parseFloat(getComputedStyle(document.querySelector('.lf-fab-input'))
+              room: parseFloat(getComputedStyle(document.querySelector('.lf-response-control'))
                 .scrollMarginRight),
               target: target.top > 0 && target.bottom < innerHeight};
     }""")

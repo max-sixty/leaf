@@ -1414,7 +1414,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
         target.click(click_count=3)
     else:
         target.click(modifiers=["Alt"])
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     if subject != "selection":
         expect(editor).to_be_focused()
     editor.evaluate("node => { window.heldAnchoredCommentBox = node; }")
@@ -1465,7 +1465,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     )
     page = open_page(browser, live_url(serve(first)))
     page.locator("#subject p").click(click_count=3)
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     write(editor, "This occurrence matters.")
 
     (serve.page_dir / "index.html").write_text(second)

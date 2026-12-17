@@ -155,7 +155,7 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     assert prospective["right"] - prospective["left"] == pytest.approx(55)
     expect(page.locator(".lf-margin-entry")).to_have_count(0)
     page.locator("#subject").click(modifiers=["Alt"])
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     editor.press_sequentially("The first comment")
     with sending(page, "the first rail comment"):

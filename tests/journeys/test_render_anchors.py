@@ -129,7 +129,7 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
             }
         };
         // The anchored comment box's field joins the page at its first open.
-        const commentField = () => document.querySelector('.lf-fab-input');
+        const commentField = () => document.querySelector('.lf-response-control');
         const commentOffered = () => commentField()?.checkVisibility({visibilityProperty: true});
         const speaks = el => {
             const near = el.closest('.lf-ui, [data-lf-said]');
@@ -828,7 +828,7 @@ diff --git a/README.md b/README.md
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
     ).to_be_visible()
-    input_ = anchored_comment_box_outlet.locator(".lf-fab-input")
+    input_ = anchored_comment_box_outlet.locator(".lf-response-control")
     expect(input_).to_be_focused()
     page.emulate_media(media="print")
     expect(
@@ -857,17 +857,17 @@ diff --git a/README.md b/README.md
     details.evaluate("element => { element.open = false; }")
     expect(anchored_comment_box_outlet).to_have_count(0)
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "Review the whole added line."
     )
     details.evaluate("element => { element.open = true; }")
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
     ).to_be_visible()
-    expect(anchored_comment_box_outlet.locator(".lf-fab-input")).to_have_js_property(
-        "value", "Review the whole added line."
-    )
-    expect(anchored_comment_box_outlet.locator(".lf-fab-input")).to_be_focused()
+    expect(
+        anchored_comment_box_outlet.locator(".lf-response-control")
+    ).to_have_js_property("value", "Review the whole added line.")
+    expect(anchored_comment_box_outlet.locator(".lf-response-control")).to_be_focused()
     with sending(page, "the comment returned to from the draft"):
         page.keyboard.press("ControlOrMeta+Enter")
     inline = page.locator("lf-diff .lf-diff-thread-outlet")
@@ -966,8 +966,8 @@ diff --git a/README.md b/README.md
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "“request.token.id”"
     )
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    write(page.locator(".lf-fab-input"), "Review this expression.")
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    write(page.locator(".lf-response-control"), "Review this expression.")
     with sending(page, "the comment on the selected expression"):
         page.keyboard.press("ControlOrMeta+Enter")
     comments = [
@@ -1460,7 +1460,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
         return page.evaluate(mid, {"root": root, "word": word, "into": into})
 
     def captured():
-        expect(page.locator(".lf-fab-input")).to_be_visible()
+        expect(page.locator(".lf-response-control")).to_be_visible()
         quoted = anchored_comment_box_quote(page)["text"]
         return quoted[1:-1]
 
@@ -1490,7 +1490,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
     page.locator("#p").scroll_into_view_if_needed()
     select(page, spot("#p", "paragraph", 4), spot("#p", "carrying", 4))
     assert captured() == "paragraph carrying"
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
 
     # The bar the selection raised stands above it, over the line the next drag starts
     # on; a press in the margin beside the paragraph is the user's own move that

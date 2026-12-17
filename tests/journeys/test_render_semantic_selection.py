@@ -84,7 +84,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
         expect(page.locator(stands)).to_have_count(0)
         expect(way_out).to_have_count(0)
         expect(leaf).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     panel_control(page, "command:design.mode.enter", at="annotate").tap()
     # A touchscreen hears what the mode does and no key; the ✕ beside its name leaves it.
@@ -104,7 +104,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     leaf.tap()
     expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     page.locator("#h").tap()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "The heading sits too close to the top.")
     with sending(page, "the design comment"):
@@ -143,7 +143,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     )
     page.locator("#h").evaluate("el => getSelection().selectAllChildren(el)")
     comment.tap()
-    anchored_comment_box = page.locator(".lf-fab-input")
+    anchored_comment_box = page.locator(".lf-response-control")
     expect(anchored_comment_box).to_be_focused()
     expect(exit_design).to_be_visible()
     page.keyboard.press("Escape")
@@ -212,7 +212,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     panel_control(page, "command:select.mode.open", at="annotate").tap()
     expect(cancel).to_be_visible()
     page.locator("#note-cli").tap()
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     expect(cancel).to_have_count(0)
 
 
@@ -230,7 +230,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
     page = open_page(browser, serve(source))
     field = panel_field(page)
     offered = selection_field(page)
-    anchored_comment_box = page.locator(".lf-fab-input")
+    anchored_comment_box = page.locator(".lf-response-control")
 
     def select(paragraph):
         page.locator(paragraph).evaluate("el => getSelection().selectAllChildren(el)")
@@ -265,7 +265,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
         serve(source.replace("<body>", '<body data-annotations="page">', 1)),
     )
     offered = selection_field(page)
-    anchored_comment_box = page.locator(".lf-fab-input")
+    anchored_comment_box = page.locator(".lf-response-control")
     select("#first")
     expect(offered).to_be_visible()
     # A native selectionchange can deliver the next passage before the preceding

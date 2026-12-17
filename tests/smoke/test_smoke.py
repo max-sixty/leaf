@@ -214,7 +214,7 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
     ) as pending:
         for _ in range(2):
             page.locator("#topic").click(modifiers=["Alt"], position={"x": 40, "y": 10})
-            expect(page.locator(".lf-fab-input")).to_be_focused()
+            expect(page.locator(".lf-response-control")).to_be_focused()
             page.keyboard.insert_text(words)
             page.keyboard.press("ControlOrMeta+Enter")
             holding(page, pending, 1, "the submitted comment")

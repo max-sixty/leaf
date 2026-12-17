@@ -213,7 +213,7 @@ def open_seat_box(page, host):
     outlet and the comment box now standing in it."""
     seat = page.locator(f"{host} {SEAT}")
     page.locator(f"{host} .lf-test-comment").click()
-    box = seat.locator(".lf-fab-input")
+    box = seat.locator(".lf-response-control")
     expect(box).to_be_focused()
     return seat, box
 

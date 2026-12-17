@@ -286,7 +286,7 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         f"“{selected}”"
     )
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
     resized(page, 390, 900)
     assert root_overflow(page) == 0
@@ -724,7 +724,7 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
     )
     select(page, start, end)
     page.keyboard.press("c")
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Too obvious?")
     with sending(page, "the comment across two lines"):
         draft.press("ControlOrMeta+Enter")
@@ -806,7 +806,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
             json.loads(key)[0]
         )
-        expect(page.locator(".lf-fab-input")).to_be_focused()
+        expect(page.locator(".lf-response-control")).to_be_focused()
         page.keyboard.press("Escape")
     # Source navigation never replaces the projection's destination identity.
     assert (
@@ -1177,7 +1177,7 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     # diff, not on another call's row; no row the widget draws now names that call's
     # own revision, so nothing says the comment is on earlier data.
     page.keyboard.press("c")
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Keep this helper")
     with sending(page, "the call comment"):
         draft.press("ControlOrMeta+Enter")
@@ -1288,7 +1288,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
     expect(quote).to_contain_text(
         "Original source words." if quote_anchor else "§ text document"
     )
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Keep this comment about the original source.")
     expect(draft).to_be_focused()
     assert (

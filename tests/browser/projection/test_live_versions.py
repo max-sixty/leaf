@@ -179,7 +179,7 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     # anchored comment box holds only a revision that rewrites the passage it is on, so the third
     # revision rewrites it.
     page.locator("#live-reading").click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Keep reading this revision.",
@@ -551,7 +551,7 @@ def test_a_latest_press_whose_revision_failed_to_load_leaves_it_waiting_on_a_com
         holding(page, failed, before + 2, "the revision's loads after the press")
         select_words(page, "#wt-line")
         page.keyboard.press("c")
-        editor = page.locator(".lf-fab-input")
+        editor = page.locator(".lf-response-control")
         write(editor, "Hold the revision for this.")
     finally:
         page.unroute("**/revisions/*", fail)

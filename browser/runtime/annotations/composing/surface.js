@@ -11,7 +11,7 @@
    field's corner, Tab from the field outside a list item (in one, Tab nests the item,
    `nestItems` in field-editor-blocks.js), or `e` while the field stands unfocused.
    Opening the picker keeps the field in place on desktop and touch surfaces alike. A
-   box that offers a second send (`fabHoldAt`) leaves Tab its native order and opens no
+   box that offers a second send (`boxHoldAt`) leaves Tab its native order and opens no
    picker by it: from the field Tab reaches the primary action, then the ⋯ while the
    field is empty, then the second send, and the ⋯ still opens the picker. Escape closes
    the picker; Escape from the field hides the draft. The same anchor resolves both
@@ -20,7 +20,7 @@
    placement only and never changes the quote recorded by its eventual send.
 
    The box a selection or keyboard-selected addressable raises is `.lf-anchored-comment-box`: the
-   durable, compact `.lf-fab-input`, whose corner holds its Other responses control
+   durable, compact `.lf-response-control`, whose corner holds its Other responses control
    until the draft has words (annotations/composing/selection.js). An explicit addressable target
    opens and focuses that field. On desktop, selecting a passage leaves the field open
    but unfocused. Selection observed outside a completed page gesture, and selection on
@@ -33,17 +33,17 @@
    first message and the card’s metadata and reply slots before typing; only the
    editor paints then.
 
-   The surface the box stands on draws the bar (anchored-comment-box.js): a widget's outlet that
+   The surface the box stands on draws the box (anchored-comment-box.js): a widget's outlet that
    offers its target (anchored-comment-box.js, `commentSeatAtom`), else its home, floating over the
-   page or in the floating panel's row. A move between them draws a fresh bar, whose
+   page or in the floating panel's row. A move between them draws a fresh box, whose
    field takes up the words, caret and history the last held, and the user with them
-   (selection.js, `standBox`). Readiness resolves only when the bar standing now has
+   (selection.js, `standBox`). Readiness resolves only when the box standing now has
    its field drawn: in an outlet as it stands there, floating once its placement stands
-   it (`fabPositioned`); creating an anchored comment box does not claim that it has a place. An
+   it (`boxPositioned`); creating an anchored comment box does not claim that it has a place. An
    explicit opening reveals an inline box after it has landed and taken focus; a
    floating presentation owns its own placement and reveal.
 
-   `showFab` places the bar; `openAnchoredCommentBox` (annotations/composing/selection.js) binds its field to
+   `showBox` places the box; `openAnchoredCommentBox` (annotations/composing/selection.js) binds its field to
    the durable draft and takes the focus decision. Every explicit item and visual route
    passes its resolved anchor to `commentOnTarget`, which focuses the field on the
    target's own draft; an earlier draft stays with its passage. Automatic passage selection opens that passage's own
@@ -51,7 +51,7 @@
    their original anchor, while a later target starts clean and keeps focus.
 
    Where `c` would open the box beside a target the user can see, the box already stands
-   there, empty, with the key that opens it (`restFab`), so where `c` goes shows before
+   there, empty, with the key that opens it (`letBoxRest`), so where `c` goes shows before
    the press, as it does for a selection. The user chose this, with
    the key in the panel's row and `c` leaving focus scrolled out of sight
    (`focusedPlace`), accepting a box in the
@@ -59,25 +59,25 @@
    control. With no room in the margin, the box waits for the press (floating-response.js).
    They passed over `c` following only a ringed control, which turned their
    presses inside a question into page comments, and writing about a target in the
-   panel's field, which moved every box beside a target. The box at rest is the bar in
+   panel's field, which moved every box beside a target. The box at rest is the box in
    its placement, in the frame the field will have, so the press moves nothing; only its
-   face stands (`.lf-fab-rest`), with no anchor or anchored comment box behind it. So it holds no
+   face stands (`.lf-anchored-comment-box-rest`), with no anchor or anchored comment box behind it. So it holds no
    revision back, takes no Escape step, closes no thread card and builds no editor, and
    it goes with the focus that raised it. It goes in the frame a scroll takes that focus
    out of sight, though its placement would keep it on screen a little longer, carried
    up by the target's foot (comment-placement.js, `scroll-held-in`). From that frame `c`
    opens the panel's field, and a box still on screen would show a key that no longer
-   opens it. That resting face is updated synchronously in place inside the bar's
-   resting press (`restFab`).
+   opens it. That resting face is updated synchronously in place inside the box's
+   resting press (`letBoxRest`).
 
    Boot may supply an actual physical placement. The default floating presentation
    owns collision geometry and off-flow reveals in floating-response.js, which this
-   owner makes for each floating comment box as it stands (`floatBar`) and does not import; a
+   owner makes for each floating comment box as it stands (`floatBox`) and does not import; a
    page that draws its own annotations stands the box in the floating panel's row
    without loading that presentation.
 
    Boot supplies travel, delivery and mode commands to one surface owner, which builds
-   the anchored comment box (annotations/composing/selection.js) from them and its own bar commands.
+   the anchored comment box (annotations/composing/selection.js) from them and its own box commands.
    Its constructor binds no document listeners; mount installs the selection gesture
    lifecycle and field-focus tracking after all capabilities have been composed. */
 import { kindWord } from "../../readings/addressable-names.js";
@@ -115,8 +115,8 @@ import {
 } from "../../readings/resolved-target.js";
 import { commentBox, createAnchoredCommentBox } from "./selection.js";
 import {
-  barAnchor,
-  barPlane,
+  boxAnchor,
+  boxPlane,
   commentSeatAtom,
   anchoredCommentBoxAbout,
   anchoredCommentBoxOpen,
@@ -253,90 +253,89 @@ export function createResponseSurface({
   drawingEdits,
   createPlacement = null,
 }                 ) {
-  // What the comment box's bar answers, a state atom since the keys it reports read it
-  // through `get`, and so do the page's threads, which outline a target the bar stands
-  // on and seat an open box in a widget (`fabAnchorAt`). The bar stood again on the same
+  // What the anchored comment box answers, a state atom since the keys it reports read it
+  // through `get`, and so do the page's threads, which outline a target the box stands
+  // on and seat an open box in a widget (`boxAnchorAt`). The box stood again on the same
   // target compares by content (`alike`), so it changes nothing.
-  const fabAnchor = barAnchor;
 
   // ---------- selection → comment ----------
-  // The target `c` would open the box beside, while the box rests there (`restFab`).
+  // The target `c` would open the box beside, while the box rests there (`letBoxRest`).
   const resting = () => restingOn.peek();
-  const standingAnchor = () => fabAnchor.peek() ?? resting()?.anchor ?? null;
-  // The row inside the target the gesture that opened this bar pointed at, which the bar
+  const standingAnchor = () => boxAnchor.peek() ?? resting()?.anchor ?? null;
+  // The row inside the target the gesture that opened this box pointed at, which the box
   // stands level with (readings/pointed-place.js).
-  let fabPoint                 = null;
-  // The bar standing now (selection.js, `standBox`), the field in it, and whether an
+  let boxPoint                 = null;
+  // The box standing now (selection.js, `standBox`), the field in it, and whether an
   // outlet draws it, as the comment's seat says (anchored-comment-box.js, `commentSeatAtom`).
-  const boxElement = () => commentBox()?.bar ?? null;
-  const fabInput = () => commentBox()?.input ?? null;
+  const boxElement = () => commentBox()?.element ?? null;
+  const boxInput = () => commentBox()?.input ?? null;
   const seated = (get           = readAtom) => get(commentSeatAtom) !== null;
-  // Whether the bar stands in flow: an outlet's, or the floating panel's row on a page
+  // Whether the box stands in flow: an outlet's, or the floating panel's row on a page
   // that draws its own annotations, where nothing floats it.
   const inFlow = (get           = readAtom) => seated(get) || !createPlacement;
-  // The floating comment box's placement while that bar stands, which the overlay makes for it
-  // (`floatBar`), a state atom since the anchored comment box's keys read whether it is withheld.
+  // The floating comment box's placement while that box stands, which the overlay makes for it
+  // (`floatBox`), a state atom since the anchored comment box's keys read whether it is withheld.
   const placed = createStateAtom                  (null);
   const floating = () => placed.peek();
-  let fabPositionWaiters                               = [];
-  const fabFocused = () => focused(readAtom, inFlow() ? null : document);
+  let boxPositionWaiters                               = [];
+  const boxFocused = () => focused(readAtom, inFlow() ? null : document);
 
-  const fabDrawn = () => {
-    const field = readAtom(anchoredCommentBoxOpen.atom) ? fabInput() : boxElement();
+  const boxDrawn = () => {
+    const field = readAtom(anchoredCommentBoxOpen.atom) ? boxInput() : boxElement();
     return Boolean(field && drawn(field));
   };
-  const answerFabPosition = (positioned         ) => {
+  const answerBoxPosition = (positioned         ) => {
     // Physical completion cannot certify an editor hidden by its current seat.
     // Keep its waiters until a current placement commits it, or cancellation declines.
-    if (positioned && !fabDrawn()) return;
-    const waiters = fabPositionWaiters;
-    fabPositionWaiters = [];
+    if (positioned && !boxDrawn()) return;
+    const waiters = boxPositionWaiters;
+    boxPositionWaiters = [];
     for (const resolve of waiters) resolve(positioned);
   };
 
-  // Readiness belongs to the bar standing now: one an outlet draws stands as it is
+  // Readiness belongs to the box standing now: one an outlet draws stands as it is
   // drawn, the floating one once its placement stands it, and one in the floating
   // panel's row once the row is cleared for it, which the handoff taking the user there
   // does (`revealResponseHome`).
-  const fabPositioned = ()                   => {
-    if (!fabAnchor.peek()) return Promise.resolve(false);
+  const boxPositioned = ()                   => {
+    if (!boxAnchor.peek()) return Promise.resolve(false);
     if (!createPlacement && !seated()) {
-      if (fabDrawn()) return Promise.resolve(true);
+      if (boxDrawn()) return Promise.resolve(true);
       // The row the box stands in is cleared for an opening that takes the user there,
       // and the box stands once its field is drawn there (`placed`).
       const revealed =
         readAtom(anchoredCommentBoxOpen.atom) &&
         Boolean(revealResponseHome) &&
-        Boolean(fabFocusHandoff?.intent.handoff(() => revealResponseHome?.()));
+        Boolean(boxFocusHandoff?.intent.handoff(() => revealResponseHome?.()));
       return revealed
-        ? new Promise((resolve) => fabPositionWaiters.push(resolve))
+        ? new Promise((resolve) => boxPositionWaiters.push(resolve))
         : Promise.resolve(false);
     }
     const stands = seated() ? boxElement()?.isConnected : floating()?.ready();
-    return stands && fabDrawn()
+    return stands && boxDrawn()
       ? Promise.resolve(true)
-      : new Promise((resolve) => fabPositionWaiters.push(resolve));
+      : new Promise((resolve) => boxPositionWaiters.push(resolve));
   };
-  const stopFabPositioning = ({ reset = false } = {}) => {
+  const stopBoxPositioning = ({ reset = false } = {}) => {
     floating()?.stop({ reset });
-    if (reset) answerFabPosition(false);
+    if (reset) answerBoxPosition(false);
   };
 
   // The label of the hold the outlet seating the box offers (records/thread/outlets.js,
   // `SeatOffer`), which the field's second send says (selection.js, `wire`). A comment
   // holds the widget it is about and nothing in it, so the hold is offered only on the
   // widget's own target.
-  const fabHoldAt = (get           = readAtom) =>
-    outletOf({ anchor: get(fabAnchor.atom), about: anchoredCommentBoxAbout(get) })
+  const boxHoldAt = (get           = readAtom) =>
+    outletOf({ anchor: get(boxAnchor.atom), about: anchoredCommentBoxAbout(get) })
       ? (get(commentSeatAtom)?.hold ?? null)
       : null;
 
   // An outlet's geometry is judged only as the box comes into it, as a floating comment box's
-  // room is judged only as it opens (`showFab`). A seat the chrome covers, as under the
+  // room is judged only as it opens (`showBox`). A seat the chrome covers, as under the
   // room a panel takes, cannot take the user even where it paints, so the box stays at
   // its home instead. A seat merely scrolled out of the window can take a box as it
   // opens, as a file's comment below a long hunk: the opening's landing brings it in
-  // (`landFabFocus`), and it stays beside its subject. A box the user is writing in
+  // (`landBoxFocus`), and it stays beside its subject. A box the user is writing in
   // stays where it is rather than move to such a seat, since a move takes the user with
   // it and their place in the page too.
   //
@@ -347,47 +346,47 @@ export function createResponseSurface({
   // outlet again could also loop, since the outlet grows as it takes the box. So an
   // outlet that turns the box away does so for as long as the box stays open on its
   // target (anchored-comment-box.js, `refusedSeats`).
-  function admits(bar             ) {
+  function admits(element             ) {
     // An outlet the page doesn't draw, as one in a closed disclosure or an inactive tab,
     // takes no box: the box stays at its home, where the user sees it and the handoff
-    // into it lands (`fabDrawn`).
-    if (!drawn(bar)) return false;
-    let seat                 = bar.parentElement;
+    // into it lands (`boxDrawn`).
+    if (!drawn(element)) return false;
+    let seat                 = element.parentElement;
     while (seat && !(seat.getBoundingClientRect().width > 0)) seat = upFrom(seat);
     const box = seat && placeBox(seat);
     if (!seat || !box) return true;
     if (covered(box, seat)) return false;
-    return !(!fabFocusHandoff && outOfWindow(box) && anchoredCommentBox.writing());
+    return !(!boxFocusHandoff && outOfWindow(box) && anchoredCommentBox.writing());
   }
-  function refuseSeat(bar             ) {
-    const outlet = bar.closest("[data-lf-thread-surface]")?.id;
+  function refuseSeat(element             ) {
+    const outlet = element.closest("[data-lf-thread-surface]")?.id;
     if (outlet) anchoredCommentBox.refuseSeat(outlet);
   }
-  // A bar's box stands (anchored-comment-box.js): once its field stands in its `.lf-anchored-comment-box-draft` wrapper, one in
+  // A box stands (anchored-comment-box.js): once its field stands in its `.lf-anchored-comment-box-draft` wrapper, one in
   // flow, as an outlet or the floating panel's row draws it, stands for those waiting on
   // where the box is (`placed`); a floating one stands once its placement places it.
   function standBox(box                         , inline         ) {
     return {
       go: anchoredCommentBox.standBox(box),
       placed: () => {
-        if (inline || !createPlacement) answerFabPosition(true);
+        if (inline || !createPlacement) answerBoxPosition(true);
       },
     };
   }
   // The floating comment box stands (anchored-comment-box.js, `FloatingPlace`): the overlay places it
   // beside its target for as long as it stands.
-  function floatBar(bar             ) {
+  function floatBox(element             ) {
     if (!createPlacement) return () => {};
     const placement = createPlacement({
-      bar,
+      element,
       response,
-      positioned: answerFabPosition,
-      dismiss: () => letGoOfFab(),
+      positioned: answerBoxPosition,
+      dismiss: () => letGoOfBox(),
     });
     placed.set(placement);
     placement.mount();
-    // A bar standing on a target places itself there.
-    if (resting() || (fabAnchor.peek() && !seated())) refreshFab();
+    // A box standing on a target places itself there.
+    if (resting() || (boxAnchor.peek() && !seated())) refreshBox();
     return () => {
       placement.unmount();
       if (placed.peek() === placement) placed.set(null);
@@ -425,13 +424,13 @@ export function createResponseSurface({
     return readAtom(anchoredCommentBoxOpen.atom) &&
       anchor.quote &&
       !anchor.detached &&
-      sameAnchor(anchor, fabAnchor.peek())
+      sameAnchor(anchor, boxAnchor.peek())
       ? (found ?? (anchor.element ? resolveAnchor({ element: anchor.element }) : null))
       : null;
   };
   const anchorStands = (anchor               ) => Boolean(responseTarget(anchor));
-  const fabPointIn = (target                ) => livePoint(target, fabPoint);
-  // What the floating comment box's placement reads of the box (`floatBar`).
+  const boxPointIn = (target                ) => livePoint(target, boxPoint);
+  // What the floating comment box's placement reads of the box (`floatBox`).
   const response                = {
     get anchor() {
       return standingAnchor();
@@ -452,11 +451,11 @@ export function createResponseSurface({
       return responseTarget(standingAnchor());
     },
     get captured() {
-      return fabHoldsCapturedPassage();
+      return boxHoldsCapturedPassage();
     },
-    pointIn: fabPointIn,
+    pointIn: boxPointIn,
     composition: () => anchoredCommentBox.composition(),
-    input: fabInput,
+    input: boxInput,
   };
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current
@@ -475,65 +474,64 @@ export function createResponseSurface({
     const part = drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
     return [part, anchorTargetAt(anchor), visualActionAnchor(anchor)];
   };
-  // Putting the bar away is closing a layer (dom/focus-layers.js, `closeLayer`): `showFab(null)`
-  // moves no focus, and the closer names where a user who was in the bar lands, read
-  // before it goes. `putAwayFab` hands them back to the bar's subject; `letGoOfFab` lets
-  // them go onto the page, from the bar or from that subject.
-  function landingFromBar(toPage         ) {
-    const leavingBar = Boolean(boxElement()?.contains(fabFocused()));
-    const places = leavingBar || toPage ? returnPlaces(fabAnchor.peek()) : [];
+  // Putting the box away is closing a layer (dom/focus-layers.js, `closeLayer`): `showBox(null)`
+  // moves no focus, and the closer names where a user who was in the box lands, read
+  // before it goes. `putAwayBox` hands them back to the box's subject; `letGoOfBox` lets
+  // them go onto the page, from the box or from that subject.
+  function landingFromBox(toPage         ) {
+    const leavingBox = Boolean(boxElement()?.contains(boxFocused()));
+    const places = leavingBox || toPage ? returnPlaces(boxAnchor.peek()) : [];
     return layerLanding(() => {
       // The shared return tests each place in turn: a subject that cannot take focus
       // yields to its proxy. If neither remains, it lands on the page.
-      if (leavingBar && !toPage) handBack(...places);
-      else if (leavingBar || (toPage && places.includes(focused(readAtom, document))))
+      if (leavingBox && !toPage) handBack(...places);
+      else if (leavingBox || (toPage && places.includes(focused(readAtom, document))))
         letGo();
     });
   }
-  function putAwayFab() {
-    const land = landingFromBar(false);
-    closeLayer(() => showFab(null), land);
+  function putAwayBox() {
+    const land = landingFromBox(false);
+    closeLayer(() => showBox(null), land);
   }
-  function letGoOfFab() {
-    const land = landingFromBar(true);
-    closeLayer(() => showFab(null), land);
+  function letGoOfBox() {
+    const land = landingFromBox(true);
+    closeLayer(() => showBox(null), land);
   }
   // A send lands the user itself, on the conversation it opens (selection.js, `send`),
-  // so the bar its settlement takes down lands no one. The call it returns lets go of
-  // a user the send landed nowhere, while they still stand in the bar and no other
+  // so the box its settlement takes down lands no one. The call it returns lets go of
+  // a user the send landed nowhere, while they still stand in the box and no other
   // anchor has taken it.
-  function takeDownFab() {
-    closeLayer(() => showFab(null));
+  function takeDownBox() {
+    closeLayer(() => showBox(null));
     return () => {
-      if (!fabAnchor.peek() && boxElement()?.contains(fabFocused())) letGo();
+      if (!boxAnchor.peek() && boxElement()?.contains(boxFocused())) letGo();
     };
   }
-  // Whether the floating placement places the bar the user has: a bar no route shows, as
-  // `e` raises on an item off screen, stands unplaced (`showFab`'s `place`), and an
-  // outlet places the bar it draws itself.
+  // Whether the floating placement places the box the user has: a box no route shows, as
+  // `e` raises on an item off screen, stands unplaced (`showBox`'s `place`), and an
+  // outlet places the box it draws itself.
   let placing = true;
   const activePlacement = () => (placing && !seated() ? floating() : null);
-  // What the bar answers changed: the responses it offers, and what its field is called,
-  // which the field says itself (selection.js, `wire`). The bar draws whether only its
+  // What the box answers changed: the responses it offers, and what its field is called,
+  // which the field says itself (selection.js, `wire`). The box draws whether only its
   // target is chosen and what it is called from the same state (anchored-comment-box.js).
-  function paintFab() {
-    anchoredCommentBox.syncResponseOptions(fabAnchor.peek());
+  function paintBox() {
+    anchoredCommentBox.syncResponseOptions(boxAnchor.peek());
   }
-  // The bar taken down: no anchor, no placement, no open responses or anchored comment box. Both
+  // The box taken down: no anchor, no placement, no open responses or anchored comment box. Both
   // ways it goes, put away and refused room on opening, end here.
-  function clearFab() {
-    fabTakingFocus.set(false);
+  function resetBox() {
+    boxTakingFocus.set(false);
     anchoredCommentBox.closeResponseOptions();
     floating()?.release();
-    if (readAtom(anchoredCommentBoxOpen.atom))
-      anchoredCommentBox.hideAnchoredCommentBox();
-    fabPoint = null;
-    stopFabPositioning({ reset: true });
-    fabAnchor.set(null);
+    if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
+    boxPoint = null;
+    stopBoxPositioning({ reset: true });
+    boxAnchor.set(null);
     placing = true;
-    paintFab();
+    paintBox();
   }
-  function showFab(
+  function showBox(
     anchor               ,
     {
       place = true,
@@ -542,9 +540,9 @@ export function createResponseSurface({
     }                                                                            = {},
   ) {
     letGoOfRest();
-    const previous = fabAnchor.peek();
+    const previous = boxAnchor.peek();
     if (!anchor) {
-      clearFab();
+      resetBox();
     } else {
       const previousFloating = activePlacement();
       const same = sameAnchor(previous, anchor);
@@ -553,71 +551,71 @@ export function createResponseSurface({
         if (previous) anchoredCommentBox.closeResponseOptions();
         floating()?.release();
       }
-      // A gesture opening the bar says where in its target the bar stands, `null` for
-      // nowhere; re-placing the bar on the same anchor keeps where the last one said, and
+      // A gesture opening the box says where in its target the box stands, `null` for
+      // nowhere; re-placing the box on the same anchor keeps where the last one said, and
       // any other anchor starts at its target's top.
-      const stands = point !== undefined ? point : same ? fabPoint : null;
-      const pointMoved = stands !== fabPoint;
-      fabPoint = stands;
+      const stands = point !== undefined ? point : same ? boxPoint : null;
+      const pointMoved = stands !== boxPoint;
+      boxPoint = stands;
       if (!same || !place || pointMoved || (!previousFloating && !keptInline))
-        stopFabPositioning({ reset: true });
-      fabAnchor.set(anchor);
-      // The bar paints in its target's plane: the chrome's for a target in it.
+        stopBoxPositioning({ reset: true });
+      boxAnchor.set(anchor);
+      // The box paints in its target's plane: the chrome's for a target in it.
       const target = anchor.element ? elementById(anchor.element) : null;
-      barPlane.set(target && inChrome(target) ? "chrome" : "page");
+      boxPlane.set(target && inChrome(target) ? "chrome" : "page");
       placing = place;
-      paintFab();
+      paintBox();
       // A margin control can name an item whose rendered box is currently off
       // screen. `e` still needs the durable anchor so it can extend that existing item;
       // in that route the floating comment box is never painted and placement is deliberately
-      // skipped. Every route that actually shows the bar keeps the geometry gate. The gate
-      // is for opening: the bar already being on this anchor, placed again, is
-      // withheld rather than put away (standFab).
+      // skipped. Every route that actually shows the box keeps the geometry gate. The gate
+      // is for opening: the box already being on this anchor, placed again, is
+      // withheld rather than put away (standBoxAgain).
       const placement = activePlacement();
       if (placement && !placement.place({ reveal })) {
         if (same && placement.stands()) placement.withhold();
-        else clearFab();
+        else resetBox();
       }
     }
-    // A bar raised on a new target takes the thread card down: the card stands above
-    // page-level chrome and may cover the bar, and the user has moved on from its thread
+    // A box raised on a new target takes the thread card down: the card stands above
+    // page-level chrome and may cover the box, and the user has moved on from its thread
     // to a new response, as opening a margin entry's options closes it.
-    const standing = fabAnchor.peek();
+    const standing = boxAnchor.peek();
     if (standing && placing && !seated() && !sameAnchor(previous, standing))
       dismissThreadView();
     repaint(); // the c row names this anchor, so the line is one more rendering of it
   }
   let dismissedSelectionKeyup = false;
-  function dismissFab() {
-    dismissedSelectionKeyup = Boolean(pageSelection() || fabAnchor.peek()?.quote);
+  function dismissBox() {
+    dismissedSelectionKeyup = Boolean(pageSelection() || boxAnchor.peek()?.quote);
     // Through the selection's own writer, so the next key reads the words gone.
     clearSelection(pageSelection());
-    putAwayFab();
+    putAwayBox();
   }
-  function refreshFab() {
+  function refreshBox() {
     if (resting()) floating()?.place();
-    const anchor = fabAnchor.peek();
+    const anchor = boxAnchor.peek();
     if (!anchor || !activePlacement()) return;
-    // A bare selection's bar is the selection's, and goes with it.
+    // A bare selection's box is the selection's, and goes with it.
     if (
       anchor.quote &&
       !readAtom(anchoredCommentBoxOpen.atom) &&
-      !fabHoldsCapturedPassage()
+      !boxHoldsCapturedPassage()
     )
-      updateFab();
-    else standFab();
+      updateBox();
+    else standBoxAgain();
   }
-  // Stands the bar the user already has again. Geometry says where it stands, never
-  // whether: the bar goes when a gesture puts it away or when its subject leaves the
+  // Stands the box the user already has again. Geometry says where it stands, never
+  // whether: the box goes when a gesture puts it away or when its subject leaves the
   // document, and never because a scroll, a resize, a panel or a closed disclosure left
   // it no attachment. The default floating editor follows its passage out of view;
-  // Resume writing reveals that same field. A bar with no usable room is withheld,
+  // Resume writing reveals that same field. A box with no usable room is withheld,
   // draft, anchor and all, and the next
   // placement that finds room stands it again.
-  function standFab() {
+  function standBoxAgain() {
     const placement = floating();
-    if (!(placement?.stands() ?? anchorStands(fabAnchor.peek()))) {
-      letGoOfFab();
+    if (!(placement?.stands() ?? anchorStands(boxAnchor.peek()))) {
+      letGoOfBox();
       return false;
     }
     if (!placement || placement.place()) return true;
@@ -627,7 +625,7 @@ export function createResponseSurface({
   // The durable anchor names the authored coordinate an event can replay, while the
   // margin needs the rendered seat the gesture is visibly on. Those are deliberately
   // different for selected words inside a paragraph without an ID: the event names its
-  // enclosing section, but the bar, margin row, note and reaction receipt all stand at
+  // enclosing section, but the box, margin row, note and reaction receipt all stand at
   // the resolved `place`, lifted out of a shadow root by `lightSeat`.
   //
   // Asked of any anchor rather than only of the current one: a draft the anchored comment box put
@@ -646,8 +644,8 @@ export function createResponseSurface({
       : [];
     return start.length ? rangeOf(start) : anchorTargetAt(anchor);
   };
-  const fabTargetAt = () => anchorTargetAt(fabAnchor.peek());
-  const fabReturnPlaces = () => returnPlaces(fabAnchor.peek());
+  const boxTargetAt = () => anchorTargetAt(boxAnchor.peek());
+  const boxReturnPlaces = () => returnPlaces(boxAnchor.peek());
 
   // Opening Comment is an overlay gesture. Any visible part of its subject is
   // enough to open it: the physical presenter owns its attachment and measure, so
@@ -689,23 +687,23 @@ export function createResponseSurface({
     });
   }
   // Focusing text entry collapses a native page selection. Hold that browser-authored
-  // selectionchange out of updateFab: the durable anchor is already captured, and letting
+  // selectionchange out of updateBox: the durable anchor is already captured, and letting
   // the collapse re-read it as no selection dismisses the field the user just entered.
-  function focusFabComment() {
-    if (!fabAnchor.peek()) return;
+  function focusBoxComment() {
+    if (!boxAnchor.peek()) return;
     stopSelectionUpdate();
-    const handoff = beginFabFocus();
+    const handoff = beginBoxFocus();
     if (!readAtom(anchoredCommentBoxOpen.atom)) {
-      openComment(structuredClone(fabAnchor.peek()), "");
+      openComment(structuredClone(boxAnchor.peek()), "");
       return;
     }
-    const anchor = structuredClone(fabAnchor.peek());
-    const bar = boxElement();
-    if (bar) bringBackSurfaceOf(bar);
-    showFab(anchor, { reveal: true });
-    void landFabFocus(handoff, anchor, () => sameAnchor(anchor, fabAnchor.peek()));
+    const anchor = structuredClone(boxAnchor.peek());
+    const element = boxElement();
+    if (element) bringBackSurfaceOf(element);
+    showBox(anchor, { reveal: true });
+    void landBoxFocus(handoff, anchor, () => sameAnchor(anchor, boxAnchor.peek()));
   }
-  const showFabOptions = ({ reaction = false } = {}) =>
+  const showBoxOptions = ({ reaction = false } = {}) =>
     anchoredCommentBox.setResponseOptions(true, {
       focus: reaction ? "reaction" : "first",
     });
@@ -764,21 +762,21 @@ export function createResponseSurface({
   };
 
   // Whether a press is still selecting words. They are the press's until it completes,
-  // which offers or places whatever it selected (`updateFab`), so no box stands for them
+  // which offers or places whatever it selected (`updateBox`), so no box stands for them
   // meanwhile: the panel's field quotes none, whatever else asks, such as a key released
   // mid-press, and no box shows `c` for them (`commentDestination`).
   const pressSelecting = (get           = readAtom) =>
     Boolean(get(selectingPress.atom)?.());
-  // The panel's field offers the selected words while no bar stands for them.
+  // The panel's field offers the selected words while no box stands for them.
   function observeSelection() {
     const words = pressSelecting() ? null : selectedWords();
-    offerSelection(words && !sameAnchor(words, fabAnchor.peek()) ? words : null);
+    offerSelection(words && !sameAnchor(words, boxAnchor.peek()) ? words : null);
   }
 
-  function updateFab() {
+  function updateBox() {
     if (!anchoringIsReady()) {
       offerSelection(null);
-      putAwayFab();
+      putAwayBox();
       return;
     }
     const sel = pageSelection();
@@ -786,7 +784,7 @@ export function createResponseSurface({
     if (
       (coarsePointer.matches || !createPlacement) &&
       hasQuote(anchor) &&
-      (!fabHoldsCapturedPassage() || !sameAnchor(anchor, fabAnchor.peek()))
+      (!boxHoldsCapturedPassage() || !sameAnchor(anchor, boxAnchor.peek()))
     ) {
       offerSelection(anchor);
       return;
@@ -797,16 +795,16 @@ export function createResponseSurface({
       // pointer gesture's queued update arrives. That later update is the same target,
       // not a request to reopen its anchored comment box: reopening calls closeReactions
       // and would collapse choices immediately after `e` exposed them.
-      if (sameAnchor(anchor, fabAnchor.peek())) {
+      if (sameAnchor(anchor, boxAnchor.peek())) {
         floating()?.place();
         return;
       }
       // Selecting words is still the browser's gesture. Open Leaf's response field beside
       // them without moving focus into it, so the live Selection remains available to Copy
       // and the native context menu. An explicit Comment press uses the same field and
-      // focuses it through focusFabComment below.
+      // focuses it through focusBoxComment below.
       openComment(anchor, "", { focus: false });
-    } else if (fabAnchor.peek()?.quote && !fabHoldsCapturedPassage()) putAwayFab();
+    } else if (boxAnchor.peek()?.quote && !boxHoldsCapturedPassage()) putAwayBox();
   }
   // Where the pointer stopped is not the question; where the selection is, is. The guard
   // exists so a mouseup inside the runtime's layer — a click in the panel, the anchored comment box —
@@ -814,7 +812,7 @@ export function createResponseSurface({
   // control is the opposite case: the user was selecting that control's label, and a
   // tab's name runs to within a few pixels of the strip button's padding, so the mouseup
   // lands on chrome while the selection is the page's. The snap runs in the same queued
-  // step that raises the field, so the bar lands beside the selection as snapped and
+  // step that raises the field, so the box lands beside the selection as snapped and
   // the capture reads the one the user is looking at — and only for the primary
   // button, because a right button's release precedes its context menu, and growing the
   // selection there rewrites what Copy was aimed at.
@@ -855,7 +853,7 @@ export function createResponseSurface({
   const scheduleSelectionUpdate = () => {
     // Keep this gesture's pending snap, but replace work a newer gesture retired.
     if (selectionUpdate?.intent()) return;
-    deferSelectionUpdate(updateFab);
+    deferSelectionUpdate(updateBox);
   };
   // What the press under way began with and has done, kept against the press (dom/press.js,
   // `pressRecords`), so none of it outlasts the press: a release a widget stopped, or one
@@ -904,33 +902,33 @@ export function createResponseSurface({
   let targetActivation = false;
   // Whether the comment box is taking focus, from the handoff that marks it until focus
   // lands or the handoff lets go, and while focus stands in it: state that where `c`
-  // goes reads through `get` (`fabHoldsCapturedPassage`).
-  const fabTakingFocus = createStateAtom(false);
+  // goes reads through `get` (`boxHoldsCapturedPassage`).
+  const boxTakingFocus = createStateAtom(false);
   // Which handoff the mark belongs to. The mark itself is one bit, so a landing that only
   // read the bit could not tell its own handoff's mark from a later one's, and releasing
   // on the way out would drop a mark still being held for a focus yet to land.
-  let fabFocusHandoff                         = null;
-  const beginFabFocus = () => {
-    fabTakingFocus.set(true);
+  let boxFocusHandoff                         = null;
+  const beginBoxFocus = () => {
+    boxTakingFocus.set(true);
     const handoff                  = {
       intent: retainUserIntent({
-        available: () => fabFocusHandoff === handoff,
+        available: () => boxFocusHandoff === handoff,
       }),
     };
-    fabFocusHandoff = handoff;
+    boxFocusHandoff = handoff;
     return handoff;
   };
-  const endFabFocus = (handoff                         = null) => {
-    if (handoff && handoff !== fabFocusHandoff) return;
-    fabTakingFocus.set(false);
-    fabFocusHandoff = null;
+  const endBoxFocus = (handoff                         = null) => {
+    if (handoff && handoff !== boxFocusHandoff) return;
+    boxTakingFocus.set(false);
+    boxFocusHandoff = null;
   };
   // Every handoff lands here. It is marked at once and lands a frame or more later, and
   // the user owns the page for the whole of that gap: a passage selected when it lands
   // that this anchored comment box did not open on is theirs, taken since, and focusing the field
   // would collapse it before anything could read it. Standing down releases the mark with
   // it, so the collapse the mark holds out cannot outlive the focus it was holding it for.
-  function landFabFocus(
+  function landBoxFocus(
     handoff                 ,
     anchor               ,
     stands               ,
@@ -940,10 +938,10 @@ export function createResponseSurface({
       () =>
         readAtom(anchoredCommentBoxOpen.atom) &&
         stands() &&
-        sameAnchor(anchor, fabAnchor.peek()),
+        sameAnchor(anchor, boxAnchor.peek()),
     );
-    return fabPositioned().then((positioned) => {
-      if (handoff !== fabFocusHandoff) return false;
+    return boxPositioned().then((positioned) => {
+      if (handoff !== boxFocusHandoff) return false;
       const taken = pageSelection();
       const words = taken ? selectionAnchor(taken) : null;
       // Landed where the handoff was let through and the browser put focus in the field.
@@ -952,7 +950,7 @@ export function createResponseSurface({
         positioned &&
         (!hasQuote(words) || sameAnchor(words, anchor)) &&
         handoff.intent.handoff(() => {
-          const input = fabInput();
+          const input = boxInput();
           if (!input) return;
           focusedThere = focusDestination(input, "move") !== null;
           if (focusedThere && inFlow()) scrollIntoView(input, { block: "nearest" });
@@ -961,8 +959,8 @@ export function createResponseSurface({
       // Landed, the user is writing there, which no longer opens the box: the field's
       // focus keeps the mark from here (`fieldFocused`), and an outlet off the window
       // turns the box away again (`admits`).
-      if (landed) fabFocusHandoff = null;
-      else endFabFocus();
+      if (landed) boxFocusHandoff = null;
+      else endBoxFocus();
       return landed;
     });
   }
@@ -976,10 +974,10 @@ export function createResponseSurface({
   ) {
     return anchoredCommentBox.openAnchoredCommentBox(anchor, text, options);
   }
-  function fabHoldsCapturedPassage(get           = readAtom) {
+  function boxHoldsCapturedPassage(get           = readAtom) {
     const at = focused(get, inFlow(get) ? null : document);
     return (
-      get(fabTakingFocus.atom) ||
+      get(boxTakingFocus.atom) ||
       Boolean(boxElement()?.contains(at)) ||
       reactionContextContains(get, at)
     );
@@ -988,9 +986,9 @@ export function createResponseSurface({
   const fieldFocused = () => {
     stopSelectionUpdate();
     offerSelection(null);
-    fabTakingFocus.set(true);
+    boxTakingFocus.set(true);
   };
-  const fieldBlurred = () => fabTakingFocus.set(false);
+  const fieldBlurred = () => boxTakingFocus.set(false);
   // A press on the box at rest (anchored-comment-box.js), which leaves focus on its target, the
   // one that raised it, until the press opens the field.
   const pressRest = () => {
@@ -1065,7 +1063,7 @@ export function createResponseSurface({
   // The response surface getting out of the way of a press away from it (dom/press.js,
   // `onPressAway`), which is a fact about the press rather than about who receives it, so
   // a press the aim or a design mode claims from the page puts it away too. A press on
-  // the visual the bar stands for keeps it, as does a stroke in a draw mode or a capture's
+  // the visual the box stands for keeps it, as does a stroke in a draw mode or a capture's
   // drag, which go on into the draft the anchored comment box holds. A native modal owns its press,
   // the command reference's included, which goes by its own light dismissal
   // (`closedby`), and the anchored comment box behind it stays inert.
@@ -1083,7 +1081,7 @@ export function createResponseSurface({
     // A release outside the document can begin its path at window, which has no
     // visual place to compare with the open anchored comment box.
     const visual = target ? visualAt(target) : null;
-    const anchor = fabAnchor.peek();
+    const anchor = boxAnchor.peek();
     const sameVisual =
       visual &&
       !anchor?.quote &&
@@ -1097,28 +1095,27 @@ export function createResponseSurface({
       !reactionContextContains(readAtom, target)
     );
   }
-  // The bar and its box stand down for a press away, and as the user enters a page mode
-  // or a reading or writing surface (dom/page-modes.js, `PageModeSurfaces`). The press
-  // goes away as it completes, after its own focus change has placed the user where it
-  // landed, so the bar lets go only of a user it still holds: one who pressed its
+  // The box stands down for a press away, and as the user enters a page mode or a
+  // reading or writing surface (dom/page-modes.js, `PageModeSurfaces`). The press goes
+  // away as it completes, after its own focus change has placed the user where it
+  // landed, so the box lets go only of a user it still holds: one who pressed its
   // subject, or anything else that takes focus, stays there.
   function standDown() {
-    if (readAtom(anchoredCommentBoxOpen.atom))
-      anchoredCommentBox.hideAnchoredCommentBox();
-    if (fabAnchor.peek())
+    if (readAtom(anchoredCommentBoxOpen.atom)) anchoredCommentBox.closeBox();
+    if (boxAnchor.peek())
       closeLayer(
-        () => showFab(null),
-        Boolean(boxElement()?.contains(fabFocused())) && letGo,
+        () => showBox(null),
+        Boolean(boxElement()?.contains(boxFocused())) && letGo,
       );
-    // The armed react press goes with the bar it was armed on.
+    // The armed react press goes with the box it was armed on.
     setReact(false);
   }
 
-  const fabAnchorAt = (get          ) => get(fabAnchor.atom);
-  const fabFrameAt = () => activePlacement()?.frame() ?? null;
-  const fabPointAt = () => fabPointIn(fabTargetAt());
+  const boxAnchorAt = (get          ) => get(boxAnchor.atom);
+  const boxFrameAt = () => activePlacement()?.frame() ?? null;
+  const boxPointAt = () => boxPointIn(boxTargetAt());
 
-  // The anchored comment box this bar's field belongs to, built once every surface command it reads
+  // The anchored comment box this box's field belongs to, built once every surface command it reads
   // exists and before the commands below that read it. The two answer each other at every
   // gesture, so one owner builds both and boot wires neither to the other.
   const anchoredCommentBox = createAnchoredCommentBox({
@@ -1128,16 +1125,16 @@ export function createResponseSurface({
     fieldBlurred,
     openPageThread,
     anchorTravelAt,
-    fabAnchorAt,
-    fabPointAt,
-    fabFrameAt,
-    fabPositioned,
-    beginFabFocus,
-    endFabFocus,
-    landFabFocus,
-    showFab,
-    letGoOfFab,
-    takeDownFab,
+    boxAnchorAt,
+    boxPointAt,
+    boxFrameAt,
+    boxPositioned,
+    beginBoxFocus,
+    endBoxFocus,
+    landBoxFocus,
+    showBox,
+    letGoOfBox,
+    takeDownBox,
     createComment,
     refreshThread,
     drawingEdits,
@@ -1172,28 +1169,28 @@ export function createResponseSurface({
     retireBarePassage();
     reflectSelection();
   }
-  // A bare passage is selected words the bar stands beside, which the user has neither
-  // entered nor written in. Its bar is the browser selection's, and stands only while
+  // A bare passage is selected words the box stands beside, which the user has neither
+  // entered nor written in. Its box is the browser selection's, and stands only while
   // the browser still holds those words. Focusing Comment captures the passage, and a
   // written draft keeps it even after focus moves elsewhere; neither belongs to the
   // native selection then.
   const barePassage = (get           = readAtom) => {
-    const passage = get(fabAnchor.atom);
+    const passage = get(boxAnchor.atom);
     return passage?.quote &&
-      !fabHoldsCapturedPassage(get) &&
+      !boxHoldsCapturedPassage(get) &&
       !anchoredCommentBox.anchoredCommentBoxHolds(get)
       ? passage
       : null;
   };
   // Other words selected, or none, end a bare passage. A box that takes the selection,
   // as page search's does, ends it too, however soon focus leaves the box again. Only a
-  // bare passage's bar reads the selection here, so a keystroke in a box reads nothing.
-  // A press under way leaves the bar until the press completes (`selectionChanged`), and
+  // bare passage's box reads the selection here, so a keystroke in a box reads nothing.
+  // A press under way leaves the box until the press completes (`selectionChanged`), and
   // meanwhile `c` reads the same rule (`commentDestination`).
   function retireBarePassage() {
     const passage = barePassage();
     if (!passage || (pageSelection() && !anchoringIsReady())) return;
-    if (!sameAnchor(selectedWords(), passage)) putAwayFab();
+    if (!sameAnchor(selectedWords(), passage)) putAwayBox();
   }
 
   function mount() {
@@ -1303,12 +1300,12 @@ export function createResponseSurface({
           // A drag that crossed out before it covered anything has no passage to offer and
           // no words to put back. The browser's own selection stays where it is — the user
           // can still copy it — and the response surface says nothing about it.
-          putAwayFab();
+          putAwayBox();
           return;
         }
         if (ev.button === 0) snapSelection();
         if (selectedByGesture) rememberSelection();
-        updateFab();
+        updateBox();
       });
     });
     // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same comment box.
@@ -1341,7 +1338,7 @@ export function createResponseSurface({
   //
   // A press that ends holding words it did not begin with took them, and is that
   // selection's mouseup rather than a click on whatever lies under it: the user was
-  // reaching for the words, and the 💬 is already up on them (updateFab, on the same
+  // reaching for the words, and the 💬 is already up on them (updateBox, on the same
   // mouseup). The same complaint `offerAttributes`' mark answers for a press on a
   // control (reachedForWords), and it governs the whole of what a click on prose means: the
   // block Design mode comments on, and the thread a mark opens. Marked words show it
@@ -1432,10 +1429,10 @@ export function createResponseSurface({
 
 
     {
-    const anchor = fabAnchorAt(get);
+    const anchor = boxAnchorAt(get);
     // Words selected on the page outrank where the user stands, and a comment on them
     // opens beside them. The box standing for those words carries c: the panel's field
-    // while it quotes them, since a press there comments on them too, or the bar beside
+    // while it quotes them, since a press there comments on them too, or the box beside
     // them. A box standing for other words carries none, and words a press is still
     // selecting have no box, though the old words' box stands until the press completes.
     // Only the box needs to know which words are selected, so the title and `when`
@@ -1480,12 +1477,12 @@ export function createResponseSurface({
     // After the user lands elsewhere, Comment names that new place and opens its own
     // draft, the old words staying with theirs. The element holding a passage is
     // elsewhere too: the user standing on it is about the whole element, not the words
-    // the draft quotes. A bare passage's words are no longer selected here, so its bar
+    // the draft quotes. A bare passage's words are no longer selected here, so its box
     // is no destination, even while a press under way still shows it.
     if (
       anchor &&
       !barePassage(get) &&
-      (fabHoldsCapturedPassage(get) ||
+      (boxHoldsCapturedPassage(get) ||
         (!said && !subject && (!here || sameAnchor(here.anchor, anchor))))
     )
       return {
@@ -1496,7 +1493,7 @@ export function createResponseSurface({
         ),
         box: commentBox(get)?.input ?? null,
         onWords: true,
-        go: focusFabComment,
+        go: focusBoxComment,
       };
     if (said)
       return {
@@ -1522,7 +1519,7 @@ export function createResponseSurface({
           landInThread(destination);
         },
       };
-    // The bar opens beside the target the user stands on. While the bar stands beside
+    // The box opens beside the target the user stands on. While the box stands beside
     // another subject, its box is not where c writes, so it shows no c.
     if (here)
       return {
@@ -1587,7 +1584,7 @@ export function createResponseSurface({
   // is shown no keys, so it is shown no box waiting for one.
   const restingTarget = () => {
     if (
-      fabAnchor.peek() ||
+      boxAnchor.peek() ||
       !floating() ||
       !advertisesKeys(readAtom) ||
       pageSelection() ||
@@ -1607,7 +1604,7 @@ export function createResponseSurface({
   }
   // Read in each repaint, since where `c` goes follows focus, whether a scroll has taken
   // it out of sight (readings/user-place.js), and the state.
-  function restFab() {
+  function letBoxRest() {
     const next = restingTarget();
     const key = next ? commentKeys(readAtom).join(" ") : "";
     const target = key ? next : null;
@@ -1618,11 +1615,11 @@ export function createResponseSurface({
     const was = resting();
     if (was && !sameAnchor(target.anchor, was.anchor))
       floating()?.stop({ reset: true });
-    // The bar draws the face it rests with from the target (anchored-comment-box.js, `restFace`).
+    // The box draws the face it rests with from the target (anchored-comment-box.js, `restFace`).
     restingOn.set(target);
     if (was && sameAnchor(target.anchor, was.anchor)) return;
     placing = true;
-    barPlane.set("page");
+    boxPlane.set("page");
     floating()?.place();
   }
 
@@ -1672,12 +1669,12 @@ export function createResponseSurface({
 
   // Tab opens responses from the editor, outside a list item, where the editor takes
   // Tab to nest it; attachments keep native traversal, and so does a box offering a
-  // second send (`fabHoldAt`), which Tab reaches past Send. Its control is the ⋯ in the
+  // second send (`boxHoldAt`), which Tab reaches past Send. Its control is the ⋯ in the
   // field's corner (selection.js, `standBox`).
-  const toggleFabOptions = anchoredCommentBox.toggleOptions;
+  const toggleBoxOptions = anchoredCommentBox.toggleOptions;
 
   // The anchored comment box, while it stands open: its Escape closes it from anywhere, its draft
-  // kept, and its other responses open on Tab in its box. The bar carries the place's
+  // kept, and its other responses open on Tab in its box. The box carries the place's
   // name (selection.js), so its keys work wherever the user is in it. The anchored comment box's
   // Escape is its own rather than the box's, because the box may not have focus — the
   // user clicked away and the anchored comment box still stands, holding their draft. The selection
@@ -1687,7 +1684,7 @@ export function createResponseSurface({
   const anchoredCommentBoxKeys = Atom.make((get)                      => {
     const optionsOpen = anchoredCommentBox.responseOptionsAreOpen(get);
     const withheld = get(placed.atom)?.withheld(get) ?? false;
-    const holds = (fabAnchorAt(get) && !withheld) || selectsPageWords(get);
+    const holds = (boxAnchorAt(get) && !withheld) || selectsPageWords(get);
     return [
       ...(get(anchoredCommentBoxOpen.atom) && !withheld
         ? [
@@ -1708,7 +1705,7 @@ export function createResponseSurface({
                   ? [
                       {
                         command: "comment.options",
-                        keys: optionsOpen || fabHoldAt(get) ? [] : ["Tab"],
+                        keys: optionsOpen || boxHoldAt(get) ? [] : ["Tab"],
                         title: "other responses",
                         does: responseOffer(get).opens
                           ? ("runs"         )
@@ -1740,8 +1737,8 @@ export function createResponseSurface({
     ];
   }).pipe(Atom.withEquality(Equal.equals));
   declareKeys(anchoredCommentBoxKeys, (row, _scope, binding) => {
-    if (row.command === "comment.options") toggleFabOptions();
-    else dismissFab();
+    if (row.command === "comment.options") toggleBoxOptions();
+    else dismissBox();
     sayRan(row, binding);
   });
 
@@ -1751,31 +1748,31 @@ export function createResponseSurface({
     openDraft: anchoredCommentBox.openDraft,
     openAnchoredCommentBox: anchoredCommentBox.openAnchoredCommentBox,
     openAnchoredCommentBoxWithMedia: anchoredCommentBox.openAnchoredCommentBoxWithMedia,
-    hideAnchoredCommentBox: anchoredCommentBox.hideAnchoredCommentBox,
+    closeBox: anchoredCommentBox.closeBox,
     syncResponseOptions: anchoredCommentBox.syncResponseOptions,
     draftDrawing: anchoredCommentBox.draftDrawing,
     heldDrawings: anchoredCommentBox.heldDrawings,
     setDraftDrawing: anchoredCommentBox.setDraftDrawing,
     commentHint,
     commentBadge,
-    restFab,
-    fabPositioned,
-    showFab,
-    refreshFab,
-    fabTargetAt,
-    fabReturnPlaces,
+    letBoxRest,
+    boxPositioned,
+    showBox,
+    refreshBox,
+    boxTargetAt,
+    boxReturnPlaces,
     commentOnTarget,
-    showFabOptions,
+    showBoxOptions,
     hasPageSelectionTarget,
-    updateFab,
-    fabAnchorAt,
+    updateBox,
+    boxAnchorAt,
     pageClick,
-    // What the bars standing on each surface act by (anchored-comment-box.js, `CommentBox`).
-    bar: {
+    // What the boxes standing on each surface act by (anchored-comment-box.js, `CommentBox`).
+    box: {
       admits,
       refuseSeat,
       standBox,
-      floatBar,
+      floatBox,
       pressComment: anchoredCommentBox.pressComment,
       pressRest,
       pressSuggest: anchoredCommentBox.pressSuggest,

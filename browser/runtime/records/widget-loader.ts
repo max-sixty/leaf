@@ -116,15 +116,15 @@ export const prepareDocument = (captured: InitialSource) =>
  *  itself (`dressCode` in widget-api.js), as a widget's own draw does. */
 export async function upgradeWidgets({
   initialDocument,
-  buildReactionBar,
+  buildReactBox,
   afterScripts,
 }: {
   initialDocument: InitialSource;
-  buildReactionBar: () => void;
+  buildReactBox: () => void;
   afterScripts?: (() => void) | undefined;
 }) {
   getService(ServerClient).revealLayer();
-  buildReactionBar();
+  buildReactBox();
   await whenApplicationPresented();
   if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
   afterScripts?.();

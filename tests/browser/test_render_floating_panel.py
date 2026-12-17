@@ -8016,7 +8016,7 @@ def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, 
     assert abs(comment_box["y"] - show_box["y"]) <= 2
 
     comment_btn.click()
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     section = page.evaluate("""async () => {
       const { readThreads } = await window.__lfThreadsApi();

@@ -925,7 +925,7 @@ def test_a_comment_in_a_pane_leaves_its_grammar_whole(browser, serve):
     resized(page, 1000, 720)
     pane_scroll_behavior(page, page.locator("#workspace-pane"), "bounded")
     page.locator("#only").click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.type("A thread on the paragraph.")
     with sending(page, "the comment on the paragraph"):
         page.keyboard.press("ControlOrMeta+Enter")

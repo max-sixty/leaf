@@ -27,8 +27,8 @@ const handoffs = [];
 const anchoredCommentBox = selection.createAnchoredCommentBox(
   new Proxy(
     {
-      landFabFocus: () => new Promise((settle) => handoffs.push(settle)),
-      beginFabFocus: () => ({}),
+      landBoxFocus: () => new Promise((settle) => handoffs.push(settle)),
+      beginBoxFocus: () => ({}),
     },
     { get: (given, key) => given[key] ?? (() => null) },
   ),

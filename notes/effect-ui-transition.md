@@ -385,7 +385,7 @@ Each document-pass stage goes in the PR that removes its last user.
     views, and with the beacon deletes `paintFace`, `presentContributionEntry` and its
     `widget-api.ts` export, moving the feature gallery's `lf-margin-entry-gallery.js`
     onto the view face; they are `paintFace`'s last users. Placement's lifetime and the
-    grip's Mount stay as they are (`FloatingPlace`'s `floatBar` and `CardMount` own
+    grip's Mount stay as they are (`FloatingPlace`'s `floatBox` and `CardMount` own
     them), and so do `stood`'s geometry and its diagnostic consumers (`floating.ts`,
     `tests/shift_watch.js`). It owns `floating-response.ts`'s closer.
   - **E. Reactions' margin form** keeps its look and its underlying disclosure, and

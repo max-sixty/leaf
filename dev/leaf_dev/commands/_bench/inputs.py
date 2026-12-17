@@ -776,7 +776,7 @@ def write_comment(tab: Tab, nth: int = 0) -> Goals:
     tab.page.evaluate("() => getSelection().removeAllRanges()")
     until(
         tab.page,
-        "() => !document.querySelector('.lf-fab-input')?.checkVisibility()",
+        "() => !document.querySelector('.lf-response-control')?.checkVisibility()",
         "the earlier selection's comment control never went",
     )
     x, y = tab.page.evaluate(PASSAGE, nth)
@@ -789,7 +789,7 @@ def write_comment(tab: Tab, nth: int = 0) -> Goals:
         "() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0",
         "the selection was never marked",
     )
-    tab.page.locator(".lf-fab-input").click()
+    tab.page.locator(".lf-response-control").click()
     tab.page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     tab.page.keyboard.insert_text(tab.words)
     return {

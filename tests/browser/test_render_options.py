@@ -2080,7 +2080,7 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
     )
     page.mouse.up()
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert not option.evaluate(picked), "selecting the option's evidence answered it"
 
     assert [
@@ -2188,7 +2188,7 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     )
     held = page.evaluate("() => getSelection().toString()")
     assert held.strip(), f"the drag selected nothing, so this says nothing: {held!r}"
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     assert not option.evaluate(picked), "the drag across the option's words picked it"
 
     page.mouse.click(run["left"] + width * 0.4, run["y"])

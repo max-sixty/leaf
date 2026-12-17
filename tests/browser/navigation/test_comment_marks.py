@@ -392,7 +392,7 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
         click_count=3
     )  # a real selection, spanning the inline tags
     page.keyboard.press("c")
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.wait_for_function(
         "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
     )
@@ -462,7 +462,7 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
         document.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
     }""")
     selection_field(page).click()
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     quote = anchored_comment_box_quote(page)
     assert quote["shown"], "a selection across option cells cannot paint one passage"
     assert "Keep the store" in quote["text"]
@@ -476,7 +476,7 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     # A diagram has no text to quote, so its anchor is the element and its mark is an
     # outline. That one the anchor pass really does take down, so it has to be redrawn.
     page.locator("#fig svg").click(modifiers=["Alt"])
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.locator("#fig[data-lf-mark~=pending]").wait_for()
     assert not anchored_comment_box_quote(page)["shown"], (
         "the outline is on the figure and the anchored comment box names its section as well"
@@ -501,7 +501,7 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     cap = page.locator("#fig figcaption").bounding_box()
     y = cap["y"] + cap["height"] / 2
     select(page, (cap["x"] + 2, y), (cap["x"] + cap["width"] - 2, y))
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     wait_for_pending_mark(page)
     assert "sample" in pending_text(page), (
         "the visual containing the drag replaced its selected passage"
@@ -916,7 +916,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
     assert "comment" not in page.evaluate("() => getSelection().toString()"), (
         "the note came along in the user's own selection"
     )
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     assert "comment" not in anchored_comment_box_quote(page)["text"], (
         "the note came along in the quote the comment would store"
     )
@@ -926,7 +926,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
     box = page.locator("#p2").bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.wait_for_function(
         "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
     )
@@ -997,11 +997,13 @@ def test_any_focus_on_a_note_rings_its_block_and_follows_it_redrawn(browser, ser
     assert not note.evaluate("note => note.matches(':focus-visible')")
     assert _ring_round(page, "#p1")
     # From the keys, the block also wears the trace of the note's margin entry, whose
-    # grey the ring's accent outranks. The Tab leaves the page, which the runtime reads a
-    # task later (dom/focus.js, the `focusout` reading), and the ring coming off is that
-    # reading. Focus back on the note before it is no arrival, since the user never left.
+    # grey the ring's accent outranks. The Tab leaves the page: the ring comes off at the
+    # blur, and the runtime reads the departure a task later (dom/focus.js,
+    # `readDeparture`). Focus back on the note before that reading is no arrival, since
+    # the user never left, so the refocus waits for a task queued after it.
     page.keyboard.press("Tab")
     expect(page.locator("#p1")).not_to_have_attribute("data-lf-proxied", "")
+    page.evaluate("() => new Promise((r) => setTimeout(r))")
     note.focus()
     expect(page.locator("#p1")).to_have_attribute("data-lf-traced", "")
     assert _ring_round(page, "#p1")

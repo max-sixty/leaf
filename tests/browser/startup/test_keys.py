@@ -56,7 +56,7 @@ def test_response_reaction_controls_wait_for_history(browser, serve, route):
     select_words(page, "#said")
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Tab")
     chip = page.locator('.lf-response-options .lf-react[data-lf-emoji="👍"]')
     expect(chip).to_be_visible()

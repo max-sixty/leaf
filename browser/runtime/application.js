@@ -83,7 +83,7 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint } from "./records/comment-field.js";
 import {
-  barAnchor,
+  boxAnchor,
   CommentBox,
   commentSeatAtom,
   anchoredCommentBoxDraft,
@@ -182,24 +182,24 @@ function createApplication({
   let floatingPanel                                        ;
   let responseSurface                                          ;
   let reactions                                             ;
-  // What the comment box's bars act by, on whichever surface of the document's root draws
+  // What the anchored comment box acts by, on whichever surface of the document's root draws
   // them (annotations/composing/anchored-comment-box.js), the floating panel's among them.
   const commentBox = Layer.succeed(CommentBox, {
-    admits: (bar) => responseSurface.bar.admits(bar),
-    refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
-    standBox: (box, inline) => responseSurface.bar.standBox(box, inline),
-    floatBar: (bar) => responseSurface.bar.floatBar(bar),
-    pressComment: () => responseSurface.bar.pressComment(),
-    pressRest: () => responseSurface.bar.pressRest(),
-    pressSuggest: () => responseSurface.bar.pressSuggest(),
-    closeOptions: () => responseSurface.bar.closeOptions(),
-    leaveOptions: (get) => responseSurface.bar.leaveOptions(get),
-    toggleOptions: (method) => responseSurface.bar.toggleOptions(method),
-    react: (emoji) => reactions.reactOnBar(emoji),
-    save: (value) => responseSurface.bar.save(value),
-    send: (raw, alternate) => responseSurface.bar.send(raw, alternate),
-    undoStroke: () => responseSurface.bar.undoStroke(),
-    removeDrawing: () => responseSurface.bar.removeDrawing(),
+    admits: (element) => responseSurface.box.admits(element),
+    refuseSeat: (element) => responseSurface.box.refuseSeat(element),
+    standBox: (box, inline) => responseSurface.box.standBox(box, inline),
+    floatBox: (element) => responseSurface.box.floatBox(element),
+    pressComment: () => responseSurface.box.pressComment(),
+    pressRest: () => responseSurface.box.pressRest(),
+    pressSuggest: () => responseSurface.box.pressSuggest(),
+    closeOptions: () => responseSurface.box.closeOptions(),
+    leaveOptions: (get) => responseSurface.box.leaveOptions(get),
+    toggleOptions: (method) => responseSurface.box.toggleOptions(method),
+    react: (emoji) => reactions.reactOnBox(emoji),
+    save: (value) => responseSurface.box.save(value),
+    send: (raw, alternate) => responseSurface.box.send(raw, alternate),
+    undoStroke: () => responseSurface.box.undoStroke(),
+    removeDrawing: () => responseSurface.box.removeDrawing(),
   });
   let targets                                     ;
   let drawing                                            ;
@@ -293,7 +293,7 @@ function createApplication({
     refreshAim: () => aim.refreshAim(),
     pageShifted: () => pageGeometry.pageShifted(),
     anchoredCommentBox: {
-      showFab: (...args) => responseSurface.showFab(...args),
+      showBox: (...args) => responseSurface.showBox(...args),
       openAnchoredCommentBox: (...args) =>
         responseSurface.openAnchoredCommentBox(...args),
     },
@@ -313,8 +313,8 @@ function createApplication({
   pageGeometry = createPageGeometry({
     refreshAim: aim.refreshAim,
     shiftDrawings: drawingPaint.shifted,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(readAtom),
-    refreshActionBar: () => responseSurface.refreshFab(),
+    activeActionAnchor: () => responseSurface.boxAnchorAt(readAtom),
+    refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
     syncReactLayout: () => reactions.syncReactLayout(),
   });
@@ -382,7 +382,7 @@ function createApplication({
   });
 
   engagement = createEngagement({
-    fabAnchorAt: () => responseSurface.fabAnchorAt(readAtom),
+    boxAnchorAt: () => responseSurface.boxAnchorAt(readAtom),
     selectModeOpen: () => targets.selectModeOpen(readAtom),
   });
 
@@ -476,14 +476,14 @@ function createApplication({
   const queueActions = createQueueActions({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
-  // The bar's target, which the comment box's surface sets as its bar stands
-  // (annotations/composing/surface.js, `fabAnchor`) and the thread presenter, made
+  // The box's target, which the comment box's surface sets as its box stands
+  // (annotations/composing/surface.js, `boxAnchor`) and the thread presenter, made
   // before that surface, reads.
-  const barTarget = (get          ) => get(barAnchor.atom);
-  // The anchor of an open box, not a bar that only names a target or offers reactions,
+  const boxTarget = (get          ) => get(boxAnchor.atom);
+  // The anchor of an open box, not a box that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get          ) =>
-    get(anchoredCommentBoxOpen.atom) ? barTarget(get) : null;
+    get(anchoredCommentBoxOpen.atom) ? boxTarget(get) : null;
   const compositionSurface = {
     active: (get          ) => {
       const anchor = composingAnchor(get);
@@ -891,7 +891,7 @@ function createApplication({
     });
     targets = createSelectMode({
       commentOnTarget: responseSurface.commentOnTarget,
-      updateFab: responseSurface.updateFab,
+      updateBox: responseSurface.updateBox,
       readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
       armChanged: () => aim.refreshAim(),
       searchPanel: floatingPanel.searchPanel,
@@ -938,7 +938,7 @@ function createApplication({
       () => paintStatusContext(goToSequence.goToStatus),
       // Contextual entry hints and resting comment box.
       () => publishInputHint(responseSurface.commentHint()),
-      responseSurface.restFab,
+      responseSurface.letBoxRest,
       // Key chips, once the chrome stands where the frame draws it.
       goToSequence.paintGoToHints,
       targets.paintSelectModeHints,

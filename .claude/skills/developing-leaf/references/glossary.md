@@ -110,9 +110,9 @@ longer reachable, in the panel's status.
 
 ## Owed work
 
-`src/leaf/log/obligations.py` owns obligations, whose `source.kind` tells their four
+`src/leaf/log/questions.py` owns obligations, whose `source.kind` tells their four
 kinds apart. The On lists select from them (`src/leaf/serving/served_state/on_lists.py`),
-and `src/leaf/records/todos.py` and `src/leaf/records/plans.py` own to-dos and the plan.
+and `src/leaf/records/tasks.py` and `src/leaf/records/plans.py` own to-dos and the plan.
 
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
@@ -144,7 +144,7 @@ user opens it, and a widget may call its own submit control Done, as a multiple-
 
 `src/leaf/base/standing.py` owns where work stands, which every record and surface reads
 in the same four fields; `src/leaf/records/activity.py` adds what the claim and the
-harness say, and `src/leaf/records/todos.py` owns starts.
+harness say, and `src/leaf/records/tasks.py` owns starts.
 
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|

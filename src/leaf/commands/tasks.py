@@ -1,12 +1,13 @@
-"""The `leaf task` commands, the agent's work on a page: a to-do
-(`cmd_create`), updating an item's status (`cmd_status`: `running`, `waiting`,
+"""The `leaf task` commands, the agent's work on a page: a task of its own
+(`cmd_create`), updating a task's status (`cmd_status`: `running`, `waiting`,
 `later`, `on_hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
-Each status but `running` is the state or outcome it writes (`todos`).
-`cmd_show` reads one to-do from the active revision. Each write activates
+Each status but `running` is the state or outcome it writes (`records.tasks`).
+`cmd_show` reads one task from the active revision. Each write activates
 the saved source (`revisioning.activate_source`), then appends through the
 append door (`event_contracts`).
 
-What each record means, and what admission accepts of it, is `todos`' and `plans`'.
+What each record means, and what admission accepts of it, is `records.tasks`' and
+`plans`'.
 """
 
 from collections.abc import Sequence
@@ -20,7 +21,7 @@ from leaf.log.event_log import new_event_id, read_events
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
-from leaf.records.todos import PAGE_SUBJECT, start_event, task_fields
+from leaf.records.tasks import PAGE_SUBJECT, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
 from leaf.source.passages import collapse
@@ -36,15 +37,15 @@ def cmd_create(
     text: str | None = None,
     gates: Sequence[str] | None = None,
 ) -> dict:
-    """Create a to-do titled `title` on what `subject` names: a page widget, thread,
+    """Create a task titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
     initial `status` (`waiting`, `running`, `later`, or `on_hold`, mirroring
-    `cmd_status`); the `todo` record.
+    `cmd_status`); the `task` record.
 
-    `text` is required for `running` (the status line; appends `todo` and
+    `text` is required for `running` (the status line; appends `task` and
     `start` atomically in the same transaction) and `on_hold` (`waiting_on`), and
     forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
-    questions (`widget:<id>`) gated off On Me until this to-do ends. A thread
+    questions (`widget:<id>`) gated off On Me until this task ends. A thread
     attachment supplies discussion context without making a reply complete the task."""
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
@@ -64,8 +65,8 @@ def cmd_create(
                 ]
             )
         state = None if status in {"waiting", "running"} else status
-        todo_event = {
-            "kind": "todo",
+        task_event = {
+            "kind": "task",
             "author": "agent",
             "subject": named,
             "title": collapse(title),
@@ -73,17 +74,17 @@ def cmd_create(
         }
         if status == "running":
             assert text is not None
-            todo_id = new_event_id(page.events)
-            todo_event["id"] = todo_id
+            task_id = new_event_id(page.events)
+            task_event["id"] = task_id
             record, _ = append_all_admitted(
                 page,
                 [
-                    todo_event,
-                    start_event(todo_id, text, message_identity()),
+                    task_event,
+                    start_event(task_id, text, message_identity()),
                 ],
             )
             return record
-        record, _ = append_admitted(page, todo_event)
+        record, _ = append_admitted(page, task_event)
         return record
 
 
@@ -97,18 +98,19 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
     a worker's start is the main thread's.
     `leaf task status ... running` writes this explicit event. Addressed ephemeral replies
     carry their start on the message itself (`thread.post_reply`), and every
-    start consumer reads either form through `todos.start_reading`."""
+    start consumer reads either form through `tasks.start_reading`."""
     record, _ = append_admitted(page, start_event(item, text, identity))
     return record
 
 
 def cmd_show(page_dir: Path, item: str) -> dict:
-    """The same standing the page shows, even for a to-do opened in a reply."""
+    """The same standing the page shows, for an update's task or a promise, even one
+    opened in a reply."""
     # A transaction would require write access and could finish an activation.
     for record in read_work(page_dir, read_events(page_dir)).records:
-        if record["id"] == item and record["source"]["kind"] == "todo":
+        if record["id"] == item:
             return record
-    raise Rejected([Finding("unknown-todo", values={"todo": item})])
+    raise Rejected([Finding("unknown-task", values={"task": item})])
 
 
 @contract_writer
@@ -123,16 +125,17 @@ def cmd_status(
 ) -> dict:
     """Update `item` to `status`:
 
-    - `running`: take an owed update or open to-do in hand with `text` as its line
-      (`take_in_hand`, promoting `later`/`on_hold` to-dos to `waiting`).
-    - `waiting` / `later`: move an open to-do to `waiting` or `later` (`task_status`),
+    - `running`: take an open task in hand with `text` as its line
+      (`take_in_hand`, promoting a `later`/`on_hold` promise to `waiting`).
+    - `waiting` / `later`: move an open promise to `waiting` or `later` (`task_status`),
       clearing any start or on-hold wait; `gates`, when given, replaces the widget
-      questions gated off On Me while the to-do is open.
-    - `on_hold`: park an open to-do in `on_hold` with `text` as `waiting_on`
+      questions gated off On Me while the promise is open.
+    - `on_hold`: park an open promise in `on_hold` with `text` as `waiting_on`
       and an optional `following` reference, clearing any start. `gates`, when
       given, replaces the widget questions gated off On Me.
-    - `done` / `failed` / `dropped`: end an open to-do (`task_status`), or — with
-      `done` — settle an owed page action, with optional `text` as `detail`.
+    - `done` / `failed` / `dropped`: end an open promise (`task_status`), or — with
+      `done` — settle the task a press on a page widget opened, with optional `text`
+      as `detail`.
     """
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
@@ -154,9 +157,9 @@ def cmd_status(
 
 @contract_writer
 def cmd_plan(page_dir: Path, steps: list) -> dict:
-    """Write `steps` as the page's plan; the record. Each step written as `todo` opens
-    a to-do with that title on the page in state `later`, which the plan
-    names by its id; the to-dos and the plan land together or not at all
+    """Write `steps` as the page's plan; the record. Each step written as `task` opens
+    a task with that title on the page in state `later`, which the plan
+    names by its id; the tasks and the plan land together or not at all
     (`append_all_admitted`). A step that skips a level is noted
     (`plans.skipped_levels`)."""
 
@@ -165,13 +168,13 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
     def opens(step) -> bool:
         return (
             isinstance(step, dict)
-            and isinstance(step.get("todo"), str)
+            and isinstance(step.get("task"), str)
             and "item" not in step
         )
 
     def written(step, ids) -> dict:
         if opens(step):
-            kept = {key: value for key, value in step.items() if key != "todo"}
+            kept = {key: value for key, value in step.items() if key != "task"}
             return {**kept, "item": next(ids)}
         if isinstance(step, dict) and isinstance(step.get("title"), str):
             return {**step, "title": collapse(step["title"])}
@@ -180,19 +183,19 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         listed = steps if isinstance(steps, list) else []
-        todos: list[dict] = []
+        tasks: list[dict] = []
         for step in filter(opens, listed):
-            todos.append(
+            tasks.append(
                 {
-                    "kind": "todo",
+                    "kind": "task",
                     "author": "agent",
-                    "id": new_event_id([*page.events, *todos]),
+                    "id": new_event_id([*page.events, *tasks]),
                     "subject": {"kind": "page"},
-                    "title": collapse(step["todo"]),
+                    "title": collapse(step["task"]),
                     "state": "later",
                 }
             )
-        named = iter(todo["id"] for todo in todos)
+        named = iter(task["id"] for task in tasks)
         plan = {
             "kind": "plan",
             "author": "agent",
@@ -200,6 +203,6 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
             if isinstance(steps, list)
             else steps,
         }
-        *_, record = append_all_admitted(page, [*todos, plan])
+        *_, record = append_all_admitted(page, [*tasks, plan])
         note(*skipped_levels(record["steps"]))
         return record

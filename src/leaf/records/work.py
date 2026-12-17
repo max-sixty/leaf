@@ -1,4 +1,4 @@
-"""The subjects to-dos stand on and the widgets that admit new to-dos."""
+"""The subjects tasks stand on and the widgets that admit new tasks."""
 
 from pathlib import Path
 
@@ -11,8 +11,8 @@ from leaf.source.revision_artifact import read_revision
 
 
 def widget_seat_error(page: PageReading, widget: str) -> Finding | None:
-    """Why `widget` cannot seat a to-do on `page`, or None: it names no widget the
-    page declares. A to-do on a widget stands beside that widget at the page edge, as
+    """Why `widget` cannot seat a task on `page`, or None: it names no widget the
+    page declares. A task on a widget stands beside that widget at the page edge, as
     one on any other element does, wherever the page shows it."""
     rec = page.document.by_id.get(widget)
     if rec is None or rec["tag"] not in page.registry:
@@ -22,7 +22,7 @@ def widget_seat_error(page: PageReading, widget: str) -> Finding | None:
 
 def page_element(page_dir: Path, name: str) -> dict | None:
     """`{"kind": "element", "id"}` where `name` is the id of an element of the newest
-    revision that names no thread or widget, such as a section, which a to-do may stand
+    revision that names no thread or widget, such as a section, which a task may stand
     on; else None."""
     revision = latest_revision(page_dir)
     if revision is None or name not in read_revision(page_dir, revision).document.ids:

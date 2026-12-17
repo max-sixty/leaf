@@ -575,7 +575,7 @@ def test_session_review_cli_and_unreadable_page():
 
 
 def test_review_sessions_unanswered_aligns_with_thread_settlement():
-    """`unanswered_inputs` follows `events.settle` and `events.owed_updates`."""
+    """`unanswered_inputs` follows `events.settle` and `events.updates_to_answer`."""
     state_dir = state_home().resolve()
     page = state_dir / "pages" / "settlement-page"
     seq = 0

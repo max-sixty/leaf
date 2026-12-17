@@ -60,7 +60,7 @@ def _plan(
     *,
     activity: dict | None = None,
     owed: list[dict] | None = None,
-    due_todos: list[dict] | None = None,
+    due_promises: list[dict] | None = None,
     running: list[dict] | None = None,
     unchecked: list[dict] | None = None,
     pending: list[dict] | None = None,
@@ -82,7 +82,7 @@ def _plan(
         pending=pending or [],
         batch=None,
         owed=owed or [],
-        due_todos=due_todos or [],
+        due_promises=due_promises or [],
         running=running or [],
         unchecked=unchecked or [],
         watched=watched,
@@ -743,7 +743,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     due_plan = _plan(
         page,
         claude,
-        due_todos=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
+        due_promises=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
         watched=True,
     )
     forty_minutes_ago = (_FixedDatetime.now(UTC) - timedelta(minutes=40)).isoformat()
@@ -765,7 +765,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "attention_opening": hook_transport.ATTENTION_OPENING,
         "answer_instruction": schema_model.ANSWER_INSTRUCTION,
         "owed_update": hook_transport.remedies([owed_plan])[0][0],
-        "due_todo": hook_transport.remedies([due_plan])[0][0],
+        "due_promise": hook_transport.remedies([due_plan])[0][0],
         "running_list": hook_transport.remedies(
             [_plan(page, claude, running=running, watched=True)]
         )[0][0],
@@ -810,7 +810,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "wake_owed_update": wake_model.left_line(
                 txn, wake_model.Left([owed_update], [], [])
             ),
-            "wake_due_todo": wake_model.left_line(
+            "wake_due_promise": wake_model.left_line(
                 txn, wake_model.Left([], [active_todo], [])
             ),
             "wake_running_check": wake_model.left_line(

@@ -634,7 +634,7 @@ OBLIGATION_IN_A_CARD_PAGE = leaf_page(
 # the outermost page element wearing it, never the count of elements that do. Scoped to
 # main because the On panel's row mirrors the same fact in the chrome.
 CURRENT_OBLIGATION = (
-    "main [data-lf-obligation]:not([data-lf-obligation] [data-lf-obligation])"
+    "main [data-lf-question]:not([data-lf-question] [data-lf-question])"
 )
 # The shipped board measures its grip from a live box. Author it into the page and
 # send it in a reply with the same words, so the two readings can be compared.

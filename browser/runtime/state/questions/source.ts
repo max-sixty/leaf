@@ -14,7 +14,7 @@ export const ended = (outcome: "done") =>
   ({ next_actor: null, state: "ended", reason: null, outcome }) as const;
 
 /** The record an update the user handed over publishes while someone owes it a move
- * (`obligations.update_obligation`): `source` is the input's id, which is the record's id
+ * (`obligations.update_task`): `source` is the input's id, which is the record's id
  * too, and `subject` the thread or widget it stands on. */
 export const updateObligation = (
   source: string,

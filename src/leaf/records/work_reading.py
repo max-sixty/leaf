@@ -1,4 +1,4 @@
-"""`WorkReading`: the to-dos, obligations, plan and workflows one document and its log hold.
+"""`WorkReading`: the questions, tasks, plan and workflows one document and its log hold.
 
 Its readings come from the event log and one revision's document and registry.
 `page_work` reads the log beside a revision: admission against the newest revision,
@@ -22,16 +22,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.page_memory import memo
+from leaf.base.standing import collection
 from leaf.log.events import build_threads
-from leaf.log.obligations import (
-    apply_todo_gates,
-    collection,
-    thread_obligation_readings,
-)
 from leaf.log.projection import PageReading, page_reading, thread_markup_reading
+from leaf.log.questions import apply_task_gates, thread_question_readings
 from leaf.records.document_reading import read_document
 from leaf.records.plans import plan_reading
-from leaf.records.todos import TodoReading
+from leaf.records.tasks import TaskReading
 from leaf.source.reading import SourceReading
 from leaf.source.revision_artifact import RevisionReading
 
@@ -50,12 +47,12 @@ class WorkReading:
         self.registry = registry
         self._read_page = read_page
         self._within = within
-        self.log = log or TodoReading(events)
+        self.log = log or TaskReading(events)
 
     @cached_property
     def page(self) -> PageReading | None:
         """The revision's page reading beside the log, folded on first use, so a
-        reader of the to-dos or the thread markup alone folds no page."""
+        reader of the promises or the thread markup alone folds no page."""
         return self._read_page() if self._read_page is not None else None
 
     @cached_property
@@ -69,8 +66,8 @@ class WorkReading:
     def viewing(self, page) -> "WorkReading":
         """This log read beside another revision's document, as a view pinned to that
         revision shows it. That revision captured its thread widgets under its
-        own registry, so their decisions, the obligations they answer and the attention those
-        obligations give a thread are classified under it, as the page's own are. The threads
+        own registry, so their decisions, the questions they answer and the attention those
+        questions give a thread are classified under it, as the page's own are. The threads
         themselves fold as every reading of them does, under the active revision's
         containment (`events.build_threads`)."""
         if page is self.page:
@@ -92,8 +89,8 @@ class WorkReading:
         return thread_markup_reading(self.events, self.registry)
 
     @cached_property
-    def thread_obligations(self) -> list[dict]:
-        return thread_obligation_readings(
+    def thread_questions(self) -> list[dict]:
+        return thread_question_readings(
             self.events,
             self.registry,
             self.threads,
@@ -103,15 +100,15 @@ class WorkReading:
     @cached_property
     def questions(self) -> dict:
         """What waits on the user: each page widget's, thread widget's and message's
-        question, as an `obligations.collection`, with the to-dos' gates applied."""
+        question, as a `standing.collection`, with the promises' gates applied."""
         records = [
             dict(record)
             for record in (
-                *(self.document.items if self.document is not None else ()),
-                *self.thread_obligations,
+                *(self.document.questions if self.document is not None else ()),
+                *self.thread_questions,
             )
         ]
-        apply_todo_gates(records, self.log.owed)
+        apply_task_gates(records, self.log.open_promises)
         return collection(records)
 
     @cached_property
@@ -127,19 +124,19 @@ class WorkReading:
             self.thread if self.page is not None else None,
             page=self.page,
             events=self.events,
-            todo_reading=self.log,
-            items=self.questions,
+            task_reading=self.log,
+            questions=self.questions,
         )
 
     @property
     def workflows(self) -> list[dict]:
-        """Every unsettled update's delivery, each naming the record it serves."""
+        """Every unsettled update's delivery, each naming the task it serves."""
         return self._handover.workflows
 
     @property
     def updates(self) -> dict:
-        """The obligations the user's updates publish (`workflows.handed_over`), as an
-        `obligations.collection`. They are read beside `questions`, which they
+        """The tasks the user's updates open (`workflows.handed_over`), as a
+        `standing.collection`. They are read beside `questions`, which they
         depend on: whether a widget's question is answered decides whether an action
         on it is owed."""
         return self._handover.records
@@ -151,15 +148,15 @@ class WorkReading:
 
     @property
     def plan_ids(self) -> set[str]:
-        """The ids a plan step may name: the questions and the updates, which `plan`
-        resolves, its `records` being `updates` as `activity` stands them."""
+        """The ids a plan step may name: the questions and the updates' tasks, which
+        `plan` resolves, its `tasks` being every task as `activity` stands them."""
         return {item["id"] for item in [*self.questions["all"], *self.updates["all"]]}
 
-    def plan(self, records: list[dict]) -> dict | None:
-        """The plan in force, its steps reading the page's `records`: this reading's
-        questions, the updates and the to-dos, standing as `activity` reads them."""
+    def plan(self, tasks: list[dict]) -> dict | None:
+        """The plan in force, its steps reading this reading's questions and the page's
+        `tasks`, the updates' and the promises, standing as `activity` reads them."""
         return plan_reading(
-            self.events, self.log.withdrawn, [*self.questions["all"], *records]
+            self.events, self.log.withdrawn, [*self.questions["all"], *tasks]
         )
 
 

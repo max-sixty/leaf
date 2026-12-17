@@ -157,7 +157,7 @@ export function paintProxyRing(
 
 // The decision the user stands in, and each box it shows through.
 const decisionBoxes = (element: Element) => [element, ...shownParts(element)];
-// `data-lf-obligation` stamps the decision without drawing a ring of its own, so what
+// `data-lf-question` stamps the decision without drawing a ring of its own, so what
 // reads it, such as a landing's scroll clearance (element-marks.css), finds the decision.
 const paintDecision = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.obligation);
 

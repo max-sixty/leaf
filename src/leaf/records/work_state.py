@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from leaf.base.standing import strength
-from leaf.log.events import owed_updates
+from leaf.log.events import updates_to_answer
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.activity import (
     Turn,
@@ -22,9 +22,9 @@ from leaf.records.work_reading import WorkReading, page_work
 
 
 class WorkState(NamedTuple):
-    """`records` are the obligation records only the page's log and claim decide,
-    standing as `activity` reads them: each update's, and each to-do's, open or
-    ended. A view adds the records its own document and frozen threads publish."""
+    """`records` are the tasks, which only the page's log and claim decide,
+    standing as `activity` reads them: each update's, and each promise, open or
+    ended. A view adds the questions its own document and frozen threads ask."""
 
     durable: WorkReading
     activity: dict
@@ -36,25 +36,25 @@ class WorkState(NamedTuple):
     turn: Turn
 
     @property
-    def obligations(self) -> list[dict]:
-        return self.activity["obligations"]
+    def answers(self) -> list[dict]:
+        return self.activity["answers"]
 
     def activity_state(self) -> dict:
-        """The combined presence and activity reading that `activity`'s obligation
-        queries (`blocking_obligations`, `turn_obligations`, `left_owed`,
-        `due_todos`, `in_hand`, `marked_running`) take."""
+        """The combined presence and activity reading that `activity`'s queries of
+        what the agent owes (`blocking_answers`, `turn_answers`, `answers_left`,
+        `due_promises`, `in_hand`, `marked_running`) take."""
         return {**self.presence, "activity": self.activity}
 
 
 def lined(threads: dict[str, dict]) -> dict[str, str]:
-    """The user's turns the agent owes an answer in `threads` (`events.owed_updates`)
+    """The user's turns the agent owes an answer in `threads` (`events.updates_to_answer`)
     that a progress message of the agent's came after, as the line a line fork posts
     (`forks.py`), each with when the newest such line was said: those older than the
     newest the agent hasn't taken back in their thread, until the agent answers them.
     `activity` reads each as at work while its delivery stands, dated by that line."""
     found: dict[str, str] = {}
     for thread in threads.values():
-        owed = owed_updates(thread)
+        owed = updates_to_answer(thread)
         if not owed:
             continue
         working = max(
@@ -95,7 +95,7 @@ def served_workflows(
         workflow["thread"] = thread_reading.subject_thread(workflow["subject"])
 
     def order(workflow: dict) -> tuple:
-        record = by_id.get(workflow["obligation"])
+        record = by_id.get(workflow["task"])
         return (
             record is not None and record["next_actor"] == "user",
             strength(workflow),
@@ -120,7 +120,7 @@ def work_state(
         durable.workflows,
         events,
         now,
-        todo_reading=log,
+        task_reading=log,
         updates=durable.updates,
         # With no live claimant, no progress message speaks for the page.
         # TODO(2026-12-12): a line fork's progress message marks its update On it before
@@ -140,25 +140,25 @@ def work_state(
     turn = claimant_turn(
         present, declared_at(present, events), datetime.fromisoformat(now)
     )
-    # An open to-do stands where `activity` read it; one a widget in a message opened
+    # An open promise stands where `activity` read it; one a widget in a message opened
     # stands in that message's thread.
-    stood = {todo["id"]: todo for todo in activity["todos"]}
-    todos = [
+    stood = {promise["id"]: promise for promise in activity["promises"]}
+    promises = [
         {
-            **stood.get(todo["id"], todo),
+            **stood.get(promise["id"], promise),
             **(
-                {"thread": durable.thread.subject_thread(todo["source"]["subject"])}
+                {"thread": durable.thread.subject_thread(promise["source"]["subject"])}
                 if source
                 else {}
             ),
         }
-        for todo in log.todos
+        for promise in log.promises
     ]
     return WorkState(
         durable,
         activity,
         workflows,
-        activity["records"] + todos,
+        activity["records"] + promises,
         present,
         turn,
     )

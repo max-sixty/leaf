@@ -17,7 +17,7 @@ output continues the turn (`Harness.hook_context`). Leaf's Pi extension
 The Stop hook continues the turn for a page with no running watcher that has
 input pending or a status other than idle, and, where no watch follows the turn
 (`stop_continues`), for each owed answer no start holds
-(`activity.turn_obligations`) and for the running check: the first time a turn
+(`activity.turn_answers`) and for the running check: the first time a turn
 closes on an item the agent marked running, it asks what carries the item past the
 turn, or to settle it (`activity.marked_running`, `delivery.reminded`). A repeated
 Stop (`stop_hook_active`) continues only for a newly delivered update that owes an
@@ -179,7 +179,7 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
     """A line for each page whose status line has stood `STATUS_RENEWAL`. A
     page working with no line from the agent is reminded only while the agent
     owes it an update: the harness's word that the session is busy reaches every
-    page the session holds, and an open to-do may be one the agent left for
+    page the session holds, and an open promise may be one the agent left for
     later while it works elsewhere."""
     now = datetime.now().astimezone()
     lines = []
@@ -199,7 +199,7 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
                 f'`leaf task status {plan.page} {source["item"]} running --text "<what you '
                 'are doing now>"`, in new words if your work has moved on.'
             )
-        elif activity["obligations"]:
+        elif activity["answers"]:
             lines.append(
                 f"Leaf: {plan.page} has shown no status line from you for {minutes} "
                 f"min while you work on its updates. Say what you are doing with "
@@ -233,7 +233,7 @@ class PagePlan:
     pending: list[dict]
     batch: dict | None
     owed: list[dict]
-    due_todos: list[dict]
+    due_promises: list[dict]
     running: list[dict]
     unchecked: list[dict]
     watched: bool
@@ -280,10 +280,10 @@ def read_plans(
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
-        due_todos,
+        due_promises,
         item_ids,
         marked_running,
-        turn_obligations,
+        turn_answers,
     )
     from leaf.records.event_contracts import write_refusal
 
@@ -338,7 +338,7 @@ def read_plans(
                     if "ref" in item["answer"]
                     and not reads_reference(item["answer"]["ref"])
                     else item
-                    for item in turn_obligations(state)
+                    for item in turn_answers(state)
                     if item["input"] not in redelivered
                 ]
                 plans.append(
@@ -354,9 +354,9 @@ def read_plans(
                         else None,
                         owed,
                         [
-                            todo
-                            for todo in due_todos(state)
-                            if not reminded(page.events, item_ids(todo), session_id)
+                            promise
+                            for promise in due_promises(state)
+                            if not reminded(page.events, item_ids(promise), session_id)
                         ],
                         running if lists else [],
                         [
@@ -398,7 +398,7 @@ def stop_continues(
         "answer" in event for batch in handing for event in batch["events"]
     )
     needs_attention = any(
-        ((plan.owed or plan.due_todos or plan.unchecked) and not reminds)
+        ((plan.owed or plan.due_promises or plan.unchecked) and not reminds)
         or plan.unready
         or (not plan.watched and (plan.pending or not plan.preview))
         for plan in plans
@@ -411,9 +411,9 @@ def remedies(
 ) -> list[tuple[str, str | None]]:
     """Format remedies from already-read facts, with harness wording at the edge."""
     from leaf.records.activity import (
+        promise_choices,
         running_check,
         running_list,
-        todo_choices,
         unanswered,
     )
 
@@ -436,9 +436,9 @@ def remedies(
                     ANSWER_INSTRUCTION,
                 )
             )
-        if plan.due_todos:
+        if plan.due_promises:
             reasons.append(
-                (f"{plan.page}: {todo_choices(plan.due_todos, plan.page)}.", None)
+                (f"{plan.page}: {promise_choices(plan.due_promises, plan.page)}.", None)
             )
         if plan.unchecked:
             reasons.append(
@@ -480,7 +480,7 @@ def pick_up_acknowledged(
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
     lifecycle: dict | None = None,
 ) -> None:
-    """Record a prompt's or Stop's entry of already-acked debt, due to-dos
+    """Record a prompt's or Stop's entry of already-acked debt, due promises
     and the running check's items that `remedies()` actually names as a separate
     transition. The list of running items a prompt carries records nothing, so it
     never spends the check.
@@ -495,11 +495,11 @@ def pick_up_acknowledged(
     (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import due_todos, marked_running, turn_obligations
+    from leaf.records.activity import due_promises, marked_running, turn_answers
 
     for plan in plans:
         if (
-            not plan.owed and not plan.due_todos and not plan.unchecked
+            not plan.owed and not plan.due_promises and not plan.unchecked
         ) or plan.unwritable:
             continue
         expected_lifecycle = lifecycle if lifecycle is not None else plan.lifecycle
@@ -520,8 +520,8 @@ def pick_up_acknowledged(
                     continue
                 work = read_work(plan.page, page.events)
                 current = work.activity_state()
-                still_owed = {item["input"] for item in turn_obligations(current)}
-                still_due = {todo["id"] for todo in due_todos(current)}
+                still_owed = {item["input"] for item in turn_answers(current)}
+                still_due = {promise["id"] for promise in due_promises(current)}
                 still_running = {item["id"] for item in marked_running(current)}
                 by_id = {event["id"]: event for event in page.events}
                 reminded_events = (
@@ -533,9 +533,9 @@ def pick_up_acknowledged(
                         and (str(plan.page), item["input"]) not in handed
                     ]
                     + [
-                        by_id[todo["id"]]
-                        for todo in plan.due_todos
-                        if todo["id"] in by_id and todo["id"] in still_due
+                        by_id[promise["id"]]
+                        for promise in plan.due_promises
+                        if promise["id"] in by_id and promise["id"] in still_due
                     ]
                     + [
                         by_id[item["id"]]
@@ -662,7 +662,7 @@ def carry_turn(
     started: float,
     unserved: list[Finding],
 ) -> tuple[bool, dict | None]:
-    """Compose this lifecycle's page input, obligations, and the pages a prompt
+    """Compose this lifecycle's page input, the answers owed, and the pages a prompt
     could not serve again (`unserved`, `reconnect.serve_again`) into the one hook
     output its harness reads, across every hook delivery ack mode
     (`Harness.delivery_ack`).

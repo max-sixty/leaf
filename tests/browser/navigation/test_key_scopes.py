@@ -1632,9 +1632,9 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     expect(walked).to_be_focused()
 
     page.keyboard.press("m")
-    expect(page.locator("#live-question-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
     page.evaluate(press, ["m", True])  # the same grammar repeats for obligations
-    expect(page.locator("#sug-refill[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
 
     queue = page.locator(panel_view("queue"))
     page.keyboard.press("g")
@@ -2310,7 +2310,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     words = page.locator("#frame-label span")
     first.focus()
     current_location = available_commands(page)
-    expect(page.locator("#first-question-decision[data-lf-obligation]")).to_have_count(
+    expect(page.locator("#first-question-decision[data-lf-question]")).to_have_count(
         1
     )
 
@@ -2351,7 +2351,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
         }"""
     )
     assert available_commands(page) == current_location
-    held_obligation = page.locator("#first-question-decision[data-lf-obligation]")
+    held_obligation = page.locator("#first-question-decision[data-lf-question]")
     expect(held_obligation).to_have_count(1)
     # Native label activation temporarily blurs the radio. Its logical input
     # destination remains in place until the label's click transfers focus. The
@@ -2374,7 +2374,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     page.mouse.up()
     expect(control).to_be_checked()
     expect(control).to_be_focused()
-    expect(page.locator("#frame-question-decision[data-lf-obligation]")).to_have_count(
+    expect(page.locator("#frame-question-decision[data-lf-question]")).to_have_count(
         1
     )
 

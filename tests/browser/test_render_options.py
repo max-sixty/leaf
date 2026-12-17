@@ -641,7 +641,7 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     mark.focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
-    expect(page.locator("#approach-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#approach-decision[data-lf-question]")).to_have_count(1)
     ring_on = """el => { const on = el.closest('lf-option');
                       const drawn = (e) => { const s = getComputedStyle(e);
                           return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); };
@@ -1516,7 +1516,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
 def test_one_band_says_where_the_user_is_located(browser, serve):
     """The user's band is drawn once, on the exact option being worked.
 
-    The obligation retains its semantic `data-lf-obligation` stamp without drawing an
+    The obligation retains its semantic `data-lf-question` stamp without drawing an
     enclosing frame around the options. The active option carries keyboard focus instead;
     each card's permanent frame does not change."""
     page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
@@ -1524,7 +1524,7 @@ def test_one_band_says_where_the_user_is_located(browser, serve):
     mark.focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
-    expect(page.locator("#storage-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#storage-decision[data-lf-question]")).to_have_count(1)
     drawn = """el => { const s = getComputedStyle(el);
                        return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); }"""
     rendered(page)

@@ -380,7 +380,7 @@ export function createPanelThreadController({
       const thread = part && openIn(part);
       if (thread) return placedThread(get, thread.id)?.place ?? null;
       const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
-      const id = card?.getAttribute("data-lf-obligation-id");
+      const id = card?.getAttribute("data-lf-question-id");
       const record = id ? readObligations(get).byId.get(id) : null;
       return record ? obligationPlace(record, get(obligationsAtom), card).node : null;
     },

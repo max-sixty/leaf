@@ -710,7 +710,7 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
         # The ring is painted from the focus, in the frame after the press, so waiting
         # for it on the obligation this press stepped to is both the wait and the assertion —
         # a bare count would pass on the ring an earlier press left in place.
-        expect(page.locator(f"#{expected}[data-lf-obligation]")).to_have_count(1)
+        expect(page.locator(f"#{expected}[data-lf-question]")).to_have_count(1)
         # And exactly one decision wears it, the user located in one place at a time.
         expect(page.locator(CURRENT_OBLIGATION)).to_have_count(1)
         # Walking changes the ring and not the durable progress count.
@@ -728,7 +728,7 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     # located on.
     for expected in reversed(OBLIGATIONS_IN_ORDER):
         page.keyboard.press("Shift+m")
-        expect(page.locator(f"#{expected}[data-lf-obligation]")).to_have_count(1)
+        expect(page.locator(f"#{expected}[data-lf-question]")).to_have_count(1)
         expect(page.locator(CURRENT_OBLIGATION)).to_have_count(1)
         expect_obligations_answered(page, "1/5")
 
@@ -742,7 +742,7 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
         page.evaluate(
             "ids => ids.filter(id => {"
             "  const ask = document.getElementById(id);"
-            "  return ask.hasAttribute('tabindex') && !ask.hasAttribute('data-lf-obligation');"
+            "  return ask.hasAttribute('tabindex') && !ask.hasAttribute('data-lf-question');"
             "})",
             OBLIGATIONS_IN_ORDER,
         )
@@ -770,7 +770,7 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     ).click()
     expect_obligations_answered(page, "2/5")
     page.keyboard.press("m")
-    expect(page.locator("#t-baffles-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#t-baffles-decision[data-lf-question]")).to_have_count(1)
     expect(page.locator("#t-baffles-decision")).to_be_focused()
     expect_obligations_answered(page, "2/5")
 
@@ -819,10 +819,10 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
     page.keyboard.press("m")
     expect(page.locator("#storage-decision")).to_be_focused()
     expect(page.locator("#storage-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
     expect(page.locator("#storage-options")).not_to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
     scroll_settled(page)
     # Where the user was left is on the screen the walk has just arranged, and the pick
@@ -1360,7 +1360,7 @@ def test_the_obligation_walk_starts_from_where_the_user_is(browser, serve):
     # itself, not the question above it nor the decision after it.
     page.locator("#refill-was").evaluate("el => el.scrollIntoView({block: 'start'})")
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
     scroll_settled(page)
 
     # The tab's press opens On Me and takes the focus into the panel, which holds the
@@ -1368,7 +1368,7 @@ def test_the_obligation_walk_starts_from_where_the_user_is(browser, serve):
     panel_control(page, "queue").click()
     page.keyboard.press("m")
     expect(page.locator("#t-baffles-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
 
 
@@ -1404,7 +1404,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
 
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
     # Where the user now stands, which is what the next press is measured against. The
     # bug takes them to the document's origin, so a scroll that ends *below* where they
@@ -1419,7 +1419,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     assert was > 0, "the user must have somewhere to have come from"
 
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
 
     # The condition everything below rests on, stated rather than assumed: put
     # display: contents back on the wrapper and it measures (0,0), the mark paints
@@ -1444,7 +1444,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     # obligations after. Not the slots, and not the empty span the widget prepends to itself to
     # anchor its controls from — a 2px mark of its own beside the change is not the
     # promise.
-    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-obligation]')].map(e => {
+    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-question]')].map(e => {
       return { what: e.id || e.tagName, fragments: e.getClientRects().length,
                ring: getComputedStyle(e).outlineStyle === 'solid' };
     })""")
@@ -1503,14 +1503,14 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
 
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
     scroll_settled(page)
     was = page.evaluate("() => document.scrollingElement.scrollTop")
     assert was > 0, "the user must have somewhere to have come from"
 
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
     assert page.evaluate(
         "() => { const r = document.getElementById('sug-refill').getBoundingClientRect();"
         " return [r.width, r.height]; }"
@@ -1523,7 +1523,7 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
 
     # The decision and the boxes it shows through wear the mark, the decision outermost — one
     # place to stand, painted where the user can see it.
-    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-obligation]')]
+    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-question]')]
       .map(e => e.id || e.tagName)""")
     assert marks == [
         "sug-refill",
@@ -1535,7 +1535,7 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
     # while the boxless wrapper holds visible focus (`element-marks.css`).
     rings = page.evaluate("""() => ['lf-old', 'lf-new'].map(tag => {
       const slot = document.querySelector(`#sug-refill ${tag}`);
-      return slot.hasAttribute('data-lf-obligation')
+      return slot.hasAttribute('data-lf-question')
         && getComputedStyle(slot).outlineStyle === 'solid'; })""")
     assert rings == [True, True], f"a slot of the decision wears no ring: {rings}"
 
@@ -1577,12 +1577,12 @@ def test_a_commented_obligation_does_not_wear_its_ring_on_the_runtime_s_own_note
 
     page.keyboard.press("m")
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
 
     # By tag rather than by class: the slots are wearing the comment's own outline too,
     # this decision being the one that carries the comment, and a class would read that back
     # instead of naming the element.
-    marks = page.evaluate("""() => [...document.querySelectorAll('[data-lf-obligation]')]
+    marks = page.evaluate("""() => [...document.querySelectorAll('[data-lf-question]')]
       .map(e => e.id || e.tagName)""")
     assert marks == [
         "sug-refill",

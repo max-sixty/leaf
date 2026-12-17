@@ -946,12 +946,12 @@ def test_a_correction_stays_owed_however_the_agent_restates_its_start():
     restated = [*events, start(8, "e1", "still checking")]
     for log in (events, restated):
         state = fold(log, turn_closed=at(9)).activity_state()
-        assert [item["input"] for item in activity_model.turn_obligations(state)] == [
+        assert [item["input"] for item in activity_model.turn_answers(state)] == [
             "e6"
         ]
         assert activity_model.marked_running(state) == []
     started = [*restated, start(10, "e6", "cancelling")]
     state = fold(started, turn_closed=at(11)).activity_state()
-    assert activity_model.turn_obligations(state) == []
+    assert activity_model.turn_answers(state) == []
     [item] = activity_model.marked_running(state)
     assert (item["id"], item["text"]) == ("e6", "cancelling")

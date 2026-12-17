@@ -9,8 +9,8 @@
 export const OBLIGATION_CONTROL =
   ":is(button[data-lf-offer], [data-lf-offer][tabindex])";
 // An On card or line in the floating panel that shows an obligation, naming it in
-// `data-lf-obligation-id`; every On item, an update's and a to-do's too, names its record
+// `data-lf-question-id`; every On item, an update's and a to-do's too, names its record
 // by the same id in `data-lf-key`. A user on it is on that obligation
 // (records/current-target.js, `currentLocationOrigin`), wherever it stands on the page, if
 // anywhere.
-export const ON_CARD = ".lf-fp-on-item[data-lf-obligation-id]";
+export const ON_CARD = ".lf-fp-on-item[data-lf-question-id]";

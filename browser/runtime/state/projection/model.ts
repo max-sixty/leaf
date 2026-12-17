@@ -274,7 +274,7 @@ function foldWidget(
 
 /* An obligation reads its value from the same complete fold as its widget. Completion
    can make an empty recorded value an answer, but cannot invent custom state after
-   undo removes its action. Python's projection.obligation_value owns the same reading;
+   undo removes its action. Python's projection.question_value owns the same reading;
    the shared obligation-value cases exercise both runtimes. */
 export function obligationValue(
   widget: Immutable<Pick<AuthoredWidget, "state" | "specs">>,

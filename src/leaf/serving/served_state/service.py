@@ -207,8 +207,9 @@ def _on_user_items(view: dict) -> list[dict]:
     """On Me's rows in the served `view`, in On Me's order (`rows.ROW` owns the
     item shape). A row in a thread takes its thread's title (null while untitled),
     as the panel's card heads it (`queueItemProps` in `panel/on-list-controller.js`),
-    never the Markdown it was asked in; any other row takes its obligation's prompt."""
-    records = {item["id"]: item for item in view["obligations"]}
+    never the Markdown it was asked in; any other row takes its record's prompt. Each
+    names its record's source kind, which says what asks or opened it."""
+    records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}
     items = []
     for row in view["on_lists"]["on_user"]:
@@ -218,7 +219,7 @@ def _on_user_items(view: dict) -> list[dict]:
         items.append(
             {
                 "id": record["id"],
-                "kind": row["kind"],
+                "kind": record["source"]["kind"],
                 "title": collapse(name) if name else None,
                 "target": record["prompt"]["target"],
                 "thread": thread_id,

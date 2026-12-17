@@ -388,7 +388,7 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     page.keyboard.press("m")
     options = page.locator(".lf-margin-preview lf-options#merge")
     expect(options).to_be_focused()
-    expect(options).to_have_attribute("data-lf-obligation", "1")
+    expect(options).to_have_attribute("data-lf-question", "1")
     drawn = rings_drawn(page)
     assert any(seen["who"] == options.evaluate(NAMED) for seen in drawn), drawn
     assert not (faults := ring_faults(drawn, "on the options Next On Me reached")), (

@@ -99,7 +99,7 @@ export const servedGestureSequence = () => structuredClone(RECORDS.gestures);
 export const servedTails = () => structuredClone(RECORDS.tails);
 
 // Cross-runtime typed obligation values use the same real server fold.
-export const servedObligationValues = () => structuredClone(RECORDS.obligation_values);
+export const servedObligationValues = () => structuredClone(RECORDS.question_values);
 
 // `state_definition_cases.json`'s pairs as the definitions Python records.
 export const servedStateDefinitions = () => structuredClone(RECORDS.state_definitions);

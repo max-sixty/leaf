@@ -146,7 +146,7 @@ class StateProjection:
     of them at each coordinate. A browser withdrawing the one on top locally falls
     back to the next of these rather than judging survival again.
 
-    A reading that asks about each widget in turn, such as the obligation
+    A reading that asks about each widget in turn, such as the question
     inventory, reads that widget's coordinates through an index built once per
     projection (`actions_by_owner`, `desired_by_owner`, `desired_by_unit`), so its
     cost grows with the page rather than with the page times its widgets."""
@@ -689,10 +689,10 @@ def folded_value(e: dict, spec: dict):
     return value
 
 
-def obligation_value(
+def question_value(
     owner, verb, spec, byid, marks, orders, projection, *, answered=False
 ):
-    """Read an obligation's typed value and presence from the canonical state fold.
+    """Read a question's typed value and presence from the canonical state fold.
     `marks` and `orders` are the document's `attribute_marks` and `AuthoredOrders`.
 
     Widget units use their declared record or custom action detail. Member units

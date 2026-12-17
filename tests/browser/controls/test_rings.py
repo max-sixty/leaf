@@ -535,7 +535,7 @@ def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, e
 
 def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
     """Clicking an option inside a decision keeps focus visually quiet while recording
-    the decision (`data-lf-obligation`). The first key after it, Shift alone, makes
+    the decision (`data-lf-question`). The first key after it, Shift alone, makes
     Chromium show the delegated row's focus ring with no move of focus. Firefox doesn't
     start matching `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
     page = open_page(
@@ -556,7 +556,7 @@ def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
         ),
     )
     page.locator("#left .lf-pick").click()
-    expect(page.locator("#decision")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#decision")).to_have_attribute("data-lf-question", "1")
     rendered(page)
     assert (
         page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle")

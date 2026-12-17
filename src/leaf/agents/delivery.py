@@ -266,7 +266,7 @@ _ANSWER = {
             "An explicit `leaf task status <page> <action> done` settlement of page widget action `action`.",
             object_schema(
                 {
-                    "kind": {"const": "task"},
+                    "kind": {"const": "status"},
                     "action": STRING,
                     "ref": described(
                         "The delivery reference identifying this answer.", STRING
@@ -331,10 +331,10 @@ _DELIVERED_EVENT = {
             "waiting": described(
                 "The agent's questions the input may have answered though it "
                 "answers them by no rule: on a widget action, those still waiting "
-                "on the user's words in a thread about that widget's obligations "
-                "(`obligations.waiting_about`); on the user's message in a thread, "
+                "on the user's words in a thread about that widget's questions "
+                "(`questions.waiting_about`); on the user's message in a thread, "
                 "those still waiting on a pick on a widget an agent sent there "
-                "(`obligations.waiting_in_thread`). Each is the obligation's `id` "
+                "(`questions.waiting_in_thread`). Each is the question's `id` "
                 "and the `text` that asked it.",
                 {
                     "type": "array",
@@ -347,8 +347,8 @@ _DELIVERED_EVENT = {
                 "On the user's words owed an answer in a thread, the widget "
                 "decisions the thread's unanswered turn holds off On Me: those it is "
                 "about and those its own widgets ask. Each returns to On Me once the "
-                "agent answers unless an open to-do names it in `gates` "
-                "(`obligations.discussed_in_thread`). Each is the obligation's `id` "
+                "agent answers unless an open task names it in `gates` "
+                "(`questions.discussed_in_thread`). Each is the question's `id` "
                 "and the `text` that asked it.",
                 {
                     "type": "array",
@@ -360,7 +360,7 @@ _DELIVERED_EVENT = {
             "settled": described(
                 "On the user's message in a thread, the agent's questions in words it "
                 "answered by rule, whatever it says, so they have left On Me "
-                "(`obligations.settled_by_message`). Each is the obligation's `id` and "
+                "(`questions.settled_by_message`). Each is the question's `id` and "
                 "the `text` that asked it.",
                 {
                     "type": "array",
@@ -369,7 +369,7 @@ _DELIVERED_EVENT = {
             ),
             "answer": described(
                 "The response the event owed at capture "
-                "(`obligations.answer_address`); absent where it owes none.",
+                "(`tasks.answer_address`); absent where it owes none.",
                 _ANSWER,
             ),
             "handling": described(
@@ -410,8 +410,8 @@ _BATCH = object_schema(
     },
     {
         "on_hold": described(
-            "The agent's open to-dos on the page whose work waits on something it "
-            "named (`todos`, `waiting_on`), each its `id`, the `text` naming the work "
+            "The agent's open tasks on the page whose work waits on something it "
+            "named (`tasks`, `waiting_on`), each its `id`, the `text` naming the work "
             "and its `waiting_on`, plus the exact `following` reference when given. A "
             "`when` clause reads it on each of the batch's events as `on_hold`. Absent "
             "where none waits.",
@@ -571,15 +571,15 @@ def current_answers(
 ) -> dict[str, dict]:
     """Map every event that owns an answer to its exact answer address.
 
-    The address is the owed answer `activity` derives from the input's obligation
-    record (`obligations.answer_address`), so a delivery, a writer's refusal and
+    The address is the answer `activity` derives from the task the input opened
+    (`tasks.answer_address`), so a delivery, a writer's refusal and
     the Stop hook name the same operation. An input a newer one in its thread covers
-    publishes no record and owns none; the newest carries the thread's one answer.
+    opens no task and owns none; the newest carries the thread's one answer.
     """
     from leaf.agents.presence import read_work
 
     work = work if work is not None else read_work(page_dir, events)
-    return {item["input"]: item["answer"] for item in work.obligations}
+    return {item["input"]: item["answer"] for item in work.answers}
 
 
 def _users_reply_in_a_thread(event: dict) -> bool:
@@ -600,13 +600,13 @@ def batch_data(
     for its transport: the address of a thread reply, and the `handling` that follows
     from it, by the page's work (`presence.read_work`), `work` where the caller has
     already read it. `whole` carries each thread whole
-    (`thread_context.batch_threads`). The batch lists the page's to-dos that wait
+    (`thread_context.batch_threads`). The batch lists the page's tasks that wait
     on something (`on_hold`) whatever its input, since Leaf reads nothing from a wait's
     words and so can't tell which input ends one."""
     from leaf.agents.presence import read_work
     from leaf.base.leases import lane_up
     from leaf.log.events import thread_structure
-    from leaf.log.obligations import (
+    from leaf.log.questions import (
         discussed_in_thread,
         settled_by_message,
         waiting_about,
@@ -618,7 +618,7 @@ def batch_data(
     events = transaction.events
     reader = EventFacts(page_dir, events, _registry(page_dir))
     facts = reader(batch)
-    # The obligations are read only where an event can carry `waiting` or `settled`:
+    # The questions are read only where an event can carry `waiting` or `settled`:
     # an action, or the user's words in a thread where the agent's messages may ask.
     replies = [event for event in batch if _users_reply_in_a_thread(event)]
     names = thread_names(events) if replies else {}
@@ -628,15 +628,15 @@ def batch_data(
         for event in events
         if replies
         and event.get("author") == "agent"
-        and (event.get("obligation") or event["id"] in drawing)
+        and (event.get("question") or event["id"] in drawing)
     }
-    reads_obligations = any(event["kind"] == "action" for event in batch) or any(
+    reads_questions = any(event["kind"] == "action" for event in batch) or any(
         asking.intersection(facts[event["id"]]["threads"]) for event in replies
     )
     if work is None:
         work = read_work(page_dir, events)
     answers = current_answers(page_dir, events, work)
-    durable = work.durable if reads_obligations else None
+    durable = work.durable if reads_questions else None
     settled = (
         settled_by_message(durable.questions["all"]) if durable is not None else {}
     )
@@ -717,13 +717,13 @@ def batch_data(
         captured.append(entry)
     on_hold = [
         {
-            "id": todo["id"],
-            "text": todo["prompt"]["text"],
+            "id": promise["id"],
+            "text": promise["prompt"]["text"],
             "waiting_on": waits,
-            **({"following": todo["following"]} if "following" in todo else {}),
+            **({"following": promise["following"]} if "following" in promise else {}),
         }
-        for todo in work.durable.log.owed
-        if (waits := todo["waiting_on"])
+        for promise in work.durable.log.open_promises
+        if (waits := promise["waiting_on"])
     ]
     digests = batch_threads(
         events,
@@ -1078,7 +1078,7 @@ def earlier_pickup(payload: dict, session_id: str):
             turns |= earlier
             answers += [
                 answer_command(item["answer"], page_dir)
-                for item in read_work(page_dir, page.events).obligations
+                for item in read_work(page_dir, page.events).answers
                 if item["input"] in inputs
             ]
     if not turns:
@@ -1117,7 +1117,7 @@ def select_pickups(
 
 
 def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
-    """Whether `session` has been reminded of an update or to-do it owes since the
+    """Whether `session` has been reminded of a task it owes since the
     item last moved: an opened pickup of its own without a ref names one of `items`,
     the ids the work is written under (`activity.item_ids`), after the newest of its
     delivery with an `answer.ref`, its status changes and the start that set it
@@ -1128,10 +1128,10 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     reminded of it at most once (`activity.marked_running`): the agent answers a
     running check by saying what carries the item, and that word stands rather than
     arming another check. The item stops running at a status change, at a
-    `handover`, which puts down every start (`todos.item_starts`), and at a new
+    `handover`, which puts down every start (`tasks.item_starts`), and at a new
     delivery of an update, a new input it answers; a start after any of these moves
     it again."""
-    from leaf.records.todos import start_reading
+    from leaf.records.tasks import start_reading
 
     named = moved = 0
     running = False
@@ -1174,8 +1174,8 @@ def record_pickup(
     reminder: bool = False,
 ) -> dict | None:
     """Durably record one delivery transition for exact attention-bearing inputs,
-    or (`reminder=True`) a ref-less `opened` reminder of owed updates and due active
-    to-dos (`reminded`), which whatever gives the agent the reminder records: the wake
+    or (`reminder=True`) a ref-less `opened` reminder of updates the agent owes and due
+    active promises (`reminded`), which whatever gives the agent the reminder records: the wake
     (`wake.record_reminder`), or a prompt or Stop hook (`hook_transport.pick_up_acknowledged`).
 
     ``queued`` means Codex's durable same-task queue accepted the batch;
@@ -1197,8 +1197,9 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    owed updates or due to-dos (`reminder=True`, skipping the user-attention
-    filter so agent-authored to-do ids share `reminded()` deduplication), passes none.
+    updates the agent owes or due promises (`reminder=True`, skipping the
+    user-attention filter so agent-authored promise ids share `reminded()`
+    deduplication), passes none.
     """
     claim = page.claim
     if session is None and claim:
@@ -1312,7 +1313,7 @@ def deliverable(
             from leaf.agents.presence import read_work
 
             work = read_work(page.page_dir, page.events)
-        owed = unreferenced(page, work.obligations)
+        owed = unreferenced(page, work.answers)
     if not pending and not owed:
         return []
     from leaf.records.event_contracts import write_refusal
@@ -1399,7 +1400,7 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     `deliverable` hands over again (`unreferenced`). An opened pickup without the
     completed `ack` does not prove delivery. Other admitted attention (including
     reports, errors and widget actions) remains transport input,
-    independent of whether it carries a response obligation. Only what admission
+    independent of whether it opens a task. Only what admission
     marked for the agent's attention wakes a hook (`requires_agent_attention`):
     advice rides in the batch beside such input (`deliverable`) and wakes nobody,
     even once that input has settled.
@@ -1515,9 +1516,9 @@ def receive_passed(page: PageTransaction, passed: set[str]) -> None:
     record_ack(page, through)
 
 
-def unreferenced(page: PageTransaction, obligations: list[dict]) -> list[dict]:
+def unreferenced(page: PageTransaction, answers: list[dict]) -> list[dict]:
     """The updates the page's cursor has passed that still owe an answer its owner
-    holds no usable `answer.ref` for, of the page's fold's `obligations`: received
+    holds no usable `answer.ref` for, of the page's fold's `answers`: received
     under another session's claim before the page changed hands, received while they
     owed nothing, or referenced by a delivery this Leaf cannot read
     (`reads_reference`)."""
@@ -1525,7 +1526,7 @@ def unreferenced(page: PageTransaction, obligations: list[dict]) -> list[dict]:
     cursor = page.cursor
     return [
         by_id[item["input"]]
-        for item in obligations
+        for item in answers
         if item["seq"] <= cursor
         and ("ref" not in item["answer"] or not reads_reference(item["answer"]["ref"]))
     ]

@@ -111,11 +111,11 @@ through the failure answer `thread.fail_answer` writes, which leaves the update
 `waiting` with reason `handed_back` and the user as its next actor.
 
 Each consumer selects its own obligations. `leaf page close` refuses to close while
-`activity.blocking_obligations` is non-empty, even over a started update, because
+`activity.blocking_answers` is non-empty, even over a started update, because
 closing the page answers nothing. Work that outlasts a turn runs in background workers
 whose results wake a later turn (`skills/leaf/references/conversation-loop.md`,
 "Long-running work"), so the Stop hook keeps the turn open only for
-`activity.turn_obligations`: the blocking obligations that have no active `start`.
+`activity.turn_answers`: the blocking obligations that have no active `start`.
 
 A `start` marks an item as in progress until the agent replaces it with a newer status,
 answers the item, or posts a `handover` event (`activity.start_holds`). A turn ending does
@@ -204,8 +204,8 @@ tool-boundary and Stop hooks hand into a turn:
 
 - Stop continues a turn for a page of the session's that has no running watcher and
   holds pending input or isn't a preview, and, where no watch follows the turn, for each
-  owed update no start holds (`activity.turn_obligations`), active to-do not currently
-  running (`activity.due_todos`), and item marked running the running check hasn't
+  owed update no start holds (`activity.turn_answers`), active to-do not currently
+  running (`activity.due_promises`), and item marked running the running check hasn't
   asked about (`activity.marked_running`). Where a watch follows the turn, the turn ends
   on its answer, and the watch wakes a turn of its own for what it left.
 - A wake for an owed update, an active to-do or the running check is a reminder, given

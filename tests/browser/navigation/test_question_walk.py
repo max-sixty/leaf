@@ -640,7 +640,7 @@ def test_thread_widget_obligation_walk_orders_by_its_threads_page_passage(
     panel_settled(page, view="threads")
     page.locator("h1").focus()
     page.keyboard.press("m")
-    expect(page.locator(f"{CARD} lf-group[data-lf-obligation]")).to_be_focused()
+    expect(page.locator(f"{CARD} lf-group[data-lf-question]")).to_be_focused()
 
 
 def test_an_obligation_walk_leaves_the_card_it_reached_through(browser, serve):
@@ -650,7 +650,7 @@ def test_an_obligation_walk_leaves_the_card_it_reached_through(browser, serve):
     leaving the user beside the passage."""
     page = open_page(browser, serve(named_source("ship-review")))
     page.keyboard.press("m")
-    item = page.locator(f"{CARD} lf-group[data-lf-obligation]")
+    item = page.locator(f"{CARD} lf-group[data-lf-question]")
     expect(item).to_be_focused()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     page.keyboard.press("Escape")
@@ -752,8 +752,8 @@ def test_obligations_sharing_context_keep_their_source_identity(browser, serve):
         + page.locator("#second").bounding_box()["height"]
         <= page.locator(".lf-fp-row").bounding_box()["y"]
     )
-    expect(page.locator("#second")).to_have_attribute("data-lf-obligation", "1")
-    expect(page.locator("#shared")).not_to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#second")).to_have_attribute("data-lf-question", "1")
+    expect(page.locator("#shared")).not_to_have_attribute("data-lf-question", "1")
     page.keyboard.press("Shift+m")
     expect(page.locator("#first")).to_be_focused()
     page.keyboard.press("1")
@@ -1613,7 +1613,7 @@ def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
     expect(obligation_thread.locator("leaf-text")).to_be_focused()
     page.keyboard.press("Escape")
     expect(obligation_thread).to_be_focused()
-    expect(item).to_have_attribute("data-lf-obligation", "1")
+    expect(item).to_have_attribute("data-lf-question", "1")
     # Leaving the card releases the target beside the ask; it does not focus the ask.
     page.keyboard.press("Escape")
     expect(card).to_be_hidden()
@@ -1634,7 +1634,7 @@ def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
     ).to_be_focused()
     page.keyboard.press("Shift+t")
     expect(obligation_thread).to_be_focused()
-    expect(item).to_have_attribute("data-lf-obligation", "1")
+    expect(item).to_have_attribute("data-lf-question", "1")
 
     # The thread on the task holds its nested decision with the agent. On Me therefore
     # cycles past that decision until the agent answers the thread.
@@ -1799,8 +1799,8 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
         )
         == "cache-ask"
     ), "a control on a widget in a reply does not stand where its thread is about"
-    expect(page.locator("#follow-ask")).to_have_attribute("data-lf-obligation", "1")
-    expect(page.locator("#cache-ask")).not_to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#follow-ask")).to_have_attribute("data-lf-question", "1")
+    expect(page.locator("#cache-ask")).not_to_have_attribute("data-lf-question", "1")
     page.keyboard.press("m")
     expect(page.locator("#ship-ask")).to_be_focused()
     open_panel_thread(page, about_obligation)
@@ -1811,7 +1811,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     # Back on the answered option, the user is located in the reply's question.
     round_trip(page)
     option.locator(".lf-pick").focus()
-    expect(page.locator("#cache-ask")).not_to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#cache-ask")).not_to_have_attribute("data-lf-question", "1")
     page.keyboard.press("1")
     round_trip(page)
     expect(page.locator("#cache-disk")).not_to_have_attribute("selected", "")
@@ -1820,7 +1820,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     # reply's question, open again, wears the ring and takes the digits.
     expect(option).not_to_have_attribute("selected", "")
     contributed.focus()
-    expect(page.locator("#follow-ask")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#follow-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("1")
     round_trip(page)
     expect(option).to_have_attribute("selected", "")
@@ -1828,13 +1828,13 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     # Answered, the thread asks nothing, and the control stands at the page question: its
     # digit answers it, and the answered obligation keeps its ring there: the control is a
     # review route to it, as an On card is.
-    expect(page.locator("#cache-ask")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#cache-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("1")
     round_trip(page)
     expect(page.locator("#cache-disk")).to_have_attribute("selected", "")
     expect(page.locator("#follow-yes")).to_have_attribute("selected", "")
     expect(contributed).to_be_focused()
-    expect(page.locator("#cache-ask")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#cache-ask")).to_have_attribute("data-lf-question", "1")
 
 
 def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, serve):
@@ -1888,14 +1888,14 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
     page.keyboard.press("t")
     thread = page.locator(f'{CARD} .lf-page-thread[data-lf-thread="ask"]')
     expect(thread).to_be_focused()
-    expect(page.locator("#second")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#second")).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#second-here .lf-key-badge")).to_have_text("2")
     page.keyboard.press("2")
     expect(page.locator("#second-here")).to_have_attribute("selected", "")
     round_trip(page)
     expect(page.locator("#first lf-option[selected]")).to_have_count(0)
     expect(thread).to_be_focused()
-    expect(page.locator("#third")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#third")).to_have_attribute("data-lf-question", "1")
 
     # The panel's view of the thread draws its reply row apart from its messages, and a
     # digit from that row's Dictate answers the same question.
@@ -1956,7 +1956,7 @@ def test_an_obligation_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, 
     page.keyboard.press("m")
     item = page.locator("#pane-decision")
     expect(item).to_be_focused()
-    expect(item).to_have_attribute("data-lf-obligation", "1")
+    expect(item).to_have_attribute("data-lf-question", "1")
     scroll_settled(page, "#ask-detail > :not(header, footer)")
     ring = item.evaluate(MARK)
     pane_top = item.evaluate(
@@ -1995,7 +1995,7 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     page.keyboard.press("m")
     question = page.locator("#rollout")
     expect(question).to_be_focused()
-    expect(question).to_have_attribute("data-lf-obligation", "1")
+    expect(question).to_have_attribute("data-lf-question", "1")
     ring, column = question.evaluate(MARK), page.evaluate(ASK_WORDS)
     assert ring["ring"]["left"] + ring["width"] < column["words"], (ring, column)
     region_gap = page.evaluate(
@@ -2010,7 +2010,7 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     page.keyboard.press("m")
     question = page.locator("#rollout")
     expect(question).to_be_focused()
-    expect(question).to_have_attribute("data-lf-obligation", "1")
+    expect(question).to_have_attribute("data-lf-question", "1")
     ring, workspace = question.evaluate(MARK), page.evaluate(ASK_WORDS)
     assert ring["offset"] > 0, ring
     assert ring["ring"]["top"] >= 0 and ring["ring"]["left"] >= 0, ring

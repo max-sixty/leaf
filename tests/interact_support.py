@@ -76,7 +76,7 @@ from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import thread_context as thread_context_model
-from leaf.log.obligations import collection
+from leaf.log.questions import collection
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
@@ -599,7 +599,7 @@ PAGE = f"""<!doctype html>
 </html>
 """
 # PAGE's Plan section stands in a named group, so a widget a test writes there asks a
-# question (`obligation_sources.widget_groups`); a test opening the section matches
+# question (`question_sources.widget_groups`); a test opening the section matches
 # this.
 PLAN_OPENING = '<section id="plan">'
 # PAGE places no widget whose module only a browser can judge, so `page check` on it
@@ -1950,14 +1950,14 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
     `session`, `turn`), naming the turn its session acts in where `voice` names
     none, as `todos.start_event` does. Raw, so a test can date it in the past;
     `working` is the command an agent runs."""
-    from leaf.records.todos import TodoReading, start_event
+    from leaf.records.tasks import TaskReading, start_event
 
     if item is None:
         item = (
             next(
                 (
                     task["id"]
-                    for task in TodoReading(events_model.read_events(page_dir)).owed
+                    for task in TaskReading(events_model.read_events(page_dir)).owed
                     if task["source"]["subject"] == {"kind": "page"}
                 ),
                 None,
@@ -1982,9 +1982,9 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
 def end_work(page_dir):
     """End every open task on the page as a whole, `declare_work`'s and `working`'s,
     so nothing the agent opened for itself is in hand any more."""
-    from leaf.records.todos import TodoReading
+    from leaf.records.tasks import TaskReading
 
-    for task in TodoReading(events_model.read_events(page_dir)).owed:
+    for task in TaskReading(events_model.read_events(page_dir)).owed:
         if task["source"]["subject"] == {"kind": "page"}:
             append_carried_log_record(
                 page_dir,
@@ -1999,11 +1999,11 @@ def end_work(page_dir):
 
 def end_work_on(page_dir, subject):
     """End the open tasks on the thread or widget `subject` names, done."""
-    from leaf.records.todos import TodoReading
+    from leaf.records.tasks import TaskReading
     from leaf.records.work import page_subject
 
     named = page_subject(page_dir, events_model.read_events(page_dir), subject)
-    for task in TodoReading(events_model.read_events(page_dir)).owed:
+    for task in TaskReading(events_model.read_events(page_dir)).owed:
         if task["source"]["subject"] == named:
             ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
@@ -2031,7 +2031,7 @@ def working(page_dir, line, subject="page"):
     page's open task on that subject, so a test can say what it does next. Returns the
     start's record."""
     from leaf.log import event_log as log_model
-    from leaf.records.todos import TodoReading
+    from leaf.records.tasks import TaskReading
     from leaf.records.work import page_subject
 
     named = (
@@ -2042,7 +2042,7 @@ def working(page_dir, line, subject="page"):
     task = next(
         (
             task
-            for task in TodoReading(log_model.read_events(page_dir)).owed
+            for task in TaskReading(log_model.read_events(page_dir)).owed
             if task["source"]["subject"] == named
         ),
         None,

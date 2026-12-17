@@ -487,7 +487,7 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     def goal_of(steps):
         append("plan", steps=steps)
         reading = plans_model.plan_reading(
-            log, set(), todos_model.TodoReading(log).todos
+            log, set(), todos_model.TaskReading(log).todos
         )
         assert reading is not None
         [goal] = reading["steps"]
@@ -598,7 +598,7 @@ def test_a_heading_over_dropped_records_reads_dropped_while_an_empty_heading_wai
         ],
         [
             record
-            for record in todos_model.TodoReading(log).todos
+            for record in todos_model.TaskReading(log).todos
             if record["id"] == done_todo["id"]
         ],
     ) == ("waiting", None, "agent", 1, 2)
@@ -1323,7 +1323,7 @@ def test_any_agent_session_can_end_a_todo_another_started(task_log):
     todo = append("todo", session="opener", subject={"kind": "page"}, title="Plan")
     append("start", session="worker", item=todo["id"], text="Working")
     completed = append("task_status", session="third", item=todo["id"], state="failed")
-    [ended] = todos_model.TodoReading(log).todos
+    [ended] = todos_model.TaskReading(log).todos
     assert (ended["state"], ended["outcome"]) == ("ended", "failed")
     assert ended["end"]["event"]["id"] == completed["id"]
 
@@ -1396,7 +1396,7 @@ def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     assert open_todos(state_json(page_dir)) == []
     ended = {
         item["id"]: item
-        for item in todos_model.TodoReading(events_model.read_events(page_dir)).todos
+        for item in todos_model.TaskReading(events_model.read_events(page_dir)).todos
     }[todo["id"]]
     assert (ended["state"], ended["outcome"], ended["end"]["detail"]) == (
         "ended",
@@ -1405,7 +1405,7 @@ def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     )
     assert (
         todo["id"]
-        not in todos_model.TodoReading(events_model.read_events(page_dir)).starts
+        not in todos_model.TaskReading(events_model.read_events(page_dir)).starts
     )
 
 
@@ -2525,7 +2525,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     tid = todo["id"]
 
     def reading():
-        return todos_model.TodoReading(events_model.read_events(page_dir))
+        return todos_model.TaskReading(events_model.read_events(page_dir))
 
     # Created with default `--status active` -> `waiting`.
     [served] = open_todos(state_json(page_dir))

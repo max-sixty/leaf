@@ -1324,4 +1324,4 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "turn": None,
         "turn_closed": "2026-10-28T12:00:00+00:00",
     }
-    assert activity_model.left_owed(state) == [obligation]
+    assert activity_model.answers_left(state) == [obligation]

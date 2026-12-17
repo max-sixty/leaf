@@ -604,7 +604,7 @@ def test_c_comments_on_what_the_user_is_located_in(browser, serve):
     # A decision: the anchored comment box opens on the question rather than on the option the
     # walk happens to stand the user on, and rather than on the page.
     page.keyboard.press("m")
-    expect(page.locator("#shape-decision")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#shape-decision")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("c")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text(
@@ -630,7 +630,7 @@ def test_c_comments_on_what_the_user_is_located_in(browser, serve):
     rewrite_action = suggestion_control(page, "sug-window", "accept")
     rewrite_action.focus()
     expect(rewrite_action).to_be_focused()
-    expect(page.locator("#sug-window")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-window")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("c")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text("rewrite")
@@ -1089,7 +1089,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
 
     # And with it shut, which is every other reading below.
     page.locator("#shape .lf-settle").focus()
-    expect(page.locator("#shape-decision")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#shape-decision")).to_have_attribute("data-lf-question", "1")
     # The count is completion, not the open walk's position, so focus leaves it stable.
     expect_obligations_answered(page, "1/3")
 
@@ -1117,7 +1117,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     # completion count remains stable.
     expect_obligations_answered(page, "1/3")
     expect(page.locator("#shape .lf-settle")).to_be_focused()
-    expect(page.locator("#shape-decision")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#shape-decision")).to_have_attribute("data-lf-question", "1")
 
     # And the press means that thread, so the next line joins the one the first line
     # opened rather than starting another on the obligation or the widget. Whichever surface
@@ -1141,7 +1141,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     # the frame before the paint, and stays green while a ring lands here a frame later.
     page.locator("#picked .lf-pick").first.focus()
     rendered(page)
-    assert page.locator("[data-lf-obligation]").count() == 0, (
+    assert page.locator("[data-lf-question]").count() == 0, (
         "an answered group wears the ring the switch was not about"
     )
 
@@ -1628,7 +1628,7 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
 
     # From a focused obligation, where `c` would comment on the obligation instead.
     page.keyboard.press("m")
-    expect(page.locator("#pick-group")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#pick-group")).to_have_attribute("data-lf-question", "1")
     expect(
         page.locator(".lf-anchored-comment-box-rest")
     ).to_have_accessible_description("Comment on group · Direction")

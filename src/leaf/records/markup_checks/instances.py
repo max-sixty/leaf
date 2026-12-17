@@ -16,8 +16,8 @@ from leaf.records.markup_checks.markup import (
 )
 from leaf.source.data_contracts import declared_data_bindings
 from leaf.source.layer import selectable_packages
-from leaf.source.obligation_sources import group_tags, widget_groups
 from leaf.source.passages import element_name
+from leaf.source.question_sources import group_tags, widget_groups
 from leaf.source.registry.contract import (
     RegistryError,
     authored_inert,
@@ -300,7 +300,7 @@ def attribute_slot_errors(
 
 def _asking_widget_groups(document: SourceDocument, registry: dict):
     """Non-inline active asking widgets outside exhibits, paired with their enclosing
-    group (`obligation_sources.widget_groups`)."""
+    group (`question_sources.widget_groups`)."""
     for rec, group in widget_groups(document, registry):
         entry = registry[rec["tag"]]
         if (
@@ -313,7 +313,7 @@ def _asking_widget_groups(document: SourceDocument, registry: dict):
 
 def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """Each widget a page asks with has a question to show on On Me: the name of the
-    named group round it (`obligation_sources.widget_groups`), else the widget's own
+    named group round it (`question_sources.widget_groups`), else the widget's own
     `label` (`passages.element_name`), the words On Me lists and the agent hears. A
     question with no words, as where neither the widget nor a group round it has a
     non-empty `label` or (for a group) opening heading, is refused (`unnamed-question`).

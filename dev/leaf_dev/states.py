@@ -1918,7 +1918,7 @@ def on_me_thread_choice(page: Page) -> None:
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
     on_me(page)
-    card = page.locator('.lf-fp-on-item[data-lf-obligation-id="widget:pr-timing"]')
+    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:pr-timing"]')
     card.scroll_into_view_if_needed()
     card.focus()
 
@@ -1927,7 +1927,7 @@ def on_me_choice(page: Page) -> None:
     """A described choice card in On Me, before answering."""
     on_me(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-obligation-id="widget:decision-dedupe"]'
+        '.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]'
     )
     card.scroll_into_view_if_needed()
 
@@ -1936,7 +1936,7 @@ def on_me_choice_answered(page: Page) -> None:
     """The result and Undo replacing a described choice on its retained card."""
     on_me_choice(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-obligation-id="widget:decision-dedupe"]'
+        '.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]'
     )
     card.locator(".lf-fp-answer").first.click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
@@ -1946,7 +1946,7 @@ def on_me_long_answer_held(page: Page) -> None:
     """A card's answer too long for its line, held to one line beside its Undo."""
     on_me(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-obligation-id="widget:release-query-playground"]'
+        '.lf-fp-on-item[data-lf-question-id="widget:release-query-playground"]'
     )
     card.scroll_into_view_if_needed()
     card.locator(".lf-fp-commit").click()
@@ -3383,7 +3383,7 @@ def card_ask_by_keyboard(page: Page) -> None:
     of the floating panel's view of it on a phone."""
     page.keyboard.press("m")
     page.wait_for_function(
-        f"() => document.activeElement?.matches('{THREAD} [data-lf-obligation]')"
+        f"() => document.activeElement?.matches('{THREAD} [data-lf-question]')"
     )
     settle(page)
 
@@ -3527,7 +3527,7 @@ def ask_by_keyboard(page: Page) -> None:
     """The next open obligation, a question's group, reached with `m`: its ring and its
     marker in view."""
     page.keyboard.press("m")
-    page.locator("[data-lf-obligation]").first.wait_for()
+    page.locator("[data-lf-question]").first.wait_for()
 
 
 def steps_in_view(page: Page) -> None:

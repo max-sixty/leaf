@@ -773,7 +773,7 @@ const onListItemView = <Msg>(
       .attr("data-lf-answered", item.answered ? "" : undefined)
       .attr("data-lf-list", item.list)
       .attr("data-lf-key", item.key)
-      .attr("data-lf-obligation-id", item.obligationId ?? undefined)
+      .attr("data-lf-question-id", item.obligationId ?? undefined)
       .attr("data-lf-walked", item.walked ? "" : undefined)
       .children(
         h.div
@@ -832,7 +832,7 @@ const onListItemView = <Msg>(
     .attr("data-lf-list", item.list)
     .attr("data-lf-state", item.state)
     .attr("data-lf-key", item.key)
-    .attr("data-lf-obligation-id", item.obligationId ?? undefined)
+    .attr("data-lf-question-id", item.obligationId ?? undefined)
     .attr("data-lf-open", item.opened ? "" : undefined)
     .attr("data-lf-walked", item.walked ? "" : undefined)
     .children(

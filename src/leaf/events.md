@@ -403,7 +403,7 @@ user-resolved thread (below) leave a resolved thread resolved.
 A user's `resolve` takes a thread off their list and retires the questions the agent
 asked them there, without settling anything the agent owes: any unanswered update or
 thread-widget answer stays owed, and the agent's reply lands in that thread
-(`events.owed_updates`). A thread that the user resolved reopens when either side sends `reopen` (`leaf thread
+(`events.updates_to_answer`). A thread that the user resolved reopens when either side sends `reopen` (`leaf thread
 reopen` for the agent), when the user posts a substantive reply or edits a message there,
 or when the agent asks the user something there (in words or with a widget). Any other agent
 message in a user-resolved thread — including the result of promised work — is recorded
@@ -429,12 +429,12 @@ How user messages, resolves, and replies affect obligations in a thread:
 
 - **Widget obligations (state-answered):** While a thread is open, a user message sent
   after a thread widget's obligation hands that obligation to the agent (still open)
-  until the agent answers that update (`obligations.thread_obligation_readings`). A thread
+  until the agent answers that update (`questions.thread_question_readings`). A thread
   anchored on a page widget's obligation works the same way: commenting removes the
   obligation from the user's On Me list while the owed reply is on the agent's list, even
   if the user resolves the thread (`obligations.anchors_with_agent`). Once the agent
   replies, the obligation returns to On Me unless an open to-do names it in `gates`
-  (`obligations.apply_todo_gates`), so the delivery of the user's words lists the page
+  (`obligations.apply_task_gates`), so the delivery of the user's words lists the page
   obligations they hold under `discussed` (`obligations.discussed_in_thread`), for the
   agent to name those its `--todo` answer serves. When delivering the user's reply, Leaf
   lists any thread-widget question earlier in the thread under `waiting`, because no page

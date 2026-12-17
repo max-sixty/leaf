@@ -56,7 +56,7 @@ from leaf.source.structure import (
 #               reading given the log's outcomes drops here what drops there — and a
 #               widget whose decision leaves nothing showing goes with its slots
 #               (settledAway there, `gone` here). Its values are also the vocabulary's
-#               decision verbs, which is where `obligations` reads them from.
+#               decision verbs, which is where `questions` reads them from.
 #   `owners` with content markup  direct prose members remain readable inside a
 #               data widget; its other body content is source notation, withheld.
 #   `verbs`, record kind "body"  the verb whose detail text becomes this

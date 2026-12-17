@@ -13,7 +13,7 @@ final reply and an advisor that prompts the agent. They split its results by who
 act on them: Leaf writes a result only where the fork's answer settles it, an ask On
 Me or the repair of a stale passage, and everything else reaches the agent as a
 message, which it acts on or forks off, so for those findings alone the fork is the
-advisor they otherwise rejected. Only the agent opens a to-do on its own list, since
+advisor they otherwise rejected. Only the agent opens a task on its own list, since
 that list holds work the user wants done.
 
 Four principles, the user's, bound what the fork may do:
@@ -24,7 +24,7 @@ Four principles, the user's, bound what the fork may do:
   and starts only while no turn has opened since the fork read the conversation.
 - The user never meets it. What it writes is the agent's own record, authored by the
   agent's session with nothing marking the fork, and it adds no mark, message, status
-  or control of its own: the user rejected marking its to-dos "added by Leaf" as a
+  or control of its own: the user rejected marking its tasks "added by Leaf" as a
   second entity on the page. The repair fork is the exception: its row shows under
   the prompt as any agent's does. Leaf starts it only in the permission modes that
   keep its calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`);
@@ -118,7 +118,7 @@ showed them, such as whether a build installed, the message usually holds an
 `lf-options`, as "Ask for a pick" has the agent write it, so the pick shows as its
 state, `1`–`9` answer it, and a reply in words leaves it open, passing it to the
 agent until the agent answers. Any other ask, such as what an error the user saw
-said, is the message with an obligation: On Me lists it until the user replies or
+said, is the message asking it as a question: On Me lists it until the user replies or
 settles it, and their reply reaches the agent as any reply does. Where Leaf refuses the
 message (`check_markup`), or the writer gives none, as when its call fails, the writer
 has no next attempt, so Leaf asks nothing and hands the agent the message or the notes
@@ -129,7 +129,7 @@ the answer already. An ask
 that asks an earlier question again, such as a step the user took that didn't work
 or a choice they closed without picking, names it, and Leaf asks it in its thread
 (`thread.ask_again`), a question first asked in words under its own id, as the
-agent's `--obligation <id>` does (`obligations`), reopening the thread if the user
+agent's `--question <id>` does (`questions`), reopening the thread if the user
 closed it. Any other opens a thread of its own, on
 the passage the ask concerns where the fork names its words, and otherwise on the
 page as a whole. The page places those words as it places any quote: where it doesn't
@@ -164,12 +164,12 @@ agent restating such a choice in chat as an ask nothing holds, and opens a secon
 thread on it.
 
 The user asked for the routes a question asked well takes, a widget that asks or a
-thread, rather than an ask written as a to-do on the user titled from the chat line,
-whose long title `m` left cut to half a line in the panel. The user removed to-dos on
-the user altogether (`todos`): what is asked of the user is answered through the
+thread, rather than an ask written as a task on the user titled from the chat line,
+whose long title `m` left cut to half a line in the panel. The user removed tasks on
+the user altogether (`tasks`): what is asked of the user is answered through the
 widget or thread it stands on, never a Done Leaf adds, so a step is asked in a thread
 too. A clarifying reply such as "where do I run it?" answers it, as any reply does,
-until the agent's answer reopens it (`obligations`).
+until the agent's answer reopens it (`questions`).
 
 The fork reads each page's words as `passages.page_passages` reads them with each
 popover's in place, a block to a line (`page_text`), excluding what a widget's module
@@ -389,7 +389,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
 
     It is shown the page's On Me, and the questions the agent asked that still stand
     while the next move is the agent's, as a choice does once the user answers it with
-    a question of their own (`obligations`). On Me lists such a question again once
+    a question of their own (`questions`). On Me lists such a question again once
     the agent has answered or ended the work its answer took on, so the fork asks
     none of them. It is shown the
     questions the agent asked in a thread message, in words or by a widget, that On Me
@@ -397,20 +397,21 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
     ended (answered, or its thread closed), so it words one anew only to ask it again
     under its id. A message of the user's, which an update records, asks the user
     nothing and is in neither list. It is also shown each item the agent has started,
-    with the line its start gives it (`todos.item_starts`), and last the page's words
+    with the line its start gives it (`tasks.item_starts`), and last the page's words
     as the user reads them, a block to a line (`page_text`)."""
     from leaf.agents.thread import widget_question
     from leaf.base.files import latest_revision
-    from leaf.records.todos import item_starts
+    from leaf.records.tasks import item_starts
 
     threads = {thread["id"]: thread for thread in state["threads"]}
-    obligations = {item["id"]: item for item in state["obligations"]}
+    questions = {item["id"]: item for item in state["questions"]}
+    tasks = {item["id"]: item for item in state["tasks"]}
     updates = {workflow["id"]: workflow for workflow in state["workflows"]}
 
     # What each message asking a question says now, edits included: a question asked
     # again stands on its newest message, while its record keeps the first one's
     # words.
-    asking = {record.get("message") for record in state["obligations"]}
+    asking = {record.get("message") for record in state["questions"]}
     said = {}
     for event in events:
         if event["kind"] == "edit" and event["message"] in said and "text" in event:
@@ -448,18 +449,14 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
 
     # A row stands for its thread, which may hold more than one question (`also`).
     on_me = [
-        question(record)
-        if (record := obligations[identity])["source"]["kind"] in ("message", "widget")
+        question(questions[identity])
+        if row["kind"] == "question"
         else "an update of the user's to send again"
         for row in state["on_lists"]["on_user"]
         for identity in (row["id"], *row["also"])
     ]
-    # The agent's questions alone: an update or a to-do asks the user nothing.
-    asking_user = [
-        record
-        for record in state["obligations"]
-        if record["source"]["kind"] in ("message", "widget")
-    ]
+    # The agent's questions alone: a task asks the user nothing.
+    asking_user = state["questions"]
     gated = [
         question(record)
         for record in asking_user
@@ -468,7 +465,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
 
     def ended(record: dict) -> str | None:
         """How a question On Me no longer holds ended, or None while it stands: the
-        user's answer, or a resolve of its thread (`obligations`), by whoever the
+        user's answer, or a resolve of its thread (`questions`), by whoever the
         thread stands resolved by where it still does."""
         if record["state"] == "ended":
             return "answered"
@@ -493,9 +490,9 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
             )
     started = []
     for item, start in item_starts(events).items():
-        todo = obligations.get(item)
-        if todo and todo["source"]["kind"] == "todo" and todo["state"] != "ended":
-            about = f'the agent\'s to-do "{todo["prompt"]["text"]}"'
+        task = tasks.get(item)
+        if task and task["source"]["kind"] == "promise" and task["state"] != "ended":
+            about = f'the agent\'s task "{task["prompt"]["text"]}"'
         elif item in updates:
             subject = updates[item]["subject"]
             about = (
@@ -1069,8 +1066,7 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
     with the line telling the agent: the agent's message asking it, posted as the
     agent's `leaf thread` command posts its text, so the HTML in it draws
     (`drawn_markup`). A widget in it that asks, such as a choice (`threads.md`, "Ask
-    for a pick"), asks the question, and otherwise the message asks with an
-    obligation. Where Leaf refuses the message, as for HTML that doesn't validate or
+    for a pick"), asks the question, and otherwise the message asks it in words. Where Leaf refuses the message, as for HTML that doesn't validate or
     a picture the page hasn't got, nothing is posted for it: the record is None, and
     the line, which the agent owes, hands the agent the ask and why, so it asks the
     user itself. One that asks an earlier question `again` asks it in its
@@ -1162,10 +1158,10 @@ def _found(
     )
 
 
-def _put(page_dir, page, title, text, identity, obligation, passage) -> tuple:
+def _put(page_dir, page, title, text, identity, question, passage) -> tuple:
     """The thread putting one ask On Me as the agent's own in `page`, an open
-    transaction, on `passage` where it names one, with an obligation where no widget
-    in it asks, and what Leaf noted beside it, as `thread create --quote` notes where
+    transaction, on `passage` where it names one, asking in words (`question`) where
+    no widget in it asks, and what Leaf noted beside it, as `thread create --quote` notes where
     the page's files don't show `passage` once; refused as the agent's message is,
     where its HTML doesn't validate (`check_markup`)."""
     from leaf.agents.thread import open_thread
@@ -1176,7 +1172,7 @@ def _put(page_dir, page, title, text, identity, obligation, passage) -> tuple:
         text,
         passage,
         title=title,
-        obligation=obligation,
+        question=question,
         identity=identity,
     )
 
@@ -1224,10 +1220,10 @@ def _told(
     thread, or the thread of the question `again` it asks again), what Leaf noted
     beside it (`found`), and whether a widget in it asks or the user's reply answers
     it."""
-    from leaf.log.obligations import question_ids
+    from leaf.log.questions import question_ids
 
     if record["kind"] == "reply":
-        if "obligation" in record:
+        if "question" in record:
             # In words: under the question's own id, or the reply's where it asks a
             # choice's question anew.
             [question] = question_ids(record)
@@ -1249,7 +1245,7 @@ def _told(
     quoted = "\n".join(f"> {line}" for line in text.splitlines())
     answer = (
         "the user's reply reaches you as any reply does"
-        if record.get("obligation")
+        if record.get("question")
         else "the user's answer in its widget reaches you as any answer does"
     )
     withdraw = f"leaf thread resolve {path} {record['id']}"

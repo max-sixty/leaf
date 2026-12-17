@@ -56,13 +56,13 @@ def with_state(answer: dict, state: dict, sent: dict) -> dict:
     The state is read after admission has released its transaction, and a refusal
     carries it too, which restores the tab from current truth, other tabs' updates
     included. An acceptance also says whether the event owes the agent an answer: its
-    update stands among those the agent owes (`obligations.update_obligation`), which
+    update's task stands among those the agent owes an answer (`tasks.update_task`), which
     a reader such as leaf.page's Worker, starting the hosted agent's turn, takes from
     here rather than from the state, which may come as changes."""
     if answer["ok"]:
         answer = {
             **answer,
-            "needs_reply": answer["event"]["id"] in state["activity"]["obligations"],
+            "needs_reply": answer["event"]["id"] in state["activity"]["answers"],
         }
     return {**answer, "state": sent}
 

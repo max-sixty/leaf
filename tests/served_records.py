@@ -7,7 +7,7 @@ every field the server sends and cannot omit one the runtime relies on. `thread`
 test to change only the fields the server sends; `gestures` holds an admitted edit, undo, refusal
 and revision sequence shared across runtimes; `tails` holds answers that complete a
 reading the browser holds, each beside that reading and the whole answer;
-`obligation_values` holds typed values
+`question_values` holds typed values
 folded by Python for comparison with the browser; `state_definitions` holds the
 operation definitions Python records, for the browser's comparison of them; `readings`
 holds served readings whose premise is the case under test, each its threads, workflows
@@ -36,7 +36,7 @@ from leaf.log.projection import (
     attribute_marks,
     authored_rank,
     folded_value,
-    obligation_value,
+    question_value,
 )
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import state_definition
@@ -222,7 +222,7 @@ def build() -> dict:
     threads = {thread["id"]: thread for thread in records["threads"]}
     workflows = {workflow["id"]: workflow for workflow in records["workflows"]}
     return {
-        "obligation_values": obligation_value_cases(),
+        "question_values": question_value_cases(),
         "thread": threads["e1"],
         "workflow": workflows["e4"],
         # The whole answer for a page with an empty log.
@@ -406,7 +406,7 @@ def _served_obligation_row() -> dict:
     )
 
 
-def obligation_value_cases():
+def question_value_cases():
     """Shared typed-value fixtures: Python's projection reader supplies expected output.
 
     These isolate the state boundary from event admission, pairing authored markup
@@ -467,7 +467,7 @@ def obligation_value_cases():
                 }
             )
         projection = StateProjection(held, {}, held, {}, {}, {})
-        value, present = obligation_value(
+        value, present = question_value(
             "owner",
             "set",
             spec,

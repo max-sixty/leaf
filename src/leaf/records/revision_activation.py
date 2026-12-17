@@ -208,7 +208,7 @@ def _activate_checked(page, checked, event=None, *, follow: Sequence[dict] = ())
             **history,
         }
         # A stamp may take back the decision that resolved a quoted thread, and a
-        # reply may close it (`--resolve`) or start its to-do (`--running`). Admit
+        # reply may close it (`--resolve`) or start its task (`--running`). Admit
         # them together before reading reanchors or making the revision discoverable.
         if follow:
             accepted, *_ = append_all_admitted(page, [event, *follow], view=view)

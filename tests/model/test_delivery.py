@@ -1738,7 +1738,7 @@ def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
 
 def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_dir):
     """A delivery whose only event in a thread is `resolve` omits settled messages,
-    summaries, and widget gestures while keeping any still-owed user turn (`owed_updates`),
+    summaries, and widget gestures while keeping any still-owed user turn (`updates_to_answer`),
     and mixed `reply` + `resolve` or `reopen` still carry prior context."""
     stamp_version(page_dir)
     # Admitted, so the comment records the element its anchor names (`about`).

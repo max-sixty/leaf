@@ -9,7 +9,7 @@ browser's clock. A missed hide expires after 45 seconds.
 Checks retain their own revision, log position, viewport, scheme and sequence.
 Their first server receipt is preserved when later context reports repeat them;
 a fresh context can therefore carry older checks. These observations are neither
-events nor obligations and cannot affect semantic state or document activation.
+events nor questions or tasks and cannot affect semantic state or document activation.
 The replaceable record (`USER_VIEWS`) is independently locked and pruned on
 writes after one day.
 

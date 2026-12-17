@@ -340,10 +340,10 @@ def test_the_obligation_walk_lands_on_a_suggestion_the_reveal_just_opened(
     they had already seen."""
     page = open_page(browser, serve(COLLAPSED_PAGE))
     page.keyboard.press("m")
-    expect(page.locator("#sug-now[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#sug-now[data-lf-question]")).to_have_count(1)
     page.keyboard.press("m")
     expect(page.locator("#later")).to_have_attribute("open", "")
-    expect(page.locator("#sug-boxes[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#sug-boxes[data-lf-question]")).to_have_count(1)
     # The arrival stands on the suggestion; what the reveal has to have done is leave the
     # control that answers it a thing the user can reach, which a display:none control
     # is not.

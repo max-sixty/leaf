@@ -1488,7 +1488,7 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     page.wait_for_function("() => !packageReader.presentation.primary")
     panel_control(page, "queue").click()
     page.locator(
-        f'{PANEL} [data-lf-obligation-id="widget:channel-options"]'
+        f'{PANEL} [data-lf-question-id="widget:channel-options"]'
     ).get_by_role("button", name="Show", exact=True).click()
     panel_settled(page, view="thread")
     in_panel = page.locator(PANEL_THREAD).locator("lf-option#email")

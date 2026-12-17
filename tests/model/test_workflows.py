@@ -851,7 +851,7 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
         }
 
     thread = {"kind": "thread", "id": "root"}
-    owed = obligations_model.update_obligation(
+    owed = obligations_model.update_task(
         "newer", thread, "root", "newer", next_actor="agent"
     )
     serves = owed["id"]
@@ -916,7 +916,7 @@ def test_served_workflows_list_the_strongest_first():
             "obligation": obligation,
         }
 
-    handed_back = obligations_model.update_obligation(
+    handed_back = obligations_model.update_task(
         "back", {"kind": "thread", "id": "root"}, "root", "back", next_actor="user"
     )
 

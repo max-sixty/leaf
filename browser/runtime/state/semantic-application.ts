@@ -588,7 +588,7 @@ function localOnLists(
 }
 
 /* The records this tab's sends publish before the server has read them, in the served
- * record's shape (`obligations.update_obligation`): the answer a message it is sending
+ * record's shape (`obligations.update_task`): the answer a message it is sending
  * is owed, one per thread for the newest, as the server's reply to the newest answers
  * every message before it. Each local workflow names the record it serves. */
 function localUpdates(workflows: readonly Workflow[]) {

@@ -59,7 +59,7 @@ from leaf.records.authored_checks.admission import (
 from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.records.markup_checks.instances import question_errors
 from leaf.source import layer as layer_model
-from leaf.source import obligation_sources as obligation_sources_model
+from leaf.source import question_sources as obligation_sources_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.registry.validation import incoming_registry
@@ -294,7 +294,7 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
 
     def prompts(body):
         document = SourceDocument(f"<main>{body}</main>")
-        return obligation_sources_model.obligation_sources(document, registry).prompts
+        return obligation_sources_model.question_sources(document, registry).prompts
 
     # The label or opening heading (alone or in an <hgroup>) names the question,
     # wherever the widget stands in the group; several widgets in one group share it.
@@ -1763,7 +1763,7 @@ def test_the_agent_answers_with_an_emoji_as_with_words(page_dir):
     [thread] = event_folds_model.build_threads(
         events_model.read_events(page_dir), {}
     ).values()
-    assert event_folds_model.owed_updates(thread) == []
+    assert event_folds_model.updates_to_answer(thread) == []
 
 
 def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):

@@ -109,7 +109,7 @@ import {
   standsWithheld,
   unregisterMarginRow,
 } from "./margin-layout.js";
-import type { CutHome, LaneHome } from "./margin-carriers.js";
+import { standHome, type CutHome, type LaneHome } from "./margin-carriers.js";
 import { foldedRowsAtom } from "./pin-seating.js";
 
 import {
@@ -1833,6 +1833,7 @@ export function createMarginProjection({
     row: rowReading,
     homes: railHomes,
     homesDrawn,
+    standHome,
     landing: landingFor,
     mountRail: (toolbar, nav) => {
       railNav = nav;

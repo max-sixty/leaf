@@ -80,7 +80,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import { THREAD_CARD } from "./margin-layout.js";
-import { ROOT_LANE,                               } from "./margin-carriers.js";
+import { ROOT_LANE,               } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -151,6 +151,8 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
+
+
 
 
 
@@ -996,6 +998,20 @@ export function createMarginRail            (host                      ) {
     },
   });
 
+  // A frame or carrier the rail draws, standing as its key's box for the layout, which
+  // writes where it stands (margin-carriers.js, `standHome`).
+  const StandHome = Mount.make(
+    "MarginRail.home",
+    { args: { key: Schema.String }, beforeCommit: true },
+    (box             , { key }) => {
+      const release = host.standHome(key, box);
+      return Effect.never.pipe(
+        Effect.ensuring(Effect.sync(release)),
+        Effect.as(Component.noop),
+      );
+    },
+  );
+
   // The rail has drawn the homes the layout last published, which ends the layout's pass.
   const Placed = Command.make("MarginRail.placed", { args: {} }, () =>
     Effect.sync(() => {
@@ -1034,15 +1050,15 @@ export function createMarginRail            (host                      ) {
       // The frames, outermost first, the innermost holding `inner`.
       const chain = (
         className        ,
-        frames                      ,
+        frames                   ,
         inner              ,
       )                     => {
         let node                     = null;
         for (const frame of frames.toReversed())
           node = h.div
-            .key(frame.key)
+            .key(frame)
             .class(className)
-            .style(frame.style)
+            .onMount(StandHome({ key: frame }))
             .children(node ?? inner);
         return node;
       };
@@ -1054,7 +1070,7 @@ export function createMarginRail            (host                      ) {
               ? h.div
                   .key(item.key)
                   .class("lf-ui lf-margin-carrier")
-                  .style(item.style)
+                  .onMount(StandHome({ key: item.key }))
                   .children(item.rows.map(row))
               : chain("lf-margin-cut", item.frames, items(item.items)),
         );

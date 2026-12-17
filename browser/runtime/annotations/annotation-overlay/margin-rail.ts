@@ -80,7 +80,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import { THREAD_CARD } from "./margin-layout.js";
-import { ROOT_LANE, type HomeFrame, type LaneHome } from "./margin-carriers.js";
+import { ROOT_LANE, type LaneHome } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
@@ -161,6 +161,8 @@ export type RailHost<Registered = unknown> = {
   readonly homes: Atom.Atom<readonly LaneHome<string>[]>;
   // The rail has drawn the homes it read.
   readonly homesDrawn: () => void;
+  // A frame or carrier box the rail draws for `key`, until the release it returns.
+  readonly standHome: (key: string, box: HTMLElement) => () => void;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
   // The landing asked of the row for `key`, if any.
   readonly landing: (key: string) => Atom.Atom<Landing | null>;
@@ -996,6 +998,20 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   });
 
+  // A frame or carrier the rail draws, standing as its key's box for the layout, which
+  // writes where it stands (margin-carriers.js, `standHome`).
+  const StandHome = Mount.make(
+    "MarginRail.home",
+    { args: { key: Schema.String }, beforeCommit: true },
+    (box: HTMLElement, { key }) => {
+      const release = host.standHome(key, box);
+      return Effect.never.pipe(
+        Effect.ensuring(Effect.sync(release)),
+        Effect.as(Component.noop),
+      );
+    },
+  );
+
   // The rail has drawn the homes the layout last published, which ends the layout's pass.
   const Placed = Command.make("MarginRail.placed", { args: {} }, () =>
     Effect.sync(() => {
@@ -1034,15 +1050,15 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       // The frames, outermost first, the innermost holding `inner`.
       const chain = (
         className: string,
-        frames: readonly HomeFrame[],
+        frames: readonly string[],
         inner: RailChildren,
       ): RailContent | null => {
         let node: RailContent | null = null;
         for (const frame of frames.toReversed())
           node = h.div
-            .key(frame.key)
+            .key(frame)
             .class(className)
-            .style(frame.style)
+            .onMount(StandHome({ key: frame }))
             .children(node ?? inner);
         return node;
       };
@@ -1054,7 +1070,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               ? h.div
                   .key(item.key)
                   .class("lf-ui lf-margin-carrier")
-                  .style(item.style)
+                  .onMount(StandHome({ key: item.key }))
                   .children(item.rows.map(row))
               : chain("lf-margin-cut", item.frames, items(item.items)),
         );

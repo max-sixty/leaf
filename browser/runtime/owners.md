@@ -194,6 +194,7 @@ where a package answers with the browser's own call instead.
 | The box on screen showing a draft, and the listed drafts none shows (put away)                        | `records/draft-editors.js` `shownIn`, `putAwayDraftsAtom`                              |
 | The draft a text field holds, which an error about that draft covers                                  | `records/draft-editors.js` `draftIn`                                                   |
 | Which obligations a region of the page holds                                                          | `records/obligations/place.js` `readObligations`                                       |
+| Latest undoable user widget action standing in a region of the page                                   | `records/undo.js` `readUndo`                                                           |
 | The element a widget's obligation answers at                                                          | `records/obligations/place.js` `obligationSource`                                      |
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                        | `readings/addressable-names.js` `titledElement`                                        |

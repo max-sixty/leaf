@@ -1,5 +1,6 @@
-/* lf-group's Comment button anchored to the top-right corner of a heading-led group's
- * opening heading, which is padded clear of the mark on screen. */
+/* lf-group's corner mark toolbar (Undo beside Comment), anchored to the top-right corner
+ * of a heading-led group's opening heading, which is padded clear of the shown marks on
+ * screen. */
 lf-group {
   position: relative;
   anchor-scope: --lf-group-head;
@@ -7,7 +8,7 @@ lf-group {
 lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
   anchor-name: --lf-group-head;
 }
-.lf-group-comment {
+.lf-group-controls {
   position: absolute;
   position-anchor: --lf-group-head;
   z-index: 1;
@@ -18,6 +19,12 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
   lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
     padding-inline-end: calc(
       var(--lf-block-control-inset) + var(--lf-aim-floor) + var(--lf-clear)
+    );
+  }
+  lf-group[id]:has(> .lf-group-controls > .lf-group-undo)
+    > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+    padding-inline-end: calc(
+      var(--lf-block-control-inset) + 2 * var(--lf-aim-floor) + var(--lf-clear)
     );
   }
   [data-lf-exhibit] lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {

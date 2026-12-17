@@ -4727,7 +4727,10 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     async def send(message):
         sent.append(message)
 
-    anyio.run(app, remote_scope, receive, send)
+    # A thread of its own runs the app's loop: the session's sync Playwright loop
+    # can be current on this worker's main thread, where asyncio refuses a second.
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(anyio.run, app, remote_scope, receive, send).result()
     start = next(msg for msg in sent if msg["type"] == "http.response.start")
     response_headers = {k.decode().lower(): v.decode() for k, v in start["headers"]}
     remote_html = b"".join(

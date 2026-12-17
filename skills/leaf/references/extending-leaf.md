@@ -290,11 +290,11 @@ verbs.
 ## Reading the page and content helpers
 
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
-`readObligations(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
-`sourceInline` inside atoms/queries, and use `says`, `named`, `data-body.js`, or
-`phrasing` inside `Mount`s and `Command`s so generated `data-lf-gen` chrome is excluded;
-`drawnFrom(element)` gives the `Source` an element was drawn from. `nameOf`,
-`anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
+`readObligations(get, regionId)`, `readThreads(get, regionId)`, `readUndo(get, regionId)`
+(undo label or null; `TakeBack.make({})` undoes it), `sourceText`, and `sourceInline` in
+atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in `Mount`s/`Command`s to
+exclude `data-lf-gen` chrome. `drawnFrom(element)` gives an element's `Source`.
+`nameOf`, `anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
 `Inline` (see `/runtime/lib/inline.js`). Mark generated page words with `data-lf-said`.
 On a generated view holder (`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-members]`),
 search reads its active view; quotes without `datum` resolve only in its first view,

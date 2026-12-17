@@ -431,11 +431,17 @@ function coverIn(
       const read = drawnWords + controls.length;
       visitInside(node, style);
       // A box that draws round no words or controls is what it draws, as a meter's
-      // track is.
+      // track is. A painted sticky bar other than the target is kept clear whole, as
+      // a pin by what it heads passes under it (margin-carriers.js).
+      // TODO(2026-12-17): stopgap broader than its cause. What cuts the pin is the
+      // header a card declares (`--lf-top`), and seating outside declared headers is
+      // the exact rule, but those cuts move with scroll. Settle this in the review of
+      // margin-marker placement as a whole (#9906).
       if (
         !boxless &&
         !holds &&
-        drawnWords + controls.length === read &&
+        (drawnWords + controls.length === read ||
+          (style.position === "sticky" && node !== target)) &&
         paints(node, style) &&
         node.checkVisibility()
       ) {

@@ -47,18 +47,18 @@ from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-ON_ME = panel_view("queue")
+ON_ME = panel_view("on-list")
 
 
 def open_on_me(page):
     """Open On Me by pointer, unless it stands open, and return its view; another view
     standing open is put away first, by its ✕."""
     shown = page.locator(PANEL).get_attribute("data-lf-open")
-    if shown not in (None, "menu", "queue", "threads"):
+    if shown not in (None, "menu", "on-list", "threads"):
         page.locator(".lf-fp-close").click()
         panel_settled(page, open=False)
     open_on_me_by_pointer(page)
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     return page.locator(ON_ME)
 
 
@@ -82,7 +82,7 @@ def test_on_me_lists_open_and_answered_questions(browser, serve):
 
     page.locator(".lf-fp-leaf").focus()
     page.keyboard.press("Enter")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     show_done(page)
     cards = page.evaluate(ON_ITEM_SAYS)
     assert [(c["id"], c["list"]) for c in cards] == [
@@ -266,7 +266,7 @@ def test_question_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
           window.__lfReadQuestionPresentation = readApplicationPresentation;
           window.__lfPresentDocument = presentDocument;
           const cards = [...document.querySelectorAll(
-            '.lf-fp-view[data-lf-route="queue"] .lf-fp-on-item')];
+            '.lf-fp-view[data-lf-route="on-list"] .lf-fp-on-item')];
           window.__lfQuestionCards = new Map(cards.map(card => [card.dataset.lfKey, card]));
           const honored = document.querySelector('#honored-decision');
           document.querySelector('#live-question-decision').before(honored);
@@ -330,7 +330,7 @@ def test_a_completed_question_persists_and_on_me_says_its_current_answer(
     # question's.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("ArrowDown")
     done = page.locator(f"{ON_ME} .lf-fp-settled")
     expect(done).to_be_focused()
@@ -393,7 +393,7 @@ def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     cards = page.locator(f"{ON_ME} .lf-fp-on-item")
     expect(cards.first).to_be_in_viewport(ratio=1)
     next_top = cards.nth(1).bounding_box()["y"]
@@ -488,9 +488,9 @@ WALKED_PAGE = leaf_page(
 @pytest.mark.parametrize(
     ("route", "key", "first_read", "waiting", "row"),
     [
-        ("queue", "Shift+m", "held", "Loading On Me", ".lf-fp-on-item"),
+        ("on-list", "Shift+m", "held", "Loading On Me", ".lf-fp-on-item"),
         (
-            "queue",
+            "on-list",
             "Shift+m",
             "refused",
             "while the server is offline",
@@ -893,7 +893,7 @@ def test_on_me_follows_a_name_or_an_id_the_page_changes(browser, serve):
     expect(cards).to_have_count(3)
     page.wait_for_function(
         """() => [...document.querySelectorAll(
-          '.lf-fp-view[data-lf-route="queue"] .lf-fp-on-item')].map(card => card.dataset.lfKey)
+          '.lf-fp-view[data-lf-route="on-list"] .lf-fp-on-item')].map(card => card.dataset.lfKey)
           .join() === 'widget:c,widget:b,widget:a'"""
     )
 
@@ -1292,7 +1292,7 @@ def test_a_choice_asked_in_a_thread_answers_on_its_card(browser, serve):
     expect(page.locator("#ship")).to_have_count(0)
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("ArrowDown")
     card = on_card(page, "widget:ship")
     expect(card).to_be_focused()
@@ -1377,7 +1377,7 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
     tail = page.locator("#tail").bounding_box()["y"]
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("ArrowDown")
     card = on_card(page, "widget:ship")
     expect(card).to_be_focused()

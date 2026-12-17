@@ -235,7 +235,7 @@ const PanelStageBody = Schema.Union([
     props: ThreadsListProps,
   }),
   Schema.Struct({
-    kind: Schema.Literal("queue"),
+    kind: Schema.Literal("on-list"),
     props: OnListViewProps,
   }),
   Schema.Struct({
@@ -598,7 +598,7 @@ export function panelWalkModel(stage: PanelStageProps | null, searchMode = "") {
         ? { ...empty, rovingKeys: stops }
         : { ...empty, stops, rovingKeys: stops, defaultAtKey };
     }
-    case "queue": {
+    case "on-list": {
       const stops = onListWalkStops(body.props);
       return { ...empty, stops, rovingKeys: stops };
     }
@@ -1492,7 +1492,7 @@ const stageView = (
         selectedKey: selection.mode === "threads" ? selection.selectedKey : null,
       }),
     );
-  if (body.kind === "queue")
+  if (body.kind === "on-list")
     return base.children(
       onListView(h, body.props, onOnListEvent, callbacks?.partCommands ?? null),
     );
@@ -1682,7 +1682,7 @@ const threadStop = (stage: PanelStageProps, key: string): string | null => {
   const { body } = stage;
   if (body.kind === "threads")
     return threadsWalkStops(body.props).stops.includes(key) ? key : null;
-  if (body.kind !== "queue" || body.props.kind !== "list") return null;
+  if (body.kind !== "on-list" || body.props.kind !== "list") return null;
   for (const group of body.props.groups)
     for (const item of group.items)
       if ("card" in item && item.message?.threadKey === key)
@@ -1708,7 +1708,7 @@ const HearActs = Subscription.make("FloatingPanel.acts", [], () =>
 const rowStop = (stage: PanelStageProps, stops: readonly string[], key: string) =>
   stops.includes(key)
     ? key
-    : stage.body.kind === "queue"
+    : stage.body.kind === "on-list"
       ? (stops.find((stop) => stop === `card:${key}` || stop === `line:${key}`) ?? null)
       : null;
 

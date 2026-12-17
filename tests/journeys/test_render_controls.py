@@ -522,7 +522,7 @@ RING_SCOPE_SURFACE = {
     # frame and shows only for an anchor.
     "target hints": ".lf-select-mode-hint.lf-current",
     "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
-    "On Me": '.lf-floating-panel[data-lf-open="queue"]',
+    "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
@@ -1159,12 +1159,12 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     sweep("focused in the page comment")
     page.keyboard.press("Escape")
 
-    # On Me, the panel's queue view. Waited out rather than pressed past: the close is
+    # On Me, the panel's On-list view. Waited out rather than pressed past: the close is
     # animated, so the next surface would otherwise be read with this one still leaving
     # behind it.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     sweep("focused in On Me")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

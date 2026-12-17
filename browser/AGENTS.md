@@ -42,8 +42,12 @@ covers against its goal and `../skills/leaf/SOUL.md`; a change that meets the go
 simply rewrites the spec and its check. A spec names its check and owner where one
 exists. How the owner meets it, and any exception the user chose for one surface, belong
 in that owner's header and the check's credit. Which specs should also bind other
-authors is still being settled. Leaf targets desktop first, so judge layout at a
-representative desktop viewport.
+authors is still being settled. Desktop is Leaf's primary development focus, but phone
+use should still look good. Judge layout at a representative desktop viewport, and also
+inspect a phone-sized touch viewport whenever a change could look or behave differently
+there — including shared rules with no mobile query, since narrow width, absent hover, and
+the larger `--lf-aim-floor` touch target can cause wrapping, clipping, or overlap on a
+phone alone.
 
 Every UI option left to the user carries a picture of its result. Whoever hands over or
 reviews a UI change both uses it and looks at it (`/developing-leaf`, "Review a UI

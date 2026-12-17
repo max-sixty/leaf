@@ -207,7 +207,7 @@ def _on_user_items(view: dict) -> list[dict]:
     """On Me's rows in the served `view`, in On Me's order
     (`page_summaries.PAGE_SUMMARY` owns the item shape). A row in a thread takes its
     thread's title (null while untitled), as the panel's card heads it
-    (`queueItemProps` in `panel/on-list-controller.js`),
+    (`onListItemProps` in `panel/on-list-controller.js`),
     never the Markdown it was asked in; any other row takes its record's prompt. Each
     names its record's source kind, which says what asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}

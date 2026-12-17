@@ -28,6 +28,10 @@ export const COMMENT_HINT = "Comment…";
 export const REPLY_HINT = "Reply…";
 export const REOPEN_HINT = "Reply to reopen…";
 
+// What the grip a floating surface is carried by says to a resting pointer
+// (annotations/annotation-overlay/surface-grip.js), which no button names.
+export const DRAG_TITLE = "Drag to move";
+
 export type Voice = "agent" | "leaf";
 /** A word said, and who says it. */
 export type Said = { readonly text: string; readonly voice: Voice };

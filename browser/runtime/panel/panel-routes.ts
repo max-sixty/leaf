@@ -39,7 +39,7 @@ export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
 
 // What a press on the leaf opens (`leafOpens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
-  menu: "Page menu",
+  menu: "Menu",
   you: "On Me",
   threads: "Threads",
 } as const);
@@ -64,7 +64,7 @@ export type PanelDoor =
   | "menu"
   | "threads"
   | QueueTab
-  | Extract<PanelRoute["view"], "leaves" | "versions">;
+  | Extract<PanelRoute["view"], "pages" | "versions">;
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }
@@ -73,7 +73,7 @@ export type PanelRoute = (
   | { view: "menu" }
   | { view: "threads" }
   | { view: "queue" }
-  | { view: "leaves" }
+  | { view: "pages" }
   | { view: "versions" }
 ) & {
   thread?: string;

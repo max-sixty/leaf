@@ -21,7 +21,7 @@
  *   inherited `:dir(rtl)`, and watches horizontal strip width changes; a side list's bar
  *   is watched while its thin-width drawer is open, and the selection underline hears its
  *   travel end while it travels.
- * - `TabViews` owns the strip, keys, and view synchronization; `TabSet` wraps it for
+ * - `TabViews` owns the strip, keys, and view synchronization; `Tabs` wraps it for
  *   authored `<lf-tabs>` widgets and `inlineTabs` wraps it for embedded tab views inside
  *   other widgets (such as `lf-text-document`).
  *
@@ -181,12 +181,12 @@ const tabId = (id        ) => `lf-tab-${id}`;
 
 // The nodes the view draws that the Commands act on: the strip (whose parent is
 // `<lf-tabs>`), the thin-width bar, and each tab, by its panel's id.
-const StripRef = Html.ref("TabSet.strip", "div");
-const BarRef = Html.ref("TabSet.bar", "div");
-const TabRef = Html.ref("TabSet.tab", "span");
-const TabNameRef = Html.ref("TabSet.tab-name", "span");
+const StripRef = Html.ref("Tabs.strip", "div");
+const BarRef = Html.ref("Tabs.bar", "div");
+const TabRef = Html.ref("Tabs.tab", "span");
+const TabNameRef = Html.ref("Tabs.tab-name", "span");
 
-// The active reveal highlight for each tab set, so a later switch cancels only it.
+// The active reveal highlight for each view holder, so a later switch cancels only it.
 const revealFlash = new WeakMap                    ();
 
 // ---------------------------------------------------------------------------
@@ -306,7 +306,7 @@ export const TabFacts = UiAtom.family(
       };
     }),
   ),
-  { name: "TabSet.facts" },
+  { name: "Tabs.facts" },
 );
 
 // ---------------------------------------------------------------------------
@@ -850,7 +850,7 @@ export const TrackTravel = Mount.makeStream(
 );
 
 // ---------------------------------------------------------------------------
-// Derived page search state per tab set (`TabSearch`)
+// Derived page search state per view holder (`TabSearch`)
 // ---------------------------------------------------------------------------
 
 
@@ -895,7 +895,7 @@ function createPanelSearchIndex(scope                ) {
   });
 }
 
-/** Per-tab-set derived page search state: match count per panel and which panel
+/** Per-view-holder derived page search state: match count per panel and which panel
  *  holds the active match. */
 export const TabSearch = createSearchCountsFamily({
   name: "TabSearch",
@@ -904,7 +904,7 @@ export const TabSearch = createSearchCountsFamily({
 });
 
 // ---------------------------------------------------------------------------
-// The shared tab view (`TabViews`), authored widget (`TabSet`), and embedded helper
+// The shared tab view (`TabViews`), authored widget (`Tabs`), and embedded helper
 // ---------------------------------------------------------------------------
 
 const TabViewsProps = Schema.Struct({
@@ -1344,8 +1344,8 @@ export function inlineTabs        (
     );
 }
 
-export const TabSet = Html.component({
-  name: "TabSet",
+export const Tabs = Html.component({
+  name: "Tabs",
   props: TabsProps,
   model: Schema.Null,
   message: Schema.Never,
@@ -1386,4 +1386,4 @@ export const TabSet = Html.component({
   },
 });
 
-export default defineWidget("lf-tabs", TabSet);
+export default defineWidget("lf-tabs", Tabs);

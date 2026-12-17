@@ -74,7 +74,7 @@ const mapActionLabel = (item      , visibleLabel        , entryTitle        ) =>
 /** @param saidOf An item's words as the map opens, where the inventory's copy would
  *   be stale, as a draft's is. */
 export function marginMapGroups                 (
-  entries                           ,
+  entries                         ,
   faceFor                          ,
   searchTextByKey                             ,
   saidOf                                = () => null,

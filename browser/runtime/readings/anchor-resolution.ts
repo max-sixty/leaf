@@ -510,7 +510,7 @@ function addressableAt(node: Node | null): Element | null {
   return null;
 }
 
-// The seat of a node: the element its margin row, response bar, note and reaction
+// The seat of a node: the element its margin row, comment box, note and reaction
 // receipt stand at. Markdown block structure is reading geometry, not authored
 // annotation identity. A whole-body formatter replaces one authored data record with
 // paragraphs/lists; its declared host remains the seat that comments and reactions can

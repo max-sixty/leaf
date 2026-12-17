@@ -185,7 +185,7 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
 
     # 2. Repeated identical formulas in figure caption echo cleanly in MediaViewer.
     page.locator("#img-math").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     cap_sel = ".lf-media-viewer-caption .lf-phrasing code.language-math"
     expect(page.locator(f'{cap_sel}[data-lf-formula="inline"]')).to_have_count(2)

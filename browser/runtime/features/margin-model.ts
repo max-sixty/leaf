@@ -1,6 +1,6 @@
 /* What each margin cluster shows, chosen from values the browser captured.
 
-   `marginEntry` takes a target's margin contributions and the readings Leaf generated
+   `marginRow` takes a target's margin contributions and the readings Leaf generated
    for it (threads and notices), and fixes its controls, reading choices and
    state once, from those alone. `clusterProjection` then picks
    what its cluster shows. At rest that is a primary control and one more: the single
@@ -145,7 +145,7 @@ export type ReadingChoice =
       text: string;
     };
 type WorkflowCarrier = { key: string; owner: string; receipt: Workflow };
-export type MarginEntry<O extends Offer = Offer> = MarginGroup<O> & {
+export type MarginRow<O extends Offer = Offer> = MarginGroup<O> & {
   controls: readonly Control<O>[];
   afterControls: readonly Control<O>[];
   choices: readonly ReadingChoice[];
@@ -173,7 +173,7 @@ const EXPANDED_MARGIN_ENTRY_BUDGET = 6;
 
 // A contributed native control represents its owner's generated reading. Complete
 // views retain owned readings only while that owner supplies no visible control.
-export function annotationItems<O extends Offer>(entry: MarginEntry<O>) {
+export function annotationItems<O extends Offer>(entry: MarginRow<O>) {
   const represented = new Set(
     entry.offers.flatMap(({ reading }) =>
       reading.entries.filter((record) => record.visible).map((record) => record.owner),
@@ -182,7 +182,7 @@ export function annotationItems<O extends Offer>(entry: MarginEntry<O>) {
   return entry.items.filter((item) => !item.owner || !represented.has(item.owner));
 }
 
-const noticeItems = <O extends Offer>(entry: MarginEntry<O>) =>
+const noticeItems = <O extends Offer>(entry: MarginRow<O>) =>
   entry.offers.flatMap((offered) => {
     const notice = offered.reading.notice;
     if (!notice) return [];
@@ -206,8 +206,8 @@ const deriveEntryState = (entry: Pick<MarginGroup, "offers" | "items">) => {
 };
 // Every state but idle keeps the cluster open, so the reading is the absence of idle
 // rather than a second list of states beside the grammar's.
-const entryState = <O extends Offer>(entry: MarginEntry<O>) => entry.state;
-export const entryEngaged = <O extends Offer>(entry: MarginEntry<O>) =>
+const entryState = <O extends Offer>(entry: MarginRow<O>) => entry.state;
+export const entryEngaged = <O extends Offer>(entry: MarginRow<O>) =>
   entry.state !== "idle";
 
 // A target's agent work rides on its primary control (`workflowCarrier`); every other
@@ -236,11 +236,11 @@ const visibleRecords = <O extends Offer>(offers: readonly O[]) =>
   );
 // Every control a target offers, before and after it alike, in canonical order, each
 // with its receipt. The Page Map lists a target's controls so.
-export const entryControls = <O extends Offer>(entry: MarginEntry<O>) =>
+export const entryControls = <O extends Offer>(entry: MarginRow<O>) =>
   [...entry.controls, ...entry.afterControls].sort(compareContributionEntryRecords);
-export const choosePrimary = <O extends Offer>(entry: MarginEntry<O>) =>
+export const choosePrimary = <O extends Offer>(entry: MarginRow<O>) =>
   entry.controls[0] ?? null;
-export const entryHasMarginHost = <O extends Offer>(entry: MarginEntry<O>) =>
+export const entryHasMarginHost = <O extends Offer>(entry: MarginRow<O>) =>
   entry.hasMarginHost;
 const readingKey = (entry: Pick<MarginGroup, "key">, choice: ReadingChoice) =>
   JSON.stringify([entry.key, choice.key]);
@@ -291,18 +291,18 @@ const deriveReadingChoices = (
       ),
   );
 };
-export const readingChoices = <O extends Offer>(entry: MarginEntry<O>) => entry.choices;
-export const primaryReading = <O extends Offer>(entry: MarginEntry<O>) =>
+export const readingChoices = <O extends Offer>(entry: MarginRow<O>) => entry.choices;
+export const primaryReading = <O extends Offer>(entry: MarginRow<O>) =>
   readingChoices(entry)[0] ?? null;
-export const threadReading = <O extends Offer>(entry: MarginEntry<O>) =>
+export const threadReading = <O extends Offer>(entry: MarginRow<O>) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
 const secondaryReadings = <O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   primaryControl: Control<O> | null,
 ) => readingChoices(entry).slice(primaryControl ? 0 : 1);
 
 export const secondaryCount = <O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   primary: Control<O> | null,
 ) =>
   secondaryReadings(entry, primary).length +
@@ -313,7 +313,7 @@ export const secondaryCount = <O extends Offer>(
 // what it does and is immediately usable. Ellipsis earns its place only from the third
 // margin entry onward.
 export const optionsOffered = <O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   primary: Control<O> | null,
 ) => secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
 
@@ -327,7 +327,7 @@ export function readingLabel(choice: ReadingChoice | null | undefined) {
   return items[0]?.label || face.label;
 }
 
-export function markerFace<O extends Offer>(entry: MarginEntry<O>) {
+export function markerFace<O extends Offer>(entry: MarginRow<O>) {
   const kinds = kindsIn(entry, { markerOnly: true });
   const choice = primaryReading(entry);
   const face = readingFace(choice);
@@ -471,7 +471,7 @@ function kindsIn(
   return [...counts].map(([kind, count]) => ({ kind, count, ...KINDS[kind] }));
 }
 
-const readingItem = <O extends Offer>(entry: MarginEntry<O>, choice: ReadingChoice) =>
+const readingItem = <O extends Offer>(entry: MarginRow<O>, choice: ReadingChoice) =>
   Object.freeze({
     kind: "reading",
     key: `reading:${readingKey(entry, choice)}`,
@@ -480,12 +480,12 @@ const readingItem = <O extends Offer>(entry: MarginEntry<O>, choice: ReadingChoi
   });
 
 function optionItems<O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   primary: Control<O> | null,
   focusedOffer: O | null = null,
 ): (
   | Control<O>
-  | { kind: "reading"; key: string; entry: MarginEntry<O>; choice: ReadingChoice }
+  | { kind: "reading"; key: string; entry: MarginRow<O>; choice: ReadingChoice }
 )[] {
   if (focusedOffer) {
     return focusedOffer.reading.entries
@@ -500,7 +500,7 @@ function optionItems<O extends Offer>(
 }
 
 function optionGroupProjection<O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   primary: Control<O> | null,
   optionsOpen: boolean,
   focusedOffer: O | null = null,
@@ -552,7 +552,7 @@ function optionGroupProjection<O extends Offer>(
 }
 
 export const focusedOfferOf = <O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   expandedKey: string | null | undefined,
   expandedOwner: string | null | undefined,
 ) =>
@@ -565,7 +565,7 @@ export const focusedOfferOf = <O extends Offer>(
 // them for the toggle. A cluster that shows a reading or a notice, or is engaged, keeps
 // its face, since what it shows there is what the user returns to.
 export function canFold<O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   { expandedKey = null, expandedOwner = null }: ProjectionOptions = {},
 ) {
   if (focusedOfferOf(entry, expandedKey, expandedOwner)) return false;
@@ -580,7 +580,7 @@ export function canFold<O extends Offer>(
 }
 
 export function clusterProjection<O extends Offer>(
-  entry: MarginEntry<O>,
+  entry: MarginRow<O>,
   {
     expandedKey = null,
     expandedOwner = null,
@@ -635,9 +635,9 @@ export function clusterProjection<O extends Offer>(
 
 // Inputs are captured by the browser adapter. DOM targets, registrations, and activation
 // callbacks stay there; an entry owns only values.
-export function marginEntry<O extends Offer>(
+export function marginRow<O extends Offer>(
   group: MarginGroup<O>,
-): Readonly<MarginEntry<O>> {
+): Readonly<MarginRow<O>> {
   const represented = group.items.some(
     (item) => item.marker === false && item.represents,
   );

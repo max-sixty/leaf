@@ -36,7 +36,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
 
     Hidden annotations leave a commented page looking as if nobody commented, and the
     hidden layer comes back with a reload, after its notice has passed. So while it is
-    hidden the panel's field says so, ahead of the status or after a stance's name,
+    hidden the panel's field says so, ahead of the status or after a mode's name,
     until `g H` shows the layer again."""
     page = open_page(
         browser,

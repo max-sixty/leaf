@@ -3489,7 +3489,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     )
     assert seat.get_attribute("title") is None
     leaf.hover()
-    expect(peek.locator(".lf-preview-word")).to_have_text("Page menu")
+    expect(peek.locator(".lf-preview-word")).to_have_text("Menu")
     expect(peek.locator(".lf-preview-keys")).to_have_text("o")
     expect(peek.locator(".lf-preview-detail")).to_have_count(0)
     seat.hover()
@@ -3532,7 +3532,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(leaf).to_be_focused()
-    expect(peek.locator(".lf-preview-word")).to_have_text("Page menu")
+    expect(peek.locator(".lf-preview-word")).to_have_text("Menu")
     expect(peek.locator(".lf-preview-detail")).to_have_count(0)
 
 

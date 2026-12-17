@@ -1,4 +1,4 @@
-/* The semantic target a comment or reaction at current browser focus acts on.
+/* Compiled from comment-target.ts by build/typescript.mjs; edit that file. */ /* The semantic target a comment or reaction at current browser focus acts on.
 
    Pointer and focus share aimTargetAt, which reads the deepest focus: a datum is in the
    shadow tree, while its host is only the enclosing addressable element. Focus on a
@@ -34,7 +34,7 @@ import {
 import { obligationsAround, placeOf } from "../../records/current-target.js";
 import { widgetPlace } from "../../records/walk-position.js";
 import { heldThread } from "../../records/thread/focus.js";
-import type { AtomRead } from "../../base/state-atom.js";
+
 import { followLayout } from "../../readings/passages.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { obligationPlace, readObligations } from "../../records/obligations/place.js";
@@ -43,7 +43,7 @@ import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 
 // The innermost question group holding `node` (`obligationPlace`'s context), or null
 // where none does or `node` is in one of that group's answer widgets.
-function groupHolding(get: AtomRead, node: Element) {
+function groupHolding(get          , node         ) {
   const inventory = readObligations(get);
   const scope = closestAcross(node, MESSAGE_BODY);
   const grouped = obligationsAround(inventory, node)
@@ -53,7 +53,7 @@ function groupHolding(get: AtomRead, node: Element) {
         source && context && context !== source && under(node, context),
     );
   const group = grouped.reduce(
-    (inner: Element | null, { context }) =>
+    (inner                , { context }) =>
       inner && under(inner, context) ? inner : context,
     null,
   );
@@ -63,12 +63,12 @@ function groupHolding(get: AtomRead, node: Element) {
   return answering ? null : group;
 }
 
-export function createCurrentTarget({
+export function createCommentTarget({
   currentLocationIn,
-}: {
-  currentLocationIn: (get: AtomRead) => Element | null;
-}) {
-  function heldTarget(get: AtomRead) {
+}
+
+ ) {
+  function heldTarget(get          ) {
     const held = focused(get);
     if (!held || held === document.body) return null;
     // Each draw of its parts a widget says on or inside the node, for a part only the
@@ -86,5 +86,5 @@ export function createCurrentTarget({
     const group = groupHolding(get, held);
     return group ? aimTargetAt(group) : aim;
   }
-  return (get: AtomRead) => captured(heldTarget(get));
+  return (get          ) => captured(heldTarget(get));
 }

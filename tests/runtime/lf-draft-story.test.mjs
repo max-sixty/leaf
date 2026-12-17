@@ -24,6 +24,7 @@ const props = {
 const rest = {
   editing: false,
   text: null,
+  opened: null,
   held: null,
   submitted: null,
   failed: false,
@@ -53,16 +54,17 @@ const story = (steps) =>
 // and leaves the user where they are.
 const open = (/** @type {any} */ s) =>
   s.send({ _tag: "AskedToOpen", at: null, arrive: false, kept: null });
-const opened = { ...rest, editing: true, text: "Old words", held: "Old words" };
-
-/** The user types `text`, which the draft store keeps and starts the rest timer. */
-const type = (/** @type {any} */ s, /** @type {string} */ text) => {
-  s.send({ _tag: "TypedInEditor", text });
-  const keep = s.pending.find(
-    (/** @type {any} */ { command }) => command.name === "KeepDraftEdit",
-  );
-  return s.resolve(keep.command, Component.noop).keepPending(RestTyping);
+const opened = {
+  ...rest,
+  editing: true,
+  text: "Old words",
+  opened: "Old words",
+  held: "Old words",
 };
+
+/** The user types `text`, which starts the rest timer. */
+const type = (/** @type {any} */ s, /** @type {string} */ text) =>
+  s.send({ _tag: "TypedInEditor", text }).keepPending(RestTyping);
 
 /** The user saves "New words" from the editor they are in, which closes. Edit can't
  *  act while the save travels, so they wait on the draft itself. */
@@ -86,7 +88,10 @@ test("a press opens the editor on the words the draft store holds, else the save
     // Words the store holds aren't the saved ones, so the caret pressed in the saved
     // words carries into none of them; the user arrives in the editor.
     s.send({ _tag: "AskedToOpen", at: [2, 2], arrive: true, kept: "Unsent words" });
-    assert.deepEqual([s.model.text, s.model.held], ["Unsent words", "Unsent words"]);
+    assert.deepEqual(
+      [s.model.text, s.model.opened, s.model.held],
+      ["Unsent words", "Unsent words", "Unsent words"],
+    );
     const [{ command }] = s.pending;
     assert.deepEqual(
       [command.name, command.args],
@@ -95,22 +100,20 @@ test("a press opens the editor on the words the draft store holds, else the save
     s.resolve(command, Component.noop);
   }));
 
-test("the Model owns the editor's words as the user types, and the draft store keeps each", () =>
+test("the Model follows the editor's words, and the editor keeps the words it opened on", () =>
   story((s) => {
-    open(s).send({ _tag: "TypedInEditor", text: "Old words!" });
+    type(open(s), "Old words!");
     assert.equal(s.model.text, "Old words!");
-    const keep = s.pending.find(
-      (/** @type {any} */ { command }) => command.name === "KeepDraftEdit",
-    );
-    assert.deepEqual(
-      [keep.command.name, keep.command.args],
-      ["KeepDraftEdit", { id: "plan", text: "Old words!" }],
-    );
-    s.resolve(keep.command, Component.noop).keepPending(RestTyping);
-    // Another tab's words take the editor's place, and the editor's own echo starts no
-    // new command.
+    // The words the editor draws from stay those it opened on, so a Model a step
+    // behind the editor never loads its older words into it.
+    assert.equal(s.model.opened, "Old words");
+    // Another tab's words, which the draft's element puts in the editor, take the
+    // Model's, and the editor's own echo starts no new command.
     s.send({ _tag: "ChangedElsewhere", text: "Their words" });
-    assert.deepEqual([s.model.text, s.model.held], ["Their words", "Their words"]);
+    assert.deepEqual(
+      [s.model.text, s.model.opened, s.model.held],
+      ["Their words", "Old words", "Their words"],
+    );
     s.send({ _tag: "TypedInEditor", text: "Their words" });
     assert.deepEqual(
       s.pending.map((/** @type {any} */ { command }) => command.name),
@@ -208,6 +211,7 @@ test("a refused save shows Retry on the reopened editor until the user types", (
       ...rest,
       editing: true,
       text: "New words",
+      opened: "New words",
       held: "New words",
       failed: true,
     });

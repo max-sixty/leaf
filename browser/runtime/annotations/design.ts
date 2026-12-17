@@ -94,8 +94,8 @@ const Inspected = UiAtom.share(inspected.atom, { name: "Inspected" });
 
 // A page mode the user is in for a batch of design remarks. The press the mode is made
 // of is not a key at all, so that row binds nothing and says nothing on the line, the
-// way the ⌥ aim's row does. A mode is the stance the whole page is in rather than
-// something standing on part of it, so it stands at its place beside the page
+// way the ⌥ aim's row does. A mode spans the whole page rather than standing on
+// part of it, so it stands at its place beside the page
 // (key-reading.ts, `PLACES`): everything the user puts up while it holds is put up
 // inside it and Escape takes it off last, before the page itself. A composer opened in
 // the mode closes first, its own scope being nearer, then a panel the mode's own send
@@ -125,7 +125,7 @@ const designScopes = (on: boolean): readonly KeyScope[] => {
       scope: DESIGN_EXIT.scope,
       stands: "page",
       title: "In Design mode",
-      stance: { says: "Design", exit: DESIGN_EXIT.command },
+      mode: { says: "Design", exit: DESIGN_EXIT.command },
       rows: [
         {
           command: "design.mode.comment",

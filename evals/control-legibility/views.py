@@ -215,8 +215,8 @@ VIEWS: tuple[View, ...] = (
             ),
             DiscoveryTask(
                 id="page-menu",
-                ask="Open the page menu",
-                target="Page menu",
+                ask="Open the menu",
+                target="Menu",
             ),
         ),
     ),

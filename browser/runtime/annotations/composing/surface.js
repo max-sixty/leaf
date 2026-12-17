@@ -1,4 +1,4 @@
-/* Compiled from surface.ts by build/typescript.mjs; edit that file. */ /* The anchored response bar: where it stands, what raises it, and the room it keeps.
+/* Compiled from surface.ts by build/typescript.mjs; edit that file. */ /* The anchored comment box: where it stands, what raises it, and the room it keeps.
 
    Normal reading mode leaves a plain click on unadorned authored content to the
    browser. Visible native and Leaf controls keep their click actions; text selection
@@ -72,7 +72,7 @@
 
    Boot may supply an actual physical placement. The default floating presentation
    owns collision geometry and off-flow reveals in floating-response.js, which this
-   owner makes for each floating bar as it stands (`floatBar`) and does not import; a
+   owner makes for each floating comment box as it stands (`floatBar`) and does not import; a
    page that draws its own annotations stands the box in the floating panel's row
    without loading that presentation.
 
@@ -231,7 +231,7 @@ export function createResponseSurface({
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
-  currentTarget,
+  commentTarget,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -271,7 +271,7 @@ export function createResponseSurface({
   // Whether the bar stands in flow: an outlet's, or the floating panel's row on a page
   // that draws its own annotations, where nothing floats it.
   const inFlow = (get           = readAtom) => seated(get) || !createPlacement;
-  // The floating bar's placement while that bar stands, which the overlay makes for it
+  // The floating comment box's placement while that bar stands, which the overlay makes for it
   // (`floatBar`), a state atom since the composer's keys read whether it is withheld.
   const placed = createStateAtom                  (null);
   const floating = () => placed.peek();
@@ -328,7 +328,7 @@ export function createResponseSurface({
       ? (get(commentSeatAtom)?.hold ?? null)
       : null;
 
-  // An outlet's geometry is judged only as the box comes into it, as a floating bar's
+  // An outlet's geometry is judged only as the box comes into it, as a floating comment box's
   // room is judged only as it opens (`showFab`). A seat the chrome covers, as under the
   // room a panel takes, cannot take the user even where it paints, so the box stays at
   // its home instead. A seat merely scrolled out of the window can take a box as it
@@ -371,7 +371,7 @@ export function createResponseSurface({
       },
     };
   }
-  // The floating bar stands (comment-bar.js, `FloatingPlace`): the overlay places it
+  // The floating comment box stands (comment-bar.js, `FloatingPlace`): the overlay places it
   // beside its target for as long as it stands.
   function floatBar(bar             ) {
     if (!createPlacement) return () => {};
@@ -428,7 +428,7 @@ export function createResponseSurface({
   };
   const anchorStands = (anchor               ) => Boolean(responseTarget(anchor));
   const fabPointIn = (target                ) => livePoint(target, fabPoint);
-  // What the floating bar's placement reads of the box (`floatBar`).
+  // What the floating comment box's placement reads of the box (`floatBar`).
   const response                = {
     get anchor() {
       return standingAnchor();
@@ -565,7 +565,7 @@ export function createResponseSurface({
       paintFab();
       // A margin control can name an item whose rendered box is currently off
       // screen. `e` still needs the durable anchor so it can extend that existing item;
-      // in that route the floating bar is never painted and placement is deliberately
+      // in that route the floating comment box is never painted and placement is deliberately
       // skipped. Every route that actually shows the bar keeps the geometry gate. The gate
       // is for opening: the bar already being on this anchor, placed again, is
       // withheld rather than put away (standFab).
@@ -1296,7 +1296,7 @@ export function createResponseSurface({
         updateFab();
       });
     });
-    // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same response bar.
+    // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same comment box.
     // Typing in a box never does, whatever is selected elsewhere.
     document.addEventListener("keyup", (ev) => {
       if (dismissedSelectionKeyup) {
@@ -1397,7 +1397,7 @@ export function createResponseSurface({
     const inline = threadHere(get);
     const inlineBox = inline && threadInput(inline);
     return {
-      here: currentTarget(get),
+      here: commentTarget(get),
       threadId: threadAtCurrentLocation(get),
       said:
         currentLocationThread(get) ??
@@ -1542,7 +1542,7 @@ export function createResponseSurface({
     const destination = commentDestination(get);
     // A selection made before the anchor pass has run can't be quoted yet, and
     // commenting on the page instead is not what the user asked for — so the press
-    // waits. A box that takes no words now, as the panel's field while a stance stands
+    // waits. A box that takes no words now, as the panel's field while a mode stands
     // (panel/field-readings.js, `still`), is no place for c to write; words selected on
     // the page still are, since a comment on them opens a box of its own.
     const does                                   =
@@ -1634,7 +1634,7 @@ export function createResponseSurface({
             // goes to the destination it names, revealing a box off screen.
             { command: "comment.create", title, keys: ["c"], travels: true, does },
             // `g C` opens the panel's page comment field (`pageComment.open`), which
-            // exits any active page mode and stands down any floating bar (keeping
+            // exits any active page mode and stands down any floating comment box (keeping
             // drafts) before focusing the field.
             {
               command: "comment.page",
@@ -1677,12 +1677,12 @@ export function createResponseSurface({
       ...(get(composerOpen.atom) && !withheld
         ? [
             {
-              scope: "composer"         ,
+              scope: "comment-box"         ,
               title: "In the comment box",
               stands: "open"         ,
               rows: [
                 {
-                  command: "composer.close",
+                  command: "comment.box.close",
                   keys: ["Escape"],
                   title: composer.composerHolds(get) ? "close — draft kept" : "close",
                   does: optionsOpen ? ("unavailable"         ) : ("runs"         ),

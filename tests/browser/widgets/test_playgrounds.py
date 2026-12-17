@@ -995,7 +995,7 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
 def test_a_playground_in_a_short_page_tab_keeps_its_actions_in_reach(browser, serve):
     """A page tab that is one block, a playground's question group, passes the window's
     height to the playground, and where the window is shorter than the playground's
-    stage and bar the tab keeps the playground's height, so the tab set scrolls to the
+    stage and bar the tab keeps the playground's height, so the view holder scrolls to the
     bar, and Tab brings each action into the window. Were the tab to shrink to the
     window, the group would run past it and the set would never bring Reset in."""
     source = leaf_page(

@@ -903,7 +903,7 @@ def test_a_revision_s_reload_during_a_navigation_carries_its_mark(browser, serve
 
 
 def test_back_across_root_tabs_draws_the_key_the_entry_names(serve, browser):
-    """A root tab set takes Back to an entry in another of its views and opens that
+    """A root view holder takes Back to an entry in another of its views and opens that
     view; the widget inside it still draws the item the entry's key names, though the
     user picked another item before leaving the view."""
     url = live_url(

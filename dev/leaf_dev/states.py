@@ -315,7 +315,7 @@ def boxed_tab_pressed_while_pinned(page: Page) -> None:
 
 
 def boxed_tab_panel_by_keyboard(page: Page) -> None:
-    """A boxed tab set's open panel focused by keyboard, ringed inside its border."""
+    """A boxed view holder's open panel focused by keyboard, ringed inside its border."""
     boxed_tab_by_keyboard(page)
     page.keyboard.press("Tab")
     expect(page.locator("#bg-tabs > lf-tab:not([hidden])")).to_be_focused()
@@ -2429,7 +2429,7 @@ def image_preview(page: Page) -> None:
     """Inspect the gallery's pasted screenshot through the shared image viewer."""
     open_thread(page, "2be2443f0bb6cc49fc86b52f340e6073")
     page.locator(f"{panel_view('thread')} .lf-media-open").first.click()
-    page.get_by_role("dialog", name="Image preview").wait_for(state="visible")
+    page.get_by_role("dialog", name="Image viewer").wait_for(state="visible")
 
 
 def image_steps(page: Page) -> None:
@@ -3543,12 +3543,12 @@ def all_pages(page: Page) -> None:
     # A predicate's promise reads as a truthy answer, so the check API is imported first.
     page.evaluate(f"""async () => {{
         const api = await {CHECK_API};
-        window.__lfLeavesOffered = () => api.leavesOffered(api.readAtom);
+        window.__lfPagesOffered = () => api.pagesOffered(api.readAtom);
     }}""")
-    page.wait_for_function("() => window.__lfLeavesOffered()")
+    page.wait_for_function("() => window.__lfPagesOffered()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    page.locator(panel_view("leaves")).wait_for()
+    page.locator(panel_view("pages")).wait_for()
 
 
 def obligation_marker_by_keyboard(page: Page) -> None:
@@ -3661,7 +3661,7 @@ def topic_contents(page: Page) -> None:
     page.locator("#bg-gallery-tabs").get_by_role(
         "tab", name="Page & layout", exact=True
     ).click()
-    page.locator("#bg-tab-set").scroll_into_view_if_needed()
+    page.locator("#bg-view-holder").scroll_into_view_if_needed()
     sample = page.locator("#bg-topic-contents")
     sample.scroll_into_view_if_needed()
     page.evaluate("document.getElementById('bg-topic-contents').ready")

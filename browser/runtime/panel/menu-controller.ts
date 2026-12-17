@@ -95,7 +95,7 @@ export function createMenuController({
   // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
   // which the menu drops its copy shortcuts (`copyRefused`).
 
-  // A row the menu or a group lists: neither held elsewhere nor a stance's way out, at
+  // A row the menu or a group lists: neither held elsewhere nor a mode's way out, at
   // the row's end.
   const listed = (entry: PageControlEntry, get: AtomRead = readAtom): boolean =>
     !entry.exit &&

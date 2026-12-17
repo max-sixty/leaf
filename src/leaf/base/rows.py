@@ -99,7 +99,7 @@ ROW = Record(
                                 },
                             ),
                             "threads": described(
-                                "What the Leaf panel counts of the threads (`thread_counts`): "
+                                "What the floating panel counts of the threads (`thread_counts`): "
                                 "the open threads, and of those the ones the user hasn't read.",
                                 object_schema({"open": COUNT, "unread": COUNT}),
                             ),

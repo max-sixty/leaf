@@ -479,8 +479,8 @@ def side_asks(n: int) -> str:
     return page("Asks", f'<lf-tabs id="tabs" list="side">{tabs}</lf-tabs>')
 
 
-def tab_sets(n: int) -> str:
-    """`n` sections, each a boxed tab set of three tabs, so what each set costs as it
+def view_holders(n: int) -> str:
+    """`n` sections, each a boxed view holder of three tabs, so what each set costs as it
     draws, opens a tab and lays out grows with `n`, where `side_asks` grows the tabs of
     one set."""
     sets = "".join(
@@ -493,7 +493,7 @@ def tab_sets(n: int) -> str:
         + "</lf-tabs></section>"
         for g in range(1, n + 1)
     )
-    return page("Tab sets", sets)
+    return page("View holders", sets)
 
 
 def document_text(d: int, first: str | None = None) -> str:
@@ -895,7 +895,7 @@ COLLECTIONS: dict[str, Collection] = {
     "contents": Collection(lambda n: prose_sections(n, contents=True)),
     "documents": Collection(side_documents, data=document_sources),
     "asktabs": Collection(side_asks),
-    "tabsets": Collection(tab_sets),
+    "tabsets": Collection(view_holders),
     "widgets": Collection(
         ask_sections, lambda n: [pick(g, g % 4 + 1) for g in range(1, n + 1)]
     ),

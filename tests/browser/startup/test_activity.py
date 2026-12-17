@@ -52,7 +52,7 @@ def expect_status_says(page, words):
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
     page.keyboard.press(".")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Page menu"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Menu"))
 
 
 def workflow_of(scope, message):

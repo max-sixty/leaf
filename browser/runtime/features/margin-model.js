@@ -1,6 +1,6 @@
 /* Compiled from margin-model.ts by build/typescript.mjs; edit that file. */ /* What each margin cluster shows, chosen from values the browser captured.
 
-   `marginEntry` takes a target's margin contributions and the readings Leaf generated
+   `marginRow` takes a target's margin contributions and the readings Leaf generated
    for it (threads and notices), and fixes its controls, reading choices and
    state once, from those alone. `clusterProjection` then picks
    what its cluster shows. At rest that is a primary control and one more: the single
@@ -173,7 +173,7 @@ const EXPANDED_MARGIN_ENTRY_BUDGET = 6;
 
 // A contributed native control represents its owner's generated reading. Complete
 // views retain owned readings only while that owner supplies no visible control.
-export function annotationItems                 (entry                ) {
+export function annotationItems                 (entry              ) {
   const represented = new Set(
     entry.offers.flatMap(({ reading }) =>
       reading.entries.filter((record) => record.visible).map((record) => record.owner),
@@ -182,7 +182,7 @@ export function annotationItems                 (entry                ) {
   return entry.items.filter((item) => !item.owner || !represented.has(item.owner));
 }
 
-const noticeItems =                  (entry                ) =>
+const noticeItems =                  (entry              ) =>
   entry.offers.flatMap((offered) => {
     const notice = offered.reading.notice;
     if (!notice) return [];
@@ -206,8 +206,8 @@ const deriveEntryState = (entry                                       ) => {
 };
 // Every state but idle keeps the cluster open, so the reading is the absence of idle
 // rather than a second list of states beside the grammar's.
-const entryState =                  (entry                ) => entry.state;
-export const entryEngaged =                  (entry                ) =>
+const entryState =                  (entry              ) => entry.state;
+export const entryEngaged =                  (entry              ) =>
   entry.state !== "idle";
 
 // A target's agent work rides on its primary control (`workflowCarrier`); every other
@@ -236,11 +236,11 @@ const visibleRecords =                  (offers              ) =>
   );
 // Every control a target offers, before and after it alike, in canonical order, each
 // with its receipt. The Page Map lists a target's controls so.
-export const entryControls =                  (entry                ) =>
+export const entryControls =                  (entry              ) =>
   [...entry.controls, ...entry.afterControls].sort(compareContributionEntryRecords);
-export const choosePrimary =                  (entry                ) =>
+export const choosePrimary =                  (entry              ) =>
   entry.controls[0] ?? null;
-export const entryHasMarginHost =                  (entry                ) =>
+export const entryHasMarginHost =                  (entry              ) =>
   entry.hasMarginHost;
 const readingKey = (entry                          , choice               ) =>
   JSON.stringify([entry.key, choice.key]);
@@ -291,18 +291,18 @@ const deriveReadingChoices = (
       ),
   );
 };
-export const readingChoices =                  (entry                ) => entry.choices;
-export const primaryReading =                  (entry                ) =>
+export const readingChoices =                  (entry              ) => entry.choices;
+export const primaryReading =                  (entry              ) =>
   readingChoices(entry)[0] ?? null;
-export const threadReading =                  (entry                ) =>
+export const threadReading =                  (entry              ) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
 const secondaryReadings =                  (
-  entry                ,
+  entry              ,
   primaryControl                   ,
 ) => readingChoices(entry).slice(primaryControl ? 0 : 1);
 
 export const secondaryCount =                  (
-  entry                ,
+  entry              ,
   primary                   ,
 ) =>
   secondaryReadings(entry, primary).length +
@@ -313,7 +313,7 @@ export const secondaryCount =                  (
 // what it does and is immediately usable. Ellipsis earns its place only from the third
 // margin entry onward.
 export const optionsOffered =                  (
-  entry                ,
+  entry              ,
   primary                   ,
 ) => secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
 
@@ -327,7 +327,7 @@ export function readingLabel(choice                                  ) {
   return items[0]?.label || face.label;
 }
 
-export function markerFace                 (entry                ) {
+export function markerFace                 (entry              ) {
   const kinds = kindsIn(entry, { markerOnly: true });
   const choice = primaryReading(entry);
   const face = readingFace(choice);
@@ -471,7 +471,7 @@ function kindsIn(
   return [...counts].map(([kind, count]) => ({ kind, count, ...KINDS[kind] }));
 }
 
-const readingItem =                  (entry                , choice               ) =>
+const readingItem =                  (entry              , choice               ) =>
   Object.freeze({
     kind: "reading",
     key: `reading:${readingKey(entry, choice)}`,
@@ -480,7 +480,7 @@ const readingItem =                  (entry                , choice             
   });
 
 function optionItems                 (
-  entry                ,
+  entry              ,
   primary                   ,
   focusedOffer           = null,
 )
@@ -500,7 +500,7 @@ function optionItems                 (
 }
 
 function optionGroupProjection                 (
-  entry                ,
+  entry              ,
   primary                   ,
   optionsOpen         ,
   focusedOffer           = null,
@@ -552,7 +552,7 @@ function optionGroupProjection                 (
 }
 
 export const focusedOfferOf =                  (
-  entry                ,
+  entry              ,
   expandedKey                           ,
   expandedOwner                           ,
 ) =>
@@ -565,7 +565,7 @@ export const focusedOfferOf =                  (
 // them for the toggle. A cluster that shows a reading or a notice, or is engaged, keeps
 // its face, since what it shows there is what the user returns to.
 export function canFold                 (
-  entry                ,
+  entry              ,
   { expandedKey = null, expandedOwner = null }                    = {},
 ) {
   if (focusedOfferOf(entry, expandedKey, expandedOwner)) return false;
@@ -580,7 +580,7 @@ export function canFold                 (
 }
 
 export function clusterProjection                 (
-  entry                ,
+  entry              ,
   {
     expandedKey = null,
     expandedOwner = null,
@@ -635,9 +635,9 @@ export function clusterProjection                 (
 
 // Inputs are captured by the browser adapter. DOM targets, registrations, and activation
 // callbacks stay there; an entry owns only values.
-export function marginEntry                 (
+export function marginRow                 (
   group                ,
-)                           {
+)                         {
   const represented = group.items.some(
     (item) => item.marker === false && item.represents,
   );

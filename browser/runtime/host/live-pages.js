@@ -1,5 +1,5 @@
-/* Compiled from live-leaves.ts by build/typescript.mjs; edit that file. */ /* The pages served on this machine now, as the floating panel's All pages lists them
-   (`leavesRows`), and its row among the page's controls (base/page-controls.js), offered
+/* Compiled from live-pages.ts by build/typescript.mjs; edit that file. */ /* The pages served on this machine now, as the floating panel's All pages lists them
+   (`pagesRows`), and its row among the page's controls (base/page-controls.js), offered
    while another page is served beside this one.
 
    The list is the machine's, not the page's, so it travels apart from the page's
@@ -46,11 +46,11 @@ const neighbours = createStateAtom(NONE);
 /** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`). */
 export const readLivePages = (get          ) => get(neighbours.atom);
 
-export class LiveLeaves extends Context.Service                               ()(
-  "leaf/LiveLeaves",
+export class LivePages extends Context.Service                             ()(
+  "leaf/LivePages",
 ) {
   static          layer = Layer.effect(
-    LiveLeaves,
+    LivePages,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const httpClient = yield* HttpClient.HttpClient;
@@ -121,7 +121,7 @@ export class LiveLeaves extends Context.Service                               ()
 // Something to show: a list of one, the page the user is already on, is not worth a
 // door. It reads the list through `get`, so a reading that asks it follows neighbours
 // as they come and go.
-export const leavesOffered = (get          ) =>
+export const pagesOffered = (get          ) =>
   pagePresented() && get(neighbours.atom).length > 0;
 
 // The whole of what the list knows about one page, for its hover. Everything drawn
@@ -162,7 +162,7 @@ const listedPages = (get          ) => {
 
 // Each page the list holds, as a row says it: its tone and line in the shape of the
 // page's own status, and the whole account its hover gives.
-export const leavesRows = (get          ) =>
+export const pagesRows = (get          ) =>
   Object.freeze(
     listedPages(get).map(({ key, href, title, entry }) => {
       const { tone, line, parts } = leafRow(get, entry);
@@ -188,11 +188,11 @@ export const leavesRows = (get          ) =>
 // The list's row among the page's controls counts the pages its press lists, this page
 // included, so one neighbour says two.
 registerPageControl({
-  key: "leaves",
-  rank: PAGE_CONTROL_RANK.leaves,
+  key: "pages",
+  rank: PAGE_CONTROL_RANK.pages,
   label: "All pages",
   value: (get) => String(listedPages(get).length),
-  command: "navigation.panel.leaves",
-  offered: leavesOffered,
+  command: "navigation.panel.pages",
+  offered: pagesOffered,
   group: "navigate",
 });

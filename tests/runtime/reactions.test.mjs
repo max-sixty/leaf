@@ -33,7 +33,7 @@ const reactions = createReactionController({
     updateFab: () => {},
     fabReturnPlaces: () => [],
   },
-  currentTarget: () => null,
+  commentTarget: () => null,
   designModeActive: () => false,
 });
 reactions.buildReactBar({

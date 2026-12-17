@@ -181,7 +181,7 @@ export { servedElements } from "./features/version.js";
 export { versionPicker } from "./features/version-picker.js";
 
 export { pageRange } from "./dom/native-selection.js";
-export { leavesOffered } from "./host/live-leaves.js";
+export { pagesOffered } from "./host/live-pages.js";
 // The mounted application's Effect services, with every option they take: the render
 // gate opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";

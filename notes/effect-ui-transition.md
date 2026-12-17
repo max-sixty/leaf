@@ -350,7 +350,7 @@ Each document-pass stage goes in the PR that removes its last user.
     returns, so the legend measures its tags after that draw, as the rail lays out after
     `homesDrawn`, and the chips, which `chip-seats.ts` now measures synchronously after
     `draw`, are drawn unplaced first and measured before the same frame places them.
-  - **B. Page modes: done (#PR).** One provider owns every transition
+  - **B. Page modes: done (#10033).** One provider owns every transition
     (`dom/page-modes.ts`, the header is the contract): `enterPageMode` enters, nests
     and replaces, `leavePageMode` releases a mode that ended on its own, and
     `leavePageModes` leaves them for a reading or writing surface. What stands
@@ -608,7 +608,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
-  margin bars (#9986).
+  margin bars (#9986), page modes (#10033).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

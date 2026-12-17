@@ -131,7 +131,7 @@ _THREAD_DIGEST = object_schema(
         ),
         "anchor": described("Where the thread stands on the page.", _ANCHOR),
         "resolved": described(
-            "Who closed the thread, or null while it is open.",
+            "Who resolved the thread, or null while it is open.",
             {"type": ["string", "null"]},
         ),
         "elided": described(

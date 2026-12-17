@@ -167,7 +167,7 @@ def test_primary_arrival_records_a_return_place_only_when_travelling(
                 "author": "agent",
                 "revision": 1,
                 "text": "Inspect this passage.",
-                "anchor": {"section": "notes"},
+                "anchor": {"element": "notes"},
             },
         )
     page = open_page(browser, url)

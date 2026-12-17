@@ -15,7 +15,7 @@ import {
   ownNamingWith,
 } from "../../readings/addressable-names.js";
 import { inlineText } from "../../lib/inline.js";
-import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
+import { resolveAnchor, elementOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
@@ -50,7 +50,7 @@ import {
   threadCollectionAtom,
   threadsBySection,
 } from "./state.js";
-import { threadAttention } from "./workflow.js";
+import { threadLeading } from "./workflow.js";
 import {
   placedThread,
   placesThread,
@@ -162,8 +162,8 @@ export function threadLanding(
 }
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
- *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
- *  re-resolving), or `resolveAnchor` + `sectionOf` before `placeThreads` has
+ *  resolved element once tracked (falling back to `elementOf` for detached quotes without
+ *  re-resolving), or `resolveAnchor` + `elementOf` before `placeThreads` has
  *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
 export function resolveThreadPlace(
   get          ,
@@ -173,15 +173,15 @@ export function resolveThreadPlace(
   const placed = placedThread(get, thread.id);
   if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
-  if (placesThread(thread.id)) return pagePlace(get, sectionOf(thread.anchor));
+  if (placesThread(thread.id)) return pagePlace(get, elementOf(thread.anchor));
   return pagePlace(
     get,
-    resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor),
+    resolveAnchor(thread.anchor)?.place ?? elementOf(thread.anchor),
   );
 }
 
 /** Where a saved comment draft stands on the authored page: anchor placement's resolved
- *  element, falling back to `sectionOf` for detached quotes, excluding Leaf's own
+ *  element, falling back to `elementOf` for detached quotes, excluding Leaf's own
  *  surfaces and settled-away suggestion slots. */
 export const draftPlace = (
   get          ,
@@ -190,7 +190,7 @@ export const draftPlace = (
   pagePlace(
     get,
     savedDraftPlace(get, draft.context)?.place ??
-      (draft.anchor ? sectionOf(draft.anchor) : null),
+      (draft.anchor ? elementOf(draft.anchor) : null),
   );
 
 
@@ -480,7 +480,7 @@ export function partTrail(get          , node         )            {
 // each element, the conversations about it or anything it holds; under each heading,
 // those about what it heads, as `partOver` reads ownership, its own part and those of
 // the headings below its level; each with the turn one owes the user
-// (`threadAttention`), the first found. A heading heads itself and the element it
+// (`threadLeading`), the first found. A heading heads itself and the element it
 // titles (readings/addressable-names.js, `titledElement`), so a conversation about a
 // heading, or about the whole question or section it titles, is its part's, not the
 // part before it. The headings are read as the page stands at the ask.
@@ -507,10 +507,10 @@ function gatheredConversations(get          ) {
     if (thread.resolved) continue;
     const element = resolveThreadPlace(get, thread);
     if (!element || !inPage(element)) continue;
-    const attention = threadAttention(thread, agent);
+    const leading = threadLeading(thread, agent);
     const these = {
       threads: 1,
-      turn: attention?.turn === "user" ? attention : null,
+      turn: leading?.turn === "user" ? leading : null,
     };
     for (let at = element                  ; at; at = upFrom(at))
       add(inside, at, these);

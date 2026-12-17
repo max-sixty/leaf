@@ -210,7 +210,7 @@ const placing = (
   };
 };
 
-// What the seat's Resolved disclosure holds changed, by a settlement, by the user ending
+// What the seat's Resolved disclosure holds changed, by a resolution, by the user ending
 // a reply or from another tab. A user in a card that folded into the closed disclosure
 // goes on from its summary, wherever the move left them; where they saw the thread as
 // it folded (`reveal`), the summary comes into view, since a long thread's stands where

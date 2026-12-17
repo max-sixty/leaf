@@ -447,6 +447,81 @@ test("authored output drift and added fields relabel Submit to Update choice wit
   addedScene.expect(Locator.className("lf-playground-edited")).toHaveCount(0);
 });
 
+test("required submitted fields disable submission until filled, while dialog fields do not", () => {
+  const requiredChildren = parseChildren(`
+    <form method="dialog">
+      <input type="radio" name="scene" value="light" required>
+    </form>
+    <aside>
+      <label><input type="radio" name="timing" value="a" required> A</label>
+      <label><input type="radio" name="timing" value="b"> B</label>
+      <input type="number" name="limit" required>
+    </aside>
+    <lf-playground-output>Ship it.</lf-playground-output>
+  `);
+  const startScene = (state) => {
+    const s = HtmlScene.start(Playground, props(state, requiredChildren));
+    s.shared(ScopeBindings, {});
+    s.shared(AdvertisesKeys, false);
+    return s;
+  };
+
+  // Unset required radio keeps Submit disabled even when the other required field is filled.
+  startScene(verbs({ tune: { timing: null, limit: 0 } }))
+    .expect(Locator.className("lf-playground-submit"))
+    .toHaveAttribute("aria-disabled", "true");
+
+  // Filling submitted required fields (including 0) enables Submit while dialog radio stays unset.
+  startScene(verbs({ tune: { timing: "a", limit: 0 } }))
+    .expect(Locator.className("lf-playground-submit"))
+    .toHaveAttribute("aria-disabled", false);
+
+  // An unset required radio alone blocks Choose; picking it unblocks Choose; blanking limit blocks it again.
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, props(verbs(), requiredChildren));
+    const edit = (name, value) => {
+      s.send(Message.Edited({ name, value }));
+      for (const { command: c } of [...s.pending])
+        if (c.name.startsWith("leaf/Kept")) s.resolve(c, Component.noop);
+        else if (c.name === "PlaygroundPause") s.keepPending(c);
+    };
+
+    edit("limit", 0);
+    s.send(Message.Choose());
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+
+    edit("timing", "a");
+    s.send(Message.Choose());
+    assert.ok(
+      s.pending.some(
+        ({ command: c }) => c.name === "leaf/RecordAction" && c.args.verb === "choose",
+      ),
+    );
+    settle(s);
+
+    s.send(Message.Blanked({ name: "limit" }));
+    s.send(Message.Choose());
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+  }).pipe(Effect.scoped, Effect.runSync);
+
+  // Undoing an already-recorded choice stays allowed even if a required field is empty.
+  Effect.gen(function* () {
+    const s = yield* Story.make(
+      Playground,
+      props(
+        verbs({
+          choose: { values: { timing: null, limit: null }, instruction: "Ship it." },
+          undoable: true,
+        }),
+        requiredChildren,
+      ),
+    );
+    s.send(Message.Choose());
+    assert.equal(command(s, "leaf/TakeBack").args.verb, "choose");
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("revising authored field defaults refreshes untouched values while keeping edits, tunes, and slice defaults", () => {
   const revisedChildren = parseChildren(`
     <aside>

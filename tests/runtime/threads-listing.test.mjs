@@ -60,7 +60,7 @@ test("Threads names and orders what it lists by the page as a script redraws it"
           1: {
             thread: {
               threads: [
-                servedThread([comment("on-s2")], { anchor: { section: "s2" } }),
+                servedThread([comment("on-s2")], { anchor: { element: "s2" } }),
               ],
             },
           },
@@ -70,7 +70,7 @@ test("Threads names and orders what it lists by the page as a script redraws it"
   );
   const drafts = ["s1", "s2"].map((section) => commentContext(`draft-${section}`));
   drafts.forEach((context, at) =>
-    saveDraft(context, "Unsent words", { anchor: { section: `s${at + 1}` } }),
+    saveDraft(context, "Unsent words", { anchor: { element: `s${at + 1}` } }),
   );
   const listing = threadsView("");
   const search = threadsView("renamed");

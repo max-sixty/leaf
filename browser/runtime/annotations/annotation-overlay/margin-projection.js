@@ -18,7 +18,7 @@
    options a gesture opened count while their row stands and holds options, so a row
    resized back to where its options stood open shows them open again.
 
-   thread-preview.js owns the contextual card and its selected conversation's
+   margin-card.js owns the contextual card and its selected conversation's
    lifetime. The margin supplies its anchor control and manages cluster disclosure.
    A card accompanies the page target the user arrives at (records/current-target.js,
    `arrivalOf`), an obligation included: `m` lands
@@ -66,11 +66,7 @@
    (application.js), since print removes the injected controls and cannot supply their
    geometry. */
 
-import {
-  CARD_SCOPE,
-  createThreadPreview,
-
-} from "./thread-preview.js";
+import { CARD_SCOPE, createMarginCard,                       } from "./margin-card.js";
 import {
   decideCardTransition,
   findThreadEntry,
@@ -418,10 +414,10 @@ export function createMarginProjection({
   }
   // The inventory the card's place was last decided against (`followCard`), which the
   // card resolves its place in. A step the card takes to the next thread at its passage
-  // moves the opening on from the thread it showed (thread-preview.js, `setIntent`),
+  // moves the opening on from the thread it showed (margin-card.js, `setIntent`),
   // which only that inventory still holds once Resolve has taken it from the page's.
   const cardInventory = createStateAtom                  ([]);
-  const card = createThreadPreview({
+  const card = createMarginCard({
     inventory,
     inventoryAtom: cardInventory.atom,
     controlFor: openerControlFor,
@@ -1309,12 +1305,12 @@ export function createMarginProjection({
   // where the user stands to take it, the cluster from anywhere.
   const steps = {
     card: (get          ) => keyboardRung(get),
-    "margin options": optionsRung,
+    "margin-options": optionsRung,
   }         ;
-  const COMMANDS = { card: "margin.back", "margin options": "margin.options.close" };
+  const COMMANDS = { card: "margin.back", "margin-options": "margin.options.close" };
   declareKeys(
     Atom.make((get)                      =>
-      (["card", "margin options"]         ).flatMap((place) => {
+      (["card", "margin-options"]         ).flatMap((place) => {
         const step = steps[place](get);
         return step
           ? [
@@ -1337,7 +1333,7 @@ export function createMarginProjection({
     ).pipe(Atom.withEquality(Equal.equals)),
     (row, { scope }, binding) => {
       const step =
-        scope === "card" || scope === "margin options" ? steps[scope](readAtom) : null;
+        scope === "card" || scope === "margin-options" ? steps[scope](readAtom) : null;
       if (!step || row.does !== "runs") return;
       step.out();
       sayRan(row, binding);
@@ -1396,7 +1392,7 @@ export function createMarginProjection({
   // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
   // it (`decideCardTransition`), as when Resolve takes its thread from the inventory and
   // the card goes on to the next thread at its passage; so it keeps one whose passage
-  // the document hides, withheld until it is drawn again (thread-preview.js), and a
+  // the document hides, withheld until it is drawn again (margin-card.js), and a
   // resolved one it holds for a reply or draft (replies.js, `standsOnPage`). It takes a
   // thread up only beside a drawn passage, and only an open one, so writing in a resolved
   // thread where Leaf placed it in the floating panel keeps it there. The reading of
@@ -2064,7 +2060,7 @@ export function createMarginProjection({
       );
     }),
   );
-  const chrome                      = card.chrome(drawnRail.MarginRail, follows);
+  const chrome                   = card.chrome(drawnRail.MarginRail, follows);
 
   function mount() {
     // The margin puts the user on a contributed control by revealing the pin a hidden
@@ -2118,7 +2114,7 @@ export function createMarginProjection({
     // (annotations/margin-chrome.js).
     chrome,
     flushLayout: flushMarginLayout,
-    scheduleThreadPreviewPosition: card.schedulePosition,
+    scheduleMarginCardPosition: card.schedulePosition,
     marginTargetAt,
     marginEntryContextContains,
     focusForNavigation: roving.focusForNavigation,
@@ -2131,7 +2127,7 @@ export function createMarginProjection({
     inlineThreadView,
     keyboardRung,
     optionsRung,
-    threadPreview: {
+    marginCard: {
       open: openInlineThread,
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,

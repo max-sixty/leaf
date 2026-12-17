@@ -1,7 +1,7 @@
 /* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the document's root
    (`document-root.ts`), which draws the body and chrome, and any chrome root
    `mountChrome` mounts into a node the runtime made, as the margin's card mounts into
-   its host (annotations/annotation-overlay/thread-preview.ts). A view of the chrome is
+   its host (annotations/annotation-overlay/margin-card.ts). A view of the chrome is
    `mountChrome`'s, driven by a props atom (`Atom.Atom<Props>`): it runs `mountRoot` for a
    view whose runtime requirements live in the shared document context (`AtomRegistry`
    plus any entry-supplied document layers such as `Seat`), under a scope of its own, and

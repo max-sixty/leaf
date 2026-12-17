@@ -64,7 +64,7 @@ def is_answer(event: dict) -> bool:
     )
 
 
-def spoken_turns(thread: dict) -> list:
+def spoken_messages(thread: dict) -> list:
     """Messages that say something, in words or with an emoji, including retained
     progress messages.
 
@@ -77,7 +77,9 @@ def spoken_turns(thread: dict) -> list:
 
 def conversation_turns(thread: dict) -> list:
     """Spoken messages that participate in the exchange, excluding progress messages."""
-    return [message for message in spoken_turns(thread) if not message.get("ephemeral")]
+    return [
+        message for message in spoken_messages(thread) if not message.get("ephemeral")
+    ]
 
 
 def exchange(thread: dict) -> list:
@@ -86,7 +88,7 @@ def exchange(thread: dict) -> list:
     A user's `edit` hands the thread to the agent as a reply would, under the edit's
     id, while every surface shows it as the message's new wording rather than a
     message beside it (`build_threads`, ``revisions``). So only who owes the next word
-    reads it (`unanswered_turns`, `workflows`); what a thread says, and what a question
+    reads it (`unanswered_updates`, `workflows`); what a thread says, and what a question
     asked since a message waits on, read the messages (`conversation_turns`). An
     agent's edit corrects its own words and hands nothing over, so it is no turn."""
     return sorted(
@@ -314,16 +316,16 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     Whether a thread stands closed is read at every place in the log
     (`_ClosureHistory`): the latest closing or reopening still in force decides it.
     A closing is a resolution, or an action winning its coordinate whose answer
-    names the thread; a reopening is an unresolve, a spoken reply, or the user's
+    names the thread; a reopening is a reopen, a spoken reply, or the user's
     rewrite of a message. Taking one back or an action superseded leaves the one
     before deciding, at the place where that happened, and a version restating what
     an action rests on leaves what the version reads of it (`InForce`), which answers
     nothing.
-    ``closings`` holds each closing still in force that no unresolve took back
+    ``closings`` holds each closing still in force that no reopen took back
     (`_ClosureHistory.closings`), in log order, however a reply reopened the thread
     since, which ends every question asked before it (`obligations`).
     ``answered_by`` is the closing that answers for a closed thread
-    (`_ClosureHistory.answering`), or null (`owed_turns`), and ``closed_by_user`` says
+    (`_ClosureHistory.answering`), or null (`owed_updates`), and ``closed_by_user`` says
     whether the user's own resolve is among the closings in force since the thread
     last stood open, whatever closed it after (`thread.post_reply`). Only the server
     reads these three. ``resolved`` is the closing that stands at the end of the log,
@@ -337,7 +339,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     A message the user took back leaves every reading, except where something still
     in force stands on it (`standing_withdrawn`): there it keeps its place with no
     words and no mark, and ``withdrawn`` names the undo and what it said, as a
-    deleted message's ``edited`` does. It is no turn (`spoken_turns`), so nothing is
+    deleted message's ``edited`` does. It is no turn (`spoken_messages`), so nothing is
     owed it, and it names, reopens and moves nothing, and its rewrites change nothing.
     """
     if withdrawn is None:
@@ -414,7 +416,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
                 said_in[action["id"]] = thread
         # A resolve naming a comment that opened a thread nothing else stands on
         # closes nothing once the user takes the comment back: the thread is gone.
-        if kind in ("resolve", "unresolve") and (thread := thread_for.get(e["parent"])):
+        if kind in ("resolve", "reopen") and (thread := thread_for.get(e["thread"])):
             put.append((thread, e, kind == "resolve"))
         elif (
             kind == "reply" and _resumes(e) and (thread := thread_for.get(e["parent"]))
@@ -432,8 +434,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
         # A gesture the user took back settles nothing, whichever way it settled:
         # the log holds it and no reading of the log stands on it.
         if e["id"] in withdrawn and e["id"] not in standing:
-            # A resolve may name a reply since taken back from its thread, and still
-            # closes that thread.
+            # A reply since taken back from its thread stays a name of that thread.
             if e["kind"] == "reply" and e["parent"] in thread_for:
                 thread_for[e["id"]] = thread_for[e["parent"]]
             continue
@@ -529,7 +530,7 @@ def _resumes(reply: dict) -> bool:
 
 def _users_resolve(closing: dict) -> bool:
     """Whether a closing is the user's own resolve, which takes the thread off their
-    list and answers nothing in it (`owed_turns`)."""
+    list and answers nothing in it (`owed_updates`)."""
     return closing["kind"] == "resolve" and closing["author"] == "user"
 
 
@@ -553,7 +554,7 @@ class _ClosureHistory:
         """The newest closing that answers for the thread, of those in force since
         it last stood open, or None: any closing but the user's own resolve, which
         takes the thread off their list and settles nothing the agent owes
-        (`owed_turns`). The user resolving a thread the agent already closed leaves
+        (`owed_updates`). The user resolving a thread the agent already closed leaves
         the agent's closing answering for it."""
         return next(
             (
@@ -574,8 +575,8 @@ class _ClosureHistory:
             yield event
 
     def closings(self, thread: dict) -> list[dict]:
-        """The thread's closings in force that no unresolve took back, in log order.
-        An unresolve takes back the closings since the thread last stood open, except
+        """The thread's closings in force that no reopen took back, in log order.
+        A reopen takes back the closings since the thread last stood open, except
         that the agent's leaves the user's own."""
         closings = []
         reopening = None
@@ -583,7 +584,7 @@ class _ClosureHistory:
             self._held.get(thread["id"], ())
         ):
             if not closes:
-                reopening = event if event["kind"] == "unresolve" else None
+                reopening = event if event["kind"] == "reopen" else None
             elif reopening is None or (
                 reopening["author"] == "agent" and event["author"] != "agent"
             ):
@@ -691,7 +692,7 @@ def progress_completions(thread: dict) -> dict[str, dict]:
     completed = {}
     timeline = sorted(
         [
-            *spoken_turns(thread),
+            *spoken_messages(thread),
             *(turn for turn in thread["turns"] if turn.get("no_reply")),
         ],
         key=lambda m: m["seq"],
@@ -742,20 +743,21 @@ def _thread_summaries(thread: dict, summaries: list) -> list[dict]:
     return sorted(active.values(), key=lambda summary: positions[summary["from"]])
 
 
-def unanswered_turns(thread: dict) -> list[dict]:
-    """The spoken non-agent turns the agent still owes an answer, oldest first: the
-    turns still waiting in the thread's history (`settle`).
+def unanswered_updates(thread: dict) -> list[dict]:
+    """The user's updates in the thread the agent still owes an answer, oldest first:
+    the spoken non-agent messages and rewrites still waiting in the thread's history
+    (`settle`).
 
     Not the agent, rather than the user: `author` is an open string on every message
     contract, and the two the code writes are `user` and `agent`. A line from anywhere
     else therefore reads as owed an answer, which is the direction to err in — an
     unanswered word is invisible to everyone, while one answer too many costs a reply.
 
-    A reaction is a turn as words are, so a 👍 the user puts on the agent's answer
+    A reaction is an update as words are, so a 👍 the user puts on the agent's answer
     hands the thread back and is settled either with a reply or quietly with
     `no_reply: true` (`events.md`, "Reactions"). Resolution does not enter here:
-    `owed_turns` says which closings settle these turns. A user's revision is a turn
-    here (`exchange`), and only the turns still in the exchange can be owed.
+    `owed_updates` says which closings settle these. A user's revision is an update
+    here (`exchange`), and only those still in the exchange can be owed.
 
     The newest of these is not always where the thread's answer goes: an owed action
     on a widget sent in the thread waits beside them, and where it came last the
@@ -836,14 +838,14 @@ def settle(thread: dict) -> Settled:
 
 
 def unanswered_agent_turn(thread: dict) -> dict | None:
-    """The newest turn the agent owes an answer (`unanswered_turns`)."""
-    owed = unanswered_turns(thread)
+    """The newest update the agent owes an answer (`unanswered_updates`)."""
+    owed = unanswered_updates(thread)
     return owed[-1] if owed else None
 
 
-def owed_turns(thread: dict) -> list[dict]:
-    """The turns the agent owes an answer now, in a closed thread as in an open one,
-    oldest first (`unanswered_turns`).
+def owed_updates(thread: dict) -> list[dict]:
+    """The updates the agent owes an answer now, in a closed thread as in an open one,
+    oldest first (`unanswered_updates`).
 
     The user's resolve takes a thread off their list and settles nothing the agent
     owes in it. A request made before it stays owed, and the reply that answers it
@@ -856,19 +858,19 @@ def owed_turns(thread: dict) -> list[dict]:
     agent's own resolve, which says the thread wants no answer, and the user's
     answer on a widget whose `resolves` names the thread, the decision the agent
     offered them there. From such a closing until the thread reopens it owes
-    nothing (``answered_by``), and reopening it puts the turns back.
+    nothing (``answered_by``), and reopening it puts the updates back.
 
     This reading says nothing about whether the user owes a word: an ordinary agent
     message may leave the thread awaiting nobody, while one holding a widget that
     asks, such as an `lf-options`, awaits the user. The browser does not receive it:
-    each browser Thread's `attention` aggregates this turn with the workflows and
+    each browser Thread's `leading` aggregates these updates with the workflows and
     obligations open on the thread, so the panel, its filters and the margin read
     one answer to whose turn it is."""
-    return [] if thread["answered_by"] else unanswered_turns(thread)
+    return [] if thread["answered_by"] else unanswered_updates(thread)
 
 
 def unlined(thread: dict, through: int | None = None) -> list[dict]:
-    """The user's turns waiting in `thread` (`unanswered_turns`), oldest first, while
+    """The user's updates waiting in `thread` (`unanswered_updates`), oldest first, while
     the thread stands open and the agent has said nothing in it since the oldest of
     them, by a message or a rewrite of one: a round that awaits the line fork's line
     (`forks`); else none.
@@ -886,14 +888,14 @@ def unlined(thread: dict, through: int | None = None) -> list[dict]:
         return []
     waiting = [
         turn
-        for turn in unanswered_turns(thread)
+        for turn in unanswered_updates(thread)
         if through is None or turn["seq"] <= through
     ]
     if not waiting or all(is_reaction_chip(turn, thread) for turn in waiting):
         return []
     if any(
         waiting[0]["seq"] < said and (through is None or said <= through)
-        for message in spoken_turns(thread)
+        for message in spoken_messages(thread)
         if message["author"] == "agent"
         for said in (
             (message["seq"], message.get("edited", {}).get("seq", 0))
@@ -905,11 +907,11 @@ def unlined(thread: dict, through: int | None = None) -> list[dict]:
     return waiting
 
 
-def seat_root(thread: dict) -> str | None:
-    """The widget whose thread seat this thread's root stands in.
+def thread_outlet(thread: dict) -> str | None:
+    """The widget whose outlet holds this thread, by its root.
 
     An element anchor naming that widget and carrying nothing else, which is the
-    runtime's `seatRoot` and the thread a widget is offered an outlet of its own
+    runtime's `outletOf` and the thread a widget is offered an outlet of its own
     for (`ThreadSeat`). Narrower than any anchor naming the widget, deliberately:
     a quote anchor points into the widget's words rather than standing in the place
     it offers, and the user can see the difference — one is a note on a phrase, the
@@ -918,7 +920,7 @@ def seat_root(thread: dict) -> str | None:
     anchor = thread["anchor"]
     if root.get("about") or not anchor or len(anchor) != 1:
         return None
-    return anchor.get("section")
+    return anchor.get("element")
 
 
 def retractions(events: list, upto=None) -> dict:

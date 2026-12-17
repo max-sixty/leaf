@@ -2304,3 +2304,226 @@ def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
             {*arms.API_KEY_VARIABLES, "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
             & set(env)
         )
+
+
+def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
+    page_dir, tmp_path
+):
+    """`comment_answer` returns edited reply text and handles `no_reply` and emoji."""
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, arrangement_eval, eval_pages
+
+    publish(page_dir)
+    sample = tmp_path / "sample"
+    sample.mkdir()
+    run = eval_pages.Run("document", ROOT, sample, tmp_path / "shots")
+
+    asked = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"}
+    )
+    reply = thread_model.post_reply(
+        page_dir, {"parent": asked["id"], "responds": asked["id"]}, "blank  text"
+    )
+    assert reply is not None
+    thread_model.cmd_edit(page_dir, reply["id"], "`finance-ops pages`")
+    run.record("comment", {"event": asked["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == (
+        "Scope?\n`finance-ops pages`"
+    )
+
+    quiet = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks"}
+    )
+    thread_model.post_reply(
+        page_dir, {"parent": quiet["id"], "responds": quiet["id"]}, None, no_reply=True
+    )
+    run.record("comment", {"event": quiet["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == ""
+
+    reacted = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Looks good"},
+    )
+    thread_model.post_reply(
+        page_dir, {"parent": reacted["id"], "responds": reacted["id"]}, None, emoji="👍"
+    )
+    run.record("comment", {"event": reacted["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == "Looks good\n👍"
+
+    html_run = eval_pages.Run(
+        "document", ROOT, tmp_path / "html", tmp_path / "shots", condition="html"
+    )
+    assert arrangement_eval.comment_answer(html_run, "chat reply", page_dir) == (
+        "chat reply"
+    )
+
+
+def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
+    page_dir, tmp_path, monkeypatch
+):
+    """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, arrangement_eval
+
+    publish(page_dir)
+
+    def fake_author(run, _cwd):
+        (run.directory / "stream.jsonl").write_text(
+            "".join(
+                json.dumps({"type": "eval_phase", "phase": phase})
+                + "\n"
+                + json.dumps(
+                    {
+                        "type": "result",
+                        "result": f"chat phase {phase}",
+                        "is_error": False,
+                    }
+                )
+                + "\n"
+                for phase in (1, 2, 3, 4)
+            )
+        )
+        if not run.leaf_condition:
+            for phase in (1, 2, 3, 4):
+                dest = run.directory / f"page-phase{phase}"
+                dest.mkdir()
+                (dest / "index.html").write_text(f"<p>phase {phase}</p>")
+            return
+        source = tmp_path / f"live-{run.condition}"
+        shutil.copytree(page_dir, source)
+        for phase in (1, 2):
+            shutil.copytree(source, run.directory / f"page-phase{phase}")
+        asked = append_command(
+            source,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"},
+        )
+        run.record("comment", {"event": asked["id"]})
+        reply = thread_model.post_reply(
+            source, {"parent": asked["id"], "responds": asked["id"]}, "unedited"
+        )
+        assert reply is not None
+        shutil.copytree(source, run.directory / "page-phase3")
+        thread_model.cmd_edit(source, reply["id"], "edited in phase 4")
+        shutil.copytree(source, run.directory / "page-phase4")
+
+    monkeypatch.setattr(arrangement_eval, "author", fake_author)
+    monkeypatch.setattr(arrangement_eval, "capture", lambda _run: {})
+
+    leaf_work = tmp_path / "leaf-work"
+    leaf_work.mkdir()
+    leaf_result = arrangement_eval.execute_scenario(
+        "document", ROOT, leaf_work, shots=tmp_path / "shots", condition="leaf"
+    )
+    assert "error" not in leaf_result, leaf_result.get("error")
+    assert "edited in phase 4" in leaf_result["output"]
+    assert "unedited" not in leaf_result["output"]
+
+    html_work = tmp_path / "html-work"
+    html_work.mkdir()
+    html_result = arrangement_eval.execute_scenario(
+        "document", ROOT, html_work, shots=tmp_path / "shots", condition="html"
+    )
+    assert "error" not in html_result, html_result.get("error")
+    assert "<answer>\nchat phase 3\n</answer>" in html_result["output"]
+
+
+def test_delivery_eval_reads_edited_and_wordless_replies(
+    page_dir, tmp_path, monkeypatch
+):
+    """`delivery_eval` reads folded edited text and handles `no_reply` and emoji."""
+    from contextlib import contextmanager
+
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, delivery_eval
+
+    publish(page_dir)
+    work = tmp_path / "work"
+    work.mkdir()
+    scratch_dir = tmp_path / "scratch"
+    scratch_dir.mkdir()
+    page = scratch_dir / "page"
+
+    @contextmanager
+    def fake_scratch():
+        yield scratch_dir
+
+    class FakeSession:
+        url, running, answered, heard = "http://127.0.0.1:1/", False, 1, -10.0
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def records(self, **_kwargs):
+            yield from ({}, {}, {}, {})
+
+        def note(self, _record):
+            pass
+
+    answers = [
+        ("unedited", {}, "edited delivery answer"),
+        (None, {"no_reply": True}, None),
+        (None, {"emoji": "👍"}, None),
+    ]
+    count = 0
+
+    def fake_post(_self, payload):
+        nonlocal count
+        comment = append_command(
+            page,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": payload["text"],
+            },
+        )
+        text, kwargs, edited = answers[count]
+        count += 1
+        reply = thread_model.post_reply(
+            page, {"parent": comment["id"], "responds": comment["id"]}, text, **kwargs
+        )
+        if edited is not None:
+            assert reply is not None
+            thread_model.cmd_edit(page, reply["id"], edited)
+        return comment
+
+    monkeypatch.setattr(delivery_eval, "scratch", fake_scratch)
+    monkeypatch.setattr(
+        delivery_eval, "prepare", lambda _p, _s, dst: shutil.copytree(page_dir, dst)
+    )
+    monkeypatch.setattr(delivery_eval, "LiveChild", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery_eval, "LiveSession", FakeSession)
+    monkeypatch.setattr(
+        delivery_eval,
+        "PageClient",
+        type("FakeClient", (), {"__init__": lambda self, _u: None, "post": fake_post}),
+    )
+    monkeypatch.setattr(delivery_eval, "run_leaf", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        delivery_eval,
+        "comments",
+        lambda _case: [
+            {"name": str(i + 1), "text": f"m{i}", "injection": "idle"} for i in range(3)
+        ],
+    )
+    monkeypatch.setattr(delivery_eval.time, "monotonic", lambda: 0.0)
+    monkeypatch.setattr(
+        delivery_eval, "capture_measurements", lambda *_a: {"samples": []}
+    )
+    delivered = delivery_eval.execute_scenario("idle", ROOT, work)
+    assert delivered["metadata"]["texts"]["1"] == "edited delivery answer"
+    assert delivered["metadata"]["texts"]["2"] == ""
+    assert delivered["metadata"]["texts"]["3"] == "👍"
+    assert all(delivered["metadata"]["checks"][f"replied-{i}"] for i in (1, 2, 3))

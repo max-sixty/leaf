@@ -166,19 +166,19 @@ written for.
 
 The browser is the one reader of a stored quote's words: it finds them in the page it
 draws (`readings/anchor-resolution.js`, `resolveAnchor`), and stands a quote it can't
-place once on its section, or nowhere without one. A selection's anchor carries the
+place once on its element, or nowhere without one. A selection's anchor carries the
 context that tells its copy apart, as an agent's does where Leaf's reading of the files
 finds the words once. Without context, only a sole copy answers a quote (`findQuote`).
 
-`leaf thread create` checks what the files settle, the `--section` it names, and
+`leaf thread create` checks what the files settle, the `--element` it names, and
 stores the quote as given. It also reads the active revision's file the way the anchor
 pass reads the DOM, as evidence: where that reading finds the words once, the anchor
-stores the words beside them and, when the agent named none, their enclosing section,
+stores the words beside them and, when the agent named none, their enclosing element,
 and where it finds them zero or several times, the command notes where the page shows
 the thread if it doesn't show them once either (`anchor_capture.capture_anchor`,
-`unplaced-quote`). Words a section draws from a source's value, as a bound file's
+`unplaced-quote`). Words an element draws from a source's value, as a bound file's
 preview does, are read from the value (`anchor_capture.value_copies`). A revision
-moves an open thread to its section where that reading finds its quote in the
+moves an open thread to its element where that reading finds its quote in the
 predecessor and not in the candidate (`source_history.revision_reanchors`). A change to
 data makes no revision and moves nothing, so `page check` and each reply advise of each
 open thread on a user's selection in data that the changed data no longer holds

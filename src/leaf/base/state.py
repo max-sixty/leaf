@@ -408,6 +408,12 @@ class Record[RecordValue: Mapping[str, object]]:
         """Remove the record at `path`, where there is one of this shape."""
         self.file(path).unlink(missing_ok=True)
 
+    def remove_all(self, path: Path) -> None:
+        """Remove the record at `path` at this shape and every other shape."""
+        self.remove(path)
+        for other in self.others(path):
+            other.unlink(missing_ok=True)
+
     def glob(self, directory: Path, pattern: str = "*.json") -> list[Path]:
         """The path a reader names each record of this shape by, among those in
         `directory` whose names match `pattern`."""

@@ -39,7 +39,7 @@ export function createPageGeometry({
   shiftDrawings,
   activeActionAnchor,
   refreshActionBar,
-  scheduleThreadPreviewPosition,
+  scheduleMarginCardPosition,
   syncReactLayout,
 }
 
@@ -61,7 +61,7 @@ export function createPageGeometry({
       cancelRender(actionFrame);
       actionFrame = 0;
     }
-    scheduleThreadPreviewPosition?.();
+    scheduleMarginCardPosition?.();
     if (syncReactLayout()) return;
     refreshActionBar();
   }

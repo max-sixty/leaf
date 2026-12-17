@@ -655,7 +655,7 @@ def _comment_on(d, section, words, revision=1, text="Say which way?"):
             "author": "user",
             "revision": revision,
             "text": text,
-            "anchor": {"section": section, "quote": words},
+            "anchor": {"element": section, "quote": words},
         },
     )
 

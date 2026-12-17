@@ -44,6 +44,8 @@ import {
 import { KeyLocation } from "./key-reading.js";
 import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
 
+/** The attribute an element lists the scopes it stands for in, nearer first, separated by
+ *  spaces, so each scope's name is one word. */
 export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
 export const DOCUMENT = "document";

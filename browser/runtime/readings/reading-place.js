@@ -118,7 +118,7 @@ import {
   anchorForPassage,
   quoteRepeats,
   resolveAnchor,
-  sectionOf,
+  elementOf,
 } from "./anchor-resolution.js";
 import { targetElement, targetSegments } from "./resolved-target.js";
 import {
@@ -1062,7 +1062,7 @@ function lineAnchor(segments           ) {
 // Whether an anchor names its words by themselves: a datum's identity names its own,
 // and a quote the page holds once where the anchor looks for it needs no context.
 const namesOneCopy = (anchor                                                      ) =>
-  Boolean(anchor.datum || anchor.visual || (anchor.quote && !quoteRepeats(anchor)));
+  Boolean(anchor.datum || anchor.part || (anchor.quote && !quoteRepeats(anchor)));
 // Each line of the runs whose middle stands at or below `edge` and whose top stands
 // above `foot`, down the page, as `lineAnchor` quotes it, with its first box's foot.
 // The next line's middle stands below that foot.
@@ -1272,16 +1272,16 @@ export function capturePlace(region                       = null)               
     // The complete canonical anchor keeps a projected passage's identity as well as
     // its words. Its section replaces the fallback even when null, so restoration
     // cannot search in an earlier block's unrelated section.
-    const section = sectionOf(landmark.anchor);
+    const section = elementOf(landmark.anchor);
     view = {
       ...view,
       ...landmark.anchor,
       // Measured as `restorePlace` measures the words it finds, so an inline box's padding
       // around them can't move a place taken back unchanged.
       quoteTop: segmentsBox(landmark.segments).top - boxTop,
-      ...(landmark.anchor.section
+      ...(landmark.anchor.element
         ? {
-            section: landmark.anchor.section,
+            section: landmark.anchor.element,
             sectionTop: section && shownBox(section).top - boxTop,
           }
         : { section: null, sectionTop: null }),
@@ -1334,7 +1334,7 @@ function landmarkOf(view              ) {
       top: () => segmentsBox(segments).top,
     };
   const section =
-    view.section && targetElement(resolveAnchor({ section: view.section }));
+    view.section && targetElement(resolveAnchor({ element: view.section }));
   return section && drawsText(section)
     ? { node: section, top: () => shownBox(section).top }
     : null;
@@ -1411,7 +1411,7 @@ export function restorePlace(
         // An unresolved or concealed passage leaves live focus as the precise
         // destination; section and raw-offset fallbacks belong to readings without one.
         const found = view.section
-          ? targetElement(resolveAnchor({ section: view.section }))
+          ? targetElement(resolveAnchor({ element: view.section }))
           : null;
         const section = found && drawsText(found) ? found : null;
         if (section && view.section) {

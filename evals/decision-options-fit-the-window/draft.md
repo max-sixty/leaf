@@ -378,7 +378,7 @@ handoff and save it.
           "text": "the tradeoff here is basically being faster & more responsive, vs avoiding any shift after paint?\n\nand the latter option also means the code gets more complicated?",
           "id": "tradeoff-question",
           "anchor": {
-            "section": "sample-proto-diff-ask"
+            "element": "sample-proto-diff-ask"
           }
         },
         {

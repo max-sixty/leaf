@@ -51,7 +51,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     Rails and pins keep that priority in both color schemes, including a target
     whose authored obligation has been handed to the agent by its comment.
     """
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"section": target}}
+    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": target}}
     page = open_page(
         browser,
         live_url(serve(OBLIGATION_PAGE, events=[comment])),
@@ -76,7 +76,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
             "revision": 1,
             "text": "Two of them can share a visit; the third cannot. Which two share it?",
             "obligation": True,
-            "anchor": {"section": target},
+            "anchor": {"element": target},
         },
     )
     told(page)

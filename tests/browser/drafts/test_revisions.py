@@ -445,7 +445,7 @@ def test_executable_revision_keeps_the_user_on_the_message_they_were_on(
     root = panel_comment(
         serve.page_dir,
         "What does this passage hold?",
-        {"section": "passage", "quote": "A stable passage"}
+        {"element": "passage", "quote": "A stable passage"}
         if reader == "card"
         else None,
     )
@@ -525,7 +525,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     editor.evaluate("el=>el.setSelectionRange(5,12,'backward')")
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     expect(editor).to_be_focused()
@@ -647,7 +647,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
                 "author": "agent",
                 "revision": 2,
                 "text": "This fact joins the first installed publication.",
-                "anchor": {"section": "passage"},
+                "anchor": {"element": "passage"},
             },
         )
         answer = first.fetch()

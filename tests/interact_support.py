@@ -3066,7 +3066,7 @@ SETTLING_DECISION = {
     "id": "c1",
     "author": "user",
     "revision": 1,
-    "anchor": {"section": "plan-choice-decision"},
+    "anchor": {"element": "plan-choice-decision"},
     "drawing": {
         "strokes": [[[-20, 74], [50, 10], [120, 74]]],
         "box": [640.5, 96],

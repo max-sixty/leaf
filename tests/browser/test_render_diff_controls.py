@@ -1085,7 +1085,7 @@ def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, 
         for (const el of root.querySelectorAll('[role="treeitem"]')) {
           const span = el.querySelector('[data-item-section="content"] span') || el;
           found.push({
-            name: el.getAttribute('aria-label') || el.textContent.trim(),
+            name: span.textContent.trim(),
             truncated: span.scrollWidth > span.clientWidth + 1,
           });
         }

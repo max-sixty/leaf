@@ -14,9 +14,10 @@ note a command gives beside its result, such as why a `leaf wait` ended. Each is
 produced where it is detected, the browser probes and sensors included, which return
 records rather than sentences, and its words are written here and nowhere else. A
 command prints `finding.json()`, its words as `text`, in its result's `findings`
-(`note`), as the event door's refusal answer carries it, and a failing test prints
-the words; every
-other reader, the gate's retry policy and the suite among them, reads the fields.
+(`note`), as the event door's refusal answer carries it, unless it ran in a session
+whose agent hears its notes at its next step (`agent_queue.tell`), and a failing
+test prints the words; every other reader, the gate's retry policy and the suite
+among them, reads the fields.
 
 - `code` names what was found, and decides the words and whether it refuses
   (`_TEXT`).
@@ -171,29 +172,39 @@ class Finding:
 # What the running command has noted for the record it prints (`hold`), or None
 # where no record will carry a note.
 _held: list[Finding] | None = None
+# What may take those notes from a record that succeeds (`hold`), or None.
+_told: Callable[[dict, list[Finding]], bool] | None = None
 
 
-def hold() -> None:
+def hold(told: Callable[[dict, list[Finding]], bool] | None = None) -> None:
     """Keep what the running command notes for the record it prints on stdout
-    (`with_held`), from now until that record is printed."""
-    global _held
-    _held = []
+    (`with_held`), from now until that record is printed. `told` may take the notes
+    from a record that succeeds, given the record and the notes, and says whether it
+    took them, as the agent queue does for a command run in a session
+    (`agent_queue.tell`)."""
+    global _held, _told
+    _held, _told = [], told
 
 
 def release() -> list[Finding]:
     """Stop keeping notes, so each later one prints on stderr, and return those
     kept so far."""
-    global _held
-    held, _held = _held or [], None
+    global _held, _told
+    held, _held, _told = _held or [], None, None
     return held
 
 
-def with_held(record: dict) -> dict:
+def with_held(record: dict, *, failed: bool = False) -> dict:
     """`record` with what the command has noted added to its `findings`, as the
-    command prints it on stdout (`cli`). A note after this prints on stderr, since no
-    record is left to carry it, as one noted by a process that prints no record,
-    such as a hook, a stream or a server, does."""
+    command prints it on stdout (`cli`), unless `hold`'s `told` takes the notes. It
+    is offered them only where the command has not `failed`: a failing command's
+    notes say why it failed, so they stay with its answer. A note after this prints
+    on stderr, since no record is left to carry it, as one noted by a process that
+    prints no record, such as a hook, a stream or a server, does."""
+    told = _told
     if not (held := release()):
+        return record
+    if not failed and told is not None and told(record, held):
         return record
     return record | {
         "findings": [*record.get("findings", []), *(f.json() for f in held)]
@@ -201,9 +212,9 @@ def with_held(record: dict) -> dict:
 
 
 def note(*found: Finding) -> None:
-    """Say each finding beside a command's result: in the `findings` of the record
-    it prints (`with_held`), or as a JSON line on stderr where none will print. A
-    finding the record already holds, as from a check run twice, is said once."""
+    """Say each finding beside a command's result: with the record it prints
+    (`with_held`), or as a JSON line on stderr where none will print. A finding
+    the command already noted, as from a check run twice, is said once."""
     if _held is not None:
         _held.extend(f for f in dict.fromkeys(found) if f not in _held)
         return

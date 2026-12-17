@@ -18,6 +18,7 @@ from interact_support import (
     claim_page,
     delivery_through,
     freeze_events,
+    heard_next,
     held_selection,
     leaf,
     owed_answers,
@@ -410,11 +411,11 @@ def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
     read_body = json.loads(confirmed.stdout)
     assert read_body["receipt"] == "confirmed"
     assert read_body["acknowledge"] is None
-    assert [f["code"] for f in read_body["findings"]] == ["delivery-acknowledged"]
-    assert (
-        read_body["findings"][0]["text"]
-        == f"delivery {payload['id']} acknowledged; no need to run `leaf delivery ack`"
-    )
+    assert "findings" not in read_body
+    assert heard_next() == [
+        f"Leaf's note on `leaf delivery read` ({payload['id']}): delivery "
+        f"{payload['id']} acknowledged; no need to run `leaf delivery ack`"
+    ]
     assert acknowledged_through(claimed) == event["seq"]
     assert (
         len(
@@ -428,9 +429,10 @@ def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
     # Explicit `delivery ack` is idempotent and confirms with its own note.
     acked = leaf("delivery", "ack", payload["id"])
     assert acked.exit_code == 0, acked.output
-    ack_body = json.loads(acked.stdout)
-    assert [f["code"] for f in ack_body["findings"]] == ["delivery-acknowledged"]
-    assert ack_body["findings"][0]["text"] == f"delivery {payload['id']} acknowledged"
+    assert acked.stdout == ""
+    assert heard_next() == [
+        f"Leaf's note on `leaf delivery ack`: delivery {payload['id']} acknowledged"
+    ]
     assert (
         len(
             delivery_model.pickup_receipts(
@@ -506,7 +508,9 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
     if transport == "pointer":
         assert reading["receipt"] == "confirmed"
         assert reading["acknowledge"] is None
-        assert [f["code"] for f in reading["findings"]] == ["delivery-acknowledged"]
+        assert "findings" not in reading
+        [acknowledged] = heard_next()
+        assert f"delivery {payload['id']} acknowledged;" in acknowledged
         assert acknowledged_through(claimed) == event["seq"]
     else:
         assert reading["receipt"] == "required"
@@ -518,8 +522,9 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
         assert acknowledged_through(claimed) == 0
         acked = leaf("delivery", "ack", payload["id"])
         assert acked.exit_code == 0, acked.output
-        assert [f["code"] for f in json.loads(acked.stdout)["findings"]] == [
-            "delivery-acknowledged"
+        assert acked.stdout == ""
+        assert heard_next() == [
+            f"Leaf's note on `leaf delivery ack`: delivery {payload['id']} acknowledged"
         ]
         assert acknowledged_through(claimed) == event["seq"]
 

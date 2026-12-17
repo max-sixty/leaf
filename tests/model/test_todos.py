@@ -18,10 +18,10 @@ from interact_support import (
     append_command,
     claim_page,
     command_findings,
-    command_notes,
     declare_open,
     delivered,
     freeze_events,
+    heard_next,
     leaf,
     model_layer,
     obligations_on_user,
@@ -423,8 +423,9 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     # A step that skips a level reads one level below the step before it, so the plan
     # is written and the command says where the step went.
     outline.write_text(json.dumps([{"depth": 1, "item": left["id"]}]))
-    [skipped] = command_notes("task", "plan", page_dir, "--file", outline)
-    assert (skipped.code, skipped.severity) == ("plan-depth", "advice")
+    written(leaf("task", "plan", page_dir, "--file", outline))
+    [skipped] = heard_next()
+    assert f"plan step {left['id']!r} is at depth 1, more than one below" in skipped
     [step] = state_json(page_dir)["plan"]["steps"]
     assert (step["title"], step["steps"]) == ("Tidy up", [])
     # An empty heading (with no steps under it yet) is accepted and stands as waiting (0 of 0).

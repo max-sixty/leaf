@@ -44,8 +44,8 @@ page instead).
 
 ## Unreachable URLs and `--host`
 
-When a server binds only loopback, `server start` prints a `loopback-only` note (the
-default for non-SSH or background sessions without `host` configured). If you see it and
+When a server binds only loopback, `server start` notes that it does (`loopback-only`,
+the default for non-SSH or background sessions without `host` configured). If you see it and
 the user is not at this machine, ask for a reachable hostname or export the page.
 
 Otherwise only the user can report an unreachable URL. Restart in place on a hostname

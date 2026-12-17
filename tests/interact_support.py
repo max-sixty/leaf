@@ -50,6 +50,7 @@ from pytest_regtest.snapshot_handler import (
 from websockets.sync.server import serve as serve_websocket
 from websockets.sync.server import unix_serve as serve_unix_websocket
 
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import codex as codex_model
 from leaf.agents import codex_state as codex_state_model
 from leaf.agents import completions as completions_model
@@ -712,11 +713,26 @@ def command_findings(*args) -> list[Finding]:
 
 
 def command_notes(*args) -> list[Finding]:
-    """What the leaf command `args`, run in process, notes beside the result it
-    prints (`findings.note`); the command must succeed."""
+    """What the leaf command `args`, run in process outside a session whose agent
+    hears its notes at its next step (`heard_next`), notes beside the result it prints
+    (`findings.note`); the command must succeed."""
     result = leaf(*args)
     assert result.exit_code == 0, result.output
+    assert heard_next() == [], "the command ran in a session that hears its notes"
     return [Finding.loads(f) for f in json.loads(result.stdout).get("findings", [])]
+
+
+def heard_next(session: str | None = None) -> list[str]:
+    """What Leaf queued for the next step of `session`'s agent, by default the
+    session the test runs as, such as a note on a command it ran
+    (`agent_queue.tell`), taken off the queue as the hook that prints it takes it."""
+    if session is None:
+        harness = session_harness()
+        assert harness is not None
+        session = harness.session
+    lines = agent_queue_model.queued(session)
+    agent_queue_model.heard(session, lines)
+    return lines
 
 
 def read_page_data(page_dir) -> dict:

@@ -1,14 +1,15 @@
 """Click declarations and production command wiring.
 
 Every command speaks JSON, since agents are its only readers: one JSON object on
-stdout. That is its result, with whatever it said beside the result, such as why a
-`leaf wait` ended, as findings in its `findings` (`findings.note`), or the refusal
-ending the command, `{"error", "findings"}` (`LeafGroup`), which its exit status
-marks. stdout is the one stream only Leaf writes. stderr also carries whatever the
+stdout. That is its result, or the refusal ending the command, `{"error",
+"findings"}` (`LeafGroup`), which its exit status marks. What a command says beside
+its result, such as a server it restarted, goes to the agent's next step where the
+command runs in a session whose hooks print the agent queue (`agent_queue.tell`), and
+otherwise, as with a failing command's notes, in the record's `findings`
+(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries whatever the
 launcher, the interpreter and Leaf's dependencies print, such as a warning, a
 traceback or a library's log record, so Leaf puts nothing a reader parses there.
-Findings stay off stderr, where a library's log line breaks a parse of them; a
-reader piping stdout alone meets them in the pipe rather than beside it.
+Findings stay off stderr, where a library's log line breaks a parse of them.
 `--help`, `--version` and `--root` print text.
 
 A command returns its result and never prints it: `LeafGroup.main` prints what it
@@ -255,9 +256,11 @@ class LeafGroup(click.Group):
             record_command(invocation.get("leaf_command", ""), outcome)
 
     def _run_standalone(self, args, prog_name, complete_var, **extra) -> None:
+        from leaf.agents.agent_queue import tell
         from leaf.base.findings import hold, note, release
 
-        hold()
+        invocation = extra["obj"]
+        hold(lambda record, held: tell(invocation["leaf_command"], record, held))
         try:
             self._run_held(args, prog_name, complete_var, **extra)
         finally:
@@ -300,7 +303,7 @@ class LeafGroup(click.Group):
                 result, status = None, result
         if findings:
             outcome["findingCodes"] = list(dict.fromkeys(f["code"] for f in findings))
-        record = with_held(result or {})
+        record = with_held(result or {}, failed=status != 0)
         if refused and invocation.get("prints_itself"):
             print(json.dumps(record, ensure_ascii=False), file=sys.stderr)
         elif result is not None or record:

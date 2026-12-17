@@ -1,18 +1,17 @@
-"""Agent-facing page state: the On Me and On <agent> lists, and the obligations they
-select from.
+"""Agent-facing page state: the On Me and On <agent> lists, and the questions and tasks
+they select from.
 
 The reading uses one transaction and holds the two lists the active view serves
-(`served_state.on_lists`): On Me (`on_user`) holds the open obligations on the user, the
-updates handed back to them among them; On <agent>
-(`on_agent`) holds the updates the agent owes an answer and its to-dos. `page_state`
-returns the complete obligation inventory (`obligations`), the agent's to-dos and
-finished ones included, each saying where it stands (`standing`), for internal callers
-such as `turn_end_facts`. Whole-page CLI reads (`cmd_page_state`) compact that
-projection by default unless `include_finished=True` (`--all`), omitting finished
-obligations, settled resolved threads, and older stale browser views while reporting
-their counts under `omitted`.
-`activity.obligations` names each answer the agent owes: its update's record `id` and,
-as `answer`, the operation that answers it with the reference its delivery gave, so an
+(`served_state.on_lists`): On Me (`on_user`) holds the open questions on the user, and
+the tasks handed back to them; On <agent> (`on_agent`) holds the agent's open tasks,
+the updates' and its promises. `page_state` returns the complete inventory
+(`questions` and `tasks`), finished ones included, each saying where it stands
+(`standing`), for internal callers such as `turn_end_facts`. Whole-page CLI reads
+(`cmd_page_state`) compact that projection by default unless `include_finished=True`
+(`--all`), omitting ended questions and tasks, settled resolved threads, and older
+stale browser views while reporting their counts under `omitted`.
+`activity.answers` names each answer the agent owes: its task's `id` and, as
+`answer`, the operation that answers it with the reference its delivery gave, so an
 agent recovers what it owes without the delivery. `source` states whether a document
 is live and whether an invalid source save leaves the last valid revision active. Its
 `digest` identifies the current index.html and complete page/ tree, even when invalid,
@@ -103,7 +102,7 @@ def cmd_page_state(
 ) -> dict:
     """The agent-side state from one transaction-consistent snapshot: the page's,
     or the part `target` names — a thread with a page of its history, or a
-    widget. Whole-page state omits finished obligations, resolved threads, and
+    widget. Whole-page state omits ended questions and tasks, resolved threads, and
     stale browser tabs unless `include_finished` is set (`--all`), reporting
     their counts under `omitted`. Whole-page state also lists the page's data
     bindings (`page_data_binding_inventory`), which read the data consumers of every
@@ -222,11 +221,12 @@ def _base_state(
         "files": granted_files(page_dir),
         # What is on the user (On Me) and what is on the agent (On <agent>), each item
         # naming its kind and subject (`served_state.on_lists`); the agent's plan, which
-        # arranges them (`plans`); and the complete canonical obligation inventory
+        # arranges them (`plans`); and the complete canonical questions and tasks
         # those lists select from, whose records a row names by `id`.
         "on_lists": {"on_user": [], "on_agent": []},
         "plan": None,
-        "obligations": [],
+        "questions": [],
+        "tasks": [],
         # Current semantic facts only. A thread's history belongs to
         # `page state PAGE MESSAGE`; keeping its sequence list here would make this
         # default snapshot grow with every thread turn.
@@ -248,7 +248,7 @@ def _orders(
     """Each position verb the element `record` owns → container id → its units in
     the order the page draws them (`folded_positions`), or None for an element that
     records no positions. A revision that changes a container writes each moved unit
-    where this order puts it (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data")."""
+    where this order puts it (`extending-leaf.md`, "Verbs, `state`, questions, and bound data")."""
     owner = record["attrs"].get("id")
     specs = [
         (verb, spec["record"])
@@ -365,8 +365,8 @@ def _apply_thread_state(
 def _widget_state(state: dict, page_dir: Path, widget: str, enclosing: dict) -> dict:
     """The page reading narrowed to one widget on the page and what it holds: its
     element, the actions and reports in force on it or on anything inside it, the
-    workflows there, the reports aimed at them, and the obligations sourced by them,
-    the to-dos opened on them included."""
+    workflows there, the reports aimed at them, the questions they ask and the tasks
+    opened on them."""
 
     def inside(element: str | None) -> bool:
         return element is not None and widget in enclosing.get(element, ())
@@ -395,45 +395,49 @@ def _widget_state(state: dict, page_dir: Path, widget: str, enclosing: dict) -> 
             if report["target"]["kind"] == "widget" and inside(report["target"]["id"])
         ],
         "activity": {
-            "obligations": [
+            "answers": [
                 item
-                for item in state["activity"]["obligations"]
-                if item["id"] in {workflow["obligation"] for workflow in workflows}
+                for item in state["activity"]["answers"]
+                if item["id"] in {workflow["task"] for workflow in workflows}
             ],
         },
         "workflows": workflows,
-        "obligations": [
+        "questions": [
             item
-            for item in state["obligations"]
+            for item in state["questions"]
             if item["thread"] is None
-            and (
-                (item["source"]["kind"] == "widget" and inside(item["source"]["id"]))
-                or (
-                    item["source"]["kind"] in {"update", "todo"}
-                    and item["source"]["subject"]["kind"] == "widget"
-                    and inside(item["source"]["subject"]["id"])
-                )
-            )
+            and item["source"]["kind"] == "widget"
+            and inside(item["source"]["id"])
+        ],
+        "tasks": [
+            item
+            for item in state["tasks"]
+            if item["thread"] is None
+            and item["source"]["subject"]["kind"] == "widget"
+            and inside(item["source"]["subject"]["id"])
         ],
     }
 
 
 def _compact_whole_page(state: dict) -> dict:
-    """Drop settled obligations, resolved threads with no open obligations, and
+    """Drop ended questions and tasks, resolved threads with none open, and
     stale browser tabs from bare `leaf page state`, keeping `omitted` counts so
     callers know when `--all` or a thread id has more."""
-    obligations = state["obligations"]
-    open_obligations = [item for item in obligations if is_open(item)]
-    done_obligations = len(obligations) - len(open_obligations)
-    open_obligation_threads = {
-        item["thread"] for item in open_obligations if item.get("thread") is not None
+    open_questions = [item for item in state["questions"] if is_open(item)]
+    open_tasks = [item for item in state["tasks"] if is_open(item)]
+    ended_questions = len(state["questions"]) - len(open_questions)
+    ended_tasks = len(state["tasks"]) - len(open_tasks)
+    open_record_threads = {
+        item["thread"]
+        for item in (*open_questions, *open_tasks)
+        if item.get("thread") is not None
     }
 
     threads = state["threads"]
     open_threads = [
         thread
         for thread in threads
-        if thread["resolved"] is None or thread["id"] in open_obligation_threads
+        if thread["resolved"] is None or thread["id"] in open_record_threads
     ]
     resolved_threads = len(threads) - len(open_threads)
 
@@ -446,7 +450,8 @@ def _compact_whole_page(state: dict) -> dict:
     omitted = {
         key: count
         for key, count in (
-            ("done_obligations", done_obligations),
+            ("ended_questions", ended_questions),
+            ("ended_tasks", ended_tasks),
             ("resolved_threads", resolved_threads),
             ("stale_user_views", stale_user_views),
         )
@@ -454,7 +459,8 @@ def _compact_whole_page(state: dict) -> dict:
     }
     return {
         **state,
-        "obligations": open_obligations,
+        "questions": open_questions,
+        "tasks": open_tasks,
         "threads": open_threads,
         "user_views": {**user_views, "tabs": kept_tabs},
         **({"omitted": omitted} if omitted else {}),
@@ -481,8 +487,8 @@ def page_state(
     measurements whose live
     source has run again
     (`measurement_lag_entries`), each comment thread's current state, attention, and
-    the agent messages in it the user has not read, the obligations, the agent's
-    to-dos among them, the two lists, On Me and On <agent>, that they and the workflows
+    the agent messages in it the user has not read, the questions on the user and the
+    agent's tasks, the two lists, On Me and On <agent>, that they and the workflows
     add up to (`served_state.on_lists`, the panel's own counts), and presence beside what
     answers for it. It is a
     selection from the reading /api/state serves (`read_served_page`), with the parts,
@@ -539,13 +545,12 @@ def page_state(
     folded = context.work.activity
     state["activity"] = {
         **activity,
-        "obligations": [
-            {"id": item["obligation"], "answer": item["answer"]}
-            for item in folded["obligations"]
+        "answers": [
+            {"id": item["task"], "answer": item["answer"]} for item in folded["answers"]
         ],
     }
-    # Each answer owed names its update's record, in `obligations`; the workflows that
-    # name the same record (`obligation`) carry each input's delivery and subject, and
+    # Each answer owed names its update's task, in `tasks`; the workflows that
+    # name the same task (`task`) carry each input's delivery and subject, and
     # `response` the failure record that answered it.
     state["workflows"] = served["workflows"]
     state["user_views"] = read_user_views(
@@ -557,7 +562,7 @@ def page_state(
     state["seen"] = (
         {"revision": seen["revision"], "label": seen["label"]} if seen else None
     )
-    # Before a first revision there is no document, so no thread, obligation, widget, or
+    # Before a first revision there is no document, so no thread, question, widget, or
     # claim subject either: every reading below keeps its empty default.
     if reading is not None:
         assert active is not None and registry is not None
@@ -585,7 +590,8 @@ def page_state(
         for thread in state["threads"]:
             thread["unread"] = list(served_threads[thread["id"]]["unread"])
             thread["leading"] = served_threads[thread["id"]]["leading"]
-        state["obligations"] = view["obligations"]
+        state["questions"] = view["questions"]
+        state["tasks"] = view["tasks"]
         state["plan"] = browser["plan"]
         served_lists = view["on_lists"]
         state["on_lists"] = {
@@ -724,16 +730,17 @@ def page_state(
             "state": in_force,
             "reports": reports,
             "activity": {
-                "obligations": [
+                "answers": [
                     item
-                    for item in state["activity"]["obligations"]
-                    if item["id"] in {workflow["obligation"] for workflow in workflows}
+                    for item in state["activity"]["answers"]
+                    if item["id"] in {workflow["task"] for workflow in workflows}
                 ],
             },
             "workflows": workflows,
-            "obligations": [
-                item for item in state["obligations"] if item["thread"] == thread_id
+            "questions": [
+                item for item in state["questions"] if item["thread"] == thread_id
             ],
+            "tasks": [item for item in state["tasks"] if item["thread"] == thread_id],
         }
     elif not include_finished:
         state = _compact_whole_page(state)

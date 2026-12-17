@@ -163,7 +163,7 @@ def test_an_inline_contribution_name_needs_no_physical_margin(
     expect(control).to_have_attribute("title", "Read inline name · Reads at once")
 
 
-OBLIGATION_MARKERS_PAGE = leaf_page(
+QUESTION_MARKERS_PAGE = leaf_page(
     "Question markers",
     """
 <h1 id="h">Two open questions</h1>
@@ -183,16 +183,16 @@ or roll every tenant into a single partitioned archive?</h2>
 )
 
 
-def test_an_obligation_marker_names_its_question_once_the_user_points_at_it(
+def test_a_question_marker_names_its_question_once_the_user_points_at_it(
     browser, serve
 ):
-    """Arriving at an obligation with `m` paints its On Me marker selected, and only its
+    """Arriving at a question with `m` paints its On Me marker selected, and only its
     marker, and opens nothing over the ask's controls.
 
-    Resting the pointer on an obligation's marker shows the obligation's question, not only
+    Resting the pointer on a question's marker shows what the question asks, not only
     "Ask…", which the marker's glyph already says. Its accessible name identifies
     the question too, independently of how the visible label fits."""
-    page = open_page(browser, serve(OBLIGATION_MARKERS_PAGE))
+    page = open_page(browser, serve(QUESTION_MARKERS_PAGE))
     resized(page, 1440, 900)
 
     def on_me_marker(item):

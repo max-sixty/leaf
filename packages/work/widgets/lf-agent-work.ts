@@ -1,11 +1,11 @@
 /* The work reading puts active tasks first. Keep its order, including
- * replies and to-dos outside the plan. */
+ * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   agentName,
   answerWords,
   nameOf,
-  readObligations,
+  readWork,
   sourceById,
 } from "/runtime/widget-api.js";
 import {
@@ -24,9 +24,9 @@ type Row = PageWork["on_agent"][number];
 const Work = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
-    const { phase, work } = readObligations(get);
+    const { phase, work } = readWork(get);
     const describe = (row: Row) => {
-      const { obligation: item, question, status } = row;
+      const { record: item, question, status } = row;
       const { id, thread, source } = item;
       const subject = "subject" in source ? source.subject : source;
       const { state, outcome, reason } = item;
@@ -80,7 +80,7 @@ const AgentWork = Html.component({
 }).make({
   init: () => null,
   update: {
-    Show: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+    Show: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
     Conversation: ($, { thread, message }) =>
       $.run(OpenThread.make({ thread, ...(message && { message }) })),
   },

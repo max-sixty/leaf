@@ -2,7 +2,7 @@
 
 On Me is the user's list of everything waiting on them. This file covers questions and
 choices you put there: a widget records a structured answer, and a thread message with
-`--obligation` asks for an answer in words. Recommending an answer leaves the decision to
+`--question` asks for an answer in words. Recommending an answer leaves the decision to
 the user. `conversation-loop.md`, "The On lists", covers non-widget requests and the
 agent's own list.
 
@@ -60,7 +60,7 @@ details until after the pick.
 ## Asking and retiring
 
 Match the control to the answer: a widget declaring `awaits` (such as `lf-options`) for
-choices or edits, and a thread message with `--obligation` for answers in words. Put the
+choices or edits, and a thread message with `--question` for answers in words. Put the
 widget where the question arises — in your reply for a thread question (`threads.md`, "Ask
 for a pick"), or on the page for a recorded decision. Each asking widget puts one item on
 On Me (a multi-step choice holds partial state until Done, and an empty selection can
@@ -76,7 +76,7 @@ on how many.
 Retire a document question once it stops mattering by removing its widget or updating its
 attributes so `awaits.when` stops matching (such as adding `settled` to `lf-options`;
 the log keeps the user's pick). Mark a widget
-`restated` to ask it again (`authoring-revisions.md`). For thread obligations, resolve the
+`restated` to ask it again (`authoring-revisions.md`). For thread questions, resolve the
 thread (`conversation-loop.md`, "The On lists"). Keep a user request open until answered
 or withdrawn; if you retire one yourself, state what made it unnecessary.
 

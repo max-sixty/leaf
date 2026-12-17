@@ -206,11 +206,11 @@ class Session(NamedTuple):
 
 def still_answering(state: dict, event_id: str) -> bool:
     """Whether the page's `activity` says a turn is at work, or held on a dialog in
-    its own window, while the comment's own obligation is still on the agent, which
+    its own window, while the agent still owes the comment an answer, which
     a wall clock cannot tell."""
     activity = state.get("activity") or {}
     return activity.get("state") == "running" and event_id in (
-        activity.get("obligations") or ()
+        activity.get("answers") or ()
     )
 
 

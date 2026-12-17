@@ -11,7 +11,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
-import { servedObligationRow, servedState } from "../served.mjs";
+import { servedOnListRow, servedState } from "../served.mjs";
 import { Dial, DialReading, planSkim } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
@@ -138,7 +138,7 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
 });
 
 test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {
-  const obligation = (id, state) => ({
+  const question = (id, state) => ({
     id: `widget:${id}`,
     source: { kind: "widget", id, tag: "lf-options" },
     thread: null,
@@ -177,21 +177,17 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     authored: new Map(),
     descriptors,
   });
-  const publishReady = (obligations) => {
-    const rows = obligations
+  const publishReady = (questions) => {
+    const rows = questions
       .filter((item) => item.next_actor === "user" && item.state !== "ended")
       .map((item) =>
-        servedObligationRow({
-          id: item.id,
-          kind: "widget",
-          subject: { kind: "widget", id: item.source.id },
-        }),
+        servedOnListRow(item, { subject: { kind: "widget", id: item.source.id } }),
       );
     applicationState.identify(1);
     assert.ok(
       applicationState.adopt(
         servedState({
-          browser: { views: { 1: { obligations, on_lists: { on_user: rows } } } },
+          browser: { views: { 1: { questions, on_lists: { on_user: rows } } } },
         }),
         doc(),
       ),
@@ -247,8 +243,8 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     // First server reading arrives ("waiting" -> "ready"): the already-answered section
     // folds at Skim, while the still-open question stays visible.
     publishReady([
-      obligation("pick-answered", "ended"),
-      obligation("pick-open", "waiting"),
+      question("pick-answered", "ended"),
+      question("pick-open", "waiting"),
     ]);
     await drawSettled();
     assert.equal(answeredSection()?.getAttribute("hidden"), "until-found");
@@ -256,10 +252,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
 
     // Answering the remaining question while already at Skim keeps it in view instead
     // of folding it out from under the reader's hand.
-    publishReady([
-      obligation("pick-answered", "ended"),
-      obligation("pick-open", "ended"),
-    ]);
+    publishReady([question("pick-answered", "ended"), question("pick-open", "ended")]);
     await drawSettled();
     assert.equal(openSection()?.hasAttribute("hidden"), false);
   } finally {

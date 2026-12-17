@@ -1,10 +1,10 @@
 """Where a piece of work stands: the one vocabulary every record and surface reads.
 
-The base record is the obligation (`obligations`): something one side owes the other.
-A widget or an agent's message asks the user; an update the user handed over asks the
-agent; a to-do is what the agent promised of its own accord. Every obligation, every
-update's delivery (`workflows`), every plan step, each thread and the page say where
-they stand in the same fields, and no surface reads another vocabulary:
+Work has two sides. A question is on the user: what a widget or an agent's message asks
+them (`questions`). A task is on the agent: what an update the user handed over, or
+the agent's own promise, opened (`tasks`). Every question and task, every update's
+delivery (`workflows`), every plan step, each thread and the page say where they stand
+in the same fields, and no surface reads another vocabulary:
 
 - `next_actor`: whose turn it is, `user` or `agent`, or None once nobody owes one.
 - `state`: `waiting` on that actor; `running` while the agent is observed at work on
@@ -28,7 +28,7 @@ The log decides `next_actor`, durable open states (`waiting`, `later`, `on_hold`
 which admission reads) says only those. `activity` adds what the claim, the turn and
 the harness say, and is the one producer of `running` and `stalled`.
 
-A start (`todos`) is the agent's word that it has an item in hand, which stands until it
+A start (`tasks`) is the agent's word that it has an item in hand, which stands until it
 says otherwise (`activity.start_holds`). Work that outlives the turn that started it, a
 worker, a background command or a wait on CI, has no record of its own: the item it
 carries reads `running` for as long as the start stands, and `stalled` with reason
@@ -53,8 +53,17 @@ _STATE_RANK = {
     "stalled": 3,
     "running": 4,
 }
-# What only a nudge from the user moves: an owed update no turn is left to answer.
+# What only a nudge from the user moves: an update's task no turn is left to answer.
 STRANDED = frozenset({"stopped", "undelivered"})
+
+
+# The sources that open a task; any other source asks a question.
+TASK_SOURCES = frozenset({"update", "promise"})
+
+
+def is_task(record: dict) -> bool:
+    """Whether a record is a task, on the agent's side, rather than a question."""
+    return record["source"]["kind"] in TASK_SOURCES
 
 
 def on(actor: str | None) -> dict:
@@ -71,10 +80,28 @@ def is_open(record: dict) -> bool:
     return record["state"] != "ended"
 
 
+def event_reference(event: dict | None) -> dict | None:
+    """The admitted event that supplied an answer; authored state has none."""
+    if event is None:
+        return None
+    return {
+        key: event[key] for key in ("id", "kind", "seq", "ts", "author") if key in event
+    }
+
+
+def collection(records: list[dict]) -> dict:
+    """Select records from an inventory without deciding membership again."""
+    return {
+        "all": records,
+        "user": [record for record in records if record["next_actor"] == "user"],
+        "unanswered": [record for record in records if is_open(record)],
+    }
+
+
 def answered(record: dict) -> bool:
     """Whether the answer its source takes stands on a record: the user's own answer to
-    a question, or the reply to an update. The end the agent recorded on a to-do is
-    no such answer. Every served record carries the
+    a question, or the reply to an update's task. The end the agent recorded on a
+    promise is no such answer. Every served record carries the
     result as `answered` (`served_state.browser`), so the browser and packages read it
     rather than repeat the rule."""
     return (
@@ -93,16 +120,17 @@ def strength(standing: dict) -> tuple:
 
 def leading(records: list[dict]) -> dict | None:
     """The open record that speaks for a place holding `records`, or None: a question
-    on the user, then an update handed back to them, then what the agent owes, an
-    update ahead of a to-do, the strongest first and then the newest."""
+    on the user, then a task handed back to them, then what the agent owes, an
+    update's task ahead of a promise and a task ahead of a question the agent holds,
+    the strongest first and then the newest."""
     return max(
         (record for record in records if record["next_actor"] is not None),
         key=lambda record: (
             record["next_actor"] == "user",
-            record["source"]["kind"] != "update"
+            not is_task(record)
             if record["next_actor"] == "user"
             else record["source"]["kind"] == "update",
-            record["source"]["kind"] == "todo",
+            is_task(record),
             strength(record),
             record.get("seq", 0),
         ),

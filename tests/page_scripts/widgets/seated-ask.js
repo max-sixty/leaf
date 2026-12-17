@@ -1,4 +1,4 @@
-/* A seated obligation whose press paints optimistically before dispatching settlement. */
+/* A seated question whose press paints optimistically before dispatching settlement. */
 import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -91,6 +91,6 @@ const SeatedVerdict = Html.component({
   },
 });
 
-export function defineSeatedObligation() {
+export function defineSeatedQuestion() {
   return defineWidget("lf-verdict", SeatedVerdict);
 }

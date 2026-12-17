@@ -4,7 +4,7 @@
    A widget's answers are the rows of its keys it marks `decision` (effect-widget.ts,
    `withKeys`), which it knows from the same Model that draws their controls. Each drawing
    of the question, on the page or in a thread's message, offers them with `OfferAnswers`
-   under the question's name (state/obligations/source.ts, `questionScope`) for as long as
+   under the question's name (state/questions/source.ts, `questionScope`) for as long as
    it draws them, whether or not the user is in the question, and a surface away from the
    widget reads the first drawing's offer.
 
@@ -27,9 +27,9 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
 import { InlineSchema, inlineText } from "../../lib/inline.js";
-import { questionScope } from "../../state/obligations/source.js";
+import { questionScope } from "../../state/questions/source.js";
 import { SayRan } from "../../dom/keyboard/key-scopes.js";
-import type { ObligationRecord } from "../../state/semantic-application.js";
+import type { Question, Task } from "../../state/semantic-application.js";
 
 /** One answer as the widget offers it now: the press that gives it (`command`), its words,
  *  the keys that give it wherever the user is in the question (`contextKeys`), whether it
@@ -171,13 +171,13 @@ export const OfferAnswers = Component.define({
   ],
 });
 
-/** The answers an obligation's question offers, for a surface that answers it away from
+/** The answers a question's question offers, for a surface that answers it away from
  *  where it stands, as the floating panel's On view does: each answer a drawing of the
  *  asking widget offers that can be given now, with its words, whether the page advises
  *  it, whether the user has given it, whether it commits the answer, and where its press
  *  goes (`pressAnswer`). Null while no drawing offers them, as in a thread turn not yet
  *  drawn; the caller then offers the arrival instead. */
-export function choicesOf(get: AtomRead, item: ObligationRecord) {
+export function choicesOf(get: AtomRead, item: Question | Task) {
   const [offer] = offered(get, questionScope(item.id));
   if (!offer) return null;
   return offer.answers

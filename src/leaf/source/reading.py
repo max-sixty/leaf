@@ -1,18 +1,18 @@
 """One document read under one vocabulary (`SourceReading`), each reading of the pair
 taken once: its passages and words (`passages`), the widgets in it that ask the user
-(`obligation_sources`), and the small facts a walk of a page's revision history asks
+(`question_sources`), and the small facts a walk of a page's revision history asks
 of it (`SourceReading.kept`)."""
 
 from collections.abc import Callable
 from functools import cached_property
 
 from leaf.base.page_memory import once
-from leaf.source.obligation_sources import (
-    ObligationSources,
-    asking_ids,
-    obligation_sources,
-)
 from leaf.source.passages import Passages, Spoken, page_passages
+from leaf.source.question_sources import (
+    QuestionSources,
+    asking_ids,
+    question_sources,
+)
 from leaf.source.structure import SourceDocument
 
 
@@ -61,17 +61,17 @@ class SourceReading:
 
     @cached_property
     def asks(self) -> frozenset[str]:
-        """The ids of the widgets here that ask the user (`obligation_sources.asking_ids`),
+        """The ids of the widgets here that ask the user (`question_sources.asking_ids`),
         which the log records of a revision once another replaces it
         (`replaced_revisions`)."""
-        return asking_ids(self.obligation_sources, self.registry)
+        return asking_ids(self.question_sources, self.registry)
 
     @cached_property
-    def obligation_sources(self) -> ObligationSources:
+    def question_sources(self) -> QuestionSources:
         """The widgets this document declares that can ask the user, which every
-        reading of its obligations starts from
-        (`obligation_sources.ObligationSources`)."""
-        return obligation_sources(self.document, self.registry)
+        reading of its questions starts from
+        (`question_sources.QuestionSources`)."""
+        return question_sources(self.document, self.registry)
 
     @cached_property
     def passages(self) -> Passages:

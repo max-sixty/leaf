@@ -110,7 +110,7 @@ def prompt(page_dir: Path, items: list[dict]) -> str:
             "2. Check that what the finding calls out of date still is, against the page "
             "as it reads now. Where it isn't, or the fix needs a choice only the agent "
             "or the user can make, or a change to Leaf's records, such as a thread or "
-            "a to-do, change nothing.\n"
+            "a task, change nothing.\n"
             "3. Otherwise rewrite only what the finding names, with Edit, in the page's "
             "own register and markup. Keep every element and its id: change words, not "
             "structure.",

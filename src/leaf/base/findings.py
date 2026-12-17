@@ -307,7 +307,7 @@ _TASK_ANSWERS = (
 _IN_THREAD = "what a message asks, promises or changes stays shown in its thread"
 _PLAIN = "a command does only what its arguments plainly say"
 _HELD = "a thread sent from a widget stays shown in that widget"
-_ENDED = "a to-do's recorded outcome stays as its first end gave it"
+_ENDED = "a task's recorded outcome stays as its first end gave it"
 _ONCE = "each undoable event is withdrawn once, and the agent hears of it once"
 _READ_AS_WRITTEN = "the user's recorded decisions are read as they were written"
 _SELECTED = "the page draws with the packages it selected"
@@ -1764,14 +1764,14 @@ _TEXT = {
             " receipt, but is written by a value record"
         )
     ),
-    # Its interactions: its obligation, and the state its verbs write.
+    # Its interactions: its question, and the state its verbs write.
     "awaits-value": _declared(
         lambda v: "`awaits` value must name a user-written verb (`verbs`)"
     ),
     "awaits-blanket": _declared(
         lambda v: (
             f"`awaits` blanket answer `{v['outcome']}` is not an outcome of a"
-            " deciding verb that answers its obligation"
+            " deciding verb that answers its question"
         )
     ),
     "verb-detail-schema": _declared(
@@ -2318,7 +2318,7 @@ _TEXT = {
             f" {', '.join(v['undoable'])})"
         ),
     ),
-    # A to-do, a start and an ending (`todos.todo_error`, `work.widget_seat_error`).
+    # A task, a start and an ending (`tasks.task_error`, `work.widget_seat_error`).
     "not-a-widget": _refuses(
         _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
     ),
@@ -2333,26 +2333,27 @@ _TEXT = {
     "unknown-plan-item": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} names no to-do or obligation on this page; name an id from"
-            " `leaf page state`, or write a new step as a `todo` with its title"
+            f"{v['item']!r} names no task or question on this page; name an id from"
+            " `leaf page state`, or write a new step as a `task` with its title"
         ),
     ),
     "unowed-start": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is neither an open to-do of yours nor an update you owe an"
-            " answer to; pass the id a delivered update or `leaf task create` gave you"
+            f"{v['item']!r} is not an open task of yours; pass the id a delivered update"
+            " or `leaf task create` gave you"
         ),
     ),
     "update-status": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is an owed page update, not a to-do; settle it with"
-            f" `leaf task status <page> {v['settle']} done` or mark it running with"
-            f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
+            f"{v['item']!r} is a press on a page widget, whose task only `done` ends;"
+            f" settle it with `leaf task status <page> {v['settle']} done` or mark it"
+            f" running with `leaf task status <page> {v['item']} running --text"
+            ' "<what you are doing>"`'
             if v.get("settle")
-            else f"{v['item']!r} is a user update, not a to-do; the reply that takes it"
-            " in settles it, as its `answer` under `activity.obligations` in"
+            else f"{v['item']!r} is a user update, whose task its answer ends; the reply"
+            " that takes it in settles it, as its `answer` under `activity.answers` in"
             " `leaf page state <page>` says where it owes one. Or mark it running with"
             f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
         ),
@@ -2360,15 +2361,16 @@ _TEXT = {
     "unowed-update": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is not an owed page update (it was already settled,"
+            f"{v['item']!r} is not a press on a page widget you owe an answer (it was"
+            " already settled,"
             " superseded, withdrawn, or needs no answer); check"
             " `leaf page state <page>` for what is owed now"
         ),
     ),
-    "obligation-end": _refuses(
+    "question-end": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['todo']!r} is the user's to answer, not a to-do; "
+            f"{v['task']!r} is a question for the user to answer, not a task; "
             + (
                 "once they answer it elsewhere or it no longer applies, resolve its thread"
                 f" with `leaf thread resolve <page> {v['message']}`, after a reply saying"
@@ -2379,23 +2381,23 @@ _TEXT = {
             )
         ),
     ),
-    "unasked-obligation": _refuses(
+    "unasked-question": _refuses(
         _ASKED_AGAIN,
         lambda at, v: (
-            f"no message in this thread asks the question {v['question']!r}; --obligation"
+            f"no message in this thread asks the question {v['question']!r}; --question"
             " takes an id from the delivery's `settled` or `leaf page state`, and without"
             " an id it asks a new question"
         ),
     ),
-    "ended-todo": _refuses(
-        _ENDED, lambda at, v: f"to-do {v['todo']!r} has already ended ({v['state']})"
+    "ended-task": _refuses(
+        _ENDED, lambda at, v: f"task {v['task']!r} has already ended ({v['state']})"
     ),
-    "unknown-todo": _refuses(_NAMES, lambda at, v: f"unknown to-do {v['todo']!r}"),
+    "unknown-task": _refuses(_NAMES, lambda at, v: f"unknown task {v['task']!r}"),
     "unknown-gate-target": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['target']!r} is not a widget obligation on this page; "
-            "pass a widget obligation id (`widget:<id>`) from `leaf page state`"
+            f"{v['target']!r} is not a widget question on this page; "
+            "pass a widget question id (`widget:<id>`) from `leaf page state`"
         ),
     ),
     # What other commands note beside their result (`note`). `server start` or
@@ -2406,8 +2408,8 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
-    # `page release` over a readable page that still has unacknowledged input, owed
-    # answers, or open to-dos (`hosting.cmd_release`):
+    # `page release` over a readable page that still has unacknowledged input,
+    # answers owed, or open tasks (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (
         f"released {v['page']} with "
         + ", ".join(
@@ -2419,8 +2421,8 @@ _TEXT = {
                 f"{v['owed']} owed answer{'s' if v['owed'] != 1 else ''}"
                 if v["owed"]
                 else "",
-                f"{v['todos']} open to-do{'s' if v['todos'] != 1 else ''}"
-                if v["todos"]
+                f"{v['tasks']} open task{'s' if v['tasks'] != 1 else ''}"
+                if v["tasks"]
                 else "",
             )
             if part
@@ -2544,7 +2546,7 @@ _TEXT = {
     # The thread and task commands' refusals (`thread`, `tasks.cmd_create`), before or
     # beside the append door's. `held` is what the log holds a refused id as
     # (`authored_checks.admission.logged_id`), and `answer` the command that answers an
-    # owed update (`activity.answer_command`).
+    # update's task (`activity.answer_command`).
     "unknown-comment": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2640,13 +2642,13 @@ _TEXT = {
         ),
     ),
     # What `thread.post_reply` notes beside a message that answers nothing: an
-    # answer at a reference whose earlier answer promised a to-do still open, and
+    # answer at a reference whose earlier answer promised a task still open, and
     # an answer the thread it joins still owes.
-    "promised-todo": lambda at, v: (
-        f"event {v['event']!r} was already answered by {v['todo']!r}, whose to-do"
+    "promised-task": lambda at, v: (
+        f"event {v['event']!r} was already answered by {v['task']!r}, whose task"
         f" {v['title']!r} is still open, so this reply answers nothing new;"
-        f' `leaf task status {v["page"]} {v["todo"]} done --text "<where the result is>"`'
-        " ends the to-do"
+        f' `leaf task status {v["page"]} {v["task"]} done --text "<where the result is>"`'
+        " ends the task"
     ),
     "owed-response": lambda at, v: (
         f"thread {v['thread']!r} still owes the user an answer, which this message"
@@ -2656,7 +2658,7 @@ _TEXT = {
         _IN_THREAD,
         lambda at, v: (
             f"thread {v['thread']!r} has no unanswered update at that reference —"
-            " `--no-reply` only settles an owed update"
+            " `--no-reply` only settles an update you owe an answer"
         ),
     ),
     "not-a-reply": _refuses(
@@ -2671,7 +2673,7 @@ _TEXT = {
     "ephemeral-content": _refuses(
         _IN_THREAD,
         lambda at, v: (
-            "--ephemeral is for progress text; it cannot ask the user, open a to-do, hold"
+            "--ephemeral is for progress text; it cannot ask the user, open a task, hold"
             " a widget, report failure, or move the thread"
         ),
     ),
@@ -2689,8 +2691,8 @@ _TEXT = {
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
-            "--resolve resolves the thread and cannot be combined with --obligation,"
-            " --todo, --ephemeral, or a widget that asks"
+            "--resolve resolves the thread and cannot be combined with --question,"
+            " --task, --ephemeral, or a widget that asks"
         ),
     ),
     "detail-field": _refuses(
@@ -2718,8 +2720,8 @@ _TEXT = {
         " news they would want to stop and read"
     ),
     "decision-returned-to-on-me": lambda at, v: (
-        f"{v['decisions']} returned to On Me; if waiting on to-do {v['todo']!r},"
-        f" `{v['command']}` gates the decision(s) off On Me until the to-do ends"
+        f"{v['decisions']} returned to On Me; if waiting on task {v['task']!r},"
+        f" `{v['command']}` gates the decision(s) off On Me until the task ends"
     ),
     "rewritten-anchor": _refuses(
         _PLACED,

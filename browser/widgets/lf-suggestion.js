@@ -466,7 +466,7 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // Bridge for `obligations/view.ts` (`answerAll` / "Accept all"), which currently
+        // Bridge for `questions/view.ts` (`answerAll` / "Accept all"), which currently
         // reflects `source[decision.verb](outcome)` on the host element.
         Reflect.set(host, "decide", (outcome         ) => triggerDecide(outcome));
 
@@ -543,7 +543,7 @@ const SuggestionMount = Mount.makeStream(
     ),
 );
 
-// What the obligation was answered with: the decision.
+// What the question was answered with: the decision.
 function answerWords(value         ) {
   return value !== null &&
     typeof value === "object" &&

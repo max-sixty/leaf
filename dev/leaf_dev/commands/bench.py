@@ -81,7 +81,7 @@ weigh; nothing passes or fails on it.
 
 Each pass reads a page built afresh, so no input meets what another pass or round made
 on the page, and a pass takes the inputs on the page's own content before those that
-add threads and to-dos. --rounds measures every page N times. The rounds are
+add threads and tasks. --rounds measures every page N times. The rounds are
 interleaved (`interleaved`): each takes every size in turn and every arm at each size,
 so a burst of load lands on one reading of each page, and the table shows each
 reading's lowest, since a busy host adds time to a reading and never takes it away. A

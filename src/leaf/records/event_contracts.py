@@ -29,7 +29,6 @@ from leaf.log.events import (
     unshown,
     withdrawn_ids,
 )
-from leaf.log.obligations import questions_in_words
 from leaf.log.projection import (
     AuthoredOrders,
     container_owner,
@@ -38,13 +37,14 @@ from leaf.log.projection import (
     record_members,
     recorded_owner,
 )
+from leaf.log.questions import questions_in_words
 from leaf.log.thread_context import thread_names
 from leaf.records.event_meaning import AdmissionReadings, admit_widget_event
 from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
 from leaf.records.plans import plan_error
 from leaf.records.read_state import read_contract_error
-from leaf.records.todos import start_reading, todo_error
+from leaf.records.tasks import start_reading, task_error
 from leaf.records.work import widget_seat_error
 from leaf.records.workflows import (
     agent_inputs,
@@ -549,11 +549,11 @@ def admitting_registry(view, event: dict) -> dict:
 
 def opens_on_newest(event: dict) -> bool:
     """Whether admission records the event against the page's newest revision,
-    though it names none: a to-do on a widget, which that revision declares. Asked
+    though it names none: a task on a widget, which that revision declares. Asked
     of a command before validation too, so it reads the shape it may not have."""
     subject = event.get("subject")
     return (
-        event.get("kind") == "todo"
+        event.get("kind") == "task"
         and isinstance(subject, dict)
         and subject.get("kind") == "widget"
     )
@@ -641,16 +641,16 @@ def _parent_error(event: dict, events: list) -> Finding | None:
 
 
 def _named_question_error(event: dict, events: list) -> Finding | None:
-    """A message's `obligation` names questions its own thread asks in words
-    (`obligations.questions_in_words`). An event naming any other would put nothing
+    """A message's `question` names questions its own thread asks in words
+    (`questions.questions_in_words`). An event naming any other would put nothing
     back on On Me."""
-    if not isinstance(event.get("obligation"), list):
+    if not isinstance(event.get("question"), list):
         return None
     threads = thread_names(events)
     asked = questions_in_words(events, threads, threads[event["parent"]])
-    for question in event["obligation"]:
+    for question in event["question"]:
         if question not in asked:
-            return Finding("unasked-obligation", values={"question": question})
+            return Finding("unasked-question", values={"question": question})
     return None
 
 
@@ -749,7 +749,7 @@ def _withdrawal_error(
 def word_error(event: dict, tag: str | None, registry: dict) -> Finding | None:
     """Why an action or undo on a `tag` element carries the wrong word on its question: a
     widget that asks says on each act and undo of it whether its question is answered
-    (`obligations.action_answers`), and one that doesn't says nothing. An act that
+    (`questions.action_answers`), and one that doesn't says nothing. An act that
     left the word out would answer nothing however the user acted, with nothing to
     tell anyone."""
     asks = bool((registry.get(tag) or {}).get("awaits"))
@@ -788,7 +788,7 @@ def admission_error(
         or _reanchor_error(view, event, events)
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
-        or _todo_error(view, event, readings)
+        or _task_error(view, event, readings)
         or _plan_error(event, readings)
     )
 
@@ -798,18 +798,18 @@ def _plan_error(event: dict, readings) -> Finding | None:
     holds (`plans.plan_error`)."""
     if event["kind"] != "plan":
         return None
-    return plan_error(event, readings.log.todos, readings.work.plan_ids)
+    return plan_error(event, readings.log.promises, readings.work.plan_ids)
 
 
-def _todo_error(view, event: dict, readings) -> Finding | None:
-    """A `todo` event stands on a thread, a declared widget, an element, or the page;
-    `gates` on a `todo`, `task_status`, or `reply` names widget obligations;
-    `task_status` names an open to-do or — with `done` — an owed page action; and a
-    start names explicit agent work or an owed update (`todos.todo_error`)."""
+def _task_error(view, event: dict, readings) -> Finding | None:
+    """A `task` event stands on a thread, a declared widget, an element, or the page;
+    `gates` on a `task`, `task_status`, or `reply` names widget questions;
+    `task_status` names an open promise or — with `done` — a press on a page widget the
+    agent owes; and a start names an open task (`tasks.task_error`)."""
     if start := start_reading(event):
         event = start
-    elif event["kind"] not in {"todo", "task_status"} and not (
-        event["kind"] == "reply" and "gates" in (event.get("todo") or {})
+    elif event["kind"] not in {"task", "task_status"} and not (
+        event["kind"] == "reply" and "gates" in (event.get("task") or {})
     ):
         return None
 
@@ -826,8 +826,8 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
             return Finding("not-an-element", values={"element": element})
         return None
 
-    owed = (
-        agent_inputs(readings.work) if event["kind"] not in {"todo", "reply"} else set()
+    open_updates = (
+        agent_inputs(readings.work) if event["kind"] not in {"task", "reply"} else set()
     )
     page_batches = (
         page_action_batches(
@@ -837,12 +837,12 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
         if event["kind"] == "task_status"
         else {}
     )
-    return todo_error(
+    return task_error(
         event,
         readings.log,
         seat_error=seat_error,
         element_error=element_error,
-        owed=owed,
+        open_updates=open_updates,
         page_batches=page_batches,
         items=lambda: readings.work.questions["all"],
     )
@@ -937,8 +937,8 @@ def admitted_event(view, events: list, event: dict) -> dict:
     if kind in ("comment", "reply"):
         event = placed_element(view, event, registry)
     if opens_on_newest(event):
-        # The revision the to-do was opened against, so views of older revisions
-        # hide widget to-dos opened after them (`annotation-inventory.ts`).
+        # The revision the task was opened against, so views of older revisions
+        # hide widget tasks opened after them (`annotation-inventory.ts`).
         event = {**event, "revision": view.revisions[-1]}
     # Fold only a validated event. Attention is server-owned and boolean by
     # construction; the placeholder completes the stored shape before that fold.
@@ -1064,6 +1064,6 @@ def hand_over(page: OpenTransaction) -> dict:
     reads, and return the record.
 
     The work the agent has in hand is no handover: it is the log's `start` events, and
-    a handover puts every start before it down (`todos.item_starts`)."""
+    a handover puts every start before it down (`tasks.item_starts`)."""
     record, _ = append_admitted(page, {"kind": "handover", "author": "agent"})
     return record

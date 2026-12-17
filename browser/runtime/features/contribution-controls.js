@@ -26,7 +26,7 @@
    margin reveals the pin a hidden annotation layer hides.
 
    A control a widget that asks the user contributes stands for the widget's question, so
-   it carries the question's name among its key scopes (state/obligations/source.ts,
+   it carries the question's name among its key scopes (state/questions/source.ts,
    `questionScope`), and the question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconElement, iconSvg, setIcon } from "../lib/icon-paths.js";
@@ -50,7 +50,7 @@ import { motionTime } from "../lib/motion-timing.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
 import { declarationFor } from "../state/registry.js";
-import { questionScope } from "../state/obligations/source.js";
+import { questionScope } from "../state/questions/source.js";
 import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
 import { wordsText } from "../base/voice.js";
 
@@ -93,7 +93,7 @@ import { actionClass } from "../lib/control-faces.js";
 
 
 // The question a contribution's source asks, where it is a widget that declares it asks
-// (`awaits`): the scope of that widget's obligation, `widget:<id>`.
+// (`awaits`): the scope of that widget's question, `widget:<id>`.
 const askedBy = (source                ) =>
   source?.id && declarationFor(source)?.awaits
     ? questionScope(`widget:${source.id}`)

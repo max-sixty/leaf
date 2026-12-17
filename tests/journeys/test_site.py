@@ -42,8 +42,8 @@ from render_harness import (
     OPEN_THREAD_COUNT,
     compare_with,
     consume_browser_errors,
-    expect_obligations_answered,
     expect_open_threads,
+    expect_questions_answered,
     hold_routes,
     holding,
     http_error_console,
@@ -1462,9 +1462,9 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     state = page.evaluate("() => fetch('api/state').then(r => r.json())")
     assert state["publication"] == {"agent": "Agent"}
     assert not any(
-        item["source"]["kind"] == "todo"
+        item["source"]["kind"] == "promise"
         for view in state["browser"]["views"].values()
-        for item in view["obligations"]
+        for item in view["tasks"]
     )
     assert state["session_alive"] is None
     assert not state["listening"]
@@ -1537,7 +1537,7 @@ def test_a_shipped_log_opens_its_example_on_its_thread(served_example, browser):
 
 def test_shipped_data_opens_in_its_package_projection(site, served_example, browser):
     """The page backend delivers package data through the live state contract, and
-    the page counts every obligation it declares."""
+    the page counts every question it declares."""
     stored = data_model.PUBLICATION.file(
         data_model.source_file(site / "examples" / "command-hub", "atlas-worktrees")
     )
@@ -1556,8 +1556,8 @@ def test_shipped_data_opens_in_its_package_projection(site, served_example, brow
             "xpath=following-sibling::dd[1]"
         )
     ).to_have_text("running")
-    # The inventory includes request Decisions beside state obligations.
-    expect_obligations_answered(page, "0/5")
+    # The inventory includes request Decisions beside state questions.
+    expect_questions_answered(page, "0/5")
     expect(page.locator(".lf-fp-leaf")).to_be_visible()
 
 
@@ -1618,7 +1618,7 @@ def test_a_published_decision_survives_reload(served_example, browser):
     _, url = served_example("heat-loss")
     page = open_page(browser, url)
     decisions = page.locator(".lf-fp-leaf")
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
     expect(decisions).to_be_visible()
     chosen = (
         "() => [...document.querySelectorAll('lf-option[selected]')].map(o => o.id)"
@@ -1627,10 +1627,10 @@ def test_a_published_decision_survives_reload(served_example, browser):
         page.locator("#heat-opt-floor .lf-pick").click()
     expect(page.locator("#heat-first")).to_have_attribute("data-lf-user-override", "1")
     assert "heat-opt-floor" in page.evaluate(chosen)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
     page.reload(wait_until="load")
     wait_until_ready(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
     assert "heat-opt-floor" in page.evaluate(chosen)
 
 

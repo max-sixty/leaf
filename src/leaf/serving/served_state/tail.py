@@ -2,7 +2,7 @@
 
 A browser adopts each state answer whole (`browser/runtime/owners.md`, "One writer for each
 fact"), and on a large page most of an answer is records the tab already holds: its
-threads and their messages, workflows, obligations and On rows, its projection
+threads and their messages, workflows, questions, tasks and On rows, its projection
 entries and undo list, and its data sources' values. So the page server names each
 reading it serves by its content, `browser.basis.key`, and remembers the most recent
 ones. A tab sends back the key of the reading it adopted as `Leaf-Held-Basis`, and when

@@ -41,8 +41,8 @@
       },
       "differs": [
         {
-          "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off On <agent> at once (`localQueues`).",
-          "paths": ["obligations.e1"]
+          "reason": "The reply to the newest message answers every one before it, so the reading drops the record the first one published (`workflows.handed_over`). The browser keeps that record until the reading, since the thread's attention, which the log decides, names it, and takes its row off On <agent> at once (`localOnLists`).",
+          "paths": ["work.e1"]
         }
       ]
     },
@@ -57,19 +57,19 @@
           "parent": "e1",
           "responds": "e1",
           "text": "Weekly or <em>daily</em>?",
-          "obligation": true
+          "question": true
         }
       ],
       "gesture": { "kind": "reply", "revision": 1, "parent": "e1", "text": "Weekly." },
       "differs": [
         {
-          "reason": "Which message of the user's answers the agent's question is the server's reading of the thread's order and closings (`obligations.py`), so the question stays on On Me until the log answers (root AGENTS.md, \"Responsiveness\").",
+          "reason": "Which message of the user's answers the agent's question is the server's reading of the thread's order and closings (`questions.py`), so the question stays on On Me until the log answers (root AGENTS.md, \"Responsiveness\").",
           "paths": [
-            "obligations.message:e2.answer",
-            "obligations.message:e2.answered",
-            "obligations.message:e2.next_actor",
-            "obligations.message:e2.outcome",
-            "obligations.message:e2.state",
+            "work.message:e2.answer",
+            "work.message:e2.answered",
+            "work.message:e2.next_actor",
+            "work.message:e2.outcome",
+            "work.message:e2.state",
             "on_lists.on_user.message:e2",
             "on_lists.done.message:e2"
           ]
@@ -186,20 +186,20 @@
       },
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
-          "paths": ["obligations.widget:pick.answer.event"]
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
+          "paths": ["work.widget:pick.answer.event"]
         },
         {
-          "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["obligations.e1", "on_lists.on_agent.e1"]
+          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "paths": ["work.e1", "on_lists.on_agent.e1"]
         }
       ]
     },
     {
-      "id": "a pick answers a widget a to-do gates",
+      "id": "a pick answers a widget a promise gates",
       "log": [
         {
-          "kind": "todo",
+          "kind": "task",
           "author": "agent",
           "agent": "Agent",
           "session": "gesture-cases",
@@ -218,18 +218,18 @@
       },
       "fails": [
         {
-          "reason": "A widget a to-do gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localQueues`).",
+          "reason": "A widget a promise gates is the agent's move, which no list shows (`row_list`), so the server serves it no row, and the browser has none to move to Done when the widget answers it (`localOnLists`).",
           "paths": ["on_lists.done.widget:pick"]
         }
       ],
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
-          "paths": ["obligations.widget:pick.answer.event"]
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
+          "paths": ["work.widget:pick.answer.event"]
         },
         {
-          "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["obligations.e2", "on_lists.on_agent.e2"]
+          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "paths": ["work.e2", "on_lists.on_agent.e2"]
         }
       ]
     },
@@ -248,7 +248,7 @@
       "differs": [
         {
           "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the pick was owed stays on On <agent> until the log reads the undo.",
-          "paths": ["obligations.e1", "on_lists.on_agent.e1"]
+          "paths": ["work.e1", "on_lists.on_agent.e1"]
         }
       ]
     },
@@ -275,12 +275,12 @@
       },
       "differs": [
         {
-          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
-          "paths": ["obligations.widget:way.answer.event"]
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetQuestion`).",
+          "paths": ["work.widget:way.answer.event"]
         },
         {
-          "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
-          "paths": ["obligations.e3", "on_lists.on_agent.e3"]
+          "reason": "Whether a widget action opens a task the agent owes an answer is the server's reading (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "paths": ["work.e3", "on_lists.on_agent.e3"]
         }
       ]
     }

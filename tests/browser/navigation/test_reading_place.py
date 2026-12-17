@@ -1634,9 +1634,9 @@ def test_reading_restore_leaves_a_concealed_landmark_alone(browser, serve, subte
             assert result["before"] == result["after"]
 
 
-def test_back_returns_from_an_obligation_the_walk_travelled_to(browser, serve):
-    """Each step of the obligation walk somewhere else adds a history entry where the user
-    stood, as each trip to a thread does, so Back returns to the obligation the user was
+def test_back_returns_from_a_question_the_walk_travelled_to(browser, serve):
+    """Each step of the question walk somewhere else adds a history entry where the user
+    stood, as each trip to a thread does, so Back returns to the question the user was
     on, though answering it took it out of On Me, and then to where they were reading.
     `m` from a thread `t` reached comes back to the thread, its card open again beside
     its passage."""
@@ -1687,7 +1687,7 @@ def test_back_returns_from_an_obligation_the_walk_travelled_to(browser, serve):
             "top => Math.abs(document.scrollingElement.scrollTop - top) <= 2", arg=top
         )
 
-    # `t` travels to the thread just below the first obligation, and `m` from there to
+    # `t` travels to the thread just below the first question, and `m` from there to
     # the second leaves that thread, so it adds an entry of its own: Back returns to the
     # thread's landing, its card open beside the passage again, and Back again to the
     # bottom.
@@ -1708,7 +1708,7 @@ def test_back_returns_from_an_obligation_the_walk_travelled_to(browser, serve):
     expect(card).to_be_visible()
     back_to(reading)
 
-    # From the bottom again, the obligation walk upward.
+    # From the bottom again, the question walk upward.
     start = entry()
     page.keyboard.press("Shift+m")
     expect(page.locator("#second-decision")).to_be_focused()
@@ -1721,7 +1721,7 @@ def test_back_returns_from_an_obligation_the_walk_travelled_to(browser, serve):
     assert landed < reading - 1000
     assert entry() == start + 1
 
-    # Answering the obligation takes it out of On Me, so no walk's Shift reaches it again.
+    # Answering the question takes it out of On Me, so no walk's Shift reaches it again.
     page.keyboard.press("1")
     expect(page.locator("#se-rota[selected]")).to_have_count(1)
     page.keyboard.press("Shift+m")
@@ -1738,10 +1738,10 @@ def test_back_returns_from_an_obligation_the_walk_travelled_to(browser, serve):
     back_to(reading)
 
 
-def test_back_returns_from_an_obligation_whose_context_the_arrival_brings_in(
+def test_back_returns_from_a_question_whose_context_the_arrival_brings_in(
     browser, serve
 ):
-    """An obligation in front of the user whose arrival region is not still moves the page,
+    """A question in front of the user whose arrival region is not still moves the page,
     since the arrival puts the region's start at the top of the window, and a press
     that moves the page records where the user was reading. A draft's region is the
     group its question declares, which runs up from the heading that names it."""
@@ -1852,7 +1852,7 @@ def _expect_aligned(
     )
 
 
-def test_align_current_item_keeps_obligation_control_heading_selection_and_history(
+def test_align_current_item_keeps_question_control_heading_selection_and_history(
     browser, serve
 ):
     page = open_page(browser, serve(ALIGN_CURRENT_PAGE))
@@ -2027,7 +2027,7 @@ def test_the_menu_keeps_its_place_when_a_revision_shortens_the_words_it_held(
 
 
 def test_align_in_the_panel_stays_there_without_travel(browser, serve, subtests):
-    """`g z` on a row in Threads, or on a control of an obligation in a reply the panel
+    """`g z` on a row in Threads, or on a control of a question in a reply the panel
     draws, moves nothing on the page and adds no history: the item it aligns is the panel's
     own."""
     url = serve(ALIGN_CURRENT_PAGE, anchored=[("remembered", "amber")] * 8)
@@ -2068,7 +2068,7 @@ def test_align_in_the_panel_stays_there_without_travel(browser, serve, subtests)
         panel_settled(page, view="threads")
         assert page.evaluate(travel) == before
 
-    with subtests.test(case="an obligation in a reply"):
+    with subtests.test(case="a question in a reply"):
         view = open_panel_thread(page, roots[4])
         control = view.locator('lf-option[id="reply-yes"]').get_by_role("checkbox")
         control.focus()

@@ -4,9 +4,9 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    SEATED_OBLIGATION_LAYER,
-    SEATED_OBLIGATION_PAGE,
-    SEATED_OBLIGATION_WIDGETS,
+    SEATED_QUESTION_LAYER,
+    SEATED_QUESTION_PAGE,
+    SEATED_QUESTION_WIDGETS,
 )
 from render_harness import expect_open_threads, open_page, round_trip, undo
 
@@ -22,9 +22,9 @@ def test_inline_resolution_moves_into_resolved_disclosure_immediately(
     disclosure and focuses its summary; opening the disclosure shows Reopen, and undo
     or a server refusal returns focus to the thread."""
     url = serve(
-        SEATED_OBLIGATION_PAGE,
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        SEATED_QUESTION_PAGE,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     )
 
     def comment(text):

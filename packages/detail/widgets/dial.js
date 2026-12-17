@@ -5,7 +5,7 @@
  * - The view draws `<lf-dial>` itself (`drawRoot`): the sticky control bar
  *   (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang preview panel, followed by
  *   all governed `Source` children drawn directly via `drawSource` (no wrapper).
- * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting obligations:
+ * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting questions:
  *   the blocks the page breaks into, which of them Skim keeps, and the runs it folds.
  *   `DialReading` reads what in the dial asks the user something, and derives the plan
  *   for it as it stands (or for the questions snapshotted on turning to Skim, so a
@@ -58,7 +58,7 @@ import {
   named,
   phrasing,
 
-  readObligations,
+  readWork,
   shownWindow,
   sourceById,
 } from "/runtime/widget-api.js";
@@ -162,7 +162,7 @@ function collectAskingKeys(
     for (const child of list) {
       if (typeof child === "string") continue;
       if (child.tag === "template" || child.opaque) continue;
-      if (child.tag.startsWith("lf-") && readObligations(get, child).asks) {
+      if (child.tag.startsWith("lf-") && readWork(get, child).asks) {
         found.push(child.attrs.id || child.key);
         continue;
       }
@@ -173,14 +173,14 @@ function collectAskingKeys(
   return found;
 }
 
-// The ids of what in the dial asks the user something: its unanswered obligations once
+// The ids of what in the dial asks the user something: its unanswered questions once
 // the server's reading is ready, and before that each widget whose markup asks.
 function awaitingIn(get                 , key         ) {
-  const page = readObligations(get);
+  const page = readWork(get);
   const selfSource = key.id
     ? (sourceById(get, key.id, key.scope || undefined)                             )
     : undefined;
-  const regional = selfSource ? readObligations(get, selfSource) : null;
+  const regional = selfSource ? readWork(get, selfSource) : null;
   const phase = regional?.phase ?? page.phase;
   if (phase !== "ready")
     return {
@@ -955,7 +955,7 @@ const Dial = Html.component({
     ReadingChanged: ($) => {
       const reading = $.reads.reading;
       // When the first server reading arrives on a page restored at Skim, settle folds
-      // against the now-known open obligations; later answers while at Skim keep their
+      // against the now-known open questions; later answers while at Skim keep their
       // snapshotted awaiting set until the reader turns the dial again.
       if ($.model.settledReady || reading.phase !== "ready") return $;
       return $.evolve({

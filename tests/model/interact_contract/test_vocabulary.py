@@ -418,12 +418,12 @@ def test_a_page_with_no_revision_reads_its_candidate_vocabulary(page_dir):
 
 
 @pytest.mark.parametrize("active_attention", [True, False])
-@pytest.mark.parametrize("declaration", ["obligation", "attention"])
+@pytest.mark.parametrize("declaration", ["question", "attention"])
 def test_late_gesture_wakes_for_the_active_vocabulary(
     page_dir, active_attention, declaration
 ):
     """An old tab validates under its capture and changes the current page's
-    obligations and requested input. The page's own widget changes between the two
+    questions and requested input. The page's own widget changes between the two
     revisions, as its author's declarations do. A widget that asks only under the
     current declaration said nothing of an answer in the old tab, so its question stays
     open and wakes nobody."""
@@ -431,7 +431,7 @@ def test_late_gesture_wakes_for_the_active_vocabulary(
 
     def publish_choice(needs_attention):
         pick = _stateful_page_declaration(page_dir, "lf-pick")
-        if needs_attention and declaration == "obligation":
+        if needs_attention and declaration == "question":
             pick["awaits"] = {
                 "value": "first",
             }
@@ -457,7 +457,7 @@ def test_late_gesture_wakes_for_the_active_vocabulary(
 
     # The old tab's widget asks only under the capture it was drawn with, and only a
     # widget that asks says whether its question is answered.
-    asked = not active_attention and declaration == "obligation"
+    asked = not active_attention and declaration == "question"
     action = append_command(
         page_dir,
         {

@@ -124,7 +124,7 @@ def test_an_ack_refuses_a_delivery_from_a_replaced_log(page_dir):
     assert events_model.read_events(page_dir) == [replacement]
 
 
-def test_receiving_a_delivery_keeps_each_pages_response_obligation(page_dir, tmp_path):
+def test_receiving_a_delivery_keeps_each_pages_response_question(page_dir, tmp_path):
     other = tmp_path / "other"
     shutil.copytree(page_dir, other)
     batches = []
@@ -144,8 +144,8 @@ def test_receiving_a_delivery_keeps_each_pages_response_obligation(page_dir, tmp
     assert delivery_ack_model.receive_delivery(payload) == [page_dir, other]
     for page in (page_dir, other):
         assert acknowledged_through(page) == 1
-        obligations = owed_answers(page)
-        assert (obligations[0]["state"], obligations[0]["taken_in"]) == (
+        answers = owed_answers(page)
+        assert (answers[0]["state"], answers[0]["taken_in"]) == (
             "waiting",
             True,
         )

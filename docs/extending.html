@@ -596,11 +596,10 @@
               and says on each of the user's actions whether it is answered. To ask
               about content that asks nothing, such as a paragraph or a chart, or to
               leave the user a step such as trying a build, the agent opens a thread on
-              that content or the page with a message sent with
-              <code>--obligation</code>, and the user’s reply answers it. Nothing goes
-              On Me that neither a widget nor a thread answers, so no item carries a
-              generic Done, and Leaf adds no answer to a widget beyond those the widget
-              declares.
+              that content or the page with a message sent with <code>--question</code>,
+              and the user’s reply answers it. Nothing goes On Me that neither a widget
+              nor a thread answers, so no item carries a generic Done, and Leaf adds no
+              answer to a widget beyond those the widget declares.
             </p>
             <p id="asking-lists">
               Each ask joins the user's On Me list until the widget or thread that asks
@@ -2001,9 +2000,8 @@ packages/callout/
               ><code class="language-bash">$ leaf package init packages/risk-notes --widget lf-risk-note</code></pre>
               <p>
                 Leaf scaffolds a working yes-or-no choice (declaration, Effect UI
-                component passed to <code>defineWidget</code>, and styles) using
-                <code>RecordAction</code> and <code>Keys</code> for shortcuts and inline
-                obligation controls.
+                component passed to <code>defineWidget</code>, and styles) that records
+                each press with <code>RecordAction</code>.
                 <a href="/how-it-works/#example-widget">How it works</a> walks through
                 that form line by line.
               </p>

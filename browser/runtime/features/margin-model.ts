@@ -53,14 +53,14 @@ type State = ContributionState;
 type UserAttention = { word: Words; reason: string };
 /** What a press on an item does, which the item carries as data
  *  (features/annotation-inventory.js, `createItemActs`): open its thread, resume its
- *  draft, or run its package's reading, each named by the item itself; walk to an
- *  obligation; or bring the entry's target into view with what to say there, a
+ *  draft, or run its package's reading, each named by the item itself; walk to a
+ *  question; or bring the entry's target into view with what to say there, a
  *  change's toggling its card first. A change is named by its place among the
  *  comparison's changes (`index`), which are made afresh each time the comparison is
  *  read, so a press acts on the change the comparison holds now. */
 export type ItemAct =
   | { readonly kind: "thread" | "draft" | "reading" }
-  | { readonly kind: "obligation"; readonly id: string }
+  | { readonly kind: "question"; readonly id: string }
   | { readonly kind: "change"; readonly index: number; readonly account: string }
   | { readonly kind: "reveal"; readonly account: string };
 type AnnotationBase = {
@@ -365,14 +365,14 @@ export const readingBehavior = (face: KindFace) =>
   face.indication ? "status" : "disclosure";
 
 // Each member already carries the record leading its thread. An aggregate keeps a
-// concrete obligation ahead of a resend; it never re-derives that record from turns or
+// concrete question ahead of a resend; it never re-derives that record from turns or
 // workflow stages.
 const userAttention = (items: readonly AnnotationItem[]) => {
   let first = null;
   for (const item of items) {
     const attention = item.userAttention;
     if (!attention) continue;
-    if (attention.reason === "obligation") return attention;
+    if (attention.reason === "question") return attention;
     first ??= attention;
   }
   return first;
@@ -424,7 +424,7 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
     userAttention: onUser
       ? {
           word: leading.word,
-          reason: thread.leading?.source.kind === "update" ? "resend" : "obligation",
+          reason: thread.leading?.source.kind === "update" ? "resend" : "question",
         }
       : null,
     unread,

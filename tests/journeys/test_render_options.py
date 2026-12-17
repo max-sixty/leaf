@@ -13,8 +13,8 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import (
     EXHIBIT_EXTENT,
-    OBLIGATION_PAGE,
-    OBLIGATION_WITH_CONTEXT_PAGE,
+    QUESTION_PAGE,
+    QUESTION_WITH_CONTEXT_PAGE,
     SAMPLE_EXAMPLES,
     live_url,
 )
@@ -42,20 +42,20 @@ from leaf_dev.browser import PANEL_THREAD
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_field(
+def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_field(
     browser, serve
 ):
-    """The obligation owns its numbered actions wherever focus stands inside it.
+    """The question owns its numbered actions wherever focus stands inside it.
 
     Tab traverses the real controls without replacing that action map. Another option is
     the next numbered route into its shared text box rather than an Enter alias on a mark.
     """
-    url = serve(OBLIGATION_WITH_CONTEXT_PAGE)
+    url = serve(QUESTION_WITH_CONTEXT_PAGE)
     page = open_page(browser, url)
 
     page.keyboard.press("m")
     mark = page.locator("#storage-evict .lf-pick")
-    # The obligation's own numbered actions are what the keys reach, under the one context the
+    # The question's own numbered actions are what the keys reach, under the one context the
     # question owns, with Escape's way out of the current location beside them as it is
     # anywhere the user is holding something.
     assert active_digit_bindings(page) == "1–3"
@@ -68,8 +68,8 @@ def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_fi
     expect(write_hint).to_have_text("3")
     expect(write_hint).to_be_visible()
 
-    # Enter has no invented meaning on the obligation or an option mark. Tab enters the real
-    # controls, while the same obligation-owned numbers and binding badges remain visible there.
+    # Enter has no invented meaning on the question or an option mark. Tab enters the real
+    # controls, while the same question-owned numbers and binding badges remain visible there.
     page.keyboard.press("Enter")
     expect(page.locator("#storage-decision")).to_be_focused()
     page.keyboard.press("3")
@@ -77,7 +77,7 @@ def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_fi
     expect(write_hint).to_be_hidden()
     page.close()
 
-    page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     page.keyboard.press("m")
     mark = page.locator("#storage-evict .lf-pick")
     box = page.locator("#storage-options .lf-another leaf-text")
@@ -114,7 +114,7 @@ def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_fi
     expect(added.locator("br")).to_have_count(0)
     page.close()
 
-    page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     page.keyboard.press("m")
     page.keyboard.press("Tab")
     mark = page.locator("#storage-evict .lf-pick")
@@ -122,7 +122,7 @@ def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_fi
     page.keyboard.press("2")
     expect(page.locator("#storage-stop")).to_have_attribute("selected", "")
     chosen = page.locator("#storage-stop .lf-pick")
-    # The digit acts within the obligation without turning binding selection into focus
+    # The digit acts within the question without turning binding selection into focus
     # navigation; the user remains on the control they tabbed to.
     expect(mark).to_be_focused()
     expect(chosen).to_have_attribute("role", "checkbox")
@@ -134,20 +134,20 @@ def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_fi
     # unavailable foot. In a phone window the field otherwise lands underneath the panel:
     # geometrically in the viewport, but neither visible nor operable as the next stop.
     #
-    # Short enough that the obligation's own foot is under the panel when the user arrives,
+    # Short enough that the question's own foot is under the panel when the user arrives,
     # which is the only arrangement in which the claim can be read at all. With the whole
-    # obligation on screen a Tab stop is already where the browser would put it, nothing
+    # question on screen a Tab stop is already where the browser would put it, nothing
     # scrolls, and the reading goes green over the travel it is about; the assertion
     # before the presses says so rather than leaving it to the window's height to be
     # right. Chrome's focus scroll moves a stop only when it stands wholly outside the
     # padded band, so the window is one where the arrival leaves the field wholly under
     # the panel.
-    page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     resized(page, 390, 600)
     clearance = """() => document.querySelector('.lf-fp-card').getBoundingClientRect().top
       - document.querySelector('#storage-options .lf-another')
         .getBoundingClientRect().bottom"""
-    # An unframed page obligation arrives in two document scrolls, an instant one to reveal it
+    # An unframed page question arrives in two document scrolls, an instant one to reveal it
     # and a glide onto its region, and a Tab pressed into the glide reads a position the
     # page is only passing through: it goes on to its own destination afterwards and takes
     # the measurement with it. Motion is not what this reads, so the arrival is asked to
@@ -176,7 +176,7 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     thread. Unrelated versions leave the board claim in force, while a claim made on v2
     does not leak backward into a pinned v1 tab.
     """
-    work_page = OBLIGATION_PAGE.replace(
+    work_page = QUESTION_PAGE.replace(
         '<h1 id="h">Three jobs</h1>',
         '<h1 id="h">Three jobs</h1>\n'
         '<lf-board id="work-board"><lf-column id="work-now" label="In flight">\n'

@@ -1,4 +1,4 @@
-"""One obligation inventory, its canonical values, and its presentation context."""
+"""One question inventory, its canonical values, and its presentation context."""
 
 import json
 from copy import deepcopy
@@ -8,11 +8,10 @@ import model_folds as model
 import pytest
 from interact_support import (
     refused_on,
-    served_obligations,
+    served_questions,
 )
 
 from leaf.base import standing as standing_model
-from leaf.log import obligations as obligations_model
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
 from leaf.records.work_state import work_state
@@ -32,20 +31,15 @@ def page(attrs="", context=None):
     return model.leaf_page("Questions", content)
 
 
-def page_obligations(state, revision=1):
-    """The obligations the page's document makes in view `revision`."""
+def page_questions(state, revision=1):
+    """The questions the page's document makes in view `revision`."""
     view = state["views"][str(revision)]
-    return obligations_model.collection(
-        [
-            item
-            for item in view["obligations"]
-            if item["thread"] is None
-            and item["source"]["kind"] not in {"update", "todo"}
-        ]
+    return standing_model.collection(
+        [item for item in view["questions"] if item["thread"] is None]
     )
 
 
-def test_context_changes_prompt_target_without_changing_obligation_identity_or_value():
+def test_context_changes_prompt_target_without_changing_question_identity_or_value():
     state = model.reading(
         {1: page(), 2: page(context="evidence")},
         [
@@ -58,7 +52,7 @@ def test_context_changes_prompt_target_without_changing_obligation_identity_or_v
             }
         ],
     )
-    [item] = page_obligations(state, 2)["all"]
+    [item] = page_questions(state, 2)["all"]
     assert (item["id"], item["source"]["id"]) == ("widget:choice", "choice")
     assert item["prompt"] == {
         "text": "Which route?",
@@ -85,7 +79,7 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
         "answered": True,
     }
     state = model.reading(document, [approved])
-    items = {item["id"]: item for item in page_obligations(state)["all"]}
+    items = {item["id"]: item for item in page_questions(state)["all"]}
     assert standing_model.answered(items["widget:permit"])
     assert items["widget:permit"]["answer"]["event"]["id"] == "approval"
     assert items["widget:choice"]["state"] == "waiting"
@@ -109,7 +103,7 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
         "state": "done",
     }
     state = model.reading({1: document, 2: revised}, [approved, stamp, settled])
-    items = {item["id"]: item for item in page_obligations(state, 2)["all"]}
+    items = {item["id"]: item for item in page_questions(state, 2)["all"]}
     assert standing_model.answered(items["widget:permit"])
     assert state["views"]["2"]["on_lists"]["on_agent"] == []
 
@@ -117,7 +111,7 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
         document,
         [approved, {"kind": "undo", "undoes": "approval", "answered": False}],
     )
-    items = {item["id"]: item for item in page_obligations(state)["all"]}
+    items = {item["id"]: item for item in page_questions(state)["all"]}
     assert items["widget:permit"]["state"] == "waiting"
 
     # Restating asks again, so the new version carries no pick.
@@ -125,11 +119,11 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
     state = model.reading(
         {1: document, 2: changed}, [approved, {**stamp, "restated": ["permit"]}]
     )
-    items = {item["id"]: item for item in page_obligations(state, 2)["all"]}
+    items = {item["id"]: item for item in page_questions(state, 2)["all"]}
     assert items["widget:permit"]["state"] == "waiting"
 
 
-def test_obligations_name_their_exact_owning_message_without_conflating_thread_identity():
+def test_questions_name_their_exact_owning_message_without_conflating_thread_identity():
     document = page()
     events: list[dict] = [
         {
@@ -159,13 +153,13 @@ def test_obligations_name_their_exact_owning_message_without_conflating_thread_i
             "id": "prompt",
             "author": "agent",
             "text": "Is this useful?",
-            "obligation": True,
+            "question": True,
         },
     ]
     state = model.reading(document, events)
     inventory = {
         item["id"]: (item["thread"], item["message"])
-        for item in [*page_obligations(state)["all"], *served_obligations(state)["all"]]
+        for item in [*page_questions(state)["all"], *served_questions(state)["all"]]
     }
     assert inventory == {
         "widget:choice": (None, None),
@@ -209,7 +203,7 @@ def test_an_edit_moves_what_its_message_asks():
         },
     ]
     state = model.reading(page(), events)
-    asked = {item["id"]: item["message"] for item in served_obligations(state)["all"]}
+    asked = {item["id"]: item["message"] for item in served_questions(state)["all"]}
     assert asked == {"widget:store-choice": "plain"}
     drawn = {
         message["id"]: message.get("html", False)
@@ -230,9 +224,9 @@ def test_partial_and_completed_empty_values_are_distinct_from_no_answer_and_undo
             "answered": False,
         }
     ]
-    [initial] = page_obligations(model.reading(document))["all"]
+    [initial] = page_questions(model.reading(document))["all"]
     assert initial["answer"] is None
-    [partial] = page_obligations(model.reading(document, events))["all"]
+    [partial] = page_questions(model.reading(document, events))["all"]
     assert (partial["state"], partial["answer"]["value"]) == ("waiting", [])
     events.append(
         {
@@ -243,18 +237,18 @@ def test_partial_and_completed_empty_values_are_distinct_from_no_answer_and_undo
             "answered": True,
         }
     )
-    [completed] = page_obligations(model.reading(document, events))["all"]
+    [completed] = page_questions(model.reading(document, events))["all"]
     assert standing_model.answered(completed)
     assert completed["answer"]["value"] == []
     assert completed["answer"]["event"]["id"] == "e2"
     events.append({"kind": "undo", "undoes": "e2", "answered": False})
-    [reopened] = page_obligations(model.reading(document, events))["all"]
+    [reopened] = page_questions(model.reading(document, events))["all"]
     assert (reopened["state"], reopened["answer"]["value"]) == ("waiting", [])
 
 
 def test_a_widget_never_asked_is_absent_and_one_that_stops_asking_withdraws_its_request():
-    assert page_obligations(model.reading(page("settled")))["all"] == []
-    [withdrawn] = page_obligations(model.reading({1: page(), 2: page("settled")}), 2)[
+    assert page_questions(model.reading(page("settled")))["all"] == []
+    [withdrawn] = page_questions(model.reading({1: page(), 2: page("settled")}), 2)[
         "all"
     ]
     assert (
@@ -272,19 +266,19 @@ def test_a_widget_never_asked_is_absent_and_one_that_stops_asking_withdraws_its_
         "restated": ["choice"],
     }
     assert (
-        page_obligations(
+        page_questions(
             model.reading({1: page(), 2: page("settled restated")}, [restating]), 2
         )["all"]
         == []
     )
 
 
-def test_an_obligation_outlives_a_version_without_its_widget():
-    """A widget that asked keeps its obligation through a version that drops it,
+def test_an_question_outlives_a_version_without_its_widget():
+    """A widget that asked keeps its question through a version that drops it,
     so bringing it back settled withdraws the question rather than forgetting it."""
     gone = model.leaf_page("Questions", "<p>Elsewhere.</p>")
     state = model.reading({1: page(), 2: gone, 3: page("settled")})
-    [withdrawn] = page_obligations(state, 3)["all"]
+    [withdrawn] = page_questions(state, 3)["all"]
     assert (withdrawn["id"], withdrawn["state"], withdrawn["outcome"]) == (
         "widget:choice",
         "ended",
@@ -295,14 +289,12 @@ def test_an_obligation_outlives_a_version_without_its_widget():
 def test_a_widget_an_earlier_version_showed_in_an_exhibit_never_asked():
     """An exhibit shows the widgets in it rather than asking with them, in a page's
     history as in its current version, so a widget an earlier version showed leaves
-    no finished obligation once a later one moves it out and settles it."""
+    no finished question once a later one moves it out and settles it."""
     shown = model.leaf_page(
         "Questions",
         f'<lf-sample id="kit" label="Kit">{OPTIONS.format(attrs="")}</lf-sample>',
     )
-    assert (
-        page_obligations(model.reading({1: shown, 2: page("settled")}), 2)["all"] == []
-    )
+    assert page_questions(model.reading({1: shown, 2: page("settled")}), 2)["all"] == []
 
 
 def test_a_view_reads_what_earlier_versions_asked_from_the_log():
@@ -341,7 +333,7 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
         work_state(events, readings[4], 4, model.UNCLAIMED, model.NOW),
     )
     for revision in (3, 4):
-        [item] = page_obligations(state, revision)["all"]
+        [item] = page_questions(state, revision)["all"]
         assert (item["id"], item["state"], item["outcome"]) == (
             "widget:choice",
             "ended",
@@ -352,7 +344,7 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
 def test_a_pinned_view_reads_its_threads_under_its_own_registry():
     """A revision captured its thread widgets under its own registry, so a view
     pinned to it classifies their decisions there. A decision whose operation that
-    registry defines otherwise is none in that view: the obligation it answers stays open
+    registry defines otherwise is none in that view: the question it answers stays open
     and the thread the user's, while the active view reads it answered and the
     thread waiting on the agent to pick it up."""
 
@@ -416,7 +408,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         [thread] = view["thread"]["threads"]
         [item] = [
             entry
-            for entry in view["obligations"]
+            for entry in view["questions"]
             if entry["thread"] and entry["source"]["kind"] == "widget"
         ]
         return (
@@ -463,7 +455,7 @@ def test_false_and_zero_are_typed_answers(value):
     document = model.leaf_page(
         "Value", '<lf-value-ask id="typed" active></lf-value-ask>'
     )
-    [item] = page_obligations(
+    [item] = page_questions(
         model.reading(
             document,
             [
@@ -509,7 +501,7 @@ def test_changed_value_does_not_reuse_an_earlier_completion_event():
         },
     ]
     state = model.reading(page("multiple"), events)
-    [item] = page_obligations(state)["all"]
+    [item] = page_questions(state)["all"]
     assert item["answer"]["value"] == ["b"]
     assert item["answer"]["event"]["id"] == "e3"
 
@@ -525,16 +517,16 @@ def answered_in_words(*later):
             "parent": "t",
             "responds": "t",
             "text": "Weekly or daily?",
-            "obligation": True,
+            "question": True,
         },
         *later,
     ]
 
 
 def test_a_question_in_a_reply_waits_on_the_user_until_their_next_message():
-    """A message's obligation is answered in words: it waits on the user, titled by its
+    """A message's question is answered in words: it waits on the user, titled by its
     words, until their next message in its thread, which is its answer."""
-    [item] = served_obligations(model.reading(page("settled"), answered_in_words()))[
+    [item] = served_questions(model.reading(page("settled"), answered_in_words()))[
         "all"
     ]
     assert (item["id"], item["state"], item["next_actor"]) == (
@@ -555,7 +547,7 @@ def test_a_question_in_a_reply_waits_on_the_user_until_their_next_message():
             }
         ),
     )
-    [item] = served_obligations(state)["all"]
+    [item] = served_questions(state)["all"]
     assert standing_model.answered(item)
     assert item["next_actor"] is None
     assert item["answer"]["value"] == {"text": "Daily"}
@@ -581,7 +573,7 @@ def reopened(*later):
             "parent": "r",
             "responds": "r",
             "text": "Daily costs more. Weekly or daily?",
-            "obligation": ["message:asking"],
+            "question": ["message:asking"],
         },
         *later,
     )
@@ -592,7 +584,7 @@ def test_a_reopened_question_keeps_its_id_and_words_and_stands_on_the_reply():
     had, so a plan step naming it keeps its title, and stands on the reopening reply:
     what they said before it no longer answers it, and their next message does."""
     state = model.reading(page("settled"), reopened())
-    [item] = served_obligations(state)["all"]
+    [item] = served_questions(state)["all"]
     assert (item["id"], item["state"], item["next_actor"]) == (
         "message:asking",
         "waiting",
@@ -615,7 +607,7 @@ def test_a_reopened_question_keeps_its_id_and_words_and_stands_on_the_reply():
             }
         ),
     )
-    [item] = served_obligations(state)["all"]
+    [item] = served_questions(state)["all"]
     assert item["id"] == "message:asking"
     assert standing_model.answered(item)
     assert item["answer"]["value"] == {"text": "Weekly"}
@@ -633,7 +625,7 @@ def test_a_question_asked_again_after_a_resolve_stands_until_the_next():
         "author": "agent",
         "parent": "t",
         "text": "Weekly or daily, after all?",
-        "obligation": ["message:asking"],
+        "question": ["message:asking"],
     }
     for events, actor in (
         ((resolved,), None),
@@ -642,7 +634,7 @@ def test_a_question_asked_again_after_a_resolve_stands_until_the_next():
         ((resolved, again, {**resolved, "id": "second"}), None),
     ):
         state = model.reading(page("settled"), answered_in_words(*events))
-        [item] = served_obligations(state)["all"]
+        [item] = served_questions(state)["all"]
         assert (item["state"], item["next_actor"]) == ("waiting", actor)
 
 
@@ -658,14 +650,14 @@ def test_reopening_a_thread_asks_again_only_what_its_newest_resolve_ended():
         "author": "agent",
         "parent": "t",
         "text": "Which size?",
-        "obligation": True,
+        "question": True,
     }
 
     def standing(*events) -> dict:
         state = model.reading(page("settled"), answered_in_words(*events))
         return {
             item["id"]: (item["state"], item["next_actor"])
-            for item in served_obligations(state)["all"]
+            for item in served_questions(state)["all"]
         }
 
     waiting, ended = ("waiting", "user"), ("waiting", None)
@@ -684,7 +676,7 @@ def test_a_served_record_says_whether_its_own_answer_stands():
 
     def served(*later) -> dict:
         state = model.reading(page("settled"), answered_in_words(*later))
-        [item] = served_obligations(state)["all"]
+        [item] = served_questions(state)["all"]
         return item
 
     words = {
@@ -701,25 +693,22 @@ def test_a_served_record_says_whether_its_own_answer_stands():
     assert (closed["next_actor"], closed["answered"]) == (None, False)
 
 
-def test_a_group_around_a_decision_widget_stays_one_obligation():
-    [item] = page_obligations(model.reading(page(context="frame"), []))["all"]
+def test_a_group_around_a_decision_widget_stays_one_question():
+    [item] = page_questions(model.reading(page(context="frame"), []))["all"]
     assert (item["id"], item["prompt"]["target"]) == ("widget:choice", "frame")
 
 
 def lists(state) -> tuple[list, list, list]:
-    """On Me and On <agent> as served, and the open widget obligations whose next move
-    is the agent's, which On <agent> lists through the update that handed them over."""
+    """On Me and On <agent> as served, and the open questions whose next move is the
+    agent's, which On <agent> lists through the update's task that handed them over."""
     queues = state["views"]["1"]["on_lists"]
-    items = state["views"]["1"]["obligations"]
     return (
         sorted(item["id"] for item in queues["on_user"]),
         sorted(item["id"] for item in queues["on_agent"]),
         sorted(
             item["id"]
-            for item in items
-            if item["state"] == "waiting"
-            and item["next_actor"] == "agent"
-            and item["source"]["kind"] not in {"update", "todo"}
+            for item in state["views"]["1"]["questions"]
+            if item["state"] == "waiting" and item["next_actor"] == "agent"
         ),
     )
 
@@ -753,7 +742,7 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
                     "parent": thread,
                     "responds": thread,
                     "text": "Try it before choosing.",
-                    "obligation": True,
+                    "question": True,
                 }
                 for reply in replies
             ),
@@ -800,7 +789,7 @@ def test_a_pages_row_names_the_rows_on_me_holds():
             "parent": "t",
             "responds": "t",
             "text": "Use **5 s** or `30 s`?\n\n- fewer reads\n- fresher",
-            "obligation": True,
+            "question": True,
         },
     ]
     titled = {
@@ -910,13 +899,13 @@ FRAMED = model.leaf_page(
     ],
     ids=["option", "name", "display-only", "part", "section", "elsewhere"],
 )
-def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
+def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     anchor, held
 ):
-    """The user's comment about an open obligation hands it to the agent without answering
-    it: the obligation leaves On Me while the comment's answer stands on On <agent>,
+    """The user's comment about an open question hands it to the agent without answering
+    it: the question leaves On Me while the comment's answer stands on On <agent>,
     through the user's resolve, and returns to On Me once the agent replies — even when
-    that reply opens a `--todo`. A comment on one obligation, or on the part of
+    that reply opens a `--task`. A comment on one question, or on the part of
     the group holding it, leaves its sibling in the group with the user; one on the
     heading naming the group, on a widget there that asks nothing or on the section
     holding the group is about both, and one elsewhere about none."""
@@ -945,18 +934,18 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
         "text": "It means the first route.",
     }
     assert lists(model.reading(FRAMED, [comment, reply])) == (items, [], [])
-    promise = {**reply, "id": "p1", "todo": {"title": "Follow up on docs"}}
+    promise = {**reply, "id": "p1", "task": {"title": "Follow up on docs"}}
     assert lists(model.reading(FRAMED, [comment, promise, resolve])) == (
         items,
         ["p1"],
         [],
     )
-    # Explicit `gates` keeps only the named widget obligation(s) off On Me until the
-    # to-do ends, leaving siblings on On Me.
+    # Explicit `gates` keeps only the named widget question(s) off On Me until the
+    # task ends, leaving siblings on On Me.
     gating = {
         **reply,
         "id": "p2",
-        "todo": {
+        "task": {
             "title": "Audit first route",
             "state": "on_hold",
             "waiting_on": "subagent audit",
@@ -966,19 +955,23 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     gated_reading = model.reading(FRAMED, [comment, gating])
     assert lists(gated_reading) == (["widget:y-choice"], ["p2"], ["widget:choice"])
     gated_by_id = {
-        item["id"]: item for item in gated_reading["views"]["1"]["obligations"]
+        item["id"]: item
+        for item in [
+            *gated_reading["views"]["1"]["questions"],
+            *gated_reading["views"]["1"]["tasks"],
+        ]
     }
     assert gated_by_id["p2"]["gates"] == ["widget:choice"]
     end = {"kind": "task_status", "author": "agent", "item": "p2", "state": "done"}
     assert lists(model.reading(FRAMED, [comment, gating, end])) == (items, [], [])
 
 
-def test_todo_gates_releases_on_todo_end():
-    """Explicit `gates` on a standalone `todo` keeps the named widget off On Me until
-    the to-do closes with any end state, while still allowing an early user answer
-    (and returning to gated if undone while the to-do is open)."""
-    todo = {
-        "kind": "todo",
+def test_todo_gates_releases_on_task_end():
+    """Explicit `gates` on a standalone `task` keeps the named widget off On Me until
+    the task closes with any end state, while still allowing an early user answer
+    (and returning to gated if undone while the task is open)."""
+    promise = {
+        "kind": "task",
         "id": "t1",
         "author": "agent",
         "subject": {"kind": "page"},
@@ -987,7 +980,7 @@ def test_todo_gates_releases_on_todo_end():
         "waiting_on": "subagent",
         "gates": ["widget:choice"],
     }
-    assert lists(model.reading(FRAMED, [todo])) == (
+    assert lists(model.reading(FRAMED, [promise])) == (
         ["widget:y-choice"],
         ["t1"],
         ["widget:choice"],
@@ -1001,8 +994,11 @@ def test_todo_gates_releases_on_todo_end():
         "detail": {"value": ["a"]},
         "answered": True,
     }
-    early = model.reading(FRAMED, [todo, pick])
-    early_by_id = {item["id"]: item for item in early["views"]["1"]["obligations"]}
+    early = model.reading(FRAMED, [promise, pick])
+    early_by_id = {
+        item["id"]: item
+        for item in [*early["views"]["1"]["questions"], *early["views"]["1"]["tasks"]]
+    }
     assert early_by_id["widget:choice"]["state"] == "ended"
     assert early_by_id["widget:choice"]["next_actor"] is None
     assert early_by_id["t1"]["state"] != "ended"
@@ -1013,28 +1009,28 @@ def test_todo_gates_releases_on_todo_end():
         "undoes": "a1",
         "answered": False,
     }
-    assert lists(model.reading(FRAMED, [todo, pick, undo])) == (
+    assert lists(model.reading(FRAMED, [promise, pick, undo])) == (
         ["widget:y-choice"],
         ["t1"],
         ["widget:choice"],
     )
     for outcome in ("done", "failed", "dropped"):
         end = {"kind": "task_status", "author": "agent", "item": "t1", "state": outcome}
-        assert lists(model.reading(FRAMED, [todo, end])) == (
+        assert lists(model.reading(FRAMED, [promise, end])) == (
             ["widget:choice", "widget:y-choice"],
             [],
             [],
         )
 
 
-def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_replies():
+def test_a_reply_after_a_thread_question_is_the_agents_turn_until_the_agent_replies():
     """A widget an agent sent into a thread is the agent's turn once the user writes
-    after it, and the user's again once the agent answers — unless an open `--todo`
+    after it, and the user's again once the agent answers — unless an open `--task`
     explicitly names it in `gates`. A user turn the agent still owes from before the
     widget leaves the widget with the user."""
     asked = {
         "kind": "reply",
-        "id": "obligation",
+        "id": "question",
         "author": "agent",
         "parent": "t",
         "text": "Which route?\n\n" + OPTIONS.format(attrs="").replace('id="', 'id="t-'),
@@ -1064,7 +1060,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
         [],
         [],
     )
-    promised = {**answered, "id": "p", "todo": {"title": "Follow up on C"}}
+    promised = {**answered, "id": "p", "task": {"title": "Follow up on C"}}
     assert lists(model.reading(document, [opened, asked, later, promised])) == (
         ["widget:t-choice"],
         ["p"],
@@ -1073,7 +1069,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
     gating = {
         **answered,
         "id": "p2",
-        "todo": {"title": "Investigate C", "gates": ["widget:t-choice"]},
+        "task": {"title": "Investigate C", "gates": ["widget:t-choice"]},
     }
     assert lists(model.reading(document, [opened, asked, later, gating])) == (
         [],
@@ -1109,15 +1105,15 @@ def test_settled_request_repicks_keep_the_new_user_gesture_as_provenance():
             },
         ],
     )
-    [item] = page_obligations(state, 2)["all"]
+    [item] = page_questions(state, 2)["all"]
     assert standing_model.answered(item)
     assert item["answer"]["value"] == ["b"]
     assert item["answer"]["event"]["id"] == "e2"
 
 
-def test_a_task_status_names_only_a_todo():
-    """`task_status` refuses a question's obligation id with how the question ends, and
-    an id that names neither a to-do nor an obligation as unknown."""
+def test_a_task_status_names_only_a_task():
+    """`task_status` refuses a question's question id with how the question ends, and
+    an id that names neither a task nor a question as unknown."""
     from interact_support import ModelPage
 
     from leaf.records.event_contracts import EventRefused, admitted_event
@@ -1138,7 +1134,7 @@ def test_a_task_status_names_only_a_todo():
                 "author": "agent",
                 "revision": 1,
                 "text": "Which path?",
-                "obligation": True,
+                "question": True,
             },
         )
     ]
@@ -1149,12 +1145,12 @@ def test_a_task_status_names_only_a_todo():
         "item": "message:prompt",
         "state": "done",
     }
-    for todo, code in (
-        ("message:prompt", "obligation-end"),
-        ("prompt", "unknown-todo"),
+    for promise, code in (
+        ("message:prompt", "question-end"),
+        ("prompt", "unknown-task"),
     ):
         with pytest.raises(EventRefused) as refused:
-            admitted_event(door, events, {**command, "item": todo})
+            admitted_event(door, events, {**command, "item": promise})
         assert refused_on(refused.value).code == code
 
 
@@ -1192,7 +1188,7 @@ def test_repicking_a_withdrawn_request_records_provenance_without_reclosing_thre
     )
     reading = model.reading(documents, events, registry=registry)
     assert not model.threads(reading)["thread"]["resolved"]
-    answer = page_obligations(reading, 2)["all"][0]["answer"]
+    answer = page_questions(reading, 2)["all"][0]["answer"]
     assert answer["value"] == ["b"]
     assert answer["event"]["id"] == "e4"
 
@@ -1214,7 +1210,7 @@ def _element(content: list, id: str) -> dict | None:
     ids=lambda case: case["id"],
 )
 def test_an_element_is_named_as_the_browser_names_it(case):
-    """An obligation's prompt is its element's name, read off the document by the rule
+    """A question's prompt is its element's name, read off the document by the rule
     the browser's `addressableName` reads off the live page."""
     document = SourceDocument(model.leaf_page("Names", case["markup"]))
     node = _element(document.authoring.content, "it")
@@ -1302,7 +1298,7 @@ def test_the_widgets_word_on_each_gesture_answers_or_reopens_its_question():
     two = signoff("notes", "rollback")
 
     def standing(documents, events, revision=1):
-        [item] = page_obligations(
+        [item] = page_questions(
             model.reading(documents, events, registry=registry), revision
         )["all"]
         return standing_model.answered(item)
@@ -1349,9 +1345,9 @@ def test_restating_a_step_decided_before_the_last_asks_again():
     }
 
     def standing(events):
-        [item] = page_obligations(
-            model.reading(restated, events, registry=registry), 2
-        )["all"]
+        [item] = page_questions(model.reading(restated, events, registry=registry), 2)[
+            "all"
+        ]
         return standing_model.answered(item)
 
     assert standing(both)
@@ -1397,7 +1393,7 @@ def test_a_view_of_an_earlier_version_reads_no_later_restatement():
     ]
     documents = {1: page(), 2: page(), 3: restated}
     for revision, answered in ((1, True), (3, False)):
-        [item] = page_obligations(
+        [item] = page_questions(
             model.reading(documents, events, view_revision=revision), revision
         )["all"]
         assert standing_model.answered(item) is answered, revision
@@ -1406,7 +1402,7 @@ def test_a_view_of_an_earlier_version_reads_no_later_restatement():
 def test_markup_alone_answers_no_question():
     """A pick the version writes into the markup, with no gesture to carry the
     widget's word, leaves the question asking."""
-    [item] = page_obligations(
+    [item] = page_questions(
         model.reading(
             model.leaf_page(
                 "Questions",

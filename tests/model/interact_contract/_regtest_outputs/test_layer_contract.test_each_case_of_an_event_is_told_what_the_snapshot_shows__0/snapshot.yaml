@@ -34,7 +34,7 @@
 #    it owes. Each clause has a `text` and may have a `when`, a JSON Schema that
 #    must hold for the clause to apply. It is tested against the log line together
 #    with its `answer`, its `thread`'s entry in the delivery's `threads` (step 4)
-#    and its batch's `on_hold` to-dos, of which this page has none. There are
+#    and its batch's `on_hold` tasks, of which this page has none. There are
 #    12; here they all are, with whether the comment satisfies each `when`:
 #
 #      clause 1, does not apply:
@@ -107,13 +107,13 @@
 #              sentence or two (or answer at once if no work is needed). The reply
 #              checks your saved source and activates it before posting. The
 #              declaration says whose turn your answer leaves, which completing what
-#              was asked doesn't settle. `--obligation` when it is the user's (a
+#              was asked doesn't settle. `--question` when it is the user's (a
 #              decision, something to try or review before deciding, or an answer or
 #              permission) — puts the reply on On Me even where the decision itself is
 #              already there. When choices are listable, put them in an asking widget
 #              such as `<lf-options id="…">` holding an `<lf-option id="…">` per
 #              choice so the user answers with a press (`references/threads.md`, "Ask
-#              for a pick"). `--todo "<what you owe>"` when it is yours beyond this
+#              for a pick"). `--task "<what you owe>"` when it is yours beyond this
 #              turn, with `--running "<line>"` to start now, `--later` for deferred
 #              work, or `--on-hold "<what>"` if blocked externally. `--done` when
 #              nobody has a next move, or `--no-reply` (no text) to settle quietly as
@@ -122,11 +122,11 @@
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
 #              they left On Me when the user wrote and return there once you answer,
-#              unless an open to-do names them in `gates`. Where your answer is a
-#              `--todo` that one of them waits on, such as what the user asked to see
+#              unless an open task names them in `gates`. Where your answer is a
+#              `--task` that one of them waits on, such as what the user asked to see
 #              before deciding or carrying out an answer they gave in words, add
-#              `--gates <id>` for it: the decision then stays off On Me until the
-#              to-do ends. Leave out one the user can decide now.
+#              `--gates <id>` for it: the decision then stays off On Me until the task
+#              ends. Leave out one the user can decide now.
 #      clause 10, applies:
 #        (no `when`, so it always applies)
 #        text: Replies render as Markdown in a narrow card; keep points in short
@@ -141,14 +141,14 @@
 #              selects or unblocks, and answer in that thread.
 #      clause 12, does not apply:
 #        when: {"required": ["on_hold"]}
-#        text: Your to-dos in the batch's `on_hold` are on hold for what each one's
+#        text: Your tasks in the batch's `on_hold` are on hold for what each one's
 #              `waiting_on` names. For one with `following`, `leaf task show
 #              <following.page> <following.task>` reads the other task and its
 #              outcome. Where this input is what one waits on, or ends it, it frees
-#              that to-do: take its work up now with `leaf task status <page> <id>
+#              that task: take its work up now with `leaf task status <page> <id>
 #              running --text "<the work, in a line>"`, which ends its hold, and once
 #              the work is done finish it with `leaf task status <page> <id> done
-#              --text "<where the result is>"`. Leave on hold a to-do this input
+#              --text "<where the result is>"`. Leave on hold a task this input
 #              doesn't free.
 #
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
@@ -163,7 +163,7 @@
 #    This comment fits in one reading, shown here as the wait prints it:
 #
 #      {
-#        "format": "leaf-delivery/79",
+#        "format": "leaf-delivery/80",
 #        "id": "e8417b8a",
 #        "created_at": 1790046750.29,
 #        "ack": "required",
@@ -192,7 +192,7 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\"; add `--resolve` with either to close the thread.",
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\"; add `--resolve` with either to close the thread.",
 #              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
 #            },
 #            "events": [
@@ -277,17 +277,17 @@
 #              what changed and where it shows, in a sentence or two (or answer at once
 #              if no work is needed). The reply checks your saved source and activates
 #              it before posting. The declaration says whose turn your answer leaves, which
-#              completing what was asked doesn't settle. `--obligation` when it is the
-#              user's (a decision, something to try or review before deciding, or an answer
-#              or permission) — puts the reply on On Me even where the decision itself
-#              is already there. When choices are listable, put them in an asking widget
-#              such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-#              so the user answers with a press (`references/threads.md`, "Ask for a pick").
-#              `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-#              "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-#              if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-#              (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-#              either to close the thread.
+#              completing what was asked doesn't settle. `--question` when it is the user's
+#              (a decision, something to try or review before deciding, or an answer or
+#              permission) — puts the reply on On Me even where the decision itself is
+#              already there. When choices are listable, put them in an asking widget such
+#              as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+#              user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+#              "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+#              to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+#              externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+#              to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+#              close the thread.
 #          - text: >-
 #              Replies render as Markdown in a narrow card; keep points in short paragraphs
 #              or list items and fence code or markup. The thread already reaches its own
@@ -316,17 +316,17 @@ comment:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -354,25 +354,25 @@ comment on a decision:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
         they left On Me when the user wrote and return there once you answer, unless
-        an open to-do names them in `gates`. Where your answer is a `--todo` that
+        an open task names them in `gates`. Where your answer is a `--task` that
         one of them waits on, such as what the user asked to see before deciding
         or carrying out an answer they gave in words, add `--gates <id>` for it:
-        the decision then stays off On Me until the to-do ends. Leave out one the
+        the decision then stays off On Me until the task ends. Leave out one the
         user can decide now.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
@@ -406,17 +406,17 @@ comment on the page, written while slides showed:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -456,17 +456,17 @@ comment with a drawing:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -495,17 +495,17 @@ comment with a pasted image:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -514,7 +514,7 @@ comment with a pasted image:
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
 
-comment on a page with a held to-do:
+comment on a page with a held task:
   event:
     kind: comment
     thread:
@@ -534,17 +534,17 @@ comment on a page with a held to-do:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -554,13 +554,13 @@ comment on a page with a held to-do:
         in `<details>`).
     - when: {"required": ["on_hold"]}
       text: >-
-        Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
+        Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
         names. For one with `following`, `leaf task show <following.page> <following.task>`
         reads the other task and its outcome. Where this input is what one waits
-        on, or ends it, it frees that to-do: take its work up now with `leaf task
+        on, or ends it, it frees that task: take its work up now with `leaf task
         status <page> <id> running --text "<the work, in a line>"`, which ends its
         hold, and once the work is done finish it with `leaf task status <page>
-        <id> done --text "<where the result is>"`. Leave on hold a to-do this input
+        <id> done --text "<where the result is>"`. Leave on hold a task this input
         doesn't free.
 
 comment a newer message answers through:
@@ -587,17 +587,17 @@ suggestion:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -633,17 +633,17 @@ design comment:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -682,17 +682,17 @@ comment with unsent widget work:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -729,17 +729,17 @@ reaction on the page:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -767,17 +767,17 @@ reply:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -805,17 +805,17 @@ reply in an untitled thread:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -847,17 +847,17 @@ reply with a pasted image:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -894,17 +894,17 @@ reply in a long thread:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -942,17 +942,17 @@ reply in words to a choice the agent sent:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -980,13 +980,13 @@ reply in words that answered the agent's question:
         The user's message answered your questions in `settled`, as their next message
         in a thread always does, so those have left On Me. Judge from each one's
         `text` whether it did. One still stands where its answer is still missing,
-        as when they asked something back or the step is still to do: give `--obligation`
+        as when they asked something back or the step is still to do: give `--question`
         its id on your reply in this thread, which asks again, repeating the flag
-        for each such: `leaf thread reply <answer.ref> --obligation <id> --text
-        "<your reply>"`. The same question returns to On Me, standing on your reply,
-        and a plan step naming it reads open again. One they answered stays answered,
+        for each such: `leaf thread reply <answer.ref> --question <id> --text "<your
+        reply>"`. The same question returns to On Me, standing on your reply, and
+        a plan step naming it reads open again. One they answered stays answered,
         and anything more you need from them, even on the same subject, is a new
-        question: ask it with `--obligation` and no id.
+        question: ask it with `--question` and no id.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
@@ -995,17 +995,17 @@ reply in words that answered the agent's question:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1047,17 +1047,17 @@ reply with unsent widget work:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1097,17 +1097,17 @@ reaction on a message:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1141,17 +1141,17 @@ rewritten message:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1183,17 +1183,17 @@ deleted message:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1236,17 +1236,17 @@ rewritten message in a summarized thread:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1294,17 +1294,17 @@ rewritten message with unsent widget work:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1343,17 +1343,17 @@ rewritten suggestion:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1386,17 +1386,17 @@ deleted suggestion:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1411,7 +1411,7 @@ pick on the page:
     meaning:
       scope: page
     answer:
-      kind: task
+      kind: status
   told:
     - text: >-
         The user already sees the action applied.
@@ -1425,14 +1425,14 @@ pick on the page:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
-        `leaf task status <page> <event-id> done`. Before starting the work it selects
-        or unblocks, name it with `leaf task status <page> <event-id> running --text
-        "<the work, in a line>"`; then do it. Update the page with what came of
-        it (`references/authoring-revisions.md`, "Keep the current page current"),
-        such as marking a decided `lf-options` `settled` while leaving the pick
-        in the log, and end it with `leaf task status <page> <event-id> done` (pass
-        `--text "<line>"` to note where the result is).
+        It answers a question on the page and opens a task on you, which waits until
+        you end it with `leaf task status <page> <event-id> done`. Before starting
+        the work it selects or unblocks, name it with `leaf task status <page> <event-id>
+        running --text "<the work, in a line>"`; then do it. Update the page with
+        what came of it (`references/authoring-revisions.md`, "Keep the current
+        page current"), such as marking a decided `lf-options` `settled` while leaving
+        the pick in the log, and end it with `leaf task status <page> <event-id>
+        done` (pass `--text "<line>"` to note where the result is).
 
 option the user added:
   event:
@@ -1456,7 +1456,7 @@ option the user added:
       text: >-
         This action owes no answer of its own.
 
-pick on a page with a held to-do:
+pick on a page with a held task:
   event:
     kind: action
     meaning:
@@ -1466,7 +1466,7 @@ pick on a page with a held to-do:
         text: Redo the top line
         waiting_on: Q1
     answer:
-      kind: task
+      kind: status
   told:
     - text: >-
         The user already sees the action applied.
@@ -1480,23 +1480,23 @@ pick on a page with a held to-do:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
-        `leaf task status <page> <event-id> done`. Before starting the work it selects
-        or unblocks, name it with `leaf task status <page> <event-id> running --text
-        "<the work, in a line>"`; then do it. Update the page with what came of
-        it (`references/authoring-revisions.md`, "Keep the current page current"),
-        such as marking a decided `lf-options` `settled` while leaving the pick
-        in the log, and end it with `leaf task status <page> <event-id> done` (pass
-        `--text "<line>"` to note where the result is).
+        It answers a question on the page and opens a task on you, which waits until
+        you end it with `leaf task status <page> <event-id> done`. Before starting
+        the work it selects or unblocks, name it with `leaf task status <page> <event-id>
+        running --text "<the work, in a line>"`; then do it. Update the page with
+        what came of it (`references/authoring-revisions.md`, "Keep the current
+        page current"), such as marking a decided `lf-options` `settled` while leaving
+        the pick in the log, and end it with `leaf task status <page> <event-id>
+        done` (pass `--text "<line>"` to note where the result is).
     - when: {"required": ["on_hold"]}
       text: >-
-        Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
+        Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
         names. For one with `following`, `leaf task show <following.page> <following.task>`
         reads the other task and its outcome. Where this input is what one waits
-        on, or ends it, it frees that to-do: take its work up now with `leaf task
+        on, or ends it, it frees that task: take its work up now with `leaf task
         status <page> <id> running --text "<the work, in a line>"`, which ends its
         hold, and once the work is done finish it with `leaf task status <page>
-        <id> done --text "<where the result is>"`. Leave on hold a to-do this input
+        <id> done --text "<where the result is>"`. Leave on hold a task this input
         doesn't free.
 
 pick before Done:
@@ -1529,7 +1529,7 @@ pick a thread's open question is about:
       - id: message:m1
         text: Try the previews first.
     answer:
-      kind: task
+      kind: status
   told:
     - text: >-
         The user already sees the action applied.
@@ -1550,14 +1550,14 @@ pick a thread's open question is about:
         thread still waits on them: `leaf thread resolve <page> <message>`, the
         message being its id after `message:`. Leave one that still needs the user.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
-        `leaf task status <page> <event-id> done`. Before starting the work it selects
-        or unblocks, name it with `leaf task status <page> <event-id> running --text
-        "<the work, in a line>"`; then do it. Update the page with what came of
-        it (`references/authoring-revisions.md`, "Keep the current page current"),
-        such as marking a decided `lf-options` `settled` while leaving the pick
-        in the log, and end it with `leaf task status <page> <event-id> done` (pass
-        `--text "<line>"` to note where the result is).
+        It answers a question on the page and opens a task on you, which waits until
+        you end it with `leaf task status <page> <event-id> done`. Before starting
+        the work it selects or unblocks, name it with `leaf task status <page> <event-id>
+        running --text "<the work, in a line>"`; then do it. Update the page with
+        what came of it (`references/authoring-revisions.md`, "Keep the current
+        page current"), such as marking a decided `lf-options` `settled` while leaving
+        the pick in the log, and end it with `leaf task status <page> <event-id>
+        done` (pass `--text "<line>"` to note where the result is).
 
 decided suggestion:
   event:
@@ -1566,7 +1566,7 @@ decided suggestion:
     meaning:
       scope: page
     answer:
-      kind: task
+      kind: status
   told:
     - text: >-
         The user already sees the action applied.
@@ -1581,14 +1581,14 @@ decided suggestion:
         a choice back in a later revision, mark it `restated` and tell the user
         why.
     - text: >-
-        It answers the page's obligation, which waits on you until you end it with
-        `leaf task status <page> <event-id> done`. Before starting the work it selects
-        or unblocks, name it with `leaf task status <page> <event-id> running --text
-        "<the work, in a line>"`; then do it. Update the page with what came of
-        it (`references/authoring-revisions.md`, "Keep the current page current"),
-        such as marking a decided `lf-options` `settled` while leaving the pick
-        in the log, and end it with `leaf task status <page> <event-id> done` (pass
-        `--text "<line>"` to note where the result is).
+        It answers a question on the page and opens a task on you, which waits until
+        you end it with `leaf task status <page> <event-id> done`. Before starting
+        the work it selects or unblocks, name it with `leaf task status <page> <event-id>
+        running --text "<the work, in a line>"`; then do it. Update the page with
+        what came of it (`references/authoring-revisions.md`, "Keep the current
+        page current"), such as marking a decided `lf-options` `settled` while leaving
+        the pick in the log, and end it with `leaf task status <page> <event-id>
+        done` (pass `--text "<line>"` to note where the result is).
 
 pick inside a thread:
   event:
@@ -1608,17 +1608,17 @@ pick inside a thread:
         what changed and where it shows, in a sentence or two (or answer at once
         if no work is needed). The reply checks your saved source and activates
         it before posting. The declaration says whose turn your answer leaves, which
-        completing what was asked doesn't settle. `--obligation` when it is the
-        user's (a decision, something to try or review before deciding, or an answer
-        or permission) — puts the reply on On Me even where the decision itself
-        is already there. When choices are listable, put them in an asking widget
-        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice
-        so the user answers with a press (`references/threads.md`, "Ask for a pick").
-        `--todo "<what you owe>"` when it is yours beyond this turn, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-        either to close the thread.
+        completing what was asked doesn't settle. `--question` when it is the user's
+        (a decision, something to try or review before deciding, or an answer or
+        permission) — puts the reply on On Me even where the decision itself is
+        already there. When choices are listable, put them in an asking widget such
+        as `<lf-options id="…">` holding an `<lf-option id="…">` per choice so the
+        user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
+        "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
+        close the thread.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own

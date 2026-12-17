@@ -9,12 +9,12 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
     PANEL_PAGE,
+    QUESTION_PAGE,
     SEAT,
-    SEATED_OBLIGATION_LAYER,
-    SEATED_OBLIGATION_PAGE,
-    SEATED_OBLIGATION_WIDGETS,
+    SEATED_QUESTION_LAYER,
+    SEATED_QUESTION_PAGE,
+    SEATED_QUESTION_WIDGETS,
     answered_comment,
     package_workspace,
     panel_comment,
@@ -58,8 +58,8 @@ def test_inline_settlement_retains_focus_when_its_controls_are_replaced(browser,
             "Should these jobs share a visit?</lf-verdict></lf-group>"
             '<label>Another thought <input id="later"></label>',
         ),
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     )
     root = panel_comment(
         serve.page_dir, "Please combine the jobs.", {"element": "proposal"}
@@ -116,8 +116,8 @@ def test_a_thread_resolved_while_the_user_writes_folds_onto_its_summary(browser,
             '<lf-verdict id="proposal" asks>Should these jobs share a visit?</lf-verdict>'
             "</lf-group>",
         ),
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     )
     root = panel_comment(
         serve.page_dir, "Please combine the jobs.", {"element": "proposal"}
@@ -153,7 +153,7 @@ def test_resolve_acknowledges_the_press_and_recovers_a_refusal(held_events, serv
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
                 {
                     "kind": "comment",
@@ -359,7 +359,7 @@ def seat_surface(browser, serve, gesture):
     """A widget's seat on the page, which folds a resolved thread into its Resolved
     disclosure, and the user with it onto the disclosure's summary, unless the user
     is writing in the thread."""
-    url = serve(SEATED_OBLIGATION_PAGE.replace("</main>", FILLER + "</main>"))
+    url = serve(SEATED_QUESTION_PAGE.replace("</main>", FILLER + "</main>"))
     root = append_carried_log_record(
         serve.page_dir,
         {
@@ -544,7 +544,7 @@ def test_resolving_one_of_two_threads_leaves_the_user_in_the_card(browser, serve
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
                 {**comment, "text": "Check whether these jobs can share one visit."},
                 {**comment, "text": "And whether the second visit needs a permit."},
@@ -595,7 +595,7 @@ def test_resolve_in_a_card_moves_on_to_the_next_thread_at_its_passage(browser, s
     )
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[{**comment, "text": text} for text in said]),
+        serve(QUESTION_PAGE, events=[{**comment, "text": text} for text in said]),
     )
     resized(page, 1440, 900)
     card = page.locator(".lf-margin-preview")
@@ -645,7 +645,7 @@ def test_resolve_in_a_card_moves_on_across_the_passages_of_its_target(browser, s
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
                 {
                     **comment,
@@ -695,7 +695,7 @@ def test_a_card_repaint_keeps_the_user_on_the_control_they_reached(browser, serv
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
                 {
                     "kind": "comment",
@@ -764,7 +764,7 @@ def test_a_settlement_in_flight_leaves_its_opposite_live(held_events, serve):
     or unavailable face, and a press sends the reopen after the resolve, as the
     ledger orders them, rather than being swallowed."""
     browser, held = held_events
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
         {
@@ -897,7 +897,7 @@ def test_a_reply_in_a_seat_s_resolved_thread_reopens_it(browser, serve):
     says a reply reopens it. The thread stays in the disclosure while the user writes,
     so the box doesn't move under them, and their reply brings it back among the open
     ones."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
         {
@@ -992,7 +992,7 @@ def test_r_settles_the_thread_shown_for_the_element_the_user_stands_on(
 ):
     """An element and the thread its card shows are one place (glossary, Current
     target), so `r` on the element settles that thread as it does from the card: on
-    the obligation `m` lands on, or on any element the keyboard stands on. The card
+    the question `m` lands on, or on any element the keyboard stands on. The card
     closes and the user stays on the element. Leaf's panel stands at no place, so `r`
     there leaves the card's thread alone though the card stays up."""
     section = "cache-ask" if arrival == "walk" else "passage"

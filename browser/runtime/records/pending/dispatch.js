@@ -3,7 +3,7 @@
    the command synchronously.
 
    A widget's action, and an undo of one, carries what the widget says of its
-   obligation as the gesture leaves its state (`awaits`): the ledger asks the widget
+   question as the gesture leaves its state (`awaits`): the ledger asks the widget
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
@@ -17,7 +17,7 @@ import { ServerClient } from "../../transport/server-client.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
 import { messageText } from "../thread/messages.js";
-import { widgetAnswered } from "../obligations/answer.js";
+import { widgetAnswered } from "../questions/answer.js";
 
 
 

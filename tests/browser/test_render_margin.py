@@ -7,7 +7,7 @@ from interact_support import (
     append_carried_log_record,
 )
 from journeys.test_render_margin import (
-    OBLIGATION_IN_LONG_PAGE,
+    QUESTION_IN_LONG_PAGE,
     SUGGESTION_PINS,
     THREAD_CARD_PAGE,
     _open_thread,
@@ -218,7 +218,7 @@ def test_margin_target_pointer_ownership_ends_with_its_host(browser, serve):
 
 def test_margin_target_hover_requires_pointer_movement(browser, serve):
     """Page motion under a parked pointer cannot take ownership from the keyboard."""
-    page = open_page(browser, serve(OBLIGATION_IN_LONG_PAGE))
+    page = open_page(browser, serve(QUESTION_IN_LONG_PAGE))
     resized(page, 1280, 720)
     page.locator("#route-ask").scroll_into_view_if_needed()
     go_to_address(page, "Margin entry", "route-ask")
@@ -235,7 +235,7 @@ def test_margin_target_hover_requires_pointer_movement(browser, serve):
     margins_laid_out(page)
     parked = host.bounding_box()
     assert not parked["y"] < pointer["y"] < parked["y"] + parked["height"], (
-        "the pointer starts inside the obligation margin host"
+        "the pointer starts inside the question margin host"
     )
     page.mouse.move(pointer["x"], pointer["y"])
 

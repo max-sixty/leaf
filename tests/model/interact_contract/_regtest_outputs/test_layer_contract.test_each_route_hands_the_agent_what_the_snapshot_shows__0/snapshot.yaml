@@ -78,7 +78,7 @@
 
 leaf wait:
   output:
-    format: leaf-delivery/79
+    format: leaf-delivery/80
     id: '11111111'
     created_at: 1790046750.29
     ack: required
@@ -114,12 +114,12 @@ leaf wait:
             two (or answer at once if no work is needed). The reply checks your
             saved source and activates it before posting. The declaration says whose
             turn your answer leaves, which completing what was asked doesn't settle.
-            `--obligation` when it is the user's (a decision, something to try or
+            `--question` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When choices
             are listable, put them in an asking widget such as `<lf-options id="…">`
             holding an `<lf-option id="…">` per choice so the user answers with
-            a press (`references/threads.md`, "Ask for a pick"). `--todo "<what
+            a press (`references/threads.md`, "Ask for a pick"). `--task "<what
             you owe>"` when it is yours beyond this turn, with `--running "<line>"`
             to start now, `--later` for deferred work, or `--on-hold "<what>"` if
             blocked externally. `--done` when nobody has a next move, or `--no-reply`
@@ -162,7 +162,7 @@ Claude Code hook:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.
     delivery:
-      format: leaf-delivery/79
+      format: leaf-delivery/80
       id: '44444444'
       created_at: 1790046750.29
       ack: confirmed
@@ -194,12 +194,12 @@ Claude Code hook:
               two (or answer at once if no work is needed). The reply checks your
               saved source and activates it before posting. The declaration says
               whose turn your answer leaves, which completing what was asked doesn't
-              settle. `--obligation` when it is the user's (a decision, something
+              settle. `--question` when it is the user's (a decision, something
               to try or review before deciding, or an answer or permission) — puts
               the reply on On Me even where the decision itself is already there.
               When choices are listable, put them in an asking widget such as `<lf-options
               id="…">` holding an `<lf-option id="…">` per choice so the user answers
-              with a press (`references/threads.md`, "Ask for a pick"). `--todo
+              with a press (`references/threads.md`, "Ask for a pick"). `--task
               "<what you owe>"` when it is yours beyond this turn, with `--running
               "<line>"` to start now, `--later` for deferred work, or `--on-hold
               "<what>"` if blocked externally. `--done` when nobody has a next move,
@@ -242,7 +242,7 @@ Codex queue:
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
   leaf delivery read 22222222:
-    format: leaf-delivery/79
+    format: leaf-delivery/80
     id: '22222222'
     created_at: 1790046750.29
     ack: confirmed
@@ -274,12 +274,12 @@ Codex queue:
             two (or answer at once if no work is needed). The reply checks your
             saved source and activates it before posting. The declaration says whose
             turn your answer leaves, which completing what was asked doesn't settle.
-            `--obligation` when it is the user's (a decision, something to try or
+            `--question` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When choices
             are listable, put them in an asking widget such as `<lf-options id="…">`
             holding an `<lf-option id="…">` per choice so the user answers with
-            a press (`references/threads.md`, "Ask for a pick"). `--todo "<what
+            a press (`references/threads.md`, "Ask for a pick"). `--task "<what
             you owe>"` when it is yours beyond this turn, with `--running "<line>"`
             to start now, `--later` for deferred work, or `--on-hold "<what>"` if
             blocked externally. `--done` when nobody has a next move, or `--no-reply`
@@ -326,7 +326,7 @@ Codex App Server:
         instruction: >-
           Leaf has new input for your turn. Read this complete delivery before answering.
         delivery:
-          format: leaf-delivery/79
+          format: leaf-delivery/80
           id: '33333333'
           created_at: 1790046750.29
           ack: confirmed
@@ -358,14 +358,14 @@ Codex App Server:
                   where it shows, in a sentence or two (or answer at once if no
                   work is needed). The reply checks your saved source and activates
                   it before posting. The declaration says whose turn your answer
-                  leaves, which completing what was asked doesn't settle. `--obligation`
+                  leaves, which completing what was asked doesn't settle. `--question`
                   when it is the user's (a decision, something to try or review
                   before deciding, or an answer or permission) — puts the reply
                   on On Me even where the decision itself is already there. When
                   choices are listable, put them in an asking widget such as `<lf-options
                   id="…">` holding an `<lf-option id="…">` per choice so the user
                   answers with a press (`references/threads.md`, "Ask for a pick").
-                  `--todo "<what you owe>"` when it is yours beyond this turn, with
+                  `--task "<what you owe>"` when it is yours beyond this turn, with
                   `--running "<line>"` to start now, `--later` for deferred work,
                   or `--on-hold "<what>"` if blocked externally. `--done` when nobody
                   has a next move, or `--no-reply` (no text) to settle quietly as

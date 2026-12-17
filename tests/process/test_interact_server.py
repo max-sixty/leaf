@@ -3067,7 +3067,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     [row] = presence_model.other_pages(page_dir)
     assert row["activity"] == expected
     assert "detail_source" not in row["activity"]
-    assert "obligations" not in row["activity"]
+    assert "answers" not in row["activity"]
     assert row["activity"]["counts"]["undelivered"] == 1
     assert row["session_cwd"] == "/work/neighbor"
     assert reads == [neighbor / "service.json"]

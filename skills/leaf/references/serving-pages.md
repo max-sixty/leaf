@@ -20,7 +20,7 @@ recording new Leaf choices, updates, and Undo still require a served page (thoug
 active agent).
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
-source — no threads, attachments, to-dos, plan, or version notes. Everything written into
+source — no threads, attachments, tasks, plan, or version notes. Everything written into
 the page markup or its bound data stays, so keep private context out of a page meant to
 be shared.
 
@@ -102,7 +102,7 @@ Resume a page from one session only:
 
 1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
    before claiming it.
-2. Read `leaf page state <page>`, `active.file`, open obligations, threads, and
+2. Read `leaf page state <page>`, `active.file`, open questions and tasks, threads, and
    `measurement_lag` (`authoring-revisions.md`, "Read before editing").
 3. Run `leaf page claim <page>` (add `--alongside` if this session already holds another
    page) to transfer ownership and prepare delivery without starting or stopping the

@@ -99,9 +99,7 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
     ) == [
         False,
         False,
-    ], (
-        "the authored change's emphasis crossed into the obligation's generated key hints"
-    )
+    ], "the authored change's emphasis crossed into the question's generated key hints"
 
 
 def test_a_body_the_module_cannot_draw_says_why_beside_its_source(browser, serve):

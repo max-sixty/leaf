@@ -51,14 +51,14 @@ Give the user's questions and changes of direction priority, and keep the page c
 [SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
 
 The user looks to their On Me list for what needs them, so everything waiting on them is
-an obligation there, whether or not your next step depends on it. A widget that asks puts
+a question there, whether or not your next step depends on it. A widget that asks puts
 itself on the list, and you register anything else before a page heading, a chat open item
 or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
 
 ## Author the page
 
 For work that runs past the current turn (background work, external waits, or multi-step
-work that continues after the user answers), record it with to-dos or a plan
+work that continues after the user answers), record it with tasks or a plan
 (`references/conversation-loop.md`, "When to write").
 
 Packages add themes and widgets. `leaf package list` prints each one this machine can
@@ -214,7 +214,7 @@ summary from before a compaction, doesn't carry its rules.
 
 - `references/conversation-loop.md`: when starting work that runs past the current turn
   (background work, external waits, or multi-step work that continues after the user
-  answers), updating an existing to-do or plan, delegating work, asking the user to do
+  answers), updating an existing task or plan, delegating work, asking the user to do
   something no widget answers, processing a delivered event batch, or reading what the
   user has seen and the browser tabs they have open.
 - `references/harnesses.md`: when a delivery arrives, when a sandbox blocks `leaf`, or

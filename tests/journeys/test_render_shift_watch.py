@@ -21,7 +21,7 @@ from browser.test_render_shift_watch import (
     restyle_page,
 )
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE
+from render_cases_interaction import QUESTION_PAGE
 from render_harness import (
     consume_browser_errors,
     judge_watches,
@@ -152,7 +152,7 @@ def test_message_age_may_shift_metadata_but_leaves_the_thread_in_place(
             "<strong>Which jobs can share a visit?</strong></lf-test-task></lf-test-plan>",
         )
         if surface == "inline"
-        else OBLIGATION_PAGE
+        else QUESTION_PAGE
     )
     page = open_page(
         browser,

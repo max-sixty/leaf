@@ -1,5 +1,5 @@
-"""Obligations: how options lay out and answers clear, the keyboard walk and its arrival, the
-digit bindings and badges an obligation projects, and the ring around a decision."""
+"""Questions: how options lay out and answers clear, the keyboard walk and its arrival, the
+digit bindings and badges a question projects, and the ring around a decision."""
 
 import hashlib
 import re
@@ -8,18 +8,18 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    CURRENT_OBLIGATION,
+    CURRENT_QUESTION,
     KEYBOARD_HINT_REGISTRY,
-    OBLIGATION_IN_A_CARD_PAGE,
-    OBLIGATION_WITH_CONTEXT_PAGE,
-    OBLIGATIONS_IN_ORDER,
-    OBLIGATIONS_PAGE,
-    SEATED_OBLIGATION_LAYER,
-    SEATED_OBLIGATION_WIDGETS,
+    QUESTION_IN_A_CARD_PAGE,
+    QUESTION_WITH_CONTEXT_PAGE,
+    QUESTIONS_IN_ORDER,
+    QUESTIONS_PAGE,
+    SEATED_QUESTION_LAYER,
+    SEATED_QUESTION_WIDGETS,
     SUGGESTION_IN_CONTEXT_PAGE,
     answered_comment,
     live_url,
-    serve_obligations,
+    serve_questions,
 )
 from render_cases_layout import SHOT_SRC, SHOTS, solid_png
 from render_cases_navigation import BINDING_BADGE_PAGE, actions
@@ -27,7 +27,7 @@ from render_harness import (
     active_digit_bindings,
     available_commands,
     expect_comment_notes,
-    expect_obligations_answered,
+    expect_questions_answered,
     holding,
     leaf_page,
     open_page,
@@ -51,7 +51,7 @@ from leaf_dev.example_data import named_source
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-ACROSS_OBLIGATION = """
+ACROSS_QUESTION = """
   <lf-group id="{id}" label="How long should logs be kept?">
     <hgroup><p>Retention</p><h3 id="{id}-h">How long should logs be kept?</h3></hgroup>
     <figure><table id="{id}-figure">
@@ -74,22 +74,22 @@ ACROSS_OBLIGATION = """
 """
 
 
-ACROSS_OBLIGATION_PAGE = leaf_page(
+ACROSS_QUESTION_PAGE = leaf_page(
     "options laid across",
     "<h1>Retention</h1>"
-    + ACROSS_OBLIGATION.format(id="across", width="", across=" across")
-    + ACROSS_OBLIGATION.format(id="down", width="", across=""),
+    + ACROSS_QUESTION.format(id="across", width="", across=" across")
+    + ACROSS_QUESTION.format(id="down", width="", across=""),
 )
 
 
 ACROSS_WIDE_OPTIONS_PAGE = leaf_page(
     "options laid across the wide measure",
     "<h1>Retention</h1>"
-    + ACROSS_OBLIGATION.format(id="wide", width=' data-width="wide"', across=" across"),
+    + ACROSS_QUESTION.format(id="wide", width=' data-width="wide"', across=" across"),
 )
 
 
-PICTURED_OBLIGATION = """
+PICTURED_QUESTION = """
   <lf-group id="{id}" label="Should each item say where it sits in the plan?">
     <h3 id="{id}-h">Should each item say where it sits in the plan?</h3>
     <lf-options id="{id}-choice"{width}>
@@ -122,12 +122,12 @@ ROWED_OPTION = """
       </lf-option>"""
 
 
-PICTURED_OBLIGATION_PAGE = leaf_page(
+PICTURED_QUESTION_PAGE = leaf_page(
     "options holding their pictures",
     "<h1>Plan context</h1>"
-    + PICTURED_OBLIGATION.format(id="pictured", width="")
-    + PICTURED_OBLIGATION.format(id="widened", width=' data-width="wide"')
-    + PICTURED_OBLIGATION.format(id="across", width=' data-width="wide" across')
+    + PICTURED_QUESTION.format(id="pictured", width="")
+    + PICTURED_QUESTION.format(id="widened", width=' data-width="wide"')
+    + PICTURED_QUESTION.format(id="across", width=' data-width="wide" across')
     + '<lf-group id="captured" label="Which panel?"><h3 id="captured-h">Which panel?</h3><lf-options id="captured-choice">'
     + CAPTURED_OPTION.format(side="yes", title="Both lines", src=SHOT_SRC["before"])
     + CAPTURED_OPTION.format(side="no", title="One line", src=SHOT_SRC["after"])
@@ -153,7 +153,7 @@ def test_titled_options_stand_apart_and_bare_ones_join(browser, serve):
     the size its author gave it, in the reading column or a group given `data-width`;
     laid across, the cards keep the same gap between them."""
     media = {SHOT_SRC[name]: data for name, data in SHOTS.items()}
-    page = open_page(browser, serve(PICTURED_OBLIGATION_PAGE, media=media))
+    page = open_page(browser, serve(PICTURED_QUESTION_PAGE, media=media))
     resized(page, 1440, 900)
     page.wait_for_function("[...document.images].every((i) => i.complete)")
     at = page.evaluate(
@@ -211,7 +211,7 @@ ACROSS_GEOMETRY = """(id) => {
     widths: cards.map((c) => Math.round(c.width)),
     nested: ['hot', 'both'].map((s) => Math.round(box(s).top)),
     list: Math.round(box('choice').width),
-    obligation: Math.round(document.getElementById(id).getBoundingClientRect().width),
+    question: Math.round(document.getElementById(id).getBoundingClientRect().width),
   };
 }"""
 
@@ -223,9 +223,9 @@ def test_options_marked_across_lay_across(browser, serve):
     rather than leaving a card alone on a second. Where the heading sits, in an hgroup
     after an eyebrow, and a paragraph after the list change nothing. The arrangement
     belongs to the group marked: a group nested in one of its options keeps its options
-    one to a row, and the same obligation, figure and all, keeps its cards reading down
+    one to a row, and the same question, figure and all, keeps its cards reading down
     without `across`."""
-    page = open_page(browser, serve(ACROSS_OBLIGATION_PAGE))
+    page = open_page(browser, serve(ACROSS_QUESTION_PAGE))
     resized(page, 1440, 900)
     wide = page.evaluate(ACROSS_GEOMETRY, "across")
     assert len(set(wide["tops"])) == 1, wide
@@ -282,8 +282,8 @@ def test_compact_options_marked_across_lay_in_one_row_and_stack_when_narrow(
     assert len(set(narrow["lefts"])) == 1, narrow
 
 
-def chipped_obligation(id, cards):
-    """An obligation framing a drawing, its titled cards laid across; each card is
+def chipped_question(id, cards):
+    """A question framing a drawing, its titled cards laid across; each card is
     (chips, title, attributes), its chips written before its title."""
     options = "".join(
         f'<lf-option id="{id}-{n}" label="{title}"{attributes}>'
@@ -302,7 +302,7 @@ def chipped_obligation(id, cards):
 CHIPPED_CARDS_PAGE = leaf_page(
     "cards laid across opening with chips",
     "<h1>Heat loss</h1>"
-    + chipped_obligation(
+    + chipped_question(
         "some",
         [
             ([], "Seal the hatch", " recommended"),
@@ -310,7 +310,7 @@ CHIPPED_CARDS_PAGE = leaf_page(
             (["risky"], "Insulate the floor", " selected"),
         ],
     )
-    + chipped_obligation(
+    + chipped_question(
         "all",
         [
             (
@@ -368,7 +368,7 @@ def test_options_laid_across_fill_the_wide_measure_they_ask_for(browser, serve):
     resized(page, 1726, 900)
     at = page.evaluate(ACROSS_GEOMETRY, "wide")
     assert at["list"] > 720, at
-    assert at["obligation"] >= at["list"], at
+    assert at["question"] >= at["list"], at
     assert len(set(at["tops"])) == 1, at
     # The cards stand apart, so the row runs from the first card's start to the last
     # card's end, gaps included.
@@ -499,7 +499,7 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     )
     done.tap()
     round_trip(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     revised = example.read_text().replace("One API", "A permission-checked API")
     wait_for_revision(
@@ -512,7 +512,7 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
         "button", name="Take back Done: reopen these options", exact=True
     ).tap()
     round_trip(page)
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
     choices.get_by_text("Export the filtered table", exact=True).tap()
     round_trip(page)
     expect(page.locator("#idea-csv-export")).not_to_have_attribute("selected", "")
@@ -521,13 +521,13 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     expect(page.locator("#idea-csv-export")).to_have_attribute("selected", "")
     done.tap()
     round_trip(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
 
-def test_clearing_an_answer_reopens_its_obligation(browser, serve):
-    """An answer verb with an empty recorded value leaves its obligation unanswered."""
+def test_clearing_an_answer_reopens_its_question(browser, serve):
+    """An answer verb with an empty recorded value leaves its question unanswered."""
     html = leaf_page(
-        "obligation after a cleared pick",
+        "question after a cleared pick",
         """
 <lf-group id="release-decision" label="Ship this release?"><h1 id="release-decision-h">Ship this release?</h1>
   <lf-options id="release-options">
@@ -542,20 +542,20 @@ def test_clearing_an_answer_reopens_its_obligation(browser, serve):
 
     pick.click()
     round_trip(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     pick.click()
     holding(page, held, 1, "the cleared selection")
-    # The pick clears under the user at once; whether that leaves the obligation unanswered
+    # The pick clears under the user at once; whether that leaves the question unanswered
     # is the log's reading.
     expect(page.locator("#release-ship")).not_to_have_attribute("selected", "")
 
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
 
 
 def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serve):
@@ -584,7 +584,7 @@ def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serv
     hold = page.locator("#release-hold")
     hold.locator(".lf-pick").click()
     round_trip(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     asked_again = stamp_page(
         serve.page_dir,
@@ -595,24 +595,24 @@ def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serv
         "Asks again: the release moved to Friday",
     )
     wait_for_revision(page, asked_again["revision"])
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
     expect(hold).to_have_attribute("selected", "")
 
     hold.locator(".lf-pick").click()
     round_trip(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
     expect(hold).to_have_attribute("selected", "")
 
 
-def test_the_obligation_reading_counts_completed_obligations_against_the_active_total(
+def test_the_question_reading_counts_completed_questions_against_the_active_total(
     browser, serve
 ):
     """Two semantic readings, collected from declarations rather than from any tag.
 
     A count that queried `lf-suggestion:not([data-lf-state])` would be perfect for
     suggestions, and silently nothing for every other thing a page waits on. What
-    makes an instance an obligation is the entry's own attribute condition, and the entry
-    explicitly names which state verbs answer it — so this page's five active obligations are
+    makes an instance a question is the entry's own attribute condition, and the entry
+    explicitly names which state verbs answer it — so this page's five active questions are
     one the user's logged pick answers, a live question, a change nobody has decided, and
     two explicit questions nested in tasks.
 
@@ -620,8 +620,8 @@ def test_the_obligation_reading_counts_completed_obligations_against_the_active_
     it wrong: a group the author has settled, one that takes no picks at all, an
     exhibited decision inside a lf-sample, and a milestone at `blocked`, which is the same
     word on a widget whose entry does not declare it."""
-    page = open_page(browser, serve_obligations(serve))
-    expect_obligations_answered(page, "1/5")
+    page = open_page(browser, serve_questions(serve))
+    expect_questions_answered(page, "1/5")
     # The blanket answer counts the same list, narrowed to the one kind that declares
     # a verb for it, so the two numbers cannot describe different sets.
     expect_accept_all(page, 1)
@@ -630,47 +630,47 @@ def test_the_obligation_reading_counts_completed_obligations_against_the_active_
     # the page itself carries, so the count follows the click; the suggestion's outcome
     # is in the log alone, so that one follows the round trip.
     page.locator("#lq-token").click()
-    expect_obligations_answered(page, "2/5")
+    expect_questions_answered(page, "2/5")
     page.locator(
         "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
     ).click()
-    expect_obligations_answered(page, "3/5")
+    expect_questions_answered(page, "3/5")
     expect_accept_all(page, 0)
 
     # And clearing the pick asks again: an empty answer is no answer, which only a
     # reading of what the page carries can say.
     page.locator("#lq-token").click()
-    expect_obligations_answered(page, "2/5")
+    expect_questions_answered(page, "2/5")
 
 
-def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
+def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
     """t/T step the open threads; m/M step the things the page is waiting on the user
     for. The category letter stays under one finger: lowercase advances and Shift goes
     back. Both walks repeat when held because walking often takes several presses.
-    Both come round from either end to the other, so a press past the last obligation carries
+    Both come round from either end to the other, so a press past the last question carries
     on from the first.
 
-    The landing is marked on the obligation and stands the user on it, which is the same
+    The landing is marked on the question and stands the user on it, which is the same
     element the scroll has just brought to the top of the window — a walk that landed
     the control instead would put them on whatever the decision's context and evidence
     had pushed off the bottom of the screen. Its contributed actions are directly
     addressable there; the controls themselves remain the next Tab stops."""
-    page = open_page(browser, serve_obligations(serve))
-    expect_obligations_answered(page, "1/5")
+    page = open_page(browser, serve_questions(serve))
+    expect_questions_answered(page, "1/5")
 
-    with subtests.test("the obligation stood on survives the window losing focus"):
+    with subtests.test("the question stood on survives the window losing focus"):
         # Another app taking key focus for a moment, such as macOS verifying a newly
-        # installed binary, blurs the obligation the user is located on but leaves it the
+        # installed binary, blurs the question the user is located on but leaves it the
         # document's focused area, and the browser puts them back on it when the window
-        # returns. The tab stop the walk lent the obligation is held through that blur.
-        # Taking it back would make the obligation unfocusable while focused, the browser
+        # returns. The tab stop the walk lent the question is held through that blur.
+        # Taking it back would make the question unfocusable while focused, the browser
         # would drop the user to the body, and the window would return without preserving
         # their current location.
         #
         # Headless Playwright cannot take system focus from its window, so the test
-        # delivers the platform's blur at the obligation while it stays the focused area,
+        # delivers the platform's blur at the question while it stays the focused area,
         # which is what the window losing focus does.
-        first = page.locator(f"#{OBLIGATIONS_IN_ORDER[0]}")
+        first = page.locator(f"#{QUESTIONS_IN_ORDER[0]}")
         page.keyboard.press("m")
         expect(first).to_be_focused()
         first.evaluate("ask => ask.dispatchEvent(new FocusEvent('blur'))")
@@ -679,14 +679,14 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
 
         # Moving off within the page still gives the stop back.
         page.keyboard.press("m")
-        expect(page.locator(f"#{OBLIGATIONS_IN_ORDER[1]}")).to_be_focused()
+        expect(page.locator(f"#{QUESTIONS_IN_ORDER[1]}")).to_be_focused()
         expect(first).not_to_have_attribute("tabindex", re.compile(".*"))
 
     with subtests.test("a landing with no focus event still gives its stop back"):
         # Focus placed while the page lacks system focus, as while the user is in
         # another app, moves the active element with no `focus` event. Playwright's
         # focus emulation always fires one, so the test drops the landing's.
-        landed = page.locator(f"#{OBLIGATIONS_IN_ORDER[2]}")
+        landed = page.locator(f"#{QUESTIONS_IN_ORDER[2]}")
         page.evaluate(
             "addEventListener('focus', (e) => e.stopImmediatePropagation(),"
             " {capture: true, once: true})"
@@ -695,30 +695,30 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
         expect(landed).to_be_focused()
         expect(landed).to_have_attribute("tabindex", "-1")
         page.keyboard.press("m")
-        expect(page.locator(f"#{OBLIGATIONS_IN_ORDER[3]}")).to_be_focused()
+        expect(page.locator(f"#{QUESTIONS_IN_ORDER[3]}")).to_be_focused()
         expect(landed).not_to_have_attribute("tabindex", re.compile(".*"))
 
     # Off the walk and back at the page's start, so it starts from its first stop.
     page.locator("#h").click()
     page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
-    expect(page.locator(CURRENT_OBLIGATION)).to_have_count(0)
+    expect(page.locator(CURRENT_QUESTION)).to_have_count(0)
 
     walked = []
-    for expected in [*OBLIGATIONS_IN_ORDER, OBLIGATIONS_IN_ORDER[0]]:
+    for expected in [*QUESTIONS_IN_ORDER, QUESTIONS_IN_ORDER[0]]:
         page.keyboard.press("m")
         # The ring is painted from the focus, in the frame after the press, so waiting
-        # for it on the obligation this press stepped to is both the wait and the assertion —
+        # for it on the question this press stepped to is both the wait and the assertion —
         # a bare count would pass on the ring an earlier press left in place.
-        expect(page.locator(f"#{expected}[data-lf-obligation]")).to_have_count(1)
+        expect(page.locator(f"#{expected}[data-lf-question]")).to_have_count(1)
         # And exactly one decision wears it, the user located in one place at a time.
-        expect(page.locator(CURRENT_OBLIGATION)).to_have_count(1)
+        expect(page.locator(CURRENT_QUESTION)).to_have_count(1)
         # Walking changes the ring and not the durable progress count.
-        expect_obligations_answered(page, "1/5")
+        expect_questions_answered(page, "1/5")
         walked.append(page.evaluate("document.activeElement.id"))
     assert walked == [
-        *OBLIGATIONS_IN_ORDER,
-        OBLIGATIONS_IN_ORDER[0],
+        *QUESTIONS_IN_ORDER,
+        QUESTIONS_IN_ORDER[0],
     ], f"the walk landed on something else: {walked}"
 
     # And back from the first, round past its edge to the last. The step off a suggestion is
@@ -726,25 +726,25 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     # that row is hoisted out into the page margin as a sibling of the block it decides,
     # so a walk reading it where it hangs would step back onto the change the user is
     # located on.
-    for expected in reversed(OBLIGATIONS_IN_ORDER):
+    for expected in reversed(QUESTIONS_IN_ORDER):
         page.keyboard.press("Shift+m")
-        expect(page.locator(f"#{expected}[data-lf-obligation]")).to_have_count(1)
-        expect(page.locator(CURRENT_OBLIGATION)).to_have_count(1)
-        expect_obligations_answered(page, "1/5")
+        expect(page.locator(f"#{expected}[data-lf-question]")).to_have_count(1)
+        expect(page.locator(CURRENT_QUESTION)).to_have_count(1)
+        expect_questions_answered(page, "1/5")
 
     # Every request has an answering control, so the walk never has to leave a borrowed
-    # tab stop on an obligation it has left. A generated custom element may be the public
+    # tab stop on a question it has left. A generated custom element may be the public
     # role-bearing control itself, so a dash in its tag doesn't mean authored widget
-    # paint. Obligation ids are the exact ownership boundary this assertion is about; the
-    # current obligation alone may retain the stop that focus is using.
-    expect(page.locator(CURRENT_OBLIGATION)).to_have_count(1)
+    # paint. Question ids are the exact ownership boundary this assertion is about; the
+    # current question alone may retain the stop that focus is using.
+    expect(page.locator(CURRENT_QUESTION)).to_have_count(1)
     assert (
         page.evaluate(
             "ids => ids.filter(id => {"
             "  const ask = document.getElementById(id);"
-            "  return ask.hasAttribute('tabindex') && !ask.hasAttribute('data-lf-obligation');"
+            "  return ask.hasAttribute('tabindex') && !ask.hasAttribute('data-lf-question');"
             "})",
-            OBLIGATIONS_IN_ORDER,
+            QUESTIONS_IN_ORDER,
         )
         == []
     ), "a lent tab stop was left on a decision the user has walked off"
@@ -755,11 +755,11 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     page.keyboard.press("Escape")
     assert "m" in available_commands(page).get("queue.next", [])
 
-    # Leaving the obligation takes the place off the count the way it takes the ring off the
+    # Leaving the question takes the place off the count the way it takes the ring off the
     # page: a click into the prose is the user located nowhere in the list.
     page.locator("#h").click()
-    expect(page.locator(CURRENT_OBLIGATION)).to_have_count(0)
-    expect_obligations_answered(page, "1/5")
+    expect(page.locator(CURRENT_QUESTION)).to_have_count(0)
+    expect_questions_answered(page, "1/5")
 
     # An answered decision leaves the walk: deciding the change on its own control is where
     # the user now stands, and the next press reaches what followed it rather than the
@@ -768,14 +768,14 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     page.locator(
         "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
     ).click()
-    expect_obligations_answered(page, "2/5")
+    expect_questions_answered(page, "2/5")
     page.keyboard.press("m")
-    expect(page.locator("#t-baffles-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#t-baffles-decision[data-lf-question]")).to_have_count(1)
     expect(page.locator("#t-baffles-decision")).to_be_focused()
-    expect_obligations_answered(page, "2/5")
+    expect_questions_answered(page, "2/5")
 
 
-def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, serve):
+def test_a_question_arrival_starts_with_the_context_that_frames_it(browser, serve):
     """The decision is the question's whole reading region, not only its answer control.
 
     Were an options group both the state owner and the navigation target, then when the
@@ -793,7 +793,7 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
     stop at `tabindex: -1` on the region buys: it keeps its place in document order and
     everything inside the decision comes after it.
     """
-    page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     # Short enough that even the pick in the card's compact header falls under the
     # panel's band at the window's foot once the decision's opening is at its head,
     # which is the shape the fault has: the walk cannot both show the question and
@@ -818,11 +818,9 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
 
     page.keyboard.press("m")
     expect(page.locator("#storage-decision")).to_be_focused()
-    expect(page.locator("#storage-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
-    )
+    expect(page.locator("#storage-decision")).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#storage-options")).not_to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
     scroll_settled(page)
     # Where the user was left is on the screen the walk has just arranged, and the pick
@@ -839,7 +837,7 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
     )
     assert position["pick"] > position["height"], (
         f"the first pick is on screen at this size, so focusing it would have been no "
-        f"worse than focusing the obligation and nothing below is evidence: {position}"
+        f"worse than focusing the question and nothing below is evidence: {position}"
     )
     assert 0 <= position["top"] < position["height"], (
         f"the walk left the user located off the screen it had just scrolled: "
@@ -852,15 +850,15 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
           const clear = parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)
             + parseFloat(getComputedStyle(document.getElementById('storage-decision'))
               .scrollMarginTop);
-          return {obligation: ask.top, options: options.top, clear};
+          return {question: ask.top, options: options.top, clear};
         }"""
     )
-    assert abs(landed["obligation"] - landed["clear"]) <= 2, (
-        f"the obligation starts at {landed['obligation']:.1f}px instead of the landing band's top and its "
+    assert abs(landed["question"] - landed["clear"]) <= 2, (
+        f"the question starts at {landed['question']:.1f}px instead of the landing band's top and its "
         f"ring's room at {landed['clear']:.1f}px"
     )
-    assert landed["options"] > landed["obligation"] + 100, (
-        "the arrival did not leave the obligation's context above its options"
+    assert landed["options"] > landed["question"] + 100, (
+        "the arrival did not leave the question's context above its options"
     )
 
     # Tab remains the complementary route into the widget's controls. Read after the
@@ -883,16 +881,16 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
     expect(page.locator("#storage-decision")).not_to_have_attribute("tabindex", "-1")
 
 
-def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
-    """m lands semantic focus on the obligation; digits work its exact action list there.
+def test_the_question_itself_binds_each_contributed_action(browser, serve):
+    """m lands semantic focus on the question; digits work its exact action list there.
 
     The list is contributed by the decision widget rather than inferred from generated
-    descendants: options own controls inside the obligation, while a suggestion's margin entries are
+    descendants: options own controls inside the question, while a suggestion's margin entries are
     hoisted into the shared margin. Each widget declares the aliases forwarded by
     the keyboard layer; a digit activates the original command without first moving
     focus into the widget.
     """
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     resized(page, 900, 900)
 
     page.keyboard.press("m")
@@ -905,7 +903,7 @@ def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
     page.keyboard.press("2")
     expect(page.locator("#lq-token")).to_have_attribute("selected", "")
     round_trip(page)
-    expect_obligations_answered(page, "2/5")
+    expect_questions_answered(page, "2/5")
 
     page.keyboard.press("m")
     expect(page.locator("#sug-refill")).to_be_focused()
@@ -968,7 +966,7 @@ export default defineWidget('lf-keyboard-probe', DigitProbe);
 """
 
 
-def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serve):
+def test_a_widget_digit_shadows_only_the_matching_question_alias(browser, serve):
     """A digit a widget gives a command of its own, where the user is on the element it
     stands on, takes that digit from the question's answer and no other digit."""
     page = open_page(
@@ -1000,7 +998,7 @@ def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serv
     expect(ran).to_have_text("answer 3, local three, answer 1")
 
 
-def test_obligation_action_binding_badges_use_the_available_card_action_seats(
+def test_question_action_binding_badges_use_the_available_card_action_seats(
     browser, serve
 ):
     """The draft route borrows an empty Add seat and moves beside a live Add press.
@@ -1011,7 +1009,7 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     focus leaves the field, both actions are available and the route takes the inner
     seat. The field reserves both seats before either face appears.
     """
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     resized(page, 900, 900)
 
     page.keyboard.press("m")
@@ -1025,8 +1023,8 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
           return {x: box.left + box.width / 2, y: box.top + box.height / 2 + scrollY,
                   right: box.right, text: node.textContent};
         }).sort((a, b) => a.y - b.y)"""
-    obligation_centers = item.evaluate_all(centers)
-    assert [point["text"] for point in obligation_centers] == ["1", "2", "3"]
+    question_centers = item.evaluate_all(centers)
+    assert [point["text"] for point in question_centers] == ["1", "2", "3"]
     addition = page.locator("#live-question .lf-another")
     submit = addition.locator(".lf-compose-submit")
     empty_submit = submit.evaluate(
@@ -1034,23 +1032,21 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
                     return {x: box.left + box.width / 2, left: box.left,
                             right: box.right}; }"""
     )
-    assert obligation_centers[-1]["x"] == pytest.approx(
-        obligation_centers[0]["x"], abs=0.5
-    )
-    assert empty_submit["left"] < obligation_centers[-1]["x"] < empty_submit["right"]
+    assert question_centers[-1]["x"] == pytest.approx(question_centers[0]["x"], abs=0.5)
+    assert empty_submit["left"] < question_centers[-1]["x"] < empty_submit["right"]
 
     page.keyboard.press("Tab")
     focused = page.locator(selector)
     expect(focused).to_have_count(3)
     focused_centers = focused.evaluate_all(centers)
     assert [point["text"] for point in focused_centers] == ["1", "2", "3"]
-    assert len(obligation_centers) == len(focused_centers) == 3
-    assert len({round(point["x"], 1) for point in obligation_centers[:-1]}) == 1
-    for obligation_point, focused_point in zip(
-        obligation_centers, focused_centers, strict=True
+    assert len(question_centers) == len(focused_centers) == 3
+    assert len({round(point["x"], 1) for point in question_centers[:-1]}) == 1
+    for question_point, focused_point in zip(
+        question_centers, focused_centers, strict=True
     ):
-        assert obligation_point["x"] == pytest.approx(focused_point["x"], abs=0.5)
-        assert obligation_point["y"] == pytest.approx(focused_point["y"], abs=0.5)
+        assert question_point["x"] == pytest.approx(focused_point["x"], abs=0.5)
+        assert question_point["y"] == pytest.approx(focused_point["y"], abs=0.5)
 
     # Add must be ready before the next frame and the next keyboard gesture.
     # Lit may commit in a microtask after the input event has finished bubbling.
@@ -1075,7 +1071,7 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     assert submit_box is not None
     # The press remains in the seat the empty badge borrowed. With both actions now live,
     # the write badge takes the adjacent seat at the form's declared action gap.
-    assert submit_box["x"] + submit_box["width"] > obligation_centers[0]["right"]
+    assert submit_box["x"] + submit_box["width"] > question_centers[0]["right"]
     assert submit_box["x"] + submit_box["width"] / 2 == pytest.approx(
         empty_submit["x"], abs=0.5
     )
@@ -1089,7 +1085,7 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     ).to_have_count(0)
 
 
-def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
+def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):
     """A question's digit that reaches the floating panel's row stands beneath it, so the
     row's words and controls stay whole over the page."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
@@ -1097,8 +1093,8 @@ def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
     # spans the leading edge the digits stand at.
     resized(page, 480, 520)
 
-    # The first obligation uses titled cards, whose trailing digits cannot meet the
-    # panel's row. Step to the compact row obligation, where both occupy the leading edge.
+    # The first question uses titled cards, whose trailing digits cannot meet the
+    # panel's row. Step to the compact row question, where both occupy the leading edge.
     #
     # The walk arrives and then travels, in that order and in one task, so the arrival is
     # the fact each stillness reading is taken behind. Stillness on its own answers the
@@ -1210,19 +1206,17 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
     )
     assert landed["foot"] <= landed["view"], "the change itself ran off the screen"
 
-    with subtests.test(
-        "an obligation already in front of the user is not travelled to"
-    ):
+    with subtests.test("a question already in front of the user is not travelled to"):
         # The press moves the ring and the focus and leaves the page where it stands.
         # Rebuilding a view the user is already looking at is motion that says nothing,
         # and it costs them whatever adjustment they had made within it. The gate reads
-        # what the page shows of the obligation rather than what its own box claims.
+        # what the page shows of the question rather than what its own box claims.
         #
         # The walk above is the control: it did travel, from a page that opens above
         # the change, so a second press standing still is this gate rather than a walk
         # that never moves the page at all.
         arrived = page.evaluate("() => document.scrollingElement.scrollTop")
-        assert arrived > 0, "the walk did not travel to the obligation at all"
+        assert arrived > 0, "the walk did not travel to the question at all"
 
         # A little above that arrival: the region's start is still in the window and
         # the change's foot is still on screen, so this is the same view with the user's
@@ -1233,13 +1227,13 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         assert held == arrived - 40, "the page did not take the user's own adjustment"
 
         # The press's own announcement is the edge this absence stands behind.
-        # `goToObligation` travels before it announces, so a live region that has spoken
+        # `goToQuestion` travels before it announces, so a live region that has spoken
         # again is a press whose travel has already been decided and begun. Waiting on
         # the scroll alone cannot say that: frames held still before a glide starts read
         # the same as a page that never moved, and only the announcement puts the read
         # behind the decision.
         observe_live_region(page)
-        page.keyboard.press("m")  # one obligation, so the walk stays on it
+        page.keyboard.press("m")  # one question, so the walk stays on it
         page.wait_for_function(
             "() => window.__lfLiveRegionChanges.some("
             "words => words.includes('waiting on me'))"
@@ -1249,7 +1243,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         expect(page.locator("#sc-sug")).to_be_focused()
         scroll_settled(page)
         assert page.evaluate("() => document.scrollingElement.scrollTop") == held, (
-            "the walk travelled to an obligation the user could already see"
+            "the walk travelled to a question the user could already see"
         )
 
     with subtests.test("the region an arrival takes in fits above the floating panel"):
@@ -1293,7 +1287,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         )
 
 
-def test_an_obligation_inside_a_card_is_brought_into_that_card(browser, serve):
+def test_a_question_inside_a_card_is_brought_into_that_card(browser, serve):
     """The arrival places its group out on the page; the answer may be in a box of its own.
 
     The placement moves whichever scroller the group belongs to, and for a group on the
@@ -1303,7 +1297,7 @@ def test_an_obligation_inside_a_card_is_brought_into_that_card(browser, serve):
     control the user can't see, and the walk's next press would repeat the same
     non-arrival.
     """
-    page = open_page(browser, serve(OBLIGATION_IN_A_CARD_PAGE))
+    page = open_page(browser, serve(QUESTION_IN_A_CARD_PAGE))
     resized(page, 900, 500)
 
     # The card hides the answer to begin with, or the reveal has nothing to do.
@@ -1337,20 +1331,20 @@ def test_an_obligation_inside_a_card_is_brought_into_that_card(browser, serve):
     assert seen["onScreen"], "the answer is in its card's band but off the window"
 
 
-def test_the_obligation_walk_starts_from_where_the_user_is(browser, serve):
+def test_the_question_walk_starts_from_where_the_user_is(browser, serve):
     """The walk measures from the user, the way Space page travel measures from the scroll position
     and t/T from the focused thread. A walk that kept an id of its own would start every
     walk the user had not made with this key at the top of the page: scroll halfway
     down and press `m` and you would be taken back past everything you had read, and so
     would anyone who had just selected a paragraph to comment on.
 
-    Reading an obligation is being at it without being on it, so the walk arrives
+    Reading a question is being at it without being on it, so the walk arrives
     there. The panel's On Me tab is no place: pressing it opens On Me and leaves the
     focus in the panel, which holds the user's place on the page, so the walk after it
-    steps on from the obligation they stood on rather than restarting. A selected
+    steps on from the question they stood on rather than restarting. A selected
     passage enters its comment field immediately; while that field stands, letters
     are text rather than page-navigation keys."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
 
     # A window short enough that reading down the page leaves the top of it behind,
     # which is the whole of what the user has to do to be somewhere.
@@ -1360,7 +1354,7 @@ def test_the_obligation_walk_starts_from_where_the_user_is(browser, serve):
     # itself, not the question above it nor the decision after it.
     page.locator("#refill-was").evaluate("el => el.scrollIntoView({block: 'start'})")
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
     scroll_settled(page)
 
     # The tab's press opens On Me and takes the focus into the panel, which holds the
@@ -1368,7 +1362,7 @@ def test_the_obligation_walk_starts_from_where_the_user_is(browser, serve):
     panel_control(page, "queue").click()
     page.keyboard.press("m")
     expect(page.locator("#t-baffles-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
 
 
@@ -1387,7 +1381,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     two block slots, read as two boxes touching rather than as the one decision the user is
     located in. So what is asserted here is that the user is taken to the change, and
     that the wrapper alone wears the mark, in one box reaching round both slots."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
 
     # Short enough that reaching the change is travel rather than a press with the
     # change already on screen.
@@ -1404,7 +1398,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
 
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
     # Where the user now stands, which is what the next press is measured against. The
     # bug takes them to the document's origin, so a scroll that ends *below* where they
@@ -1419,7 +1413,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     assert was > 0, "the user must have somewhere to have come from"
 
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
 
     # The condition everything below rests on, stated rather than assumed: put
     # display: contents back on the wrapper and it measures (0,0), the mark paints
@@ -1441,10 +1435,10 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     assert page.evaluate(fully_shown), "the walk left the change out of the window"
 
     # What wears the mark: the wrapper, which carries the id every reader of the mark
-    # obligations after. Not the slots, and not the empty span the widget prepends to itself to
+    # questions after. Not the slots, and not the empty span the widget prepends to itself to
     # anchor its controls from — a 2px mark of its own beside the change is not the
     # promise.
-    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-obligation]')].map(e => {
+    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-question]')].map(e => {
       return { what: e.id || e.tagName, fragments: e.getClientRects().length,
                ring: getComputedStyle(e).outlineStyle === 'solid' };
     })""")
@@ -1466,7 +1460,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     }"""), "the wrapper's box does not reach round both slots"
 
 
-def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
+def test_the_walk_travels_to_a_question_a_page_left_boxless(browser, serve):
     """`display: contents` is one line of CSS, and a page or a project layer can put it
     on anything. Nothing in the shipped vocabulary carries it now, so this case only
     reaches the runtime from outside — which is where the reading has to hold, because
@@ -1482,7 +1476,7 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
     # main they become separate grid items, so the fixture no longer describes
     # one decision below the preceding question.
     styled = (
-        OBLIGATIONS_PAGE.replace(
+        QUESTIONS_PAGE.replace(
             '<lf-suggestion id="sug-refill">', '<div><lf-suggestion id="sug-refill">'
         )
         .replace("</lf-suggestion>", "</lf-suggestion></div>", 1)
@@ -1503,14 +1497,14 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
 
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
     scroll_settled(page)
     was = page.evaluate("() => document.scrollingElement.scrollTop")
     assert was > 0, "the user must have somewhere to have come from"
 
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
     assert page.evaluate(
         "() => { const r = document.getElementById('sug-refill').getBoundingClientRect();"
         " return [r.width, r.height]; }"
@@ -1523,24 +1517,24 @@ def test_the_walk_travels_to_an_obligation_a_page_left_boxless(browser, serve):
 
     # The decision and the boxes it shows through wear the mark, the decision outermost — one
     # place to stand, painted where the user can see it.
-    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-obligation]')]
+    marks = page.evaluate("""() => [...document.querySelectorAll('main [data-lf-question]')]
       .map(e => e.id || e.tagName)""")
     assert marks == [
         "sug-refill",
         "LF-OLD",
         "LF-NEW",
     ], f"the mark went somewhere else than the decision and its shown boxes: {marks}"
-    expect(page.locator(CURRENT_OBLIGATION)).to_have_count(1)
+    expect(page.locator(CURRENT_QUESTION)).to_have_count(1)
     # The decision draws no box, so each box it shows through draws the focus ring
     # while the boxless wrapper holds visible focus (`element-marks.css`).
     rings = page.evaluate("""() => ['lf-old', 'lf-new'].map(tag => {
       const slot = document.querySelector(`#sug-refill ${tag}`);
-      return slot.hasAttribute('data-lf-obligation')
+      return slot.hasAttribute('data-lf-question')
         && getComputedStyle(slot).outlineStyle === 'solid'; })""")
     assert rings == [True, True], f"a slot of the decision wears no ring: {rings}"
 
 
-def test_a_commented_obligation_does_not_wear_its_ring_on_the_runtime_s_own_note(
+def test_a_commented_question_does_not_wear_its_ring_on_the_runtime_s_own_note(
     browser, serve
 ):
     """The boxes a decision shows through are the page's, never the runtime's.
@@ -1561,7 +1555,7 @@ def test_a_commented_obligation_does_not_wear_its_ring_on_the_runtime_s_own_note
     The shipped wrapper draws a box of its own, so the page supplies the boxless
     one here — the line of CSS any page can write is what keeps this reachable."""
     url = serve(
-        OBLIGATIONS_PAGE.replace(
+        QUESTIONS_PAGE.replace(
             "</head>", "<style>#sug-refill { display: contents; }</style>\n</head>"
         )
     )
@@ -1577,12 +1571,12 @@ def test_a_commented_obligation_does_not_wear_its_ring_on_the_runtime_s_own_note
 
     page.keyboard.press("m")
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
 
     # By tag rather than by class: the slots are wearing the comment's own outline too,
     # this decision being the one that carries the comment, and a class would read that back
     # instead of naming the element.
-    marks = page.evaluate("""() => [...document.querySelectorAll('[data-lf-obligation]')]
+    marks = page.evaluate("""() => [...document.querySelectorAll('[data-lf-question]')]
       .map(e => e.id || e.tagName)""")
     assert marks == [
         "sug-refill",
@@ -1604,8 +1598,8 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
     it — the widget flips, nothing is logged, no notice fires, and the next poll puts it
     back with nothing anywhere saying why.
 
-    The subject is the project widget SEATED_OBLIGATION_ENTRY declares, whose seat is where a
-    user most often starts such a thread; any thread anchored on an obligation splits it the
+    The subject is the project widget SEATED_QUESTION_ENTRY declares, whose seat is where a
+    user most often starts such a thread; any thread anchored on a question splits it the
     same way, and the reading under test never asks which widget it is."""
     url = serve(
         leaf_page(
@@ -1615,8 +1609,8 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
             '<lf-verdict id="pick" asks>Three attempts, then stop.</lf-verdict>'
             "</lf-group>",
         ),
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     )
     append_carried_log_record(
         serve.page_dir,
@@ -1630,7 +1624,7 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
     )
     page = open_page(browser, url)
     # Off the user's list, which is the whole reason the two readings differ here.
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
 
     page.get_by_role("button", name="Accept").click()
     round_trip(page)

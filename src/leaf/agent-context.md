@@ -22,7 +22,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   pointer to `leaf delivery read`; multi-line `turn_end_check` and `summary_fork`
   notices queued in `.agent_queue`; status-line reminders at tool boundaries; and, on
   prompt hooks, continuation remedies, reconnect failures, and pointer reminders
-  for already-acknowledged owed updates.
+  for already-acknowledged updates still owed an answer.
 - **Bounds and unbounded edges**: When a delivery batch is present,
   `Harness.hook_context_bytes` and `CONFIRM_WITHIN` trigger pointer fallback
   (see `## Harness hook limits` and `## Bounds`; `skills/leaf/references/conversation-loop.md`
@@ -31,7 +31,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
   `hook_context_bytes`, including trailing reminders beside a pointer), `.agent_queue`
-  queue depth, on-hold to-dos in `batch["on_hold"]`, and repeated `$events.handling`
+  queue depth, on-hold promises in `batch["on_hold"]`, and repeated `$events.handling`
   and `$events.answering` clauses across turns in a session.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
   `src/leaf/commands/reconnect.py`, `src/leaf/agents/agent_queue.py`,
@@ -42,9 +42,9 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 ### Stop hook
 
 - **Hook events**: `Stop`, `agent_before_settle` (Pi).
-- **Carries**: Continuation remedies for owed updates, due active to-dos,
+- **Carries**: Continuation remedies for updates owed an answer, due promises,
   unready or unwritable page findings, or unwatched pages; pointer reminders for
-  already-acknowledged owed updates; and inline or pointer delivery whenever
+  already-acknowledged updates still owed an answer; and inline or pointer delivery whenever
   `Harness.watches_between_turns()` is false (including Codex even with an
   active adapter, Antigravity, and `--print` sessions; see
   `src/leaf/session-lifetime.md`).
@@ -98,7 +98,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Carries**: One line, the same by either route. For new input, `wake.input_line`
   quotes every pending user message, rewrite, and answering widget pick verbatim
   (`delivery.quoted_input`). For what the closed turn left owed, `wake.left_line` names
-  each update, with the command that answers it and the user's words, and each to-do,
+  each update, with the command that answers it and the user's words, and each promise,
   with what the agent can do about it. A line Leaf queued that wakes the session is
   the wake itself (`agent_queue.waking`).
 - **Bounds and unbounded edges**: `MAX_WAKE_ATTEMPTS` bounds unwatched wake
@@ -153,11 +153,11 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   summaries on `leaf page check --render`, while swept findings drop their internal
   `place` key before serialization; `HISTORY_LIMIT` sets the default page
   size on `leaf page state <page> <thread>` (capped at 100 by `--limit` in
-  `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits finished
-  obligations, settled resolved threads, and older stale browser tabs by
+  `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits ended
+  questions and tasks, settled resolved threads, and older stale browser tabs by
   default (`--all` includes them). Unbounded today: `leaf page check` finding count
   on a page with many distinct faults, `leaf page state <page>`
-  (in active elements, open threads, open obligations, and versions, plus
+  (in active elements, open threads, open questions and tasks, and versions, plus
   settled history under `--all`), single-widget `leaf page state <page> <widget>`, `leaf page instructions`,
   `leaf page events`, `leaf page inspect`, `leaf page observations`,
   `leaf page list`, `leaf package list`, `user_instructions`, and `leaf page vocabulary` (scales with
@@ -209,7 +209,7 @@ or reminder cadence:
 | `leaf.commands.hook_transport.CONFIRM_WITHIN`              | `10s`   | Deadline inside the hook timeout after which inline delivery falls back to a pointer                                                                                |
 | `leaf.base.sessions.STATUS_RENEWAL`                        | `2m`    | Minimum interval between tool-boundary status-line reminders                                                                                                        |
 | `leaf.agents.wake.MAX_WAKE_ATTEMPTS`                       | `6`     | Maximum failed unwatched wake attempts per turn ending before terminal `failed`                                                                                     |
-| `leaf.pages.render_check.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk obligation pass in `leaf page check --render`                                                     |
+| `leaf.pages.render_check.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk question pass in `leaf page check --render`                                                       |
 | `leaf.pages.render_check.screens.MOST_ARRANGEMENT_SCREENS` | `3`     | Maximum arrangement breakpoint screens captured per `leaf page check --render` run                                                                                  |
 | `leaf.pages.render_check.readings.MAX_ARRANGEMENT_CHANGES` | `3`     | Maximum distinct collapsed change groups listed in one arrangement screen's description                                                                             |
 

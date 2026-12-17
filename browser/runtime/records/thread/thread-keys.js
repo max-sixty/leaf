@@ -35,11 +35,8 @@ import {
   MESSAGE_PLACES,
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import {
-  questionScope,
-  threadAskedObligations,
-} from "../../state/obligations/source.js";
-import { obligationAt } from "../current-target.js";
+import { questionScope, threadAskedQuestions } from "../../state/questions/source.js";
+import { questionAt } from "../current-target.js";
 import { placedThread } from "./placement.js";
 
 
@@ -55,10 +52,9 @@ export const threadScopes = () => {
 
 // The question `thread` asks now: the first still open of those its agent's latest
 // message asks through a widget, in the order the message asks them.
-const asking = (thread                     ) =>
-  threadAskedObligations(thread)[0] ?? null;
+const asking = (thread                     ) => threadAskedQuestions(thread)[0] ?? null;
 
-/** The scope of the question `thread` asks now (state/obligations/source.ts,
+/** The scope of the question `thread` asks now (state/questions/source.ts,
  *  `questionScope`), for a drawing that answers for the thread alone, as a seat beside
  *  the words does. */
 export function askedQuestion(thread                     ) {
@@ -67,13 +63,12 @@ export function askedQuestion(thread                     ) {
 }
 
 /** The scope of the question the user in a drawing of `thread` is in, as
- *  records/current-target.ts, `obligationIn`, reads it: the one the thread asks now, else,
+ *  records/current-target.ts, `questionIn`, reads it: the one the thread asks now, else,
  *  once none is open, the one holding the place the thread is about, so a digit in the
  *  thread revises no answer given in it. */
 export function threadQuestion(get          , thread                     ) {
   const question =
-    asking(thread) ||
-    (thread && obligationAt(get, placedThread(get, thread.id)?.place));
+    asking(thread) || (thread && questionAt(get, placedThread(get, thread.id)?.place));
   return question ? questionScope(question.id) : null;
 }
 

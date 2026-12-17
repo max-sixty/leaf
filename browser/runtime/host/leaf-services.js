@@ -66,7 +66,7 @@ export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
 
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
-  Schema.Struct({ obligation: Schema.String }),
+  Schema.Struct({ work: Schema.String }),
   Schema.Struct({ nextOnMeIn: Schema.String }),
   Schema.Struct({
     datum: Schema.String,
@@ -405,10 +405,9 @@ export const leafServicesLayer = (
         const navigation = yield* PageNavigation;
         return ({ to }) =>
           Effect.sync(() => {
-            if ("obligation" in to)
-              void navigation.openObligation(to.obligation, identity);
+            if ("work" in to) void navigation.openWork(to.work, identity);
             else if ("nextOnMeIn" in to)
-              void navigation.nextObligation(to.nextOnMeIn, identity);
+              void navigation.nextOnMe(to.nextOnMeIn, identity);
             else
               void navigation.navigateToDatum(identity, to.reference, to.datum, {
                 focus: to.focus ?? false,

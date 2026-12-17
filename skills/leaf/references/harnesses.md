@@ -54,10 +54,10 @@ then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch 
 
 ## Antigravity
 
-Pending input or an unstarted obligation at turn end continues the turn. Idle conversations
-wake automatically in both the Desktop App and `agy` CLI. Each Antigravity subagent has its
-own conversation id — keep page ownership and deliveries in the parent conversation and
-integrate subagent results here.
+At turn end, pending input or an update you owe an answer and haven't started continues
+the turn. Idle conversations wake automatically in both the Desktop App and `agy` CLI.
+Each Antigravity subagent has its own conversation id — keep page ownership and deliveries
+in the parent conversation and integrate subagent results here.
 
 ## Pi
 

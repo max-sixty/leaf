@@ -124,9 +124,9 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     the page's own arrangement is at its tightest before it changes. A page keeping an
     aside beside a body that holds four tiles, under a header across both, changes
     twice there: its tiles wrap before its grid stacks.
-    Each open obligation, a suggestion as much as a question, gets the window `m` brings it
+    Each open question, a suggestion as much as a choice, gets the window `m` brings it
     into, as the user working the page meets it, including those `m` reaches past a
-    page widget move handed back to the user, which is a stop of its own and no obligation."""
+    page widget move handed back to the user, which is a stop of its own and no question."""
     tiles = "".join(
         f"<dl id='m{i}'><dt>metric {i}</dt><dd>{i}</dd></dl>" for i in range(4)
     )
@@ -154,8 +154,8 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             layout=None,
         )
     )
-    # The first obligation is answered, and the host gave up on picking the answer up, which
-    # hands the move back: the walk's first stop is that widget, ahead of every obligation.
+    # The first question is answered, and the host gave up on picking the answer up, which
+    # hands the move back: the walk's first stop is that widget, ahead of every question.
     moved = append_command(
         serve.page_dir,
         {
@@ -207,11 +207,11 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
         Image.open(into / name).size[1] == 720 for name in arrangements
     ), arrangements
     assert {
-        "1280px-obligation-1.png",
-        "1280px-obligation-2.png",
-        "1280px-obligation-3.png",
+        "1280px-question-1.png",
+        "1280px-question-2.png",
+        "1280px-question-3.png",
     } <= set(names)
-    assert "1280px-obligation-4.png" not in names
+    assert "1280px-question-4.png" not in names
     assert any("each press of `m`" in label for label in shows.values())
     assert '"Pre-handover review"' in screens["next"]
     assert any("<main> 1+2 → 1+1+1" in label for label in shows.values())

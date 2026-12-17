@@ -207,8 +207,9 @@ def _on_user_items(view: dict) -> list[dict]:
     """On Me's rows in the served `view`, in On Me's order (`rows.ROW` owns the
     item shape). A row in a thread takes its thread's title (null while untitled),
     as the panel's card heads it (`queueItemProps` in `panel/on-list-controller.js`),
-    never the Markdown it was asked in; any other row takes its obligation's prompt."""
-    records = {item["id"]: item for item in view["obligations"]}
+    never the Markdown it was asked in; any other row takes its record's prompt. Each
+    names its record's source kind, which says what asks or opened it."""
+    records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}
     items = []
     for row in view["on_lists"]["on_user"]:
@@ -218,7 +219,7 @@ def _on_user_items(view: dict) -> list[dict]:
         items.append(
             {
                 "id": record["id"],
-                "kind": row["kind"],
+                "kind": record["source"]["kind"],
                 "title": collapse(name) if name else None,
                 "target": record["prompt"]["target"],
                 "thread": thread_id,
@@ -282,8 +283,8 @@ class PageStateService:
         """Compact delivery output of the same transaction and fold as the page's status.
 
         The reading and live facts name the inputs the publisher keeps, so a
-        concurrent writer invalidates this publication on its next look. Owed updates
-        and reply bodies stay in the page's projection; the row carries their counts,
+        concurrent writer invalidates this publication on its next look. The answers
+        owed and reply bodies stay in the page's projection; the row carries their counts,
         never their copies.
         The user's lists are the active view's, as the floating panel counts them:
         its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),

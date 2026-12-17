@@ -9,7 +9,7 @@
     --lf-motion-grip-delay: 150ms;
   }
   /* The rail cannot trap a raised item below the page paint it summons. Only the item
-     under pointer or focus crosses that paint, and the obligation the user stands in,
+     under pointer or focus crosses that paint, and the question the user stands in,
      whose marker stands across the decision's edge where the decision reaches the rail
      (pr-walkthrough's approval at 1280px); the full-page toolbar stays at rest. */
   .lf-margin-projection {

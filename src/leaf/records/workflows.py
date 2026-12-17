@@ -1,82 +1,83 @@
-"""The updates the user has handed over: each owed update's obligation and every
-unsettled update's workflow.
+"""The updates the user has handed over: the task each opens and every unsettled
+update's workflow.
 
 One fold (`handed_over`) reads which updates the user has handed over and which have
 settled, and emits two readings of them, each the one home of its facts:
 
-- An **obligation record** (`obligations.update_obligation`) for each update an
-  operation answers: what is owed and by whom. Its next actor is the agent while it owes
-  the update an answer, the user once a harness handed the update back, and nobody once a
-  reply answered it. `obligations.answer_address` derives the operation, one of:
+- A **task** (`tasks.update_task`) for each update an operation answers: what is owed
+  and by whom. Its next actor is the agent while it owes the update an answer, the user
+  once a harness handed the update back, and nobody once a reply answered it.
+  `tasks.answer_address` derives the operation, one of:
 
   - `{"kind": "reply", "parent": <message>, "responds": <event>}` — a thread message, or an
-    action in an answered obligation in thread markup. The agent answers it with
+    action on an answered question in thread markup. The agent answers it with
     `leaf thread reply <answer.ref>`.
-  - `{"kind": "task", "action": <action>}` — an answered page widget's newest unsettled
+  - `{"kind": "status", "action": <action>}` — an answered page widget's newest unsettled
     action, settled explicitly with `leaf task status <page> <action> done`. The log stays
     the canonical store of user picks, drafts, and moves, so neither markup echo nor
-    stamping settles an owed page action.
+    stamping settles the task a press on a page widget opens.
 
   Every consumer that holds the agent to something — delivery, `page state`, activity
   counts, the Stop hook, `leaf page close`, the On lists and each thread's `leading`
-  record — reads these records rather than deciding again. `activity.turn_obligations` decides how long
-  an owed update holds the agent's turn.
+  record — reads these tasks rather than deciding again. `activity.turn_answers` decides
+  how long an update's task holds the agent's turn.
 
 - A **workflow** for each unsettled update: its delivery, the evidence of how far it
   has reached the agent. `pickup` is the furthest a harness has carried it, `queued` or
   `opened` into a turn, and `start` the start in force on it; `activity` reads them
   with the claim and serves where it stands (`standing`), which the margin, the Page
-  Map and a thread's receipt show. `obligation` names the record it serves, or is
+  Map and a thread's receipt show. `task` names the task it serves, or is
   null for an update that owes nothing. `pickup_refs` maps each claim the update was
   delivered under to the newest `answer.ref` a pickup recorded for it
   (`delivery.record_pickup`); `activity` binds the ref the page's current claim can use
-  onto the owed answer. An update no delivery has carried has no ref.
+  onto the answer it owes. An update no delivery has carried has no ref.
 
-A record exists only for an update an operation names: the newest input the agent owes
-an answer in a thread, the newest unsettled owed page action on a widget, an
+A task exists only for an update an operation names: the newest input the agent owes
+an answer in a thread, the newest unsettled press the agent owes on a page widget, an
 update a harness handed back, and every input a reply answered. A thread's waiting
-inputs are the user's turns there (`events.owed_updates`) and the user's newest owed
-action on each unit of a widget a message there sent, such as a message and a pick after
-it. They wait side by side in the thread's history (`events.settle`) and owe one reply,
-since two would say the same thing twice. That reply is addressed to the newest and
-settles them all, so each older input publishes no record, and its workflow names the
-newest input's record. Similarly, an answered page widget's unsettled owed actions share
-one obligation record addressed to the newest of them, so one `leaf task status <page>
+inputs are the user's turns there (`events.updates_to_answer`) and the user's newest
+action the agent owes on each unit of a widget a message there sent, such as a message
+and a pick after it. They wait side by side in the thread's history (`events.settle`) and
+owe one reply, since two would say the same thing twice. That reply is addressed to the
+newest and settles them all, so each older input opens no task, and its workflow names
+the newest input's task. Similarly, an answered page widget's unsettled actions the agent
+owes share one task addressed to the newest of them, so one `leaf task status <page>
 <action> done` settles the widget's batch; removing the widget from a revision settles
-it too, while a late `done` after removal is still admitted cleanly. A widget action that answers no obligation, such as an edit to a
-user-owned draft or a moved card, owes nothing and publishes none. The log goes on
-applying it to later readings of the document. Its receipt shows until the page takes it
-in: on the page, until a later stamp or the widget leaves the
-page; in thread markup, which no revision rewrites, until the agent's next message in
-that thread or a resolution after it. A settled page action leaves the inventory: its
-widget's own record carries its ending. A turn or an owed
-action the user's resolve closed over keeps its record and its workflow, since that
-resolve settles nothing the agent owes; a closing that answers for the thread, such as
-the agent's own resolve, leaves none (`events.owed_updates`). An update handed back waits
-on the user, so closing the thread over it retires it.
+it too, while a late `done` after removal is still admitted cleanly. A widget action
+that answers no question, such as an edit to a user-owned draft or a moved card, owes
+nothing and opens no task. The log goes on applying it to later readings of the
+document. Its receipt shows until the page takes it in: on the page, until a later stamp
+or the widget leaves the page; in thread markup, which no revision rewrites, until the
+agent's next message in that thread or a resolution after it. A settled press on a page
+widget leaves the inventory: its widget's own question carries its ending. A turn or an
+action the agent owes that the user's resolve closed over keeps its task and its
+workflow, since that resolve settles nothing the agent owes; a closing that answers for
+the thread, such as the agent's own resolve, leaves none (`events.updates_to_answer`).
+An update handed back waits on the user, so closing the thread over it retires it.
 
 Whether an update needs delivering is decided apart from its workflow. Admission
-records whether the update changes the user's outstanding obligations, owed answers, work
-in hand and explicitly requested widget input (`attention_reading`). Delivery keeps
-that decision after the workflow settles.
+records whether the update changes the questions on the user, the answers the agent
+owes, work in hand and explicitly requested widget input (`attention_reading`). Delivery
+keeps that decision after the workflow settles.
 
-An action on a widget whose obligation the user is still answering, such as a pick before
+An action on a widget whose question the user is still answering, such as a pick before
 its group's Done or an action before a queue is empty, has no workflow yet; the
-finishing action carries the receipt. Once the obligation is answered, every action on that
-widget is owed, and `obligations` decides when that is.
+finishing action carries the receipt. Once the question is answered, every action on that
+widget is owed, and `questions` decides when that is.
 
 When a harness gives up on an update, `thread.fail_answer` writes the failure, a reply
-in the thread or a failed pickup of a page action, each carrying `failure`. The update's
-record then waits on the user, and its workflow keeps the failed answer
+in the thread or a failed pickup of a press on a page widget, each carrying `failure`.
+The update's task then waits on the user, and its workflow keeps the failed answer
 (`handed_back`), until the user acts again or a `task_status` `done` settles it. A failure
 in a thread settles every input waiting there with the update, and each of them keeps a
-handed-back workflow naming the update's record.
+handed-back workflow naming the update's task.
 """
 
 from operator import itemgetter
 from typing import NamedTuple
 
 from leaf.base import standing
+from leaf.base.standing import collection
 from leaf.log.events import (
     event_coordinate,
     exchange,
@@ -86,22 +87,21 @@ from leaf.log.events import (
     turn_message,
     widget_messages,
 )
-from leaf.log.obligations import collection, update_obligation
 from leaf.log.projection import PageReading
-from leaf.records.todos import TodoReading
+from leaf.records.tasks import TaskReading, update_task
 from leaf.source.registry.kernel import verb_writers
 
 
 def attention_reading(readings) -> dict:
-    """The obligations, requests and work in hand an update can change.
+    """The questions, requests and work in hand an update can change.
 
     Delivery progress, receipt-only updates and presentation are absent. Work in hand,
-    an update the agent started or a to-do it opened on a thread or widget, also holds the
-    widget inputs in force on its subject, even while an obligation is being composed:
+    an update the agent started or a promise it opened on a thread or widget, also holds
+    the widget inputs in force on its subject, even while a question is being composed:
     changing a pick under ongoing work changes that work before Done. Admission
     compares this reading on either side of the append and stores the result.
     A verb's explicit attention declaration includes its current input without
-    inventing an obligation. Replacing or undoing that input changes this reading
+    inventing a question. Replacing or undoing that input changes this reading
     even when a stamp has settled its delivery workflow. A verb declaring
     `unsent` records what the user is still working on and hasn't sent, so its input
     is never part of work in hand.
@@ -113,9 +113,9 @@ def attention_reading(readings) -> dict:
     in_hand = [
         (item["id"], item["subject"]) for item in workflows if item["start"] is not None
     ] + [
-        (todo["id"], todo["source"]["subject"])
-        for todo in work.log.owed
-        if todo["source"]["subject"]["kind"] != "page"
+        (promise["id"], promise["source"]["subject"])
+        for promise in work.log.open_promises
+        if promise["source"]["subject"]["kind"] != "page"
     ]
     inputs = [
         (source, spec)
@@ -164,8 +164,7 @@ def agent_inputs(work) -> set[str]:
     return {
         item["input"]
         for item in work.workflows
-        if item["obligation"] is None
-        or records[item["obligation"]]["next_actor"] != "user"
+        if item["task"] is None or records[item["task"]]["next_actor"] != "user"
     }
 
 
@@ -203,7 +202,7 @@ def _page_action_unsettled(
     coord_seq: dict[tuple[str, str, str], int],
     settled_widget_seq: dict[str, int],
 ) -> bool:
-    """Whether an owed page action has changed since its widget's
+    """Whether a press the agent owes on a page widget has changed since its widget's
     latest `task_status` `done`."""
     return coord_seq[event_coordinate(source)] > settled_widget_seq.get(
         source["widget"], 0
@@ -266,9 +265,9 @@ def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]
         if record["thread"] is None
     }
     batches = {
-        wf["id"]: page_records[wf["obligation"]]
+        wf["id"]: page_records[wf["task"]]
         for wf in work.workflows
-        if wf["obligation"] in page_records
+        if wf["task"] in page_records
     }
     if (
         done_item is not None
@@ -285,9 +284,9 @@ def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]
 
 
 class Handover(NamedTuple):
-    """The updates the user has handed over: `records`, the obligation each owed or
-    answered update publishes (`obligations.collection`), `workflows`, every
-    unsettled update's delivery, each naming the record it serves, and `newest`, the
+    """The updates the user has handed over: `records`, the task each update the agent
+    owes or answered opens (`standing.collection`), `workflows`, every
+    unsettled update's delivery, each naming the task it serves, and `newest`, the
     place of each thread's newest standing input, answered or not (`events.settle`):
     a write to the thread at a reference goes in only at that place or after it
     (`thread.post_reply`)."""
@@ -303,28 +302,28 @@ def handed_over(
     *,
     page: PageReading | None,
     events: list,
-    todo_reading: TodoReading,
-    items: dict,
+    task_reading: TaskReading,
+    questions: dict,
 ) -> Handover:
-    """The unsettled user inputs and strongest evidence held for each, and the record
-    each owed or answered input publishes.
+    """The unsettled user inputs and strongest evidence held for each, and the task
+    each input the agent owes or answered opens.
 
-    A start in force (`todos.item_starts`) holds an update it names, and a start running
-    on an open to-do over a widget holds that widget's actions delivered before it, as
-    the work the to-do answers. A `handover` in the log (`events.md`) ends
+    A start in force (`tasks.item_starts`) holds an update it names, and a start running
+    on an open promise over a widget holds that widget's actions delivered before it, as
+    the work the promise answers. A `handover` in the log (`events.md`) ends
     every start before it, so the updates they named are no longer in hand. The
     workflow names the start holding it as `start`,
     which `activity` takes off before serving.
 
     This is one interaction-scoped projection over the document and log: a harness
     queue's acceptance is its `queued` pickup, entry into an exact agent turn its
-    `opened` one, and a `start` naming the update holds it (`todos.item_starts`).
+    `opened` one, and a `start` naming the update holds it (`tasks.item_starts`).
     Replies and `task_status` `done` settle the source update, so the workflow disappears
     instead of becoming a second outcome surface; a failed answer instead keeps a
-    handed-back workflow, whose record waits on the user. A thread's waiting inputs,
-    its turns and its owed widget actions, retain distinct workflows even though the
-    thread's one owed answer is addressed to the newest one, whose record
-    each of them names.
+    handed-back workflow, whose task waits on the user. A thread's waiting inputs,
+    its turns and the widget actions the agent owes, retain distinct workflows even though
+    the thread's one answer is addressed to the newest one, whose task each of them
+    names.
     """
     deliveries: dict[str, dict[str, dict]] = {}
     # The first pickup that handed each input toward a session, queued or opened, which
@@ -348,9 +347,9 @@ def handed_over(
     # If the latest start on a widget predates an update's delivery, all the
     # earlier starts do too.
     widget_starts = {}
-    for todo in todo_reading.owed:
-        subject = todo["source"]["subject"]
-        if (start := todo["start"]) and subject["kind"] == "widget":
+    for promise in task_reading.open_promises:
+        subject = promise["source"]["subject"]
+        if (start := promise["start"]) and subject["kind"] == "widget":
             widget = subject["id"]
             if (
                 widget not in widget_starts
@@ -381,19 +380,19 @@ def handed_over(
             if thread is not None
             else None
         )
-        record = update_obligation(
+        record = update_task(
             source["id"], subject, thread, message, next_actor=actor, answer=answer
         )
         records[source["id"]] = record
         return record["id"]
 
-    def workflow(source: dict, thread=None, obligation=None, failure=None) -> dict:
+    def workflow(source: dict, thread=None, task=None, failure=None) -> dict:
         target = subject_of(source, thread)
         delivery = deliveries.get(source["id"], {})
         opened = delivery.get("opened")
         queued = delivery.get("queued")
         pickup = opened or queued
-        start = todo_reading.starts.get(source["id"])
+        start = task_reading.starts.get(source["id"])
         handed = first.get(source["id"])
         if start is None and target["kind"] == "widget":
             held = widget_starts.get(target["id"])
@@ -413,7 +412,7 @@ def handed_over(
             "coordinate": list(event_coordinate(source))
             if target["kind"] == "widget"
             else ["thread", thread],
-            "obligation": obligation,
+            "task": task,
             "pickup": "opened" if opened else "queued" if queued else None,
             "ts": (failure or pickup or source).get("ts"),
             "delivery_seq": pickup["seq"] if pickup else None,
@@ -450,17 +449,15 @@ def handed_over(
             if failure and thread is not None
             else sources[-1]
         )
-        obligation = publish(address, thread, "user" if failure else "agent")
-        workflows.extend(
-            workflow(source, thread, obligation, failure) for source in sources
-        )
+        task = publish(address, thread, "user" if failure else "agent")
+        workflows.extend(workflow(source, thread, task, failure) for source in sources)
 
     # One receipt per widget and unit. A tick and the Done press that follows
     # name different verbs on one unit. Only the later one can carry a receipt,
     # even if it has since settled. Two moved cards keep separate receipts.
-    obligations = {
+    widget_questions = {
         item["source"]["id"]: item
-        for item in items["all"]
+        for item in questions["all"]
         if item["source"]["kind"] == "widget"
     }
     actions = {}
@@ -489,7 +486,7 @@ def handed_over(
     in_thread: dict[str, list[tuple]] = {}
     for source, spec, on_page in actions.values():
         widget = source["widget"]
-        item = obligations.get(widget)
+        item = widget_questions.get(widget)
         if item is not None and standing.is_open(item):
             continue
         owed = item is not None and standing.answered(item)
@@ -584,12 +581,12 @@ def handed_over(
         if waiting:
             batch(waiting, thread_id)
 
-    # Every input a reply answered keeps its record, answered by its first answer in
+    # Every input a reply answered keeps its task, answered by its first answer in
     # the log, in the thread that answer stands in, whether or not the thread is
     # resolved: the agent's list's Done. An input handed back since holds its open
-    # record instead. A reply that promises the work rather than delivering it (its
-    # `todo`) is no answer to list as done: the to-do it opens is what the request is
-    # still owed, and that record lands in Done when the agent ends it.
+    # task instead. A reply that promises the work rather than delivering it (its
+    # `task`) is no answer to list as done: the promise it opens is what the request is
+    # still owed, and that promise lands in Done when the agent ends it.
     thread_of = {
         message["id"]: thread_id
         for thread_id, thread in threads.items()
@@ -599,7 +596,7 @@ def handed_over(
         if (
             not is_answer(reply)
             or reply.get("no_reply")
-            or "todo" in reply
+            or "task" in reply
             or reply["id"] not in thread_of
             or reply["responds"] in records
         ):

@@ -46,7 +46,7 @@ import {
   named,
   nameOf,
 
-  readObligations,
+  readWork,
   readPageSource,
   scrollerFor,
   scrollIntoView,
@@ -436,7 +436,7 @@ export const TocOutlineAtom = UiAtom.family(
       if (!scope || !sections.length) return { rows: [] };
       const marks = sourceSectionMarks(scope, sections, {
         threads: readThreads(get, scope),
-        onMe: readObligations(get, scope),
+        onMe: readWork(get, scope),
         changes: comparisonChanges(get, scope),
       });
       return {

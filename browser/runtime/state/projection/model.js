@@ -272,19 +272,18 @@ function foldWidget(
   return { state, entries: [...entries], specs: authored.specs };
 }
 
-/* An obligation reads its value from the same complete fold as its widget. Completion
+/* A question reads its value from the same complete fold as its widget. Completion
    can make an empty recorded value an answer, but cannot invent custom state after
-   undo removes its action. Python's projection.obligation_value owns the same reading;
-   the shared obligation-value cases exercise both runtimes. */
-export function obligationValue(
+   undo removes its action. Python's projection.question_value owns the same reading;
+   the shared question-value cases exercise both runtimes. */
+export function questionValue(
   widget                                                    ,
   verb        ,
   answered         ,
 ) {
   const state = widget.state[verb];
   const spec = widget.specs.get(verb);
-  if (!state || !spec)
-    throw new Error(`Missing obligation value definition for ${verb}`);
+  if (!state || !spec) throw new Error(`Missing question value definition for ${verb}`);
   const recorded = (value         ) =>
     spec.record?.kind === "attribute" && Array.isArray(value)
       ? value.toSorted()
@@ -314,7 +313,7 @@ export function obligationValue(
   };
 }
 
-// Whether an obligation's value says something: neither absent, empty words nor an
+// Whether a question's value says something: neither absent, empty words nor an
 // empty list or map.
 const populated = (value         ) =>
   value !== null &&
@@ -324,12 +323,9 @@ const populated = (value         ) =>
 /* Whether the user's acts hold a state at `verb` on `widget`: an action in force there,
    one that records a non-empty value where the verb records one, or one at any of its
    members. What the markup holds counts for nothing, since only a gesture says a
-   question is answered. It is what a widget that asks says of its obligation where its
+   question is answered. It is what a widget that asks says of its question where its
    class says nothing of its own (`awaits`). */
-export function holdsState(
-  widget                                       ,
-  verb        ,
-) {
+export function holdsState(widget                                     , verb        ) {
   const state = widget.state[verb];
   if (!state) return false;
   if ("units" in state) return Object.values(state.units).some((at) => at.action);

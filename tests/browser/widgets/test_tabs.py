@@ -866,10 +866,10 @@ def test_a_queue_entry_shows_the_face_its_item_opens_with(browser, serve):
     expect(tabs.nth(1).locator(".added")).to_have_text("+130")
 
 
-def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve):
-    """A row says its obligations wait on the user until every one is answered, and
+def test_side_tabs_distinguish_withdrawn_questions_from_answers(browser, serve):
+    """A row says its questions wait on the user until every one is answered, and
     withdrawal retires a request without claiming the user answered it: a row whose
-    only obligation was withdrawn shows no mark, and one whose other obligation is
+    only question was withdrawn shows no mark, and one whose other question is
     answered shows the answer."""
     source = leaf_page(
         "Question outcomes",
@@ -969,9 +969,9 @@ def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve)
 
 
 def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, serve):
-    """An obligation answered before the page loads is named once the page presents, however
+    """A question answered before the page loads is named once the page presents, however
     late the answering widget's module arrives: startup imports every module the
-    document names before the first reading brings the obligation inventory. A longer ticket
+    document names before the first reading brings the question inventory. A longer ticket
     name and its summary keep their own lines beside a complete short outcome."""
     url = serve(
         leaf_page(
@@ -1364,7 +1364,7 @@ def test_a_tab_strip_is_named_as_the_chrome_names_its_set(browser, serve):
 
 
 def test_root_tab_targets_remain_global(browser, serve):
-    """Obligation travel crosses hidden tabs."""
+    """Question travel crosses hidden tabs."""
     url = serve(ROOT_TABS_PAGE)
     page = open_page(
         browser,
@@ -1872,7 +1872,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
             "agent": "Claude",
             "revision": 1,
             "anchor": {"element": "p-ask"},
-            "obligation": True,
+            "question": True,
             "text": "Does Friday work?",
         },
         {
@@ -1882,7 +1882,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
             "agent": "Claude",
             "revision": 1,
             "anchor": {"element": "p-plus"},
-            "obligation": True,
+            "question": True,
             "text": "Confirm the rollback step too?",
         },
         {

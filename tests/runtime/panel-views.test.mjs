@@ -483,7 +483,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     list: "user",
     card: true,
     opened: false,
-    obligationId: "ob-1",
+    questionId: "ob-1",
     walked: true,
     where: "Design",
     kind: "",
@@ -527,7 +527,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
     list: "done",
     card: true,
     opened: false,
-    obligationId: "ob-2",
+    questionId: "ob-2",
     walked: false,
     where: "",
     kind: "",
@@ -668,14 +668,14 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
           open: true,
           items: [
             {
-              key: "todo-1",
+              key: "task-1",
               list: "agent",
               card: false,
               opened: true,
-              obligationId: "todo-1",
+              questionId: "task-1",
               walked: false,
               where: "Intro",
-              kind: "To-do",
+              kind: "Task",
               heading: { kind: "text", text: "Check benchmarks" },
               name: { kind: "text", text: "Check benchmarks" },
               title: "Check benchmarks",
@@ -708,8 +708,8 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
 
       s.click(HtmlLocator.role("button", { name: "On Me" }));
       s.emitted({ _tag: "PressedPlanOnMe" });
-      s.click(Locator.attr("data-lf-walk-key", "line:todo-1"));
-      s.emitted({ _tag: "ToggledItem", key: "todo-1" });
+      s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
+      s.emitted({ _tag: "ToggledItem", key: "task-1" });
     },
   );
 
@@ -798,7 +798,7 @@ test("OnListView preserves choice button identity by choice id and keeps Done co
     list: "user",
     card: true,
     opened: false,
-    obligationId: "ob-1",
+    questionId: "ob-1",
     walked: false,
     where: "",
     kind: "",

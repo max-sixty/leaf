@@ -92,7 +92,7 @@ _RECORD_VALUE = {
 
 # A `when` predicate selects instances by string attribute values or, with a
 # boolean, by an attribute's presence or absence. One condition shape serves
-# obligations and threads because they ask the same question of authored attributes.
+# questions and threads because they ask the same question of authored attributes.
 AWAITING_CONDITION = {
     "type": "object",
     "minProperties": 1,
@@ -225,10 +225,10 @@ VERBS_SCHEMA = {
     "propertyNames": {"pattern": f"^{HTML_NAME}$"},
     "additionalProperties": VERB_SCHEMA,
 }
-# A widget's obligation: the attributes that make it ask (`when`), the verb whose state
+# A widget's question: the attributes that make it ask (`when`), the verb whose state
 # is its typed answer (`value`), and the outcome a blanket answer gives (`all`). Whether
 # it is answered is the widget's own word, carried on its actions
-# (`obligations.action_answers`).
+# (`questions.action_answers`).
 AWAITS_SCHEMA = {
     "type": "object",
     "properties": {

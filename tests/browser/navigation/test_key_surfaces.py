@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import live_url, serve_obligations
+from render_cases_interaction import live_url, serve_questions
 from render_cases_navigation import NOTED_PAGE
 from render_harness import (
     TEST_KEYS,
@@ -65,7 +65,7 @@ def test_overlapping_identical_live_announcements_are_fresh_changes(browser, ser
 def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve):
     """A control names to assistive technology the keys that run it from where the user
     is, as `?` shows them, and a control the user isn't on names none."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
 
     expect(page_comment(page)).to_have_attribute(
         "aria-keyshortcuts",
@@ -158,7 +158,7 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
 
 def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, serve):
     """A phone names no keys but keeps passing words and the walk's position, and the
-    page's room stays whole: obligation hints still find what the page shows.
+    page's room stays whole: question hints still find what the page shows.
 
     A text field's placeholder is the same advert as a key's chip: the page's box said
     "Comment on the page c" and a thread's box "Reply c" to a phone. Whether a surface
@@ -167,7 +167,7 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True
     )
-    page = open_page(browser, serve_obligations(serve, comments=2), context=context)
+    page = open_page(browser, serve_questions(serve, comments=2), context=context)
     assert page.evaluate("() => matchMedia('(pointer: coarse)').matches"), (
         "the touch fixture never reached Leaf's coarse-pointer rules"
     )
@@ -191,7 +191,7 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
 
     # And the page is still whole underneath. Everything that asks how far down the
     # page reaches asks it of the chrome's box, and one with no box answers 0 — the top
-    # of the window — which reads as "all of it is covered". Obligation hints and the search's
+    # of the window — which reads as "all of it is covered". Question hints and the search's
     # own highlight are drawn for boxes above that answer, so a tablet got `s` naming
     # nothing and `/` painting no match, with the page itself intact and nothing on
     # screen saying why.
@@ -227,7 +227,7 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     """When focus leaves a Leaf document (such as clicking into another pane beside an
     embedded page), live key hints disappear because those keys no longer reach the page,
     without shifting layout or reshuffling menu groups, and return when focus comes back."""
-    leaf_url = serve_obligations(serve, anchored=[("refill-now", "camera says so")])
+    leaf_url = serve_questions(serve, anchored=[("refill-now", "camera says so")])
     origin = f"{urlsplit(leaf_url).scheme}://{urlsplit(leaf_url).netloc}"
     page = browser.new_page(viewport={"width": 1600, "height": 900})
     page.route(

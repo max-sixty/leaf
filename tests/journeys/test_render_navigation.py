@@ -18,7 +18,7 @@ from render_cases_interaction import (
     WORKSHOP_THREADS_PAGE,
     answered_comment,
     live_url,
-    serve_obligations,
+    serve_questions,
 )
 from render_cases_layout import token_colour
 from render_cases_navigation import (
@@ -34,9 +34,9 @@ from render_harness import (
     RELEASE_FOCUS,
     TEST_KEYS,
     available_commands,
-    expect_obligations_answered,
     expect_open_threads,
     expect_panel_says,
+    expect_questions_answered,
     leaf_page,
     margins_laid_out,
     navigate,
@@ -79,7 +79,7 @@ def go_to_passage(page, page_dir, words):
     page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
 
 
-# An obligation's digits beside a command by 1 of its own around a sample note, which an
+# A question's digits beside a command by 1 of its own around a sample note, which an
 # owner outside Effect UI gives it (`declare_sample_keys`).
 QUICK_KEYS_PAGE = leaf_page(
     "quick keys",
@@ -198,7 +198,7 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
     seeded = serve(example)
     first = seeded.replace("/versions/v2.html", "/versions/v1.html")
     page = open_page(browser, first)
-    expect_obligations_answered(page, "2/2")
+    expect_questions_answered(page, "2/2")
     expect(page.locator("#review-cache-auto")).to_have_attribute("selected", "")
     expect(page.locator("#review-billing-legacy")).to_have_attribute("selected", "")
     page.close()
@@ -206,7 +206,7 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
     newest = serve(example, seed_log=False)
     first = newest.replace("/versions/v2.html", "/versions/v1.html")
     page = open_page(browser, first)
-    expect_obligations_answered(page, "0/2")
+    expect_questions_answered(page, "0/2")
     expect(page.locator("#review-cache-auto")).not_to_have_attribute("selected", "")
     expect(page.locator("#review-billing-legacy")).not_to_have_attribute("selected", "")
     expect(page.locator("#review-cache")).to_contain_text(
@@ -231,7 +231,7 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
     expect(page.locator("#review-billing-decision")).to_be_focused()
     with sending(page, "the billing reconciliation decision"):
         page.keyboard.press("1")
-    expect_obligations_answered(page, "2/2")
+    expect_questions_answered(page, "2/2")
     expect(footer).to_contain_text("This revision asks two release-blocking questions")
 
     page.goto(live_url(newest))
@@ -248,9 +248,9 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
     expect(page.locator("#review-detail > footer")).to_contain_text(
         "This revision incorporates both answers"
     )
-    # The revision settles both questions; the obligation inventory retains answers
-    # after an authored revision settles their sources (`obligations.py`).
-    expect_obligations_answered(page, "2/2")
+    # The revision settles both questions; the question inventory retains answers
+    # after an authored revision settles their sources (`questions.py`).
+    expect_questions_answered(page, "2/2")
 
     actions = [
         event
@@ -272,8 +272,8 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     thread's margin card, since the panel declines a thread about a passage. Escape
     closes that card beside its target in one press, and only the next press puts
     Threads away."""
-    # A page obligation stood on while On Me, which the keyboard opened, stands beside it.
-    page = open_page(browser, serve_obligations(serve))
+    # A page question stood on while On Me, which the keyboard opened, stands beside it.
+    page = open_page(browser, serve_questions(serve))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
     panel_settled(page, view="queue")
@@ -287,7 +287,7 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     expect(item).not_to_be_focused()
     assert page.evaluate("() => document.activeElement === document.body")
 
-    # `m` from a heading into a thread's obligation, with Threads already open: each Escape
+    # `m` from a heading into a thread's question, with Threads already open: each Escape
     # leaves one layer, the innermost first, without returning to the heading.
     page = open_page(browser, serve(named_source("ship-review")))
     open_threads(page)
@@ -296,7 +296,7 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     expect(heading).to_be_focused()
     page.keyboard.press("m")
     card = page.locator(".lf-margin-preview")
-    expect(card.locator("lf-group[data-lf-obligation]")).to_be_focused()
+    expect(card.locator("lf-group[data-lf-question]")).to_be_focused()
     page.keyboard.press("Escape")
     expect(card).to_be_hidden()
     assert page.evaluate("() => document.activeElement === document.body")
@@ -641,7 +641,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     A preview can name a gallery section directly: arriving at a fragment held in a
     closed tab is one runtime path whichever section it names, so one arrival proves
     it, and the same page answers which tab holds every other destination. Each core
-    surface then opens and shows the gallery's own content: its obligation in On Me, its
+    surface then opens and shows the gallery's own content: its question in On Me, its
     open, resolved, and media threads in Threads, its earlier version, and at phone width
     its Page Map. Live external data and the Threads tab's
     presets operating a sample's panel are real journeys on it too. The gallery also
@@ -735,16 +735,16 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
         "aria-label", re.compile(r"^On Me · .+ · \S")
     )
     panel_control(page, "queue").click()
-    map_obligation = page.locator(".lf-fp-on-item").filter(
+    map_question = page.locator(".lf-fp-on-item").filter(
         has_text="Which map should the sample team carry?"
     )
-    expect(map_obligation).to_have_count(1)
-    expect(map_obligation).to_have_attribute("data-lf-key", "widget:bg-choice")
+    expect(map_question).to_have_count(1)
+    expect(map_question).to_have_attribute("data-lf-key", "widget:bg-choice")
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     gallery_tab("tab", name="Decisions").click()
     page.locator("#bg-question-api > summary").click()
-    page.get_by_role("button", name="Read current obligation", exact=True).click()
+    page.get_by_role("button", name="Read current question", exact=True).click()
     reading = json.loads(page.locator("#bg-question-reading").inner_text())
     assert reading["id"] == "widget:bg-choice"
     assert reading["source"]["id"] == "bg-choice"
@@ -1215,7 +1215,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         "[el.dataset.lfGoToMarginEntry, el.dataset.lfHintCode]))"
     )
     thread_code = mixed_codes["reading:threadList"]
-    obligation_key = next(key for key in mixed_codes if key != "reading:threadList")
+    question_key = next(key for key in mixed_codes if key != "reading:threadList")
 
     page.keyboard.press("m")
     filtered = page.locator(f"{CHIPS}:visible")
@@ -1252,12 +1252,10 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(
         page.locator(f'{CHIPS}[data-lf-go-to-target="revealed-link"]')
     ).to_have_count(1)
-    obligation_code = address_code(
-        page, "Margin entry", "opts-decision", obligation_key
-    )
-    page.keyboard.type(obligation_code)
+    question_code = address_code(page, "Margin entry", "opts-decision", question_key)
+    page.keyboard.type(question_code)
     expect(page.locator("#opts-decision")).to_be_focused()
-    expect(page.locator("#opts-decision")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#opts-decision")).to_have_attribute("data-lf-question", "1")
 
     # Scroll past the links to give the hyperlinks filter no members. An empty
     # filter stays empty through resize; Escape restores the complete map.
@@ -1323,7 +1321,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         == 1
     ), "showing deferred news announced it a second time"
 
-    # The obligation route may scroll these hyperlinks out of the visible target map.
+    # The question route may scroll these hyperlinks out of the visible target map.
     page.evaluate("() => document.scrollingElement.scrollTo(0, 0)")
     scroll_settled(page)
     for target in ("lk1", "lk2", "revealed-link"):

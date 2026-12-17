@@ -16,7 +16,7 @@ Before handing over, check `source_error`, `on_user`, and `on_agent` from
 the counts; `--lifetime persistent` omits them). Reconcile both On lists
 (`conversation-loop.md`, "The On lists") when either count differs from what you expect,
 when `on_agent` is nonzero, when the page asks for something no widget records, or when
-handing over a review with proposals. Page availability creates no user obligation.
+handing over a review with proposals. Page availability puts nothing on On Me.
 
 Tell the user what they can do on the page. From the first handoff on, every turn's final
 response includes the exact page URL (progress messages omit it; exports give their file

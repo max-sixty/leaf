@@ -13,7 +13,7 @@ from interact_support import (
     record_claim,
 )
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, live_url
+from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import solid_png
 from render_cases_navigation import (
     patch_value,
@@ -49,7 +49,7 @@ from journeys.test_render_export import (  # noqa: F401 (fixtures)
 
 
 @pytest.mark.parametrize("draft", [False, True], ids=["stamped", "draft"])
-def test_interactive_export_with_an_obligation_reaches_application_presentation(
+def test_interactive_export_with_a_question_reaches_application_presentation(
     browser, serve, tmp_path, draft
 ):
     """Offline mode omits page controls without leaving their ticket pending."""
@@ -87,7 +87,7 @@ def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tm
     A choosable group builds its addition field offline too. Its placeholder, disabled
     Add and empty-field flag are that paint's; focus alone repaints the placeholder with
     its send key, and typing repaints the flag."""
-    serve(OBLIGATION_PAGE)
+    serve(QUESTION_PAGE)
     interactive = tmp_path / "interactive-addition.html"
     result = CliRunner().invoke(
         cli_model.cli,

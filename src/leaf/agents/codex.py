@@ -474,7 +474,8 @@ def write_record(path: Path, record: DeliveryRecord) -> None:
 
 def retire_gone_task_records() -> None:
     """Remove every Codex task's delivery record whose pages are all gone, from
-    every task on this machine, and each task directory that leaves empty.
+    every task on this machine, each task directory that leaves empty, and the
+    session's `.delivery.lock` once no other file of that session remains.
 
     A task reads its own records, so a task that has ended leaves them unread and
     nothing else would find its pages gone. An adapter retiring is the reading that
@@ -483,13 +484,19 @@ def retire_gone_task_records() -> None:
     on each other. A record whose page still stands stays, archived ones included,
     since a late acknowledgement of its pointer still reads it (`read_task_delivery`)."""
     for directory in sessions_home().glob("*.deliveries"):
-        with flocked(directory.with_suffix(".delivery.lock")):
+        lock = directory.with_suffix(".delivery.lock")
+        with flocked(lock):
             history = directory / "history"
             for path in (*RECORD.glob(directory), *RECORD.glob(history)):
                 retire_if_gone(RECORD, path)
             for emptied in (history, directory):
                 if emptied.is_dir() and not any(emptied.iterdir()):
                     emptied.rmdir()
+            if not directory.is_dir() and not any(
+                other != lock
+                for other in sessions_home().glob(f"{directory.stem}[.@]*")
+            ):
+                lock.unlink(missing_ok=True)
 
 
 def delivery_records(session_id: str) -> list[tuple[Path, DeliveryRecord]]:

@@ -98,7 +98,8 @@ the diff.
 - **In review.** A CI repair that changes what a page draws (CSS, layout, or widget
   rendering) names the affected states in its description. Before giving a verdict,
   capture base and head with `uv run leaf-dev stills --state NAME` (see `--help` for
-  scheme and viewport, and `dev/leaf_dev/states.py`'s header for when to add a state),
+  scheme and viewport, adding `--viewport phone` when the change could differ on a phone
+  per `browser/AGENTS.md`, and `dev/leaf_dev/states.py`'s header for when to add a state),
   inspect the crops, and weigh the gain against every state that pays for it. Withhold
   approval without readable captures.
 - **In descriptions and replies.** Include before-and-after screenshots for UI changes

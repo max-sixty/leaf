@@ -112,3 +112,17 @@ def test_live_and_archived_readers_ignore_other_shapes_and_unknown_states(
     assert codex_model.read_record(current) == codex_model.Collecting(
         1, (collecting["batches"][0],)
     )
+
+
+def test_retire_gone_task_records_removes_lone_delivery_lock():
+    """Once a retired Codex task's delivery directory empties with no other file
+    left for that session, `retire_gone_task_records` removes the `.delivery.lock`
+    it opened rather than leaving an empty lock file behind."""
+    directory = codex_model.delivery_dir("retired-task")
+    directory.mkdir(parents=True)
+    lock = directory.with_suffix(".delivery.lock")
+
+    codex_model.retire_gone_task_records()
+
+    assert not directory.exists()
+    assert not lock.exists()

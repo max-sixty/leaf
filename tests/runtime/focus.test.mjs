@@ -1473,7 +1473,7 @@ test("a reader of keyboard focus that moves the user has the readers' last word"
   }
 });
 
-test("landAtReading lets readers hear the block it passes through, ends them at nothing as a move, and voids pending holds", async () => {
+test("landAtReading publishes null as a synchronous move and voids pending holds", async () => {
   const { declareReading, landAtReading } =
     await import("/runtime/dom/focus-layers.js");
   const { box, first } = scene();
@@ -1495,17 +1495,10 @@ test("landAtReading lets readers hear the block it passes through, ends them at 
     declareReading(() => null);
   }
 
-  // The focus that moves where Tab starts reaches the readers as it happens, in the same
-  // script as the landing that leaves the user at nothing.
-  assert.deepEqual(
-    seen.map(({ node, cause, left }) => [node, cause, left]),
-    [
-      [block, "move", first],
-      [null, "move", block],
-    ],
-  );
-  assert.equal(focused(readAtom), document.body);
-  follows();
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].node, null);
+  assert.equal(seen[0].cause, "move");
+  assert.equal(seen[0].left, first);
   const fresh = document.createElement("input");
   first.replaceWith(fresh);
   assert.equal(restore(fresh), false);
@@ -1555,10 +1548,7 @@ test("a landing at the reading that throws still moves readings to where it left
   assert.deepEqual(reported, ["a landing reader that fails"]);
   assert.equal(focused(readAtom), document.body);
   follows();
-  assert.deepEqual(heard, [
-    [block, "move"],
-    [null, "move"],
-  ]);
+  assert.deepEqual(heard, [[null, "move"]]);
 });
 
 test("each landing reader hears the landing though another throws, and a landing that fails before it lands tells them nothing and leaves the readings with the user", async () => {

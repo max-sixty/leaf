@@ -372,23 +372,25 @@ Each document-pass stage goes in the PR that removes its last user.
     whose draw closes a layer lands the user from the update that closes it: the update
     marks the layer closing, its draw closes it, and a Command the update issues hands
     the user on once that draw has committed (`handOn`, `records/dialog-opening.ts`, the
-    header is the contract). The update that handles a gesture issues its one landing,
-    and a close drawn inside an outer close's draw issues none, so the outer landing
-    wins; the rule binds each closer that becomes a view. The browser's own return as
-    the draw closes a native dialog reaches the readers of where the user is as a
-    `return` (`dom/focus.ts`, `leftClosedLayer`), and a landing on the node it returned
-    to is no second move, so a gesture lands once across draws. The Page Map, the image
-    viewer and the command reference land so. A let-go's focus on the block where Tab
-    will start reaches those readers as it happens, so they hear the user arrive at the
-    block and then at nothing in one script (`dom/focus-layers.ts`, `landAtReading`);
-    no reader acts on the arrival, checked in Chromium and Firefox with the bundled
-    widgets' readers. The `layer-returns` lint admits a hand-back in `handOn`'s
-    `land`, since it can't tell a Command issued for a gesture from one issued for a
-    reading or a mount. Tests: `journeys/margin/test_page_map.py` (the map over a
-    cluster's unfolded options), `journeys/controls/test_focus.py`. It deleted
-    `withoutFocusEvents` and its counter, and the dialogs' `closeLayer` and
-    `layerLanding`. The margin's card-plus-map nesting gets its proof where D and F's
-    rest cut it over.
+    header is the contract). That update issues the close's one landing, and a close
+    drawn inside an outer close's draw issues none, so the outer landing wins; the rule
+    binds each closer that becomes a view. The browser's own return as the draw closes
+    a native dialog reaches the readers of where the user is as a `return`
+    (`dom/focus.ts`, `leftClosedLayer`), and a landing on the node it returned to is no
+    second move, so a dismissal lands once across draws; a press whose act takes the
+    user on lands them again, as a Page Map thread row's opening does after the close
+    lands them on the thread's marker. The Page Map, the image viewer and the command
+    reference land so. The `layer-returns` lint admits a hand-back in `handOn`'s `land`,
+    since it can't tell a Command issued for a gesture from one issued for a reading or
+    a mount. A let-go keeps its mute (`withoutFocusEvents`): without it, the let-go's
+    passing focus on the block where Tab will start reaches the readers, and the walk
+    cursor (`records/current-target.ts`) takes it for an arrival and drops a parked
+    walk, so `t` after a look at Threads, `?` or the Page Map starts over; no platform
+    call sets where Tab starts without a focus in Chromium. Tests:
+    `journeys/margin/test_page_map.py` (the map over a cluster's unfolded options, a
+    thread row, an opener gone), `journeys/controls/test_focus.py`. It deleted the
+    dialogs' `closeLayer` and `layerLanding`. The margin's card-plus-map nesting gets
+    its proof where D and F's rest cut it over.
   - **C. Drawing and Capture area**: a view draws the draft, the posted and the live
     ink; pointer capture is a `Layer.effect`; the area overlay is a view that lands focus
     in its draw. It deletes `drawingPaint`'s layer append and its paint in the thread
@@ -635,6 +637,10 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
+- **Open:** whether to retire the let-go's mute (`withoutFocusEvents`,
+  `dom/focus-layers.ts`, `landAtReading`). Retiring it lets every reader of where the
+  user is hear the let-go's passing focus on the reading block; the walk cursor then
+  needs to read where the user stands once the script ends, as the panel's fold does.
 - **Tracked upstream Effect issues:** `Effect-TS/effect#11584`, `#11759`, `#11760`,
   `#11909`, and `#11931` (merged, not yet released), which restores scroll between
   same-URL history entries. Standalone-reproduced `Works around Effect:` entries go

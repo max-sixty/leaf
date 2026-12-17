@@ -14,13 +14,16 @@
    the user to where they stood as it opened, which every reader of where the user is
    hears as a return (dom/focus.js, `onCurrentLocation`). A Command the update issues
    hands the user on once that draw has committed (`handOn`), so a landing finds the page
-   no longer inert, and a landing on the node the browser returned them to is no second
-   move: the gesture reaches the readers as one move, possibly across draws. This is how
-   a view lands the user as it closes a layer, the rule each closer that becomes a view
-   follows: the update that handles a gesture issues its one landing, and a close drawn
-   inside an outer close's draw issues none, so the outer landing wins. The layer-returns
-   lint holds a hand-back to `handOn`'s `land`, since it can't tell a Command issued for
-   the user's gesture from one issued for a reading or a mount (eslint.config.mjs).
+   no longer inert. A dismissal hands them back to where the browser returned them, so
+   the readers hear it once, across both draws; where that place has gone, the landing
+   is the only one. A press whose act takes the user on lands them where the close puts
+   them, and the act's own move follows, as a Page Map thread row's opening does.
+
+   Every view that closes a layer lands the user this way: the update that handles the
+   gesture issues the close's one landing, and a close drawn inside an outer close's
+   draw issues none, so the outer landing wins. The layer-returns lint holds a hand-back
+   to `handOn`'s `land`, since lint can't tell a Command issued for the user's gesture
+   from one issued for a reading or a mount (eslint.config.mjs).
 
    Each belongs to the place it opened on, and its opening records the history entry and
    address the user stood on (`placeHere`). A navigation that commits a move to another

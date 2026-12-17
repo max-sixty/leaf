@@ -21,6 +21,7 @@ import {
   getPlacements,
   publishReadingLanding,
   publishReturn,
+  withoutFocusEvents,
   withoutFocusIn,
 } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -198,23 +199,28 @@ export const onLanding = (read: (at: Element) => unknown) => {
 export function landAtReading(from: Element | null = null) {
   const held = focused(readAtom) as HTMLElement | null;
   const block = readingBlock(from);
-  // Focus `block` so Tab starts there, then blur it. Both reach the readers as they
-  // happen, in this script, so they hear the user arrive at the block and then the
-  // landing leave them at nothing, each as a move, and every reading through `get` ends
-  // at nothing.
+  // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
+  // nothing, as a move. They hear neither half: let through, the passing arrival
+  // reaches every reader of where the user is, and the walk cursor
+  // (records/current-target.js) takes it for an arrival at a target and drops a parked
+  // walk, so the next `t` starts over. No platform call sets where Tab starts without a
+  // focus: a selection collapsed into the block moves it in Firefox alone, and drops
+  // the user's selection there.
   let landedAt: Element | null = null;
   try {
-    const landed = block?.isConnected ? focusDestination(block, "move") : null;
-    if (landed) {
-      nativeFocusTarget(landed).blur();
-      landedAt = block!;
-    } else {
-      releaseFocus();
-      landedAt = document.body;
-    }
-    // A page an open modal holds inert takes no focus, so the landing above moved
-    // nothing.
-    held?.blur();
+    withoutFocusEvents(() => {
+      const landed = block?.isConnected ? focusDestination(block, "move") : null;
+      if (landed) {
+        nativeFocusTarget(landed).blur();
+        landedAt = block!;
+      } else {
+        releaseFocus();
+        landedAt = document.body;
+      }
+      // A page an open modal holds inert takes no focus, so the landing above moved
+      // nothing.
+      held?.blur();
+    });
   } finally {
     // A landing that throws still moves the readings to where it left the user, as a
     // close that throws does (`closeLayer`), and tells the landing's readers only where

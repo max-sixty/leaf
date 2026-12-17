@@ -16,6 +16,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     DESIGN_LEGEND,
+    LONG_PAGE,
     PANEL,
     cursor_at,
     cursor_over,
@@ -927,6 +928,32 @@ def test_draw_mode_keeps_the_separate_design_mode_binding(browser, serve):
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     page.keyboard.press("l")
     expect_design_mode(page, on=False)
+
+
+def test_draw_mode_stands_a_comment_box_down_and_keeps_its_words(browser, serve):
+    """Entering Draw mode stands an open comment box down (dom/page-modes.js), and the
+    words written in it stay its draft: once Draw mode ends, selecting the passage
+    again shows them in its box."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1600, 900)
+    passage = page.locator("#p30")
+    passage.scroll_into_view_if_needed()
+    passage.click(click_count=3)
+    page.locator(".lf-response-control").click()
+    box = page.locator(".lf-anchored-comment-box-draft[data-lf-open]")
+    expect(box).to_have_count(1)
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "held through ink")
+    page.keyboard.press("Shift+Tab")
+    expect(box).to_have_count(1)
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    expect(box).to_have_count(0)
+    page.keyboard.press("w")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    passage.click(click_count=3)
+    expect(page.locator(".lf-response-control")).to_have_js_property(
+        "value", "held through ink"
+    )
 
 
 def test_draw_mode_leaves_inline_thread_controls_usable(browser, serve):

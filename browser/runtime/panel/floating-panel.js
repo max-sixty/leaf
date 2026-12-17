@@ -349,7 +349,7 @@ import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {                  chromeRest } from "../state/storage.js";
-import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
+import { leavePageModes } from "../dom/page-modes.js";
 
 // What the leaf's marks count, as its label and tooltip say them: what waits on the user,
 // and the threads with news or, where none has news, the drafts put away.
@@ -1983,12 +1983,16 @@ export function createFloatingPanel({
     return arrived;
   }
 
+  // Giving way to a page mode as it enters, unless the mode keeps an open view
+  // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
+  // views open go away.
+  function yieldToMode() {
+    if (isPanelAnchored()) anchoredRest.set("mark");
+    if (getTrail().length) putAway();
+  }
+
   function mount() {
     keepPageSession();
-    onPageModeEnter(({ keepsView }) => {
-      if (!keepsView && isPanelAnchored()) anchoredRest.set("mark");
-      if (!keepsView && getTrail().length) putAway();
-    });
     mountBoxMotion();
     mountThreadPresentation();
     // Each moment the leaf answers has a beat of its own (transport/notifications.js), so
@@ -2071,6 +2075,7 @@ export function createFloatingPanel({
   return {
     host,
     mount,
+    yieldToMode,
     clearFor,
     pageComment,
     searchPanel: {

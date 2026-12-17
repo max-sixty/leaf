@@ -1,17 +1,17 @@
 /* Compiled from capture-area.ts by build/typescript.mjs; edit that file. */ /* Capture area is a bounded targeting mode. It stands, with its chip in the panel and its
  * overlay, in the task of the press that opens it, so the selector loads with the page;
  * the rasterizer loads on demand (host/page-image.js).
- * Its own pointer/touch listeners claim page input, while the shared page-mode slot
- * (`dom/page-modes.js`) keeps it exclusive with other modes. The passive overlay leaves
- * current target hit tests intact. Captures enter the same anchored draft and media
- * admission path as other attached images.
+ * Its own pointer/touch listeners claim page input, while the page's modes
+ * (`dom/page-modes.js`) keep it exclusive with other modes and say whether it stands.
+ * The passive overlay leaves current target hit tests intact. Captures enter the same
+ * anchored draft and media admission path as other attached images.
  */
 import { describeFailure } from "../../lib/exception.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
+import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { offlineInteractive } from "../../state/context.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
@@ -33,9 +33,6 @@ export function createCaptureArea({
 }
 
  ) {
-  // Whether a capture is under way, from the press that opens it until it ends, which its
-  // door and its scope read through `get`, so their keys follow it.
-  const opening = createStateAtom(false);
   // The selector standing, whose keys its scope reads.
   const standing = createStateAtom                                                (
     null,
@@ -45,7 +42,9 @@ export function createCaptureArea({
   // new gesture, including on a chrome control. A timer cannot delimit that ownership:
   // its work may outlive the next tap.
   const claimed                     = pressRecords();
-  const active = (get           = readAtom) => get(opening.atom);
+  // Whether a capture is under way, from the press that opens it until it ends or another
+  // mode takes its place, which its door reads through `get`, so its key follows it.
+  const active = (get           = readAtom) => pageModeStands(get, "capture-area");
   const claim = (event       ) => {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -130,7 +129,6 @@ export function createCaptureArea({
     enterPageMode("capture-area", () => standing.peek()?.cancel({ restore: false }), {
       nestIn: "design",
     });
-    opening.set(true);
     repaint();
     try {
       const selector = createRegionSelector({
@@ -154,7 +152,6 @@ export function createCaptureArea({
       leavePageMode("capture-area");
       document.removeEventListener("touchstart", claimTouch, true);
       standing.set(null);
-      opening.set(false);
       document.documentElement.removeAttribute("data-lf-capture-area");
       refreshCrosshair();
       repaint();

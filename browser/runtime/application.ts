@@ -124,6 +124,7 @@ import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById, settlementsWith } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { focusDestination } from "./dom/focus.js";
+import { PageModeSurfaces } from "./dom/page-modes.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex, type WidgetIdentity } from "./state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
@@ -1007,6 +1008,15 @@ function createApplication({
     walkOnMeLayer(() => queueWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),
+    // The surfaces that give way to page modes, each by its own close
+    // (dom/page-modes.js), once the chrome has made them.
+    Layer.succeed(PageModeSurfaces, {
+      putViewsAway: () => {
+        floatingPanel?.yieldToMode();
+        if (overlay?.inlineThreadView.showing()) overlay.inlineThreadView.dismiss();
+      },
+      standDownCommentBoxes: () => responseSurface?.standDown(),
+    }),
     designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,

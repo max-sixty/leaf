@@ -1,114 +1,131 @@
-/* Coordination between the four kinds of surface a user works in, each yielding to
- * the next as this module says:
+/* Page modes: the one provider of how the user moves between the kinds of surface they
+ * work in, each giving way to the next as this module says:
  *
  * 1. View state (annotations hidden, pinned version, panel folded) persists across
- *    transitions and does not register here.
- * 2. Page modes (persistent: Draw, Design, Changes; one-shot: Select mode, Page
- *    search, Capture area) share one active slot: entering a mode exits any incompatible active mode
- *    first and asks open views and floating comment boxes to yield (`onPageModeEnter`), keeping
- *    every draft and stroke intact. Targeting modes (`select-mode`, `capture-area`)
- *    may nest inside Design mode (`nestIn`) so they keep Design mode's target set and
- *    design intent. Page search sets `keepsView` so searching from an open panel thread
- *    or margin card keeps that view and its reply editor intact.
- * 3. Reading and writing surfaces (panel views, Comment field, Resume writing, First
- *    unread) call `leavePageModes()`, which exits active page modes and stands down
- *    floating comment boxes and their reaction strip (`onPageModesLeave`), keeping drafts and
- *    ink intact.
- * 4. Interrupts (Command reference, Page Map, Preview, Reactions, Response options,
- *    and the leaf's launcher menu) stack above whatever is open and restore it on Escape.
+ *    transitions and has no part here.
+ * 2. Page modes (persistent: Draw, Design, Changes; one-shot: Select mode, page search,
+ *    Capture area) share one slot. Entering a mode exits any incompatible mode standing,
+ *    and open views and floating comment boxes give way to it, keeping every draft and
+ *    stroke. Targeting modes (`select-mode`, `capture-area`) may nest inside Design mode
+ *    (`nestIn`), so they keep Design mode's target set and design intent. Page search
+ *    keeps an open view (`keepsView`), so searching from an open panel thread or margin
+ *    card keeps that view and its reply editor intact.
+ * 3. Reading and writing surfaces (panel views, the Comment field, Resume writing, First
+ *    unread) leave page modes as they open (`leavePageModes`), which exits every mode
+ *    standing, and floating comment boxes and their reaction strip give way to them,
+ *    keeping drafts and ink, whether or not a mode stood.
+ * 4. Interrupts (Command reference, Page Map, Preview, Reactions, Response options, and
+ *    the leaf's launcher menu) stack above whatever is open and restore it on Escape.
  *
- * This module keeps its own active slot rather than running each mode's way out (its
- * `mode`'s `exit`, dom/keyboard/key-reading.ts): silent mode replacement passes `{ spoken: false }` so
- * announcements do not collide, Select mode's user-facing exit steps back from search
- * to hints with focus restoration rather than closing the picker outright, and area
- * capture claims exclusivity before its lazy-loaded selector mounts a keyboard scope.
- */
+ * Every transition is this module's: entering, nesting, replacing (`enterPageMode`),
+ * a mode ending on its own (`leavePageMode`), and leaving for a reading or writing
+ * surface (`leavePageModes`). What stands is a reading of it (`pageModeStands`), which
+ * is each mode's answer to whether it is on. The surfaces that give way are fixed
+ * collaborators, which the application supplies as one document service
+ * (`PageModeSurfaces`, application.js) from the surfaces it makes: this module asks
+ * them to give way as part of each transition, in the caller's task and batch, and
+ * each gives way by its own close. No surface registers with this module.
+ *
+ * Calling the surfaces through a service is the form Leaf takes for now, and it may not
+ * be the most idiomatic Effect form. The alternatives: the surfaces reading a value each
+ * mode's start writes, which would run them at the commit of an enclosing `Atom.batch`,
+ * after the caller's later steps, where a focus move draws a surface half put away; or
+ * each surface deriving whether it stands open from the modes, which would move its
+ * close and its focus landing into its view.
+ *
+ * A transition keeps this order, which fixes rest on:
+ * - Incompatible modes exit innermost first. Each leaves the reading before its `exit`
+ *   runs, so an exit that leaves again (`leavePageMode`) finds nothing to do.
+ * - A replaced mode exits silently: its `exit` says nothing (`{ spoken: false }`), so
+ *   announcements don't collide.
+ * - The entering mode stands, and draws its stance (`stand`), after the modes it
+ *   replaces have exited and before open surfaces give way to it (#7813). A surface
+ *   giving way draws a row that already shows the mode, and the mode's own paint reads
+ *   the aim with the mode it replaced already gone.
+ * - Open views give way before floating comment boxes stand down.
+ * - A mode stands as `enterPageMode` returns, so area capture holds the slot before its
+ *   selector mounts a keyboard scope.
+ *
+ * Each mode's `exit` is its own way out, run here rather than through its key row's
+ * exit (its `mode`'s `exit`, dom/keyboard/key-reading.ts): a replaced mode exits
+ * silently, and Select mode's way out for the user steps back from search to hints with
+ * focus restoration rather than closing the picker outright. */
+import { Context } from "/vendor/effect-ui.js";
+import { getService } from "../base/document-context.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+
+export type PageModeId = "draw" | "design" | "changes" | "select-mode" | "capture-area";
 
 export type PageModeOptions = {
-  nestIn?: string;
+  /** The mode this one nests in, which stands on underneath it. */
+  nestIn?: PageModeId;
   /** True when the mode borrows the panel's row over an open panel view or margin card
    * (page search) instead of closing the view. */
   keepsView?: boolean;
-  /** Draws the mode's chip in the panel's row once the modes it replaces have exited
-   * and before open surfaces yield, so neither an exiting mode nor a yielding view paints
-   * over a chip drawn for the other. */
+  /** Draws the mode's stance, such as its chip in the panel's row, once the modes it
+   * replaces have exited and before open surfaces give way to it. */
   stand?: () => void;
 };
 
-type ModeEntry = {
-  id: string;
-  exit: () => void;
-};
+/** The surfaces that give way to page modes, each by its own close: the floating
+ *  panel's views and the margin's thread card (`putViewsAway`), and floating comment
+ *  boxes with their reaction strip (`standDownCommentBoxes`). */
+export class PageModeSurfaces extends Context.Service<
+  PageModeSurfaces,
+  Readonly<{ putViewsAway: () => void; standDownCommentBoxes: () => void }>
+>()("leaf/PageModeSurfaces") {}
 
-const active: ModeEntry[] = [];
-const modeYields = new Set<(options: PageModeOptions) => void>();
-const leaveYields = new Set<() => void>();
+type Standing = Readonly<{ id: PageModeId; exit: () => void }>;
 
-/** Register a surface that yields when a page mode starts (closing an open panel view,
- * margin thread card, or floating comment box). */
-export function onPageModeEnter(fn: (options: PageModeOptions) => void): () => void {
-  modeYields.add(fn);
-  return () => {
-    modeYields.delete(fn);
-  };
-}
+// The modes standing, outermost first.
+const standing = createStateAtom<readonly Standing[]>([]);
 
-/** Register a surface that yields when leaving page modes for a reading or writing
- * surface (standing down a floating comment box and its reaction strip so it cannot steal
- * Escape). */
-export function onPageModesLeave(fn: () => void): () => void {
-  leaveYields.add(fn);
-  return () => {
-    leaveYields.delete(fn);
-  };
-}
+/** Whether mode `id` stands. */
+export const pageModeStands = (get: AtomRead, id: PageModeId) =>
+  get(standing.atom).some((mode) => mode.id === id);
 
-/** Claim the page-mode slot for `id`, exiting any incompatible active modes first
- * (innermost first), standing the mode (`stand`), and then notifying surfaces that
- * yield to page modes. Passing `nestIn` keeps that parent mode standing underneath
- * `id`. */
+/** Stand mode `id`, exiting each incompatible mode standing first, innermost first,
+ *  then drawing the mode's stance (`stand`), and then having open surfaces give way
+ *  to it. Passing `nestIn` keeps that mode standing underneath `id`. Entering the mode
+ *  that stands innermost draws its stance again and asks nothing of the surfaces. */
 export function enterPageMode(
-  id: string,
+  id: PageModeId,
   exit: () => void,
-  options: PageModeOptions = {},
+  { nestIn, keepsView = false, stand }: PageModeOptions = {},
 ): void {
-  const { nestIn, stand } = options;
-  const top = active.at(-1);
-  if (top?.id === id) {
-    top.exit = exit;
+  if (standing.peek().at(-1)?.id === id) {
     stand?.();
     return;
   }
-  // Pop before calling `exit` so a re-entrant `leavePageMode` is a no-op.
   for (;;) {
-    const index = active.findLastIndex(
-      (entry) => entry.id !== nestIn && entry.id !== id,
-    );
+    const modes = standing.peek();
+    const index = modes.findLastIndex((mode) => mode.id !== nestIn && mode.id !== id);
     if (index < 0) break;
-    const [entry] = active.splice(index, 1);
-    entry?.exit();
+    standing.set(modes.toSpliced(index, 1));
+    modes[index]!.exit();
   }
+  const modes = standing.peek();
+  if (!modes.some((mode) => mode.id === id)) standing.set([...modes, { id, exit }]);
   stand?.();
-  for (const yieldSurface of [...modeYields]) yieldSurface(options);
-  const kept = active.find((entry) => entry.id === id);
-  if (kept) kept.exit = exit;
-  else active.push({ id, exit });
+  const surfaces = getService(PageModeSurfaces);
+  if (!keepsView) surfaces.putViewsAway();
+  surfaces.standDownCommentBoxes();
 }
 
-/** Release `id` from the page-mode slot when it exits on its own. */
-export function leavePageMode(id: string): void {
-  for (let i = active.length - 1; i >= 0; i -= 1) {
-    if (active[i]?.id === id) active.splice(i, 1);
-  }
+/** Release mode `id` from the slot when it exits on its own. */
+export function leavePageMode(id: PageModeId): void {
+  const modes = standing.peek();
+  if (modes.some((mode) => mode.id === id))
+    standing.set(modes.filter((mode) => mode.id !== id));
 }
 
-/** Exit any active page modes and stand down floating comment boxes when entering a reading or
- * writing surface (a panel view, Comment field, Resume writing, or First unread),
- * keeping every draft and stroke intact. */
+/** Exit every mode standing, innermost first, for a reading or writing surface (a panel
+ *  view, the Comment field, Resume writing, or First unread), and stand floating
+ *  comment boxes down, keeping every draft and stroke. */
 export function leavePageModes(): void {
-  while (active.length) {
-    const entry = active.pop();
-    entry?.exit();
+  for (let mode = standing.peek().at(-1); mode; mode = standing.peek().at(-1)) {
+    standing.set(standing.peek().slice(0, -1));
+    mode.exit();
   }
-  for (const yieldSurface of [...leaveYields]) yieldSurface();
+  getService(PageModeSurfaces).standDownCommentBoxes();
 }

@@ -80,7 +80,7 @@ import {
 
 } from "../../records/walk-position.js";
 
-import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
+import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { scrollToPassage } from "../../features/anchor-travel.js";
 import {
@@ -154,13 +154,17 @@ const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
 const sentence = (words        ) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
-// What the picker shows: nothing, its hints, or its search. Mode predicates feed tracked
-// keyboard controls, the shared panel and Design mode's legend, so mode changes publish
-// themselves even when accepting a match retains its list.
-const pickerMode = createStateAtom                               ("closed");
+// Whether Select mode stands, which the page's modes say (dom/page-modes.js), and what it
+// shows while it stands: its hints, or its search. Mode predicates feed tracked keyboard
+// controls, the shared panel and Design mode's legend, so mode changes publish themselves
+// even when accepting a match retains its list.
+const selectModeOpen = (get          ) => pageModeStands(get, "select-mode");
+const pickerMode = createStateAtom                    ("hints");
+const pickerShows = (get          ) =>
+  selectModeOpen(get) ? get(pickerMode.atom) : null;
 // Whether the picker's map stands: a direct slash opens the mode for search alone, and
 // the map stands while the mode shows the hints.
-export const choosingTarget = (get          ) => get(pickerMode.atom) === "hints";
+export const choosingTarget = (get          ) => pickerShows(get) === "hints";
 // A member of the picker's map: a target, the box it shows, and its code.
 
 
@@ -182,9 +186,7 @@ export const PickerHints = hintChips(
 
 const canChoose = (get          ) => anchoringIsReady(get);
 
-// What the picker shows, as its keys and the panel read it.
-const selectModeOpen = (get          ) => get(pickerMode.atom) !== "closed";
-const pageSearchOpen = (get          ) => get(pickerMode.atom) === "search";
+const pageSearchOpen = (get          ) => pickerShows(get) === "search";
 // The search's matches are a state atom because the walk's rows read them through `get`
 // for the arrows' availability: a query that arrives with no key, as a paste does,
 // offers the arrows all the same.
@@ -256,7 +258,7 @@ const repeatRow = (direction                     )         => ({
   does: "runs",
 });
 const pickerScopes = Atom.make((get)                      => {
-  const mode = get(pickerMode.atom);
+  const mode = pickerShows(get);
   const choosable = canChoose(get);
   // The page itself is already a Comment target; `s` plus a hint names a more
   // particular one. Either route opens Comment, while reactions wait for a target. The
@@ -560,9 +562,9 @@ export function createSelectMode({
       });
       return;
     }
-    leavePageMode("select-mode");
     // An opener of nowhere hands back nothing, and `handBack` lets the user go.
     const landing = restore && selectModeOpen(readAtom);
+    leavePageMode("select-mode");
     const opener = openerOf(pickerMode);
     closeLayer(() => paintSelectMode(on, mode), landing && (() => handBack(opener)));
   }
@@ -574,7 +576,7 @@ export function createSelectMode({
       setPageSearch(true);
       return;
     }
-    pickerMode.set(on ? "hints" : "closed");
+    if (on) pickerMode.set("hints");
     searchPanel.present();
     if (on) {
       hints.arm((found) =>

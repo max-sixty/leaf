@@ -20,7 +20,9 @@ motion, also try repeatable inputs (typing and deletion, filtering, rapid key re
 paired forward/reverse transitions, and mid-tween reversals before reading the code,
 since a module's comments can anchor what you expect. Vary
 user-controlled sizes from the smallest useful case to the largest, and positions
-through their useful range, alongside viewport dimensions. Record the initial visual problems in the subject,
+through their useful range, alongside viewport dimensions and pointer type (including a
+phone touch viewport, `browser/AGENTS.md`). Record the initial visual problems in the
+subject,
 actions, evidence, and supporting information. Give an independent reviewer the task
 and candidate before the author's assessment.
 

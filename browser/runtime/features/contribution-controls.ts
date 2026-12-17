@@ -466,9 +466,9 @@ export const entryFace = <Msg>(
 // row on its top edge (`.lf-badges`, controls.css): the key that answers its question
 // with it where the user is now, the dot, for unread agent content (the same Thread
 // `unread` the panel paints), and its count where it stands for more than one. A view
-// draws it (`entryFace`); this writes it by hand into a retained node, as the writing
-// beacon (annotations/annotation-overlay/writing-beacon.js) and a widget that paints a
-// face itself do (widget-api.js). A face presented unchanged writes nothing. Like
+// draws it (`entryFace`); this writes it by hand into a retained node, for a widget that
+// paints a face itself (widget-api.js), as the feature gallery's margin entries do. A
+// face presented unchanged writes nothing. Like
 // `selected`, each receipt (`presentContributionReceipts`), `receipt` and `awaitsUser`,
 // is painted where the options carry it, and otherwise left as the seat last painted
 // it.

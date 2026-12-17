@@ -1610,7 +1610,7 @@ def test_reading_restore_leaves_a_concealed_landmark_alone(browser, serve, subte
                 """async ({identity, words, conceal, quote}) => {
               const {restorePlace, landingBand, shownBox} = await window.__lfCheckApi();
               const section = document.getElementById(identity);
-              const place = {section: section.id, sectionTop: 0};
+              const place = {element: section.id, elementTop: 0};
               if (quote) Object.assign(place, {quote: words, quoteTop: 0});
               restorePlace(place);
               const range = document.createRange();

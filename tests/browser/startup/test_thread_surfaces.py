@@ -596,7 +596,9 @@ export default defineWidget('lf-test-seat', Seat);
     expect(markers).to_have_count(0)
 
 
-def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, serve):
+def test_moving_a_datum_seat_keeps_the_active_anchored_comment_box_focus_and_caret(
+    browser, serve
+):
     """Moving a datum's `ThreadCards` to another outlet inside the same widget keeps the
     seated thread and the active comment box's focus, words, and selection."""
     entry = {
@@ -736,11 +738,11 @@ export default defineWidget('lf-test-seat', MoveSeat);
     )
 
 
-def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
+def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comment_box(
     browser, serve
 ):
     """Clicking `lf-group`'s always-visible top-right Comment button or `lf-shot`'s
-    toolbar Comment button each open the composer anchored to the widget; long
+    toolbar Comment button each open the anchored comment box anchored to the widget; long
     `lf-group` headings wrap clear of the corner button, compact headings expand so the
     toolbar centers inside the heading and clears the next block (leaving tall headings,
     `<hgroup>` margin collapse, and control-less groups untouched), and wide-reach groups

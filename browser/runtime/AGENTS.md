@@ -104,7 +104,7 @@ its source in the page's tree, which keeps each node whose key the revision keep
 (`records/leaf-root.js`), and `records/carry.js` carries what an element with an authored
 id holds where the revision replaces the element. `records/typed-words.js` keeps the
 words typed in any field a draw replaces. Delay the revision only for a gesture
-in progress that has no value to carry, such as an open composer (`features/version.js`).
+in progress that has no value to carry, such as an open anchored comment box (`features/version.js`).
 
 State kept for one press, open view or connection lives in one record that starts and
 ends with it (`pressRecords` in `dom/press.js` for a press), one record per phase where

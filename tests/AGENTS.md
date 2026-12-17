@@ -174,7 +174,7 @@ Opening a page until it is ready takes close to half of a push run's browser tim
 test's cases that can share a page run on it as subtests, which `suite_profile` budgets
 per case. A case takes a page of its own, as a `parametrize` axis, where it changes the
 engine or something the whole document declares, writes the log or a revision, changes
-something the page holds once (the composer, the panel, a draft), or consumes a watch
+something the page holds once (the anchored comment box, the panel, a draft), or consumes a watch
 finding, which a watch reports once per page. Shared-page cases each take their own part
 of the page or undo what they changed, in an order where none moves content the shift
 watch reads.

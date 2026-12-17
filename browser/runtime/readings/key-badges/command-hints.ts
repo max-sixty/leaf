@@ -4,7 +4,7 @@
  *
  * Two seats are lent today, both the corner key of a text box's frame
  * (records/field-frame.ts, `.lf-compose-key`): the key of `c` in the box `c`
- * enters while that box's words cover its placeholder (the composer's `commentBadge`),
+ * enters while that box's words cover its placeholder (the anchored comment box's `commentBadge`),
  * and the key of `text.enter` in the frame the user stands on rather than in its words,
  * as a walk's stop at a kept comment leaves them. A widget draws its own keys in its
  * view (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`).

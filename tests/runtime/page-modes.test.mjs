@@ -64,22 +64,22 @@ test("a nested mode keeps its parent, exits innermost first, and forwards keepsV
       leavePageMode("design");
     });
     enterPageMode(
-      "target-picker",
+      "select-mode",
       () => {
         events.push("exit-picker");
-        leavePageMode("target-picker");
+        leavePageMode("select-mode");
       },
       { nestIn: "design", keepsView: true },
     );
     assert.deepEqual(events, ["keeps-view"]);
 
     // Leaving the nested mode keeps the parent active.
-    leavePageMode("target-picker");
+    leavePageMode("select-mode");
     enterPageMode(
-      "target-picker",
+      "select-mode",
       () => {
         events.push("exit-picker-2");
-        leavePageMode("target-picker");
+        leavePageMode("select-mode");
       },
       { nestIn: "design" },
     );
@@ -113,14 +113,14 @@ test("a mode stands after the modes it replaces exit and before surfaces yield",
       leavePageMode("draw");
     });
     events.length = 0;
-    enterPageMode("target-picker", () => leavePageMode("target-picker"), {
+    enterPageMode("select-mode", () => leavePageMode("select-mode"), {
       stand: () => events.push("stand"),
     });
     assert.deepEqual(events, ["exit-draw", "stand", "yield"]);
 
     // Standing again in the mode already active repaints its chip and yields nothing.
     events.length = 0;
-    enterPageMode("target-picker", () => leavePageMode("target-picker"), {
+    enterPageMode("select-mode", () => leavePageMode("select-mode"), {
       stand: () => events.push("stand"),
     });
     assert.deepEqual(events, ["stand"]);

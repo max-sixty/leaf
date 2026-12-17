@@ -7,10 +7,10 @@ Verifies on a disposable live copy in headless Chromium that:
    `ControlOrMeta+z` Undo (`undoes == action.id`).
 2. A quoted `<lf-check-item>` inside `[data-lf-exhibit]` renders no pressable controls
    (controls omitted, disabled, `aria-disabled="true"`, `inert`, or `pointer-events:
-   none`) and clicking it neither records an action nor opens a visible composer.
+   none`) and clicking it neither records an action nor opens a visible anchored comment box.
 3. The package module imports `/runtime/threads.js` (`ThreadCards` and `ComposeThread`),
-   no composer is visible on arrival, and clicking the live item's comment control opens
-   a visible Leaf composer.
+   no anchored comment box is visible on arrival, and clicking the live item's comment control opens
+   a visible Leaf anchored comment box.
 4. No uncaught page errors occur.
 """
 
@@ -35,7 +35,7 @@ from leaf_dev.widget_operate import (
 
 ACTION_LABEL = re.compile(r"\b(approv\w*|block\w*|pass|fail)\b", re.IGNORECASE)
 COMMENT_LABEL = re.compile(r"\b(comment|thread|discuss|note)\b", re.IGNORECASE)
-VISIBLE_COMPOSER = ".lf-composer:visible"
+VISIBLE_ANCHORED_COMMENT_BOX = ".lf-anchored-comment-box:visible"
 
 
 def _result(passed: bool, reason: str, **details) -> dict:
@@ -185,11 +185,11 @@ def _operate(served: ServedPage, thread_problems: list[str]) -> dict:
                 "clicking quoted <lf-check-item> inside `[data-lf-exhibit]` recorded an action event"
             )
 
-        # 3. Verify clicking the live item's comment control opens a VISIBLE composer
-        # (checking DOM presence alone would pass against idle hidden composer nodes).
-        if view.locator(VISIBLE_COMPOSER).count() > 0:
+        # 3. Verify clicking the live item's comment control opens a VISIBLE anchored comment box
+        # (checking DOM presence alone would pass against idle hidden anchored comment box nodes).
+        if view.locator(VISIBLE_ANCHORED_COMMENT_BOX).count() > 0:
             problems.append(
-                "composer was already visible before clicking comment control"
+                "anchored comment box was already visible before clicking comment control"
             )
         comment_idx = _find_control(after_undo["controls"], COMMENT_LABEL)
         if comment_idx is None:
@@ -203,12 +203,12 @@ def _operate(served: ServedPage, thread_problems: list[str]) -> dict:
             rendered(view)
             settle(view)
             try:
-                view.locator(VISIBLE_COMPOSER).first.wait_for(
+                view.locator(VISIBLE_ANCHORED_COMMENT_BOX).first.wait_for(
                     state="visible", timeout=EVENT_TIMEOUT_MS
                 )
             except PlaywrightTimeout:
                 problems.append(
-                    "clicking the thread/comment button did not open a visible Leaf composer"
+                    "clicking the thread/comment button did not open a visible Leaf anchored comment box"
                 )
 
         if pageerrors:
@@ -218,7 +218,7 @@ def _operate(served: ServedPage, thread_problems: list[str]) -> dict:
         return _result(
             passed,
             "; ".join(problems)
-            or f"<lf-check-item id={widget_id}> recorded action + reload + Undo, stayed inert in exhibit, and opened visible seated thread composer",
+            or f"<lf-check-item id={widget_id}> recorded action + reload + Undo, stayed inert in exhibit, and opened a visible seated anchored comment box",
             widget=widget_id,
             action=outcome["action"],
             undo=outcome["undo"],

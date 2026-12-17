@@ -722,7 +722,7 @@ def test_widget_ids_are_one_universe_across_page_and_replies(page_dir):
 
 
 def test_the_runtimes_lf_id_namespace_is_off_limits(page_dir):
-    """leaf.js coins document ids under lf- for its own chrome — lf-composer-quote —
+    """leaf.js coins document ids under lf- for its own chrome — lf-anchored-comment-box-quote —
     and points ARIA at them. An authored id there would aim those references at the page
     instead, silently. One rule over both places an id can be authored: a version, and
     the widget markup in Claude's reply."""

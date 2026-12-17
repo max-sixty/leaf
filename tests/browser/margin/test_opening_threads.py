@@ -642,7 +642,7 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
     paragraph.click(click_count=3)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Tighten this sentence.")
+    write(page.locator(".lf-anchored-comment-box leaf-text"), "Tighten this sentence.")
     with sending(page, "the comment on the markdown preview"):
         page.keyboard.press("ControlOrMeta+Enter")
 
@@ -999,7 +999,10 @@ def test_a_new_anchored_comment_keeps_the_users_thread_view(
     page.locator("#mounts-p").click(click_count=3)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Check the January failure mode.")
+    write(
+        page.locator(".lf-anchored-comment-box leaf-text"),
+        "Check the January failure mode.",
+    )
     passage_before = page.locator("#mounts-p").bounding_box()
     with sending(page, "the anchored comment"):
         page.keyboard.press("ControlOrMeta+Enter")

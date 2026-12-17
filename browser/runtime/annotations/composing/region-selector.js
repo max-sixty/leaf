@@ -7,7 +7,7 @@
  *
  * A pointer drag draws a rectangle, and lifting the drag attaches it: the drag is a
  * pointer's whole gesture, so the panel's row offers no Attach step, and the
- * attachment's ✕ in the composer takes back a bad one, as a drawing's does. The user
+ * attachment's ✕ in the anchored comment box takes back a bad one, as a drawing's does. The user
  * chose this over drawing the area and then pressing Attach, which made one intent two
  * gestures; the cost is that neither a finger nor a mouse can adjust the area before it
  * attaches, only drag it again. A press that travels less than `MIN_SIZE` along both
@@ -60,7 +60,7 @@ const STEP = 10;
 // What the open selector's rows read, which it says as each of them moves (`moved`), so
 // their keys follow it through `get`: whether it stands, whether the area takes a key,
 // and whether there is an area to attach. One selector stands at a time
-// (region-capture.js).
+// (capture-area.js).
 
 const selectorKeys = createStateAtom              (
   { stands: false, steers: false, boxed: false },
@@ -77,14 +77,14 @@ const selectorKeys = createStateAtom              (
 
 export function createRegionSelector({
   visibleTargets,
-  openComposerWithMedia,
+  openAnchoredCommentBoxWithMedia,
   returnTo = null,
 }                       ) {
   const { promise: done, resolve: settled }                             =
     Promise.withResolvers();
   const currentLocation = focused(readAtom);
   const origin = currentLocation === document.body ? returnTo : currentLocation;
-  const overlay = el("div", "lf-ui lf-region-capture");
+  const overlay = el("div", "lf-ui lf-capture-area");
   overlay.setAttribute("role", "region");
   overlay.setAttribute("aria-label", "Capture area");
   overlay.tabIndex = -1;
@@ -221,7 +221,7 @@ export function createRegionSelector({
         throw new Error("The page changed. Select the area again.");
       let adding;
       finish(() => {
-        adding = openComposerWithMedia(anchor, [blob]);
+        adding = openAnchoredCommentBoxWithMedia(anchor, [blob]);
       });
       await adding;
       // The attachment stands; the notice says what it may be missing.
@@ -285,28 +285,28 @@ export function createRegionSelector({
     const whileSteering = steers ? "runs" : "unavailable";
     return [
       {
-        command: "capture.region.attach",
+        command: "capture.area.attach",
         keys: ["Enter"],
         title: "Attach capture",
         does: steers && boxed ? "runs" : "unavailable",
       },
       // A pointer drags the area it wants instead.
       {
-        command: "capture.region.move",
+        command: "capture.area.move",
         keys: MOVES,
         title: "move area",
         repeat: true,
         does: whileSteering,
       },
       {
-        command: "capture.region.resize",
+        command: "capture.area.resize",
         keys: MOVES.map((key) => `Shift+${key}`),
         title: "resize area",
         repeat: true,
         does: whileSteering,
       },
       {
-        command: "capture.region.cancel",
+        command: "capture.area.cancel",
         keys: ["Escape"],
         title: "Cancel capture",
         does: stands ? "runs" : "unavailable",
@@ -314,10 +314,10 @@ export function createRegionSelector({
     ];
   };
   const press = (command        , binding        ) => {
-    if (command === "capture.region.attach") void capture();
-    else if (command === "capture.region.move" || command === "capture.region.resize")
+    if (command === "capture.area.attach") void capture();
+    else if (command === "capture.area.move" || command === "capture.area.resize")
       move(binding);
-    else if (command === "capture.region.cancel") cancel();
+    else if (command === "capture.area.cancel") cancel();
   };
   chromeForeground.append(overlay);
   focusDestination(overlay, "move");

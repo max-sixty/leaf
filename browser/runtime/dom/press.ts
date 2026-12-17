@@ -141,7 +141,7 @@ export const claimReleaseClick = () => {
 // signal separating a click there from Tabbing into it, focus leaving this document
 // for an `<iframe>` (`onDocumentKeyboardFocus` + `deepFocus`) also treats the frame's
 // own path as a press away; Tabbing into a child frame therefore dismisses open
-// surfaces outside it (panel views, composers, margin previews), unlike Tabbing to
+// surfaces outside it (panel views, comment boxes, margin previews), unlike Tabbing to
 // another element in this document.
 const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {

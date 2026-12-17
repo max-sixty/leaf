@@ -1,15 +1,15 @@
 /* The comment box's reaction row and the reactions in force a strip or circle wears.
 
-   An open anchored composer owns its general response disclosure: reactions only
+   An open anchored comment box owns its general response disclosure: reactions only
    contribute declared actions to it, and `e` opens that local group focused on its
-   first reaction. With no composer open, `e` contributes the reaction margin entries to the
+   first reaction. With no anchored comment box open, `e` contributes the reaction margin entries to the
    selected element's existing margin cluster. While that explicit mode stands, its
    contribution owns all six margin entries; readings in force and unrelated actions remain
    in Page Map and return when the mode closes. Those temporary margin entries unfold the
    cluster where it stands, in the rail or as a pin, and claim no permanent rail width. In
    a thread, `e` is the thread's: it opens the reactions of the agent's latest reply there
    (records/thread/reaction-strips.ts). The mode's scope claims the keyboard only for the
-   margin's list; the composer's response scope owns its local list. Arrow keys wrap
+   margin's list; the anchored comment box's response scope owns its local list. Arrow keys wrap
    through the visible margin entries in the active list.
    Tab and Shift-Tab follow that same order. The Page Map dialog remains part of the
    response's target context but owns its native keyboard walk and Escape while open.
@@ -29,13 +29,13 @@
    target where replay later seats its reaction in force.
 
    Putting a reaction on or taking it back ends the response gesture synchronously,
-   after admission to the local ledger. Its durable answer never closes a newer composer
+   after admission to the local ledger. Its durable answer never closes a newer anchored comment box
    or returns focus: those belong to the gesture that has already ended.
 
    The bar draws its chips from the reactions in force on its target
    (composing/comment-bar.js, `barChoices`) once boot offers them (`buildReactBar`), and a press of one
    reacts there (`reactOnBar`). Boot constructs the reaction controller with
-   auxiliary-surface and composer capabilities. mount installs the mode teardown
+   auxiliary-surface and anchored comment box capabilities. mount installs the mode teardown
    listeners after composition. */
 
 import { kindWord } from "../readings/addressable-names.js";
@@ -45,7 +45,7 @@ import { reactionEmoji } from "../state/registry.js";
 import { commentBox } from "./composing/selection.js";
 import {
   barChoices,
-  composerOpen,
+  anchoredCommentBoxOpen,
   marginRaise,
   reactionCommands,
 } from "./composing/comment-bar.js";
@@ -98,7 +98,7 @@ const anchorChoices = (anchor: Anchor | null) =>
 
 type ReactionResponseSurface = Pick<
   ResponseSurface,
-  | "hideComposer"
+  | "hideAnchoredCommentBox"
   | "syncResponseOptions"
   | "fabAnchorAt"
   | "fabReturnPlaces"
@@ -125,7 +125,7 @@ export function createReactionController({
   commentTarget: ReturnType<typeof createCommentTarget>;
 }) {
   const {
-    hideComposer,
+    hideAnchoredCommentBox,
     syncResponseOptions,
     fabAnchorAt,
     fabReturnPlaces,
@@ -190,7 +190,7 @@ export function createReactionController({
     }
     closeLayer(
       () => {
-        hideComposer();
+        hideAnchoredCommentBox();
         showFab(null);
         setReact(false);
       },
@@ -523,7 +523,7 @@ export function createReactionController({
     // complete. Capture it now so the command cannot advertise reaction digits while
     // opening no corresponding choices.
     if (pageSelection() && !fabAnchorAt(readAtom)) updateFab();
-    if (readAtom(composerOpen.atom) && fabAnchorAt(readAtom))
+    if (readAtom(anchoredCommentBoxOpen.atom) && fabAnchorAt(readAtom))
       showFabOptions({ reaction: true });
     else setReact(true);
     sayRan(row, binding);

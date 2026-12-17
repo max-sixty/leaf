@@ -1,4 +1,4 @@
-/* The target picker's way out (annotations/composing/target-picker.js) says where it
+/* Select mode's way out (annotations/composing/select-mode.js) says where it
    goes as search opens over the hints, read and pressed through the keyboard the
    document's root hosts (dom/keyboard/keyboard.js). Go-to's and the hint session's keys
    are go-to-keys.test.mjs's and hint-session.test.mjs's. */
@@ -10,9 +10,9 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import {
   PickerKeys,
-  createTargetPicker,
+  createSelectMode,
   pickerLayer,
-} from "/runtime/annotations/composing/target-picker.js";
+} from "/runtime/annotations/composing/select-mode.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { Layer } from "/vendor/effect-ui.js";
@@ -21,7 +21,7 @@ import { Notifications } from "/runtime/transport/notifications.js";
 
 applicationState.setPhase("ready");
 
-test("the target picker's way out says where it goes as search opens over the hints", async (t) => {
+test("Select mode's way out says where it goes as search opens over the hints", async (t) => {
   // The keyboard as the document's root hosts it, with the picker's keys as the chrome
   // draws them.
   let picker;
@@ -35,7 +35,7 @@ test("the target picker's way out says where it goes as search opens over the hi
   );
   setAnchoringReady(true);
   const control = () => document.createElement("button");
-  picker = createTargetPicker({
+  picker = createSelectMode({
     commentOnTarget: () => {},
     updateFab: () => {},
     readTargets: () => [],
@@ -43,7 +43,7 @@ test("the target picker's way out says where it goes as search opens over the hi
     searchPanel: { previous: control(), next: control(), present: () => {} },
   });
   t.after(async () => {
-    picker.closeTargetPicker();
+    picker.closeSelectMode();
     setAnchoringReady(false);
   });
   await settled();

@@ -90,7 +90,7 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
     expect(card.locator(".lf-msg", has_text="Turn 0.")).to_be_in_viewport()
     reply = card.locator("leaf-text")
     expect(reply).to_be_focused()
-    words = "The sent reply must be readable above the composer."
+    words = "The sent reply must be readable above the reply box."
     page.keyboard.type(words)
     pending = []
     page.route("**/api/event", lambda route: pending.append(route))

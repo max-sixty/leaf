@@ -291,7 +291,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     page.emulate_media(forced_colors="none")
     write(inline, markdown)
     assert face(inline) == draft_face
-    # A seated composer is capped at the card measure, so its draft insets match a card's.
+    # A seated anchored comment box is capped at the card measure, so its draft insets match a card's.
     seated_draft = insets(inline, ".lf-fab-bar")
     assert seated_draft == draft_insets | {"top": 12}
     inline.press("Control+Enter" if touch else "Enter")

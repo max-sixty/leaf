@@ -71,11 +71,13 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     expect(moment).to_have_attribute("data-lf-part", "moment:random:7:0")
 
     moment.click(modifiers=["Alt"])
-    composer = page.locator(".lf-composer[data-lf-open]")
-    expect(composer).to_be_visible()
-    expect(composer.locator("blockquote")).to_contain_text("Random, shuffle 7, step 1")
-    write(composer.locator("leaf-text"), "Why does this run start here?")
-    composer.locator("leaf-text").press("Enter")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box[data-lf-open]")
+    expect(anchored_comment_box).to_be_visible()
+    expect(anchored_comment_box.locator("blockquote")).to_contain_text(
+        "Random, shuffle 7, step 1"
+    )
+    write(anchored_comment_box.locator("leaf-text"), "Why does this run start here?")
+    anchored_comment_box.locator("leaf-text").press("Enter")
     expect(page.get_by_role("dialog", name=re.compile("Thread for"))).to_be_visible()
     events = events_model.read_events(serve.page_dir)
     assert next(event for event in events if event["kind"] == "comment")["anchor"] == {

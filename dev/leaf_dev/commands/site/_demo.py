@@ -241,7 +241,7 @@ def record(
     field.wait_for(state="visible")
     page.keyboard.insert_text(DEMO_QUESTION)
     page.wait_for_function(
-        """() => document.querySelector('.lf-composer')?.hasAttribute('data-lf-open')
+        """() => document.querySelector('.lf-anchored-comment-box')?.hasAttribute('data-lf-open')
             && (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"""
     )
     shot(2200)

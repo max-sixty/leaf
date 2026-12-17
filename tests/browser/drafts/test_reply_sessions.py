@@ -1037,7 +1037,7 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
         held.pop().continue_()
     page.unroute("**/api/media")
     rendered(page)
-    shelf = page.locator(".lf-fp-field .lf-composer-media-item")
+    shelf = page.locator(".lf-fp-field .lf-compose-media-item")
     assert shelf.count() == 1
     expect(field).not_to_have_attribute("aria-busy", "true")
     expect(field).to_have_js_property("value", "Keep the reaper")
@@ -1048,14 +1048,14 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     expect(card).to_be_visible()
     typed = card.locator("leaf-text")
     expect(typed).to_be_focused()
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
     page.keyboard.press("ControlOrMeta+z")
-    expect(card.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(0)
     expect(typed).to_have_js_property("value", "Keep the reaper")
     # Redo is pressed as a keyboard sends it, Shift making the key "Z": a "Shift+z"
     # press sends "z", which CodeMirror on Linux reads as Ctrl+Z, undo.
     page.keyboard.press("ControlOrMeta+Shift+Z")
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
     expect(typed).to_have_js_property("value", "Keep the reaper")
 
 
@@ -1081,7 +1081,7 @@ def test_a_picture_uploading_into_a_reply_put_away_lets_the_page_settle(browser,
     assert kept.startswith("Keep the reaper\n\n![Attached image](/media/"), kept
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     expect(card).to_be_visible()
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
 
 
 def test_words_an_input_method_composes_in_a_card_s_reply_go_on_into_the_panel(

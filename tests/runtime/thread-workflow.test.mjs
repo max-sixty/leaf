@@ -585,7 +585,7 @@ test("a message being taken back stands as it was, marked, until the log answers
   );
 });
 
-test("a local rewrite shows on its message and reopens a closed thread", () => {
+test("a local rewrite shows on its message and reopens a resolved thread", () => {
   const asked = {
     id: "root",
     kind: "comment",
@@ -675,7 +675,7 @@ test("pending thread gestures fold in the order the user made them, as the log w
   // until the log answers.
   for (const gesture of [reply, rewrite, keep, undo, resolve, reopen])
     assert.equal(fold({ leading: asks }, gesture).leading, asks, gesture.id);
-  // A resolve after a turn closes the thread the turn reopened, and a turn after a
+  // A resolve after a turn resolves the thread the turn reopened, and a turn after a
   // resolve reopens it, while a reaction leaves it closed. The resolve is drawn with its
   // own fields, so Threads dates it from the press.
   const closed = { ...resolve, author: "user" };

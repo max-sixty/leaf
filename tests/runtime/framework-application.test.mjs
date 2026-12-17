@@ -783,9 +783,9 @@ test("every thread gesture the ledger holds names the thread it stands in", () =
   assert.deepEqual(gestured(action("move")), []);
 });
 
-test("an answer concerns the thread it closes from the reading that logs it", () => {
+test("an answer concerns the thread it resolves from the reading that logs it", () => {
   // A page suggestion that answers a thread stands in no thread, so accepting it draws
-  // nothing there until the log closes the thread. The reading that does files the
+  // nothing there until the log resolves the thread. The reading that does files the
   // acceptance under that thread, and the news the thread holds back shows with it.
   const app = createSemanticApplication({ registry });
   app.identify(1);

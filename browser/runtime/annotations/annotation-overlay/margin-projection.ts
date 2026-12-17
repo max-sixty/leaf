@@ -66,11 +66,7 @@
    (application.js), since print removes the injected controls and cannot supply their
    geometry. */
 
-import {
-  CARD_SCOPE,
-  createMarginCard,
-  type MarginCardChrome,
-} from "./margin-card.js";
+import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
 import {
   decideCardTransition,
   findThreadEntry,

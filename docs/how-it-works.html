@@ -644,7 +644,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     message's HTML is fixed. Moving a card can require no answer; the
                     agent still receives the event. Resolving a thread takes it off the
                     user's list and leaves a comment the agent has not answered owed its
-                    reply, which goes into the closed thread; the agent may reopen it. A
+                    reply, which goes into the resolved thread; the agent may reopen it. A
                     multi-select obligation submits the choice when the user presses
                     Done.
                   </p>
@@ -2186,7 +2186,7 @@ flowchart TD
                   <tr id="ontology-attention">
                     <th scope="row">Attention</th>
                     <td>
-                      Whose move a thread waits on (user, agent, or neither) and why.
+                      Whose turn a thread waits on (user, agent, or neither) and why.
                     </td>
                     <td>one per thread</td>
                   </tr>
@@ -2255,7 +2255,7 @@ flowchart TD
     Request["Answer&lt;br/&gt;request"] --&gt; Obligation["Obligation"]
     Promise["Promise&lt;br/&gt;or task"] --&gt; Todo["To-do"]
   end
-  Records --&gt;|records| Reading["Whose move is next?&lt;br/&gt;Which work is finished?"]
+  Records --&gt;|records| Reading["Whose turn is next?&lt;br/&gt;Which work is finished?"]
   Reading --&gt; Views["Thread leading record&lt;br/&gt;On Me · On agent · Done"]
 </pre>
                 </lf-diagram>
@@ -3925,7 +3925,7 @@ EOF</code></pre>
             <section id="passages">
               <h2>Finding a passage</h2>
               <p id="passage-resolution" class="gist">
-                On each render, Leaf searches the anchor’s section for the quoted words:
+                On each render, Leaf searches the anchor’s element for the quoted words:
                 if one match carries the stored prefix and suffix—or if the quote
                 appears only once—that match is the passage. Leaf never guesses between
                 two identical copies.

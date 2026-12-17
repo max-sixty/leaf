@@ -886,7 +886,6 @@ export function createMarginProjection({
     rows: rowsInOrder,
     row: (key) => rows.get(key),
     rowOf,
-    opener: { rows: card.openerRows, press: card.pressOpener },
     optionsOpen: openOptions,
     expandedOptions: options,
     hasEntries: (get) => get(railAtom).entries.length > 0,

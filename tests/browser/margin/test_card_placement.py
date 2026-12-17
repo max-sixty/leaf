@@ -840,10 +840,13 @@ def test_news_while_a_card_s_row_is_scrolled_away_leaves_the_card_open(browser, 
 def test_tab_reaching_a_card_the_page_carried_away_brings_it_back(
     request, serve, engine
 ):
-    """Past the page's last stop, Tab reaches the chrome, whose first stop can stand in a
-    card the user scrolled away from. Firefox can't reveal a control in a box fixed over
-    the page, so the card comes back with the control. Left away, the next Tab would let
-    go of a control the user can't see and land where Tab reaches the same one again."""
+    """From the document's end, Shift+Tab comes back through the floating panel to the
+    last stop of a card the user scrolled away from, since the card follows the margin's
+    rail in the chrome. Firefox can't reveal a control in a box fixed over the page, so
+    the card comes back with the control. Left away, the next key would let go of a
+    control the user can't see and land where Shift+Tab reaches the same one again. (Tab
+    from the page's end reaches the card's margin entry first, which the browser
+    reveals, and the card comes back with it.)"""
     url = serve(
         LONG_PAGE,
         events=[
@@ -880,13 +883,16 @@ def test_tab_reaching_a_card_the_page_carried_away_brings_it_back(
             }"""
         )
 
-    page.keyboard.press("Tab")
+    for _ in range(6):
+        page.keyboard.press("Shift+Tab")
+        if control_in_card():
+            break
     expect(card).to_be_in_viewport()
     scroll_settled(page)
     rendered(page)
     reached = control_in_card()
     assert reached
-    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
     rendered(page)
     assert control_in_card() not in (None, reached)
 

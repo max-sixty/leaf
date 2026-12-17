@@ -59,6 +59,7 @@ from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
+from leaf.base import machine as machine_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
@@ -2353,6 +2354,19 @@ def test_a_compaction_sends_the_agent_back_to_the_skill(claimed, capsys):
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     assert skill not in capsys.readouterr().out
+
+    # Configured `instructions` inline on compaction; a malformed config.toml
+    # is omitted so the hook exits cleanly instead of pausing Claude Code's module.
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True)
+    config.write_text("instructions = 'Prefer ui for technical reviews.'\n")
+    compact = start_context("compact")
+    assert str(config) in compact
+    assert "Prefer ui for technical reviews." in compact
+    config.write_text("instruction = 'typo'\n")
+    fallback = start_context("compact")
+    assert skill in fallback
+    assert "typo" not in fallback
 
 
 def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot):

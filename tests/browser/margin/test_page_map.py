@@ -1298,6 +1298,8 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
         press_visible(page, row, touch=True)
     dialog = page.locator(".lf-page-map-dialog")
     expect(dialog).to_be_visible()
+    sheet = dialog.bounding_box()
+    assert abs(sheet["x"] - (390 - (sheet["x"] + sheet["width"]))) <= 1, sheet
     assert page.evaluate("window.said") == (
         [["navigation.go-to.open", "g"], ["navigation.page-map", "Shift+p"]]
         if opener == "keyboard"

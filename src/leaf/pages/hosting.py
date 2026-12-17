@@ -46,7 +46,7 @@ from leaf.base.leases import (
     take_lease,
 )
 from leaf.base.locations import paths_same
-from leaf.base.machine import caller_exited
+from leaf.base.machine import caller_exited, user_instructions
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
 from leaf.base.server import (
@@ -627,7 +627,8 @@ def claim_for_harness(page_dir: Path, harness: Harness) -> None:
 
 def handoff_page(page_dir: Path) -> dict:
     """Activate the saved source and return a compact summary of where the page
-    stands (`on_user`, `on_agent`, `source_error`).
+    stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
+    when `instructions` is set in `config.toml`.
 
     Updates still owed an answer are noted with the command that answers each.
     Returns an empty dict when this Leaf cannot write the page (for example,
@@ -641,6 +642,7 @@ def handoff_page(page_dir: Path) -> dict:
 
     if write_refusal(page_dir) is not None:
         return {}
+    instructions = user_instructions()
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
         context = read_page(page_dir, page.events)
@@ -656,11 +658,12 @@ def handoff_page(page_dir: Path) -> dict:
         else None
     )
     lists = view["on_lists"] if view is not None else {"on_user": [], "on_agent": []}
-    return {
+    result = {
         "on_user": len(lists["on_user"]),
         "on_agent": len(lists["on_agent"]),
         "source_error": activation.error,
     }
+    return {"user_instructions": instructions, **result} if instructions else result
 
 
 def _refuse_other_owned(

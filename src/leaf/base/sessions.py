@@ -26,8 +26,9 @@ the current lifecycle record under that shared lock.
 
 The session lock also serializes Codex transport reservation, making its
 revision a compare-and-swap token for observations. Lock order is page then
-session. Session transitions never acquire page locks or call an external harness;
-only short state publications and reservations run under the session lock.
+session. Session transitions never acquire page locks; only short state
+publications, reservations, and the commit's `claim_is_active` check
+(`transaction.PageTransaction.publishing_claim`) run under the session lock.
 """
 
 from __future__ import annotations
@@ -112,7 +113,7 @@ SESSION = Record(
                 ),
                 "lifetime": described(
                     "What keeps the session alive (`Harness.lifetime`), as "
-                    "`service.session_lives` reads it: nothing yet, the process, a "
+                    "`harness.owner_lives` reads it: nothing yet, the process, a "
                     "background job's record, the Claude desktop app's record of the "
                     "session, a desktop Codex chat's native source "
                     "(`transcript_path`), an Antigravity language server or CLI "
@@ -140,7 +141,7 @@ SESSION = Record(
             {
                 "transcript_path": described(
                     "The native chat a desktop Codex lifetime stands on "
-                    "(`chat_exists`).",
+                    "(`codex.chat_exists`).",
                     STRING,
                 ),
             },
@@ -413,17 +414,6 @@ def turn_closed(record: dict | None, turn_id: str | None = None) -> TypeGuard[di
     )
 
 
-def chat_exists(record: dict | None) -> bool:
-    """Whether the validated native chat source still exists.
-
-    The canonical session record owns the source path; lifetime stores only the
-    kind of owner. Codex preserves that source across instance unloads, moves it
-    on archive and removes it on delete. Missing source evidence owns nothing.
-    """
-    source = record.get("transcript_path") if record else None
-    return source is not None and Path(source).is_file()
-
-
 def new_session(session_id: str, lifetime: dict) -> dict:
     return {
         "id": session_id,
@@ -683,7 +673,7 @@ def end_harness_instance(session_id: str) -> None:
     desktop app stops a session's process to update and resumes it when the user
     opens the session. Each lifetime but a pid names
     such an owner, so its claims keep their generation while that owner lives
-    (`service.session_lives`); the instance's end closes only turn and hook
+    (`harness.owner_lives`); the instance's end closes only turn and hook
     observations.
     """
     if not session_id or not _session_paths(session_id):

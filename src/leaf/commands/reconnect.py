@@ -69,6 +69,7 @@ from leaf.base.refusals import Refused
 from leaf.base.service import (
     claim_is_active,
     claim_records,
+    claimant_matches,
     is_preview,
     prepare_claim,
 )
@@ -153,7 +154,7 @@ def to_serve(harness: Harness) -> list[Path]:
     for claim in claim_records(harness.session):
         page_dir = Path(claim["page"])
         if (
-            claim["harness"] != harness.name
+            not claimant_matches(claim, harness)
             or is_preview(page_dir)
             or not initialized(page_dir)
         ):
@@ -179,7 +180,7 @@ def to_follow(harness: Harness) -> list[tuple[Path, str]]:
     for claim in claim_records(harness.session):
         page_dir = Path(claim["page"])
         if (
-            claim["harness"] != harness.name
+            not claimant_matches(claim, harness)
             or not claim_is_active(claim)
             or is_preview(page_dir)
             or (server := running_server(page_dir)) is None

@@ -1,5 +1,6 @@
 """Harness registry and dispatch: resolving the active or claiming harness from
-the environment, hook registration, claim record, or detached-child argument.
+the environment, hook registration, claim record, or detached-child argument,
+and checking whether a session's lifetime owner still lives (`owner_lives`).
 
 Each concrete harness and its protocol-specific helpers live in its own module
 under `leaf.base.harnesses`; the base contract (`Harness`, `EnvironmentHarness`,
@@ -20,12 +21,19 @@ import json
 import os
 from dataclasses import asdict
 
-from leaf.base.harnesses.antigravity import AntigravityHarness
+from leaf.base.harnesses.antigravity import (
+    AntigravityHarness,
+    antigravity_session_lives,
+)
 from leaf.base.harnesses.base import EmbeddedHarness, EnvironmentHarness, Harness
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.harnesses.codex import CodexHarness
+from leaf.base.harnesses.claude_code import (
+    ClaudeCodeHarness,
+    claude_code_app_lives,
+    claude_code_job_lives,
+)
+from leaf.base.harnesses.codex import CodexHarness, chat_exists
 from leaf.base.harnesses.pi import PiHarness
-from leaf.base.machine import ancestry
+from leaf.base.machine import ancestry, pid_alive
 
 # The harnesses an environment can imply, in the order that breaks a tie in
 # `session_harness`. A claim can also name `EmbeddedHarness` (`HARNESSES`).
@@ -187,3 +195,32 @@ def message_identity() -> dict:
     if harness is None:
         return {}
     return {"agent": harness.agent, "session": harness.session}
+
+
+def owner_lives(lifetime: dict, record: dict | None) -> bool:
+    """Whether a session's owner lives: its lifecycle `record`, where it has one,
+    hasn't recorded its end, and the owner named by `lifetime` (`Harness.lifetime`)
+    still stands. Each harness-specific lifetime kind dispatches to its owning
+    harness module's reader; `pid` and `app_server` check process liveness.
+
+    The one reading of owner liveness across page claims and sandbox-bridge
+    registrations. An empty lifetime owns nothing. A kind this Leaf doesn't know
+    reads as live until `record` says the session ended, because bridge
+    registrations don't declare their lifetime keys and a later Leaf's kind can
+    reach an older bridge sharing `bridge.py`'s shape. A harness adding a new
+    lifetime kind declares it on `sessions.SESSION` and adds its dispatch here."""
+    if record is not None and record["ended"] is not None:
+        return False
+    if "job" in lifetime:
+        return claude_code_job_lives(lifetime["job"])
+    if "app" in lifetime:
+        return claude_code_app_lives(lifetime["id"], lifetime["app"])
+    if lifetime.get("chat") is True:
+        return chat_exists(record)
+    if "antigravity" in lifetime:
+        return antigravity_session_lives(lifetime["id"], lifetime["antigravity"])
+    if "app_server" in lifetime:
+        return pid_alive(lifetime["app_server"])
+    if "pid" in lifetime:
+        return pid_alive(lifetime["pid"])
+    return bool(lifetime.keys() - {"id"})

@@ -346,7 +346,7 @@ class Record[RecordValue: Mapping[str, object]]:
     A record that arbitrates between the Leaves on the machine, a page's claim with
     its session's lifecycle, a page's service or a grant, holds while a file of any shape of it stands (`others`), whatever that file
     says, as a lifetime of a kind this Leaf doesn't know does
-    (`service.session_lives`): this Leaf refuses to act against it and names the
+    (`harness.owner_lives`): this Leaf refuses to act against it and names the
     repair. So the acts that end one end it at every shape: a session's end, a
     stop, a withdrawal and a takeover of the page. A session that ended or died
     under a Leaf of another shape leaves that shape's lifecycle standing, so its

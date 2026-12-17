@@ -375,14 +375,15 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     (`served_state.page.read_served_page`)."""
     status = declaration(events) if process else undeclared()
     claim = page_claim(page_dir) if process else None
-    active = claim if claim_is_active(claim) else None
+    facts = live_facts(page_dir, claim, process=process)
+    active = claim if facts["session_alive"] else None
     # What the wait owner has acknowledged after the complete batch reached its
     # next durable consumer. An action past this seq has not reached that point,
     # which lets the runtime carry it forward onto versions written without it.
     cursor = acknowledged(events)
     reading = {
         "status": status,
-        **live_facts(page_dir, claim, process=process),
+        **facts,
         "cursor": cursor,
         # The user's number, not the watcher's: their own messages the agent
         # hasn't taken in. Reports ride the same cursor but are the agent's debt,

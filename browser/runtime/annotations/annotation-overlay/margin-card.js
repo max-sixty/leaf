@@ -218,7 +218,9 @@ import {
 import { markRoom } from "../../readings/mark-room.js";
 import { passageBlock, passageGeometry } from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
-import { DRAG_TITLE, surfaceGrip } from "./surface-grip.js";
+import { surfaceGrip } from "./surface-grip.js";
+import { Writing, WritingBeacon } from "./writing-beacon.js";
+import { DRAG_TITLE } from "../../base/voice.js";
 import {
   renderedOrder,
   renderedUnder,
@@ -405,8 +407,6 @@ const faceOf = (card                ) =>
   card?.querySelector             (":scope > .lf-margin-preview-card") ?? null;
 const listOf = (card                ) =>
   faceOf(card)?.querySelector             (":scope > .lf-margin-preview-list") ?? null;
-const gripOf = (card                ) =>
-  card?.querySelector             (":scope > .lf-surface-grip") ?? null;
 // The card's transcript, which its thread draws (card.ts).
 const transcriptOf = (card                ) =>
   listOf(card)?.querySelector             (
@@ -1334,31 +1334,27 @@ export function createMarginCard({
 
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
-                  const grip = gripOf(card);
-                  const carry = grip
-                    ? surfaceGrip({
-                        surface: card,
-                        grip,
-                        bounds: (() =>
-                          commentBoundary({
-                            context: session?.context,
-                          }))              ,
-                        dropped: (box) => {
-                          const active = session;
-                          if (!active) return;
-                          if (box) {
-                            active.width = box.width;
-                            active.side.adopt({
-                              box,
-                              placement: { ...active.side.capture(), moved: true },
-                            });
-                          }
-                          clearMotion();
-                          placeThread();
-                        },
-                      })
-                    : null;
-                  carryPlaced = carry?.placed ?? null;
+                  const carry = surfaceGrip({
+                    surface: card,
+                    bounds: (() =>
+                      commentBoundary({
+                        context: session?.context,
+                      }))              ,
+                    dropped: (box) => {
+                      const active = session;
+                      if (!active) return;
+                      if (box) {
+                        active.width = box.width;
+                        active.side.adopt({
+                          box,
+                          placement: { ...active.side.capture(), moved: true },
+                        });
+                      }
+                      clearMotion();
+                      placeThread();
+                    },
+                  });
+                  carryPlaced = carry.placed;
                   // The face resizing, which a size-observer delivery measures against
                   // (`measureThreadCard`).
                   const faceSizes = sizeObserver(() => {
@@ -1416,7 +1412,7 @@ export function createMarginCard({
                     stopLocation();
                     card.removeEventListener("input", typed);
                     faceSizes.disconnect();
-                    carry?.stop();
+                    carry.stop();
                     settle(null, false);
                     retire();
                     clearMotion();
@@ -1637,7 +1633,8 @@ export function createMarginCard({
   // The margin's chrome (annotations/margin-chrome.js): the rail (margin-rail.js), and
   // after it the card, which its thread asks the margin's growth rule as it decides
   // (card.ts, `FloatingThread`), with what follows the page's readings for them
-  // (`follows`). The card follows the rail so that Tab reaches it from the rail's stop
+  // (`follows`), and the beacon toward a comment box a scroll carried away
+  // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
   // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
   // which paints over the other.
   // Its Subscriptions, Mounts and Commands run on the Scheduler of the context this
@@ -1653,7 +1650,7 @@ export function createMarginCard({
       props: Schema.Struct({}),
       model: Schema.Null,
       message: Schema.Never,
-      reads: { card: CardProps },
+      reads: { card: CardProps, writing: Writing },
     }).make({
       init: () => null,
       update: {},
@@ -1661,6 +1658,7 @@ export function createMarginCard({
         contents(h, [
           rail(h, { key: "rail", props: {} }),
           MarginCard(h, { key: "card", props: h.reads.card }),
+          h.reads.writing ? WritingBeacon(h, { key: "beacon" }) : null,
         ]),
     });
     return MarginChrome.toLayer(

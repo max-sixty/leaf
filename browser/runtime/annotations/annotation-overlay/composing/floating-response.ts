@@ -26,10 +26,11 @@
    reveals that same field; no window seat or duplicate input stands in for it.
 
    The floating comment box shows while a placement stands it (`data-lf-placement`) and no lack of
-   room withholds it (`data-lf-withheld`); annotation-chrome.css hides it otherwise. This
-   presenter writes those attributes and never the box's visibility, and composition
-   writes only whether the box stands inline (`data-lf-presentation`), so neither leaves
-   a visibility behind for the other to undo.
+   room withholds it (`boxWithheld`, which the box draws as `data-lf-withheld`);
+   annotation-chrome.css hides it otherwise. This presenter writes the placement and sets
+   whether the box is withheld, never the box's visibility, and composition writes only
+   whether the box stands inline (`data-lf-presentation`), so neither leaves a visibility
+   behind for the other to undo.
 
    The box at rest beside a target (`response.rests`; annotations/composing/surface.js, `letBoxRest`)
    stands where its editor will and is carried as its editor is, so opening it moves
@@ -59,10 +60,8 @@ import {
 } from "../../../readings/resolved-target.js";
 import { blockAt, quoteFrom, segmentsIn } from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
-import { closeLayer } from "../../../dom/focus-layers.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import { holdFocus } from "../../../dom/focus-holds.js";
-import { createStateAtom, readAtom, type AtomRead } from "../../../base/state-atom.js";
 import { coarsePointer } from "../../../base/pointer.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
@@ -95,6 +94,7 @@ import type {
 import type { Anchor } from "../../../../types/domain.js";
 import type { Box } from "../../../base/box.js";
 import type { ResponseState } from "../../composing/surface.js";
+import { boxWithheld } from "../../composing/anchored-comment-box.js";
 import type { SendFrame } from "../../../records/thread/destination.js";
 
 type EditingObserver = (
@@ -119,10 +119,8 @@ export function createFloatingResponsePlacement({
   // stands by too (comment-placement.js).
   const boxPlacement = commentPlacement();
   let boxPositionFrame = 0;
-  // Whether the box the user has is waiting out of view for room to stand
-  // (withholdBox), which the anchored comment box's scope and the selection's rung read through
-  // `get` (`withheld`), and where it takes them back to when it stands again.
-  const boxWithheld = createStateAtom(false);
+  // Where the box the user has takes them back to when it stands again, while it waits
+  // out of view for room (`withholdBox`, the box's `boxWithheld`).
   let boxWithheldFocus: ReturnType<typeof holdFocus> | null = null;
   // What invalidates the placement, a scroll included, invalidates the attachment too.
   const boxPosition = floatingPlacement({
@@ -156,8 +154,9 @@ export function createFloatingResponsePlacement({
     if (boxRegion !== pageScroller) sizes.observe(boxRegion);
     watchedRegion.region = boxRegion;
   }
-  // Carried by its grip, the box stands where the user drops it, relative to its
-  // passage, and its card opens there on Send.
+  // Carried by its grip, which the box's view draws (anchored-comment-box.js), the box
+  // stands where the user drops it, relative to its passage, and its card opens there
+  // on Send.
   const carry = surfaceGrip({
     surface: boxElement,
     bounds: () => commentBoundary({ context: boxContext }),
@@ -172,7 +171,6 @@ export function createFloatingResponsePlacement({
       placeBox();
     },
   });
-  boxElement.append(carry.grip);
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
   const boxField = () => response.composition()?.field ?? null;
@@ -649,7 +647,9 @@ export function createFloatingResponsePlacement({
         carry.placed();
         nativeAttachment = response.open && boxPosition.follows();
         positioned(true);
-        stoodAgain();
+        // In view again, by whichever placement put it there; the user it held goes back
+        // once the box is drawn again (`shown`).
+        boxWithheld.set(false);
         return true;
       })
       .catch((error) => {
@@ -662,29 +662,19 @@ export function createFloatingResponsePlacement({
     return true;
   }
   // Withholds the box while the usable window cannot contain it, keeping its draft,
-  // anchor, side, and caret. Hiding a focused box drops focus to nowhere, so it keeps
-  // the user's place (`holdFocus`) and returns focus when room comes back, unless they
-  // focused something else meanwhile. While the box waits, the anchored comment box's scope and
-  // selection rung stand down; `c` brings it back.
+  // anchor, side, and caret: the box draws itself hidden (anchored-comment-box.js,
+  // `boxWithheld`), which drops a user in it to nowhere in every engine, so the user's
+  // place is held first (`holdFocus`) and returned when room comes back, unless they
+  // focused something else meanwhile. While the box waits, the anchored comment box's
+  // scope and selection rung stand down; `c` brings it back.
   function withholdBox() {
     // Keep the target watch and its native frame: hiding retires the solve, not the
     // subject's lifetime. Its next visibility or geometry change can seat it again.
     nativeAttachment = false;
     boxPosition.supersede();
     if (boxWithheld.peek()) return;
+    boxWithheldFocus = holdFocus(boxElement);
     boxWithheld.set(true);
-    const held = holdFocus(boxElement);
-    closeLayer(() => boxElement.toggleAttribute("data-lf-withheld", true));
-    boxWithheldFocus = held;
-  }
-  // The box is in view again, by whichever placement put it there.
-  function stoodAgain() {
-    if (!boxWithheld.peek()) return;
-    boxWithheld.set(false);
-    boxElement.removeAttribute("data-lf-withheld");
-    const returning = boxWithheldFocus;
-    boxWithheldFocus = null;
-    returning?.();
   }
   const listening = new AbortController();
   let undeclare: (() => void) | null = null;
@@ -736,16 +726,21 @@ export function createFloatingResponsePlacement({
     stop: stopBoxPositioning,
     frame: boxFrameAt,
     withhold: withholdBox,
-    withheld: (get: AtomRead = readAtom) => get(boxWithheld.atom),
     release: () => {
       editingAttachment = null;
       boxContext = null;
       windowPosture = false;
       boxWithheld.set(false);
-      boxElement.removeAttribute("data-lf-withheld");
       boxWithheldFocus = null;
     },
     ready: () => boxElement.hasAttribute("data-lf-placement") && !boxWithheld.peek(),
+    // The box drawn in view again after it waited for room (anchored-comment-box.js,
+    // `FloatingPlace`): the user it held goes back where they were.
+    shown: () => {
+      const returning = boxWithheldFocus;
+      boxWithheldFocus = null;
+      returning?.();
+    },
     mount,
     // The box goes, and everything that followed it with it.
     unmount: () => {
@@ -755,7 +750,7 @@ export function createFloatingResponsePlacement({
       undeclare?.();
       undeclare = null;
       boxWithheldFocus = null;
-      boxWithheld.dispose();
+      boxWithheld.set(false);
     },
   };
 }

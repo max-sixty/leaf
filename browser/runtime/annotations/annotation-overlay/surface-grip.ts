@@ -1,6 +1,8 @@
 /* The grip a floating comment surface is carried by, a band along its edge: the comment
-   box (composing/floating-response.js) and the thread card (margin-card.js).
-   annotation-chrome.css draws the band and bounds where it takes a press.
+   box (composing/floating-response.js) and the thread card (margin-card.js). Each
+   surface's view draws its grip (`.lf-surface-grip`, saying `DRAG_TITLE`, base/voice.js)
+   and its placement hands it here; annotation-chrome.css draws the band and bounds where
+   it takes a press.
 
    While the pointer is down the surface stays under it by a CSS `translate`, held
    inside the boundary its placement would stand it in now (`bounds`), down to the room
@@ -19,7 +21,6 @@
 
    A press on the grip takes no focus, so the comment being written keeps its caret. The
    move is presentation, not a decision, so nothing reaches the log. */
-import { el } from "../../lib/elements.js";
 import { translateAxes } from "../../dom/element-axes.js";
 import { clamp } from "../../lib/rect.js";
 import { cancelAnimation, nextAnimation } from "../../lib/frame-pass.js";
@@ -39,22 +40,17 @@ type Carry = {
   frame: number;
 };
 
-/** What a grip says, which no view drew a button for. */
-export const DRAG_TITLE = "Drag to move";
-
 export function surfaceGrip({
   surface,
-  grip: providedGrip,
+  grip,
   bounds,
   dropped,
 }: {
   surface: HTMLElement;
-  grip?: HTMLElement;
+  grip: HTMLElement;
   bounds: () => Box & { across: (span: { left: number; right: number }) => Box };
   dropped: (box: DOMRect | null) => void;
 }) {
-  const grip = providedGrip ?? el("div", "lf-ui lf-surface-grip");
-  if (!providedGrip) grip.title = DRAG_TITLE;
   const listeners = new AbortController();
   const { signal } = listeners;
   let held: Carry | null = null;
@@ -162,5 +158,5 @@ export function surfaceGrip({
     }
     placed();
   };
-  return { grip, placed, stop };
+  return { placed, stop };
 }

@@ -28,6 +28,14 @@
    leaves it, and the accessibility tree leaves it out, since what it says is where the
    box stands on screen.
 
+   The margin's chrome draws it (`WritingBeacon`, margin-card.js) while the user's keys
+   type into a floating box (`Writing`): the view draws the beacon, shown toward the box
+   or hidden, with its entry's face (`entryFace`), and one Mount on it (`StandBeacon`)
+   follows the caret from box to box, measures where the box stands, writes where the
+   beacon stands as styles on it and tells the view which way it points. The Mount
+   writes the beacon's entry attributes as every margin face's are written
+   (features/contribution-controls.js, `presentContributionHost`).
+
    It is fixed at the window's edge rather than following content, so a script stands
    it: each rendering pass that a change in what the window shows (dom/geometry.js,
    `watchRoom`, a scroll included) or the box crossing the window asks for reads where
@@ -37,19 +45,42 @@
    document, which a card's news and the reply's own lines move; and a box anchored to
    the card and held at the edge by `max()`, which Firefox leaves where it was laid
    out, carrying it with the card through a scroll rather than placing it again. */
-import { presentContributionEntry } from "../../features/contribution-controls.js";
-import { contributionEntry, KINDS } from "../../base/contribution-model.js";
-import { onCurrentLocation } from "../../dom/focus.js";
+import {
+  Atom,
+  AtomRegistry,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import {
+  ContributionValue,
+  entryFace,
+  presentContributionHost,
+  withoutOffer,
+} from "../../features/contribution-controls.js";
+import {
+  contributionEntry,
+  KINDS,
+
+} from "../../base/contribution-model.js";
+import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { standsFor } from "../../dom/press.js";
-import { typesText } from "../../dom/focus-targets.js";
+import { deepFocus, typesText } from "../../dom/focus-targets.js";
 import { floatingBox, bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { keeps, layoutPx, inlineStyle } from "../../lib/keeps.js";
-import { offerActionElement } from "../../lib/controls.js";
+import { layoutPx, inlineStyle } from "../../lib/keeps.js";
+import { offerAttributes } from "../../lib/controls.js";
+import { actionClass } from "../../lib/control-faces.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
-import { chromeRoot, chromeForeground } from "../../base/chrome.js";
-import { move } from "../../dom/dom-move.js";
 
+const Towards = Schema.Literals(["up", "down"]);
 
 
 const WORDS = {
@@ -57,91 +88,153 @@ const WORDS = {
   down: "Comment box below",
 }         ;
 
-export function createWritingBeacon() {
-  const beacon = offerActionElement(
-    document.createElement("span"),
-    "entry",
-    "lf-writing-beacon",
-  );
-  beacon.setAttribute("aria-hidden", "true");
-  keeps(beacon, "data-lf-kinds", "comment");
-  keeps(beacon, "hidden", "");
-  beacon.addEventListener("mousedown", (event) => event.preventDefault());
-  standsFor(beacon, () => field);
-  beacon.onclick = () => {
-    if (field) bringBackSurfaceOf(field);
-  };
-  let drawn                 = null;
-  // The text field holding the caret in a floating box, and the watch on its box.
-  let field                 = null;
-  let unwatch                      = null;
-  let pending = 0;
-  const schedule = () => {
-    pending ||= nextRender(stand);
-  };
-  // The box crossing the window by a change of layout, with no scroll.
-  const crossing = new IntersectionObserver(schedule);
+// The text field holding the caret in a floating box, where `node` is one.
+const writingField = (node                ) =>
+  node && typesText(node) && floatingBox(node) ? node : null;
 
-  onCurrentLocation((node) => {
-    const box = node && typesText(node) ? floatingBox(node) : null;
-    const next = box ? node : null;
-    if (next === field) return;
-    field = next;
-    crossing.disconnect();
-    if (box) {
-      crossing.observe(box);
-      unwatch ??= watchRoom(schedule);
-    } else {
-      unwatch?.();
-      unwatch = null;
-    }
-    schedule();
+/** Whether the user's keys type into a comment box floating over the page, while which
+ *  the margin's chrome draws the beacon. */
+export const Writing = UiAtom.share(
+  Atom.make((get) => writingField(focused(get)) !== null),
+  { name: "WritingBeacon.writing" },
+);
+
+// The beacon's entry each way, which wears a thread's face and says where the box stands.
+const beaconEntry = (towards         ) =>
+  contributionEntry({
+    key: `beacon:${towards}`,
+    icon: KINDS.comment.icon,
+    label: WORDS[towards],
+    behavior: "disclosure",
+    rank: "reading",
   });
+const ENTRIES = { up: beaconEntry("up"), down: beaconEntry("down") };
 
-  function stand() {
-    cancelRender(pending);
-    pending = 0;
-    const frame = field && floatingBox(field);
-    const box = frame?.getBoundingClientRect();
-    if (!frame || !box?.width || seenRect(frame, new Map())) return draw(null);
-    const view = layoutWindow();
-    const left = Math.min(Math.max(box.left, view.left), view.right);
-    const shown = shownWindow({
-      viewport: "layout",
-      across: { left, right: left + beacon.offsetWidth },
-    });
-    draw({
-      towards: box.top + box.bottom < view.top + view.bottom ? "up" : "down",
-      left,
-      head: shown.top - view.top,
-      foot: view.bottom - shown.bottom,
-    });
-  }
+// Stands the beacon toward the box holding the caret while the user sees none of it
+// (header), reporting which way it points, or null where it stands nowhere; and writes
+// the entry the view draws (`entry`) on it.
+const StandBeacon = Mount.makeStream(
+  "WritingBeacon.stand",
+  { args: { entry: ContributionValue } },
+  (beacon             , _first, changes) =>
+    Stream.callback                                                  ((queue) =>
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        // The text field holding the caret in a floating box.
+        let field                 = null;
+        let pending = 0;
+        let told                 = null;
+        standsFor(beacon, () => field);
+        const schedule = () => {
+          pending ||= nextRender(stand);
+        };
+        // The box crossing the window by a change of layout, with no scroll.
+        const crossing = new IntersectionObserver(schedule);
+        const follow = (node                ) => {
+          const next = writingField(node);
+          if (next === field) return;
+          field = next;
+          crossing.disconnect();
+          if (next) crossing.observe(floatingBox(next) );
+          schedule();
+        };
+        const unwatch = watchRoom(schedule);
+        const unfollow = onCurrentLocation(follow);
+        follow(focused((atom) => registry.get(atom)));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            unfollow();
+            unwatch();
+            crossing.disconnect();
+            cancelRender(pending);
+          }),
+        );
 
-  function draw(
-    at                                                                       ,
-  ) {
-    keeps(beacon, "hidden", at ? null : "");
-    if (!at) return;
-    const { towards } = at;
-    if (!beacon.isConnected) move(chromeRoot, beacon, chromeForeground);
-    keeps(beacon, "data-lf-towards", towards);
-    const style = inlineStyle(beacon);
-    style.setProperty("--lf-beacon-left", layoutPx(at.left));
-    style.setProperty("--lf-beacon-head", layoutPx(at.head));
-    style.setProperty("--lf-beacon-foot", layoutPx(at.foot));
-    if (drawn === towards) return;
-    drawn = towards;
-    presentContributionEntry(
-      beacon,
-      contributionEntry({
-        key: `beacon:${towards}`,
-        icon: KINDS.comment.icon,
-        label: WORDS[towards],
-        behavior: "disclosure",
-        rank: "reading",
+        function stand() {
+          cancelRender(pending);
+          pending = 0;
+          const frame = field && floatingBox(field);
+          const box = frame?.getBoundingClientRect();
+          if (!frame || !box?.width || seenRect(frame, new Map())) return tell(null);
+          const view = layoutWindow();
+          const left = Math.min(Math.max(box.left, view.left), view.right);
+          const shown = shownWindow({
+            viewport: "layout",
+            across: { left, right: left + beacon.offsetWidth },
+          });
+          const style = inlineStyle(beacon);
+          style.setProperty("--lf-beacon-left", layoutPx(left));
+          style.setProperty("--lf-beacon-head", layoutPx(shown.top - view.top));
+          style.setProperty("--lf-beacon-foot", layoutPx(view.bottom - shown.bottom));
+          tell(box.top + box.bottom < view.top + view.bottom ? "up" : "down");
+        }
+        function tell(towards                ) {
+          if (towards === told) return;
+          told = towards;
+          Queue.offerUnsafe(queue, towards);
+        }
+
+        yield* Stream.runForEach(changes, ({ entry }) =>
+          Effect.sync(() =>
+            presentContributionHost(beacon, entry                     , {
+              writesRelation: false,
+              writesSeat: false,
+            }),
+          ),
+        );
       }),
-      { writesRelation: false, writesSeat: false },
-    );
-  }
-}
+    ),
+);
+
+// A press brings back the box the user's keys type into, as typing would: the press
+// takes no focus, so the caret is still in its field.
+const BringBack = Command.make("WritingBeacon.bringBack", { args: {} }, () =>
+  Effect.sync(() => {
+    const field = writingField(deepFocus());
+    if (field) bringBackSurfaceOf(field);
+    return Component.noop;
+  }),
+);
+
+const BeaconMessage = UiSchema.TaggedEnum({
+  Stood: { towards: Schema.NullOr(Towards) },
+  Pressed: {},
+});
+
+/** The beacon, which the margin's chrome draws while the user writes in a floating box
+ *  (header). */
+export const WritingBeacon = Html.component({
+  name: "WritingBeacon",
+  model: Schema.NullOr(Towards),
+  message: BeaconMessage,
+}).make({
+  init: () => null,
+  update: {
+    Stood: (_, { towards }) => towards,
+    Pressed: ($) => $.run(BringBack.make({})),
+  },
+  view: (h, towards) => {
+    const entry = ENTRIES[towards ?? "up"];
+    return h.span
+      .attrs(
+        withoutOffer(
+          offerAttributes(
+            "span",
+            actionClass("entry", "lf-writing-beacon lf-margin-entry"),
+          ),
+        ),
+      )
+      .attr("aria-hidden", "true")
+      .attr("data-lf-kinds", "comment")
+      .attr("data-lf-towards", towards ?? undefined)
+      .attr("hidden", towards ? undefined : "")
+      .on("mousedown", () => undefined, { preventDefault: "always" })
+      .on("click", BeaconMessage.Pressed())
+      .onMount(
+        StandBeacon({ entry }).pipe(
+          Mount.map((towards) => BeaconMessage.Stood({ towards })),
+        ),
+      )
+      .children(entryFace(h, entry));
+  },
+});

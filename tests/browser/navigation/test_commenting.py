@@ -843,6 +843,39 @@ def test_the_box_waits_for_the_press_with_no_room_beside_its_target(browser, ser
     expect(page.locator(".lf-response-control")).to_be_focused()
 
 
+A_PARAGRAPH = leaf_page(
+    "A paragraph",
+    '<h1>A paragraph</h1><p id="words">The words a comment is about.</p>',
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_an_open_box_left_no_room_waits_with_its_words_and_takes_the_caret_back(
+    engine, request, serve
+):
+    """An open comment box the window leaves no room for waits out of sight with what
+    the user wrote, and the user lets go of it with the box; once room comes back, so do
+    the box and the caret, where they left it, so the next letter goes on where they
+    were typing (floating-response.js, `withholdBox`)."""
+    page = open_page(request.getfixturevalue(engine), serve(A_PARAGRAPH))
+    resized(page, 1440, 800)
+    page.locator("#words").click(modifiers=["Alt"], position={"x": 40, "y": 8})
+    field = page.locator(".lf-response-control")
+    expect(field).to_be_focused()
+    page.keyboard.type("Keep these words")
+    page.keyboard.press("ArrowLeft")
+    box = page.locator(".lf-anchored-comment-box")
+    resized(page, 1440, 90)
+    expect(page.locator(".lf-anchored-comment-box[data-lf-withheld]")).to_have_count(1)
+    expect(box).to_be_hidden()
+    expect(field).not_to_be_focused()
+    resized(page, 1440, 800)
+    expect(page.locator(".lf-anchored-comment-box[data-lf-withheld]")).to_have_count(0)
+    expect(field).to_be_focused()
+    page.keyboard.type("!")
+    expect(field).to_have_js_property("value", "Keep these word!s")
+
+
 A_TALL_ASK = AN_ASK_THEN_READING.replace(
     "</lf-options></lf-group>",
     '</lf-options><div style="height:3000px">Why each route</div></lf-group>',

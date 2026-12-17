@@ -92,7 +92,7 @@ def test_a_rewrite_of_a_comment_just_sent_is_the_reply_box(browser, serve):
     page = open_page(browser, serve(LONG_PAGE))
     resized(page, 1200, 900)
     page.locator("#p1").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.click()
     write(
         field,
@@ -1186,12 +1186,14 @@ def test_a_card_s_edit_tapped_in_firefox_opens_its_rewrite(firefox_browser, serv
     expect(card).to_be_visible()
 
 
-@pytest.mark.parametrize("previous", ["reply-after-empty-composer", "drawing"])
+@pytest.mark.parametrize(
+    "previous", ["reply-after-empty-anchored-comment-box", "drawing"]
+)
 def test_a_discarded_rewrite_hands_resume_writing_back(browser, serve, previous):
     """Resume writing must not return to a rewrite Discard has thrown away, reopening
     it on the message's own words, ahead of the reply the user had been writing. A rewrite
     discarded hands Resume writing back to the place written in before it, including
-    a drawing whose accompanying words are still empty. An emptied composer between
+    a drawing whose accompanying words are still empty. An emptied anchored comment box between
     the reply and rewrite has nothing to resume and must not take the reply's place."""
     page, _, message = _rewrite_surface(browser, serve, "panel")
     reply = page.locator(PANEL_REPLY)
@@ -1199,7 +1201,7 @@ def test_a_discarded_rewrite_hands_resume_writing_back(browser, serve, previous)
     if previous == "drawing":
         page.keyboard.press("Escape")
         draw_over(page, page.locator("#cd-q"))
-        resume = page.locator(".lf-fab-input")
+        resume = page.locator(".lf-response-control")
         expect(resume).to_be_focused()
         expect(page.locator(".lf-drawing-pending")).to_have_count(1)
         page.keyboard.press("Escape")
@@ -1209,7 +1211,7 @@ def test_a_discarded_rewrite_hands_resume_writing_back(browser, serve, previous)
         page.keyboard.type("A reply in progress")
         page.keyboard.press("Escape")
         page.locator("#cd-lede").click(modifiers=["Alt"])
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
         field.click()
         page.keyboard.type("x")
         page.keyboard.press("Backspace")
@@ -1950,7 +1952,7 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     )
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     held[0].continue_()
-    expect(root.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    expect(root.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
 
@@ -1971,7 +1973,7 @@ def test_a_rewrite_s_picture_comes_into_view_as_it_arrives(browser, serve):
     page.keyboard.down("ControlOrMeta")
     dispatch_paste(editor, pixels, count=3)
     page.keyboard.up("ControlOrMeta")
-    pictures = root.locator(".lf-msg-editor .lf-composer-media-item")
+    pictures = root.locator(".lf-msg-editor .lf-compose-media-item")
     expect(pictures).to_have_count(3)
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     shown = transcript.bounding_box()
@@ -2007,7 +2009,7 @@ def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, 
     assert len(events_model.read_events(serve.page_dir)) == edits
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         held.pop().continue_()
-    expect(message.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    expect(message.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
     expect(save).to_have_attribute("aria-disabled", "false")
     with sending(page, "the rewrite saved with its picture"):
         save.click()
@@ -2056,7 +2058,7 @@ def test_a_picture_landing_after_its_rewrite_closed_keeps_the_message_s_words(
     expect(message.locator(".lf-msg-text")).to_have_text("Fit the west bracket.")
     message.locator(".lf-msg-text").dblclick()
     expect(editor).to_have_js_property("value", "Fit the north bracket.")
-    expect(message.locator(".lf-msg-editor .lf-composer-media-item")).to_have_count(1)
+    expect(message.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
     expect_panel_says(
         page,
         "This message changed since this edit began. "

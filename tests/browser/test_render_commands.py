@@ -1617,7 +1617,7 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
     page.keyboard.press("Escape")
     expect(options).not_to_be_visible()
     expect(patch.locator(".lf-shotdiff").last).to_be_hidden()
-    # Reading or pointing at evidence cannot silently switch comparison modes.
+    # Reading or pointing at evidence cannot silently switch the versions Changes compares.
     patch.locator(".lf-shotpixels").click(position={"x": 10, "y": 10})
     expect(pixels).to_have_attribute("aria-checked", "true")
     expect(patch.locator(".lf-shotpixels")).to_be_visible()

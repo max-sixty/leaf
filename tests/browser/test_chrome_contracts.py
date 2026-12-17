@@ -237,12 +237,12 @@ def test_a_compact_comment_keeps_no_room_for_send_under_a_mouse(browser, serve):
     )
     resized(page, 346, 900)
     page.locator("#passage").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
 
     def resting_box():
         rendered(page)
-        wait_for_probe(page, "restingIn", ".lf-fab-bar")
+        wait_for_probe(page, "restingIn", ".lf-anchored-comment-box")
         return field.bounding_box()
 
     page.keyboard.insert_text("this is a nice feature; is it in leaf, or you")
@@ -288,7 +288,7 @@ def test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome(
         lambda: root.evaluate("html => html.style.setProperty('--lf-test-probe', '1')")
     )
     page.locator("#p1").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(root).to_have_attribute("data-lf-floating-editor", "")
     # Tab leaves the field for the bar's next control.
@@ -302,7 +302,7 @@ def test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome(
 
 
 def test_opening_and_closing_page_search_restyles_only_the_chrome(browser, serve):
-    """Opening search runs the target picker's arm writer (aim.js, `armChanged`),
+    """Opening search runs Select mode's arm writer (aim.js, `armChanged`),
     which hides the Design legend's tags while the picker stands. It wrote that as a
     custom property on the root, so the first open, which wrote its first value,
     restyled every element (state/root-state.js): 6 to 11 s in Firefox on a page of thirty
@@ -370,7 +370,7 @@ def test_hiding_and_showing_annotations_restyles_only_the_chrome(browser, serve)
 
 
 def test_a_page_mode_restyles_only_what_the_pointer_is_over(browser, serve):
-    """Holding ⌥, the target picker and Design mode arm the page, and over an item the
+    """Holding ⌥, Select mode and Design mode arm the page, and over an item the
     hand and the aim's box say a press takes it; in Draw mode and Capture area the
     crosshair says a press draws or drags out an area. An arrow on `body` for the words
     no item holds restyled every element each time the page armed or disarmed, 1.0 to
@@ -426,7 +426,7 @@ def test_a_page_mode_restyles_only_what_the_pointer_is_over(browser, serve):
     moves["Draw mode out"] = restyled(lambda: page.keyboard.press("Escape"))
     expect(root).not_to_have_attribute("data-lf-draw-mode", "")
     capture = panel_menu(page, "annotate").locator(
-        '.lf-fp-item[data-lf-row="command:capture.region.open"]'
+        '.lf-fp-item[data-lf-row="command:capture.area.open"]'
     )
     # Entered from the row by key, with the pointer resting on the words as for each
     # mode above: a click would leave the pointer wherever the row stood, and over the
@@ -434,10 +434,10 @@ def test_a_page_mode_restyles_only_what_the_pointer_is_over(browser, serve):
     page.mouse.move(box["x"] + 20, box["y"] + box["height"] / 2)
     capture.focus()
     moves["Capture area in"] = restyled(lambda: page.keyboard.press("Enter"))
-    expect(root).to_have_attribute("data-lf-region-capture", "")
+    expect(root).to_have_attribute("data-lf-capture-area", "")
     expect(words).to_have_css("cursor", "crosshair")
     moves["Capture area out"] = restyled(lambda: page.keyboard.press("Escape"))
-    expect(root).not_to_have_attribute("data-lf-region-capture", "")
+    expect(root).not_to_have_attribute("data-lf-capture-area", "")
     assert max(moves.values()) < whole / 4, {**moves, "whole page": whole}
 
 
@@ -514,7 +514,7 @@ def comment_ready(browser, serve, sections: int):
       getSelection().setBaseAndExtent(words, 0, words, 10);
     }""")
     page.keyboard.press("c")
-    page.locator(".lf-composer leaf-text").focus()
+    page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     page.keyboard.insert_text("Why this section?")
     rendered(page)
     return page
@@ -649,7 +649,7 @@ def test_writing_in_a_comment_box_over_the_window_foot_moves_no_words(
     words.evaluate("n => scrollBy(0, n.getBoundingClientRect().top - 740)")
     rendered(page)
     words.click(modifiers=["Alt"], position={"x": 40, "y": 8})
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     rendered(page)
     scrolled = page.evaluate("scrollY")
@@ -735,10 +735,10 @@ FIRST_LINE = """box => {
 @pytest.mark.parametrize(
     "engine,surface",
     [
-        ("firefox_browser", "composer"),
+        ("firefox_browser", "anchored-comment-box"),
         ("firefox_browser", "card"),
         ("firefox_browser", "panel"),
-        ("browser", "composer"),
+        ("browser", "anchored-comment-box"),
     ],
 )
 def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
@@ -760,9 +760,9 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     words = page.locator("#p40")
     words.evaluate("n => scrollBy(0, n.getBoundingClientRect().top - 300)")
     rendered(page)
-    if surface == "composer":
+    if surface == "anchored-comment-box":
         words.click(modifiers=["Alt"], position={"x": 40, "y": 8})
-        box = page.locator(".lf-fab-input")
+        box = page.locator(".lf-response-control")
     elif surface == "card":
         page.locator('[data-lf-margin-for="p40"] .lf-margin-marker').click()
         box = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
@@ -832,10 +832,10 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
         ),
         init_script=KEEP_ROOTS,
     )
-    # Wider right margin at 1200px seats the composer beside prose, narrowing max-width.
+    # Wider right margin at 1200px seats the anchored comment box beside prose, narrowing max-width.
     resized(page, 1440, 900)
     page.locator("#passage").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
 
     with subtests.test("a caret at a line's end paints inside the field"):
@@ -847,7 +847,7 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
         # under Send.
         # Chromium and WebKit pull a line-end caret back inside the line's block, and
         # WebKit has no `overflow-clip-margin` to read.
-        box = page.locator(".lf-fab-bar .lf-compose-field")
+        box = page.locator(".lf-anchored-comment-box .lf-compose-field")
         least = box.bounding_box()
         page.keyboard.insert_text(
             "it's not really a feed as much as a list? I see a feed as a stream of"
@@ -862,7 +862,7 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
         page.keyboard.press("ControlOrMeta+a")
         page.keyboard.insert_text(first_line)
         page.wait_for_function(
-            "line => document.querySelector('.lf-fab-bar .lf-compose-field')"
+            "line => document.querySelector('.lf-anchored-comment-box .lf-compose-field')"
             ".getBoundingClientRect().height < line",
             arg=least["height"] + 0.5,
         )
@@ -1066,7 +1066,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     }""")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     # A finger's selection is quoted in the panel's field, a tap on which comments on
     # it.
     comment = selection_field(page)
@@ -1074,9 +1074,9 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     assert box and 0 <= box["y"] < page.evaluate("innerHeight"), box
     before_scroll = page.evaluate("scrollY")
     comment.tap()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     placed = page.evaluate("""() => {
-      const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+      const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
       const paragraph = document.getElementById('p6').getBoundingClientRect();
       return {barTop: bar.top, barBottom: bar.bottom, paragraphTop: paragraph.top};
     }""")
@@ -1397,10 +1397,10 @@ def test_words_in_a_threaded_page_element_stay_selectable_beside_threads(
     )
     selected = page.evaluate("getSelection().toString()")
     assert selected.strip() and selected in paragraph.inner_text()
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer leaf-text")).to_be_focused()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(selected)
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).to_be_focused()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(selected)
 
 
 # A wide page of a body and its side track: a long body beside a short track the page
@@ -1851,7 +1851,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     }""")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_hidden()
     # The panel's field quotes the selection, where the finger that made it finds it,
     # and the leaf keeps its place; the leaf's menu stays shut.
@@ -1866,7 +1866,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     expect(field).to_be_focused()
     write(field, "From a phone")
     with sending(page, "the comment"):
-        page.locator(".lf-fab-bar").get_by_role(
+        page.locator(".lf-anchored-comment-box").get_by_role(
             "button", name="Comment", exact=True
         ).tap()
     [comment] = [
@@ -1888,7 +1888,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
 def test_a_draft_wears_the_faces_its_sent_message_wears(
     browser, serve, surface, scheme
 ):
-    """The composer's Markdown preview draws each construct the way the message will.
+    """The anchored comment box's Markdown preview draws each construct the way the message will.
 
     The preview stands in the field's closed shadow root, where the theme's element
     rules do not reach, so it reads the faces from the theme's tokens instead of

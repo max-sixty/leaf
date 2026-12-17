@@ -135,8 +135,8 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
         pane_scroll_behavior(page, page.locator("#notes"), "flow")
         box = page.locator("#note").bounding_box()
         select(page, (box["x"] + 2, box["y"] + 10), (box["x"] + 150, box["y"] + 10))
-        page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-fab-input"), "Why this?")
+        page.locator(".lf-response-control").click()
+    write(page.locator(".lf-response-control"), "Why this?")
     with sending(page, "comment"):
         page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
@@ -256,17 +256,17 @@ def test_send_grows_thread_around_the_words(
     rendered(page)
     if long == "scrolled":
         # The user reads back to the start of a long draft before sending it.
-        page.locator(".lf-fab-input").evaluate("el => el.scrollTo({top: 0})")
+        page.locator(".lf-response-control").evaluate("el => el.scrollTo({top: 0})")
         rendered(page)
     if options:
         page.keyboard.press("Tab")
         rendered(page)
-        page.locator(".lf-fab-input").focus()
+        page.locator(".lf-response-control").focus()
         rendered(page)
     if long == "passage":
         assert FIRST_LINE.line(page)["bottom"] > 0
     page.evaluate("""() => {
-      const input = document.querySelector('.lf-fab-input');
+      const input = document.querySelector('.lf-response-control');
       const blockRects = node => {
         const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
         const nodes = [];
@@ -298,7 +298,7 @@ def test_send_grows_thread_around_the_words(
       const editor = window.editorRoots.get(input).querySelector('.cm-content');
       window.beforeWords = rects(editor);
       window.beforePageScroll = scrollY;
-      const bar = document.querySelector('.lf-fab-bar');
+      const bar = document.querySelector('.lf-anchored-comment-box');
       const style = getComputedStyle(bar);
       const field = bar.querySelector('.lf-compose-field').getBoundingClientRect();
       const left = parseFloat(style.paddingLeft), right = parseFloat(style.paddingRight);
@@ -325,7 +325,7 @@ def test_send_grows_thread_around_the_words(
     }""")
     with sending(page, "comment"):
         if touch:
-            page.locator(".lf-fab-bar").get_by_role(
+            page.locator(".lf-anchored-comment-box").get_by_role(
                 "button", name="Comment", exact=True
             ).tap()
         else:

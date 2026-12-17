@@ -2,7 +2,7 @@
    (panel/panel-host.js, `FloatingPanel`): it renders `<leaf-floating-panel>` and its
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner fold mark — and renders every panel view
-   (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
+   (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `queueView`) and Threads' held-news notice inline as plain view functions.
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
@@ -102,8 +102,10 @@ import {
 import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
-import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
-import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
+import {
+  AnchoredCommentBox,
+  CommentSeat,
+} from "../annotations/composing/anchored-comment-box.js";
 import { attachPanelLeaf, drawnPanelLeaf, PanelSeat } from "./panel-trigger.js";
 import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
@@ -223,10 +225,6 @@ const PanelStageBody = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("versions"),
     props: VersionsListProps,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("pages"),
-    props: PagesListProps,
   }),
   Schema.Struct({
     kind: Schema.Literal("menu"),
@@ -604,10 +602,6 @@ export function panelWalkModel(stage: PanelStageProps | null, searchMode = "") {
     }
     case "versions":
       return versionsWalkModel(body.props);
-    case "pages": {
-      const stops = pagesWalkStops(body.props);
-      return { ...empty, stops, rovingKeys: stops };
-    }
     case "errors":
     case "thread":
       return empty;
@@ -1482,7 +1476,6 @@ const stageView = (
     return base.children(errorsListView(h, body.props, onErrorsEvent));
   if (body.kind === "versions")
     return base.children(versionsListView(h, body.props, onVersionsEvent));
-  if (body.kind === "pages") return base.children(pagesListView(h, body.props));
   if (body.kind === "menu")
     return base.children(
       menuView(h, body.props, onMenuEvent, {
@@ -2487,13 +2480,13 @@ export const FloatingPanelView = Html.component({
                     // The anchored comment box's home on a page that draws its own
                     // annotations (`data-annotations="page"`), where the page gives the box
                     // no seat of its own and no widget's outlet draws it
-                    // (annotations/composing/comment-bar.js). While its composer is open it
+                    // (annotations/composing/anchored-comment-box.js). While its anchored comment box is open it
                     // stands in the field's place, as each destination's own editor does
                     // there: its words go to a new thread on the passage it quotes, which
                     // the box says. The field comes back when the box closes, while a view
                     // is open above the row, whose field it is, and while the field quotes
                     // words selected on the page, which a press there comments on. Which of
-                    // the two shows is the stylesheet's reading of the composer's own open
+                    // the two shows is the stylesheet's reading of the anchored comment box's own open
                     // state and the row's `data-lf-offers` (floating-panel.css), so the box
                     // seated in the page, or put away, moves nothing here. Rejected: a view
                     // of its own above the row, which stood a second field over the panel's
@@ -2503,7 +2496,7 @@ export const FloatingPanelView = Html.component({
                       .class("lf-fp-response")
                       .children(
                         h.reads.comment === "panel"
-                          ? CommentBar(h, {
+                          ? AnchoredCommentBox(h, {
                               key: "comment",
                               props: { surface: "panel" },
                             })

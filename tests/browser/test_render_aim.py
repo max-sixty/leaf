@@ -140,13 +140,13 @@ AIM_PRESS_CASES = (
 
 def open_compact_comment(page, text=None):
     """Read the in-place comment field after an aimed press."""
-    bar = page.locator(".lf-fab-bar")
-    field = page.locator(".lf-fab-input")
-    composer = page.locator(".lf-composer")
+    bar = page.locator(".lf-anchored-comment-box")
+    field = page.locator(".lf-response-control")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     expect(bar).to_be_visible()
     expect(field).to_be_visible()
     expect(field).to_be_focused()
-    expect(composer).to_have_attribute("data-lf-open", "")
+    expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
     if text is None:
         return field
     else:
@@ -154,7 +154,7 @@ def open_compact_comment(page, text=None):
         expect(field).to_have_js_property("value", text)
         expect(field).to_be_focused()
         expect(bar).to_be_visible()
-        expect(composer).to_have_attribute("data-lf-open", "")
+        expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
     return field
 
 
@@ -186,7 +186,7 @@ def test_a_compact_comment_carries_its_box_into_the_inline_thread(browser, serve
     )
     # One line of words and the frame's padding on either side, inside its one-pixel
     # edge (browser/AGENTS.md, "Shared containers determine control dimensions").
-    box = page.locator(".lf-fab-bar .lf-compose-field")
+    box = page.locator(".lf-anchored-comment-box .lf-compose-field")
     assert box.bounding_box()["height"] == box.evaluate(
         """box => { const style = getComputedStyle(box);
           return parseFloat(style.getPropertyValue('--lf-line'))
@@ -249,7 +249,7 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
         "footer { position: absolute; top: 0; left: 0; }</style></head>",
     ).replace("</body>", "<footer>Draft</footer></body>")
     page = open_page(browser, serve(source))
-    # 900 leaves the composer no side lane, so it takes the vertical route; at 1200 the
+    # 900 leaves the anchored comment box no side lane, so it takes the vertical route; at 1200 the
     # root's margin can put it 40px left of its lane, over the item.
     resized(page, width, 900)
 
@@ -279,16 +279,18 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     placed = page.evaluate(
         """() => {
           const target = document.getElementById('lq-keep').getBoundingClientRect();
-              const box = document.querySelector('.lf-fab-input').getBoundingClientRect();
+              const box = document.querySelector('.lf-response-control').getBoundingClientRect();
           const overlaps = target.left < box.right && box.left < target.right
               && target.top < box.bottom && box.top < target.bottom;
           return { left: box.left, right: box.right, overlaps, width: innerWidth };
         }"""
     )
     assert 0 <= placed["left"] < placed["right"] <= placed["width"], (
-        f"the composer is outside the viewport: {placed}"
+        f"the anchored comment box is outside the viewport: {placed}"
     )
-    assert not placed["overlaps"], f"the composer covers its aimed element: {placed}"
+    assert not placed["overlaps"], (
+        f"the anchored comment box covers its aimed element: {placed}"
+    )
 
 
 @pytest.mark.parametrize("width", [1440, 390])
@@ -330,15 +332,17 @@ def test_a_growing_text_comment_keeps_its_side_and_the_page_still(
         }"""
     )
     select(page, *points)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     compact = field.bounding_box()
-    placement = page.locator(".lf-fab-bar").get_attribute("data-lf-placement")
+    placement = page.locator(".lf-anchored-comment-box").get_attribute(
+        "data-lf-placement"
+    )
     before_scroll = page.evaluate("scrollY")
     clear = """() => {
           const target = document.getElementById('passage').getBoundingClientRect();
-          const field = document.querySelector('.lf-fab-input').getBoundingClientRect();
+          const field = document.querySelector('.lf-response-control').getBoundingClientRect();
           return field.right <= target.left || field.left >= target.right
             || field.bottom <= target.top || field.top >= target.bottom;
         }"""
@@ -352,7 +356,10 @@ def test_a_growing_text_comment_keeps_its_side_and_the_page_still(
     expect(field).to_have_js_property("value", content)
     rendered(page)
     expanded = field.bounding_box()
-    assert page.locator(".lf-fab-bar").get_attribute("data-lf-placement") == placement
+    assert (
+        page.locator(".lf-anchored-comment-box").get_attribute("data-lf-placement")
+        == placement
+    )
     assert page.evaluate("scrollY") == before_scroll
     # It widens with its words as far as its room on that side, and grows downward
     # past that (`test_a_box_widens_with_its_words_and_send_keeps_their_lines`).
@@ -408,10 +415,10 @@ def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser,
         }"""
     )
     select(page, *points)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", "top-start")
     before_scroll = page.evaluate("scrollY")
 
@@ -488,7 +495,7 @@ def test_a_comment_on_a_scrolled_away_paragraph_returns_with_resume(browser, ser
         }"""
     )
     select(page, *points)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     write(field, "A short note.\nSecond line.\nThird line.")
@@ -502,7 +509,10 @@ def test_a_comment_on_a_scrolled_away_paragraph_returns_with_resume(browser, ser
     scroll_settled(page)
 
     assert not _draft_in_view(page, "A short note.\nSecond line.\nThird line.")
-    assert page.locator(".lf-fab-bar").get_attribute("data-lf-plane") == "page"
+    assert (
+        page.locator(".lf-anchored-comment-box").get_attribute("data-lf-plane")
+        == "page"
+    )
     page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.press("i")
@@ -532,7 +542,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
     paragraph = page.locator("#rn-console-why")
     paragraph.click(modifiers=["Alt"])
     field = open_compact_comment(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     compact = bar.bounding_box()
     compact_scroll = page.evaluate("scrollY")
     placement = bar.get_attribute("data-lf-placement")
@@ -540,7 +550,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
     write(field, "easato" * 30)
     page.wait_for_function(
         """height => {
-          const field = document.querySelector('.lf-fab-input');
+          const field = document.querySelector('.lf-response-control');
           return field.clientHeight === field.scrollHeight && field.clientHeight > height;
         }""",
         arg=compact_height,
@@ -557,7 +567,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
 
     peers = page.evaluate(
         """() => {
-          const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+          const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
           const overlaps = node => {
             const r = node.getBoundingClientRect();
             return r.width && r.height && r.width <= 64 && r.height <= 64 &&
@@ -601,7 +611,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
     write(field, "A bounded draft remains reachable. " * 200)
     page.wait_for_function(
         """() => {
-          const field = document.querySelector('.lf-fab-input');
+          const field = document.querySelector('.lf-response-control');
           return field.scrollHeight > field.clientHeight;
         }"""
     )
@@ -640,9 +650,9 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
 # its scroll (the first line stands at that top only while the field is unscrolled), and
 # The visible action's top.
 SIDE_COMMENT = """() => {
-  const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
-  const field = document.querySelector('.lf-fab-input');
-  const send = document.querySelector('.lf-fab-bar .lf-compose-submit');
+  const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
+  const field = document.querySelector('.lf-response-control');
+  const send = document.querySelector('.lf-anchored-comment-box .lf-compose-submit');
   return {top: bar.top, bottom: bar.bottom, field: field.getBoundingClientRect().top,
           height: field.getBoundingClientRect().height, scrolled: field.scrollTop,
           send: send.getBoundingClientRect().top};
@@ -680,7 +690,7 @@ def test_a_side_comment_near_the_window_s_foot_holds_its_foot_and_grows_up(
     rendered(page)
     passage.click(modifiers=["Alt"])
     field = open_compact_comment(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     assert bar.get_attribute("data-lf-placement") == "right-start"
     assert (
         bar.evaluate(
@@ -709,10 +719,10 @@ def test_a_side_comment_near_the_window_s_foot_holds_its_foot_and_grows_up(
 # Where the side comment's outline is drawn, its top and its foot, and its first line
 # of words and its Send's foot.
 SIDE_COMMENT_DRAWN = r"""() => {
-  const at = document.querySelector('.lf-fab-bar .lf-compose-field').getBoundingClientRect();
-  const host = document.querySelector('.lf-fab-input');
+  const at = document.querySelector('.lf-anchored-comment-box .lf-compose-field').getBoundingClientRect();
+  const host = document.querySelector('.lf-response-control');
   const words = window.editorRoots.get(host).querySelector('.cm-line');
-  const send = document.querySelector('.lf-fab-bar .lf-compose-submit');
+  const send = document.querySelector('.lf-anchored-comment-box .lf-compose-submit');
   return {
     top: at.top,
     foot: at.bottom,
@@ -756,7 +766,7 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     rendered(page)
     passage.click(modifiers=["Alt"])
     open_compact_comment(page, "Line 0")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     foot = bar.evaluate(
         """async node => {
           const {left, right} = node.getBoundingClientRect();
@@ -772,19 +782,19 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
         lines += 1
         rendered(page)
     box_motions = (
-        "() => document.querySelector('.lf-fab-bar .lf-compose-field')"
+        "() => document.querySelector('.lf-anchored-comment-box .lf-compose-field')"
         ".getAnimations().length"
     )
     stood = page.evaluate(SIDE_COMMENT_DRAWN)
     page.keyboard.press("Shift+Enter")
     page.wait_for_function(
-        "top => document.querySelector('.lf-fab-bar')"
+        "top => document.querySelector('.lf-anchored-comment-box')"
         ".getBoundingClientRect().top < top - 0.5",
         arg=stood["top"],
     )
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
     grown = page.evaluate(SIDE_COMMENT_DRAWN)
-    laid = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
+    laid = page.locator(".lf-anchored-comment-box .lf-compose-field").bounding_box()
     assert page.evaluate(box_motions) == 0
     assert [grown["top"], grown["foot"]] == pytest.approx(
         [laid["y"], laid["y"] + laid["height"]], abs=1
@@ -796,7 +806,7 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     stood = page.evaluate(SIDE_COMMENT_DRAWN)
     page.keyboard.press("Backspace")
     page.wait_for_function(
-        "top => document.querySelector('.lf-fab-bar .lf-compose-field')"
+        "top => document.querySelector('.lf-anchored-comment-box .lf-compose-field')"
         ".getBoundingClientRect().top > top + 0.5",
         arg=stood["top"],
     )
@@ -820,7 +830,7 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
     stood = page.evaluate(SIDE_COMMENT_DRAWN)
     page.keyboard.press("Backspace")
     page.wait_for_function(
-        "foot => document.querySelector('.lf-fab-bar .lf-compose-field')"
+        "foot => document.querySelector('.lf-anchored-comment-box .lf-compose-field')"
         ".getBoundingClientRect().bottom < foot - 0.5",
         arg=stood["foot"],
     )
@@ -843,7 +853,7 @@ def test_a_ring_the_comment_box_wears_moves_with_it_as_lines_go(browser, serve):
     page.keyboard.press("Shift+Enter")
     page.keyboard.type("x")
     rendered(page)
-    box = page.locator(".lf-fab-bar .lf-compose-field")
+    box = page.locator(".lf-anchored-comment-box .lf-compose-field")
     ring = "node => getComputedStyle(node, '::after').outlineColor"
     worn = box.evaluate(ring)
     assert worn != "rgba(0, 0, 0, 0)", worn
@@ -877,7 +887,7 @@ def test_a_key_that_changes_the_comment_box_draws_it_at_once(browser, serve, cha
     # Wide enough for the box to stand right of the passage, with room to widen.
     resized(page, 1728, 800)
     page.locator("#passage").click(modifiers=["Alt"])
-    box = page.locator(".lf-fab-bar .lf-compose-field")
+    box = page.locator(".lf-anchored-comment-box .lf-compose-field")
     if change == "widens":
         open_compact_comment(page)
         least = box.bounding_box()["width"]
@@ -898,7 +908,7 @@ def test_a_key_that_changes_the_comment_box_draws_it_at_once(browser, serve, cha
     for key in keys:
         page.keyboard.press(key)
     page.wait_for_function(
-        """([size, was]) => document.querySelector('.lf-fab-bar .lf-compose-field')
+        """([size, was]) => document.querySelector('.lf-anchored-comment-box .lf-compose-field')
           .getBoundingClientRect()[size] > was + 0.5""",
         arg=[size, was],
     )
@@ -930,7 +940,7 @@ def test_a_comment_near_the_bottom_grows_up_before_it_scrolls(browser, serve):
     rendered(page)
     target.click(modifiers=["Alt"])
     field = open_compact_comment(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     compact = bar.bounding_box()
     compact_target = target.bounding_box()
     placement = bar.get_attribute("data-lf-placement")
@@ -945,7 +955,7 @@ def test_a_comment_near_the_bottom_grows_up_before_it_scrolls(browser, serve):
     )
     page.wait_for_function(
         """() => {
-          const field = document.querySelector('.lf-fab-input');
+          const field = document.querySelector('.lf-response-control');
           return field.scrollHeight > field.clientHeight;
         }"""
     )
@@ -986,7 +996,7 @@ def test_a_comment_uses_the_viewport_when_its_target_fills_the_vertical_lane(
     target = page.locator("#target")
     target.click(modifiers=["Alt"], position={"x": 200, "y": 25})
     field = open_compact_comment(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     assert bar.get_attribute("data-lf-placement") in {"top-start", "bottom-start"}
 
     write(field, "\n".join(f"Line {n}: keep the draft visible." for n in range(3)))
@@ -998,7 +1008,7 @@ def test_a_comment_uses_the_viewport_when_its_target_fills_the_vertical_lane(
     write(field, "\n".join(f"Line {n}: keep the draft reachable." for n in range(40)))
     page.wait_for_function(
         """() => {
-          const field = document.querySelector('.lf-fab-input');
+          const field = document.querySelector('.lf-response-control');
           return field.scrollHeight > field.clientHeight;
         }"""
     )
@@ -1016,7 +1026,7 @@ def test_a_comment_uses_the_viewport_when_its_target_fills_the_vertical_lane(
     page_scroll = page.evaluate("scrollY")
     page.mouse.wheel(0, 180)
     page.wait_for_function(
-        "before => document.querySelector('.lf-fab-input').scrollTop > before",
+        "before => document.querySelector('.lf-response-control').scrollTop > before",
         arg=field_scroll,
     )
     assert page.evaluate("scrollY") == page_scroll
@@ -1069,7 +1079,7 @@ POINTED_ROW = """() => {
   const row = document.querySelectorAll('#whole p')[50].getBoundingClientRect();
   const top = (selector) =>
     document.querySelector(selector)?.getBoundingClientRect().top ?? null;
-  return { row: row.top, height: row.height, bar: top('.lf-fab-bar'),
+  return { row: row.top, height: row.height, bar: top('.lf-anchored-comment-box'),
            cluster: top('.lf-margin-cluster'), card: top('.lf-margin-preview'),
            section: document.querySelector('#whole').getBoundingClientRect().top };
 }"""
@@ -1578,7 +1588,7 @@ def test_a_comment_rechooses_after_target_width_reflow(browser, serve):
     field = open_compact_comment(page)
     write(field, "Keep this comment connected while its paragraph changes width.")
     rendered(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("aria-label", re.compile(r"^Respond to paragraph"))
     placement = bar.get_attribute("data-lf-placement")
     assert placement in {"top-start", "bottom-start"}, placement
@@ -1610,7 +1620,7 @@ def test_a_draft_below_its_passage_keeps_its_lane_whatever_it_holds(browser, ser
     target.scroll_into_view_if_needed()
     target.click(modifiers=["Alt"], position={"x": 20, "y": 10})
     field = open_compact_comment(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     rendered(page)
     placement = bar.get_attribute("data-lf-placement")
     assert placement in {"top-start", "bottom-start"}, placement
@@ -1643,7 +1653,7 @@ def test_a_side_comment_rechooses_its_rail_after_horizontal_target_motion(
     target.click(modifiers=["Alt"])
     field = open_compact_comment(page)
     write(field, "Keep this comment connected when its paragraph moves.")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", "right-start")
 
     if move == "inline":
@@ -1665,7 +1675,7 @@ def test_a_side_comment_rechooses_its_rail_after_horizontal_target_motion(
     assert not [
         write
         for write in scroll_writes(page, (5, 5, -5, 5))
-        if any("lf-fab" in step for step in write["target"])
+        if any("lf-anchored-comment-box" in step for step in write["target"])
     ]
 
 
@@ -1683,7 +1693,7 @@ def test_a_comment_rechooses_its_side_after_vertical_target_motion(browser, serv
     target.click(modifiers=["Alt"], position={"x": 20, "y": 10})
     field = open_compact_comment(page)
     write(field, "Keep this comment connected when its paragraph moves vertically.")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("aria-label", re.compile(r"^Respond to paragraph"))
     expect(bar).to_have_attribute(
         "data-lf-placement", re.compile(r"^(top|bottom)-start$")
@@ -1825,7 +1835,7 @@ def test_an_aim_at_a_seam_promises_the_element_its_press_takes(
         open_compact_comment(page)
         assert page.evaluate(DRAFT_MARK) == seam["at"]
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-fab-bar")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
 
     with subtests.test(case="on the shared edge"):
         edge = page.evaluate(
@@ -1890,7 +1900,9 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         page.keyboard.press("Escape")
         # Escape hands focus back to the paragraph, beside which the empty box may rest
         # where the margin has room; no field stays open.
-        expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
+        expect(
+            page.locator(".lf-anchored-comment-box:not([data-lf-rest])")
+        ).to_be_hidden()
         page.evaluate(RELEASE_FOCUS)
 
     # Drawing a plain arrow over the whole page while ⌥ is held leaves the one
@@ -1990,7 +2002,7 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         page.keyboard.up("Alt")
 
     # What ⌥ arms is the page. An aim that reached into the chrome would take the panel
-    # and the composer away from a user who happens to be holding the key, and there is
+    # and the anchored comment box away from a user who happens to be holding the key, and there is
     # nothing there to aim at anyway, since an anchor names an element of the page. Last,
     # since it leaves the panel open.
     with subtests.test(case="the chrome keeps its presses"):
@@ -2000,7 +2012,7 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         leaf.click()
         page.keyboard.up("Alt")
         panel_settled(page)
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
 def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
@@ -2016,10 +2028,10 @@ def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
     page.keyboard.down("Alt")
     heading.click()
     page.keyboard.up("Alt")
-    composer = page.locator(".lf-composer")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     open_compact_comment(page)
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     page.locator("#opt-shim .lf-pick").focus()
     with sending(page, "the pick"):
@@ -2030,10 +2042,10 @@ def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
     ] == ["choose"]
 
 
-def test_the_aim_still_promises_while_a_composer_is_open(browser, serve):
+def test_the_aim_still_promises_while_an_anchored_comment_box_is_open(browser, serve):
     """An armed press with the box up moves it to a new target, so aim still says where.
 
-    claimPress acts whether or not a composer stands open. Holding ⌥ over a second item
+    claimPress acts whether or not an anchored comment box stands open. Holding ⌥ over a second item
     raises its box beside the draft's own mark; two at once is the true state — where
     the draft stands, and where the next comment would land. The press opens the card's
     own draft, and the heading keeps the words typed about it."""
@@ -2043,9 +2055,9 @@ def test_the_aim_still_promises_while_a_composer_is_open(browser, serve):
     page.keyboard.down("Alt")
     heading.click()
     page.keyboard.up("Alt")
-    composer = page.locator(".lf-composer")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     open_compact_comment(page)
-    write(composer.locator("leaf-text"), "words about the heading")
+    write(anchored_comment_box.locator("leaf-text"), "words about the heading")
 
     card = page.locator("#card-notes")
     card.hover()
@@ -2058,9 +2070,9 @@ def test_the_aim_still_promises_while_a_composer_is_open(browser, serve):
     card.click()
     page.keyboard.up("Alt")
     # The second explicit comment gesture opens the card's own draft.
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(composer.locator("leaf-text")).to_be_focused()
-    expect(composer.locator("leaf-text")).to_have_js_property("value", "")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(anchored_comment_box.locator("leaf-text")).to_be_focused()
+    expect(anchored_comment_box.locator("leaf-text")).to_have_js_property("value", "")
     assert [page.evaluate(AIMED), page.evaluate(DRAFT_MARK)] == [
         None,
         "card-notes",
@@ -2145,20 +2157,22 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     expect(page.locator(".lf-inspect")).to_have_text("lf-option · opt-shim")
     expect(page.locator("[data-lf-aimed]")).to_have_id("opt-shim")
     option.click(modifiers=["Alt"])
-    composer = page.locator(".lf-composer")
-    expect(composer).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
+    expect(anchored_comment_box).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "design · lf-option · opt-shim"
     )
     # The press did nothing to the page: not a pick, not a focus, nothing in the markup
-    # but the composer's own outline on the element it is about.
+    # but the anchored comment box's own outline on the element it is about.
     expect(page.locator("#approach lf-option[selected]")).to_have_count(0)
     assert page.evaluate(PAGE_MARKUP) == before
     assert not page.evaluate(FOCUS_IN_PAGE)
-    composer_input = page.locator(".lf-composer leaf-text")
-    composer_input.click()
-    expect(composer_input).to_be_focused()
-    write(composer_input, "the ring reads too heavy")
+    anchored_comment_box_input = page.locator(
+        ".lf-anchored-comment-box-draft leaf-text"
+    )
+    anchored_comment_box_input.click()
+    expect(anchored_comment_box_input).to_be_focused()
+    write(anchored_comment_box_input, "the ring reads too heavy")
     with sending(page, "the design comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     events = events_model.read_events(serve.page_dir)
@@ -2167,7 +2181,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
         ("design", {"element": "opt-shim"})
     ]
     assert [e for e in events if e["kind"] == "action"] == []
-    # The retained thread names the target the same way the composer named the box. The
+    # The retained thread names the target the same way the anchored comment box named the box. The
     # top-layer margin card stays retired while design mode stands, so the send lands
     # on the thread in the panel's thread view.
     panel = page.locator(PANEL_THREAD)
@@ -2204,7 +2218,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
         "draw",
     ],
 )
-def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode, route):
+def test_select_mode_selects_in_the_current_comment_mode(browser, serve, mode, route):
     """Target selection nests inside Design and replaces Draw mode."""
     page = open_page(
         browser,
@@ -2217,7 +2231,7 @@ def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode,
     if mode:
         page.keyboard.press(mode)
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints.first).to_be_visible()
     if mode == "w":
         expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
@@ -2250,7 +2264,7 @@ def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode,
     expect(hints).to_have_count(0)
     if mode == "l":
         expect_design_mode(page)
-    write(page.locator(".lf-fab-input"), "Keep this passage aligned.")
+    write(page.locator(".lf-response-control"), "Keep this passage aligned.")
     with sending(page, "the selected element comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
@@ -2290,7 +2304,7 @@ SHADOW_PANE = """(host) => { document.getElementById(host).attachShadow({mode: '
 def picker_heard_after_scrolling(page, host, top):
     """Scroll the box in `host`'s shadow tree (`SHADOW_PANE`) to `top`, as the page's own
     script does, wait for that scroll's end and the repaints it queued, then Tab through
-    the open target picker and return what it says of each target, once each."""
+    the open Select mode and return what it says of each target, once each."""
     page.evaluate(
         """([host, top]) => new Promise((ended) => {
           const box = document.getElementById(host).shadowRoot.getElementById('box');
@@ -2314,10 +2328,8 @@ def picker_heard_after_scrolling(page, host, top):
     return heard
 
 
-def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
-    browser, serve
-):
-    """With the target picker open over a component whose shadow tree shows only prose,
+def test_select_mode_follows_the_shadow_scroller_its_targets_scroll_in(browser, serve):
+    """With Select mode open over a component whose shadow tree shows only prose,
     the page's own script scrolls the component's box to three of the rows slotted into
     it. Once that scroll ends, the picker's walk reaches those rows and not the prose the
     box carried out of view. The box's scroll events stay inside the shadow tree, so a
@@ -2326,7 +2338,7 @@ def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
     page.evaluate(SHADOW_PANE, "strip")
     rendered(page)
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     heard = picker_heard_after_scrolling(page, "strip", 120 + 6 * 40)
     paragraphs = [re.search(r"paragraph: ([^.]*)", words) for words in heard]
     reached = {found.group(1) for found in paragraphs if found}
@@ -2346,10 +2358,8 @@ LABELLED_PANES = leaf_page(
 )
 
 
-def test_the_target_picker_offers_a_control_whose_label_scrolls_into_view(
-    browser, serve
-):
-    """With the target picker open in Design mode, a checkbox stands out of view in one
+def test_select_mode_offers_a_control_whose_label_scrolls_into_view(browser, serve):
+    """With Select mode open in Design mode, a checkbox stands out of view in one
     component's box and its label in another's. The page's own script scrolls the
     label's box until the label shows, which shows the checkbox's target through its
     label, and once that scroll ends the picker's walk reaches it. The picker reads a
@@ -2362,7 +2372,7 @@ def test_the_target_picker_offers_a_control_whose_label_scrolls_into_view(
     page.keyboard.press("l")
     expect_design_mode(page)
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     heard = picker_heard_after_scrolling(page, "labels", 120)
     assert any("control: Receive updates." in words for words in heard), heard
 
@@ -2405,7 +2415,7 @@ def test_design_mode_owns_every_platform_control_from_the_shared_boundary(
     )
     if route != "direct":
         page.keyboard.press("s")
-        expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+        expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     control.hover()
     expect(page.locator(".lf-inspect")).to_have_text("Volume · section · volume")
     page.keyboard.down("Alt")
@@ -2426,19 +2436,19 @@ def test_design_mode_owns_every_platform_control_from_the_shared_boundary(
     else:
         control.click()
     expect(control).not_to_have_attribute("data-activated", "yes")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
-    expect(page.locator("#lf-composer-quote")).to_contain_text(
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "design · Volume · section · volume"
     )
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     disclosure = page.locator("main details")
     summary = disclosure.locator("summary")
     summary.click()
     assert not disclosure.evaluate("el => el.open"), (
         "target resolution failed open and activated the disclosure under Design mode"
     )
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     summary.focus()
     page.keyboard.press("Enter")
     assert disclosure.evaluate("el => el.open"), (
@@ -2504,9 +2514,9 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
     )
     if generated:
         page.evaluate("""async () => {
-          const {offer} = await import("/runtime/lib/controls.js");
+          const {offerAction} = await import("/runtime/lib/controls.js");
           for (const row of document.querySelectorAll('#rows p')) {
-            const button = offer('button', '', 'Remove');
+            const button = offerAction('word', '', 'Remove');
             button.setAttribute('aria-label', 'Delete row');
             row.append(button);
           }
@@ -2549,7 +2559,7 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
         page.keyboard.press("Enter")
     else:
         page.get_by_role("button", name="Delete row").nth(1).click()
-    write(page.locator(".lf-fab-input"), "Keep this row.")
+    write(page.locator(".lf-response-control"), "Keep this row.")
     with sending(page, "the repeated-control comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
@@ -2820,12 +2830,12 @@ def _back_in_design_mode(page):
       const first = document.querySelector('#queue [role=tab][aria-controls="first"]');
       if (first.getAttribute("aria-selected") !== "true") first.click();
     }""")
-    if page.locator(".lf-composer").is_visible():
+    if page.locator(".lf-anchored-comment-box-draft").is_visible():
         page.keyboard.press("Escape")
-    if page.locator(".lf-target-picker-hint").count():
+    if page.locator(".lf-select-mode-hint").count():
         page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     page.evaluate(RELEASE_FOCUS)
     if page.locator(DESIGN_LEGEND).count() == 0:
         page.keyboard.press("l")
@@ -2841,7 +2851,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
     picker's map to hear each announced as captured, and presses each shape with a default
     or a handler of its own, by each pointer route, up to the comment opening on it.
 
-    The keyboard's choice never touches the control. The composer and the log carry the
+    The keyboard's choice never touches the control. The anchored comment box and the log carry the
     anchor unread, so what is sent differs only by whether it quotes words, and sending
     writes the log, so the tests that send keep their own pages:
     `test_a_unique_anonymous_control_captures_its_visible_face` sends a quote by the press
@@ -2939,11 +2949,11 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
         assert captured == {"element": "icon"}
 
     _back_in_design_mode(page)
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
 
     with subtests.test(route="the picker's walk"):
         page.keyboard.press("s")
-        chips = page.locator(".lf-target-picker-hint[data-lf-hint-code]")
+        chips = page.locator(".lf-select-mode-hint[data-lf-hint-code]")
         expect(chips.first).to_be_visible()
         live = page.locator(".lf-live")
         heard = []
@@ -2964,7 +2974,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
         ]
         assert not missing, (missing, heard)
 
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     for route in ("press", "picker"):
         for case, (selector, position, part) in CONTROL_PRESSES.items():
             with subtests.test(route=route, case=case):
@@ -2979,7 +2989,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
                 expect(field).to_have_attribute(
                     "aria-label", re.compile(f"design · {re.escape(part)}")
                 )
-                expect(page.locator("#lf-composer-quote")).to_contain_text(
+                expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
                     f"design · {part} ·"
                 )
                 expect(hints).to_have_count(0)
@@ -3010,7 +3020,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
 
 def test_design_mode_leaves_the_chrome_working(browser, serve):
     """Design mode comments on what the agent made; Leaf's own chrome works as it does
-    outside the mode, as it does for the target picker.
+    outside the mode, as it does for Select mode.
 
     A remark on the panel has no reader who can act on it, and a mode that took the
     chrome took the way out of the view its own send opened. The active mode's ✕ stands
@@ -3031,10 +3041,10 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect_design_mode(page)
     # The control: the same press on the page is a design comment.
     page.locator("#t").click()
-    composer = page.locator(".lf-composer")
-    expect(composer).to_be_visible()
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
+    expect(anchored_comment_box).to_be_visible()
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     exit_mode = mode_exit(page)
     exit_mode.hover()
@@ -3045,7 +3055,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect(menu).to_be_visible()
     menu.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     expect_design_mode(page)
     page.locator(".lf-fp-leaf").click()
     panel_settled(page, open=False)
@@ -3122,13 +3132,15 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
 
     # The control: a press on the diff's own file control is the mode's.
     page.locator("#patch .lf-diff-file-comment").click()
-    expect(page.locator("#lf-composer-quote")).to_have_text(re.compile(r"^design · "))
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        re.compile(r"^design · ")
+    )
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
     reply.click()
     expect(reply).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     write(reply, "Covered now.")
     with sending(page, "the reply from the seated thread"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -3193,20 +3205,24 @@ def test_design_mode_leaves_prose_to_the_selection(browser, serve):
         (box["x"] + 2, box["y"] + box["height"] / 2),
         (box["x"] + box["width"] - 2, box["y"] + box["height"] / 2),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "design · heading · t · “Rollout”"
     )
-    page.keyboard.press("Escape")  # the composer, draft kept; the mode still stands
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    page.keyboard.press(
+        "Escape"
+    )  # the anchored comment box, draft kept; the mode still stands
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect_design_mode(page)
     heading.click(position={"x": 4, "y": 4})
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text("design · heading · t")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "design · heading · t"
+    )
 
 
 def test_the_legend_follows_the_page_it_is_a_reading_of(browser, serve):
@@ -3482,7 +3498,9 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
     page.keyboard.up("Alt")
 
     drawer.click(modifiers=["Alt"], position=corner)
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ figure · The drawer")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ figure · The drawer"
+    )
     open_compact_comment(page, "wider")
     with sending(page, "the comment on the drawer"):
         page.keyboard.press("Enter")
@@ -3602,7 +3620,7 @@ def test_a_visual_part_replays_its_comment_and_takes_a_new_one_from_a_click(
 
     page.keyboard.press("Escape")
     page.locator("#html-surface").click(modifiers=["Alt"])
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator('[data-lf-mark~="pending"]')).to_have_id("html-surface")
     expect(page.locator("#html")).to_have_attribute("data-lf-projected-mark", "")
 
@@ -3660,14 +3678,14 @@ def test_a_visual_surface_narrows_paint_without_narrowing_semantic_interaction(
     expect(outer).to_have_attribute("data-lf-projected-mark", "")
     expect(page.locator("[data-lf-mark]")).to_have_id("outer-surface")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
     point = midpoint(decoration)
     page.keyboard.down("Alt")
     page.mouse.move(point["x"], point["y"])
     page.mouse.click(point["x"], point["y"])
     page.keyboard.up("Alt")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(surface).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
 
 
@@ -3784,7 +3802,10 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
     # The draft's contour stands on the node's frame, not on the diagram.
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     expect(diagram).not_to_have_attribute("data-lf-mark")
-    write(page.locator(".lf-composer leaf-text"), "name the retry path here")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "name the retry path here",
+    )
     with sending(page, "the comment on the node"):
         page.keyboard.press("ControlOrMeta+Enter")
 
@@ -3823,11 +3844,11 @@ def test_design_mode_treats_a_renderer_node_as_part_of_its_widget(browser, serve
     page.keyboard.press("l")
     handler.click()
 
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "design · lf-diagram · flow"
     )
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "the diagram needs a stronger affordance",
     )
     with sending(page, "the comment on the diagram"):
@@ -3864,7 +3885,9 @@ sequenceDiagram
     actor = page.locator('#exchange g[data-id="A"]:not(.pele-actor-footer)')
     actor.click(modifiers=["Alt"])
     open_compact_comment(page)
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · User")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · User"
+    )
     # The draft's contour stands on the actor box's frame.
     expect(actor.locator('[data-lf-mark~="pending"]')).to_have_count(1)
 
@@ -4278,7 +4301,7 @@ def test_a_phone_selection_in_a_tall_paragraph_stays_clear(iphone, serve, edge):
     }""",
         edge,
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_hidden()
     page.evaluate("window.phoneQuote = getSelection().getRangeAt(0).cloneRange()")
     selection_field(page).tap()
@@ -4286,7 +4309,7 @@ def test_a_phone_selection_in_a_tall_paragraph_stays_clear(iphone, serve, edge):
     rendered(page)
     geometry = page.evaluate("""() => {
       const quote = window.phoneQuote.getBoundingClientRect();
-      const field = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+      const field = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
       return {quote: quote.toJSON(), field: field.toJSON(), height: innerHeight};
     }""")
     quote, bar = geometry["quote"], geometry["field"]
@@ -4318,18 +4341,18 @@ def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
       getSelection().addRange(range);
     }""")
     selection_field(page).tap()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     rendered(page)
-    before = page.locator(".lf-fab-bar").bounding_box()
+    before = page.locator(".lf-anchored-comment-box").bounding_box()
     session = context.new_cdp_session(page)
     session.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.25})
     page.wait_for_function("visualViewport.scale === 1.25")
     rendered(page)
-    after = page.locator(".lf-fab-bar").bounding_box()
+    after = page.locator(".lf-anchored-comment-box").bounding_box()
     assert after == before, (before, after)
 
 
-COMPOSER_ATTACHMENT_PAGE = leaf_page(
+ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE = leaf_page(
     "An open comment keeps its writer",
     """<lf-toc id="bg-contents" max-level="2"></lf-toc>
 <h1 id="title">Resize an active comment</h1>
@@ -4354,7 +4377,7 @@ COMPOSER_ATTACHMENT_PAGE = leaf_page(
 
 def _draft_in_view(page, words, field=None):
     if field is None:
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
     box = field.bounding_box()
     viewport = page.viewport_size
     return (
@@ -4393,7 +4416,7 @@ def _open_attachment_draft(browser, url, target):
 
 
 def test_quote_attachment_can_hide_while_its_paragraph_remains(browser, serve):
-    page = open_page(browser, serve(COMPOSER_ATTACHMENT_PAGE))
+    page = open_page(browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE))
     rendered(page)
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
         "data-lf-says", "notice"
@@ -4416,38 +4439,46 @@ def test_quote_attachment_can_hide_while_its_paragraph_remains(browser, serve):
     page.keyboard.type(words)
     rendered(page)
     judge_watches()
-    before = page.locator(".lf-fab-bar").bounding_box()
+    before = page.locator(".lf-anchored-comment-box").bounding_box()
     page.evaluate("document.getElementById('quote-holder').scrollTop=200")
     rendered(page)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_have_js_property("value", words)
     expect(field).to_be_focused()
-    after = page.locator(".lf-fab-bar").bounding_box()
+    after = page.locator(".lf-anchored-comment-box").bounding_box()
     moved = page.locator("#quote-holder").evaluate("node => node.scrollTop")
     assert after["y"] - before["y"] == pytest.approx(-moved, abs=1)
-    assert page.locator(".lf-fab-bar").get_attribute("data-lf-plane") == "page"
+    assert (
+        page.locator(".lf-anchored-comment-box").get_attribute("data-lf-plane")
+        == "page"
+    )
     page.evaluate("document.getElementById('quote-holder').scrollTop=0")
     rendered(page)
     assert _draft_in_view(page, words)
-    assert page.locator(".lf-fab-bar").get_attribute("data-lf-plane") == "page"
+    assert (
+        page.locator(".lf-anchored-comment-box").get_attribute("data-lf-plane")
+        == "page"
+    )
 
 
 def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, serve):
     page, words = _open_attachment_draft(
-        browser, serve(COMPOSER_ATTACHMENT_PAGE), "#bg-contents a[href='#first']"
+        browser,
+        serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
+        "#bg-contents a[href='#first']",
     )
-    context = 'composer:[["element","bg-contents"]]'
+    context = 'comment:[["element","bg-contents"]]'
     assert stored_draft_text(page, context) == words
     resized(page, 480, 900)
     rendered(page)
-    expect(page.locator(".lf-fab-input")).to_have_js_property("value", words)
+    expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
     assert stored_draft_text(page, context) == words
     resized(page, 1200, 900)
     rendered(page)
     page.keyboard.press("Escape")
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     assert _draft_in_view(page, words)
     page.keyboard.type(" and more words")
     words += " and more words"
@@ -4460,7 +4491,7 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     assert draft["text"] == words
     page.keyboard.press("Escape")
     rendered(page)
-    assert not page.locator(".lf-fab-input").is_visible()
+    assert not page.locator(".lf-response-control").is_visible()
     assert stored_draft_text(page, context) == words
 
 
@@ -4469,7 +4500,9 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
     browser, serve, reopen
 ):
     page, words = _open_attachment_draft(
-        browser, serve(COMPOSER_ATTACHMENT_PAGE), "#bg-contents a[href='#first']"
+        browser,
+        serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
+        "#bg-contents a[href='#first']",
     )
     if reopen not in {"withheld", "comment"}:
         page.keyboard.press("Escape")
@@ -4479,7 +4512,7 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
         page.reload()
         wait_until_ready(page)
         # The reload leaves the box the user put away shut; Resume writing opens it.
-        expect(page.locator(".lf-fab-input")).to_be_hidden()
+        expect(page.locator(".lf-response-control")).to_be_hidden()
         page.keyboard.press("g")
         page.keyboard.press("i")
     elif reopen == "comment":
@@ -4487,11 +4520,13 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
     else:
         page.keyboard.press("g")
         page.keyboard.press("i")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     assert _draft_in_view(page, words)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute("data-lf-plane", "window")
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
+        "data-lf-plane", "window"
+    )
 
 
 @pytest.mark.parametrize("reply", [False, True])
@@ -4499,9 +4534,9 @@ def test_a_withheld_draft_observes_visibility_without_a_layout_change(
     browser, serve, reply
 ):
     page, words = _open_attachment_draft(
-        browser, serve(COMPOSER_ATTACHMENT_PAGE), "#ordinary"
+        browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE), "#ordinary"
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     if reply:
         with sending(page, "the visibility target comment"):
             page.keyboard.press("ControlOrMeta+Enter")
@@ -4531,7 +4566,7 @@ def test_a_display_contents_comment_editor_observes_visibility_without_layout(
     page = open_page(browser, serve(source))
     rendered(page)
     page.locator("#pair span").first.click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     words = "An unfinished comment remains with its display contents target."
@@ -4744,7 +4779,7 @@ def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, ser
     rendered(page)
     page.evaluate(RELEASE_FOCUS)
     page.keyboard.press("s")
-    chips = page.locator(".lf-target-picker-hint[data-lf-hint-code]")
+    chips = page.locator(".lf-select-mode-hint[data-lf-hint-code]")
     expect(chips.first).to_be_visible()
     _, _, samples = gesture_writes(
         page,
@@ -4752,7 +4787,7 @@ def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, ser
         sample="""() => {
           const foot = 40;
           return Object.fromEntries([...document.querySelectorAll(
-              '.lf-target-picker-hint[data-lf-hint-code]')]
+              '.lf-select-mode-hint[data-lf-hint-code]')]
             .map((chip) => [chip.dataset.lfHintCode, chip.getBoundingClientRect().top])
             .filter(([, top]) => top > foot && top < innerHeight - 120));
         }""",
@@ -4988,7 +5023,7 @@ def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serv
 
 
 @pytest.mark.parametrize("change", [None, "text", "replacement", "revision"])
-def test_a_detached_selection_still_has_a_live_writable_composer(
+def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
     browser, serve, change
 ):
     """The native Range owns composition geometry; saved ambiguity stays detached."""
@@ -5018,7 +5053,7 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
     }""")
     assert anchor["detached"] is True
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(field).to_be_in_viewport()
     write(field, "Review the second occurrence.")
@@ -5031,7 +5066,7 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
     expect(field).not_to_be_in_viewport()
     page.evaluate("""async () => {
       const {bringBackSurfaceOf} = await window.__lfCheckApi();
-      bringBackSurfaceOf(document.querySelector('.lf-fab-input'), 'instant');
+      bringBackSurfaceOf(document.querySelector('.lf-response-control'), 'instant');
     }""")
     expect(field).to_be_in_viewport()
     if change == "revision":
@@ -5043,7 +5078,7 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
         )
         stamp = stamp_page(serve.page_dir, source, "Replace the selected occurrence")
         wait_for_revision(page, stamp["revision"])
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
     elif change:
         before = page.evaluate(
             """async change => {
@@ -5057,7 +5092,7 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
             paragraph.replaceWith(replacement);
           }
           const before = scrollY;
-          bringBackSurfaceOf(document.querySelector('.lf-fab-input'), 'instant');
+          bringBackSurfaceOf(document.querySelector('.lf-response-control'), 'instant');
           await new Promise(requestAnimationFrame);
           await new Promise(requestAnimationFrame);
           return {before, after: scrollY};
@@ -5165,7 +5200,7 @@ def test_design_hint_faces_follow_controls_and_their_native_labels(browser, serv
           const boxes = [control, ...(control.labels ?? [])].map(n => n.getBoundingClientRect());
           return {left: Math.min(...boxes.map(b => b.left)), top: Math.min(...boxes.map(b => b.top))};
         }""")
-        hint = page.locator(".lf-target-picker-hint.lf-current").bounding_box()
+        hint = page.locator(".lf-select-mode-hint.lf-current").bounding_box()
         assert abs(hint["x"] - face["left"]) < 1
         assert hint["y"] + hint["height"] <= face["top"]
         if seen == names:
@@ -5211,7 +5246,7 @@ def test_a_unique_anonymous_control_captures_its_visible_face(browser, serve, ro
         else:
             pytest.fail("The Choice B control was not offered")
         page.keyboard.press("Enter")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(control).not_to_be_checked()
     field_box, control_box = field.bounding_box(), control.bounding_box()
@@ -5294,7 +5329,7 @@ def test_automatic_design_capture_never_borrows_mutable_editor_context(browser, 
         (box["x"] + 2, box["y"] + box["height"] / 2),
         (box["x"] + 240, box["y"] + box["height"] / 2),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     write(field, "Keep this manually selected text.")
     with sending(page, "the edited native selection"):
@@ -5375,7 +5410,7 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
         (box["x"] + 2, box["y"] + box["height"] / 2),
         (box["x"] + box["width"] - 2, box["y"] + box["height"] / 2),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     observed = page.evaluate("""async()=>{
       const A=await window.__lfCheckApi();
@@ -5442,7 +5477,7 @@ def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
         start = (box["x"] + 2, box["y"] + 8)
         end = (box["x"] + 130, box["y"] + 8)
         select(page, start, end)
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
         expect(field).to_be_visible()
         selected = page.evaluate("getSelection().toString()")
         assert "alpha" in selected
@@ -5544,7 +5579,7 @@ def test_native_textarea_defaults_never_supply_design_passage_context(browser, s
     page.locator("h1").click()
     page.keyboard.press("l")
     fields.nth(0).click()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "Clarify this field.")
     with sending(page, "the anonymous native field"):
@@ -5587,7 +5622,7 @@ def test_a_side_comment_grows_down_from_the_line_it_was_opened_on(
     resized(page, 1440, 900)
     page.locator("#passage").click(modifiers=["Alt"])
     field = open_compact_comment(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     assert bar.get_attribute("data-lf-placement") == placement
     resting = page.evaluate(SIDE_COMMENT)
 

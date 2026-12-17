@@ -104,7 +104,13 @@ test("a file closed across a revision opens without the rows its earlier parse d
   story(
     (s) => {
       // Rows of another parse, as a revision leaves them under a closed file.
-      const earlier = { fileKey: "earlier", overflow: "wrap", digits: 1, rows: [] };
+      const earlier = {
+        fileKey: "earlier",
+        overflow: "wrap",
+        digits: 1,
+        columns: 2,
+        rows: [],
+      };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
       s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
       assert.equal(s.model.rendered["b.py"], undefined);
@@ -160,6 +166,7 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
               overflow: "wrap",
               expandedKey: "",
               digits: 1,
+              columns: 2,
               rows: [],
             },
           }),
@@ -518,6 +525,7 @@ const drawn = (lines, gap) => ({
   overflow: "scroll",
   expandedKey: "",
   digits: 2,
+  columns: 2,
   rows: [
     ...lines.map((line) => ({
       kind: "line",

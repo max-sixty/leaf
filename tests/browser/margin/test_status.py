@@ -964,7 +964,7 @@ def test_a_reaction_s_thread_keeps_an_unided_selected_blocks_visual_coordinate(
         (box["x"] + box["width"] - 8, box["y"] + box["height"] - 6),
         steps=12,
     )
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     page.keyboard.press("e")
     # The choices stay with the captured selection. The thread the reaction opens must

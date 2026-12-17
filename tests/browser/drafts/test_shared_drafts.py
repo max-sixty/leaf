@@ -102,14 +102,14 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
     choose_comment_target(first, "#p9")
-    write(first.locator(".lf-fab-input"), "About the ninth paragraph.")
+    write(first.locator(".lf-response-control"), "About the ninth paragraph.")
     first.keyboard.press("Escape")
     open_threads(first)
     rows = first.locator(".lf-fp-draft")
     expect(rows).to_have_count(1)
 
     choose_comment_target(second, "#p3")
-    write(second.locator(".lf-fab-input"), "About the third.")
+    write(second.locator(".lf-response-control"), "About the third.")
     second.keyboard.press("Escape")
     notice = first.locator(".lf-fp-joined .lf-thread-news")
     expect_preview_words(notice, "1 new draft")
@@ -914,7 +914,7 @@ def test_a_sent_draft_does_not_return_in_another_tab(browser, serve, one_user):
     until_draft_settled(first, SEAT_DRAFT)
 
     again = open_page(browser, url, context=one_user)
-    # The composer is still open — a seat that can hold keeps it — so the claim is
+    # The anchored comment box is still open — a seat that can hold keeps it — so the claim is
     # about what it opens with: a settled draft is words the next tab must not be handed.
     expect(seat_reply(again).locator("leaf-text")).to_have_js_property("value", "")
     roots = [
@@ -976,7 +976,7 @@ def _open_box(page, box):
     the thread's reply, or a rewrite of the user's own message."""
     if box == "comment":
         compose(page, "#mounts-p")
-        return page.locator(".lf-fab-input")
+        return page.locator(".lf-response-control")
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
     card = page.locator(".lf-margin-preview")
     if box == "reply":
@@ -1288,8 +1288,10 @@ def test_words_sent_just_before_a_reload_do_not_come_back_with_it(
     assert comments == ["Kept"]
 
 
-def test_a_composer_on_one_passage_is_one_box_in_every_tab(browser, serve, one_user):
-    """The composer is a box and a piece of chrome at once, so a second tab owes it
+def test_an_anchored_comment_box_on_one_passage_is_one_box_in_every_tab(
+    browser, serve, one_user
+):
+    """The anchored comment box is a box and a piece of chrome at once, so a second tab owes it
     more than the words. An emptied box is a box the user is still holding open and
     must stay up; a settled one has nothing left to be open about and goes down, or the
     other tab is left offering to send words the log already carries.
@@ -1308,35 +1310,47 @@ def test_a_composer_on_one_passage_is_one_box_in_every_tab(browser, serve, one_u
 
     height = "ta => Math.round(ta.getBoundingClientRect().height)"
     compose(first, "#p3")
-    compact_height = first.locator(".lf-composer leaf-text").evaluate(height)
-    opened = "This paragraph buries the point."
-    write(first.locator(".lf-composer leaf-text"), opened)
-    compose(second, "#p3")
-    expect(second.locator(".lf-composer leaf-text")).to_have_js_property(
-        "value", opened
+    compact_height = first.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(
+        height
     )
+    opened = "This paragraph buries the point."
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), opened)
+    compose(second, "#p3")
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", opened)
 
     grown = opened + "\n\n" + "And the one after it says the same thing again. " * 4
-    write(first.locator(".lf-composer leaf-text"), grown)
-    expect(second.locator(".lf-composer leaf-text")).to_have_js_property("value", grown)
-    assert first.locator(".lf-composer leaf-text").evaluate(height) > compact_height
-    assert second.locator(".lf-composer leaf-text").evaluate(height) == first.locator(
-        ".lf-composer leaf-text"
-    ).evaluate(height), (
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), grown)
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", grown)
+    assert (
+        first.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(height)
+        > compact_height
+    )
+    assert second.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(
+        height
+    ) == first.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(height), (
         "a box grown from another tab's keystrokes must be laid out like a typed one"
     )
 
     # Emptying is an edit and not a settlement: the box stays up, holding nothing.
-    write(first.locator(".lf-composer leaf-text"), "")
-    expect(second.locator(".lf-composer leaf-text")).to_have_js_property("value", "")
-    expect(second.locator(".lf-composer")).to_be_visible()
-    assert second.locator(".lf-composer leaf-text").evaluate(height) == compact_height
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), "")
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", "")
+    expect(second.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    assert (
+        second.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(height)
+        == compact_height
+    )
 
     sent = "The point is buried, and the paragraph after it repeats it."
-    write(first.locator(".lf-composer leaf-text"), sent)
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), sent)
     first.keyboard.press("ControlOrMeta+Enter")
     round_trip(first)
-    expect(second.locator(".lf-composer")).to_be_hidden()
+    expect(second.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     said = [
         e["text"]
         for e in events_model.read_events(serve.page_dir)

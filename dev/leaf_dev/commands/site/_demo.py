@@ -237,11 +237,11 @@ def record(
 
     select_text(page, "#ar-canary-decision p", DEMO_ANCHOR)
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.wait_for(state="visible")
     page.keyboard.insert_text(DEMO_QUESTION)
     page.wait_for_function(
-        """() => document.querySelector('.lf-composer')?.hasAttribute('data-lf-open')
+        """() => document.querySelector('.lf-anchored-comment-box-draft')?.hasAttribute('data-lf-open')
             && (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"""
     )
     shot(2200)

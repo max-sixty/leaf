@@ -34,7 +34,6 @@ import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
-import { pageScroller } from "../dom/scrolling.js";
 import { reveal } from "../dom/widget-elements.js";
 import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
@@ -44,7 +43,11 @@ import {
   restorePlace,
   type ReadingPlace,
 } from "../readings/reading-place.js";
-import { preserveReadingRegions } from "../readings/reading-regions.js";
+import {
+  preserveReadingRegions,
+  readingRegionOfBody,
+  scrollerFor,
+} from "../readings/reading-regions.js";
 import { marks } from "../state/kernel-facts.js";
 import { registry } from "../state/registry.js";
 import { tabValue } from "../state/storage.js";
@@ -245,7 +248,7 @@ export const viewsLayer = Layer.effect(
           const switching = plan(holder, member, from);
           if (!switching.left || !member)
             return begin(holder, member, switching, false);
-          const top = pageScroller.scrollTop;
+          const top = scrollerFor(holder).scrollTop;
           const restore = () => {
             if (
               holder.isConnected &&
@@ -338,22 +341,28 @@ const inPageFlow = (holder: Element) =>
   (holder.parentElement?.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell) === "views" &&
     isPageViews(holder));
 
-const pastStart = (member: Element) =>
-  (visibleBand(pageScroller, member)?.top ?? 0) - member.getBoundingClientRect().top;
+const pastStart = (scroller: Element, member: Element) =>
+  (visibleBand(scroller, member)?.top ?? 0) - member.getBoundingClientRect().top;
 
 function leave(holder: Element, member: Element) {
-  placeIn(holder, member).set(pastStart(member) > 0.5 ? capturePlace() : undefined);
+  const scroller = scrollerFor(holder);
+  placeIn(holder, member).set(
+    pastStart(scroller, member) > 0.5
+      ? capturePlace(readingRegionOfBody(scroller))
+      : undefined,
+  );
 }
 
 function open(holder: Element, member: Element, from: number) {
+  const scroller = scrollerFor(holder);
   const place = placeIn(holder, member).peek() as ReadingPlace | undefined;
-  const start = pageScroller.scrollTop - pastStart(member);
-  setScroll(pageScroller, {
+  const start = scroller.scrollTop - pastStart(scroller, member);
+  setScroll(scroller, {
     top: place ? start : Math.min(from, start),
     behavior: "instant",
   });
   if (place) {
-    restorePlace(place);
+    restorePlace(place, readingRegionOfBody(scroller));
   } else {
     // On short windows (< 30rem) where the page header isn't sticky, resetting scroll to
     // 0 can leave the window-tall side rail hanging past the foot so its focused tab falls

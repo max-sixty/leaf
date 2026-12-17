@@ -18,7 +18,7 @@
    foreign layer or runtime reloads it is the document source's to answer, through the
    same probe startup recovery uses, because only a source that has moved on has a
    different document to give and a page that reloads without one never stops. Forced
-   delivery reloads defer while focus is in a text input or composer, or during IME
+   delivery reloads defer while focus is in a text input or comment box, or during IME
    composition, and run once focus leaves (`dom/focus.js`, `whenNotTyping`). A
    page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one

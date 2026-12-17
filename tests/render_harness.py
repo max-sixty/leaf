@@ -13,7 +13,7 @@ asserts such failures as:
     scrollbars in the same few pixels at the window's right edge;
   - a text box sized by script that shrinks itself to re-measure, and so flashes a
     scrollbar on every keystroke;
-  - the passage under the open composer going unmarked, because focusing the box
+  - the passage under the open anchored comment box going unmarked, because focusing the box
     drops the browser's own selection and nothing draws it back.
 
 One journey test walks the loop the product is — select a passage, comment on
@@ -328,7 +328,7 @@ them has a break in what the user sees and none in what the document holds.</p>
 shadow index is ready we set up the comparison job and roll back the old one.</p>
 <p id="cap">{long}&#128512;</p>
 {filler}
-<p id="q">A passage far enough down the page that a composer opened on it leaves the
+<p id="q">A passage far enough down the page that an anchored comment box opened on it leaves the
 first paragraph uncovered, which is what lets a test click a highlight up there.</p>
 <figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img"
 aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"
@@ -1319,7 +1319,7 @@ def told(page):
     context's request API rather than the page: it carries the same cookie, and it is
     not seen by page routes or by the traffic watcher, so a test that stubs or counts
     /api/state sees exactly what it did before this call existed. Another page's
-    change is no part of that answer (`all_pages_offered`)."""
+    change is no part of that answer."""
     page.wait_for_function(
         "() => !window.lfInputRenderingOpen || !window.lfInputRenderingOpen()"
     )
@@ -1327,14 +1327,6 @@ def told(page):
     answer = page.request.get(f"{origin.scheme}://{origin.netloc}/api/state")
     assert answer.ok, f"the server would not say what it holds: {answer.status}"
     wait_until_ready(page, answer.json(), through="state")
-
-
-def all_pages_offered(page):
-    """Wait until the page offers All pages: another page is live, and this one has
-    read the list of them. It reads that list apart from its own state, once a news
-    look names it (host/live-pages.js, `hearPages`), so a page that has taken in all its
-    own state may not hold it yet."""
-    wait_for_check_api(page, "(api) => api.pagesOffered(api.readAtom)")
 
 
 def nudge(page_dir):
@@ -2389,7 +2381,7 @@ def field_press(page):
 
 def mode_exit(page):
     """The ✕ in the panel's row, before the leaf, that ends the mode standing, such as
-    Draw mode or the target picker, named by its `aria-label`, beside the mode chip that
+    Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
     names the mode (panel/floating-panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
@@ -2664,8 +2656,7 @@ def panel_control(page, key, at=None):
     On Me (`queue`) is the leaf where the leaf opens it, and otherwise, as Threads
     (`threads`) always is, a tab at the foot of the On view the leaf opens
     (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
-    `versions`, `leaves` (All pages, under `navigate` where other pages are live),
-    `latest`, `blanket:accept`, `command:<id>` for a page command such as
+    `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
@@ -2745,7 +2736,7 @@ def expect_error_waits_in_menu(page, message, *, press=None, run=False):
     there, or none; the menu is put away again, by that press where `run` is set.
 
     That is where an error waits that the panel's field cannot say (transport/errors.js): one
-    about a box outside the panel, such as a passage's composer, or about nothing while
+    about a box outside the panel, such as a passage's anchored comment box, or about nothing while
     the field holds words."""
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
     panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
@@ -3312,11 +3303,10 @@ def one_user(browser):
 
 @pytest.fixture
 def live_page(tmp_path, monkeypatch):
-    """Stands up a live leaf for All pages to find: published, served by
-    a real handler, and written down under the state home the way `server run` writes
-    it — which is the whole of how one page learns another exists. Each claims to be
-    working, freshly, so its row has a judged state to show. A factory rather than one
-    fixture, because All pages is a list and a walk down it needs somewhere to walk to."""
+    """Stands up a live page for `/api/pages` and cross-page framing tests: published,
+    served by a real handler, and written down under the state home the way `server run`
+    writes it — which is the whole of how one page learns another exists. Each claims to
+    be working, freshly, so its row has a judged state to show."""
     monkeypatch.chdir(tmp_path)  # keep the project layer out of the overlay
     served = []
     waiters = []
@@ -3331,9 +3321,8 @@ def live_page(tmp_path, monkeypatch):
             "t",
         )
         declare_work(d, "running the suite")
-        # A live leaf has a session behind it, and what All pages says on hover about a
-        # page is the work that session is doing it for — so the fixture's pages come
-        # out of somewhere nameable rather than out of nowhere.
+        # A live page has a session behind it, so the fixture's pages carry a
+        # nameable working directory on their published row (`session_cwd`).
         record_claim(
             d,
             id=f"s-{name}",
@@ -3350,7 +3339,7 @@ def live_page(tmp_path, monkeypatch):
             d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
         ).url
         served.append(d)
-        # The address is announced before the row producer starts. All pages can
+        # The address is announced before the row producer starts. Callers can
         # discover this neighbour only after that producer publishes its first row.
         wait_for(
             lambda: presence_model.live_pages({d.resolve()}),

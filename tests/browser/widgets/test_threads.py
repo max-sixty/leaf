@@ -1,5 +1,5 @@
 """Widgets in threads: a widget an agent's message carries, a thread seated in or
-anchored on a widget, an edited agent message, and the composer that writes a
+anchored on a widget, an edited agent message, and the anchored comment box that writes a
 comment."""
 
 import pytest
@@ -39,7 +39,7 @@ from leaf_dev.browser import PANEL_THREAD
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_composer_grows_caps_and_shrinks_with_its_text(browser, serve):
+def test_comment_box_grows_caps_and_shrinks_with_its_text(browser, serve):
     """The comment box fits its content, scrolls at its cap, and shrinks back."""
     page = open_page(browser, serve(LONG_PAGE))
     box = page_comment(page)
@@ -201,17 +201,19 @@ def test_a_drag_across_an_obligation_in_a_reply_is_not_a_passage_of_the_page(
     box = intro.bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
-    expect(page.locator("#lf-composer-quote")).to_contain_text("signed-cookie")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        "signed-cookie"
+    )
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     # Put it down again, so what follows is a rise and not a leftover.
     page.locator("#h").click()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     open_panel_thread(page, "c-store")
     assert "Which store" in drag(page.locator("#ps-decision-region > h3"))
     # The release raises the button from the rendering it queues (`nextRender`).
     rendered(page)
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 @pytest.mark.parametrize("reader", ["panel", "card", "on-me"])

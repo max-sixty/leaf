@@ -5,9 +5,9 @@
  * writers do not name.
  *
  * A press the user activates, such as a button, is built by its role (`offerAction`,
- * `pressAttributes`, `actionPress`, `selectableOffer` with a face), so it wears the
- * face Leaf draws for that kind of press. `offer` marks a field, a box of controls, or
- * a press whose look the module draws itself.
+ * `pressAttributes`, `actionPress`, `selectableAttributes` with a face), so it wears the
+ * face Leaf draws for that kind of press. `offerAttributes` marks a field, a box of
+ * controls, or a press whose look the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
  * its own words writes the same attributes itself (extending-leaf.md, "Connection and Effect lifetimes"):
@@ -32,15 +32,15 @@ import { tooltip, type TooltipOptions } from "./tooltip.js";
 
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
 // focus behavior, and platform accessibility contract without Leaf recreating any of it:
-// ordinary buttons and links need no Leaf activation binding, nor does a
-// `selectableOffer` with a button's role (`ROLE_BUTTON_OFFER`, below); one with another role
-// registers its widget-specific keys. An input supplies its type here so the type and
+// ordinary buttons and links need no Leaf activation binding, nor does a span
+// `selectableAttributes` marks as a button (`ROLE_BUTTON_OFFER`, below); one with another
+// role registers its widget-specific keys. An input supplies its type here so the type and
 // the pressability marker cannot disagree. Custom controls opt in (`pressable`) when
 // their host exposes the complete activation method that the go-to sequence can call,
 // `focus()` and `click()`.
-// The marks a press or box of controls wears, as attributes: what `offer` writes
-// on a node and what a view that builds its own elements, such as an Effect UI
-// component's, sets (`pressAttributes` for a worded press). `type` is a button's or
+// The marks a press or box of controls wears, as attributes, which a view that builds
+// its own elements, such as an Effect UI component's, sets (`pressAttributes` for a
+// worded press). `type` is a button's or
 // input's own type, where it has one; a button without one becomes `type="button"`.
 export function offerAttributes(
   localName: string,
@@ -77,40 +77,6 @@ const ownType = (node: Element) =>
 const writeAttributes = (node: Element, attributes: Record<string, string>) => {
   for (const [name, value] of Object.entries(attributes)) keeps(node, name, value);
 };
-// A native control, or a box of controls, built and marked: `offer(tag, className,
-// label, inputType, pressable)`, where `inputType` is an input's type and `label` its
-// words.
-export function offer<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  cls?: string,
-  label?: string | null,
-  inputType?: string,
-  pressable?: boolean,
-): HTMLElementTagNameMap[K];
-export function offer(
-  tag: string,
-  cls?: string,
-  label?: string | null,
-  inputType?: string,
-  pressable?: boolean,
-): HTMLElement;
-export function offer(
-  tag: string,
-  cls?: string,
-  label?: string | null,
-  inputType?: string,
-  pressable = false,
-) {
-  const node = document.createElement(tag);
-  if (inputType !== undefined) {
-    if (tag !== "input")
-      throw new TypeError("only an input offer can declare an input type");
-    node.setAttribute("type", inputType);
-  }
-  writeAttributes(node, offerAttributes(tag, cls, { type: ownType(node), pressable }));
-  if (label !== undefined) node.textContent = label;
-  return node;
-}
 // `label` names the press. A worded role shows it, and `offerAction` writes it as the
 // words; the element writer leaves the words to whoever owns the element's content,
 // such as a template. A symbol or mark says it as the accessible name, which its tooltip
@@ -365,8 +331,20 @@ const buildAction = (role: LeafActionRole, cls?: string, label?: string) => {
 type SelectableRole = "button" | "tab";
 
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an
-// Effect UI component's: what `selectableOffer` writes, with the label and the tab
-// stop left to the view.
+// Effect UI component's; the view sets the tab stop (`tabIndex` 0) and the label. `face`
+// is the role whose face a press wears, named last as every press names it, as in
+// `selectableAttributes("button", className, "row")`.
+//
+// Some page words also act as controls: a tab name, a chosen mark, or the title of a
+// settled decision. Chromium and Firefox begin a selection inside a button styled
+// `user-select: text`, but WebKit, so Safari and every iOS browser, begins none inside a
+// form control whatever its style (browser/browser-support.md, "Selecting words inside a
+// button in WebKit"), so those few controls deliberately remain spans, focusable, with
+// the role. One with a button's role takes a button's Enter and Space below
+// (`ROLE_BUTTON_OFFER`), with Leaf or without, and any other role's widget, such as a
+// tab's, supplies its own keys. Keeping this constructor separate makes selectable
+// control text a visible design decision instead of the behavior of every injected
+// control.
 export const selectableAttributes = (
   role: SelectableRole,
   cls?: string,
@@ -377,39 +355,8 @@ export const selectableAttributes = (
   "data-lf-gen": "1",
   "data-lf-offer": role,
 });
-const selectableOfferElement = (
-  node: Element,
-  role: SelectableRole,
-  cls?: string,
-  face?: LeafActionRole,
-) => writeAttributes(node, selectableAttributes(role, cls, face));
 
-// Some page words also act as controls: a tab name, a chosen mark, or the title of a
-// settled decision. Chromium and Firefox begin a selection inside a button styled
-// `user-select: text`, but WebKit, so Safari and every iOS browser, begins none inside a
-// form control whatever its style (browser/browser-support.md, "Selecting words inside a
-// button in WebKit"), so those few controls deliberately remain spans, focusable, with
-// the role: `selectableOffer(role, className, label, face)`, where `face` is the role whose
-// face a press wears, named last as every press names it, as in
-// `selectableOffer("button", className, label, "row")`. One with a button's role takes a
-// button's Enter and Space below (`ROLE_BUTTON_OFFER`), with Leaf or without, and any
-// other role's widget, such as a tab's, supplies its own keys. Keeping this constructor
-// separate makes selectable control text a visible design decision instead of the
-// behavior of every injected control.
-export const selectableOffer = (
-  role: SelectableRole,
-  cls?: string,
-  label?: string,
-  face?: LeafActionRole,
-) => {
-  const node = document.createElement("span");
-  selectableOfferElement(node, role, cls, face);
-  node.tabIndex = 0;
-  if (label !== undefined) node.textContent = label;
-  return node;
-};
-
-// A button's keys for a span Leaf offers as a button (`selectableOffer("button", ...)` or
+// A button's keys for a span Leaf offers as a button (`selectableAttributes("button", ...)` or
 // a margin reading entry): Enter presses on keydown, Space on keyup (preventing scroll on
 // keydown), as a default action on `window` so element and Leaf scopes still win first.
 // A listener on the element would press first, and a widget that still binds the press
@@ -492,7 +439,8 @@ export function offerAction(
   return node;
 }
 // The same face, symbol and name written onto an element the caller made, a custom
-// host among them, which opts into the press contract as `offer`'s does (`pressable`).
+// host among them, which opts into the press contract as `offerAttributes`' does
+// (`pressable`).
 export function offerActionElement<T extends Element>(
   node: T,
   role: LeafActionRole,

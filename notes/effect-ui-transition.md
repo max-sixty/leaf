@@ -52,7 +52,7 @@ that module's header:
   (static export waits on `pending-task`; page scripts that write code call `dressCode`).
 - Keyboard `?` lists only commands that work where it opened; Leaf dialogs are native
   modals (`records/dialog-opening.ts`); one Mount per enrolled root hears page layers.
-- Each surface draws a fresh comment bar (`annotations/composing/comment-bar.ts`).
+- Each surface draws a fresh anchored comment box (`annotations/composing/anchored-comment-box.ts`).
 - `leaf page check --render` checks once the tree draws with no busy widget and again
   one frame later.
 - Reloads keep exact place via `prepaint.ts` `lfCheckpoint` (typed words return into
@@ -131,8 +131,8 @@ Each document-pass stage goes in the PR that removes its last user.
   `CommentField` (`records/comment-field.ts`, the contract's home), keyed
   by its draft: the options group's Another option (through widget-api's
   `CommentField`), a thread's reply (`ReplyBox`, `records/thread/reply-box.ts`) in a card,
-  the panel and the primary reader's reply part, the panel's page box, the comment bar
-  (`annotations/composing/comment-bar.ts`) and a message's rewrite (`message-edit.ts`,
+  the panel and the primary reader's reply part, the panel's page box, the anchored comment box
+  (`annotations/composing/anchored-comment-box.ts`) and a message's rewrite (`message-edit.ts`,
   its Save in the message's head). The field reads its draft through `draftAtom`
   (#9702) and presents the draft's editing session through one Mount (`AttachEditor`),
   which `EditorSessions` (#9709, `records/editor-sessions.ts`) carries caret, history,
@@ -323,16 +323,33 @@ Each document-pass stage goes in the PR that removes its last user.
   outside that pairing, since A and C cross the rail's disclosure, outline and
   outside-dismiss. Each verifies Chromium and Firefox keyboard journeys locally before
   merge.
-  - **A. Margin bars** (`features/margin-bars.ts`: the at-work bars, change bars, the
-    outline and ring, the change card and the deletion gap's keyboard proxies): a view
-    under `ChromeRoot` from the inventory's at-work and comparison atoms. It first
-    settles who draws and who places: `paintSet` (`target-paint-geometry.ts`) reparents
-    and removes children, so a Mount handing it view-owned nodes would be two owners;
-    where children move, it binds them as the rail does, and host code keeps measuring
-    and positioning. It folds in the details shelf (`details-shelf.ts`, its sole
-    imperative caller) and keeps `outlineChange`, which the rail writes, and
-    `removalProxy` (`panel/change-walk.ts`). Tests: `startup/test_changes_in_place.py`,
-    `margin/test_page_map.py` (the at-work bar).
+  - **A. Margin bars: done (#9986).** `MarginBars` (`features/margin-bars.ts`, the
+    header is the contract), which `ChromeRoot` draws, draws the at-work bars, the change
+    bars and gaps, the outline and ring, the change card and the gaps' stand-ins from
+    readings: the inventory's at-work targets, the comparison, the outline the rail
+    writes (`outlineChange`) and, in its Model, the gap whose stand-in holds focus. The
+    card closes on Escape at its place (`KeyScopeRows`, scope `change-card`) and on a
+    press away (`onPressAway`, in a Subscription the view holds while the card stands).
+    Each stand-in is keyed by its gap and stands on the view's own details shelf, its
+    element naming it (`relatedNote`); the walk finds it by the id its key gives it
+    (`removalProxy`). It deleted `createMarginBars` with its maps, slots and
+    listeners, the annotations stage's `marginBars.work`, `leaf.ts`'s `marginBarLayer`
+    append, the comparison subscription, `proxies` and `proxied`, the card's
+    `declareKeys`, the details shelf's `shelve`, `unshelve` and own shelf node, and
+    `anchorAt`.
+  - **Placement contract for paint over targets (settled by A, binding C and G):** a view
+    draws and owns every node of a paint set, its stands, cut frames, carriers and
+    boxes, from the homes the set publishes, binding each box once (`Component.childMany`,
+    `Component.child`) and placing it in its home as the rail places its rows; host code
+    only measures and writes styles onto the nodes the view registers, and never
+    inserts, moves or removes one (`paintHomes`, `readings/target-paint-geometry.ts`).
+    `paintSet` keeps its imperative contract, sharing `paintHomes`' reading, until its
+    last user ports: drawing ink (C, `drawing-ink.ts`), Design mode's legend (C,
+    `design.ts`'s `PaintLegend`) and key chips (G, `chip-seats.ts`), whose port deletes
+    `paintSet`. A box's node stands once the view has drawn the homes, not when `place`
+    returns, so the legend measures its tags after that draw, as the rail lays out after
+    `homesDrawn`, and the chips, which `chip-seats.ts` now measures synchronously after
+    `draw`, are drawn unplaced first and measured before the same frame places them.
   - **B. Page modes**: one provider owns the transitions (a search from an open thread
     keeps its editor, capture nests inside Design, and opening a writing surface
     dismisses floating responses with no mode active), and the shared reading derives
@@ -349,17 +366,17 @@ Each document-pass stage goes in the PR that removes its last user.
     the layer-returns lint cutover (`eslint.config.mjs`) with it. Retiring
     `withoutFocusEvents` may change synchronous arrival semantics; if it does, that goes
     to the maintainer.
-  - **C. Drawing and area capture**: a view draws the draft, the posted and the live
+  - **C. Drawing and Capture area**: a view draws the draft, the posted and the live
     ink; pointer capture is a `Layer.effect`; the area overlay is a view that lands focus
     in its draw. It deletes `drawingPaint`'s layer append and its paint in the thread
-    stage, and the region selector's own, and shares A's answer on placement
-    (`drawing-ink.ts`). Tests: `test_render_drawing.py`,
+    stage, and the region selector's own. The ink and Design mode's legend
+    (`design.ts`, `PaintLegend`) draw by A's placement contract (`paintHomes`). Tests: `test_render_drawing.py`,
     `test_render_drawing_context.py`, `threads/test_media.py`.
   - **D, reduced**, beside C: draws the missing bar grip and the writing beacon as
     views, and with the beacon deletes `paintFace`, `presentContributionEntry` and its
     `widget-api.ts` export, moving the feature gallery's `lf-margin-entry-gallery.js`
     onto the view face; they are `paintFace`'s last users. Placement's lifetime and the
-    grip's Mount stay as they are (`FloatingPlace`'s `floatBar` and `CardMount` own
+    grip's Mount stay as they are (`FloatingPlace`'s `floatBox` and `CardMount` own
     them), and so do `stood`'s geometry and its diagnostic consumers (`floating.ts`,
     `tests/shift_watch.js`). It owns `floating-response.ts`'s closer.
   - **E. Reactions' margin form** keeps its look and its underlying disclosure, and
@@ -373,19 +390,20 @@ Each document-pass stage goes in the PR that removes its last user.
   - **F, the rest**: deletes `closeLayer`, `closing`, `landingLayer`, `deferredLanding`,
     `layerLanding` and `withoutFocusIn`, cutting over the dialog opening (with the Page
     Map's, media's and command reference's landing callbacks), page inspection, the
-    layer stack, the target picker, the composing surface and the rail's four closes.
+    layer stack, Select mode, the composing surface and the rail's four closes.
     Tests: `controls/test_focus.py`, `margin/test_page_map.py`.
   - **G. The chrome slot** (within item 11): the document root's adoption of the chrome
     root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it (`page-status.ts`,
     `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to and hint layers in
-    `leaf.ts`, `chip-seats.ts`). Media uses the root's identity, and `base/chrome.ts`'s
+    `leaf.ts`, `chip-seats.ts`). The key chips draw by A's placement contract
+    (`paintHomes`), and their port deletes `paintSet`. Media uses the root's identity, and `base/chrome.ts`'s
     foreground order is intentional.
   - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers
     need observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps
     its root.
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
-  - The comment bar's collapsed buttons still use the native `title`, not the kit
+  - The anchored comment box's collapsed buttons still use the native `title`, not the kit
     Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
     would take the first Escape that two test files expect to close Other responses;
     E settles which Escape closes what.
@@ -451,6 +469,9 @@ widgets (`base/presentation.ts`); and since-seen also runs on refocus (`since-se
   - _Known defect:_ a revision that replaces the document (not one installed in place)
     drops a user on a margin entry, such as Accept, Reject or a thread option, to
     `body`, on main as well (6f4bf2e707).
+  - _Known defect:_ a revision while comparing switches the comparison off and reloads
+    it, so a user on a removal gap's stand-in lands on `body`, on main as well
+    (2029ffc239); 2b keeps the comparison pending across the revision.
 - **2c. Replace `records/views.ts`'s regex CSS selector matcher with native
   `Element.matches`: done (#9755).** The authored tree matches each holder's declared
   `views.members` on the authored element as it walks it and carries the answer on
@@ -565,7 +586,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307).
 - **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
-- **6 (Comment box):** fresh comment bar (#9567), refused reply returning words ahead
+- **6 (Comment box):** fresh anchored comment box (#9567), refused reply returning words ahead
   of subsequent typing (#9628), keyed draft atom (#9702), editing sessions (#9709),
   one `CommentField` for every box.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).
@@ -581,7 +602,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **10 (Partial — tab title and the panel's thread):** document root tab title
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).
-- **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
+- **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
+  margin bars (#9986).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

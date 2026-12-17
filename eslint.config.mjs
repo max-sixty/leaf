@@ -817,7 +817,7 @@ export const movesRule = {
 // hides the layer and places nothing, so a placement written there is refused too. So is a
 // `focusDestination(..., "return")` outside a landing where a statement before it in its
 // function hides something by the platform's means, a layer return spelled out by hand;
-// a hide through an owner's own function, as `showFab(null)`, is out of the rule's
+// a hide through an owner's own function, as `showBox(null)`, is out of the rule's
 // sight. `letGo` lands the user on the page by a route, as `g p` does, so it is no layer
 // return of itself. The option names the files that may still return the user directly.
 const LAYER_RETURN_MESSAGE =

@@ -3,11 +3,4 @@
 
 exit: 0
 
-findings:
-  - code: server-restarted
-    severity: advice
-    values:
-      page: <page>
-      url: <served-url>
-    text: >-
-      <page>: server had died; restarted at <served-url>
+notes: ["Leaf's note on `leaf wait` (delivery-id): <page>: server had died; restarted at <served-url>"]

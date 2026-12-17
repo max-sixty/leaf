@@ -840,10 +840,13 @@ def test_news_while_a_card_s_row_is_scrolled_away_leaves_the_card_open(browser, 
 def test_tab_reaching_a_card_the_page_carried_away_brings_it_back(
     request, serve, engine
 ):
-    """Past the page's last stop, Tab reaches the chrome, whose first stop can stand in a
-    card the user scrolled away from. Firefox can't reveal a control in a box fixed over
-    the page, so the card comes back with the control. Left away, the next Tab would let
-    go of a control the user can't see and land where Tab reaches the same one again."""
+    """From the document's end, Shift+Tab comes back through the floating panel to the
+    last stop of a card the user scrolled away from, since the card follows the margin's
+    rail in the chrome. Firefox can't reveal a control in a box fixed over the page, so
+    the card comes back with the control. Left away, the next key would let go of a
+    control the user can't see and land where Shift+Tab reaches the same one again. (Tab
+    from the page's end reaches the card's margin entry first, which the browser
+    reveals, and the card comes back with it.)"""
     url = serve(
         LONG_PAGE,
         events=[
@@ -880,13 +883,16 @@ def test_tab_reaching_a_card_the_page_carried_away_brings_it_back(
             }"""
         )
 
-    page.keyboard.press("Tab")
+    for _ in range(6):
+        page.keyboard.press("Shift+Tab")
+        if control_in_card():
+            break
     expect(card).to_be_in_viewport()
     scroll_settled(page)
     rendered(page)
     reached = control_in_card()
     assert reached
-    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
     rendered(page)
     assert control_in_card() not in (None, reached)
 
@@ -1147,7 +1153,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
             expect(target).to_have_attribute(*mark)
 
 
-def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
+def test_a_scroll_that_carries_the_anchored_comment_box_writes_nothing(browser, serve):
     """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""
     page = open_page(browser, serve(OBLIGATION_PAGE, events=[QUOTED_ON_OBLIGATION]))
@@ -1159,10 +1165,10 @@ def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
     box = words.bounding_box()
     y = box["y"] + 10
     select(page, (box["x"] + 2, y), (box["x"] + 120, y))
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("data-lf-plane", "page")
-    offset = """() => document.querySelector('.lf-fab-bar').getBoundingClientRect().top -
+    offset = """() => document.querySelector('.lf-anchored-comment-box').getBoundingClientRect().top -
       document.querySelector('#heater-p').getBoundingClientRect().top"""
     before = page.evaluate(offset)
     writes = scroll_writes(page, (-20, -20, 20, 20, 20))
@@ -1523,3 +1529,85 @@ def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, se
     card_box = card.bounding_box()
     assert card_box["x"] >= strip_box["x"] + strip_box["width"], (card_box, strip_box)
     assert card_box["x"] >= tab_box["x"] - 1, (card_box, tab_box)
+
+
+def test_a_comment_or_card_in_a_panes_header_or_footer_stays_in_its_pane(
+    browser, serve
+):
+    """An anchored comment box or thread card opened on a target inside a bounded pane's header or
+    footer stays inside that pane rather than spilling over an adjacent pane, holds its
+    spot when the pane's body scrolls, and is not cut at the pane's body edge."""
+    source = leaf_page(
+        "Pane chrome placement",
+        "<header><h1>Patch review</h1></header>"
+        '<div id="ws-grid">'
+        '<lf-pane id="code-pane" label="Code">'
+        '<div id="code-body"><pre>return object_id</pre></div>'
+        "</lf-pane>"
+        '<lf-pane id="review-pane" label="Review">'
+        '<header><lf-group id="rev-head" label="Summary">'
+        '<h2 id="rev-head-title">Checks</h2><p>22s budget.</p>'
+        "</lf-group></header>"
+        f'<div id="rev-body">{PANE_FILLER}{PANE_FILLER}</div>'
+        '<footer><lf-group id="rev-foot" label="Decision">'
+        '<h3 id="rev-foot-title">Review decision</h3><p>Recommend ship.</p>'
+        "</lf-group></footer>"
+        "</lf-pane>"
+        "</div>",
+        head="<style>#ws-grid { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; }</style>",
+        layout="workspace",
+    )
+    events = [
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "c-foot",
+            "text": "Should we require tenant_id?",
+            "anchor": {"element": "rev-foot"},
+        }
+    ]
+    page = open_page(browser, serve(source, events=events))
+    resized(page, 1280, 800)
+
+    pane = page.locator("#review-pane").bounding_box()
+    footer = page.locator("#review-pane > footer").bounding_box()
+    bar = page.locator(".lf-anchored-comment-box")
+    card = page.locator(".lf-margin-preview")
+
+    def assert_in_pane(box):
+        assert (
+            pane["x"] <= box["x"]
+            and box["x"] + box["width"] <= pane["x"] + pane["width"]
+        ), (
+            box,
+            pane,
+        )
+
+    page.locator("#rev-foot-title").click(modifiers=["Alt"])
+    expect(bar).to_have_attribute("data-lf-placement", "top-start")
+    foot_bar = bar.bounding_box()
+    assert_in_pane(foot_bar)
+    assert foot_bar["y"] + foot_bar["height"] <= footer["y"] + 1, (foot_bar, footer)
+    page.evaluate("() => { document.getElementById('rev-body').scrollTop = 300; }")
+    scroll_settled(page, "#rev-body")
+    rendered(page)
+    assert bar.bounding_box() == pytest.approx(foot_bar, abs=0.5)
+    page.keyboard.press("Escape")
+    rendered(page)
+
+    page.locator("#rev-head-title").click(modifiers=["Alt"])
+    expect(bar).to_have_attribute("data-lf-placement", "bottom-start")
+    assert_in_pane(bar.bounding_box())
+    page.keyboard.press("Escape")
+    rendered(page)
+
+    page.locator('[data-lf-margin-for="rev-foot"] .lf-margin-marker').click()
+    expect(card).to_have_attribute("data-lf-thread-placement", "above")
+    foot_card = card.bounding_box()
+    assert_in_pane(foot_card)
+    assert foot_card["y"] + foot_card["height"] <= footer["y"] + 1, (foot_card, footer)
+    max_cut = card.evaluate(
+        "el => Math.max(...['top','right','bottom','left'].map(e => parseFloat(el.style.getPropertyValue(`--lf-cut-${e}`) || '0')))"
+    )
+    assert max_cut <= 0, foot_card

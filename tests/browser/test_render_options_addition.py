@@ -224,7 +224,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     page.keyboard.press("c")
     expect(reply).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
     page.keyboard.press("Escape")
     expect(reply).not_to_be_focused()
@@ -434,7 +434,7 @@ PASTE_IMAGE = """(textarea, encoded) => {
 def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     """A box that will not take a picture says so, rather than swallowing the paste.
 
-    An option is the text of an option, so this field declines images as the composer
+    An option is the text of an option, so this field declines images as the anchored comment box
     declines them while a suggestion stands. What it may not do is decline them in
     silence: the shelf never appears, the words never change, and nothing is uploaded,
     so a user who pasted a screenshot sees exactly what a user whose paste worked
@@ -467,8 +467,8 @@ def test_the_add_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     expect(cover).to_be_hidden()
     expect(field).to_be_focused()
     expect_error_waits_in_menu(page, "Images can be added to comments, not options")
-    expect(form.locator(".lf-composer-media")).to_be_hidden()
-    expect(form.locator(".lf-composer-media img")).to_have_count(0)
+    expect(form.locator(".lf-compose-media")).to_be_hidden()
+    expect(form.locator(".lf-compose-media img")).to_have_count(0)
     assert field.evaluate("box => box.value") == ""
     assert uploads == [], "a refused paste still uploaded its bytes"
     assert not [

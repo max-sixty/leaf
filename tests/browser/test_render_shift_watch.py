@@ -1806,7 +1806,7 @@ def test_a_marked_page_watches_typing_and_unasked_shifts(browser):
     )
 
 
-# A composer pinned to the viewport's foot, standing partly past its right edge and
+# An anchored comment box pinned to the viewport's foot, standing partly past its right edge and
 # painting a shadow to its left, whose field grows up as a key lands in it: what Chrome
 # reports of it is clipped and shadowed, not its box.
 FOOT = """<!doctype html><body style="margin:0">

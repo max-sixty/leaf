@@ -136,7 +136,7 @@ export function surfaceGrip({
     },
     { signal },
   );
-  // Pressing the grip is not an outside press on the page's open composer.
+  // Pressing the grip is not an outside press on the page's open anchored comment box.
   grip.addEventListener("mousedown", (event: MouseEvent) => event.stopPropagation(), {
     signal,
   });

@@ -91,10 +91,10 @@ def test_short_inline_code_selection_offers_comment(browser, serve):
         page.get_by_text(term, exact=True).select_text()
         expect(selection_field(page)).to_be_visible()
         assert page.evaluate("() => getSelection().toString()") == term
-        expect(page.locator(".lf-fab-input:focus")).to_have_count(0)
+        expect(page.locator(".lf-response-control:focus")).to_have_count(0)
 
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "Name this variable more clearly.")
     with sending(page, "the short-code comment"):
@@ -109,7 +109,7 @@ def test_short_inline_code_selection_offers_comment(browser, serve):
     }
 
 
-def test_desktop_target_picker_arms_the_page_as_alt_does(browser, serve):
+def test_desktop_select_mode_arms_the_page_as_alt_does(browser, serve):
     """While `s` stands, the mouse shows and takes a target as Alt-click does."""
     page = open_page(
         browser,
@@ -125,21 +125,21 @@ def test_desktop_target_picker_arms_the_page_as_alt_does(browser, serve):
     expect(page.locator("[data-lf-aimed]")).to_have_count(0)
     # Opened under a still mouse, the promise paints without waiting for a move.
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).not_to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     expect(page.locator("[data-lf-aimed]")).to_have_id("link")
     # A middle press is armed too: it opens no tab and chooses nothing, so the picker stands.
     link.click(button="middle")
-    expect(page.locator(".lf-target-picker-hint")).not_to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     # The first click chooses and closes the picker; the second is the same gesture's.
     link.dblclick()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     expect(page.locator("[data-lf-aimed]")).to_have_count(0)
     assert not page.url.endswith("#elsewhere"), "the picker's press followed the link"
     assert page.context.pages == [page], "the picker's middle press opened the link"
 
 
-def test_the_target_picker_reads_no_box_in_a_closed_tab(browser, serve):
+def test_select_mode_reads_no_box_in_a_closed_tab(browser, serve):
     """The picker's map names what the window shows, and a closed tab's panel shows
     nothing, so the map reads none of the boxes in it: the browser lays the panel out
     to answer each read, and on a page of thirty 4 MB text documents in tabs the first
@@ -171,7 +171,7 @@ def test_the_target_picker_reads_no_box_in_a_closed_tab(browser, serve):
       }
     }""")
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).not_to_have_count(0)
     assert page.evaluate("closedReads") == []
     page.keyboard.press("Escape")
@@ -185,7 +185,7 @@ def test_the_target_picker_reads_no_box_in_a_closed_tab(browser, serve):
     assert page.evaluate(
         """() => {
           const words = document.getElementById('closed-words').getBoundingClientRect();
-          return [...document.querySelectorAll('.lf-target-picker-hint')].some((hint) => {
+          return [...document.querySelectorAll('.lf-select-mode-hint')].some((hint) => {
             const box = hint.getBoundingClientRect();
             return Math.abs(box.top - words.top) < 40 && Math.abs(box.left - words.left) < 60;
           });
@@ -193,7 +193,7 @@ def test_the_target_picker_reads_no_box_in_a_closed_tab(browser, serve):
     ), "the opened tab's words took no hint"
 
 
-def test_target_picker_takes_a_margin_press_as_the_target_it_stands_by(browser, serve):
+def test_select_mode_takes_a_margin_press_as_the_target_it_stands_by(browser, serve):
     """Over a suggestion's ✓ Accept, the picker comments on the change, as Alt does."""
     page = open_page(browser, serve(named_source("release-notes")))
     before = len(events_model.read_events(serve.page_dir))
@@ -205,7 +205,7 @@ def test_target_picker_takes_a_margin_press_as_the_target_it_stands_by(browser, 
     promised = page.evaluate(AIMED)
     assert promised, "the picker painted no target over the margin row"
     accept.click()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     assert page.evaluate(DRAFT_MARK) == promised
     assert not [
         e
@@ -219,7 +219,7 @@ def test_select_element_obeys_covering_surfaces_and_pointer_modes(browser, serve
     replace Draw mode through the shared activity slot."""
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("l")
-    assert "target.picker.open" in available_commands(page)
+    assert "select.mode.open" in available_commands(page)
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("paragraph")
     wait_for_search_mark(page)
@@ -231,7 +231,7 @@ def test_select_element_obeys_covering_surfaces_and_pointer_modes(browser, serve
 
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    assert "target.picker.open" in available_commands(page)
+    assert "select.mode.open" in available_commands(page)
     page.keyboard.press("/")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     page.get_by_role("searchbox", name="Search page text").fill("paragraph")
@@ -254,20 +254,20 @@ def test_the_picker_s_way_out_stays_available_across_pointer_changes(browser, se
     page = open_page(browser, serve(TARGETS_PAGE))
     cancel = mode_exit(page)
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(3)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(3)
     expect(cancel).to_be_visible()
 
     cdp = page.context.new_cdp_session(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     expect(cancel).to_be_visible()
     cancel.click()
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     page.keyboard.press("s")
     expect(cancel).to_be_visible()
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": False})
     expect(cancel).to_be_visible()
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
 
 
 def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
@@ -276,10 +276,10 @@ def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("s")
 
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(3)  # heading, paragraph, and figure
     page.keyboard.press("Tab")
-    expect(page.locator(".lf-target-picker-hint.lf-current")).to_have_count(1)
+    expect(page.locator(".lf-select-mode-hint.lf-current")).to_have_count(1)
     expect(page.locator(".lf-live")).to_contain_text("Hint a: heading: Targets")
     page.keyboard.press("?")
     # The reference is a listbox, so each section is a group its heading names.
@@ -294,7 +294,7 @@ def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
     prose_code = page.evaluate(
         """() => {
           const top = document.querySelector('#prose').getBoundingClientRect().top;
-          return [...document.querySelectorAll('.lf-target-picker-hint')]
+          return [...document.querySelectorAll('.lf-select-mode-hint')]
             .sort((a, b) => Math.abs(a.getBoundingClientRect().top - top)
                           - Math.abs(b.getBoundingClientRect().top - top))[0]
             .dataset.lfHintCode;
@@ -307,12 +307,12 @@ def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
         "Chosen paragraph: A paragraph with enough words"
     )
     expect(hints).to_have_count(0)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
 
     # Text entry owns letters. Tab extends the same response surface; Escape restores
     # the same draft.
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     page.keyboard.press("s")
     expect(field).to_have_js_property("value", "s")
     write(field, "Keep this draft")
@@ -332,7 +332,7 @@ def test_a_keyboard_comment_gesture_opens_its_targets_own_draft(browser, serve):
     """Keyboard and pointer Comment gestures take the same explicit target: the chosen
     target's own draft opens, and the words typed about the heading stay with it."""
     page = open_page(browser, serve(TARGETS_PAGE))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     draft = "Words about the heading."
 
     page.locator("h1").click(modifiers=["Alt"])
@@ -341,12 +341,12 @@ def test_a_keyboard_comment_gesture_opens_its_targets_own_draft(browser, serve):
     page.evaluate("document.activeElement.blur()")
 
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(3)
     prose_code = page.evaluate(
         """() => {
           const top = document.querySelector('#prose').getBoundingClientRect().top;
-          return [...document.querySelectorAll('.lf-target-picker-hint')]
+          return [...document.querySelectorAll('.lf-select-mode-hint')]
             .sort((a, b) => Math.abs(a.getBoundingClientRect().top - top)
                           - Math.abs(b.getBoundingClientRect().top - top))[0]
             .dataset.lfHintCode;
@@ -363,27 +363,27 @@ def test_a_keyboard_comment_gesture_opens_its_targets_own_draft(browser, serve):
 
 
 def test_a_selected_target_keeps_escape_when_the_layer_has_no_reactions(browser, serve):
-    """Without reactions, the focused composer still takes Escape."""
+    """Without reactions, the focused anchored comment box still takes Escape."""
     page = open_page(
         browser,
         serve(TARGETS_PAGE, layer_registry={"$reactions": {"emoji": []}}),
     )
     page.keyboard.press("s")
     code = (
-        page.locator(".lf-target-picker-hint").nth(1).get_attribute("data-lf-hint-code")
+        page.locator(".lf-select-mode-hint").nth(1).get_attribute("data-lf-hint-code")
     )
     page.keyboard.type(code)
 
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("aria-label", re.compile(r"^Respond to "))
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_attribute(
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_have_attribute(
         "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
     )
 
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 # Sixty figures beside a heading: more targets than letters, so the tail of the hint
@@ -412,7 +412,7 @@ def test_the_picker_s_way_out_ends_it_whatever_escape_would_take_back(browser, s
     the panel row's end ends the picker at once, a letter typed or none."""
     page = open_page(browser, serve(DENSE_TARGETS_PAGE))
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(61)
     close = mode_exit(page)
     expect(close).to_have_attribute("aria-label", re.compile("."))
@@ -434,7 +434,7 @@ def test_dense_selection_hints_stay_short_and_reach_an_atomic_visual(browser, se
     page = open_page(browser, serve(DENSE_TARGETS_PAGE))
     page.keyboard.press("s")
 
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(61)  # heading plus sixty atomic figures
     codes = hints.evaluate_all("nodes => nodes.map(node => node.dataset.lfHintCode)")
     assert any(len(code) == 1 for code in codes)
@@ -445,30 +445,30 @@ def test_dense_selection_hints_stay_short_and_reach_an_atomic_visual(browser, se
 
     # A typed letter hides the chips it rules out and moves none
     # (readings/key-badges/hints.js), so the narrowed map is the chips still shown.
-    shown = page.locator(".lf-target-picker-hint:visible")
+    shown = page.locator(".lf-select-mode-hint:visible")
     held = shown.evaluate_all("nodes => nodes.map(node => node.dataset.lfHintCode)")
     last = codes[-1]
     page.keyboard.press(last[0])
     expect(shown).to_have_count(sum(code.startswith(last[0]) for code in held))
     page.keyboard.press(last[1])
     expect(hints).to_have_count(0)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     geometry = page.evaluate(
         """() => {
           const figure = document.querySelector('#visual-59').getBoundingClientRect();
-          const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+          const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
           return { figureTop: figure.top, barTop: bar.top };
         }"""
     )
     assert abs(geometry["barTop"] - geometry["figureTop"]) < 100, geometry
 
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     page.keyboard.press("s")
     page.keyboard.type(last)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
 
 
 def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subtests):
@@ -483,14 +483,14 @@ def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subt
     )
     page = open_page(browser, serve(html))
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(2)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(2)
 
     with subtests.test(case="containment"):
         geometry = page.evaluate(
             """() => ({
               targetLefts: ['outer', 'inner'].map(id =>
                 document.getElementById(id).getBoundingClientRect().left),
-              hints: [...document.querySelectorAll('.lf-target-picker-hint')].map(node => {
+              hints: [...document.querySelectorAll('.lf-select-mode-hint')].map(node => {
               const { left, top, right, bottom } = node.getBoundingClientRect();
                 return { left, top, right, bottom, centre: (left + right) / 2 };
               }),
@@ -513,14 +513,14 @@ def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subt
         # The chip's own corner against the corner it names, so the step is the only
         # thing that moves when the box does.
         step = """() => {
-          const chip = [...document.querySelectorAll('.lf-target-picker-hint')]
+          const chip = [...document.querySelectorAll('.lf-select-mode-hint')]
             .find(node => node.dataset.lfHintCode === 's');
           return Math.round(chip.getBoundingClientRect().left
                             - document.querySelector('#inner').getBoundingClientRect().left);
         }"""
         indented = page.evaluate(step)
         chip_left = page.locator(
-            '.lf-target-picker-hint[data-lf-hint-code="s"]'
+            '.lf-select-mode-hint[data-lf-hint-code="s"]'
         ).evaluate("chip => Math.round(chip.getBoundingClientRect().left)")
 
         # Break the containment and ask for a frame, without scrolling or resizing the
@@ -562,11 +562,11 @@ def test_identical_nested_target_hints_choose_the_innermost_target(browser, serv
     ), geometry
 
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(1)
     page.keyboard.type(hints.get_attribute("data-lf-hint-code"))
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate(DRAFT_MARK) == "inner"
 
 
@@ -595,7 +595,7 @@ def test_target_hints_name_only_addressable_elements_shown_by_a_disclosure(
     page = open_page(browser, serve(html))
 
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(2)  # heading and disclosure
 
     page.keyboard.press("Escape")
@@ -605,13 +605,13 @@ def test_target_hints_name_only_addressable_elements_shown_by_a_disclosure(
 
     # A typed letter hides the chips it rules out and moves none
     # (readings/key-badges/hints.js), so the narrowed map is the chips still shown.
-    shown = page.locator(".lf-target-picker-hint:visible")
+    shown = page.locator(".lf-select-mode-hint:visible")
     held = shown.evaluate_all("nodes => nodes.map(node => node.dataset.lfHintCode)")
     tail = next(code for code in held if len(code) > 1)
     page.keyboard.press(tail[0])
     expect(shown).to_have_count(sum(code.startswith(tail[0]) for code in held))
     continued = page.locator(
-        f'.lf-target-picker-hint[data-lf-hint-code="{tail}"] .lf-binding-sequence'
+        f'.lf-select-mode-hint[data-lf-hint-code="{tail}"] .lf-binding-sequence'
     )
     assert continued.locator("kbd").evaluate_all(
         "keys => keys.map(key => [key.textContent, key.dataset.lfSequenceStepState])"
@@ -625,20 +625,20 @@ def test_target_hints_name_only_addressable_elements_shown_by_a_disclosure(
 def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
     browser, serve, route
 ):
-    """Keyboard hints and touch presses open a composer anchored to the named shape."""
+    """Keyboard hints and touch presses open an anchored comment box anchored to the named shape."""
     context = browser.new_context(has_touch=route == "touch")
     page = open_page(browser, serve(PART_DIAGRAM_PAGE), context=context)
     if route == "touch":
-        panel_control(page, "command:target.picker.open", at="annotate").tap()
+        panel_control(page, "command:select.mode.open", at="annotate").tap()
         page.locator('#flow [data-id="S"]').tap()
     else:
         page.keyboard.press("s")
-        expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+        expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
         start_code = page.evaluate(
             """() => {
               const part = document.querySelector('#flow [data-id="S"]')
                 .getBoundingClientRect();
-              return [...document.querySelectorAll('.lf-target-picker-hint')]
+              return [...document.querySelectorAll('.lf-select-mode-hint')]
                 .sort((a, b) => {
                   const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
                   return Math.hypot(ar.left - part.left, ar.top - part.top)
@@ -648,19 +648,21 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
         )
         page.keyboard.type(start_code)
 
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     start = page.locator('#flow [data-id="S"]')
     expect(start.locator('[data-lf-mark~="action"]')).to_have_count(0)
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Start request")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · Start request"
+    )
     # The draft's contour stands on the node's frame, not on the diagram.
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     expect(page.locator("#flow")).not_to_have_attribute("data-lf-mark")
     assert page.evaluate("() => getSelection().toString()") == ""
-    write(page.locator(".lf-fab-input"), "Explain this shape.")
+    write(page.locator(".lf-response-control"), "Explain this shape.")
     with sending(page, "the selected shape comment"):
-        submit = page.locator(".lf-fab-bar .lf-compose-submit")
+        submit = page.locator(".lf-anchored-comment-box .lf-compose-submit")
         submit.tap() if route == "touch" else submit.click()
     comments = [
         event
@@ -675,7 +677,7 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
 def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     """Slash is ordinary whole-page find. It narrows by the words the user knows,
     highlights one exact occurrence, and Enter hands that range to the same comment
-    surface as a hint. No target picker or paragraph/sentence/widget key is needed
+    surface as a hint. No Select mode or paragraph/sentence/widget key is needed
     first."""
     page = open_page(browser, serve(TARGETS_PAGE))
 
@@ -686,7 +688,7 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
         '[role=option][data-lf-command="page.search.open"]'
     )
     select_command = help_el.locator(
-        '[role=option][data-lf-command="target.picker.open"]'
+        '[role=option][data-lf-command="select.mode.open"]'
     )
     expect(search_command.locator("kbd")).to_have_text("/")
     expect(search_command).to_have_accessible_name(re.compile(r"^Search page\b"))
@@ -748,8 +750,8 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     expect(page.locator(".lf-page-search")).to_be_hidden()
     expect_panel_says(page, "Match 1 of 1")
     expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate("() => getSelection().toString()") == "button the key"
     assert pending_text(page) == "button the key"
     page.keyboard.press("n")
@@ -901,11 +903,11 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     page.keyboard.press("n")
     expect_panel_says(page, "Match 1 of 2")
 
-    composer = page.locator(".lf-fab-input")
-    composer.focus()
+    anchored_comment_box = page.locator(".lf-response-control")
+    anchored_comment_box.focus()
     expect(next_match).to_have_count(0)
     page.keyboard.type("nN")
-    expect(composer).to_have_js_property("value", "nN")
+    expect(anchored_comment_box).to_have_js_property("value", "nN")
     assert (
         page.evaluate(
             """() => [...CSS.highlights.get('lf-pending')][0]
@@ -960,7 +962,7 @@ def test_touch_search_keeps_its_match_position_and_comment_route(browser, serve)
     expect(search).to_be_hidden()
     expect_panel_says(page, "Match 2 of 2")
     selection_field(page).tap()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     assert pending_text(page) == "needle"
     assert (
         page.evaluate(
@@ -971,7 +973,9 @@ def test_touch_search_keeps_its_match_position_and_comment_route(browser, serve)
     )
 
 
-def test_a_search_selection_keeps_the_response_bar_off_its_passage(browser, serve):
+def test_a_search_selection_keeps_the_anchored_comment_box_off_its_passage(
+    browser, serve
+):
     """A quote's resolved place is the area being read, whether the words remain in
     an authored text block or a widget renders them in its own readable body."""
     html = leaf_page(
@@ -984,10 +988,10 @@ def test_a_search_selection_keeps_the_response_bar_off_its_passage(browser, serv
     page = open_page(browser, serve(html))
     page.set_viewport_size({"width": 1200, "height": 900})
 
-    def response_bar_is_clear_of(target):
+    def anchored_comment_box_is_clear_of(target):
         return page.evaluate(
             """target => {
-              const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+              const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
               const passage = document.querySelector(target).getBoundingClientRect();
               return bar.right <= passage.left || bar.left >= passage.right ||
                 bar.bottom <= passage.top || bar.top >= passage.bottom;
@@ -998,13 +1002,13 @@ def test_a_search_selection_keeps_the_response_bar_off_its_passage(browser, serv
     page.keyboard.press("/")
     page.keyboard.type("needle")
     page.keyboard.press("Enter")
-    assert response_bar_is_clear_of("#plain")
+    assert anchored_comment_box_is_clear_of("#plain")
 
     page.keyboard.press("n")
     assert page.evaluate(
         "() => Boolean(getSelection().anchorNode.parentElement.closest('.lf-draft-body'))"
     )
-    assert response_bar_is_clear_of("#draft .lf-draft-body"), (
+    assert anchored_comment_box_is_clear_of("#draft .lf-draft-body"), (
         "the comment box covered the readable body of a widget-rendered passage"
     )
 
@@ -1062,7 +1066,7 @@ def test_selection_search_scrolls_to_the_match_inside_a_tall_text_block(browser,
     assert mark["y"] > 0 and mark["y"] + mark["height"] < row_top
 
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert page.evaluate("() => getSelection().toString()") == "copper needle"
     assert pending_text(page) == "copper needle"
 
@@ -1080,10 +1084,10 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
     Before that, a letter the map does not hold is reported and costs the user nothing
     else: resetting instead would throw away the letters they had already typed right."""
     page = open_page(browser, serve(TARGETS_PAGE))
-    codes = """() => [...document.querySelectorAll('.lf-target-picker-hint')]
+    codes = """() => [...document.querySelectorAll('.lf-select-mode-hint')]
       .map(chip => chip.dataset.lfHintCode)"""
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints).to_have_count(3)
     assert page.evaluate(codes) == ["a", "s", "d"]
 
@@ -1092,7 +1096,7 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
         "No q shortcut here. The current hints are unchanged."
     )
     expect(hints).to_have_count(3)
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     page.evaluate(
         """() => {
@@ -1175,7 +1179,7 @@ def test_a_target_behind_a_page_sheet_is_offered_no_letter(browser, serve):
         ),
     )
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints.first).to_be_visible()
 
     # The premise: the paragraph keeps its whole rectangle and the sheet answers for
@@ -1226,7 +1230,7 @@ def test_a_boxless_target_is_read_where_it_paints(browser, serve):
         ),
     )
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints.first).to_be_visible()
 
     # The premise: the wrapper paints nothing of its own between its two runs.
@@ -1273,7 +1277,7 @@ def test_scrolling_target_hints_does_not_measure_hidden_targets(browser, serve):
     )
     page = open_page(browser, serve(html))
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(3)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(3)
 
     page.evaluate(
         """() => {
@@ -1375,14 +1379,14 @@ def test_selection_search_opens_when_the_viewport_has_no_hint_targets(browser, s
     page.wait_for_function("() => document.scrollingElement.scrollTop > 500")
 
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     page.keyboard.press("/")
     page.keyboard.type("phrase only appears")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
     wait_for_search_mark(page)
 
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert page.evaluate("() => getSelection().toString()") == "phrase only appears"
     assert pending_text(page) == "phrase only appears"
 
@@ -1405,7 +1409,7 @@ def test_a_partly_clipped_target_keeps_its_hint_in_sight(browser, serve, subtest
 """,
     )
     page = open_page(browser, serve(html))
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
 
     with subtests.test(case="passage at the window's head"):
         page.evaluate(
@@ -1437,7 +1441,7 @@ def test_a_partly_clipped_target_keeps_its_hint_in_sight(browser, serve, subtest
         geometry = page.evaluate(
             """() => ({
               rowTop: document.querySelector('.lf-fp-row').getBoundingClientRect().top,
-              hintBottom: document.querySelector('.lf-target-picker-hint').getBoundingClientRect().bottom,
+              hintBottom: document.querySelector('.lf-select-mode-hint').getBoundingClientRect().bottom,
             })"""
         )
         assert geometry["hintBottom"] <= geometry["rowTop"], geometry
@@ -1476,12 +1480,12 @@ def test_the_panel_only_hides_targets_in_the_lane_it_paints(browser, serve):
     resized(page, 1200, 800)
     page.keyboard.press("s")
 
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(2)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(2)
     target, line, hints = page.evaluate(
         """() => [
           document.querySelector('#right-edge').getBoundingClientRect().toJSON(),
           document.querySelector('.lf-fp-row').getBoundingClientRect().toJSON(),
-          [...document.querySelectorAll('.lf-target-picker-hint')].map(
+          [...document.querySelectorAll('.lf-select-mode-hint')].map(
             hint => hint.getBoundingClientRect().toJSON()
           ),
         ]"""

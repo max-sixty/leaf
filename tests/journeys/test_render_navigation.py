@@ -33,7 +33,6 @@ from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     TEST_KEYS,
-    all_pages_offered,
     available_commands,
     expect_obligations_answered,
     expect_open_threads,
@@ -307,25 +306,6 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     assert page.evaluate("() => document.activeElement === document.body")
 
 
-def test_the_g_chord_reaches_the_all_pages_panel(browser, serve, live_page):
-    """All pages is a destination of the panel's and follows the same focus contract."""
-    live_page("second", "A second leaf")
-    page = open_page(browser, serve(ADDRESSED_PAGE))
-    all_pages_offered(page)
-
-    page.keyboard.press("g")
-    # A live page arriving while the sequence stands keeps its destination operable.
-    live_page("third", "A third leaf")
-    round_trip(page)
-    page.keyboard.press("Shift+l")
-
-    panel_settled(page, view="pages")
-    pages = page.locator(panel_view("pages"))
-    expect(pages.locator(".lf-fp-page[href]")).to_have_count(2)
-    expect(pages.locator(".lf-fp-page[href]").first).to_be_focused()
-    expect(page.locator(CHIPS)).to_have_count(0)
-
-
 def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus(
     browser, serve
 ):
@@ -460,7 +440,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert was["onScreen"], "the control needs the card visible to begin with"
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate(seen, scroller)["left"] == was["left"], (
         "the page moved under a user who could already see the card"
     )
@@ -482,7 +462,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert 0 < was["visible"] < was["width"] / 4, was
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     now = page.evaluate(seen, scroller)
     assert now == was
     page.close()
@@ -501,7 +481,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     )
     page.keyboard.press("c")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert not page.evaluate(seen, scroller)["onScreen"], (
         "the press took the board from where the user scrolled it"
     )
@@ -572,12 +552,12 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
-    reference.locator('[role=option][data-lf-command="target.picker.open"]').click()
+    reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
     rendered(page)
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     expect(page.locator(".lf-live")).not_to_contain_text("type one of")
     page.keyboard.press("a")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     page.keyboard.press("Tab")
     expect(page.locator(".lf-live")).to_contain_text("Enter choose target")
     expect(page.locator(".lf-live")).not_to_contain_text("Hint ")
@@ -586,7 +566,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(native_target).not_to_have_attribute("data-lf-hint-code")
     expect(native_target.locator("kbd")).to_have_text("⏎")
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     expect(native_target).to_have_count(0)
     page.keyboard.press("Escape")
     rendered(page)
@@ -637,9 +617,9 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.locator("body").focus()
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
-    reference.locator('[role=option][data-lf-command="target.picker.open"]').click()
+    reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
     rendered(page)
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     page.keyboard.press("Escape")
 
 
@@ -655,15 +635,15 @@ GALLERY_DESTINATIONS = {
 
 
 @pytest.mark.watch_shifts
-def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_page):
+def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     """The gallery is a journey through the core, not merely its samples beside it.
 
     A preview can name a gallery section directly: arriving at a fragment held in a
     closed tab is one runtime path whichever section it names, so one arrival proves
     it, and the same page answers which tab holds every other destination. Each core
     surface then opens and shows the gallery's own content: its obligation in On Me, its
-    open, resolved, and media threads in Threads, its earlier version, the other open
-    page, and at phone width its Page Map. Live external data and the Threads tab's
+    open, resolved, and media threads in Threads, its earlier version, and at phone width
+    its Page Map. Live external data and the Threads tab's
     presets operating a sample's panel are real journeys on it too. The gallery also
     draws every kind of margin entry at once, so the same page holds the margin
     readings: the unchanged refresh watch, the margin entry atlas, and the
@@ -672,7 +652,6 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_pa
     One page carries all of them because opening the gallery, watched, is the suite's
     most expensive page open, which puts this test over the `browser/` tier's budget;
     how each surface behaves belongs to that surface's own tests."""
-    live_page("second", "A second Leaf page")
     destination = "#bg-external-data"
     root = live_url(serve(FEATURE_GALLERY))
     page = open_page(browser, root + destination)
@@ -854,11 +833,6 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_pa
     panel_control(page, "versions").click()
     expect(page.locator(".lf-fp-version").filter(has_text="v1")).to_be_visible()
     page.locator(".lf-fp-leaf").click()
-
-    all_pages_offered(page)
-    panel_control(page, "pages", at="navigate").click()
-    expect(page.locator("a.lf-fp-page")).to_contain_text("A second Leaf page")
-    page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
 
     resized(page, 390, 900)

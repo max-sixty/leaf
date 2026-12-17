@@ -3147,11 +3147,13 @@ def test_judge_pages_hides_leaf_panel_via_init_script(tmp_path, monkeypatch):
     arms.run_leaf(ROOT, tmp_path / "state", "page", "init", str(leaf_page), check=True)
     (leaf_page / "index.html").write_text(
         "<!doctype html><html><head><title>L</title></head>"
-        '<body><main class="layout-column"><h1 id="h">Hi</h1></main></body></html>'
+        '<body><main class="layout-column"><h1 id="h">Hi</h1>'
+        '<lf-panel-trigger id="seat"></lf-panel-trigger></main></body></html>'
     )
     html_page.mkdir()
     (html_page / "index.html").write_text(
         '<!doctype html><div class="lf-floating-panel">Keep</div>'
+        "<lf-panel-trigger>Keep</lf-panel-trigger>"
         "<script>const sheet = 1; window.__ok = sheet;</script>"
     )
     pages = {
@@ -3161,7 +3163,8 @@ def test_judge_pages_hides_leaf_panel_via_init_script(tmp_path, monkeypatch):
     read_panel = (
         "() => new Promise((r) => {"
         " const f = () => { const e = document.querySelector('.lf-floating-panel');"
-        " return e && (r({d: getComputedStyle(e).display, ok: window.__ok ?? null}), 1); };"
+        " const t = document.querySelector('lf-panel-trigger');"
+        " return e && t && (r({d: getComputedStyle(e).display, t: getComputedStyle(t).display, ok: window.__ok ?? null}), 1); };"
         " if (!f()) new MutationObserver((_, o) => f() && o.disconnect())"
         ".observe(document.documentElement, {childList: true, subtree: true}); })"
     )
@@ -3200,6 +3203,6 @@ def test_judge_pages_hides_leaf_panel_via_init_script(tmp_path, monkeypatch):
             pages, {}, "Check.", {}, tmp_path / name, hide_panel=hide
         )
         assert res["error"] == "probed"
-    assert observed["leaf"]["d"] == "none"
-    assert observed["html"] == {"d": "block", "ok": 1}
+    assert observed["leaf"] == {"d": "none", "t": "none", "ok": None}
+    assert observed["html"] == {"d": "block", "t": "inline", "ok": 1}
     assert "initScript" not in observed["cfg"]

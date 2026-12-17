@@ -311,7 +311,7 @@
   "$events": {
     "protocol": 85,
     "draft": {
-      "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the composer reads only its current format.",
+      "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 54,
       "schema": {
         "type": "object",
@@ -416,7 +416,7 @@
               }
             }
           },
-          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-composer`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Improve Leaf through use\"). Your reply names the stamped version that carries the fix."
+          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Improve Leaf through use\"). Your reply names the stamped version that carries the fix."
         },
         {
           "when": {

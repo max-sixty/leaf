@@ -26,7 +26,7 @@
     --lf-fp-faint: color-mix(in srgb, var(--lf-ink) 8%, transparent);
     --lf-fp-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
     /* What the panel raises, its corner marks and attached pictures, meets its ground
-       (controls.css, `data-lf-corner`; response.css, `.lf-composer-media`). */
+       (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
     --lf-ground: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
     /* The leaf's tile: square, and as tall as a row of one line, so folding and
@@ -568,12 +568,12 @@
     anchor-name: --lf-fp-field;
   }
   .lf-floating-panel[data-lf-open]:not([data-lf-search])
-    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-composer-media:not([hidden])) {
+    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
     margin-block-start: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
      so the offsets take that padding back. */
-  :is(.lf-fp-field, .lf-fp-response) .lf-composer-media:not([hidden]) {
+  :is(.lf-fp-field, .lf-fp-response) .lf-compose-media:not([hidden]) {
     position: fixed;
     position-anchor: --lf-fp-row;
     bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));
@@ -583,7 +583,7 @@
     margin: 0;
   }
   /* The anchored comment box on a page drawing its own annotations, standing in the
-     field's place while its composer is open and no view is open above the row
+     field's place while its anchored comment box is open and no view is open above the row
      (panel/floating-panel.js, `responseSeat`). While the field offers words selected on the
      page (`data-lf-offers`), the field stands there instead, so the finger that selected
      them has its route to them, and the box comes back with its draft once they go. */
@@ -594,12 +594,20 @@
     align-self: center;
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
-    .lf-fp-row:has(> .lf-fp-response > .lf-fab-bar > .lf-composer[data-lf-open])
+    .lf-fp-row:has(
+      > .lf-fp-response
+        > .lf-anchored-comment-box
+        > .lf-anchored-comment-box-draft[data-lf-open]
+    )
     > .lf-fp-field {
     display: none;
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
-    .lf-fp-row:has(> .lf-fp-response > .lf-fab-bar > .lf-composer[data-lf-open])
+    .lf-fp-row:has(
+      > .lf-fp-response
+        > .lf-anchored-comment-box
+        > .lf-anchored-comment-box-draft[data-lf-open]
+    )
     > .lf-fp-response {
     display: block;
   }
@@ -1003,7 +1011,7 @@
     padding: 0;
   }
   /* The field keeps the corner's room exactly while a press shows there, which the
-     composer decides: Dictate while the user writes in the empty field, Send while it
+     anchored comment box decides: Dictate while the user writes in the empty field, Send while it
      holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
      such as Reply or Next On Me and its key, stands only while neither shows, so it
      stands as far from the leaf in a thread as on the page. */
@@ -1013,7 +1021,7 @@
     --lf-field-end-room: calc(var(--lf-fp-corner) - 6px);
   }
   /* Under a mouse, once the field holds words they run the whole line and Send takes
-     its corner only while the row beside it leaves it free, as in every composer
+     its corner only while the row beside it leaves it free, as in every comment box
      (response.css, `:state(corner-taken)`). Send is then as tall as the row it stands
      beside, centred on the field's last line, so over the words it stands clear of
      the row above. The empty field keeps the room while Dictate stands in it. */
@@ -1139,6 +1147,9 @@
     flex: 1 1 auto;
     min-height: 0;
   }
+  .lf-fp-opened > :not(.lf-fp-stage) {
+    flex-shrink: 0;
+  }
   .lf-floating-panel:not([data-lf-open]) .lf-fp-opened {
     display: none;
   }
@@ -1163,13 +1174,16 @@
   }
   /* The name takes the room the presses leave, and they keep the line's end and their
      room, a name that names the view to assistive tech alone included, so the name
-     alone gives way to a long title. Where the presses don't fit beside ‹, as on a
-     phone beside Next unread and Show on page, they go to a line of their own under the
-     name, at its end, as a list's presses do beside its tabs. The facts stand in the
+     alone gives way to a long title. Its minimum width covers ‹ plus 10rem for the
+     title so the presses wrap onto a line of their own under the name, at its end,
+     instead of squeezing the title down to a few characters. The facts stand in the
      name's part, so news arriving never sends the presses to that line. */
   .lf-fp-name {
     flex: 1 1 0;
-    min-width: max(var(--lf-icon-action-face), var(--lf-aim-floor));
+    min-width: min(
+      100%,
+      calc(max(var(--lf-icon-action-face), var(--lf-aim-floor)) + 10rem)
+    );
     display: flex;
     align-items: center;
     gap: 2px;
@@ -1216,9 +1230,9 @@
      part, before the presses, so news arriving moves no press and takes its room from
      the name. They stand further from the presses than those stand from each other, so
      they read as facts about the thread rather than as presses. The name gives way
-     first; where it is gone and the part still lacks room, as on a phone beside Next
-     unread and Show on page, the news keeps its one count ("1 new"; held-news.js,
-     `newsCount`) rather than be cut off. */
+     first; if held news still fills the remaining width on a very narrow screen, the
+     news keeps its one count ("1 new"; held-news.js, `newsCount`) rather than be cut
+     off. */
   .lf-fp-name > .lf-fp-title {
     flex-shrink: 1000;
   }
@@ -1581,36 +1595,6 @@
   :is(.lf-fp-thread, .lf-fp-on-line)[data-lf-resolved] .lf-fp-label {
     color: var(--lf-muted);
   }
-  /* A page in All pages: its leaf in its agent's tone, its title, and what its agent is
-     doing, which gives way to the title and is cut where the row ends; then the mark
-     every link opening a tab of its own wears (base/links.js), in a column of its
-     own at the row's end. The title and what the agent is doing stand on one baseline,
-     as a row's name and end do (controls.css, `.lf-row`); centred each in its own
-     box, the smaller words stood higher. Their line stands centred in the row, and the
-     leaf centred on it. */
-  .lf-fp-page {
-    display: grid;
-    grid-template-columns: auto minmax(0, max-content) minmax(6em, 1fr) 0.75em;
-    align-items: baseline;
-    align-content: center;
-    gap: 8px;
-    min-height: 34px;
-    padding: 5px 8px;
-  }
-  .lf-fp-page .lf-dot {
-    --lf-mark-w: 14px;
-  }
-  .lf-fp-page > .lf-dot {
-    align-self: center;
-  }
-  .lf-fp-page .lf-fp-value {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: end;
-  }
-  a.lf-fp-page {
-    padding-inline-start: 6px;
-  }
   /* The versions share one end column, as wide as Compare or Showing, whichever is
      wider, each word set against the row's end (panel/versions-list.js, `versionsListView`).
      A version's press spans the row, so its wash and the shown revision's mark run
@@ -1638,12 +1622,8 @@
   }
   /* A row cuts its words to the panel's width, and its hover says them whole. A
      pointer that can't hover never reads that, so under one a row says its words
-     whole at rest: a menu row's, a version's note on the lines under its name, and a
-     page's title, what its agent is doing and the rest of its account in All pages. On
+     whole at rest: a menu row's, and a version's note on the lines under its name. On
      Me's answers keep their two lines, whose whole words Show reaches. */
-  .lf-fp-page-rest {
-    display: none;
-  }
   @media (pointer: coarse), (hover: none) {
     .lf-fp-item > .lf-fp-label {
       white-space: normal;
@@ -1651,29 +1631,6 @@
     .lf-fp-item > .lf-fp-label > .lf-fp-note {
       display: block;
       margin-inline-start: 0;
-    }
-    .lf-fp-page {
-      grid-template-columns: auto minmax(0, 1fr) 0.75em;
-      row-gap: 2px;
-    }
-    .lf-fp-page > .lf-dot {
-      grid-row: 1;
-      align-self: baseline;
-    }
-    a.lf-fp-page::after {
-      grid-area: 1 / 3;
-    }
-    .lf-fp-page > :is(.lf-fp-label, .lf-fp-value, .lf-fp-page-rest) {
-      grid-column: 2;
-      overflow-wrap: anywhere;
-      white-space: normal;
-      text-align: start;
-    }
-    .lf-fp-page > .lf-fp-page-rest {
-      display: block;
-      color: var(--lf-muted);
-      font: var(--lf-font-small);
-      white-space: pre-line;
     }
   }
   .lf-fp-version > :is(.lf-fp-compare, .lf-fp-showing) {
@@ -2270,9 +2227,6 @@
     .lf-floating-panel {
       --lf-fp-aim: var(--lf-aim-floor);
       --lf-fp-press: var(--lf-line);
-    }
-    .lf-fp-page {
-      min-height: 44px;
     }
   }
   /* ---------- anchored to a page-owned `<lf-panel-trigger>` seat ---------- */

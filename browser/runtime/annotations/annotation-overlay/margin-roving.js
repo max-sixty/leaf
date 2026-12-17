@@ -79,7 +79,6 @@ export function createMarginRoving({
   rows,
   row: rowNamed,
   rowOf,
-  opener,
   optionsOpen,
   expandedOptions,
   hasEntries,
@@ -88,11 +87,6 @@ export function createMarginRoving({
   onEnterCluster,
   onLeaveCluster,
 }
-
-
-
-
-
 
 
 
@@ -442,7 +436,6 @@ export function createMarginRoving({
             repeat: true,
             does: steps ? "runs" : "unavailable",
           },
-          ...opener.rows(get),
         ],
       },
       {
@@ -463,9 +456,7 @@ export function createMarginRoving({
     if (row.does !== "runs") return;
     const key = binding ?? row.keys[0] ?? "";
     if (scope === MARKER_SCOPE) walk(key);
-    else if (row.command === "margin.controls")
-      stepClusterMarginEntries(of === undefined ? undefined : rowNamed(of), key);
-    else opener.press(row.command);
+    else stepClusterMarginEntries(of === undefined ? undefined : rowNamed(of), key);
     sayRan(row, binding);
   });
 

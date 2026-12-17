@@ -310,7 +310,6 @@ const DRESSERS = {
   offerContentElement: [1, 2],
   roleElement: [1, 2],
   actionClass: [0, 1],
-  selectableOffer: [3, 1],
   selectableAttributes: [2, 1],
   // Presses as an Effect UI view builds them (lib/controls.js): worded (`pressAttributes`)
   // and symbol or mark (`actionPress`).

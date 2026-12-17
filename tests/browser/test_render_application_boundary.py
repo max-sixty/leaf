@@ -1936,15 +1936,15 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
       return readThreads(readAtom).threads === readThreads(readAtom).threads;
     }""")
     assert same_identity is True
-    # Empty region `places` are isolated across distinct regions, and an open composer's
-    # `composing.anchor` is frozen so a caller cannot mutate the live composer target.
+    # Empty region `places` are isolated across distinct regions, and an open anchored comment box's
+    # `composing.anchor` is frozen so a caller cannot mutate the live anchored comment box target.
     page.evaluate("""async () => {
       const { getService, ThreadActions } = await window.__lfCheckApi();
       getService(ThreadActions).composeThread(
         { id: 'actions', tag: 'lf-thread-actions', scope: { kind: 'page' } },
       );
     }""")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     isolation = page.evaluate("""async () => {
       'use strict';
       const { readThreads } = await window.__lfThreadsApi();

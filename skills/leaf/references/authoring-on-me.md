@@ -140,31 +140,6 @@ action, stating the exact action and backing evidence in the group's heading and
 </lf-group>
 ```
 
-When the user edits a proposal and then approves or records it, approval must apply to
-the submitted snapshot while later edits stay an unapproved working copy. A draft widget
-and a separate choice widget record independent answers, so saving a new edit leaves an
-earlier approval visibly selected. Instead, select a playground package
-(`leaf package list`) and collect the editable fields and any accompanying choice in one
-submitting form (such as `lf-playground` with a named `<textarea>`). Submitting records
-all field values together:
-
-```html
-<lf-group id="notice-approval-question">
-  <h2>Approve this status update for posting?</h2>
-  <p>Recording saves the wording below without posting it.</p>
-  <lf-playground id="notice-approval" submit-label="Record approved update">
-    <label for="notice-body">Update wording</label>
-    <textarea id="notice-body" name="notice" rows="5" required>
-Scheduled maintenance is complete and all services are normal.</textarea>
-    <lf-playground-output
-      >Record this update without posting it: <output for="notice"></output
-    ></lf-playground-output>
-  </lf-playground>
-</lf-group>
-```
-
-Read the submitted `values` in `leaf page state` for verbatim multi-line text.
-
 Because every asking widget's answer is stored in the log under its `id`, unrelated edits
 and stamps preserve it; if the action or evidence changes enough to invalidate permission,
 explain the change and mark the changed widget or picked member `restated` before asking

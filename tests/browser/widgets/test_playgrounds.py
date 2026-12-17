@@ -853,7 +853,7 @@ Affected 43 customer workspaces.</textarea>
     with sending(page, "the revised playground wording"):
         playground.get_by_role("button", name="Record approved reply").click()
     action = events_model.read_events(serve.page_dir)[-1]
-    assert action["action"] == "choose"
+    assert action["verb"] == "choose"
     assert action["detail"] == {
         "values": {"reply": "Affected 34 customer workspaces."},
         "instruction": "Record: Affected 34 customer workspaces.",
@@ -1354,8 +1354,9 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
 def test_a_playground_opens_its_instruction_over_the_page(browser, serve):
     """The instruction pane is a bar of Reset, the instruction's reveal and the
     submission. The reveal opens the instruction in a popover over the page, so reading
-    it moves nothing the user set or pressed; a second press, or Escape, closes it and
-    leaves the user on the reveal. Tab goes on from the reveal to the copy."""
+    it moves nothing the user set or pressed; a second press, its Close button, or
+    Escape closes it and leaves the user on the reveal. Tab goes on from the reveal to
+    the copy and then Close."""
     source = leaf_page(
         "Instruction popover",
         '<button id="outside">Before playground</button>'
@@ -1391,6 +1392,13 @@ def test_a_playground_opens_its_instruction_over_the_page(browser, serve):
     expect(instruction).to_be_hidden()
     expect(reveal).to_have_attribute("aria-expanded", "false")
 
+    reveal.click()
+    close = playground.get_by_role("button", name="Close instruction")
+    close.click()
+    expect(instruction).to_be_hidden()
+    expect(reveal).to_have_attribute("aria-expanded", "false")
+    expect(reveal).to_be_focused()
+
     reveal.press("Enter")
     expect(instruction).to_be_visible()
     page.keyboard.press("Tab")
@@ -1398,6 +1406,14 @@ def test_a_playground_opens_its_instruction_over_the_page(browser, serve):
     # The Tab showed Copy's preview, which the first Escape puts away.
     put_preview_away(page)
     page.keyboard.press("Escape")
+    expect(instruction).to_be_hidden()
+    expect(reveal).to_be_focused()
+
+    reveal.press("Enter")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(close).to_be_focused()
+    page.keyboard.press("Enter")
     expect(instruction).to_be_hidden()
     expect(reveal).to_be_focused()
 
@@ -1425,9 +1441,9 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     page.locator("#target-reader-heading").scroll_into_view_if_needed()
     page.keyboard.press("l")
     page.locator("#target-reader-heading").click()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     write(field, "Keep the heading aligned with the reader's first line.")
-    send = page.locator(".lf-fab-bar .lf-compose-submit")
+    send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
     # Over the draft's words, Send takes a press only after the pointer rests
     # in its corner. Move there before click's actionability check.
     corner = send.bounding_box()
@@ -1435,9 +1451,9 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     page.mouse.move(
         corner["x"] + corner["width"] / 2, corner["y"] + corner["height"] / 2
     )
-    expect(page.locator(".lf-fab-bar .lf-compose-field")).to_have_attribute(
-        "data-lf-send-armed", ""
-    )
+    expect(
+        page.locator(".lf-anchored-comment-box .lf-compose-field")
+    ).to_have_attribute("data-lf-send-armed", "")
     with sending(page, "the reader design comment"):
         send.click()
     event = next(
@@ -2370,7 +2386,9 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
           return [s.color, s.boxShadow, pill.backgroundColor, pill.borderTopColor];
         })"""
     )
-    assert case_on == btn_on
+    # A chosen Preview radio sits on the radio group's raised thumb and a pressed toggle
+    # keeps its own chip fill, but both take the same neutral ink.
+    assert case_on[:2] == btn_on[:2]
     assert case_off == btn_off
     assert case_on != case_off
     assert cutoff_on != cutoff_off

@@ -146,8 +146,8 @@ test("a document host value does not become a shadow-tree ancestor", () => {
 });
 
 // A detached subtree's root is an element, and an <a> or <area> has a `host` of its own:
-// its URL's. All pages' other-page rows are such links, and the reading watcher
-// climbs from the one a removal record names once it has left.
+// its URL's. Any link a removal takes out is such a root, and the reading watcher climbs
+// from the one a removal record names once it has left.
 test("a detached link's URL host is not a shadow-tree ancestor", () => {
   document.body.innerHTML =
     '<main><a href="http://127.0.0.1:44276/other"><span>Row</span></a></main>';

@@ -90,7 +90,7 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
     expect(card.locator(".lf-msg", has_text="Turn 0.")).to_be_in_viewport()
     reply = card.locator("leaf-text")
     expect(reply).to_be_focused()
-    words = "The sent reply must be readable above the composer."
+    words = "The sent reply must be readable above the reply box."
     page.keyboard.type(words)
     pending = []
     page.route("**/api/event", lambda route: pending.append(route))
@@ -214,7 +214,7 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
     ) as pending:
         for _ in range(2):
             page.locator("#topic").click(modifiers=["Alt"], position={"x": 40, "y": 10})
-            expect(page.locator(".lf-fab-input")).to_be_focused()
+            expect(page.locator(".lf-response-control")).to_be_focused()
             page.keyboard.insert_text(words)
             page.keyboard.press("ControlOrMeta+Enter")
             holding(page, pending, 1, "the submitted comment")

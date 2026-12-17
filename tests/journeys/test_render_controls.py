@@ -1,7 +1,6 @@
 """Control stability, browser shell, accessibility, and ring tests."""
 
 import re
-import socket
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -14,7 +13,6 @@ from browser.threads import open_panel_thread
 from browser_sources import browser_function
 from interact_support import (
     append_carried_log_record,
-    record_claim,
     wait_for,
 )
 from playwright.sync_api import expect
@@ -42,24 +40,20 @@ from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     Traffic,
-    all_pages_offered,
     any_draft_control,
     any_owner_entry,
     expect_panel_says,
-    expect_preview_words,
     held_frames,
     holding,
     leaf_page,
     open_page,
     open_versions,
-    opened_tab,
     page_comment,
     panel_field,
     panel_menu,
     panel_says,
     panel_settled,
     panel_view,
-    refuse,
     resized,
     root_overflow,
     round_trip,
@@ -71,13 +65,7 @@ from render_harness import (
     write,
 )
 
-from leaf.agents import presence as presence_model
-from leaf.base import harness as harness_model
-from leaf.base import service as service_model
-from leaf.base.schema import SERVICE_FILE
-from leaf.base.server import SERVICE
 from leaf.log import event_log as events_model
-from leaf.pages import hosting as hosting_model
 from leaf.source.render_probes import (
     SERVED_TIMEOUT_MS,
     rendered,
@@ -216,9 +204,6 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 )
 
 
-PAGES = panel_view("pages")
-
-
 # The rendered control mechanisms whose rows must keep their geometry across a press.
 # `target` is the one causal transition that proves each mechanism's stability contract.
 CONTROL_ARCHETYPES = (
@@ -351,7 +336,11 @@ RING_CASES = (
     (
         "an inline response",
         (),
-        {"pr-walkthrough": (("leaf-text.lf-fab-input", ".lf-response-control"),)},
+        {
+            "pr-walkthrough": (
+                ("leaf-text.lf-response-control", ".lf-response-control"),
+            )
+        },
     ),
     # `g T` stands in Threads, on its view, and the walk's first step lands on a row.
     (
@@ -403,7 +392,7 @@ RING_CASES = (
     (
         "the comment box",
         ("Tab", "s", "Shift+Tab", "Tab", "Enter"),
-        {RING_CHROME: ((".lf-fab-input", OVER_RING),)},
+        {RING_CHROME: ((".lf-response-control", OVER_RING),)},
     ),
     # These controls live behind exact page-owned view states: a settled group's
     # disclosure, and the options it puts away.
@@ -442,7 +431,6 @@ RING_CASES = (
     ),
     # On Me opens on its view; the walk's first step lands on a card.
     ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
-    ("All pages", ("g", "Shift+l", "ArrowDown"), {RING_CHROME: ((None, FLOOR_RING),)}),
     # The leaf's menu, opened by its press into its search; ↓ lands on a row.
     ("the leaf's menu", ("ArrowDown",), {RING_CHROME: ((None, FLOOR_RING),)}),
     # The menu's Versions, which `g V` opens holding focus itself; the walk's step
@@ -511,7 +499,7 @@ RING_EXAMPLE_FILES = {
 # control or one of its ancestors. Mark the exact carrier before reading the composed
 # paint so an unrelated ring drawn by the same rule cannot credit the sample.
 RING_REMOTE_CARRIER = {
-    ".lf-key-hint.lf-current": ".lf-target-picker-hint.lf-current",
+    ".lf-key-hint.lf-current": ".lf-select-mode-hint.lf-current",
     # A pane draws its focused body's band inset over the body's cell (base.css).
     "[data-lf-reading-role=pane]": '[data-lf-reading-role="pane"]:has(> :focus)',
 }
@@ -520,7 +508,7 @@ RING_REMOTE_CARRIER = {
 # A surface must open before its sample can count.
 RING_SCOPE_SURFACE = {
     "an inline response": (
-        'lf-diff .lf-fab-bar[data-lf-presentation="inline"] .lf-composer[data-lf-open]'
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft[data-lf-open]'
     ),
     "the Threads view": '.lf-floating-panel[data-lf-open="threads"]',
     "a resolved thread": PANEL_THREAD,
@@ -532,10 +520,9 @@ RING_SCOPE_SURFACE = {
     # Each is the mode's own state rather than a box that merely exists: the chips are
     # rebuilt from nothing on every open, and the bar is in the document from the first
     # frame and shows only for an anchor.
-    "target hints": ".lf-target-picker-hint.lf-current",
-    "the comment box": ".lf-fab-bar .lf-composer[data-lf-open]",
+    "target hints": ".lf-select-mode-hint.lf-current",
+    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
     "On Me": '.lf-floating-panel[data-lf-open="queue"]',
-    "All pages": '.lf-floating-panel[data-lf-open="pages"]',
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
@@ -1077,45 +1064,6 @@ def test_share_copies_access_after_a_bare_reload(browser, serve):
         expect(recipient).not_to_have_url(re.compile(r"[?&]t="))
 
 
-def test_leaves_keep_focus_through_reordering_and_stay_in_the_list_on_removal(
-    browser, serve, live_page, one_user
-):
-    """Keyed rows preserve a surviving link, and a removed link leaves the user in All
-    pages, where the walk goes on from the list."""
-    second_url, _ = live_page("second", "Middle leaf")
-    _, other_dir = live_page("other", "The other leaf")
-    page = open_page(browser, serve(LONG_PAGE), context=one_user)
-    all_pages_offered(page)
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    panel_settled(page, view="pages")
-    rows = page.locator(f"{PAGES} a.lf-fp-page")
-    expect(rows).to_have_count(2)
-    rows.nth(1).focus()
-    page.evaluate("window.focusedLeaf = document.activeElement")
-
-    live_page("first", "A first leaf")
-    expect(rows).to_have_count(3)
-    expect(rows.nth(2).locator(".lf-fp-label")).to_have_text("The other leaf")
-    assert page.evaluate(
-        "focusedLeaf === document.activeElement && focusedLeaf.isConnected"
-    )
-
-    hosting_model.cmd_stop(other_dir)
-    expect(rows).to_have_count(2)
-    expect(rows.nth(1).locator(".lf-fp-label")).to_have_text("Middle leaf")
-    assert page.locator(PAGES).evaluate(
-        "view => view.contains(document.activeElement)"
-    ), "the leaving row dropped the user out of All pages"
-    page.keyboard.press("Home")
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("ArrowDown")
-    expect(rows.nth(1)).to_be_focused()
-    destination = rows.nth(1).get_attribute("href")
-    assert destination is not None and destination.startswith(f"{second_url}/?t=")
-    opened_tab(page, destination, lambda: page.keyboard.press("Enter"))
-
-
 @pytest.mark.watch_shifts
 def test_the_feature_gallery_has_no_serious_wcag_a_or_aa_violations(browser, serve):
     """Axe covers semantic failures the render check cannot see: an unnamed control,
@@ -1153,7 +1101,7 @@ def test_the_feature_gallery_has_no_serious_wcag_a_or_aa_violations(browser, ser
 # scrolling box to a width, and neither has been seen to need the other.
 @pytest.mark.parametrize(("width", "color_scheme"), [(1200, "light"), (420, "dark")])
 def test_the_chrome_a_key_opens_has_no_serious_violations(
-    browser, serve, other_leaf, color_scheme, width
+    browser, serve, color_scheme, width
 ):
     """The feature-gallery sweep above reads broad authored UI with the chrome shut: it
     never presses a key, so the panel's views, its field, the leaf's menu and its
@@ -1175,7 +1123,6 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     page = open_page(browser, url)
     resized(page, width, 900)
     page.emulate_media(color_scheme=color_scheme)
-    all_pages_offered(page)
 
     def sweep(where):
         violations, report = serious_axe_violations(page)
@@ -1210,15 +1157,9 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     sweep("focused in the page comment")
     page.keyboard.press("Escape")
 
-    # All pages and On Me, the panel's other views. Waited out rather than pressed past:
-    # the close is animated, so the next surface would otherwise be read with this one
-    # still leaving behind it.
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    panel_settled(page, view="pages")
-    sweep("focused in All pages")
-    page.keyboard.press("Escape")
-    panel_settled(page, open=False)
+    # On Me, the panel's queue view. Waited out rather than pressed past: the close is
+    # animated, so the next surface would otherwise be read with this one still leaving
+    # behind it.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
     panel_settled(page, view="queue")
@@ -1387,9 +1328,7 @@ def test_every_ring_scope_samples_an_example_the_walk_visits():
 
 
 @pytest.mark.parametrize("name", RING_EXAMPLE_FILES)
-def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
-    name, browser, serve, live_page
-):
+def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, serve):
     """Where the keyboard stands in each surface a key opens, the user sees its ring
     whole: not cut by a box that clips it, and not under a neighbour. And every stop
     in the example's ordinary Tab order shows keyboard focus with its rings whole,
@@ -1402,11 +1341,10 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
     needs no sample of its own; what every ring rule must do is draw with the ring's
     token, so the browser's answer for which rule drew a ring can tell it from a
     contour (`ring_rules`).
-    A second version and a neighbouring leaf provide the two runtime states authored
-    examples cannot carry themselves.
+    A second version provides the runtime state authored examples cannot carry
+    themselves.
     """
 
-    live_page("other", "The other leaf")
     # No ring moves under the default motion setting, so a settled sample reads the
     # value its rule declares. The reduced-motion case has a focused test above.
     faults, seen_faults = [], set()
@@ -1464,7 +1402,6 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
                 row.focus()
                 page.keyboard.press("Enter")
         page_at_rest(page)
-        all_pages_offered(page)
 
         for scope, keys, cases in RING_CASES:
             if (samples := cases.get(name)) is None:
@@ -1745,50 +1682,6 @@ from render_harness import (
 )
 
 from leaf_dev.browser import PANEL_THREAD
-
-
-@pytest.mark.shifts_unsurveyed
-def test_all_pages_takes_the_keyboard(browser, serve, live_page, one_user):
-    """All pages is a list, and a user walks it without reaching for the mouse: g L
-    opens it, up and down step between its links and clamp at the ends, Home and End
-    reach the ends, Enter opens the focused one in its own tab, and Esc gives that press
-    back — the user is returned to the reading place they pressed `g L` from."""
-    live_page("second", "A second leaf")
-    other_url, _ = live_page("other", "The other leaf")
-    page = open_page(browser, serve(LONG_PAGE), context=one_user)
-    all_pages_offered(page)
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    panel_settled(page, view="pages")
-    rows = page.locator(f"{PAGES} a.lf-fp-page")
-    # Titles order the list, so the walk has a stated first row to start from.
-    expect(rows.first.locator(".lf-fp-label")).to_have_text("A second leaf")
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("ArrowUp")
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("ArrowDown")
-    expect(rows.nth(1)).to_be_focused()
-    page.keyboard.press("ArrowDown")  # clamped at the end, never wrapped to the top
-    expect(rows.nth(1)).to_be_focused()
-    page.keyboard.press("ArrowUp")
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("End")
-    expect(rows.nth(1)).to_be_focused()
-    page.keyboard.press("Home")
-    expect(rows.first).to_be_focused()
-    # Enter is the browser's own on a link, which is why the row is one.
-    page.keyboard.press("ArrowDown")
-    destination = rows.nth(1).get_attribute("href")
-    assert destination is not None and destination.startswith(f"{other_url}/?t=")
-    tab = opened_tab(page, destination, lambda: page.keyboard.press("Enter"))
-    expect(tab).to_have_url(f"{other_url}/")
-    tab.close()
-    panel_settled(page, view="pages")
-    page.keyboard.press("Escape")
-    panel_settled(page, open=False)
-    # What the Escape that closes the panel gives back is exactly what the press took:
-    # the reading place `g L` was pressed from.
-    assert page.evaluate("() => document.activeElement === document.body")
 
 
 @pytest.mark.watch_shifts
@@ -2603,90 +2496,3 @@ def test_live_samples_release_pending_allocations(browser, serve):
     for route in held:
         assert page.request.get(route.request.url + "api/state").status == 404
         route.abort()
-
-
-def test_all_pages_opens_a_neighbour_in_a_tab_of_its_own(
-    browser, serve, other_leaf, one_user, tmp_path
-):
-    """A neighbour's row in All pages opens that page in a tab of its own, at its live
-    root, leaving this one where it was, All pages open. This page's own row carries the
-    work behind it, which is what tells two rows apart when their titles are alike."""
-    other_url, _ = other_leaf
-    url = serve(LONG_PAGE)
-    record_claim(
-        serve.page_dir,
-        id="s-self",
-        cwd=str(tmp_path / "self-work"),
-    )
-    page = open_page(browser, url, context=one_user)
-    all_pages_offered(page)
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    panel_settled(page, view="pages")
-    pages = page.locator(PAGES)
-    self_row = pages.locator(".lf-fp-page:not([href])")
-    expect_preview_words(
-        self_row, re.compile(rf"^long\n{re.escape(str(tmp_path / 'self-work'))}\n")
-    )
-    link = pages.locator("a.lf-fp-page", has_text="The other leaf")
-    destination = link.get_attribute("href")
-    # The new tab keeps the other page's live root, authorized by the key its link
-    # carried, rather than being redirected onto one stamped version.
-    assert destination is not None and destination.startswith(f"{other_url}/?t=")
-    tab = opened_tab(page, destination, link.click)
-    # The arrival leaves the key in the cookie and the bare address in the tab.
-    expect(tab).to_have_url(f"{other_url}/")
-    tab.close()
-    expect(pages).to_be_visible()
-    page.keyboard.press("Escape")
-    panel_settled(page, open=False)
-
-
-def test_a_leaf_served_at_a_new_address_keeps_its_row_and_focus(
-    browser, serve, other_leaf, one_user
-):
-    """A row is the page it names, and its link is wherever that page is served now. A
-    neighbour whose server restarts on another port keeps its row and the focus on it,
-    and Enter opens the page at the new address. Keyed by address, the restart read as
-    one page leaving and another arriving: the focused link was removed and focus fell
-    back to the drawer."""
-    old_url, other_dir = other_leaf
-    page = open_page(browser, serve(LONG_PAGE), context=one_user)
-    all_pages_offered(page)
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    panel_settled(page, view="pages")
-    row = page.locator(f"{PAGES} a.lf-fp-page")
-    expect(row).to_have_count(1)
-    row.focus()
-    page.evaluate("window.focusedLeaf = document.activeElement")
-
-    # The page hears nothing of other pages from the old server stopping until the new
-    # one has published its row: its news looks are refused meanwhile, so the next
-    # list it reads moves the neighbour from one address to the other.
-    page.route("**/api/news*", refuse)
-    # The recovery a taken port's refusal names: with the service record deleted, the
-    # restarted server derives its address again, and binds past the port still taken.
-    hosting_model.cmd_stop(other_dir)
-    SERVICE.file(other_dir / SERVICE_FILE).unlink()
-    with socket.create_server(("127.0.0.1", urlsplit(old_url).port)):
-        new_url = hosting_model.start_server(
-            other_dir,
-            persistent=True,
-            harness=harness_model.claim_harness(service_model.page_claim(other_dir)),
-        ).url.split("?")[0]
-    assert urlsplit(new_url).port != urlsplit(old_url).port
-    wait_for(
-        lambda: [entry["url"] for entry in presence_model.other_pages(serve.page_dir)],
-        lambda urls: [url.split("?")[0] for url in urls] == [new_url],
-        failure="the restarted neighbour never published its row",
-    )
-    page.unroute("**/api/news*", refuse)
-    expect(row).to_have_attribute("href", re.compile(rf"^{re.escape(new_url)}\?t="))
-
-    destination = row.get_attribute("href")
-    assert destination is not None and destination.startswith(f"{new_url}?t=")
-    assert page.evaluate(
-        "focusedLeaf === document.activeElement && focusedLeaf.isConnected"
-    ), "the restarted page's row lost its node or its focus"
-    opened_tab(page, destination, lambda: page.keyboard.press("Enter"))

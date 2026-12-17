@@ -153,7 +153,7 @@ class Passage:
         rect = self.line(page)
         y = rect["top"] + rect["height"] / 2
         select(page, (rect["left"] + 1, y), (rect["right"] - 1, y))
-        page.locator(".lf-fab-input").click()
+        page.locator(".lf-response-control").click()
 
     def line(self, page):
         """Where the words stand now."""
@@ -265,7 +265,7 @@ def first_slot(page, rect):
     """Where a comment box's card will stand its first message: the box's frame
     reserves the card's head line above it (`--lf-card-line`)."""
     return rect["top"] + page.evaluate(
-        "parseFloat(getComputedStyle(document.querySelector('.lf-fab-bar'))"
+        "parseFloat(getComputedStyle(document.querySelector('.lf-anchored-comment-box'))"
         ".getPropertyValue('--lf-card-line'))"
     )
 
@@ -366,14 +366,14 @@ def sent(browser, serve, name, shots):
     )
     rendered(page)
     on.open(page, touch)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", re.compile(".+"))
     page.keyboard.insert_text(COMMENT)
     rendered(page)
     box_side = SIDES[bar.get_attribute("data-lf-placement")]
     # Both placement readings describe the complete frame, including the reserved
     # rows around the editor. The glyph test below measures the painted words.
-    box = page.evaluate(RECT, ".lf-fab-bar")
+    box = page.evaluate(RECT, ".lf-anchored-comment-box")
     box_first = first_slot(page, box)
     inline = page.evaluate(HELD_EDGE)
     words, block = on.line(page), page.evaluate(RECT, on.block)
@@ -497,7 +497,7 @@ def test_a_quoted_passage_keeps_its_inline_attachment_before_and_after_send(
         page.keyboard.press("/")
         page.keyboard.insert_text(words)
         page.keyboard.press("Enter")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", re.compile("(top|bottom)-start"))
     rendered(page)
 
@@ -508,11 +508,11 @@ def test_a_quoted_passage_keeps_its_inline_attachment_before_and_after_send(
         assert rect["bottom"] <= block["top"] or rect["top"] >= block["bottom"]
         return rect
 
-    attached(".lf-fab-bar")
-    page.locator(".lf-fab-input").click()
+    attached(".lf-anchored-comment-box")
+    page.locator(".lf-response-control").click()
     page.keyboard.insert_text("Keep this meaning explicit.")
     rendered(page)
-    before = attached(".lf-fab-bar")
+    before = attached(".lf-anchored-comment-box")
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
     expect(card).to_have_css("opacity", "1")
@@ -543,14 +543,14 @@ def test_a_right_edge_passage_reopens_a_usable_card_without_moving_typing(
     page.keyboard.press("/")
     page.keyboard.insert_text("Needle")
     page.keyboard.press("Enter")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.click()
     page.keyboard.insert_text("A note")
     rendered(page)
-    before = page.evaluate(RECT, ".lf-fab-bar")
+    before = page.evaluate(RECT, ".lf-anchored-comment-box")
     page.keyboard.insert_text(" with enough words to widen and wrap. " * 5)
     rendered(page)
-    after = page.evaluate(RECT, ".lf-fab-bar")
+    after = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert after["left"] == pytest.approx(before["left"], abs=1)
     page.keyboard.press("Enter")
     expect(page.locator(".lf-margin-preview")).to_have_css("opacity", "1")
@@ -591,12 +591,12 @@ def test_a_box_and_its_card_stay_slim_until_a_message_stands_taller_than_wide(
     )
     page = open_page(browser, serve(PAGE), context=context)
     FIRST_LINE.open(page, False)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
     page.keyboard.insert_text("Keep the runner fixed.")
     rendered(page)
-    frame = page.evaluate(RECT, ".lf-fab-bar")
+    frame = page.evaluate(RECT, ".lf-anchored-comment-box")
     minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
     assert frame["right"] - frame["left"] == pytest.approx(minimum, abs=0.5), frame
     page.keyboard.press("Enter")
@@ -680,7 +680,7 @@ def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser,
         "el => el.getBoundingClientRect().top > innerHeight * 0.8"
     )
     FIRST_LINE.open(page, False)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile("top-start")
     )
     page.keyboard.insert_text("Keep the runner fixed.")
@@ -735,7 +735,7 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
         browser, serve(PAGE), init_script=MARGIN_EDITOR_ROOTS, context=context
     )
     FIRST_LINE.open(page, False)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
     minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
@@ -743,7 +743,7 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
 
     def typed():
         rendered(page)
-        return page.locator(".lf-fab-input").evaluate(
+        return page.locator(".lf-response-control").evaluate(
             "(box, read) => eval(read)(window.marginEditorRoots.get(box)"
             ".querySelector('.cm-content'))",
             MARGIN_TEXT_LINES,
@@ -752,24 +752,26 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     def width(rect):
         return rect["right"] - rect["left"]
 
-    empty = page.evaluate(RECT, ".lf-fab-bar")
+    empty = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert width(empty) == pytest.approx(minimum, abs=0.5), empty
     sentence = "Pin the runner to one image so every step builds alike."
     page.keyboard.insert_text(sentence)
     lines = typed()
     assert len(lines) == 1, lines
-    wider = page.evaluate(RECT, ".lf-fab-bar")
+    wider = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert wider["left"] == pytest.approx(empty["left"], abs=0.5), (empty, wider)
     assert minimum + 1 < width(wider) < measure - 1, wider
     page.keyboard.insert_text(" Then a failed run leaves nothing behind for the next.")
     assert len(typed()) > 1
-    full = page.evaluate(RECT, ".lf-fab-bar")
+    full = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert full["left"] == pytest.approx(empty["left"], abs=0.5), (empty, full)
     assert width(full) == pytest.approx(measure, abs=0.5), full
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.insert_text(sentence)
     assert typed() == lines
-    assert page.evaluate(RECT, ".lf-fab-bar") == pytest.approx(wider, abs=0.5)
+    assert page.evaluate(RECT, ".lf-anchored-comment-box") == pytest.approx(
+        wider, abs=0.5
+    )
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
     expect(card).to_have_css("opacity", "1")
@@ -822,13 +824,13 @@ def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
         subject = page.locator("#step-workspace")
         STEP.open(page, False)
         placement = re.compile("^(top|bottom)-start")
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", placement
     )
-    expect(page.locator(".lf-fab-bar leaf-text")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
     rendered(page)
     minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
-    empty = page.evaluate(RECT, ".lf-fab-bar")
+    empty = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert empty["right"] - empty["left"] == pytest.approx(minimum, abs=0.5), empty
     edge = subject.bounding_box()
     if posture == "left":
@@ -837,7 +839,7 @@ def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
         assert empty["left"] == pytest.approx(edge["x"], abs=0.5)
     page.keyboard.insert_text("Pin the runner to one image so every step builds alike.")
     rendered(page)
-    wider = page.evaluate(RECT, ".lf-fab-bar")
+    wider = page.evaluate(RECT, ".lf-anchored-comment-box")
     held = "right" if posture == "left" else "left"
     assert wider[held] == pytest.approx(empty[held], abs=0.5), (empty, wider)
     assert wider["right"] - wider["left"] > minimum + 1, (empty, wider)
@@ -875,22 +877,22 @@ def test_a_box_carried_by_its_grip_holds_its_left_edge_where_it_was_dropped(
     )
     page = open_page(browser, serve(EDGE_PAGE), context=context)
     page.locator("#first").click(modifiers=["Alt"])
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", re.compile("^left"))
-    expect(page.locator(".lf-fab-bar leaf-text")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
     rendered(page)
-    grip = page.locator(".lf-fab-bar > .lf-surface-grip").bounding_box()
+    grip = page.locator(".lf-anchored-comment-box > .lf-surface-grip").bounding_box()
     x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x - 55, y, steps=8)
     page.mouse.up()
-    expect(page.locator(".lf-fab-bar leaf-text")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
     rendered(page)
-    dropped = page.evaluate(RECT, ".lf-fab-bar")
+    dropped = page.evaluate(RECT, ".lf-anchored-comment-box")
     page.keyboard.insert_text("Pin the runner to one image so every step builds alike.")
     rendered(page)
-    typed = page.evaluate(RECT, ".lf-fab-bar")
+    typed = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert typed["left"] == pytest.approx(dropped["left"], abs=0.5), (dropped, typed)
     assert typed["right"] > dropped["right"] + 1, (dropped, typed)
 
@@ -925,26 +927,26 @@ def test_a_box_widening_in_a_pane_stays_in_the_pane_after_it_narrows(
         page, page.locator("#notes"), "bounded" if opened == "in-the-pane" else "flow"
     )
     page.locator("#short").click(modifiers=["Alt"])
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", re.compile(".+"))
-    expect(page.locator(".lf-fab-bar leaf-text")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
     rendered(page)
     if opened == "in-the-page":
         resized(page, 1440, 900)
         pane_scroll_behavior(page, page.locator("#notes"), "bounded")
         rendered(page)
-    stood = page.evaluate(RECT, ".lf-fab-bar")
+    stood = page.evaluate(RECT, ".lf-anchored-comment-box")
     page.locator("#split").evaluate(
         "split => { split.style.gridTemplateColumns = '600px 1fr'; }"
     )
     rendered(page)
-    assert page.evaluate(RECT, ".lf-fab-bar") == stood
+    assert page.evaluate(RECT, ".lf-anchored-comment-box") == stood
     page.keyboard.insert_text(
         # One line, wider than the narrowed pane holds, narrower than the measure.
         "A first line that widens the box past what the narrowed pane holds"
     )
     rendered(page)
-    box = page.evaluate(RECT, ".lf-fab-bar")
+    box = page.evaluate(RECT, ".lf-anchored-comment-box")
     pane = page.evaluate(RECT, "#notes > div")
     assert pane["left"] - 0.5 <= box["left"] and box["right"] <= pane["right"] + 0.5, (
         box,
@@ -964,7 +966,7 @@ def test_a_draft_that_scrolls_in_its_box_keeps_its_width_as_it_scrolls(browser, 
     )
     page = open_page(browser, serve(PAGE), context=context)
     FIRST_LINE.open(page, False)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
     page.keyboard.insert_text(
@@ -972,21 +974,23 @@ def test_a_draft_that_scrolls_in_its_box_keeps_its_width_as_it_scrolls(browser, 
         + "\n".join(f"Line {n}" for n in range(260))
     )
     rendered(page)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     assert field.evaluate("field => field.scrollTop > 0")
-    stood = page.evaluate(RECT, ".lf-fab-bar")
+    stood = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert stood["right"] - stood["left"] == pytest.approx(
         page.evaluate(MEASURE), abs=0.5
     ), stood
     field.hover()
     page.mouse.wheel(0, -100_000)
     page.wait_for_function(
-        "() => document.querySelector('.lf-fab-input').scrollTop === 0"
+        "() => document.querySelector('.lf-response-control').scrollTop === 0"
     )
     rendered(page)
     rendered(page)
     assert field.evaluate("field => field.scrollTop") == 0
-    assert page.evaluate(RECT, ".lf-fab-bar") == pytest.approx(stood, abs=0.5)
+    assert page.evaluate(RECT, ".lf-anchored-comment-box") == pytest.approx(
+        stood, abs=0.5
+    )
 
 
 def test_short_lines_keep_the_box_slim_and_send_widens_a_tall_comment_s_card(
@@ -1000,13 +1004,13 @@ def test_short_lines_keep_the_box_slim_and_send_widens_a_tall_comment_s_card(
     )
     page = open_page(browser, serve(PAGE), context=context)
     FIRST_LINE.open(page, False)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(".+")
     )
     minimum = page.evaluate("async () => (await window.__lfOverlayApi()).cardMinimum()")
     page.keyboard.insert_text("\n".join(f"Line {n}" for n in range(1, 19)))
     rendered(page)
-    frame = page.evaluate(RECT, ".lf-fab-bar")
+    frame = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert frame["right"] - frame["left"] == pytest.approx(minimum, abs=0.5), frame
     page.keyboard.press("Enter")
     expect(page.locator(".lf-margin-preview")).to_have_css("opacity", "1")
@@ -1051,7 +1055,7 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
         )
     marker_style = f"""<style>
       #paint-target {{ background: {SUBJECT_MARK}; }}
-      .lf-fab-bar {{ outline: 8px solid {FOLLOWER_MARK} !important; }}
+      .lf-anchored-comment-box {{ outline: 8px solid {FOLLOWER_MARK} !important; }}
     </style>"""
     if region == "combined":
         marker_style += (
@@ -1136,7 +1140,7 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
             ? {tag:node.localName, id:node.id, class:node.getAttribute('class')}
             : null;
           new MutationObserver(records => {
-            const bar = document.querySelector('.lf-fab-bar');
+            const bar = document.querySelector('.lf-anchored-comment-box');
             if (!bar) return;
             for (const record of records) {
               if (!(record.target instanceof Element)) continue;
@@ -1184,10 +1188,10 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
                 "node => { const r=document.createRange(); r.selectNodeContents(node.firstChild); return r.getBoundingClientRect().toJSON(); }"
             )
         select(page, (box["x"] + 2, box["y"] + 10), (box["x"] + 150, box["y"] + 10))
-        page.locator(".lf-fab-input").click()
+        page.locator(".lf-response-control").click()
     # Short enough to fit the room shown beside the passage: typing never scrolls a
     # region to make more, so a longer draft would slide over the passage instead.
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     words = "Keep these words while the page leaves. " * 2
     write(field, words)
     expect(field).to_have_js_property("value", words)
@@ -1198,14 +1202,14 @@ def test_a_wheel_return_attaches_the_comment_box_in_the_first_visible_frame(
         before_target = target.evaluate(
             "node => { const r=document.createRange(); r.selectNodeContents(node.firstChild); return r.getBoundingClientRect().toJSON(); }"
         )
-    before_box = page.locator(".lf-fab-bar").bounding_box()
+    before_box = page.locator(".lf-anchored-comment-box").bounding_box()
     # These arrangements give the card no inline lane. It stands over the block
     # in the document and under it in the pane, the subject gap away. The bar's
     # content determines its height, but neither its measured spot nor any return
     # reading supplies the expected position.
     side = "top" if region == "document" else "right" if region == "code" else "bottom"
     assert (
-        page.locator(".lf-fab-bar").get_attribute("data-lf-placement")
+        page.locator(".lf-anchored-comment-box").get_attribute("data-lf-placement")
         == f"{side}-start"
     )
     expected_top = (
@@ -1455,7 +1459,7 @@ def test_a_quote_surface_follows_scaled_inner_scroll_and_retains_native_editing(
         (first["right"] - 1, first["top"] + first["height"] / 2),
     )
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     page.keyboard.insert_text("Words about this quote")
     rendered(page)
@@ -1475,7 +1479,7 @@ def test_a_quote_surface_follows_scaled_inner_scroll_and_retains_native_editing(
             page.locator(".lf-margin-marker").click()
             rendered(page)
     else:
-        surface = page.locator(".lf-fab-bar")
+        surface = page.locator(".lf-anchored-comment-box")
     expect(surface).to_be_visible()
     before, quote_before = surface.bounding_box(), words()
     if posture == "beside":
@@ -1608,7 +1612,7 @@ def test_a_row_pointed_in_a_scrolling_pane_keeps_its_card_in_the_pane(browser, s
     rows = pane.locator(":scope > div")
     rows.evaluate("rows => { rows.scrollTop = 300; }")
     pane.locator("p").nth(20).click(modifiers=["Alt"], position={"x": 40, "y": 8})
-    write(page.locator(".lf-fab-input"), "Why this row?")
+    write(page.locator(".lf-response-control"), "Why this row?")
     with sending(page, "comment"):
         page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
@@ -1649,8 +1653,8 @@ def test_a_card_stays_in_a_pane_whose_rows_all_show(browser, serve):
     pane_scroll_behavior(page, notes, "bounded")
     box = page.locator("#note").bounding_box()
     select(page, (box["x"] + 2, box["y"] + 10), (box["x"] + 150, box["y"] + 10))
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-fab-input"), "Why these words?")
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-response-control"), "Why these words?")
     with sending(page, "comment"):
         page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
@@ -1791,7 +1795,7 @@ def test_a_sent_card_grows_inside_its_reading_region(browser, serve):
     pane_scroll_behavior(page, page.locator("#grow-pane"), "bounded")
     box = page.locator("#grow-target").bounding_box()
     select(page, (box["x"] + 2, box["y"] + 10), (box["x"] + 150, box["y"] + 10))
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.insert_text("Keep the growth inside the pane.")
     rendered(page)
     page.evaluate("""() => {
@@ -1888,9 +1892,9 @@ def test_a_reply_written_in_a_card_keeps_its_line_breaks_once_sent(
         "leaves behind is kept for inspection once a run fails."
     )
     rendered(page)
-    commented = page.locator(".lf-fab-input").evaluate(WORD_LINES)
+    commented = page.locator(".lf-response-control").evaluate(WORD_LINES)
     if touch:
-        page.locator(".lf-fab-bar").get_by_role(
+        page.locator(".lf-anchored-comment-box").get_by_role(
             "button", name="Comment", exact=True
         ).tap()
     else:
@@ -1949,7 +1953,7 @@ def test_send_expands_card_outward_from_comment_field(
     STEP.open(page, False)
     page.keyboard.insert_text(f"Outward expand check ({expected_side}).")
     rendered(page)
-    field = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
+    field = page.locator(".lf-anchored-comment-box .lf-compose-field").bounding_box()
     with hold_routes(
         page, "**/api/event", when=lambda route: route.request.method == "POST"
     ) as held:
@@ -2288,7 +2292,7 @@ def test_a_comment_box_on_words_alone_in_a_scroller_paints_in_the_frame_they_scr
                 + '</p><div style="height:1200px"></div>',
                 head=f"<style>#quote {{ height:320px; overflow:auto; color:{SUBJECT_MARK};"
                 " font: 900 72px/1 sans-serif; -webkit-text-stroke: 6px currentColor; }"
-                f" .lf-fab-bar {{ outline: 8px solid {FOLLOWER_MARK} !important; }}</style>",
+                f" .lf-anchored-comment-box {{ outline: 8px solid {FOLLOWER_MARK} !important; }}</style>",
             )
         ),
     )
@@ -2298,8 +2302,10 @@ def test_a_comment_box_on_words_alone_in_a_scroller_paints_in_the_frame_they_scr
       return r.getBoundingClientRect().toJSON(); }"""
     box = page.evaluate(words)
     select(page, (box["x"] + 2, box["y"] + 30), (box["x"] + 150, box["y"] + 30))
-    page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-fab-bar")).to_have_attribute("data-lf-plane", "page")
+    page.locator(".lf-response-control").click()
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
+        "data-lf-plane", "page"
+    )
     rendered(page)
     page.mouse.move(box["x"] + 60, box["y"] + 60)
     assert_follows_in_every_frame(page, "#quote")
@@ -2350,7 +2356,7 @@ def test_a_multiline_passage_attaches_to_its_first_words_through_focus_reflow_an
         (first["left"] + 1, first["top"] + first["height"] / 2),
         (last["right"] - 1, last["top"] + last["height"] / 2),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     words = page.evaluate("() => getSelection().toString()")
 
@@ -2365,20 +2371,20 @@ def test_a_multiline_passage_attaches_to_its_first_words_through_focus_reflow_an
         assert rect["bottom"] <= block["top"] or rect["top"] >= block["bottom"]
         return rect
 
-    attached(".lf-fab-bar")
+    attached(".lf-anchored-comment-box")
     field.click()
     page.keyboard.insert_text("Keep this meaning explicit.")
     expect(field).to_be_focused()
     assert page.evaluate("() => getSelection().isCollapsed")
-    attached(".lf-fab-bar")
+    attached(".lf-anchored-comment-box")
     resized(page, 1200, 900)
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "Keep this meaning explicit.")
-    attached(".lf-fab-bar")
+    attached(".lf-anchored-comment-box")
     page.reload(wait_until="load")
     wait_until_ready(page)
     expect(field).to_have_js_property("value", "Keep this meaning explicit.")
-    before = attached(".lf-fab-bar")
+    before = attached(".lf-anchored-comment-box")
     field.click()
     page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
@@ -2435,14 +2441,14 @@ def test_a_box_under_right_to_left_words_stands_at_their_first_word(browser, ser
         (first["right"] - 2, first["top"] + first["height"] / 2),
         (last["left"] + 2, last["top"] + last["height"] / 2),
     )
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     rendered(page)
     selected = page.evaluate(
         """() => [...getSelection().getRangeAt(0).getClientRects()]
           .find(r => r.width && r.height).toJSON()"""
     )
     assert selected["right"] - selected["left"] > 400, selected
-    box = page.evaluate(RECT, ".lf-fab-bar")
+    box = page.evaluate(RECT, ".lf-anchored-comment-box")
     prose_box = page.evaluate(RECT, "#prose")
     assert box["top"] >= prose_box["bottom"], (box, prose_box)
     assert box["right"] == pytest.approx(selected["right"], abs=1), (box, selected)
@@ -2482,10 +2488,10 @@ def test_a_box_beside_words_that_start_in_a_padded_element_stands_at_their_line(
         }"""
     )
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     rendered(page)
-    box = page.locator(".lf-fab-bar")
-    rect = page.evaluate(RECT, ".lf-fab-bar")
+    box = page.locator(".lf-anchored-comment-box")
+    rect = page.evaluate(RECT, ".lf-anchored-comment-box")
     side = SIDES[box.get_attribute("data-lf-placement")]
     assert side == "right", side
     assert (
@@ -2513,9 +2519,12 @@ def test_a_comment_keeps_its_measure_when_its_passage_scrolls_away(browser, serv
     )
     rendered(page)
     target.click(modifiers=["Alt"], position={"x": 30, "y": 10})
-    write(page.locator(".lf-fab-input"), "Keep these words while the page leaves. " * 6)
+    write(
+        page.locator(".lf-response-control"),
+        "Keep these words while the page leaves. " * 6,
+    )
     rendered(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-plane", "page")
     width = bar.bounding_box()["width"]
 
@@ -2555,16 +2564,16 @@ def test_a_box_the_window_takes_in_keeps_its_far_edge_at_a_fractional_zoom(
     )
     assert page.evaluate("visualViewport.width % 1") > 0.1
     page.locator("#subject").click(modifiers=["Alt"])
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", re.compile("^left"))
     expect(bar).to_have_attribute("data-lf-plane", "page")
     rendered(page)
-    beside = page.evaluate(RECT, ".lf-fab-bar")
+    beside = page.evaluate(RECT, ".lf-anchored-comment-box")
     page.mouse.wheel(0, 500)
     scroll_settled(page)
     expect(bar).to_have_attribute("data-lf-plane", "window")
     rendered(page)
-    taken = page.evaluate(RECT, ".lf-fab-bar")
+    taken = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert taken["right"] == pytest.approx(beside["right"], abs=1 / 60), (beside, taken)
 
 
@@ -2595,14 +2604,14 @@ def test_a_send_in_the_task_that_scrolls_the_page_opens_the_card_where_the_box_s
     page.keyboard.press("/")
     page.keyboard.insert_text("the passage it is about")
     page.keyboard.press("Enter")
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.insert_text("Why this passage?")
     rendered(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-plane", "page")
-    before = page.evaluate(RECT, ".lf-fab-bar")
+    before = page.evaluate(RECT, ".lf-anchored-comment-box")
     words = page.evaluate(RECT, "#subject")
-    # Enter scrolls the page, and the composer's own handler sends in that same task,
+    # Enter scrolls the page, and the anchored comment box's own handler sends in that same task,
     # with no frame drawn between them.
     page.evaluate("""() => addEventListener('keydown', (event) => {
       if (event.key === 'Enter') scrollBy({top: 120, behavior: 'instant'});
@@ -2635,10 +2644,10 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
             )
         ),
     )
-    bar = page.locator(".lf-fab-bar")
-    inp = page.locator(".lf-fab-input")
+    bar = page.locator(".lf-anchored-comment-box")
+    inp = page.locator(".lf-response-control")
 
-    # Place a tall block 195px down in a 735x900 window so the composer opens above
+    # Place a tall block 195px down in a 735x900 window so the anchored comment box opens above
     # it in the page plane with ~10px of headroom below the window's 8px top margin.
     resized(page, 735, 900)
     page.locator("#subject").evaluate(
@@ -2651,20 +2660,20 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     write(inp, "First line")
     rendered(page)
 
-    line1_bar = page.evaluate(RECT, ".lf-fab-bar")
+    line1_bar = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert 12 <= line1_bar["top"] <= 24, line1_bar
-    line1 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    line1 = page.evaluate(RECT, ".lf-anchored-comment-box .lf-compose-field")
 
     # Linebreaks grow downward from the pinned top edge, never expanding from the middle.
     page.keyboard.press("Shift+Enter")
     rendered(page)
-    line2 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    line2 = page.evaluate(RECT, ".lf-anchored-comment-box .lf-compose-field")
     assert line2["top"] == pytest.approx(line1["top"], abs=0.5), (line1, line2)
     assert line2["bottom"] > line1["bottom"] + 10, (line1, line2)
 
     page.keyboard.press("Shift+Enter")
     rendered(page)
-    line3 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    line3 = page.evaluate(RECT, ".lf-anchored-comment-box .lf-compose-field")
     assert line3["top"] == pytest.approx(line1["top"], abs=0.5), (line1, line3)
     assert line3["bottom"] > line2["bottom"] + 10, (line2, line3)
 
@@ -2674,16 +2683,16 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     scroll_settled(page)
     expect(bar).to_have_attribute("data-lf-plane", "page")
     rendered(page)
-    scrolled_bar = page.evaluate(RECT, ".lf-fab-bar")
+    scrolled_bar = page.evaluate(RECT, ".lf-anchored-comment-box")
     scrolled_subject = page.evaluate(RECT, "#subject")
     assert scrolled_bar["bottom"] < scrolled_subject["top"], (
         scrolled_bar,
         scrolled_subject,
     )
-    before_line4 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    before_line4 = page.evaluate(RECT, ".lf-anchored-comment-box .lf-compose-field")
     page.keyboard.press("Shift+Enter")
     rendered(page)
-    line4 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
+    line4 = page.evaluate(RECT, ".lf-anchored-comment-box .lf-compose-field")
     assert line4["bottom"] == pytest.approx(before_line4["bottom"], abs=0.5), (
         before_line4,
         line4,
@@ -2693,7 +2702,7 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     # Send still hands off the box's frame to its card.
     page.keyboard.type("Fourth line")
     rendered(page)
-    before_send = page.evaluate(RECT, ".lf-fab-bar")
+    before_send = page.evaluate(RECT, ".lf-anchored-comment-box")
     page.keyboard.press("Enter")
     expect(page.locator(".lf-margin-preview")).to_have_css("opacity", "1")
     rendered(page)

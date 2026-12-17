@@ -248,7 +248,7 @@ export function findDraftHost(ctx        )                   {
 
 // Words put away, discarded or sent, leave nowhere to resume there: Resume writing goes
 // back to the latest place still holding words, or a destination its owner can resume
-// without words, as a drawing's composer.
+// without words, as a drawing's anchored comment box.
 export function forgetWritingPlace(ctx        ) {
   dropWritingPlace(ctx, (context) =>
     Boolean(findDraftHost(context)?.destination?.(context)?.hasContent),

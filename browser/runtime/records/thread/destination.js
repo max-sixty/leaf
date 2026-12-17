@@ -205,7 +205,7 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
  * placement as the comment box's placement captured it, which the card's adopts
  * (annotations/annotation-overlay/comment-placement.js, `capture`, `adopt`), the width the
  * card starts at, the field it grows out of, and how far the words stood above their end.
- * A route carries it from the composer to the card. */
+ * A route carries it from the anchored comment box to the card. */
 
 
 

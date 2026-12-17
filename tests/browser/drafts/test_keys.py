@@ -196,7 +196,7 @@ def test_keys_typed_into_leaf_fields_never_bubble_to_the_page(browser, serve):
     ], "a key pressed on the page itself no longer reached the page's listeners"
 
     compose(page, "#h")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     heard()
     page.keyboard.type("b ")
     page.keyboard.press("ArrowLeft")

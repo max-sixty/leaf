@@ -1349,9 +1349,9 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
-    page.wait_for_selector(".lf-fab-bar[data-lf-placement]")
+    page.wait_for_selector(".lf-anchored-comment-box[data-lf-placement]")
     before = page.evaluate("""() => ({
-      fabX: Math.round(document.querySelector(".lf-fab-bar").getBoundingClientRect().left),
+      boxX: Math.round(document.querySelector(".lf-anchored-comment-box").getBoundingClientRect().left),
     })""")
     page.evaluate(HOLD_DECK_TRANSITIONS)
     page.keyboard.press("ArrowRight")
@@ -1365,12 +1365,12 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     # the first seat already names.
     page.wait_for_function(
         """(x) => {
-      const fab = document.querySelector(".lf-fab-bar");
+      const box = document.querySelector(".lf-anchored-comment-box");
       const betaAnchor = getComputedStyle(document.querySelector("#beta-ask")).anchorName;
       return betaAnchor && betaAnchor !== "none"
-        && getComputedStyle(fab).positionAnchor === betaAnchor
-        && !fab.hasAttribute("data-lf-withheld")
-        && Math.abs(Math.round(fab.getBoundingClientRect().left) - x) <= 1;
+        && getComputedStyle(box).positionAnchor === betaAnchor
+        && !box.hasAttribute("data-lf-withheld")
+        && Math.abs(Math.round(box.getBoundingClientRect().left) - x) <= 1;
     }""",
-        arg=before["fabX"],
+        arg=before["boxX"],
     )

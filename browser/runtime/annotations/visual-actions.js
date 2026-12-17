@@ -4,7 +4,7 @@
  * Each seat a picture stands at (`seatOf`) holds one group, which stands on the details
  * shelf, and the seat names it as its details (features/details-shelf.js,
  * `relatedNote`). A keyboard reaches the drawing and each declared part through the
- * target picker (`s`); a proxy's press comments on the part it stands for.
+ * Select mode (`s`); a proxy's press comments on the part it stands for.
  *
  * What the groups hold is a reading through `get`, each picture's on its own: the seats
  * the pictures the page's reading finds stand at, read again as the page finds other
@@ -216,7 +216,7 @@ export const visualActionAnchor = (anchor                           ) =>
   ) ?? null;
 
 /** The seat names its group as its details, for as long as the group stands. */
-const NameGroup = relatedNote("VisualActions.name", seatElements, standsFor);
+const NameGroup = relatedNote("VisualActions.name", seatElements, { standsFor });
 
 /** Comment on what a proxy stands for, which the application provides
  *  (`visualActionsLayer`). */

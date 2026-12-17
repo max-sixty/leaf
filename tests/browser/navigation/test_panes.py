@@ -262,10 +262,12 @@ def test_the_box_waits_for_the_press_beside_a_pane_the_rail_does_not_stand_by(
             "data-lf-place", "pin"
         )
     page.locator("#left-start").click()
-    expect(page.locator(".lf-fab-bar[data-lf-rest][data-lf-withheld]")).to_have_count(1)
-    expect(page.locator(".lf-fab-rest")).to_be_hidden()
+    expect(
+        page.locator(".lf-anchored-comment-box[data-lf-rest][data-lf-withheld]")
+    ).to_have_count(1)
+    expect(page.locator(".lf-anchored-comment-box-rest")).to_be_hidden()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
 
 def test_a_walk_from_a_pane_reaches_a_question_in_view_ahead_of_its_words(
@@ -1022,7 +1024,7 @@ def test_a_tall_local_comment_survives_its_panes_scroll_behavior_and_return(
     left.evaluate("body => body.scrollTop = body.scrollHeight")
     right.evaluate("body => body.scrollTop = 320")
     target.click(click_count=3)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     expect(field).to_be_focused()
@@ -1042,7 +1044,7 @@ def test_a_tall_local_comment_survives_its_panes_scroll_behavior_and_return(
         "body => ({scroll: body.scrollTop, box: body.getBoundingClientRect().toJSON()})"
     )
     assert sibling_after == sibling_before, (
-        f"growing the left composer moved its sibling: {sibling_before}, {sibling_after}"
+        f"growing the left anchored comment box moved its sibling: {sibling_before}, {sibling_after}"
     )
     rendered(page)
     assert field.evaluate(
@@ -1067,7 +1069,7 @@ def test_a_tall_local_comment_survives_its_panes_scroll_behavior_and_return(
     )
 
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect(page.locator(".lf-live")).to_contain_text("Draft kept")
     page.keyboard.press("g")
     page.keyboard.press("i")

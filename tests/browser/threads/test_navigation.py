@@ -600,21 +600,21 @@ def test_back_to_a_kept_draft_stop_reopens_its_editor(request, serve, engine):
     page = open_page(request.getfixturevalue(engine), url)
     select_words(page, "#p3")
     page.keyboard.press("c")
-    composer = page.locator(".lf-composer leaf-text")
-    expect(composer).to_be_focused()
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(anchored_comment_box).to_be_focused()
     page.keyboard.type("Is this the overnight scan")
     page.keyboard.press("Escape")
-    if composer.is_visible():
+    if anchored_comment_box.is_visible():
         page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     page.evaluate(
         "document.activeElement?.blur?.(); scrollTo({top: 0, behavior: 'instant'})"
     )
     on_box = """() => {
-      const box = document.querySelector('.lf-composer leaf-text');
+      const box = document.querySelector('.lf-anchored-comment-box-draft leaf-text');
       const at = document.activeElement;
       return Boolean(box && at && at !== document.body &&
-        (at === box || at.contains(box) || at.closest('.lf-composer')));
+        (at === box || at.contains(box) || at.closest('.lf-anchored-comment-box-draft')));
     }"""
     page.keyboard.press("t")
     page.wait_for_function(on_box)
@@ -623,7 +623,9 @@ def test_back_to_a_kept_draft_stop_reopens_its_editor(request, serve, engine):
     page.wait_for_function("navigation.transition === null")
     page.go_back()
     page.wait_for_function(on_box)
-    expect(composer).to_have_js_property("value", "Is this the overnight scan")
+    expect(anchored_comment_box).to_have_js_property(
+        "value", "Is this the overnight scan"
+    )
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

@@ -113,7 +113,7 @@ def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
     editor = page.locator("#draft-ops leaf-text")
     expect(editor).to_have_count(0)
     assert page.evaluate("() => getSelection().toString().trim()") == "migration"
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
 
     pencil = draft_control(page, "edit", "draft-ops")
     pencil.click()
@@ -623,7 +623,7 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
     url = serve(
         leaf_page(
             "Draft link mark",
-            '<h1>Draft link mark</h1><lf-draft id="ending" style="display: block">'
+            '<h1>Draft link mark</h1><lf-draft id="ending">'
             "<pre>Read on at https://foo.net/a/b tail</pre></lf-draft>"
             '<lf-draft id="entity"><pre>See [&amp;amp;](https://e.com) end'
             "</pre></lf-draft>",

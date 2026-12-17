@@ -357,7 +357,7 @@ def test_contextual_messages_share_text_spacing_through_send_and_reopen(
     )
     resized(page, 1440, 900)
     page.locator("#target").click(modifiers=["Alt"])
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     box.click()
     text = "First paragraph.\nIts second line.  \nIts third line.\n\nSecond paragraph.\n\n# A heading"
     write(box, text)
@@ -410,7 +410,7 @@ def test_contextual_messages_share_text_spacing_through_send_and_reopen(
 
 # The floating card, whose ground the pixel reading checks, the panel, and a thread
 # seated on a diff's line.
-@pytest.mark.parametrize("surface", ["card", "panel", "composer-widget"])
+@pytest.mark.parametrize("surface", ["card", "panel", "anchored-comment-box-widget"])
 def test_sending_flashes_only_the_new_message(browser, serve, surface):
     """Sending cues the words in every surface, including a thread seated in a widget.
     Sticky authors share the words' fade. Admission and subsequent repaint do not
@@ -509,7 +509,7 @@ def test_sending_flashes_only_the_new_message(browser, serve, surface):
 @pytest.mark.parametrize(
     ("surface", "how"),
     # Every surface once, the two routes alternating where both reach Send. The
-    # anchored composer's Tab from its field opens its response options
+    # anchored comment box's Tab from its field opens its response options
     # (`comment.options`), so its Send takes no keyboard press; Enter is that route. `pause` stands one
     # Tab past Send, which the keyboard route proves.
     [
@@ -519,9 +519,9 @@ def test_sending_flashes_only_the_new_message(browser, serve, surface):
         ("general", "pointer"),
         ("pause", "keyboard"),
         ("handoff", "pointer"),
-        ("composer", "pointer"),
-        ("composer-widget", "pointer"),
-        ("composer-panel", "pointer"),
+        ("anchored-comment-box", "pointer"),
+        ("anchored-comment-box-widget", "pointer"),
+        ("anchored-comment-box-panel", "pointer"),
     ],
 )
 def test_a_pressed_send_leaves_the_user_where_enter_does(browser, serve, surface, how):
@@ -742,7 +742,9 @@ def test_a_seat_box_grown_by_a_paste_keeps_its_send_above_the_panel(browser, ser
     assert clear_of_the_panel(page, seat.locator(".lf-compose-submit"))
 
 
-@pytest.mark.parametrize("surface", ["composer-widget", "composer-panel"])
+@pytest.mark.parametrize(
+    "surface", ["anchored-comment-box-widget", "anchored-comment-box-panel"]
+)
 def test_pending_messages_stay_readable_through_admission(browser, serve, surface):
     """Delivery receipts distinguish sends without fading their readable content.
 
@@ -768,7 +770,7 @@ def test_pending_messages_stay_readable_through_admission(browser, serve, surfac
     rendered(page)
     region = (
         page.locator("lf-diff .lf-page-thread")
-        if surface == "composer-widget"
+        if surface == "anchored-comment-box-widget"
         else page.locator(".lf-margin-preview .lf-page-thread")
     )
     expect(region.locator(".lf-msg")).to_have_count(2)
@@ -777,7 +779,11 @@ def test_pending_messages_stay_readable_through_admission(browser, serve, surfac
     ), "a message header was moved outside its message"
     # The thread's actions share a line with what heads it: in an inline thread, the
     # first message's name; on a margin card, the thread's title.
-    line = ".lf-msg-head" if surface == "composer-widget" else ".lf-margin-thread-title"
+    line = (
+        ".lf-msg-head"
+        if surface == "anchored-comment-box-widget"
+        else ".lf-margin-thread-title"
+    )
     assert region.evaluate(
         """(root, line) => {
           const head = root.querySelector(line).getBoundingClientRect();

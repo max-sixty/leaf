@@ -6,7 +6,7 @@
  * Each layout press advances the layout target, including a press on the selected mode,
  * releasing held thread news once per press. `release` separately releases the widget's
  * held sidebar lists when the user clicks "Show updated lists" or submits a new
- * conversation. The composer keeps its draft in a child so typing leaves the index
+ * conversation. The conversation box keeps its draft in a child so typing leaves the index
  * and reader alone. The page's theme.css styles what the view draws. */
 import {
   Atom,
@@ -65,37 +65,37 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
   ShownThreads: { token: Schema.Number, threads: Schema.Array(Thread) },
 });
 
-const ComposerMessage = UiSchema.TaggedEnum({
+const ConversationBoxMessage = UiSchema.TaggedEnum({
   TypedConversation: { text: Schema.String },
   SubmittedConversation: { text: Schema.String },
   RefusedConversation: { text: Schema.String, edit: Schema.Number },
 });
 
-const ComposerEvent = UiSchema.TaggedEnum({
+const ConversationBoxEvent = UiSchema.TaggedEnum({
   Submitted: {},
 });
 
-export const ConversationComposer = Html.component({
-  name: "ConversationComposer",
+export const ConversationBox = Html.component({
+  name: "ConversationBox",
   model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
-  message: ComposerMessage,
-  events: ComposerEvent,
+  message: ConversationBoxMessage,
+  events: ConversationBoxEvent,
 }).make({
   init: () => ({ draft: "", edit: 0 }),
   update: {
     TypedConversation: ($, { text }) =>
       $.evolve({ draft: text, edit: $.model.edit + 1 }),
     SubmittedConversation: ($, { text }) => {
-      if (!text) return $.emit(ComposerEvent.Submitted());
+      if (!text) return $.emit(ConversationBoxEvent.Submitted());
       const { edit } = $.model;
       return $.evolve({ draft: "" })
-        .emit(ComposerEvent.Submitted())
+        .emit(ConversationBoxEvent.Submitted())
         .run(
           ThreadAction.make({ action: { kind: "start", text } }).pipe(
             Command.map((delivery) =>
               delivery === "admitted"
                 ? Component.noop
-                : ComposerMessage.RefusedConversation({ text, edit }),
+                : ConversationBoxMessage.RefusedConversation({ text, edit }),
             ),
           ),
         );
@@ -107,7 +107,7 @@ export const ConversationComposer = Html.component({
     h.form
       .attrs(offerAttributes("form", "compose"))
       .on("submit", ({ fields }) =>
-        ComposerMessage.SubmittedConversation({ text: fields.comment ?? "" }),
+        ConversationBoxMessage.SubmittedConversation({ text: fields.comment ?? "" }),
       )
       .children(
         h.input
@@ -117,7 +117,7 @@ export const ConversationComposer = Html.component({
           .attr("aria-label", "New conversation")
           .value(draft)
           .on("input", ({ value }) =>
-            ComposerMessage.TypedConversation({ text: value }),
+            ConversationBoxMessage.TypedConversation({ text: value }),
           ),
         h.button
           .attrs(pressAttributes("word", "", "Start conversation"))
@@ -388,7 +388,7 @@ export const ConversationWorkspace = Html.component({
               ),
             ReadingRegions(h, { key: "reader", view: reader }),
           ),
-          ConversationComposer(h, {
+          ConversationBox(h, {
             onEmit: { Submitted: () => WorkspaceMessage.RequestedShowLists() },
           }),
         ),

@@ -50,17 +50,17 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
         page.keyboard.press("Escape")
     words = "These words belong to my earlier unfinished comment."
     choose_comment_target(page, "#p3")
-    expect(page.locator(".lf-fab-input")).to_have_attribute(
+    expect(page.locator(".lf-response-control")).to_have_attribute(
         "aria-label", re.compile("Paragraph 3")
     )
-    write(page.locator(".lf-fab-input"), words)
+    write(page.locator(".lf-response-control"), words)
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     rendered(page)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile("^bottom")
     )
-    earlier = page.locator(".lf-fab-input")
+    earlier = page.locator(".lf-response-control")
     earlier.evaluate("node => {window.earlierEditor = node;}")
     before_field, before_target = _draft_attachment_boxes(earlier, "#p3")
     page.keyboard.press("Shift+Tab")
@@ -72,7 +72,7 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
         before_landing_frame(
             page,
             """() => {
-              window.earlyResumeBoxes = ['#p3', '.lf-fab-input'].map(selector =>
+              window.earlyResumeBoxes = ['#p3', '.lf-response-control'].map(selector =>
                 document.querySelector(selector).getBoundingClientRect().toJSON());
               queueMicrotask(() => window.__lfAsk('writing.resume'));
             }""",

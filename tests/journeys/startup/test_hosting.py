@@ -510,8 +510,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         reveal.press("Enter")
         copy = playground.get_by_role(
             "dialog", name="Instruction to agent"
-        ).get_by_role("button")
-        expect(copy).to_have_accessible_name("Copy instruction")
+        ).get_by_role("button", name="Copy instruction")
         page.keyboard.press("Tab")
         expect(copy).to_be_focused()
         focused_copy = copy.element_handle()

@@ -67,7 +67,7 @@ view holder.
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands: beside a passage, in a thread, or in the floating panel's row |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send (`CommentField`, `records/comment-field.js`) |
 | **Panel's comment field** | The comment field in the floating panel's row, used for a page comment or for a reply when a thread is open. Search reuses the same box with a persistent **Search page**, **Search menu**, or **Search threads** label while keeping the comment draft and caret. Outside search, the empty field shows the agent's status after where the user stands — such as an older version (**v1 of 2**, with **Open latest** at its end), a temporary notice, or a walk's position — in place of a placeholder. In an open thread it shows whose turn it is, a walk's position, and `Reply` with its shortcut at the end when that key enters the field. While a mode such as Draw mode is active, the field accepts no text and a mode chip names the mode in one word (**Draw**) beside its ✕ button. Resting status text is dim; a temporary notice is one step brighter |
-| **View** | What opens above the row and covers the page beneath it: a thread, the On view (tabs Menu, On Me, On *agent* — headed by the plan when one exists — and Threads, navigated with ← and →), or All pages. Escape or clicking the page closes it |
+| **View** | What opens above the row and covers the page beneath it: a thread, the On view (tabs Menu, On Me, On *agent* — headed by the plan when one exists — and Threads, navigated with ← and →), or Versions. Escape or clicking the page closes it |
 | **Beacon** | A mark at the window's edge, with an arrowhead pointing toward the active comment box (a thread card's reply box or the anchored comment box) when scrolling moves it out of view; pressing it scrolls back to the box with the caret in it (`annotation-overlay/writing-beacon.js`) |
 
 A view doesn't take width from the page and leaves the page interactive. A thread about
@@ -79,11 +79,12 @@ open in the panel” and “Threads open beside their passages”; this preferen
 mode, because it changes only where threads open and not what input means. A comment on
 selected words is written in the **anchored comment box**, which opens beside them and
 becomes their thread card on Send. It also opens beside the focused target, where it
-**rests** beforehand, empty, showing the shortcut that opens it.
+**rests** beforehand, empty, showing the shortcut that opens it. Code in the anchored
+comment box's own modules may shorten its name to *box* (`showBox`, `boxAnchor`).
 
 Don't say *Leaf panel* for the floating panel, *Page menu* for the leaf's menu, or
-*composer*, *comment bar*, *response bar*, *floating bar* or `lf-fab-bar` for a comment
-box.
+*composer*, *bar*, *comment bar*, *response bar*, *floating bar*, *action bar*, *fab* or
+`lf-fab-bar` for a comment box.
 
 ## The margin and Page Map
 

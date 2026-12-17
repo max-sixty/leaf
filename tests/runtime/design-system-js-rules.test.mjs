@@ -25,8 +25,8 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     { offerActionElement(document.createElement("button"), "symbol"); }
     { const button = document.createElement("button"); offerActionElement(button, "word", "lf-x"); }
     { html\`<button class=\${\`\${actionClass("word", "lf-x")} lf-ui\`}>\`; }
-    { selectableOffer("button", "lf-x", undefined, "row"); }
-    { selectableOffer("tab", "own-face"); }
+    { selectableAttributes("button", "lf-x", "row"); }
+    { selectableAttributes("tab", "own-face"); }
     { const ok = h.button.attrs(pressAttributes("word", "lf-go")).children("Go"); }
     { const branched = (flag ? h.button.onMount(x) : h.button).attrs(pressAttributes("inline")); }
     { const M = Mount.make("M", {}, (btn) => { offerActionElement(btn, "symbol"); }); const mounted = h.button.onMount(M()); }
@@ -47,7 +47,7 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     `{ offer("button", "own-face"); }`,
     `{ const grip = offer("span", "lf-grip"); grip.setAttribute("role", "button"); }`,
     `{ let button = document.createElement("button"); offerActionElement(button, "word", "lf-old"); button = document.createElement("button"); }`,
-    `{ selectableOffer("button", "own-face"); }`,
+    `{ selectableAttributes("button", "own-face"); }`,
     `{ const bare = h.button.class("lf-raw").children("Go"); }`,
     `{ const typedBare = x.button.disabled(busy).class("lf-raw").children("Go"); }`,
     `{ const bareRole = h.div.attr("role", "button").children("Go"); }`,

@@ -22,9 +22,12 @@
    so the caret and the history stay with what the user began since (`putAhead`). The
    Mount presents the box's editing session while the box stands (records/
    editor-sessions.js), so a box drawn afresh for the same draft, as a thread's reply on
-   the next surface is, takes up the caret, history, upload and dictation the last held;
-   and it stands the box as the draft's editor (records/draft-editors.js,
-   `registerDraftEditor`), so Resume writing, history and revisions find it.
+   the next surface is, takes up the caret, history, upload and dictation the last held.
+   A box drawn where no session holds them, as a reply's once the user has pressed away
+   from its closed card, starts its caret where the user left it in the words (drafts.js,
+   writing place), as Resume writing does; and the Mount stands the box as the draft's
+   editor (records/draft-editors.js, `registerDraftEditor`), so Resume writing, history
+   and revisions find it.
 
    Return sends a box that holds one line from every keyboard, and a box of lines from a
    fine pointer's, where Shift+Return makes a line, which the box's hint and Send's
@@ -94,7 +97,12 @@ import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { draftAtom, type DraftReading, widgetDraft } from "./drafts.js";
+import {
+  draftAtom,
+  type DraftReading,
+  findWritingPlace,
+  widgetDraft,
+} from "./drafts.js";
 import { StopPips, WalkStopsSchema } from "./walk-position.js";
 import {
   editorsForContext,
@@ -703,6 +711,11 @@ const AttachEditor = Mount.makeStream(
             const options = { signal };
             const reading = draftAtom(args.draft);
             editor.value = shownDraft(args, registry.get(reading)).text;
+            // The caret starts where the user left it in the draft's words (drafts.js,
+            // `findWritingPlace`), as Resume writing puts it, unless the session hands
+            // on what the field that last presented it held (`attach`, below).
+            const left = findWritingPlace(args.draft)?.selection;
+            if (left) editor.setSelectionRange(...left);
             editor.addEventListener(
               "input",
               () => {
@@ -932,12 +945,12 @@ const SentPicture = Html.ref("CommentField.sentPicture", "p");
 const drawingItem = (h: H, { strokes, canvas, context, detail }: ShelfDrawing) =>
   h.span
     .key("drawing")
-    .class("lf-composer-media-item lf-composer-drawing")
+    .class("lf-compose-media-item lf-compose-drawing")
     .children(
       actionPress(
         h,
         "picture",
-        "lf-media-open lf-composer-media-open",
+        "lf-media-open lf-compose-media-open",
         undefined,
         { key: "drawing", name: "Inspect drawing", detail: [detail?.trim()] },
         (press) =>
@@ -973,7 +986,7 @@ const drawingItem = (h: H, { strokes, canvas, context, detail }: ShelfDrawing) =
       actionPress(
         h,
         "mark",
-        "lf-composer-drawing-undo",
+        "lf-compose-drawing-undo",
         "Undo last stroke",
         { key: "undo-stroke", action: "undo" },
         (press) =>
@@ -1011,7 +1024,7 @@ const mediaItem = (
   const open = actionPress(
     h,
     "picture",
-    sent ? "lf-media-open lf-message-media" : "lf-media-open lf-composer-media-open",
+    sent ? "lf-media-open lf-message-media" : "lf-media-open lf-compose-media-open",
     undefined,
     { key: `open:${key}`, name: "View image" },
     (press) =>
@@ -1027,7 +1040,7 @@ const mediaItem = (
   const remove = actionPress(
     h,
     "mark",
-    "lf-composer-media-remove",
+    "lf-compose-media-remove",
     numbered ? `Remove image, ${index + 1} of ${total}` : "Remove image",
     { key: `remove:${key}`, name: "Remove image", action: "remove" },
     (press) =>
@@ -1037,7 +1050,7 @@ const mediaItem = (
   );
   return (sent ? h.p.ref(SentPicture.at(String(index))) : h.span)
     .key(key)
-    .class("lf-composer-media-item")
+    .class("lf-compose-media-item")
     .children(open, remove);
 };
 
@@ -1045,7 +1058,7 @@ const mediaItem = (
 // attached image. Each shows itself rather than its transport and each comes off with
 // its own control, so nothing rides along with a comment unseen or beyond the user's
 // reach. The drawing also takes back its last stroke here: the route a pointer or a
-// finger has to that, wherever the composer stands. Each is keyed by what it shows, an
+// finger has to that, wherever the box stands. Each is keyed by what it shows, an
 // image by its picture and how many of the same came before it, so a picture coming or
 // going leaves the others' presses, and the focus on one, where they were.
 const shelf = (
@@ -1062,7 +1075,7 @@ const shelf = (
   };
   const media = paths.map((path) => scopedMediaUrl(path));
   const items = h.div
-    .class(sent ? "lf-msg-media" : "lf-composer-media")
+    .class(sent ? "lf-msg-media" : "lf-compose-media")
     .attr("role", "group")
     .attr("aria-label", "Attachments")
     .attr("hidden", drawing || media.length ? undefined : "")
@@ -1072,7 +1085,7 @@ const shelf = (
         mediaItem(h, url, index, media.length, sent, keyOf(url)),
       ),
     );
-  // A composer's shelf scrolls its attachments sideways (response.css); a rewrite's
+  // A comment field's shelf scrolls its attachments sideways (response.css); a rewrite's
   // holds them in flow.
   return sent ? items : items.pipe(asReadingRegion({ name: "" }));
 };

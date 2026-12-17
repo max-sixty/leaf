@@ -75,7 +75,7 @@
  *   The keys that send are Send's hover name, where Return sends with
  *   Shift+Return's new line beside it (records/comment-field.js).
  * - **Opened**: a view above the same row (On, whose tabs are the menu, On Me,
- *   On <agent>, Threads and the plan; a thread; or All pages), what the user reads or
+ *   On <agent>, Threads and the plan; or a thread), what the user reads or
  *   chooses there, under its head
  *   line: the way back to the list the view opened over, a ‹ alone before the name,
  *   which names that list as its tooltip; the view's name; a thread's own presses, its
@@ -92,8 +92,8 @@
  *   view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a thread
  *   header, diverge from thread cards and dialogs, and still need a permanent control on
  *   touch. A thread has no foot, so its reply stands right under its messages. Where a
- *   view's presses don't fit beside its ‹, as on a phone beside Next unread and Show on
- *   page, they take a line of their own under its name, Close still last; a thread's news stands with its name, so its arrival never
+ *   view's presses don't fit beside ‹ and the name's minimum width, as on a phone
+ *   beside Next unread and Show on page, they take a line of their own under its name, Close still last; a thread's news stands with its name, so its arrival never
  *   moves them. The user chose
  *   this over a row of controls between a thread and its reply, where Resolve and
  *   Close stand with the way back as ‹ Threads
@@ -258,7 +258,6 @@ import {
   ON_TABS,
   ON_VIEW,
   panelRouteKey,
-  panelRouteOver,
   type PanelDoor,
   type PanelRoute,
   type PanelTabId,
@@ -292,11 +291,12 @@ import {
   panelAnchoredAtom,
   setLeafHandlers,
 } from "./panel-trigger.js";
-import { commentSeat, composerOpen } from "../annotations/composing/comment-bar.js";
-import type { PagesListProps } from "./pages-list.js";
+import {
+  commentSeat,
+  anchoredCommentBoxOpen,
+} from "../annotations/composing/anchored-comment-box.js";
 import type { createQueueWalk } from "./queue-walk.js";
 import { statusEntryAtom } from "./page-status.js";
-import { pagesRows } from "../host/live-pages.js";
 import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
@@ -682,7 +682,7 @@ export function createFloatingPanel({
       // The row's More room mark stands while the draft runs long or while the non-thread
       // field is wide; search takes no draft and a thread view carries Expand in its head.
       long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
-      // Only the page field competes with the seated annotation composer. An open
+      // Only the page field competes with the seated anchored comment box. An open
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
@@ -856,7 +856,7 @@ export function createFloatingPanel({
   // panel and gives the field more lines (floating-panel.css), so the words
   // re-wrap because the user asked. It folds back when the field empties, a send included, or on a second
   // press. The user chose this over the panel widening by itself at the
-  // third line, which re-wraps every line under the caret; composers such as Open WebUI
+  // third line, which re-wraps every line under the caret; the message boxes of Open WebUI
   // and Zulip don't widen on their own either, and offer the same press once text is long.
   // Whether the draft in the field runs past three lines, read from the editor's own
   // height as the field's size changes.
@@ -916,7 +916,7 @@ export function createFloatingPanel({
     const anchored = get(panelAnchoredAtom);
     const search = activeSearch(state, get);
     const top = state.trail.at(-1);
-    const response = get(composerOpen.atom) && get(commentSeat) === "panel";
+    const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
     const inMode = modeSays(get) !== null;
     const canClose = !search && !inMode && !response;
     const folded = get(restAtom) === "mark" && !top && !search && !(anchored && inMode);
@@ -1068,14 +1068,9 @@ export function createFloatingPanel({
       quiet: () => true,
       listed: (get) => get(queuesAtom).phase === "ready",
     },
-    pages: {
-      title: () => "All pages",
-      row: { view: "pages" },
-    },
     versions: {
       title: () => "Versions",
       launcher: true,
-      row: { view: "versions" },
     },
     errors: {
       title: () => "Errors",
@@ -1091,10 +1086,6 @@ export function createFloatingPanel({
   ): PanelView<RouteFor<K>> => VIEWS[route.view];
   const titleOf = (route: PanelRoute, get: AtomRead = readAtom) =>
     viewOf(route).title(route, get);
-  // The views the menu's rows open, in the order they lead it.
-  const OWN_VIEWS = Object.values(VIEWS).flatMap((view) =>
-    view.row ? [view.row] : [],
-  );
   // Whether the route is the view standing over the row.
   const showing = (route: PanelRoute, state: PanelUiState = store.peek()) => {
     const at = state.trail.at(-1);
@@ -1119,8 +1110,6 @@ export function createFloatingPanel({
         return { kind: "errors", props: errorsProps(route, get) };
       case "versions":
         return { kind: "versions", props: versionsProps(get) };
-      case "pages":
-        return { kind: "pages", props: pagesProps(get) };
       case "menu":
         return { kind: "menu", props: menuProps(get) };
       case "group":
@@ -1458,8 +1447,6 @@ export function createFloatingPanel({
     getStatus: status,
     observeFeedback,
     unseenErrors: (get = readAtom) => errorsWaiting(fieldReading(null, null, get), get),
-    ownViews: OWN_VIEWS,
-    opensOverMenu: (route) => Boolean(panelRouteOver(route)?.includes("menu")),
     open,
     putAwayThen,
     openRow,
@@ -1601,13 +1588,6 @@ export function createFloatingPanel({
     },
     tell: tellPanel,
   });
-
-  // ---------- All pages: the pages live on this machine ----------
-  // Each page served on this machine now, this one first (`host/live-pages.js`,
-  // `pagesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
-  function pagesProps(get: AtomRead = readAtom): PagesListProps {
-    return { rows: pagesRows(get) };
-  }
 
   // ---------- the head and the controls: the view's name, and its presses ----------
   // Threads' own search, which its search button and `/` in Threads open: a fresh
@@ -1790,7 +1770,7 @@ export function createFloatingPanel({
     openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)));
   }
   // A door to one of the panel's views, as the leaf opens the one its marks point at and
-  // Go-to's `g T`, `g M`, `g A`, `g L` and `g V` press theirs: it opens the view with no
+  // Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
   // search words standing, turns On to the list it names (`openOnList`), or puts the
   // view away where it already stands, so the press that opened it closes it.
   function openDoor(door: PanelDoor) {
@@ -2096,7 +2076,7 @@ export function createFloatingPanel({
     searchPanel: {
       previous: shell("previous-match"),
       next: shell("next-match"),
-      // The page's search, asked for from outside the view (target-picker.js), takes the
+      // The page's search, asked for from outside the view (select-mode.js), takes the
       // field afresh, its words cleared, each time it is asked for, standing or not: the
       // view lands in the field once the page's name and prompt are drawn, so a reader
       // hearing the focus event learns which search opened (panel-view.js,
@@ -2124,7 +2104,7 @@ export function createFloatingPanel({
     // the user has moved since (`intent`). `listShown` names the list that stands open,
     // the On tab, the row focus is on in it and how far it was read, which the record
     // keeps (records/history.js). The lists it names are those whose route is the view's name
-    // alone, as Threads, On, Versions and All pages are; one a route qualifies, as a
+    // alone, as Threads, On and Versions are; one a route qualifies, as a
     // menu group or Errors, stays shut.
     // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
@@ -2180,8 +2160,8 @@ export function createFloatingPanel({
       };
     },
     // The anchored comment box opening in its home in the row (panel-view.js) clears
-    // the row for it, where the composer then takes the caret
-    // (annotations/composing/surface.js, `fabPositioned`).
+    // the row for it, where the anchored comment box then takes the caret
+    // (annotations/composing/surface.js, `boxPositioned`).
     revealResponse: clearRow,
     // The thread whose row in Threads holds `under`, the element under the pointer, and
     // the row Threads draws for a thread, through which hover links a row and its

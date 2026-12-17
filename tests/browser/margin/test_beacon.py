@@ -70,14 +70,14 @@ def test_the_beacon_stands_once_the_comment_box_s_field_leaves_the_window(
     page = open_page(request.getfixturevalue(engine), serve(PAGE))
     resized(page, 1440, 800)
     page.locator("#early").click(modifiers=["Alt"], position={"x": 40, "y": 8})
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     beacon = page.locator(BEACON)
     expect(beacon).to_be_hidden()
 
     # The box waits at the window's top while its paragraph is in sight
     # (annotations/annotation-overlay/floating.js), so a scroll first carries the paragraph out,
     # then the field after it.
-    field = page.locator(".lf-fab-bar .lf-compose-field")
+    field = page.locator(".lf-anchored-comment-box .lf-compose-field")
     early = page.locator("#early")
     page.mouse.move(700, 400)
     page.mouse.wheel(0, early.bounding_box()["y"] + early.bounding_box()["height"] + 1)
@@ -86,7 +86,7 @@ def test_the_beacon_stands_once_the_comment_box_s_field_leaves_the_window(
     page.mouse.wheel(0, field.bounding_box()["y"] + field.bounding_box()["height"] + 2)
     expect(field).not_to_be_in_viewport()
     scroll_settled(page)
-    bar = page.locator(".lf-fab-bar").bounding_box()
+    bar = page.locator(".lf-anchored-comment-box").bounding_box()
     assert bar["y"] + bar["height"] > 0, bar
     expect(beacon).to_be_visible()
     expect(beacon).to_have_attribute("data-lf-towards", "up")

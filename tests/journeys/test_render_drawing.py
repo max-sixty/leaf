@@ -61,7 +61,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     expect(target).not_to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     assert target.get_attribute("selected") is None
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "This bend is the part I mean.")
     with sending(page, "the drawing comment"):
@@ -139,7 +139,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
 
 
 def test_an_anchored_drawing_draft_repaints_in_another_tab(browser, serve, one_user):
-    """The anchored composer's draft watcher repaints its stroke as well as its target
+    """The anchored comment box's draft watcher repaints its stroke as well as its target
     when another tab adds drawing geometry to the shared draft, and takes the draft up
     as it now stands rather than as a change of its own to take back."""
     url = serve(TARGETS_PAGE)
@@ -167,10 +167,10 @@ def test_an_anchored_drawing_draft_repaints_in_another_tab(browser, serve, one_u
 
     # The other tab's stroke is the draft this box takes up, not a step its ⌘Z takes
     # back.
-    remote.locator(".lf-fab-input").focus()
+    remote.locator(".lf-response-control").focus()
     remote.keyboard.press("ControlOrMeta+z")
     remote.keyboard.type("y")
-    expect(remote.locator(".lf-fab-input")).to_have_js_property("value", "y")
+    expect(remote.locator(".lf-response-control")).to_have_js_property("value", "y")
     expect(remote_path).to_have_attribute("d", re.compile(r"^M[^M]*M[^M]*$"))
 
     # With its box moved to another drawing, the prose drawing is parked and its own
@@ -185,11 +185,11 @@ def test_an_anchored_drawing_draft_repaints_in_another_tab(browser, serve, one_u
 
 
 def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, serve):
-    """Every route takes back the last stroke: ⌘Z in its composer while a stroke is the
+    """Every route takes back the last stroke: ⌘Z in its anchored comment box while a stroke is the
     draft's latest change, `z` or ⌘Z in Draw mode with the box put away, and the
-    composer's own control. In the composer ⌘Z and ⌘⇧Z walk strokes and words as one
+    anchored comment box's own control. In the anchored comment box ⌘Z and ⌘⇧Z walk strokes and words as one
     history, in the order they were made, and a press on the drawing's controls is a step
-    in it too. Taking back the last stroke removes the drawing, as the composer's own
+    in it too. Taking back the last stroke removes the drawing, as the anchored comment box's own
     removal does at once, and either leaves the words to send alone. In Draw mode `z` is
     the stroke's undo and never the page's, drawing or not."""
     page = open_page(browser, serve(UNDO_PAGE))
@@ -200,7 +200,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     tile = page.get_by_role("button", name=re.compile(r"^Inspect drawing,"))
     pending = page.locator(".lf-drawing-pending path")
     parked = page.locator(".lf-drawing-parked path")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     other = ((0.3, 0.3), (0.5, 0.7), (0.7, 0.3))
 
     # The stroke that opens the box is the draft's first change, and the box's to take
@@ -293,7 +293,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
     assert len(events_model.read_events(serve.page_dir)) == picked
 
-    # The composer's controls: one stroke back, then the drawing off, the words kept.
+    # The anchored comment box's controls: one stroke back, then the drawing off, the words kept.
     stroke_over(page, heading)
     stroke_over(page, heading, points=other)
     expect(field).to_have_js_property("value", "Here.")
@@ -346,7 +346,7 @@ def test_strokes_join_one_drawing_until_it_is_sent_and_escape_leaves(browser, se
     pending = page.locator(".lf-drawing-pending path")
     parked = page.locator(".lf-drawing-parked path")
     expect(pending).to_have_count(1)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
 
@@ -391,7 +391,7 @@ def test_strokes_join_one_drawing_until_it_is_sent_and_escape_leaves(browser, se
     expect(pending).to_have_attribute("d", re.compile(r"^M[^M]*$"))
     expect(field).to_be_focused()
 
-    # The composer the stroke opened stands inside the mode, so it comes off first.
+    # The anchored comment box the stroke opened stands inside the mode, so it comes off first.
     page.keyboard.press("Escape")
     expect(pending).to_have_count(0)
     expect(parked).to_have_count(1)

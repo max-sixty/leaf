@@ -223,9 +223,9 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
     # selection gesture raises the adjacent field automatically.
     comment_selection = selection_field(page)
     expect(comment_selection).to_be_visible()
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     comment_selection.click()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     assert posts == [], "an anchored comment posted before the first state projection"
     page.keyboard.press("Escape")
     frames = page.evaluate("() => window.__lfPresentation.frames")
@@ -2609,7 +2609,7 @@ def test_a_reload_into_a_revision_without_the_focused_control_lands_at_the_readi
 
 def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, serve):
     """The restarted server refuses the old tab's draft writes, so the words typed as it
-    restarts wait in the tab while the reload defers until focus leaves the composer.
+    restarts wait in the tab while the reload defers until focus leaves the anchored comment box.
     Once focus leaves, the reload carries the draft unasked, with no leave prompt in
     front of the user (records/drafts.js, `beforeunload`)."""
     page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
@@ -2624,7 +2624,7 @@ def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, 
     answer_as_another_runtime(page)
     with page.expect_response(lambda response: response.url.endswith("/api/draft")):
         page.keyboard.insert_text(" world")
-    # While focused in the composer, the forced runtime reload stays deferred.
+    # While focused in the anchored comment box, the forced runtime reload stays deferred.
     assert page.evaluate("performance.timeOrigin") == original_document
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "Hello world")
@@ -2719,10 +2719,10 @@ def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_o
 def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
     browser, serve
 ):
-    """Submitting a composer with Cmd+Enter while a forced runtime reload is deferred
+    """Submitting an anchored comment box with Cmd+Enter while a forced runtime reload is deferred
     triggers the reload without losing the submitted words: `postEvent` short-circuits
     once a delivery reload is armed, and the reloaded document restores the unsent draft
-    in the composer rather than dropping it."""
+    in the anchored comment box rather than dropping it."""
     url = serve(
         leaf_page(
             "Deferred submit",

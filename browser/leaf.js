@@ -84,7 +84,6 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
-import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
@@ -182,7 +181,7 @@ async function boot() {
 
     // Automatic recovery belongs to this arrival. A press made while its presentation
     // waits owns the page; recovery must not capture a fresh focus intent after that wait.
-    const recoverComposer = retainUserIntent({ since: 0 });
+    const recoverAnchoredCommentBox = retainUserIntent({ since: 0 });
 
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
@@ -321,7 +320,7 @@ async function boot() {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);
-      chromeRoot.append(marginBarLayer, drawingPaint.layer, chromeForeground);
+      chromeRoot.append(drawingPaint.layer, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -460,11 +459,13 @@ async function boot() {
         intent: arrivalIntent,
         threadId: urlThreadId(arrivalUrl),
         landAutofocus,
-        releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
+        releaseInitialFocus: () => recoverAnchoredCommentBox.handoff(releaseFocus),
         wasDraftOpened: () => draftOpened,
       },
     );
-    const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
+    const savedAnchoredCommentBox = offlineInteractive
+      ? null
+      : responseSurface.pendingAnchoredCommentBox();
     threadAddress.followOpenThread();
     const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
     // The arrival holds its work until it has run (records/history.js, `run`).
@@ -534,10 +535,10 @@ async function boot() {
       const [upgraded] = await Promise.all([
         upgradeWidgets({
           initialDocument: captured,
-          buildReactionBar: () =>
+          buildReactBox: () =>
             offlineInteractive
               ? undefined
-              : reactions.buildReactBar({
+              : reactions.buildReactBox({
                   withdrawReaction: app.withdraw,
                   postReaction: app.post,
                 }),
@@ -576,15 +577,15 @@ async function boot() {
       // Restoring an editor requires a visible destination. Its placement certifies
       // drawn content, so it cannot be a prerequisite for revealing the page itself.
       draftOpened = Boolean(
-        arrival.opensSavedComposer &&
-        recoverComposer() &&
-        responseSurface.openDraft(savedComposer),
+        arrival.opensSavedAnchoredCommentBox &&
+        recoverAnchoredCommentBox() &&
+        responseSurface.openDraft(savedAnchoredCommentBox),
       );
       if (draftOpened) {
         await app.presentThread();
-        await responseSurface.fabPositioned();
+        await responseSurface.boxPositioned();
       }
-      responseSurface.updateFab();
+      responseSurface.updateBox();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }
 

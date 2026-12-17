@@ -30,9 +30,9 @@ export type PageModeOptions = {
   /** True when the mode borrows the panel's row over an open panel view or margin card
    * (page search) instead of closing the view. */
   keepsView?: boolean;
-  /** Draws the mode's chip and ✕ in the panel's row once the modes it replaces have
-   * exited and before open surfaces yield, so neither an exiting mode nor a yielding view
-   * paints over a chip drawn for the other. */
+  /** Draws the mode's chip in the panel's row once the modes it replaces have exited
+   * and before open surfaces yield, so neither an exiting mode nor a yielding view paints
+   * over a chip drawn for the other. */
   stand?: () => void;
 };
 

@@ -83,7 +83,9 @@ def test_start_preserves_existing_fleet_index_and_refuses_foreign_page(
     custom_dir.mkdir()
     custom_html = "<main><lf-fleet id='fleet'></lf-fleet></main>\n"
     (custom_dir / "index.html").write_text(custom_html, encoding="utf-8")
-    (custom_dir / "layer.json").write_text('{"packages":["ui","fleet","diff"]}', encoding="utf-8")
+    (custom_dir / "layer.json").write_text(
+        '{"packages":["ui","fleet","diff"]}', encoding="utf-8"
+    )
     ok = subprocess.run(
         [sys.executable, str(SCRIPT), "--page", str(custom_dir)],
         env={**os.environ, "LEAF_BIN": str(fake_leaf)},

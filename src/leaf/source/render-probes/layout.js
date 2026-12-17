@@ -26,9 +26,9 @@ export const rootOverflow = () => pageScroller.scrollWidth - pageScroller.client
 const at = (el) => (el === pageScroller ? "<root scrollport>" : element(el));
 // A direct document child granted a wider track by its own declared width.
 // Holders request their own width; a wide child alone stays inside its holder.
-/** @param {Element} el */
-const breaksOut = (el) =>
-  getComputedStyle(el).getPropertyValue("--lf-breakout").trim() === "1";
+/** @param {CSSStyleDeclaration} style */
+const breaksOut = (style) =>
+  style.getPropertyValue("--lf-breakout").trim() === "1";
 
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
@@ -88,7 +88,7 @@ function containedSpace() {
   if (!page) return [];
   return [...page.querySelectorAll("[data-lf-space]")].filter(inPage).flatMap((el) => {
     if (skipped(el) || !el.checkVisibility()) return [];
-    if (breaksOut(el) && takesItsWords(el))
+    if (breaksOut(getComputedStyle(el)) && takesItsWords(el))
       return [{ code: "words-off-column", at: at(el), place: place(el) }];
     const holders = [];
     for (let holder = el.parentElement; holder; holder = holder.parentElement) {
@@ -104,7 +104,10 @@ function containedSpace() {
               },
             ]
           : [];
-      if (holder.matches("[data-lf-space], .layout-workspace") || breaksOut(holder))
+      if (
+        holder.matches("[data-lf-space], .layout-workspace") ||
+        breaksOut(getComputedStyle(holder))
+      )
         return [];
       if (!holder.hasAttribute("data-lf-flow")) holders.push(at(holder));
     }
@@ -348,7 +351,7 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
     // pointer events keep them from occupying the margin until it opens.
     if (
       !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
-      styleOf(el).getPropertyValue("--lf-breakout").trim() === "1" ||
+      breaksOut(styleOf(el)) ||
       !isMarginContent(el)
     )
       return false;
@@ -414,7 +417,7 @@ export function misplacedBoxes() {
   );
   const wides = new Set(
     [...main.querySelectorAll("[data-lf-space]")].filter(
-      (el) => styleOf(el).getPropertyValue("--lf-breakout").trim() === "1",
+      (el) => breaksOut(styleOf(el)),
     ),
   );
   // A widget the registry declares wide is answered for out here, the way

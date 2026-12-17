@@ -28,10 +28,10 @@ from leaf.source.registry.kernel import (
     kinds_declaring,
 )
 
-EventAnswer = tuple[int, dict]
+EventResponse = tuple[int, dict]
 
 
-def event_rejection(event: dict, refusal: Refused, status: int = 400) -> EventAnswer:
+def event_rejection(event: dict, refusal: Refused, status: int = 400) -> EventResponse:
     """A final answer proving that this execution appended no event: the refusal's
     findings (`Refused.json`) under the words the browser shows its user."""
     body = {"ok": False, **refusal.json(), "error": refusal.user, "final": True}
@@ -40,7 +40,7 @@ def event_rejection(event: dict, refusal: Refused, status: int = 400) -> EventAn
     return status, body
 
 
-def event_fault(event: dict, error: str) -> EventAnswer:
+def event_fault(event: dict, error: str) -> EventResponse:
     """An answer that withholds `final`: the fault may have landed either side of
     the append, so the next identical request finds the accepted event or executes
     the attempt again. The HTTP boundary writes it, as it writes every 500."""
@@ -62,13 +62,12 @@ def with_state(answer: dict, state: dict, sent: dict) -> dict:
     if answer["ok"]:
         answer = {
             **answer,
-            "needs_reply": f"update:{answer['event']['id']}"
-            in state["activity"]["obligations"],
+            "needs_reply": answer["event"]["id"] in state["activity"]["obligations"],
         }
     return {**answer, "state": sent}
 
 
-def accept_event(page_dir: Path, event: dict) -> EventAnswer:
+def accept_event(page_dir: Path, event: dict) -> EventResponse:
     """Validate and append one browser record. An acceptance names the event the log
     holds for it; the transport adds the state that shows it (`with_state`)."""
     # The shape check before the lease reads only the kernel's own records, which no
@@ -100,7 +99,7 @@ def accept_event(page_dir: Path, event: dict) -> EventAnswer:
 def _execute_event(
     page_dir: Path,
     event: dict,
-) -> EventAnswer:
+) -> EventResponse:
     """Admit and append as one log transaction, then release it before answering.
 
     `accept_event` checks the payload's declared shape before the page transaction. A
@@ -110,13 +109,13 @@ def _execute_event(
 
     Every decision whose validity depends on the log stays under the append lock
     through the write. In particular, two tabs cannot both validate an undo against
-    the same gesture in force and append after either lock is gone.
+    the same event in force and append after either lock is gone.
     """
     spoken = None
     with PageTransaction(page_dir) as page:
         try:
             # A retry for an accepted attempt asks for its state; the door returns
-            # that record unappended rather than repeating the gesture.
+            # that record unappended rather than appending it again.
             admitted, appended = append_admitted(page, event)
         except AttemptConflict as error:
             return event_rejection(event, error, 409)

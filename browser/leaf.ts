@@ -34,9 +34,9 @@ import {
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
 import {
-  LayerClient,
-  type LayerClientService,
-} from "./runtime/transport/layer-client.js";
+  ServerClient,
+  type ServerClientService,
+} from "./runtime/transport/server-client.js";
 import { buildDocumentBaseLayer, getService } from "./runtime/base/document-context.js";
 import {
   prepareDocument,
@@ -84,7 +84,6 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { urlThreadId, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
-import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
@@ -117,14 +116,14 @@ import { holdSelection } from "./runtime/dom/native-selection.js";
 // (dom/dom-move.js), installed before the boot draws anything.
 installMoveSelection(holdSelection);
 
-function reportBootFailure(error: unknown, layerClient?: LayerClientService) {
+function reportBootFailure(error: unknown, serverClient?: ServerClientService) {
   const reason = `page failed to start: ${error instanceof Error ? error.message : String(error)}`;
   window.lfDocumentLifetime.whenActive(`start ${reason}`, () => {
     window.dispatchEvent(
       new CustomEvent("lf-startup-failed", { detail: { reason, error } }),
     );
     try {
-      if (layerClient) layerClient.reportPageError(error, "page failed to start");
+      if (serverClient) serverClient.reportPageError(error, "page failed to start");
       else if (typeof reportError === "function") reportError(error);
     } catch {
       if (typeof reportError === "function") reportError(error);
@@ -146,12 +145,12 @@ async function boot() {
     entryScope,
     memoMap,
   );
-  const layerClient = Context.get(coreContext, LayerClient);
+  const serverClient = Context.get(coreContext, ServerClient);
   try {
     const initialStateRead = beginRead(coreContext);
     const initialDocument = takeInitialDocument();
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
-    // starts `LayerClient`'s source probe to decide and run `location.reload()`.
+    // starts `ServerClient`'s source probe to decide and run `location.reload()`.
     if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
       return;
 
@@ -182,7 +181,7 @@ async function boot() {
 
     // Automatic recovery belongs to this arrival. A press made while its presentation
     // waits owns the page; recovery must not capture a fresh focus intent after that wait.
-    const recoverComposer = retainUserIntent({ since: 0 });
+    const recoverAnchoredCommentBox = retainUserIntent({ since: 0 });
 
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
@@ -231,7 +230,7 @@ async function boot() {
             return withDevToolsFrame(document, loaded.devToolsLayer);
           }),
           (error) =>
-            layerClient.reportPageError(error, "Effect UI DevTools failed to start"),
+            serverClient.reportPageError(error, "Effect UI DevTools failed to start"),
         )
       : (Context.empty() as Context.Context<never>);
     if (!envContext) return;
@@ -321,7 +320,7 @@ async function boot() {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);
-      chromeRoot.append(marginBarLayer, drawingPaint.layer, chromeForeground);
+      chromeRoot.append(drawingPaint.layer, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -460,11 +459,13 @@ async function boot() {
         intent: arrivalIntent,
         threadId: urlThreadId(arrivalUrl),
         landAutofocus,
-        releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
+        releaseInitialFocus: () => recoverAnchoredCommentBox.handoff(releaseFocus),
         wasDraftOpened: () => draftOpened,
       },
     );
-    const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
+    const savedAnchoredCommentBox = offlineInteractive
+      ? null
+      : responseSurface.pendingAnchoredCommentBox();
     threadAddress.followOpenThread();
     const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
     // The arrival holds its work until it has run (records/history.js, `run`).
@@ -534,10 +535,10 @@ async function boot() {
       const [upgraded] = await Promise.all([
         upgradeWidgets({
           initialDocument: captured,
-          buildReactionBar: () =>
+          buildReactBox: () =>
             offlineInteractive
               ? undefined
-              : reactions.buildReactBar({
+              : reactions.buildReactBox({
                   withdrawReaction: app.withdraw,
                   postReaction: app.post,
                 }),
@@ -546,7 +547,7 @@ async function boot() {
         offlineInteractive
           ? Promise.resolve()
           : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
-              layerClient.reportPageError(error, "tab icon failed to load"),
+              serverClient.reportPageError(error, "tab icon failed to load"),
             ),
       ]);
       if (!upgraded) return;
@@ -576,21 +577,21 @@ async function boot() {
       // Restoring an editor requires a visible destination. Its placement certifies
       // drawn content, so it cannot be a prerequisite for revealing the page itself.
       draftOpened = Boolean(
-        arrival.opensSavedComposer &&
-        recoverComposer() &&
-        responseSurface.openDraft(savedComposer),
+        arrival.opensSavedAnchoredCommentBox &&
+        recoverAnchoredCommentBox() &&
+        responseSurface.openDraft(savedAnchoredCommentBox),
       );
       if (draftOpened) {
         await app.presentThread();
-        await responseSurface.fabPositioned();
+        await responseSurface.boxPositioned();
       }
-      responseSurface.updateFab();
+      responseSurface.updateBox();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }
 
     return await startPage(initialDocument);
   } catch (error) {
-    reportBootFailure(error, layerClient);
+    reportBootFailure(error, serverClient);
   }
 }
 

@@ -1,12 +1,12 @@
-"""Turn a page's editable source into numbered, immutable revisions as the page is
+"""Turn a page's saved source into numbered, immutable revisions as the page is
 read.
 
 `activate_source` makes the source the next revision when its artifact differs from
 the active revision's and `check_source` finds no errors. Otherwise it refuses, and
 the active revision stays live. A source whose artifact matches the active revision
 is not a candidate, and `check_source` checks no transition for it (see its gate on
-`PredecessorReading.unchanged`). How it publishes the revision, with the events and
-anchor moves the revision causes, is `revision_publication`'s.
+`PredecessorReading.unchanged`). How it activates the revision, with the events and
+anchor moves the revision causes, is `revision_activation`'s.
 
 Every state read of a live page activates the source first, and `page_memory` keeps
 the last answer (`held_activation`), keyed on the source's reading (the first of
@@ -15,10 +15,10 @@ tab: the save moves the news, and the state read the news prompts sees the sourc
 change and makes the revision. The answer stands while only the history (the log and
 the revisions) moves. A source that is the active revision stays so, because
 admission checked each event against the revision it names. A refused source stays
-refused until it is saved again, so a gesture never pays for a whole check of the
+refused until it is saved again, so an update never pays for a whole check of the
 source. A few findings compare the source with the log, such as an id a message
 already holds, and an event can clear one of those; the next save checks again. A
-stamp leaves the answer for the source it published (`hold_published`), so the next
+stamp leaves the answer for the source it activated (`hold_activated`), so the next
 read in that process doesn't check the same source again.
 """
 
@@ -28,7 +28,7 @@ from typing import NamedTuple
 
 from leaf.base.page_memory import memo
 from leaf.records.authored_checks.source import check_source
-from leaf.records.revision_publication import Activation, activate_checked_source
+from leaf.records.revision_activation import Activation, activate_checked_source
 from leaf.records.transaction import PageTransaction
 from leaf.source.page_inputs import source_readings
 
@@ -79,11 +79,11 @@ def _activate_source(page_dir: Path, page) -> Activation:
     return activation
 
 
-def hold_published(page_dir: Path, source: str, activation: Activation) -> None:
-    """Hold a publication as the answer the next `activate_source` gives.
+def hold_activated(page_dir: Path, source: str, activation: Activation) -> None:
+    """Hold an activation as the answer the next `activate_source` gives.
 
-    `source` is the source reading taken before the check that published, as
-    `_activate_source` takes its own. A stamp checks the source and publishes it as
+    `source` is the source reading taken before the check that activated it, as
+    `_activate_source` takes its own. A stamp checks the source and activates it as
     the active revision, so a state read in the same process, such as a page server
     beside the command, finds it active rather than checking it again; a write since
     that reading moves the page past this answer."""

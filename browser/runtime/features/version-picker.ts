@@ -13,7 +13,7 @@
  * one per document, and other surfaces import its readers directly.
  *
  * Version travel supplies stable commands, which `versionPicker` holds for the panel.
- * This owner never fetches a document, chooses a version, or decides what a
+ * This owner never fetches a document, chooses a revision, or decides what a
  * comparison means. `versionsOffered` controls the destination and the Versions row.
  */
 import { Atom } from "/vendor/effect-ui.js";
@@ -40,7 +40,7 @@ export type VersionRow = {
   comparable: boolean;
 };
 
-// What showing a version reads of its row.
+// What showing a revision reads of its row.
 type Shown = Readonly<Pick<VersionRow, "version" | "current" | "active">>;
 type VersionCommands = {
   activate: (entry: Shown) => unknown;
@@ -126,7 +126,7 @@ export const bindComparisonSelection = (selection: {
   documentRuntime.registry.set(boundComparisonAtom, selection.atom);
 };
 
-// The version picker: a press that says which version this is, and a menu that says
+// The version picker: a press that says which revision this is, and a menu that says
 // what each one was and what it changed. Rejected: a <select>, whose two costs are
 // both the control's rather than the styling's. A select takes its inner
 // height from Chrome's own metrics and refuses line-height, so it can never stand
@@ -152,9 +152,9 @@ export const versionToken = (currentStamp: number | null) =>
   currentStamp === null ? "Draft" : `v${currentStamp}`;
 
 // Whether there is a menu to open is not whether there is anywhere to walk: a first
-// version has no neighbour, but its menu still explains that version. The browser owns
-// dismissal; Leaf enables its version-walk bindings only when a neighbouring destination
-// exists.
+// revision has no neighbour, but its menu still explains that revision. The browser
+// owns dismissal; Leaf enables its version-walk bindings only when a neighbouring
+// destination exists.
 const draftRevisionsFor = (
   currentStamp: number | null,
   currentRevision: number | null,
@@ -173,7 +173,7 @@ export const versionsOffered = (get: AtomRead) =>
       get(runtimeAtoms.active),
     ).size >
   0;
-// Which version a page behind the latest shows, in the few words the floating panel's
+// Which revision a page behind the latest shows, in the few words the floating panel's
 // field says before the status: the version and the latest one's number, as in
 // "v2 of 3", or a draft the agent has since revised.
 const shownBehind = (

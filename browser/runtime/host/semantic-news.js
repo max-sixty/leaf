@@ -22,14 +22,14 @@
 
    On Me emptying is news, in the words its empty view says, whoever emptied it: the
    user's last answer, one from another tab, or a revision that took the last
-   obligation away. The list is the one the panel's badge counts (state/queue-api.js,
+   obligation away. The list is the one the panel's badge counts (state/on-list-api.js,
    `onUserCountAtom`). The user asked to be told when they finish
    what waits on them, taking words over a flash of the panel's colour for now. */
 import { announces, moved } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
 import { agentSays, leafSays } from "../base/voice.js";
 import { counted, excerptWords } from "../lib/words.js";
-import { NOTHING_ON_ME } from "../state/queues.js";
+import { NOTHING_ON_ME } from "../state/on-lists.js";
 
 
 
@@ -60,7 +60,7 @@ export function semanticNewsReading(root                                    ) {
     obligations: view.obligations,
     thread: view.thread,
     workflows: state.workflows,
-    onMe: root.effective.queues.on_user.length,
+    onMe: root.effective.on_lists.on_user.length,
   };
 }
 
@@ -113,7 +113,7 @@ function responseFailures(workflows                          ) {
     = new Map();
   for (const workflow of workflows) {
     if (workflow.reason !== "handed_back") continue;
-    const source = workflow.response;
+    const source = workflow.failure;
     if (!source) continue;
     const key = identity(source);
     if (!key) continue;

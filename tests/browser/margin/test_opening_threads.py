@@ -58,8 +58,8 @@ from browser.margin import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.rings import current_location_ring
 
@@ -90,7 +90,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     expect(
         item.locator('.lf-margin-reading-option[data-lf-kinds="comment"]')
     ).to_be_visible()
-    deadline = monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     while not item.evaluate(
         """cluster => Boolean(cluster.querySelector('.lf-margin-spill')?.checkVisibility())
           && !cluster.querySelector('.lf-margin-reading-option[data-lf-kinds="comment"]')
@@ -404,7 +404,7 @@ LONG_STRIP_PAGE = leaf_page(
 
 
 def open_where_the_user_stands(page, section, **options):
-    """Open the thread about `section` without travel, as the render gate does, and
+    """Open the thread about `section` without travel, as the render check does, and
     say whether it opened, or "late" where it had not answered within five seconds."""
     return page.evaluate(
         """async ([section, options]) => {
@@ -640,9 +640,12 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         ".lf-text-document-preview p", has_text="Keeping conversations"
     )
     paragraph.click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Tighten this sentence.")
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Tighten this sentence.",
+    )
     with sending(page, "the comment on the markdown preview"):
         page.keyboard.press("ControlOrMeta+Enter")
 
@@ -997,9 +1000,12 @@ def test_a_new_anchored_comment_keeps_the_users_thread_view(
     if threads_open:
         open_threads(page)
     page.locator("#mounts-p").click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Check the January failure mode.")
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Check the January failure mode.",
+    )
     passage_before = page.locator("#mounts-p").bounding_box()
     with sending(page, "the anchored comment"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -1144,7 +1150,7 @@ def test_a_card_is_one_press_to_leave_however_it_came_to_its_thread(
         stood.focus()
         expect(stood).to_be_focused()
         page.keyboard.press("c")
-        expect(page.locator(".lf-fab-input")).to_be_focused()
+        expect(page.locator(".lf-response-control")).to_be_focused()
         page.keyboard.type(words)
         with sending(page, "the comment on the chosen option"):
             page.keyboard.press("ControlOrMeta+Enter")
@@ -1245,14 +1251,14 @@ def test_a_comment_raised_inside_a_card_s_target_takes_the_card_down(browser, se
     expect(preview).to_be_visible()
 
     page.locator("#mounts-p").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(preview).to_be_hidden()
     assert page.evaluate(
         """() => {
-          const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+          const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
           const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-          return Boolean(hit?.closest('.lf-fab-bar'));
+          return Boolean(hit?.closest('.lf-anchored-comment-box'));
         }"""
     )
 
@@ -1545,14 +1551,18 @@ def test_an_open_thread_refresh_keeps_the_current_margin_entry_target_highlighte
     expect(traced).to_have_id("sug-thistle")
 
 
-def test_a_card_follows_the_margin_entry_it_hangs_from_in_the_tab_order(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_card_follows_the_margin_entry_it_hangs_from_in_the_tab_order(
+    request, serve, engine
+):
     """A card stands in the Tab order just after the margin entry that opened it, as a
-    popover stands after its invoker. Shift+Tab from the card's first stop goes back to
-    the entry, keeping the card open and the page still, rather than to the page's last
-    stop; Tab from the entry goes into the card; and leaving that pair either way
-    passes over the card rather than circling through it."""
+    popover stands after its invoker, in each engine. Shift+Tab from the card's first
+    stop goes back to the entry, keeping the card open and the page still, rather than
+    to the page's last stop; Tab from the entry goes into the card; Tab from the card's
+    last stop goes on past the entry, and Shift+Tab from there comes back to that stop;
+    and Shift+Tab from the entry goes on to the page, over the card."""
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(PANEL_PAGE, events=[_comment_on("lede", "Check the schedule.")]),
     )
     resized(page, 1440, 900)
@@ -1574,17 +1584,24 @@ def test_a_card_follows_the_margin_entry_it_hangs_from_in_the_tab_order(browser,
     page.keyboard.press("Shift+Tab")
     expect(marker).to_be_focused()
 
-    # Out past the card's last stop, to the stop after the entry, and back to the entry.
+    # Through the card and out past its last stop, which the page notes as Tab leaves it,
+    # then back to that stop.
     page.keyboard.press("Tab")
     for _ in range(10):
+        page.evaluate("() => { window.lastInCard = document.activeElement; }")
         page.keyboard.press("Tab")
         if not page.evaluate(in_card):
             break
     assert not page.evaluate(in_card), "Tab never left the card"
     expect(marker).not_to_be_focused()
     page.keyboard.press("Shift+Tab")
+    assert page.evaluate("() => document.activeElement === window.lastInCard")
+    # Back through the card to the entry, and from the entry to the page, over the card.
+    for _ in range(10):
+        page.keyboard.press("Shift+Tab")
+        if not page.evaluate(in_card):
+            break
     expect(marker).to_be_focused()
-    # Back from the entry to the page, over the card.
     page.keyboard.press("Shift+Tab")
     assert page.evaluate(ON_THE_PAGE)
 

@@ -10,20 +10,21 @@ they stand in the same fields, and no surface reads another vocabulary:
 - `state`: `waiting` on that actor; `running` while the agent is observed at work on
   it (including waiting on the user in its own window, `terminal`); `stalled` while it
   is owed and nothing is moving it; `later` when deferred; `on_hold` when waiting
-  externally; `done`.
+  externally; `ended` once it has ended. The page, which never ends, reads `done` while
+  it owes nothing (`activity`).
 - `reason`: what the state alone leaves out. Under `running`: `terminal`, the agent's
   turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness
   gave up on it and handed it back. Under `stalled`: `stopped`, the turn that had it
   was seen to end before answering; `quiet`, nothing has renewed it within the working
   grace, so nobody can say whether it moves; `undelivered`, no turn has taken it in
   past the pickup grace.
-- `outcome`: how a `done` one ended, `done`, `failed` or `dropped`.
+- `outcome`: how an `ended` one ended, `done`, `failed` or `dropped`.
 - `taken_in`, on an update and its delivery: whether a turn of the agent's has taken it
   in.
   It is the agent's side of what a thread's `unread` is for the user.
 
 The log decides `next_actor`, durable open states (`waiting`, `later`, `on_hold`),
-`done` and `outcome`, so a reading made without the claim (`work_reading.WorkReading`,
+`ended` and `outcome`, so a reading made without the claim (`work_reading.WorkReading`,
 which admission reads) says only those. `activity` adds what the claim, the turn and
 the harness say, and is the one producer of `running` and `stalled`.
 
@@ -45,7 +46,7 @@ its own, such as Stopped or Gone quiet.
 """
 
 _STATE_RANK = {
-    "done": 0,
+    "ended": 0,
     "later": 1,
     "on_hold": 1,
     "waiting": 2,
@@ -63,11 +64,11 @@ def on(actor: str | None) -> dict:
 
 def ended(outcome: str) -> dict:
     """The standing of something that ended with `outcome`."""
-    return {"next_actor": None, "state": "done", "reason": None, "outcome": outcome}
+    return {"next_actor": None, "state": "ended", "reason": None, "outcome": outcome}
 
 
 def is_open(record: dict) -> bool:
-    return record["state"] != "done"
+    return record["state"] != "ended"
 
 
 def answered(record: dict) -> bool:
@@ -77,7 +78,7 @@ def answered(record: dict) -> bool:
     result as `answered` (`served_state.browser`), so the browser and packages read it
     rather than repeat the rule."""
     return (
-        record["state"] == "done"
+        record["state"] == "ended"
         and record["outcome"] == "done"
         and record["end"] is None
     )

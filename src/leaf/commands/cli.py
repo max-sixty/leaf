@@ -33,7 +33,7 @@ import click
 from leaf.base.machine import sandbox_refusal
 from leaf.base.schema import WAIT_BATCH_OUTPUT_INSTRUCTION
 from leaf.base.state import PLUGIN_ROOT
-from leaf.pages.render_gate.browser import VARIABLES as BROWSER_VARIABLES
+from leaf.pages.render_check.browser import VARIABLES as BROWSER_VARIABLES
 
 
 class Reported(NamedTuple):
@@ -47,7 +47,7 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
     """The page a command names. A write may renew an older layer for its owning
     session (`vendoring.renew_layer`); reads and service stops leave it alone."""
     from leaf.log.event_log import initialized
-    from leaf.log.interaction_log import acting_on
+    from leaf.log.observation_log import acting_on
 
     page_dir = page_path(dir_arg)
     if page_dir.is_file():
@@ -249,7 +249,7 @@ class LeafGroup(click.Group):
             outcome["exception"] = type(error).__name__
             raise
         finally:
-            from leaf.log.interaction_log import record_command
+            from leaf.log.observation_log import record_command
 
             if not invocation.get("prints_itself"):
                 outcome.setdefault("stdoutBytes", 0)
@@ -397,16 +397,16 @@ def session_review_cmd(
 
     from leaf.base.state import now_iso
     from leaf.commands.session_review import review_sessions
-    from leaf.log.interaction_log import interaction_time
+    from leaf.log.observation_log import observation_time
 
     def parse_bound(value: str) -> datetime:
         if "T" not in value and len(value) == 10:
             return datetime.combine(date.fromisoformat(value), time.min).astimezone()
-        return interaction_time(value)
+        return observation_time(value)
 
     try:
         cutoff = (
-            parse_bound(until) if until is not None else interaction_time(now_iso())
+            parse_bound(until) if until is not None else observation_time(now_iso())
         )
         beginning = (
             parse_bound(since) if since is not None else cutoff - timedelta(days=days)
@@ -569,8 +569,8 @@ def package_install(package_path: Path) -> dict:
 @package.command("list", short_help="List bundled and installed packages.")
 def package_list() -> dict:
     """Print each bundled or installed package, including `default` (`always: true`),
-    with the first paragraph of its author instructions, its declared entries, and
-    its `$data.contracts`."""
+    with the first paragraph of its author instructions and the names of its declared
+    entries and `$data.contracts`."""
     from leaf.pages.packages import cmd_package_list
 
     return cmd_package_list()
@@ -599,7 +599,7 @@ def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
 
 
 @page.command(
-    short_help="Check the mutable page source.",
+    short_help="Check the saved page source.",
     help=(
         "Check PAGE/index.html.\n\nRuns the markup checks and, where the page has "
         "scripts or widgets only a browser can judge, runs them in the host's "
@@ -630,15 +630,13 @@ def _read(page_dir: Path) -> None:
     cmd_read(page_dir, check_page)
 
 
-@page.command(
-    "inspect", short_help="Read page source metrics and browser observations."
-)
+@page.command("inspect", short_help="Read page source metrics and browser views.")
 @page_argument(renew=False)
 @click.option(
     "--revision",
     type=click.IntRange(min=1),
     metavar="N",
-    help="inspect captured revision N instead of mutable source",
+    help="inspect captured revision N instead of the saved source",
 )
 @click.option(
     "--compare-to",
@@ -654,8 +652,8 @@ def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -
     `hidden`, and `scanned` is words shown on arrival in shorter blocks such as
     headings, labels and short cells.
 
-    Metrics are observations, not a quality score or a pass/fail check. Opens no
-    browser and changes no page state. Browser observations name their own revision,
+    Metrics are measurements, not a quality score or a pass/fail check. Opens no
+    browser and changes no page state. Browser views name their own revision,
     viewport and freshness; matches_source says whether they describe these inputs.
     """
     from leaf.serving.page_inspection import cmd_inspect
@@ -721,8 +719,8 @@ def vocabulary(page_dir: Path) -> dict:
     """Print the vocabulary PAGE/index.html is checked against: the layer this Leaf
     composes for the page's packages, with the page's own declarations over it.
     Ordinary keys are element names or CSS selectors; `$` keys are facts shared
-    across the layer, including `$instructions` for the packages' audience
-    instructions."""
+    across the layer, including `$instructions`, which maps each audience to an
+    object from package name to Markdown in layer precedence order."""
     from leaf.pages.page import cmd_vocabulary
 
     return cmd_vocabulary(page_dir)
@@ -797,9 +795,9 @@ def state(
     )
 
 
-@page.command(short_help="Stamp the current source as the next version.")
+@page.command(short_help="Stamp the saved source as the next version.")
 @page_argument(renew=True)
-@body_options("the changelog")
+@body_options("the version note")
 @click.option(
     "--replace",
     type=(click.Path(exists=True, file_okay=False, path_type=Path), str),
@@ -813,16 +811,16 @@ def stamp(
     body_file,
     replace: tuple[Path, str] | None,
 ) -> dict:
-    """Stamp PAGE/index.html with a changelog.
+    """Stamp PAGE/index.html with a version note.
 
-    Checks the source first, then records it as the next public version.
+    Checks the source first, then records it as the next stamped version.
 
     --replace DIR DIGEST replaces index.html and the whole page/ tree from DIR and
     stamps them in one step. DIGEST is source.digest from page state before editing;
     if the source has changed since, the stamp is refused and the page is left as it
     was.
     """
-    from leaf.records.publishing import cmd_stamp
+    from leaf.records.stamping import cmd_stamp
 
     return cmd_stamp(
         page_dir,
@@ -831,7 +829,9 @@ def stamp(
     )
 
 
-@page.command(short_help="Export a stamped version or current draft to one HTML file.")
+@page.command(
+    short_help="Export a stamped version or the saved source to one HTML file."
+)
 @page_argument(renew=False)
 @click.option(
     "-o",
@@ -849,7 +849,7 @@ def stamp(
 @click.option(
     "--draft",
     is_flag=True,
-    help="export current source without stamping (cannot combine with --version)",
+    help="export the saved source without stamping (cannot combine with --version)",
 )
 @click.option(
     "--runtime",
@@ -859,10 +859,10 @@ def stamp(
 def export(
     page_dir: Path, out: Path, version: int | None, draft: bool, runtime: bool
 ) -> dict:
-    """Export a stamped version or current draft to one HTML file that opens offline.
+    """Export a stamped version or the saved source to one HTML file that opens offline.
 
     By default exports the latest stamped version, including its version number in
-    the result. --draft checks and captures current source without adding a stamp.
+    the result. --draft checks and captures the saved source without adding a stamp.
     The result names the captured revision in either mode.
 
     The file is the page as it stands, drawn by the host's browser: its markup, each
@@ -871,7 +871,7 @@ def export(
     against the captured state with no Leaf server or host behind it, so its reader
     can operate the widgets; it needs no browser, and makes the file megabytes larger.
     Either way it holds the page and the decisions recorded on its widgets, and
-    nothing of the conversation: no threads, to-dos, plan or changelogs.
+    nothing of the conversation: no threads, to-dos, plan or version notes.
     """
     from leaf.pages.exporting import cmd_export
 
@@ -890,7 +890,7 @@ def picture(page_dir: Path, message: str) -> dict:
     made in, and crops to the ink and the page around it. Bound data is read as
     it stands now, and the host's fonts may differ from the user's.
     """
-    from leaf.pages.render_gate.picture import cmd_picture
+    from leaf.pages.render_check.picture import cmd_picture
 
     return cmd_picture(page_dir, message)
 
@@ -946,7 +946,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
 
 @page.command(
     cls=PrintsItself,
-    short_help="Read browser interactions and request diagnostics.",
+    short_help="Read observations: browser interactions and request diagnostics.",
 )
 @page_argument(renew=False)
 @click.option(
@@ -968,7 +968,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
     multiple=True,
     help="an observation type to include; repeat for more",
 )
-def interactions(
+def observations(
     page_dir: Path,
     tab: str | None,
     since: str | None,
@@ -981,17 +981,17 @@ def interactions(
     Retries are deduplicated and sequence gaps remain visible even with a type
     filter. Stored timestamps use the host clock.
     """
-    from leaf.log.interaction_log import interaction_time, read_interactions
+    from leaf.log.observation_log import observation_time, read_observations
 
     write = _stdout_records(click.get_current_context().obj)
     try:
-        start = interaction_time(since) if since else None
-        stop = interaction_time(until) if until else None
+        start = observation_time(since) if since else None
+        stop = observation_time(until) if until else None
     except ValueError as error:
         raise click.ClickException(str(error)) from error
     if start is not None and stop is not None and start >= stop:
         raise click.ClickException("--since must precede --until")
-    for record in read_interactions(
+    for record in read_observations(
         page_dir, tab=tab, since=start, until=stop, types=types
     ):
         write(record)
@@ -1566,10 +1566,10 @@ def _with_drawn_visuals(call):
     try:
         return call(None)
     except UndrawnPart as undrawn:
-        # No render check has read what the visual draws in this version, so the
+        # No render check has read what the visual draws in this revision, so the
         # page is drawn for it, outside the page's lease, since a browser takes a
         # second or more.
-        from leaf.pages.render_gate.drawn_anchor import drawn_visuals
+        from leaf.pages.render_check.drawn_anchor import drawn_visuals
 
         drawn = Drawn(
             undrawn.revision,
@@ -1631,7 +1631,7 @@ def thread_create(
     nowhere. The comment's id is the thread's.
     """
     from leaf.agents.thread import cmd_comment
-    from leaf.pages.render_gate.messages import message_check
+    from leaf.pages.render_check.messages import message_check
 
     body = read_body(text, body_file)
     return _with_drawn_visuals(
@@ -1687,7 +1687,7 @@ def thread_create(
 @click.option(
     "--later",
     is_flag=True,
-    help="with --todo: defer the to-do to Later (no idle wake until started or promoted)",
+    help="with --todo: defer the to-do to Later (no reminder until started or promoted)",
 )
 @click.option(
     "--on-hold",
@@ -1699,7 +1699,7 @@ def thread_create(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="with --todo: keep this widget decision (widget:<id>) off On Me "
+    help="with --todo: keep this widget question (widget:<id>) off On Me "
     "until the to-do ends; repeatable",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
@@ -1742,12 +1742,12 @@ def thread_reply(
     An answer declares what it leaves with --done, --no-reply, --todo, or
     --obligation; --ephemeral progress declares nothing, and --done and
     --no-reply need a reference. Add --resolve with --done, --no-reply, or
-    PAGE MESSAGE to resolve the thread atomically. The reply publishes your saved
-    page edits, checked as `page check` checks them without a browser. The Leaf
+    PAGE MESSAGE to resolve the thread atomically. The reply activates your saved
+    source, checked as `page check` checks it without a browser. The Leaf
     skill's references/threads.md says which to use and what each leaves.
     """
-    from leaf.agents.thread import post_reply, post_response
-    from leaf.pages.render_gate.messages import message_check
+    from leaf.agents.thread import post_answer, post_reply
+    from leaf.pages.render_check.messages import message_check
 
     text, body_file = options.pop("text"), options.pop("body_file")
     running = options.pop("running")
@@ -1860,7 +1860,7 @@ def thread_reply(
         )
     options["no_reply"] = no_reply
     return _with_drawn_visuals(
-        lambda drawn: post_response(
+        lambda drawn: post_answer(
             destination, text, drawn=drawn, check=message_check, **options
         )
     )
@@ -1885,7 +1885,7 @@ def thread_edit(
     stable unless the thread's subject changes.
     """
     from leaf.agents.thread import cmd_edit
-    from leaf.pages.render_gate.messages import message_check
+    from leaf.pages.render_check.messages import message_check
 
     renames_only = title is not None and text is None and body_file is None
     body = None if renames_only else read_body(text, body_file)
@@ -1935,9 +1935,9 @@ def task() -> None:
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
-    if status in {"running", "on-hold"} and text is None:
+    if status in {"running", "on_hold"} and text is None:
         raise click.UsageError(f"{prefix}{status} requires --text")
-    if status in {"active", "later"} and text is not None:
+    if status in {"waiting", "later"} and text is not None:
         raise click.UsageError(f"{prefix}{status} does not take --text")
 
 
@@ -1947,8 +1947,8 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
 @click.option("--title", required=True, help="the to-do, in a few words")
 @click.option(
     "--status",
-    type=click.Choice(["active", "running", "later", "on-hold"]),
-    default="active",
+    type=click.Choice(["waiting", "running", "later", "on_hold"]),
+    default="waiting",
     show_default=True,
     help="initial status (mirrors `leaf task status`)",
 )
@@ -1956,15 +1956,15 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     "--text",
     "detail",
     help=(
-        "required with --status running (what you are doing) and --status on-hold "
-        "(what you wait on); not used with active or later"
+        "required with --status running (what you are doing) and --status on_hold "
+        "(what you wait on); not used with waiting or later"
     ),
 )
 @click.option(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="keep this widget decision (widget:<id>) off On Me until this to-do "
+    help="keep this widget question (widget:<id>) off On Me until this to-do "
     "ends; repeatable",
 )
 def task_create(
@@ -1979,8 +1979,8 @@ def task_create(
 
     SUBJECT is a thread id, an element's id, or `page` for the whole page.
     A thread attachment provides discussion context; replying does not complete
-    the task. New to-dos start in `active` unless `--status` sets `running`
-    (with `--text "<line>"`), `later`, or `on-hold` (with `--text "<what>"`),
+    the task. New to-dos start in `waiting` unless `--status` sets `running`
+    (with `--text "<line>"`), `later`, or `on_hold` (with `--text "<what>"`),
     mirroring `leaf task status`. To leave the user something to do or answer,
     send a message with --obligation instead."""
     from leaf.commands.tasks import cmd_create
@@ -1994,7 +1994,8 @@ def task_create(
 @click.argument("item", metavar="ID")
 def task_show(page_dir: Path, item: str) -> dict:
     """Read ID on PAGE, even after it ends or the server stops. This reads the
-    published page without activating saved edits, claiming it or acknowledging input."""
+    active revision; it activates no saved source, claims no page and acknowledges
+    no input."""
     from leaf.commands.tasks import cmd_show
 
     return cmd_show(page_dir, item)
@@ -2006,29 +2007,29 @@ def task_show(page_dir: Path, item: str) -> dict:
 @click.argument(
     "status",
     type=click.Choice(
-        ["running", "active", "later", "on-hold", "done", "failed", "dropped"]
+        ["running", "waiting", "later", "on_hold", "done", "failed", "dropped"]
     ),
 )
 @click.option(
     "--text",
     "detail",
     help=(
-        "required with running (what you are doing) and on-hold (what you wait on); "
+        "required with running (what you are doing) and on_hold (what you wait on); "
         "optional with done/failed/dropped (where the result is, or why); "
-        "not used with active or later"
+        "not used with waiting or later"
     ),
 )
 @click.option(
     "--follow",
     type=(str, str),
     metavar="PAGE ID",
-    help="with on-hold, also save the other to-do's page directory and id",
+    help="with on_hold, also save the other to-do's page directory and id",
 )
 @click.option(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="with active, later, or on-hold: set the widget decisions (widget:<id>) "
+    help="with waiting, later, or on_hold: set the widget questions (widget:<id>) "
     "gated off On Me while this to-do is open; repeatable",
 )
 def task_status(
@@ -2042,14 +2043,14 @@ def task_status(
     """Set the status of ID (an owed update's event id or an open to-do's id).
 
     \b
-    running --text "<line>"   mark an owed update or open to-do Working (promotes
-                              later/on-hold to-dos to active)
-    active                    move an open to-do to active; clears any start and
+    running --text "<line>"   mark an owed update or open to-do On it (promotes
+                              later/on_hold to-dos to waiting)
+    waiting                   move an open to-do to waiting; clears any start and
                               any on-hold wait
-    later                     defer an open to-do to later (no idle wake); clears
+    later                     defer an open to-do to later (no reminder); clears
                               any start and any on-hold wait
-    on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
-                              clears any start and keeps it in `on_hold` on deliveries
+    on_hold --text "<what>"   park an open to-do waiting on WHAT (no reminder);
+                              clears any start and keeps it in `on_hold` on deliveries;
                               add --follow PAGE ID to save a task reference
     done                      end an open to-do or settle an owed page update
                               (optional --text "<detail>")
@@ -2068,8 +2069,8 @@ def task_status(
     _task_text(status, detail)
     following = None
     if follow:
-        if status != "on-hold":
-            raise click.UsageError("--follow is only used with on-hold")
+        if status != "on_hold":
+            raise click.UsageError("--follow is only used with on_hold")
         # A pasted browser URL could persist its access key in the log and deliveries.
         if any("://" in part for part in follow):
             raise click.UsageError(
@@ -2077,9 +2078,9 @@ def task_status(
             )
         page, task_id = follow
         following = {"page": str(page_path(page)), "task": task_id}
-    if gates and status not in {"active", "later", "on-hold"}:
+    if gates and status not in {"waiting", "later", "on_hold"}:
         raise click.UsageError(
-            f"--gates is only used with active, later, or on-hold, not {status}"
+            f"--gates is only used with waiting, later, or on_hold, not {status}"
         )
     return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
 
@@ -2093,8 +2094,8 @@ def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
 
     Each step has a `depth`, 0 for a goal and one more for each level under it. A
     heading has a `title` and groups the steps under it. Every other step is work:
-    `todo` opens a to-do with that title in the `later` lane, and `item` names an
-    open to-do's or an obligation's id. A step shows its item's title and state, and
+    `todo` opens a to-do with that title in `later`, and `item` names an open
+    to-do's or another obligation's id. A step shows its item's title and state, and
     a heading is done once its steps are:
 
     \b
@@ -2104,7 +2105,7 @@ def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
      {"depth": 1, "item": "widget:<widget-id>"}]
 
     The printed plan names each new to-do by its id. Update a step's to-do with
-    `leaf task status` (`running`, `active`, `later`, `on-hold`, `done`, `failed`,
+    `leaf task status` (`running`, `waiting`, `later`, `on_hold`, `done`, `failed`,
     `dropped`). Rewrite the plan only when the breakdown changes, naming the steps it
     already holds by `item`; a `todo` opens a new to-do each time. Leaving out an
     open to-do ends nothing; it stays on your list. `[]` clears the plan."""

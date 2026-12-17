@@ -137,10 +137,10 @@ export const authoredRootOf = (root: Element): AuthoredRoot => ({
 /** What the document delivery wrote says of its `lang`, `dir` and title, read as this
  *  module loads, before the root draws anything into them (document-root.js). */
 export const deliveredRoot = authoredRootOf(document.documentElement);
-/** The `<html>` `lang` and `dir` and the title of the version shown, which the document
- *  root's head writes (document-root.js): as delivery wrote them, as a revision since
- *  said them, or with the title a page's own script wrote into `document.title`
- *  (document-root.js, `TitleWrites`). */
+/** The `<html>` `lang` and `dir` and the title of the revision shown, which the
+ *  document root's head writes (document-root.js): as delivery wrote them, as a
+ *  revision since said them, or with the title a page's own script wrote into
+ *  `document.title` (document-root.js, `TitleWrites`). */
 export const authoredRootAtom = Atom.make<AuthoredRoot>(deliveredRoot).pipe(
   Atom.keepAlive,
 );

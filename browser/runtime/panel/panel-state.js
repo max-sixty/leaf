@@ -1,11 +1,11 @@
 /* Compiled from panel-state.ts by build/typescript.mjs; edit that file. */ /* Pure UI state machine and document-scoped Effect Atom store for the floating panel
-   (`floating-panel.ts`, `panel-view.ts`, `queue-controller.ts`, `threads-controller.ts`,
+   (`floating-panel.ts`, `panel-view.ts`, `on-list-controller.ts`, `threads-controller.ts`,
    `menu-controller.ts`, `panel-keyboard-controller.ts`).
 
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
-   counts its changes), `searching`, `queueTab`, `threadExpanded`, `fieldExpanded`,
+   counts its changes), `searching`, `onListTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
    advances); `unreadSeatAt`, the opening that offers Next unread; and `copyRefused`,
    whether the clipboard refused a copy (`menu-controller.ts`).
@@ -145,7 +145,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   query: "",
   queryEdit: 0,
   searching: false,
-  queueTab: "you",
+  onListTab: "user",
   threadExpanded: false,
   fieldExpanded: false,
   unfolded: EMPTY_UNFOLDED,
@@ -211,7 +211,7 @@ function withTrail(
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
     ? overrides.entry
-      ? { ...overrides.entry, at: `${openingId}:${state.queueTab}` }
+      ? { ...overrides.entry, at: `${openingId}:${state.onListTab}` }
       : null
     : state.entry;
 
@@ -301,12 +301,12 @@ export function reducePanel(state              , action             )           
       return !state.searching && state.query === ""
         ? state
         : { ...withQuery(state, ""), searching: false };
-    case "SelectQueueTab":
-      return action.tab === state.queueTab
+    case "SelectOnListTab":
+      return action.tab === state.onListTab
         ? state
         : {
             ...state,
-            queueTab: action.tab,
+            onListTab: action.tab,
             openItem: null,
             entry: action.entry
               ? { ...action.entry, at: `${state.openingId}:${action.tab}` }
@@ -427,7 +427,7 @@ const standing = (acted              , reading              )               =>
  *  the reading has moved to the page, until the page has taken the move on, so the view
  *  the user is in goes only once they have left it; never the reading the panel's own
  *  act let go of (`left`). A thread closed, or one the reading no longer holds, as a
- *  refused send's or an undone comment's, leaves the view nothing to draw. The thread
+ *  refused send's or a withdrawn comment's, leaves the view nothing to draw. The thread
  *  stands over the lists it arrived over, else as an `Open` of it would; once it goes
  *  the lists it took go with it, as a `Close` does, unless the panel's own way back
  *  returned to them. It depends only on what it reads, so a reading taken in the

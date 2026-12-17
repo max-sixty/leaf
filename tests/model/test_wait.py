@@ -22,23 +22,23 @@ from interact_support import (
     append_command,
     available_loopback_port,
     claim_page,
-    declared,
     delivered,
     drop_claim,
     entered_wait,
     freeze_events,
+    handed_over,
     held_selection,
     last_deliverable_seq,
     owed_answers,
     page_state,
     printed,
-    publish,
     read_record,
     receive_through,
     record_claim,
     said,
     served_todos,
     serving,
+    stamp_version,
     vendored_at_another_protocol,
     wait_for,
     woken,
@@ -64,7 +64,7 @@ from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
@@ -87,7 +87,7 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
             "author": "user",
             "revision": 1,
             "widget": "b",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "x", "value": "y", "rank": "0i"},
             "meaning": {
                 "scope": "page",
@@ -128,7 +128,7 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
     receive_through(page_dir, later["seq"])
     assert page_state(page_dir)["user_unacknowledged"] == 0
     # Pickup is exact log evidence and does not rewrite the agent's page-wide claim.
-    assert declared(page_dir) == {}
+    assert handed_over(page_dir) == {}
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert [e["events"] for e in pickups] == [["c1", shown[1]["id"]], ["c2"]]
     stored = [
@@ -154,7 +154,7 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
                 "unit": "t1",
                 "depends": ["t1"],
             },
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "review"},
             "revision": 1,
         },
@@ -250,14 +250,14 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         events_model.read_events(page_dir), event["id"]
     ) == [reply]
     assert set(
-        delivery_model.current_responses(page_dir, events_model.read_events(page_dir))
+        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
     ) == {"c2"}
 
 
 def test_wait_preserves_the_work_in_hand_on_mid_work_output(page_dir, capsys):
     serving(page_dir, 1)
     working(page_dir, "running the browser suite")
-    before = declared(page_dir)
+    before = handed_over(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "one more thing"},
@@ -267,7 +267,7 @@ def test_wait_preserves_the_work_in_hand_on_mid_work_output(page_dir, capsys):
     assert session_model.cmd_wait(page_dir) == 0
     _, _, shown = delivered(capsys)
     assert [event["id"] for event in shown] == ["c1"]
-    assert declared(page_dir) == before
+    assert handed_over(page_dir) == before
     [task] = served_todos(page_state(page_dir)["browser"])
     assert task["start"]["text"] == "running the browser suite"
 
@@ -405,7 +405,7 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
         )
         is None
     )
-    [ended] = read_interactions(claimed, types=("watch",))
+    [ended] = read_observations(claimed, types=("watch",))
     assert ended["ended"] == "server-down"
 
 
@@ -416,7 +416,7 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
     the session's wait passes over it and still delivers a sibling page's comment,
     and the copy's own state reads as ready. The copy sorts ahead of the page, so
     a pass that stumbled on it would end before reaching the comment."""
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     claim_page(page_dir)
     copy = tmp_path / "copy"
@@ -602,7 +602,7 @@ def test_session_end_cannot_be_overtaken_by_wait_revival(claimed, spawn):
     assert server_model.running_server(page) is None
     # SessionEnd releases ownership only: lifecycle code declares nothing for the
     # agent.
-    assert page_state(page)["status"] == {}
+    assert page_state(page)["handover"] == {}
 
 
 def test_wait_ends_when_the_leaf_does(page_dir):
@@ -645,8 +645,8 @@ def test_one_wait_watches_every_page_the_session_holds(
     assert batch["page"] == str(second)
     assert [event["text"] for event in shown] == ["hi"]
     # The page that spoke records exact pickup; neither page's status is rewritten.
-    assert declared(second) == {}
-    assert declared(page_dir) == {}
+    assert handed_over(second) == {}
+    assert handed_over(page_dir) == {}
     assert any(e["kind"] == "pickup" for e in events_model.read_events(second))
     assert all(e["kind"] != "pickup" for e in events_model.read_events(page_dir))
 
@@ -752,7 +752,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     assert woke.startswith(f"{claimed} has new input")
     assert not leases_model.wait_is_live(claimed, "s1")
     # The page keeps how the watch ended, and the protocol its Leaf spoke.
-    [ended] = read_interactions(claimed, types=("watch",))
+    [ended] = read_observations(claimed, types=("watch",))
     assert (ended["session"], ended["ended"]) == ("s1", "woke")
     assert ended["protocol"] == kernel_protocol()
 
@@ -859,7 +859,7 @@ def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
         "argv": ["hook", "--harness", "pi", "--watch"],
         "payload": interrupt,
     }
-    [ended] = read_interactions(page_dir, types=("watch",))
+    [ended] = read_observations(page_dir, types=("watch",))
     assert ended["ended"] == "copy-replaced"
 
 
@@ -993,9 +993,9 @@ def test_a_watch_an_older_leaf_runs_takes_no_input(tmp_path, monkeypatch):
 def test_wait_declares_open_on_held_pages_and_skips_closed(
     claimed, tmp_path, monkeypatch
 ):
-    """Entering `leaf wait` writes a `status` declaration once on each held page
+    """Entering `leaf wait` writes a `handover` once on each held page
     (clearing lingering starts), leaves a closed (unclaimed) sibling untouched,
-    and writes no status in a bare-shell wait."""
+    and writes no handover in a bare-shell wait."""
     serving(claimed, 1)
     working(claimed, "drafting reply")
     closed = tmp_path / "closed"
@@ -1006,23 +1006,23 @@ def test_wait_declares_open_on_held_pages_and_skips_closed(
     closed_events = events_model.read_events(closed)
 
     with entered_wait(monkeypatch):
-        status_events = [
-            e for e in events_model.read_events(claimed) if e["kind"] == "status"
+        handovers = [
+            e for e in events_model.read_events(claimed) if e["kind"] == "handover"
         ]
-        assert len(status_events) == 1
+        assert len(handovers) == 1
         assert activity_reading(claimed)["state"] != "running"
         # Closed sibling dropped its claim and was never written to.
         assert events_model.read_events(closed) == closed_events
         append_carried_log_record(
             claimed, {"kind": "comment", "author": "user", "text": "next"}
         )
-    # Only one status event was written for the entire wait.
+    # Only one handover was written for the entire wait.
     assert (
-        len([e for e in events_model.read_events(claimed) if e["kind"] == "status"])
+        len([e for e in events_model.read_events(claimed) if e["kind"] == "handover"])
         == 1
     )
 
-    # A bare-shell wait on an unclaimed page writes no agent status event.
+    # A bare-shell wait on an unclaimed page writes no handover.
     unclaimed = tmp_path / "unclaimed"
     vendoring_model.cmd_init(unclaimed)
     serving(unclaimed, 3)
@@ -1126,7 +1126,7 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
 ):
     """A status-visible move can be answered before its delivery is received.
     It remains in the delivery batch, but that batch alone starts no new turn."""
-    publish(claimed)
+    stamp_version(claimed)
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     sessions_model.prompt_turn("s1")
@@ -1219,7 +1219,7 @@ def test_an_interrupt_watch_delivers_input_never_handed_to_the_stopped_turn(
 ):
     """Pi can hold a mid-run notification without entering it into context.
     Escape must not strand that input merely because it predates the watch."""
-    publish(claimed)
+    stamp_version(claimed)
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
     sessions_model.prompt_turn("s1")

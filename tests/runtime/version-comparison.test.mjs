@@ -16,9 +16,9 @@ document.head.append(canonical);
 // A canonical page also posts diagnostic interactions outside the tested requests.
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
-const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
-const restoreServices = provideDocumentLayer(document, coreServicesLayer);
+// The services Leaf's boot provides, among them the surfaces the comparison, a page
+// mode, asks to give way.
+await import("./boot.mjs");
 
 const { Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
@@ -143,7 +143,7 @@ test("failed showComparison aborts the sibling fetch, clears selection, releases
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(
       readAtom(errorsAtom).map((e) => e.message),
-      ["Couldn't load v1"],
+      ["v1 not loaded"],
     );
     clearErrors();
   } finally {
@@ -183,7 +183,7 @@ test("defect in showComparison clears selection, releases hold, and reports it t
     assert.equal(readAtom(selectedBaseAtom), null);
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(readAtom(errorsAtom), []);
-    // LayerClient takes the fault from the document's queue.
+    // ServerClient takes the fault from the document's queue.
     while (!reported.length) await setImmediate();
     assert.equal(reported.length, 1);
     assert.match(reported[0], /^leaf: Version comparison failed: /);
@@ -227,6 +227,5 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
 });
 
 after(() => {
-  restoreServices();
   documentRuntime.registry.reset();
 });

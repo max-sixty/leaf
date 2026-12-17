@@ -1,17 +1,14 @@
-/* Compiled from activity-words.ts by build/typescript.mjs; edit that file. */ /* What each seat says about a page's served activity: the page's status and what
-   its explanation adds, and a row of All pages. Both are worded here from the one
-   `activity` reading the server sends, and from the page's queues, so a fact the seats
-   share changes in one place. Nothing here reads or writes the document; panel/page-status.js
-   and host/live-pages.js read what these return, the floating panel draws it, and
-   `tests/runtime/activity-words.test.mjs` holds each sentence. A wording that dates a
-   silence reads its age through `get` (state/clock.js, `ago`), so a reader follows
-   the clock only as far as those words. */
+/* Compiled from activity-words.ts by build/typescript.mjs; edit that file. */ /* What the page's status and its explanation say about served activity, worded here from
+   the `activity` reading the server sends and from the page's On lists. Nothing here reads
+   or writes the document; panel/page-status.js reads what these return, the floating
+   panel draws it, and `tests/runtime/activity-words.test.mjs` holds each sentence. A
+   wording that dates a silence reads its age through `get` (state/clock.js, `ago`), so a
+   reader follows the clock only as far as those words. */
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
 
-import { itemNoun } from "./queues.js";
+import { itemNoun } from "./on-lists.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
-
 
 
 
@@ -66,24 +63,7 @@ const WORK_WORDS                                 = {
   working: "Working",
   terminal: "Waiting in the terminal",
 };
-// What each canonical count says the agent owes, in the order a reader is told: the
-// answers by where their update stands, and those no turn has taken in. The server
-// counts each answer once (`activity.py`), so the phrases never say one twice. A
-// `stalled` answer's update may have stopped, gone quiet, or gone undelivered, so its
-// phrase says only what those share.
-const COUNT_PHRASES = {
-  running: "being worked on",
-  waiting: "owed",
-  stalled: "held up",
-  undelivered: "owed on updates awaiting delivery",
-};
-const phrased = (counts                    , kinds                                ) =>
-  kinds
-    .filter((kind) => counts[kind])
-    .map((kind) => `${counted(counts[kind], "response")} ${COUNT_PHRASES[kind]}`);
-// What the status and an All pages row both read off one page's server-owned `activity`
-// before either words it. Each seat keeps its own sentences; a fact they share changes
-// here once:
+// What the status reads off one page's server-owned `activity` before wording it:
 //
 // - `working` says the agent's turn is at work, including while held by a dialog in its
 //   own window (`waits`), which only the user's answer there frees.
@@ -92,12 +72,8 @@ const phrased = (counts                    , kinds                              
 //   already sets to that ending.
 // - `work` names the step, which for a dialog in the agent's own window says the user
 //   answers it in the terminal, since nothing on the page does.
-// - `waiting` phrases the updates no turn has taken in, and `owed` the answers by
-//   where their update stands, for a seat with room to say them beside `waiting`.
-export function activityFacts(
-  get          ,
-  { activity }                                          ,
-) {
+// - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
+function activityFacts(get          , { activity }                        ) {
   const { counts } = activity;
   const waits = activity.reason === "terminal";
   return Object.freeze({
@@ -107,8 +83,9 @@ export function activityFacts(
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: Object.freeze(phrased(counts, ["undelivered"])),
-    owed: Object.freeze(phrased(counts, ["running", "waiting", "stalled"])),
+    waiting: counts.undelivered
+      ? `${counted(counts.undelivered, "response")} owed on updates awaiting delivery`
+      : "",
   });
 }
 
@@ -127,7 +104,7 @@ const after = (head        , words        , step = false) =>
 // Leaf's voice like every sentence the agent didn't write (glossary.md,
 // "Reader-facing words").
 const OFFLINE_LINE =
-  "Lost the connection — reconnecting. Keep this page open so changes made here go through.";
+  "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
 const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
 const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
@@ -135,7 +112,7 @@ const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // next request carries, so its pending changes send without a reload.
 const KEY_REFUSED_LINE =
   "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.";
-const BROKEN_LINE = "Couldn't show the latest — reload";
+const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
 // position from the combined status. The agent's status line carries its `source`;
@@ -163,7 +140,7 @@ const appendParts = (parts        , more                 ) => {
 // Both levels of wording follow server-owned activity. Short summaries retain the
 // actionable distinction: at work, there, away, or nobody holding the page. How many
 // updates are waiting or saved is the disclosure's; the row counts what waits on each
-// side instead (`queueWords`). The third wording is what the sentence says that the
+// side instead (`onListWords`). The third wording is what the sentence says that the
 // summary does not, for a seat that shows both (`pageStatus`, `adds`), and the fourth
 // whether the words ask the user to act (`pageStatus`, `asks`), which only a wording
 // that asks sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
@@ -262,7 +239,7 @@ function statusWords({
 // with that reading, with nothing (`unreachable`, or `refused` where the server refused
 // this tab's key rather than going away), with an error of its own (`faulted`, whose
 // words are `fault`), or with a reading the page could not apply (`broken`). The
-// answer is the status's reading before the queues join it (`statusModel`): its
+// answer is the status's reading before the On lists join it (`statusModel`): its
 // `kind`, the dot's `tone`, the row's `summary`, the disclosure's `explanation`, what
 // that explanation `adds` to the summary for a seat that shows both (the floating
 // panel's menu), whether it `asks` the user to act, such as to nudge the agent, answer
@@ -386,8 +363,7 @@ export function pageStatus(
   // and the disclosure holds the step proving the session is still moving.
   if (activity.observed && activity.observed !== detail)
     append(activity.observed, true);
-  if (facts.waiting.length && ["working", "ready"].includes(kind))
-    append(`${facts.waiting.join(" · ")}.`);
+  if (facts.waiting && ["working", "ready"].includes(kind)) append(`${facts.waiting}.`);
   const actionableWork = facts.waits ? activity.observed_kind : null;
   // An approval or a question the agent's own window holds is answered there, which
   // the work's words say (`activityFacts`), and the page is the one place the user may
@@ -407,7 +383,7 @@ export function pageStatus(
   };
 }
 
-// The page's two queues (`served_state.queues`), as the status's explanation names
+// The page's two On lists (`served_state.on_lists`), as the status's explanation names
 // them: each side's kinds and each open to-do's title. The floating panel counts what
 // waits on the user on its leaf. What a widget registered is counted as what is
 // left to answer, since only On Me's By kind names it by its widget (`obligationWord`).
@@ -423,7 +399,7 @@ const QUEUE_WORDS = Object.freeze({
   reply: ["reply", "replies"],
   todo: TODO,
 }         );
-function queueKinds(items                      ) {
+function onListKinds(items                       ) {
   const byWords                                                                    =
     new Map();
   for (const item of items) {
@@ -448,13 +424,13 @@ function queueKinds(items                      ) {
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }
-// What the queues say of whom the page waits on.
-function queueWords({ on_user: onUser, on_agent: onAgent }        , agent        ) {
-  const named = (items                      , whom        ) =>
+// What the On lists say of whom the page waits on.
+function onListWords({ on_user: onUser, on_agent: onAgent }         , agent        ) {
+  const named = (items                       , whom        ) =>
     items.length
       ? [
           leafSays(`Waiting on ${whom}: `),
-          ...queueKinds(items).flatMap((kind, index) => [
+          ...onListKinds(items).flatMap((kind, index) => [
             ...(index ? [leafSays(", ")] : []),
             ...kind,
           ]),
@@ -469,7 +445,7 @@ function queueWords({ on_user: onUser, on_agent: onAgent }        , agent       
     ...onAgentParts,
   ]);
 }
-const WITHOUT_QUEUES = new Set([
+const WITHOUT_ON_LISTS = new Set([
   "broken",
   "refused",
   "faulted",
@@ -496,19 +472,19 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's `queues` (`queuesAtom`) and the `agent` they wait on: the leaf's
+// beside the page's On lists (`onListsAtom`) and the `agent` they wait on: the leaf's
 // `tone`, the row's `summary`, the `explanation` and
 // what it `adds` to the summary, and whether the status `asks` the user to act. The
 // explanation names each open to-do, so it is joined only when a seat reads it: most
 // reads of a status ask only its tone or summary.
-export function statusModel(status        , queues        , agent        ) {
+export function statusModel(status        , lists         , agent        ) {
   const { kind, tone, summary, adds, asks = false } = status;
   let explained                                                                    =
     null;
   const explain = () => {
     if (explained) return explained;
     const parts = [...(status.explanationParts ?? textParts(status.explanation))];
-    const counted = WITHOUT_QUEUES.has(kind) ? [] : queueWords(queues, agent);
+    const counted = WITHOUT_ON_LISTS.has(kind) ? [] : onListWords(lists, agent);
     if (!counted.length) {
       return (explained = Object.freeze({
         parts: Object.freeze(parts),
@@ -535,57 +511,4 @@ export function statusModel(status        , queues        , agent        ) {
     },
     adds,
   });
-}
-
-// ---------- a row of All pages ----------
-
-// A row's whole account of a page: the dot's tone and one line of words, from an
-// canonical activity computed by each serving page, as its `line` and as `parts`,
-// each in the `voice` of whoever said it. The wording is the seat's.
-export function leafRow(
-  get          ,
-  entry                                          ,
-) {
-  const { presence, detail } = entry.activity;
-  const facts = activityFacts(get, entry);
-  const stalled = entry.activity.state === "stalled";
-  // The user opens this panel to find which page needs them, so a row says what the
-  // agent last said, in its own words (`recording the demo`): three pages waiting
-  // rendered as three identical rows said least about the one row they are here to
-  // act on. A working page whose agent has said nothing yet says Working, as the
-  // status does (`statusWords`).
-  const own = detail ? [agentSays(detail)] : [];
-  const stated = (said      ) => [said, ...(detail ? [leafSays(" — "), ...own] : [])];
-  // The status's two silences in the status's own words.
-  const since = facts.silentSince ? ` ${facts.silentSince}` : "";
-  const silence = facts.left
-    ? `Stopped${since}`
-    : since
-      ? `Last checked in${since}`
-      : "Haven't checked in yet";
-  // A wait the user answers in the terminal leads, as the status's does, so a blocked
-  // page doesn't read as a busy one.
-  const primary =
-    presence === "gone"
-      ? [leafSays("Not on this page right now")]
-      : facts.working
-        ? facts.waits
-          ? stated(facts.work)
-          : detail
-            ? own
-            : [facts.work]
-        : presence === "here"
-          ? stalled
-            ? stated(leafSays(silence))
-            : [leafSays("Ready")]
-          : [leafSays(entry.activity.next_actor === "user" ? silence : "Away")];
-  const waiting = facts.waiting.join(" · ");
-  const parts = waiting
-    ? [...primary, leafSays(primary.length ? ` · ${waiting}` : waiting)]
-    : primary;
-  return {
-    tone: facts.tone,
-    line: wordsText(parts),
-    parts: Object.freeze(parts),
-  };
 }

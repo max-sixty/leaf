@@ -36,7 +36,7 @@ from render_harness import (
 
 from browser.navigation import expect_walk_position
 from browser.threads import LANDING_WORDS, open_panel_thread
-from leaf.source.render_checks import one_frame, rendered
+from leaf.source.render_probes import one_frame, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1535,8 +1535,8 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     expect(continued_hint).to_have_css("gap", "1px")
 
 
-def test_go_to_leaves_a_diffs_line_numbers_to_the_target_picker(browser, serve):
-    """A diff's line numbers get no chip: commenting on a line is the target picker's,
+def test_go_to_leaves_a_diffs_line_numbers_to_select_mode(browser, serve):
+    """A diff's line numbers get no chip: commenting on a line is Select mode's,
     and a chip on every line buried the file's own routes. The file's fold and Comment
     keep theirs (control-faces.js, `gutter`)."""
     patch = (
@@ -1865,7 +1865,7 @@ def test_a_revision_under_an_armed_go_to_keeps_its_letters_and_walk(browser, ser
 
 
 def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, serve):
-    """Completing a Go-to hint, a named destination wearing a chip, or a Target picker
+    """Completing a Go-to hint, a named destination wearing a chip, or a Select mode
     hint runs the action at once while leaving a brief pressed-state afterimage where
     the chip stood; reduced motion skips the afterimage."""
     links = "".join(
@@ -2054,22 +2054,22 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
         "data-lf-rest", "mark"
     )
 
-    # Target picker shares `createHintSession`, so taking a target confirms its chip too.
+    # Select mode shares `createHintSession`, so taking a target confirms its chip too.
     page.evaluate(
         "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
     )
     scroll_settled(page)
-    watch_confirm(".lf-target-picker-hints")
+    watch_confirm(".lf-select-mode-hints")
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
-    first_pick = page.locator(".lf-target-picker-hint:visible").first.get_attribute(
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
+    first_pick = page.locator(".lf-select-mode-hint:visible").first.get_attribute(
         "data-lf-hint-code"
     )
     assert first_pick
     page.keyboard.type(first_pick)
     pick_confirms = page.evaluate("() => window.__lfConfirms")
     assert len(pick_confirms) == 1 and pick_confirms[0]["code"] == first_pick
-    expect(page.locator(".lf-target-picker-hints .lf-hint-confirm")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hints .lf-hint-confirm")).to_have_count(0)
     page.keyboard.press("Escape")
 
     # Reduced motion skips the afterimage entirely.

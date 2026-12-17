@@ -26,7 +26,7 @@ from render_harness import (
 from browser.margin import (
     _comment_on,
 )
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import WINDOWS, text_field
 from leaf_dev.commands.placement import _pin_cases as pin_cases
 from leaf_dev.example_data import named_source
@@ -935,7 +935,7 @@ def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser,
         "</div>"
         '<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">'
         '<lf-group id="eu-west-ask">'
-        '<h2 style="margin:0 0 6px;font-size:1.1rem;line-height:1.25">Handle eu-west?</h2>'
+        '<h2 style="margin:0;font-size:1.1rem;line-height:1.25">Handle eu-west?</h2>'
         '<div style="border:1px solid var(--lf-rule);border-radius:6px;padding:8px 12px;margin-bottom:10px">'
         '<p id="rc" style="margin:0;font-size:0.875rem;line-height:1.4">'
         "<strong>Root cause:</strong> Only <code>eu-west</code> is affected — 92% of its errors "

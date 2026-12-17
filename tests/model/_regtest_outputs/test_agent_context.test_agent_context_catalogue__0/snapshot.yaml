@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3249
-      handling_bytes: 1747
+      total_bytes: 3250
+      handling_bytes: 1748
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 3997
-      handling_bytes: 1866
+      total_bytes: 3998
+      handling_bytes: 1867
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -19,19 +19,19 @@ budget_summary:
       events_bytes: 287
     action_page_obligation:
       total_bytes: 1536
-      handling_bytes: 355
+      handling_bytes: 357
       threads_bytes: 2
-      events_bytes: 668
+      events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11476
+  delivery_clauses_distinct_total_chars: 11460
   typical_event_clause_chars:
-    comment_untitled: 1698
-    reply_titled: 1806
-    reaction_on_reply: 2409
-    action_page_obligation: 844
-    action_in_thread: 1857
+    comment_untitled: 1699
+    reply_titled: 1807
+    reaction_on_reply: 2410
+    action_page_obligation: 846
+    action_in_thread: 1858
     resolve: 476
-    edit_rewrite: 2103
+    edit_rewrite: 2104
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -59,7 +59,7 @@ budget_summary:
     attention_opening: 21
     answer_instruction: 109
     owed_update: 88
-    due_todo: 324
+    due_todo: 325
     running_list: 126
     running_check: 378
     unpicked_claude: 96
@@ -72,7 +72,7 @@ budget_summary:
   wakes_chars:
     wake_input: 93
     wake_owed_update: 177
-    wake_due_todo: 324
+    wake_due_todo: 325
     wake_running_check: 378
   fork_prompts_static_chars:
     line_fork_idle: 998
@@ -112,7 +112,7 @@ delivery_clauses_index:
       - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}}}
     opening: A suggestion proposes exact replacement text. Apply it
   c06:
-    chars: 700
+    chars: 705
     applies_to: [handling.comment]
     when:
       - {"required": ["about"], "properties": {"about": {"const": "design"}}}
@@ -186,19 +186,19 @@ delivery_clauses_index:
     when: [always]
     opening: The user already sees the action applied.
   c19:
-    chars: 79
+    chars: 80
     applies_to: [handling.action]
     when:
-      - {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-    opening: The log keeps this action across later versions, so
+      - {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    opening: The log keeps this action across later revisions, so
   c20:
-    chars: 226
+    chars: 227
     applies_to: [handling.action]
     when:
-      - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
+      - {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
   c21:
-    chars: 151
+    chars: 152
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
@@ -216,10 +216,10 @@ delivery_clauses_index:
       - {"required": ["waiting"]}
     opening: Your questions in `waiting`, asked in a thread about
   c24:
-    chars: 301
+    chars: 275
     applies_to: [handling.undo]
     when: [always]
-    opening: The user took back the gesture `undoes` names. Treat it
+    opening: 'The user withdrew the event `undoes` names: don''t answer'
   c25:
     chars: 272
     applies_to: [handling.report]
@@ -231,12 +231,12 @@ delivery_clauses_index:
     when: [always]
     opening: The page's runtime reported a failure the user saw. Fix
   c27:
-    chars: 265
+    chars: 266
     applies_to: [handling.render]
     when: [always]
-    opening: Leaf's render check read the version you handed over, as
+    opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 1300
+    chars: 1301
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -315,7 +315,7 @@ lifecycle_notices:
     page vocabulary` your work needs (compaction drops those).
   turn_end_check_found_fixed: >-
     Leaf's turn-end check changed "dark." to "behind a flag." in <page>/index.html
-    and published it (The page says the rollout ships dark, but your turn shipped
+    and activated it (The page says the rollout ships dark, but your turn shipped
     it behind a flag). Revert or edit it if wrong, and carry it into any file you
     build this page from.
   turn_end_check_found_unfixed_current: |-
@@ -391,9 +391,9 @@ remedies:
   owed_update: >-
     <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
   due_todo: >-
-    <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
+    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
-    "<what you are doing>"` if you go on with it; `on-hold --text "<what>"` if it
+    "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
   running_list: >-
@@ -438,9 +438,9 @@ wakes:
     and Leaf sees no work of yours going on for it. The user wrote “Add the camera
     first.”
   wake_due_todo: >-
-    <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
+    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
-    "<what you are doing>"` if you go on with it; `on-hold --text "<what>"` if it
+    "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
   wake_running_check: >-
@@ -516,7 +516,7 @@ fork_prompts:
     these words of the conversation: "The backfill moves to Tuesdays."
 
 
-    The page''s source is <page>/index.html, and Leaf publishes what you save there.
+    The page''s source is <page>/index.html, and Leaf activates what you save there.
     Change only that file, or a file of the page''s under <page>/page where the
     passage is there, and leave Leaf''s records in the page''s directory alone.
 
@@ -542,7 +542,7 @@ fork_prompts:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 667
     answer_form: 573
-    writer_system: 8520
+    writer_system: 8618
     total_static_chars: 7412
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work

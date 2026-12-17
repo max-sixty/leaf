@@ -186,7 +186,7 @@ function publish(obligations, threads = [], onUser) {
           views: {
             1: {
               obligations,
-              queues: { on_user: rows },
+              on_lists: { on_user: rows },
               thread: { threads },
             },
           },
@@ -209,7 +209,7 @@ const served = (
     thread = null,
     next_actor = "user",
     state = "waiting",
-    outcome = state === "done" ? "done" : null,
+    outcome = state === "ended" ? "done" : null,
   } = {},
 ) => ({
   id: `widget:${id}`,
@@ -236,8 +236,8 @@ test("a region's reading is the page's, holding what the region holds in the pag
     served("a"),
     served("sent", { thread: "t-1" }),
     served("outside"),
-    served("gone", { next_actor: null, state: "done", outcome: "dropped" }),
-    served("c", { next_actor: null, state: "done" }),
+    served("gone", { next_actor: null, state: "ended", outcome: "dropped" }),
+    served("c", { next_actor: null, state: "ended" }),
   ]);
   try {
     const page = readObligations(readAtom);
@@ -663,10 +663,10 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     next_actor,
     state,
     reason: null,
-    outcome: state === "done" ? "done" : null,
+    outcome: state === "ended" ? "done" : null,
   });
   const resendItem = (id, subject, thread = null) => ({
-    id: `update:${id}`,
+    id: id,
     source: { kind: "update", id, subject },
     thread,
     message: null,
@@ -694,7 +694,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
       { anchor, leading, resolved },
     );
   const proseMsg = messageItem("e-prose", "t-prose");
-  const keepWidget = served("keep", { next_actor: null, state: "done" });
+  const keepWidget = served("keep", { next_actor: null, state: "ended" });
   const mixedMsg = messageItem("e-mixed", "t-mixed");
   const joinedWidget = served("ask");
   const joinedMsg = messageItem("e-joined", "t-joined");
@@ -789,15 +789,15 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     // exact quoted paragraph's region.
     assert.deepEqual(userIds("q-tab"), ["message:e-q-broad", "message:e-q-only"]);
     // Both page-widget and anchored-thread failed-update resends land in their region.
-    assert.deepEqual(userIds("resend"), ["update:u-stuck", "update:u-thread"]);
+    assert.deepEqual(userIds("resend"), ["u-stuck", "u-thread"]);
     assert.deepEqual(userIds("quiet"), []);
 
     // Once answered, threads leave `.user` while answered widgets remain in `.all`.
     publish(
       [
-        messageItem("e-prose", "t-prose", null, "done"),
+        messageItem("e-prose", "t-prose", null, "ended"),
         keepWidget,
-        messageItem("e-mixed", "t-mixed", null, "done"),
+        messageItem("e-mixed", "t-mixed", null, "ended"),
       ],
       [
         thread("t-prose", { element: "prose-p" }, null),
@@ -999,7 +999,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(docObs.places.get("message:e-broad"), innerP);
     assert.equal(docObs.places.get("message:e-quote"), innerP);
 
-    // Once placeThreads() indexes threads, saved drafts, and the open composer,
+    // Once placeThreads() indexes threads, saved drafts, and the open anchored comment box,
     // regional reads and readers following them through `get` wake up and consult the
     // shared quote index instead of re-resolving quotes.
     const outerP = document.getElementById("outer-p");
@@ -1041,7 +1041,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     readWith(readArgs);
     // Re-reading unchanged placements ticks neither thread, draft, nor pending readers.
     readWith(readArgs);
-    // Moving only the open composer ticks pendingPlacement without waking thread or
+    // Moving only the open anchored comment box ticks pendingPlacement without waking thread or
     // saved-draft subscribers.
     readWith({
       ...readArgs,
@@ -1159,7 +1159,7 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   // Source-region reads share one page filing across 8 and 64 regions (O(1) per region):
   // counted in the ids the reads look up on the page and the On Me rows they visit, which
   // the filing walks once for every region.
-  const { queuesAtom } = await import("/runtime/state/queue-api.js");
+  const { onListsAtom } = await import("/runtime/state/on-list-api.js");
   const ITERATIONS = ["map", "filter", "forEach", "some", "every", "find", "findLast"];
   const sourceLookups = (/** @type {number} */ n) => {
     const ids = Array.from({ length: n }, (_, k) => `sr${k}`);
@@ -1178,7 +1178,7 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
     documentRuntime.registry.set(pageSourceAtom, nodes);
     publish(ids.map((id) => served(`${id}-ask`)));
     const regions = ids.map((id) => byId.get(id));
-    const rows = readAtom(queuesAtom).on_user;
+    const rows = readAtom(onListsAtom).on_user;
     assert.equal(rows.length, n);
     const lookup = document.getElementById;
     let count = 0;

@@ -16,6 +16,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     DESIGN_LEGEND,
+    LONG_PAGE,
     PANEL,
     cursor_at,
     cursor_over,
@@ -36,7 +37,7 @@ from render_harness import (
 from browser.threads import open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -469,7 +470,7 @@ def test_a_drawing_says_the_words_it_stands_over_and_the_box_it_was_drawn_in(
     page.mouse.move(start["x"] + 2, start["y"] + start["height"] / 2)
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
 
     def sent(what):
         # Pressed on the field rather than on whatever holds focus: a later stroke reopens
@@ -596,7 +597,7 @@ def test_a_keyboard_send_reaches_send_while_the_stroke_still_owes_its_press(
 ):
     """Draw mode swallows the presses the user's own stroke still owes the page, so a
     stroke lifting over a control does not press that control as well. A keyboard
-    activation is not one of those presses: `Ctrl+Enter` in the composer the stroke just
+    activation is not one of those presses: `Ctrl+Enter` in the anchored comment box the stroke just
     opened is Send's own click, and it has to reach Send whatever the pointer did the
     moment before.
 
@@ -638,7 +639,7 @@ def test_a_keyboard_send_reaches_send_while_the_stroke_still_owes_its_press(
         }"""
     )
     page.mouse.up()
-    submit = page.locator(".lf-composer .lf-compose-submit")
+    submit = page.locator(".lf-anchored-comment-box-draft .lf-compose-submit")
     expect(submit).to_have_attribute("aria-disabled", "false")
     # Applying its answer waits on the held timers, so the trip ends at the answer.
     with sending(page, "the drawing the keyboard sent", until=delivered):
@@ -654,7 +655,7 @@ def test_a_margin_start_uses_the_addressable_element_alongside_it_as_context(
     browser, serve
 ):
     """Starting beside content keeps that horizontal item's semantic anchor, so opening
-    its composer or reflowing the page cannot separate the ink from what it marks."""
+    its anchored comment box or reflowing the page cannot separate the ink from what it marks."""
     page = open_page(browser, serve(TARGETS_PAGE))
     target = page.locator("#prose")
     box = target.bounding_box()
@@ -696,11 +697,11 @@ def test_a_margin_start_uses_the_addressable_element_alongside_it_as_context(
     page.mouse.move(box["x"] + box["width"] * 0.35, point["y"] + 20, steps=8)
     page.mouse.up()
 
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     with sending(page, "the margin drawing"):
-        page.locator(".lf-composer .lf-compose-field .lf-compose-submit").evaluate(
-            "button => button.click()"
-        )
+        page.locator(
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
+        ).evaluate("button => button.click()")
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["anchor"] == {"element": "prose"}
     assert "text" not in event
@@ -728,9 +729,9 @@ def test_a_click_draws_nothing_and_escape_leaves_the_mode(browser, serve):
 
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     assert target.get_attribute("data-activated") is None
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "note"
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "version"
     page.mouse.move(*point)
     page.mouse.down()
     page.keyboard.press("Escape")
@@ -752,9 +753,9 @@ def test_z_in_draw_mode_takes_back_the_last_stroke_though_its_box_is_away(
     ink = page.locator(".lf-drawing-pending, .lf-drawing-parked")
     draw_over(page, page.locator("#prose"))
     expect(ink).to_have_count(1)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     expect(mode).to_have_attribute("data-lf-draw-mode", "")
     expect(ink).to_have_count(1)
     page.keyboard.press("z")
@@ -929,6 +930,32 @@ def test_draw_mode_keeps_the_separate_design_mode_binding(browser, serve):
     expect_design_mode(page, on=False)
 
 
+def test_draw_mode_stands_a_comment_box_down_and_keeps_its_words(browser, serve):
+    """Entering Draw mode stands an open comment box down (dom/page-modes.js), and the
+    words written in it stay its draft: once Draw mode ends, selecting the passage
+    again shows them in its box."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1600, 900)
+    passage = page.locator("#p30")
+    passage.scroll_into_view_if_needed()
+    passage.click(click_count=3)
+    page.locator(".lf-response-control").click()
+    box = page.locator(".lf-anchored-comment-box-draft[data-lf-open]")
+    expect(box).to_have_count(1)
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "held through ink")
+    page.keyboard.press("Shift+Tab")
+    expect(box).to_have_count(1)
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    expect(box).to_have_count(0)
+    page.keyboard.press("w")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    passage.click(click_count=3)
+    expect(page.locator(".lf-response-control")).to_have_js_property(
+        "value", "held through ink"
+    )
+
+
 def test_draw_mode_leaves_inline_thread_controls_usable(browser, serve):
     """A page-widget shadow root retargets document pointer events to its host. The
     inline thread it contains remains Leaf chrome, not a drawable widget control."""
@@ -1012,7 +1039,7 @@ def test_pointer_modes_leave_document_editing_controls_usable(browser, serve):
         edit = draft.get_by_role("button", name="Edit", exact=True)
         assert cursor_over(page, edit) != "crosshair"
         edit.click()
-        expect(page.locator(".lf-fab-input")).to_be_hidden()
+        expect(page.locator(".lf-response-control")).to_be_hidden()
         editor = draft.locator("leaf-text")
         expect(editor).to_be_focused()
         assert cursor_over(page, editor) != "crosshair"
@@ -1049,7 +1076,7 @@ def test_an_active_stroke_re_resolves_a_replaced_target(browser, serve):
     page.mouse.up()
 
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
-    write(page.locator(".lf-fab-input"), "The replaced target still owns this.")
+    write(page.locator(".lf-response-control"), "The replaced target still owns this.")
     with sending(page, "the replacement drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
     (stroke,) = events_model.read_events(serve.page_dir)[-1]["drawing"]["strokes"]
@@ -1064,15 +1091,15 @@ def test_an_unsent_drawing_survives_reload_before_it_has_words(browser, serve):
 
     draw_over(page, page.locator("#prose"))
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
-    expect(page.locator(".lf-fab-input")).to_have_js_property("value", "")
+    expect(page.locator(".lf-response-control")).to_have_js_property("value", "")
 
     page.reload(wait_until="load")
     wait_until_ready(page)
 
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_have_js_property("value", "")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "note"
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_have_js_property("value", "")
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "version"
 
 
 def test_a_drawing_can_be_sent_without_words(browser, serve):
@@ -1081,11 +1108,13 @@ def test_a_drawing_can_be_sent_without_words(browser, serve):
     page = open_page(browser, serve(TARGETS_PAGE))
 
     draw_over(page, page.locator("#prose"))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_have_js_property("value", "")
     expect(field).to_be_focused()
     expect(
-        page.locator(".lf-composer .lf-compose-field .lf-compose-submit")
+        page.locator(
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
+        )
     ).to_have_attribute("aria-disabled", "false")
     with sending(page, "the drawing-only comment"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -1157,7 +1186,7 @@ def test_an_unsent_drawing_stays_where_it_was_when_its_data_revision_changes(
     assert after["y"] + after["scrollY"] == pytest.approx(
         before["y"] + before["scrollY"], abs=1
     )
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     page.get_by_role("button", name="Remove drawing").click()
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)
 
@@ -1171,7 +1200,7 @@ def test_a_posted_drawing_stands_down_without_a_false_page_reference(browser, se
     ).first
 
     draw_over(page, target)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     with sending(page, "the data-anchored drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect(page.locator(".lf-drawing-posted")).to_have_count(1)
@@ -1209,7 +1238,7 @@ def test_page_mode_keeps_visible_native_ink_and_exact_drawing_comment(browser, s
     assert pending.evaluate(
         "el => el.getBoundingClientRect().width > 0 && getComputedStyle(el.querySelector('path')).strokeWidth === '3px'"
     )
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     write(editor, "The bend I mean")
     with sending(page, "the exact page-owned drawing"):
@@ -1318,7 +1347,7 @@ def test_drawing_ink_follows_pixels_inside_their_ancestor_viewport(browser, serv
     draw_over(page, target, points=((0.2, 0.4), (0.4, 0.4), (0.7, 0.4)))
     mark = page.locator(".lf-drawing-pending")
     expect(mark).to_have_count(1)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     for pan in (-100, 180):
         target.evaluate(
             "(el, x) => { el.style.transform = `translateX(${x}px)`; }", pan
@@ -1399,7 +1428,7 @@ def test_sent_drawing_keeps_its_reference_in_the_transcript_after_the_text(
         context=context,
     )
     draw_over(page, page.locator("#target"))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     write(
         field, "still a gap here!" if not long else "A line of drawing feedback.\n" * 60
     )
@@ -1473,7 +1502,7 @@ def test_a_sent_drawing_keeps_its_pasted_photo_outside_the_text_viewport(
         ),
     )
     draw_over(page, page.locator("#target"))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     pixels = BytesIO()
     Image.new("RGB", (640, 480), "teal").save(pixels, "PNG")
     paste_image(field, pixels.getvalue())
@@ -1600,7 +1629,7 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
 
     pending = page.locator(".lf-drawing-pending path")
     expect(pending).to_have_count(1)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
 
@@ -1628,9 +1657,9 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
 
     expect(field).to_have_js_property("value", "")
     with sending(page, "the drawing beside the figure"):
-        page.locator(".lf-composer .lf-compose-field .lf-compose-submit").evaluate(
-            "button => button.click()"
-        )
+        page.locator(
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
+        ).evaluate("button => button.click()")
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"
     assert event["anchor"] == {"element": "fig"}
@@ -1661,7 +1690,7 @@ def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
     page.mouse.down()
     page.mouse.move(point[0] + 80, point[1], steps=8)
     page.mouse.up()
-    write(page.locator(".lf-fab-input"), "The seam I pointed at.")
+    write(page.locator(".lf-response-control"), "The seam I pointed at.")
     with sending(page, "the seam drawing"):
         page.keyboard.press("ControlOrMeta+Enter")
 

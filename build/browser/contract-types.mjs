@@ -8,8 +8,8 @@
  * detail stays open: the page's registry, rather than the kernel, owns it.
  *
  * The served state refers to its own definitions as `#/$defs/<Name>`, each of which
- * becomes `Served<Name>`, to its whole answer as `#`, which becomes `ServedState`
- * (an event answer carries one), and to the schemas `registry.schema.leaf_resources` names
+ * becomes `Served<Name>`, to its whole response as `#`, which becomes `ServedState`
+ * (an event response carries one), and to the schemas `registry.schema.leaf_resources` names
  * by `leaf:` reference: `leaf:event/<kind>` and `leaf:message/<kind>` become that
  * kind's `EventMap` entry, `leaf:event` an `Event`, and `leaf:verb` `ServedVerb`,
  * generated from the schema
@@ -243,7 +243,7 @@ export async function protocolSchemas(root) {
     served: await read("src/leaf/serving/served_state/state.schema.json"),
     verb: references["leaf:verb"],
     widget,
-    // The composer's draft (`$events.draft`) beside the `state.Record`s.
+    // The anchored comment box's draft (`$events.draft`) beside the `state.Record`s.
     records: {
       ...records,
       draft: {

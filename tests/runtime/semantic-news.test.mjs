@@ -80,11 +80,11 @@ const responseFailure = (source, reason = "handed_back") =>
     thread: "t",
     coordinate: ["thread", "t"],
     seq: 3,
-    obligation: "update:input",
+    obligation: "input",
     state: reason === "handed_back" ? "waiting" : "stalled",
     reason,
     taken_in: true,
-    response: source,
+    failure: source,
   });
 
 test("accepted messages and user obligations arrive together after a quiet baseline", () => {
@@ -249,7 +249,7 @@ test("an update handed back to the user is news once, as its failed response", (
     reading({
       threadObligations: [
         {
-          id: "update:input",
+          id: "input",
           thread: "t",
           message: "input",
           source: { kind: "update", id: "input" },
@@ -333,7 +333,7 @@ test("page obligations come from the shown revision, not a waiting activation", 
   const selected = semanticNewsReading({
     effective: {
       view: { obligations: shown.obligations, thread: shown.thread },
-      queues: { on_user: [item("shown")] },
+      on_lists: { on_user: [item("shown")] },
     },
     authoritative: {
       active: { revision: 2 },

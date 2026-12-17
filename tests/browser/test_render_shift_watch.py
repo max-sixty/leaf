@@ -24,7 +24,7 @@ from render_harness import (
     take_browser_errors,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
@@ -1806,7 +1806,7 @@ def test_a_marked_page_watches_typing_and_unasked_shifts(browser):
     )
 
 
-# A composer pinned to the viewport's foot, standing partly past its right edge and
+# An anchored comment box pinned to the viewport's foot, standing partly past its right edge and
 # painting a shadow to its left, whose field grows up as a key lands in it: what Chrome
 # reports of it is clipped and shadowed, not its box.
 FOOT = """<!doctype html><body style="margin:0">

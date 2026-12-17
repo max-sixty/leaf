@@ -1,6 +1,6 @@
 /* Compiled from panel-helpers.ts by build/typescript.mjs; edit that file. */ /* Shared stateless Effect UI helpers, schemas and mounts for the floating panel's
-   views (`panel-view.ts`, `pages-list.ts`, `menu-view.ts`, `threads-list.ts`,
-   `queue-view.ts`, `errors-list.ts`, `versions-list.ts`):
+   views (`panel-view.ts`, `menu-view.ts`, `threads-list.ts`,
+   `on-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
@@ -35,12 +35,10 @@ import { drawInline, InlineSchema, inlineText,             } from "../lib/inline
 import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
-// Walk stops in the panel's lists span `<button>`, `<section>` (On cards), and `<a>`
-// (neighbour pages). All share one ref name so `PanelWalk` and `HtmlCommand.focus`
-// resolve any stop by key.
+// Walk stops in the panel's lists span `<button>` and `<section>` (On cards). Both share
+// one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
 export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
 export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
-export const PanelRowLinkRef = Html.ref(ROW_REF_NAME, "a");
 export const PanelRowAnyRef = Renderer.ref             (ROW_REF_NAME);
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 export const keepsFocus = { preventDefault: "always" }         ;

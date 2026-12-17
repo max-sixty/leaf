@@ -87,24 +87,17 @@ def words(entry: dict) -> list[str]:
     ]
 
 
-def shared_instructions(page_dir: Path) -> dict[str, str]:
-    """Composed package-level instructions by audience for `page_dir`'s layer."""
-    record = layer_record(page_dir)
-    assert record is not None
-    vocabulary = selected_vocabulary(record, page_dir)
-    return {
-        Path(name).stem: text + "\n"
-        for name, data in sorted(vocabulary.instructions.items())
-        if (text := data.decode("utf-8").strip())
-    }
-
-
 def cmd_vocabulary(page_dir: Path) -> dict:
     """The candidate vocabulary with the layer's shared package instructions
-    under `$instructions` (audience -> Markdown), so one `page vocabulary | jq`
-    call reads both."""
+    under `$instructions` (audience -> package -> Markdown, in layer precedence
+    order)."""
     registry = require_candidate(page_dir).registry
-    return {**registry, "$instructions": shared_instructions(page_dir)}
+    record = layer_record(page_dir)
+    assert record is not None
+    return {
+        **registry,
+        "$instructions": selected_vocabulary(record, page_dir).instructions,
+    }
 
 
 def page_instructions(
@@ -138,7 +131,7 @@ def page_instructions(
         ]
         if said:
             parts.setdefault("author", []).append(
-                f"# Vocabulary `{name}`\n\n" + "\n\n".join(said)
+                f"# Element `{name}`\n\n" + "\n\n".join(said)
             )
     return {
         audience: "\n\n".join(sections).rstrip() + "\n"

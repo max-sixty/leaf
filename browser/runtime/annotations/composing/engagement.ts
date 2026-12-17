@@ -14,7 +14,7 @@ import { pageSelection, selectionAnchor } from "./capture.js";
 import { draftAt } from "../../records/comment-field.js";
 import { loadDraft } from "../../records/drafts.js";
 import { elementById } from "../../readings/passages.js";
-import { composerOpen } from "./comment-bar.js";
+import { anchoredCommentBoxOpen } from "./anchored-comment-box.js";
 import type { Anchor } from "./selection.js";
 
 // The words a text box holds: a comment box's draft, pictures included
@@ -26,11 +26,11 @@ const heldWords = (box: Element) => {
 };
 
 export function createEngagement({
-  fabAnchorAt,
-  targetPickerOpen,
+  boxAnchorAt,
+  selectModeOpen,
 }: {
-  fabAnchorAt: () => Anchor | null;
-  targetPickerOpen: () => boolean;
+  boxAnchorAt: () => Anchor | null;
+  selectModeOpen: () => boolean;
 }) {
   // Admission supplies the install's native-node retention proof. A selected passage
   // or anchored comment also needs its complete authored anchor scope kept, since
@@ -43,15 +43,16 @@ export function createEngagement({
     const active = focused(readAtom);
     const replyDraft = replyCompositionHasDraft(active);
     const selection = pageSelection();
-    const anchors = [fabAnchorAt(), selection && selectionAnchor(selection)].filter(
+    const anchors = [boxAnchorAt(), selection && selectionAnchor(selection)].filter(
       (anchor) => anchor !== null,
     );
     const keptPassages =
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.element)));
     return (
-      ((readAtom(composerOpen.atom) || anchors.length > 0) && !keptPassages) ||
-      targetPickerOpen() ||
+      ((readAtom(anchoredCommentBoxOpen.atom) || anchors.length > 0) &&
+        !keptPassages) ||
+      selectModeOpen() ||
       dragHeld(readAtom) ||
       replyDraftsHold(retains) ||
       (active?.matches(TEXT_BOX) &&

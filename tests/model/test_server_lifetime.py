@@ -51,7 +51,7 @@ from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
@@ -749,7 +749,7 @@ assert not missing, f"modules left unloaded after LeafHTTPServer.__init__: {miss
 # Block importing `app_server` (as happens when an in-place update replaces the copy)
 # and verify `exit_serving` records `server_exit` and reaches `os._exit` without
 # needing any lazy import from `.venv`.
-for mod in ("leaf.log.interaction_log", "leaf.log.event_log"):
+for mod in ("leaf.log.observation_log", "leaf.log.event_log"):
     assert mod in sys.modules, f"{mod} was not preloaded"
 sys.modules["leaf.agents.app_server"] = None
 exited = []
@@ -757,8 +757,8 @@ os._exit = lambda code: exited.append(code)
 page_dir = Path(sys.argv[1])
 server_lifetime.exit_serving(0, page_dir, "disabled")
 assert exited == [0]
-from leaf.log.interaction_log import read_interactions
-records = read_interactions(page_dir, types=("server_exit",))
+from leaf.log.observation_log import read_observations
+records = read_observations(page_dir, types=("server_exit",))
 assert len(records) == 1
 assert records[0]["source"] == "server"
 assert records[0]["status"] == 0
@@ -1133,7 +1133,7 @@ def test_server_run_persistent_declines_the_claim_a_harness_session_offers(
     process.send_signal(signal.SIGINT)
     _, error = process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 128 + signal.SIGINT, error
-    exits = read_interactions(page_dir, types=("server_exit",))
+    exits = read_observations(page_dir, types=("server_exit",))
     assert len(exits) == 1
     assert exits[0]["source"] == "server"
     assert exits[0]["status"] == 128 + signal.SIGINT
@@ -1176,7 +1176,7 @@ def test_row_publisher_retries_failures_and_logs_without_exiting(page_dir, monke
 
     assert sleeps == [1, 2, presence_model.PRESENCE_CACHE_S, 1, 2]
     assert rows.ROW.read(publisher.path) is not None
-    logged = read_interactions(page_dir, types=("row_publication_failed",))
+    logged = read_observations(page_dir, types=("row_publication_failed",))
     assert [(row["source"], row["error"], row["failures"]) for row in logged] == [
         ("server", "RuntimeError", 1),
         ("server", "RuntimeError", 2),
@@ -1194,14 +1194,14 @@ def test_server_fault_noted_on_a_later_retry_when_the_trace_lock_is_held(page_di
 
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
     error = ValueError("persistent fault")
-    trace = page_dir / schema_model.INTERACTIONS_FILE
+    trace = page_dir / schema_model.OBSERVATIONS_FILE
     with open(trace, "ab") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
         last = lifetime_model.note_server_fault(page_dir, "probe_failed", error, None)
     assert last is None
     last = lifetime_model.note_server_fault(page_dir, "probe_failed", error, last)
     lifetime_model.note_server_fault(page_dir, "probe_failed", error, last)
-    assert len(read_interactions(page_dir, types=("probe_failed",))) == 1
+    assert len(read_observations(page_dir, types=("probe_failed",))) == 1
 
 
 def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
@@ -1224,7 +1224,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     fixture_service(page_dir, available_loopback_port(), lifetime="session")
     assert reaper_retires(page_dir, monkeypatch)
 
-    exits = read_interactions(page_dir, types=("server_exit",))
+    exits = read_observations(page_dir, types=("server_exit",))
     assert [(row["source"], row["status"], row["reason"]) for row in exits] == [
         ("server", 0, "disabled"),
         ("server", 0, "orphaned"),
@@ -1266,7 +1266,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
         with pytest.raises(Stopped):
             lifetime_model.stop_when_service_ends(page_dir)
     assert exited_reasons == [(0, "disabled")]
-    check_failures = read_interactions(page_dir, types=("lifetime_check_failed",))
+    check_failures = read_observations(page_dir, types=("lifetime_check_failed",))
     assert len(check_failures) == 1
     assert check_failures[0]["source"] == "server"
     assert check_failures[0]["error"] == "AttributeError"
@@ -1274,14 +1274,14 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     claims_model.CLAIM.remove(claims_model.claim_path(page_dir))
 
     # 4. Contended observations.jsonl lock skips logging instead of blocking exit.
-    trace = page_dir / schema_model.INTERACTIONS_FILE
+    trace = page_dir / schema_model.OBSERVATIONS_FILE
     exited: list[int] = []
     with open(trace, "ab") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
         monkeypatch.setattr(lifetime_model, "os", SimpleNamespace(_exit=exited.append))
         lifetime_model.exit_serving(1, page_dir, "serve-ended")
     assert exited == [1]
-    assert len(read_interactions(page_dir, types=("server_exit",))) == 2
+    assert len(read_observations(page_dir, types=("server_exit",))) == 2
 
     # 5. Emptied page directory (no events.jsonl) exits without creating observations.jsonl.
     trace.unlink()
@@ -1317,7 +1317,7 @@ def test_server_run_temporary_uses_the_browser_harness_boundary(page_dir, spawn)
     output, error = process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 1, error
     assert json.loads(output)["error"] == "interrupted"
-    command = read_interactions(page_dir, types=("leaf_command",))[-1]
+    command = read_observations(page_dir, types=("leaf_command",))[-1]
     assert command["command"] == "server run"
     assert command["stdoutBytes"] == len((ready + output).encode())
 

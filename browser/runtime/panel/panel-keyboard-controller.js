@@ -4,7 +4,7 @@
    - Escape's steps: search clear and close, menu back and close, an On item's fold, and
      the view's close, standing `open` at the `panel` place.
    - The page's rows: `.` folds to the leaf, `o` presses it, and the doors Go-to reaches
-     the panel's views by (`g T`, `g M`, `g A`, `g L`, `g V`), each a row of its own
+     the panel's views by (`g T`, `g M`, `g A`, `g V`), each a row of its own
      whose press opens its door as the leaf opens one (`DOORS`, the panel's `openDoor`),
      and Versions' `l` and `v` as `g V` reaches them (`versionRows`).
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
@@ -32,7 +32,6 @@ import {
   versionsOffered,
 
 } from "../features/version-picker.js";
-import { pagesOffered } from "../host/live-pages.js";
 import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
@@ -51,7 +50,7 @@ import {
   threadOf,
 
 } from "./panel-routes.js";
-import { tabLabel } from "./queue-controller.js";
+import { tabLabel } from "./on-list-controller.js";
 
 
 import { threadStateAtom } from "../records/thread/state.js";
@@ -105,7 +104,7 @@ export function createPanelKeyboardController({
   getQuery,
   clearQuery,
   threadsSearching,
-  getQueueTab,
+  getOnListTab,
   openDoor,
   back,
   close,
@@ -123,11 +122,11 @@ export function createPanelKeyboardController({
   const shownView = (get          ) => getTrail(get).at(-1)?.view;
   // Whether the view or list a door opens stands open now.
   const doorShows = (get          , door           ) =>
-    door === "you" || door === "agent"
-      ? shownView(get) === "queue" && getQueueTab(get) === door
+    door === "user" || door === "agent"
+      ? shownView(get) === "queue" && getOnListTab(get) === door
       : shownView(get) === door;
   const versionsShown = (get          ) => doorShows(get, "versions");
-  const onMeShown = (get          ) => doorShows(get, "you");
+  const onMeShown = (get          ) => doorShows(get, "user");
   const titleOf = (route            , get          ) => viewOf(route).title(route, get);
 
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
@@ -263,15 +262,9 @@ export function createPanelKeyboardController({
 
       = [
     { command: "navigation.panel.threads", binding: "Shift+t", opens: "threads" },
-    { command: "navigation.panel.queue", binding: "Shift+m", opens: "you" },
+    { command: "navigation.panel.queue", binding: "Shift+m", opens: "user" },
     // On Me's door turned the other way: A for the agent, whatever its name.
     { command: "navigation.panel.agent", binding: "Shift+a", opens: "agent" },
-    {
-      command: "navigation.panel.pages",
-      binding: "Shift+l",
-      opens: "pages",
-      offered: pagesOffered,
-    },
     {
       command: "version.open",
       binding: "Shift+v",
@@ -285,7 +278,7 @@ export function createPanelKeyboardController({
     const { command, binding, opens, offered, ready } = door;
     const shows = doorShows(get, opens);
     const name =
-      opens === "you" || opens === "agent"
+      opens === "user" || opens === "agent"
         ? tabLabel(opens, agentName(get))
         : titleOf({ view: opens }, get);
     return {
@@ -303,7 +296,7 @@ export function createPanelKeyboardController({
   };
 
   // Versions' own `l` and `v` (panel-view.ts), which `g V` reaches from the page: the
-  // latest version, and the comparison with the version Versions opens at
+  // latest revision, and the comparison with the version Versions opens at
   // (`offeredVersion`). A notice's press and `?` say them as `g V l` and `g V v`, so they
   // are listed for their keys alone, and they stand down while Versions shows, where its
   // own rows answer.

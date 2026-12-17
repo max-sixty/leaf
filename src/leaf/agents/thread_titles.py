@@ -93,7 +93,7 @@ from leaf.base.leases import follower_up
 from leaf.base.service import claim_is_active, page_claim
 from leaf.log.event_log import EventRefused, read_events
 from leaf.log.events import build_threads, spoken_messages
-from leaf.log.interaction_log import append_interactions
+from leaf.log.observation_log import append_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.event_contracts import append_admitted
 from leaf.records.transaction import PageTransaction
@@ -432,12 +432,12 @@ def name_admitted_thread(
 ) -> None:
     """Start naming the thread a user's comment or reply `message` was just admitted
     to, if it is untitled, and return at once. What happens is a server row in the
-    page's diagnostics (`interaction_log`), since a page server's own output goes
+    page's diagnostics (`observation_log`), since a page server's own output goes
     nowhere."""
 
     def record(event: str, **fields) -> None:
         try:
-            append_interactions(
+            append_observations(
                 page_dir,
                 [
                     {

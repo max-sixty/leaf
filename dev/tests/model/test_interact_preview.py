@@ -26,7 +26,7 @@ from model_folds import leaf_page
 
 from leaf.base import server, service
 from leaf.commands import cli as cli_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.serving.media import media_name
 from leaf.source.layer import selected_layer, stylesheet
 from leaf.source.registry.storage import layer_packages, layer_record
@@ -49,7 +49,7 @@ def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, r
     serve(source)
     [context] = [
         row
-        for row in read_interactions(serve.page_dir)
+        for row in read_observations(serve.page_dir)
         if row.get("type") == "run_context"
     ]
     assert context | {"ts": "clock"} == {
@@ -65,7 +65,7 @@ def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, r
     state = tmp_path / "isolated-state"
     page = tmp_path / "arm-page"
     serving.build_source(ROOT, state, source, page)
-    [context] = read_interactions(page, types=("run_context",))
+    [context] = read_observations(page, types=("run_context",))
     assert context | {"ts": "clock"} == {
         "source": "developer",
         "type": "run_context",
@@ -877,7 +877,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
     The source and value publication use the same real refresh as a resumed or
     live preview; a literal seed edited on the page remains that page's data.
     """
-    from leaf.records.publishing import authored_digest
+    from leaf.records.stamping import authored_digest
     from leaf.source.data import read_data
     from leaf.source.vocabulary import load_registry
 

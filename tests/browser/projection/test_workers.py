@@ -168,7 +168,7 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
                 "author": "agent",
                 "revision": 1,
                 "widget": "t-parser",
-                "action": "status",
+                "verb": "status",
                 "detail": {"value": "done"},
             },
         )
@@ -397,7 +397,7 @@ def test_an_atlas_worker_shows_a_report_logged_before_the_page_opened(browser, s
             "author": "agent",
             "revision": 1,
             "widget": "w-1",
-            "action": "state",
+            "verb": "state",
             "detail": {"value": "working", "text": "Parsing entity declarations."},
         },
     )
@@ -417,7 +417,7 @@ def test_command_goal_can_pause_after_an_ordinary_thread_started(browser, serve)
     goal = page.locator("#goal-parser")
     comment = goal.locator(".atlas-task-comment")
     seat = goal.locator(".atlas-task-threads")
-    box = seat.locator(".lf-fab-input")
+    box = seat.locator(".lf-response-control")
     comment.click()
     write(box, "Keep parsing; this is only a note.")
     with sending(page, "the note"):

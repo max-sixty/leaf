@@ -265,10 +265,7 @@ function toneOf({ presence, state }: Leaf["activity"]) {
 
 /** What a line says of the agent's work, in the band's own few words: the agent's
  * sentence while it works, Quiet or Away when it has gone silent, and nothing while
- * it is ready, the usual case, which the tone already says. An All pages row
- * (`leafRow` in state/activity-words.js) says more, such as when the agent last checked
- * in; this module can't import it, since its graph reaches the page's framework and
- * Lit by the server's absolute paths, which no module loader here resolves. */
+ * it is ready, the usual case, which the tone already says. */
 function statusOf({ presence, state, detail }: Leaf["activity"]) {
   const stated = (word: string) => (detail ? `${word} — ${detail}` : word);
   // The agent's own sentence, or none: the tone of the word Leaf says it works.

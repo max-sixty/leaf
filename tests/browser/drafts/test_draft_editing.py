@@ -47,7 +47,7 @@ from render_harness import (
 
 from browser.margin import MARGIN_EDITOR_ROOTS
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -113,7 +113,7 @@ def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
     editor = page.locator("#draft-ops leaf-text")
     expect(editor).to_have_count(0)
     assert page.evaluate("() => getSelection().toString().trim()") == "migration"
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
 
     pencil = draft_control(page, "edit", "draft-ops")
     pencil.click()
@@ -623,7 +623,7 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
     url = serve(
         leaf_page(
             "Draft link mark",
-            '<h1>Draft link mark</h1><lf-draft id="ending" style="display: block">'
+            '<h1>Draft link mark</h1><lf-draft id="ending">'
             "<pre>Read on at https://foo.net/a/b tail</pre></lf-draft>"
             '<lf-draft id="entity"><pre>See [&amp;amp;](https://e.com) end'
             "</pre></lf-draft>",
@@ -1038,7 +1038,7 @@ def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
     edits = [
         event["detail"]["value"]
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ]
     assert edits == [source]
 
@@ -1324,7 +1324,7 @@ def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, se
     edits = [
         event
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ]
     assert [event["detail"]["value"] for event in edits] == [saved]
     page.locator("#exhibit .lf-draft-body").click(modifiers=["ControlOrMeta"])
@@ -1367,7 +1367,7 @@ def test_a_press_away_from_an_open_draft_saves_it(browser, serve):
     edits = [
         event
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ]
     assert [event["detail"]["value"] for event in edits] == [
         "Land the pointer branch first."
@@ -1454,7 +1454,7 @@ def test_a_draft_in_an_obligation_takes_no_digits_and_answers_from_its_controls(
     edits = [
         event
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ]
     assert [event["detail"]["value"] for event in edits] == [saved]
 
@@ -1922,7 +1922,7 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
     assert page.locator("#following").bounding_box() == before
     # The refusal is about the editor the words came back to, which no panel field
     # stands for, so its reason waits in the leaf's menu.
-    expect_error_waits_in_menu(page, "Couldn't save the update — refused first edit")
+    expect_error_waits_in_menu(page, "Update not saved — refused first edit")
     if engine == "browser":
         consume_browser_errors(page, http_error_console(400))
 
@@ -1986,7 +1986,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     edits = [
         e["detail"]["value"]
         for e in events_model.read_events(serve.page_dir)
-        if e.get("action") == "edit"
+        if e.get("verb") == "edit"
     ]
     assert edits == ["Unsent `source`."]
 
@@ -2018,7 +2018,7 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
         return [
             e["detail"]["value"]
             for e in events_model.read_events(serve.page_dir)
-            if e.get("action") == "edit"
+            if e.get("verb") == "edit"
         ]
 
     # By pointer: Discard, then the notice's Undo.
@@ -2146,7 +2146,7 @@ def test_a_reopened_draft_undoes_the_typing_its_saved_words_came_from(browser, s
     assert [
         event["detail"]["value"]
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ] == ["Second words.", "First words."]
 
     stamp_page(
@@ -2264,7 +2264,7 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     exact = "First **paragraph**.\n\nSecond\n\n`paragraph`."
     expect(editor).to_have_js_property("value", exact)
     assert not [
-        e for e in events_model.read_events(serve.page_dir) if e.get("action") == "edit"
+        e for e in events_model.read_events(serve.page_dir) if e.get("verb") == "edit"
     ]
     with sending(page, "the exact source edit"):
         editor.press("ControlOrMeta+Enter")
@@ -2274,7 +2274,7 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     expect(draft.locator(".lf-draft-body strong")).to_have_text("paragraph")
     expect(draft.locator(".lf-draft-body code")).to_have_text("paragraph")
     edits = [
-        e for e in events_model.read_events(serve.page_dir) if e.get("action") == "edit"
+        e for e in events_model.read_events(serve.page_dir) if e.get("verb") == "edit"
     ]
     assert [e["detail"]["value"] for e in edits] == [exact]
 
@@ -2331,7 +2331,7 @@ def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
             "author": "user",
             "revision": 2,
             "widget": "source",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Current **edit**."},
             "answered": True,
         },
@@ -2479,7 +2479,7 @@ def test_a_draft_button_keeps_its_target_when_pointerdown_focuses_it(browser, se
         edits = [
             e
             for e in events_model.read_events(serve.page_dir)
-            if e.get("action") == "edit"
+            if e.get("verb") == "edit"
         ]
         assert len(edits) == (0 if saved == "Keep this note." else 1), action
 
@@ -2654,7 +2654,7 @@ def test_mod_s_saves_in_an_open_draft_and_leaves_the_browser_shortcut_outside(
     edits = [
         e["detail"]["value"]
         for e in events_model.read_events(serve.page_dir)
-        if e.get("action") == "edit"
+        if e.get("verb") == "edit"
     ]
     assert edits == ["Saved with Mod+s."]
 

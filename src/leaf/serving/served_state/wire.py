@@ -14,7 +14,7 @@ def browser_projection(
     """Serialize one declared projection without making the wire its authority.
 
     Each entry carries the event as the log holds it, and `value`, its record as it
-    stands, which a version that rewrote a member of the set it records narrows
+    stands, which a revision that rewrote a member of the set it records narrows
     (`events.InForce`): the value the browser folds."""
     entries = []
     for coordinate, (event, spec) in projection.classified.values():
@@ -30,7 +30,7 @@ def browser_projection(
                 if event["kind"] == "action"
                 else [],
                 "rank": projection.ranks.get(event["id"]),
-                "stands": event["id"] in projection.in_force,
+                "in_force": event["id"] in projection.in_force,
             }
         )
     return {

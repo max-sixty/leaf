@@ -373,10 +373,11 @@ export const OpenPanel = Command.make(
       if (tab) {
         if (how === "step" && open) focusDestination(tab, "move");
         if (strip.checkVisibility()) showTab(tab, how === "step" ? null : strip);
-        const name =
-          open && Option.getOrNull(yield* refs.lookup(TabNameRef.at(open.id)));
-        if (how === "reveal" && switched && previous && name) {
-          const flash = backgroundFlash(name);
+        if (how === "reveal" && switched && previous) {
+          // Side lists omit TabNameRef so the whole row face flashes (tabs.css).
+          const name =
+            open && Option.getOrNull(yield* refs.lookup(TabNameRef.at(open.id)));
+          const flash = backgroundFlash(name ?? tab);
           if (flash) revealFlash.set(host, flash);
         }
       }
@@ -711,8 +712,7 @@ const Tab = (
     )
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
     .children(
-      h.span
-        .ref(TabNameRef.at(panel.id))
+      (side ? h.span : h.span.ref(TabNameRef.at(panel.id)))
         .class("lf-tab-name")
         .attr("data-lf-gen", authored ? "1" : undefined)
         .attr("data-lf-said", authored ? "" : undefined)

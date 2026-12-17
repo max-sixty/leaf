@@ -12,7 +12,7 @@ import { kernelOutputs, runtimeEntries } from "./runtime-bundle.mjs";
 // through them.
 const traced = new Set([
   "leaf.js",
-  "runtime/transport/layer-client.js",
+  "runtime/transport/server-client.js",
   "runtime/records/media.js",
   "runtime/widget-api.js",
   "runtime/check-api.js",
@@ -51,7 +51,7 @@ test("the kernel preserves native packages and shared state", async () => {
       'export { state } from "../../state.js";',
     "runtime/records/media.js":
       'export { state } from "../state.js"; export { rendered } from "./framework.js";',
-    "runtime/transport/layer-client.js": 'export { state } from "../state.js";',
+    "runtime/transport/server-client.js": 'export { state } from "../state.js";',
     "runtime/annotations/annotation-overlay/index.js":
       'import { state } from "../../state.js"; export { state }; state.annotations = true; export const vendor = () => import("../../../vendor/example.js");',
     "runtime/bootstrap.js": "(() => { window.boot = true; })();",
@@ -118,7 +118,7 @@ test("the kernel preserves native packages and shared state", async () => {
       "runtime/bundle-state.js",
       "runtime/check-api.js",
       "runtime/records/media.js",
-      "runtime/transport/layer-client.js",
+      "runtime/transport/server-client.js",
       "runtime/vendor-bridge.js",
       "runtime/widget-api.js",
     ]);
@@ -132,7 +132,7 @@ test("the kernel preserves native packages and shared state", async () => {
       "runtime/records/framework/render.js",
       "runtime/records/media.js",
       "runtime/state.js",
-      "runtime/transport/layer-client.js",
+      "runtime/transport/server-client.js",
       "runtime/vendor-bridge.js",
       "runtime/widget-api.js",
     ]);

@@ -8,7 +8,7 @@ referenced element still changes containment without changing an old event.
 from functools import cached_property
 
 from leaf.log.events import event_document, thread_structure
-from leaf.log.obligations import gesture_answers
+from leaf.log.obligations import action_answers
 from leaf.log.projection import page_reading
 from leaf.source.passages import enclosing_of
 from leaf.source.registry.contract import (
@@ -88,7 +88,7 @@ def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict
     the old event remains history instead of being read as the new operation."""
     origin = record["tag"]
     entry = registry[origin]
-    spec = entry["verbs"][event["action"]]
+    spec = entry["verbs"][event["verb"]]
     dependencies = direct_dependencies(event, spec)
     meaning = {
         "scope": scope,
@@ -110,8 +110,8 @@ def answer_meaning(
 ) -> tuple[bool, str | None]:
     """Whether this admitted action answers its widget's obligation, and the thread it closes.
 
-    The widget says whether its obligation is answered on each gesture
-    (`obligations.gesture_answers`). The answering action is one that says it is while
+    The widget says whether its obligation is answered on each action
+    (`obligations.action_answers`). The answering action is one that says it is while
     the widget asks or keeps an earlier registration, and either records the answer
     itself (its verb is `awaits.value`) or turns the obligation from open to answered,
     as Done on a multiple choice does. So adding an option to a question already
@@ -129,7 +129,7 @@ def answer_meaning(
         return False, None
     withdrawn = withdrawing_outcome(entry)
     declined = (
-        event["action"] == deciding_verb(entry)
+        event["verb"] == deciding_verb(entry)
         and withdrawn is not None
         and event["detail"]["outcome"] == withdrawn
     )
@@ -144,11 +144,11 @@ def answer_meaning(
         or any(
             item["source"]["kind"] == "widget"
             and item["source"]["id"] == event["widget"]
-            for item in readings.work.all_obligations["all"]
+            for item in readings.work.questions["all"]
         )
     ) and (
-        event["action"] == awaits["value"]
-        or not gesture_answers(
+        event["verb"] == awaits["value"]
+        or not action_answers(
             readings.events,
             reading.projection,
             enclosing_of(reading.spoken),

@@ -20,16 +20,16 @@ from interact_support import (
     append_command,
     continued,
     declare_data_input,
-    declare_open,
-    declared,
     delivered,
     entered_wait,
+    handed_over,
     heard_next,
     inlined,
     last_deliverable_seq,
     serving,
     state_json,
     working,
+    write_handover,
 )
 
 from leaf.agents import delivery as delivery_model
@@ -42,7 +42,7 @@ from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
@@ -196,7 +196,7 @@ def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
     assert pass_page.reads == [], item
 
     with entered_wait(monkeypatch, pass_page.dir):
-        assert declared(pass_page.dir)["ts"] is not None
+        assert handed_over(pass_page.dir)["ts"] is not None
         assert activity_reading(pass_page.dir)["state"] != "running"
         pass_page.passes.look()
         assert len(pass_page.reads) == 1
@@ -225,7 +225,7 @@ def test_a_data_update_after_the_declaration_still_hands_the_version_over(pass_p
     # The save that binds the data, which a tab makes live.
     declare_data_input(pass_page.dir, "builds", {"type": "array"})
     activate_source(pass_page.dir)
-    declare_open(pass_page.dir)
+    write_handover(pass_page.dir)
     page_data_model.cmd_data_set(pass_page.dir, "builds", ["green"])
     pass_page.passes.look()
     assert len(pass_page.reads) == 1
@@ -236,7 +236,7 @@ def test_a_declaration_in_the_millisecond_of_the_save_hands_it_over(pass_page):
     millisecond was made before it."""
     write_unread(pass_page.dir, "handed over at once")
     activate_source(pass_page.dir)
-    status = declare_open(pass_page.dir)
+    status = write_handover(pass_page.dir)
     declared_ms = round(datetime.fromisoformat(status["ts"]).timestamp() * 1000)
     saved = declared_ms * 1_000_000 + 999_999
     os.utime(pass_page.dir / "index.html", ns=(saved, saved))
@@ -315,7 +315,7 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
     sessions_model.close_session_turn("s1")
     handover_pass_model.HandoverPass(claimed).look()
     handover_pass_model.HandoverPass(claimed).look()
-    [run] = read_interactions(claimed, types=("render_pass",), gaps=False)
+    [run] = read_observations(claimed, types=("render_pass",), gaps=False)
     assert (run["outcome"], run["findingCodes"], run["told"]) == (
         "timed-out",
         ["reading-overran"],
@@ -365,7 +365,7 @@ def test_unread_render_pass_records_the_reason_even_without_a_page_reading(claim
         )
 
     handover_pass_model.read_and_tell(claimed, check)
-    [run] = read_interactions(claimed, types=("render_pass",), gaps=False)
+    [run] = read_observations(claimed, types=("render_pass",), gaps=False)
     assert (run["outcome"], run["findingCodes"], run["told"]) == (
         "unread",
         ["no-browser"],
@@ -651,7 +651,7 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
     from click.testing import CliRunner
 
     from leaf.commands import cli as cli_model
-    from leaf.pages.render_gate import drawn_anchor as drawn_anchor_model
+    from leaf.pages.render_check import drawn_anchor as drawn_anchor_model
     from leaf.records import render_reading as render_reading_model
     from leaf.source.anchor_capture import Drawing
 

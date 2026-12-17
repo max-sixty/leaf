@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from interact_support import append_command
 from playwright.sync_api import expect
-from render_cases_interaction import live_url, panel_comment
+from render_cases_interaction import HOLD_MOTION, live_url, panel_comment
 from render_cases_layout import SHOT_SRC, SHOTS, token_colour
 from render_harness import (
     clocked,
@@ -32,8 +32,8 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
 
@@ -51,7 +51,7 @@ def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, ser
     held = []
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(f"{url}#evidence-sign-in", wait_until="load")
-    render_checks_model.wait_for_probe(page, "upgraded")
+    render_probes_model.wait_for_probe(page, "upgraded")
     assert page.locator("body").get_attribute("data-lf-presented") is None
     expect(page.locator("#evidence-tab")).not_to_have_attribute(
         "hidden", re.compile(".*")
@@ -889,7 +889,7 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "answered-options",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["answered-pick"]},
             "answered": True,
         },
@@ -1000,7 +1000,7 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
             "kind": "action",
             "revision": 1,
             "widget": "o-a",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-a-fix"]},
             "answered": True,
         },
@@ -1903,7 +1903,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "keep-opt",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["keep-yes"]},
             "answered": True,
         },
@@ -2421,3 +2421,190 @@ def test_side_views_keep_reading_place_across_workspace_round_trips(browser, ser
     scroll_settled(in_flow_page)
     in_flow_after = in_flow_page.evaluate("Math.round(scrollY)")
     assert in_flow_after == pytest.approx(saved_y, abs=2), (saved_y, in_flow_after)
+
+
+def test_pane_page_tabs_track_their_pane_scroller_and_pin_strip_flush(browser, serve):
+    """`lf-tabs[flow="page"]` inside a full-height pane tracks the pane's own scroller,
+    not the document: switching to an unread tab lands at the strip's start without
+    snapping back, returning restores the leaving tab's reading place, a fragment link
+    lands on its target, and a direct pane child pins its strip flush at `top: 0px`."""
+
+    def prose(prefix: str, count: int = 30, extra: dict[int, str] | None = None) -> str:
+        return "".join(
+            f"<p>Unique {prefix}-{n:02d} paragraph in pane.</p>"
+            + (extra.get(n, "") if extra else "")
+            for n in range(1, count + 1)
+        )
+
+    source = leaf_page(
+        "Pane page tabs",
+        '<header><h1>Review</h1></header><div id="grid">'
+        '<lf-pane id="direct-pane" label="Direct">'
+        '<lf-tabs id="direct-tabs" flow="page">'
+        f'<lf-tab id="d-one" label="Findings"><h2>Findings</h2>'
+        f"{prose('alpha', extra={15: '<p><a id=jump-three href=#d-target>To target</a></p>'})}</lf-tab>"
+        f'<lf-tab id="d-two" label="Contracts"><h2>Contracts</h2>{prose("beta")}</lf-tab>'
+        f'<lf-tab id="d-three" label="Timing"><h2>Timing</h2>'
+        f"{prose('gamma', extra={5: '<h3 id=d-target>Target</h3>'})}</lf-tab>"
+        f'<lf-tab id="d-four" label="Fourth"><h2>Fourth</h2>{prose("delta", 20)}</lf-tab>'
+        "</lf-tabs></lf-pane>"
+        '<lf-pane id="wrapped-pane" label="Wrapped">'
+        '<div id="wrapped-body"><p id="wrapped-intro">Intro above tabs.</p>'
+        '<lf-tabs id="wrapped-tabs" flow="page">'
+        f'<lf-tab id="w-one" label="One">{prose("w1")}</lf-tab>'
+        f'<lf-tab id="w-two" label="Two">{prose("w2")}</lf-tab>'
+        f'<lf-tab id="w-three" label="Three">{prose("w3")}</lf-tab>'
+        "</lf-tabs></div></lf-pane></div>",
+        layout="workspace",
+        head=(
+            "<style>#grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }"
+            " #wrapped-intro { height: 180px; }</style>"
+        ),
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 720)
+    pane_scroll_behavior(page, page.locator("#direct-pane"), "bounded")
+
+    def click_center(locator):
+        box = locator.bounding_box()
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+    def scroll_to(scroller: str, top: int) -> None:
+        page.evaluate(
+            "([s, y]) => document.querySelector(s).scrollTo({top: y, behavior: 'instant'})",
+            [scroller, top],
+        )
+        scroll_settled(page, scroller)
+
+    def switch_to(scroller: str, panel: str, act) -> float:
+        act()
+        expect(page.locator(panel)).to_be_visible()
+        rendered(page)
+        scroll_settled(page, scroller)
+        return page.evaluate("s => document.querySelector(s).scrollTop", scroller)
+
+    def strip_delta(scroller: str, tabs: str) -> float:
+        return page.evaluate(
+            """([s, t]) => {
+              const sc = document.querySelector(s);
+              const st = document.querySelector(t + ' > .lf-tabstrip');
+              return st.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientTop;
+            }""",
+            [scroller, tabs],
+        )
+
+    direct = page.locator("#direct-tabs")
+    scroll_to("#direct-tabs", 500)
+    assert strip_delta("#direct-tabs", "#direct-tabs") == pytest.approx(0, abs=0.5)
+
+    # Pointer click to an unread tab resets to 0 (not 500, not 14) and stays there.
+    assert (
+        switch_to(
+            "#direct-tabs",
+            "#d-two",
+            lambda: click_center(
+                direct.get_by_role("tab", name="Contracts", exact=True)
+            ),
+        )
+        == 0
+    )
+
+    # Returning to Findings restores its saved reading place in the pane.
+    scroll_to("#direct-tabs", 250)
+    assert switch_to(
+        "#direct-tabs",
+        "#d-one",
+        lambda: click_center(direct.get_by_role("tab", name="Findings", exact=True)),
+    ) == pytest.approx(500, abs=1)
+
+    # A fragment link from a scrolled tab lands on its target without snapping back.
+    timing_top = switch_to(
+        "#direct-tabs", "#d-three", lambda: click_center(page.locator("#jump-three"))
+    )
+    assert 0 < timing_top < 400, timing_top
+    target_gap = page.evaluate(
+        """() => document.querySelector('#d-target').getBoundingClientRect().top
+          - document.querySelector('#direct-tabs > .lf-tabstrip').getBoundingClientRect().bottom"""
+    )
+    assert 0 <= target_gap <= 24, target_gap
+
+    # Keyboard step from the scrolled tab to an unread tab also resets to 0.
+    click_center(direct.get_by_role("tab", name="Timing", exact=True))
+    assert (
+        switch_to("#direct-tabs", "#d-four", lambda: page.keyboard.press("ArrowRight"))
+        == 0
+    )
+
+    # Wrapped pane: above the strip leaves scroll alone; past it resets to the strip start.
+    wrapped = page.locator("#wrapped-tabs")
+    strip_start = strip_delta("#wrapped-body", "#wrapped-tabs")
+    assert strip_start > 100, strip_start
+    scroll_to("#wrapped-body", 50)
+    assert switch_to(
+        "#wrapped-body",
+        "#w-two",
+        lambda: click_center(wrapped.get_by_role("tab", name="Two", exact=True)),
+    ) == pytest.approx(50, abs=1)
+
+    scroll_to("#wrapped-body", 550)
+    assert switch_to(
+        "#wrapped-body",
+        "#w-three",
+        lambda: click_center(wrapped.get_by_role("tab", name="Three", exact=True)),
+    ) == pytest.approx(strip_start, abs=1)
+
+
+def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
+    """Revealing a side tab flashes its row face; a horizontal tab still flashes its name."""
+
+    def tabs_html(tabs_id, prefix, attrs=""):
+        return (
+            f'<lf-tabs id="{tabs_id}"{attrs}>'
+            + "".join(
+                f'<lf-tab id="{prefix}-{n}" label="{n.title()}" summary="Summary {n}">'
+                f'<lf-group id="ask-{prefix}-{n}" label="Pick {n}?">'
+                f"<h2>Pick {n}?</h2>"
+                f'<lf-options id="opt-{prefix}-{n}">'
+                f'<lf-option id="y-{prefix}-{n}">Yes</lf-option>'
+                f'<lf-option id="n-{prefix}-{n}">No</lf-option>'
+                "</lf-options></lf-group></lf-tab>"
+                for n in ("one", "two")
+            )
+            + "</lf-tabs>"
+        )
+
+    source = leaf_page(
+        "Tab reveal cues",
+        "<h1>Review</h1>"
+        + tabs_html("side-tabs", "s", ' list="side"')
+        + tabs_html("horiz-tabs", "h"),
+    )
+    page = open_page(browser, serve(source))
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("() => {" + HOLD_MOTION + "}")
+
+    def flash_counts(tabs_id, panel_id):
+        return page.locator(f'#{tabs_id} [aria-controls="{panel_id}"]').evaluate(
+            """tab => ({
+              row: tab.getAnimations().length,
+              name: tab.querySelector('.lf-tab-name').getAnimations().length,
+            })"""
+        )
+
+    page.keyboard.press("m")
+    expect(page.locator("#ask-s-one")).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#ask-s-two")).to_be_focused()
+    expect(page.locator('#side-tabs [aria-controls="s-two"]')).to_have_attribute(
+        "aria-selected", "true"
+    )
+    assert flash_counts("side-tabs", "s-two") == {"row": 1, "name": 0}
+
+    page.keyboard.press("m")
+    expect(page.locator("#ask-h-one")).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#ask-h-two")).to_be_focused()
+    expect(page.locator('#horiz-tabs [aria-controls="h-two"]')).to_have_attribute(
+        "aria-selected", "true"
+    )
+    assert flash_counts("horiz-tabs", "h-two") == {"row": 0, "name": 1}

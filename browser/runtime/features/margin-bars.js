@@ -47,30 +47,51 @@
    width of its blocks, and reads the change in order: what it took out struck, the words
    a block that kept its id lost and gained, and a new block as inserted. It covers what
    follows the change while it stands, and the page under it never moves; a redline
-   longer than the window scrolls inside it. Escape or the entry's press again closes it.
-   It is read, so assistive technology reaches it as the entry's disclosure, where the
-   bars and the outline are empty boxes it passes over.
+   longer than the window scrolls inside it. Escape, the entry's press again, or a press
+   anywhere but the card, a gap's stand-in or a Change entry (dom/press.js, `onPressAway`)
+   closes it. It is read, so assistive technology reaches it as the entry's disclosure,
+   where the bars and the outline are empty boxes it passes over.
 
    A change with blocks puts the keys on its first block (panel/change-walk.js), but a gap
    holds no element to stand on, and the block beside it is unchanged, so each gap has a
-   stand-in (control-faces.js, `proxy`) on the details shelf, named by what the change
-   did, whose press opens the change's card as its entry's does. The walk lands on it
-   (`removalProxy`), and the user's place while on it is the element the gap stands by
-   (details-shelf.js). Its focus opens what folds the gap away, brings the gap into view
-   and rings it, as a block's focus rings the block, rather than that element, which
-   didn't change and may be a `details` the gap stands outside.
+   stand-in (control-faces.js, `proxy`) on a details shelf of this view's own, named by
+   what the change did, whose press opens the change's card as its entry's does. The
+   walk lands on it (`removalProxy`), and the user's place while on it is the element the
+   gap stands by (details-shelf.js). Its focus opens what folds the gap away, brings the
+   gap into view and rings it, as a block's focus rings the block, rather than that
+   element, which didn't change and may be a `details` the gap stands outside. Each
+   stand-in is keyed by its gap, the element it stands by (by its id where it has one)
+   and which side of it (`changeKey`), and wears an id from that key, by which the walk
+   finds it.
 
-   Each box is paint over the page (readings/target-paint-geometry.js, `paintSet`), standing in
-   the planes that carry its target, so a scroll moves it without a write and the
+   `MarginBars`, which the chrome draws (document-root.js), draws every box from these
+   readings (`paintAtom`): each a child bound once, placed in the stand the last pass
+   stood it in (readings/target-paint-geometry.js, `paintHomes`), so a box moving between
+   stands keeps its node, and the card, keyed by its change, its scroll. The layer's one
+   Mount measures and positions them (`PlaceBars`), on layout, a resize and a change in a
+   target's size, and writes only their styles. Each box is paint over the page, standing
+   in the planes that carry its target, so a scroll moves it without a write and the
    target's own borders, shadows and display are left as authored. A widget drawn
    through `display: contents` stands where its parts do, a list item's paint stands
-   round the marker the browser draws in its list's inset, and a table cell's bar
-   stands at its table's edge rather than in the cell before it. Layout, resize and a
-   change in the target's size place it again. */
-import { Atom } from "/vendor/effect-ui.js";
+   round the marker the browser draws in its list's inset, and a table cell's bar stands
+   at its table's edge rather than in the cell before it. */
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  Subscription,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
+import { objectIds } from "../base/ids.js";
 import {
   CHANGE_CARD,
   changeRedline,
@@ -78,16 +99,14 @@ import {
   closeChangeCard,
   comparingWith,
   comparisonChangesAtom,
-  openedChangeAtom,
   toggleChangeCard,
 } from "./version.js";
 import { gapHolder } from "./version-comparison.js";
-import { paintSet } from "../readings/target-paint-geometry.js";
+import { annotationInventory } from "./annotation-inventory.js";
+import { relatedNote } from "./details-shelf.js";
+import { paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
-import { el } from "../lib/elements.js";
-import { offerAction } from "../lib/controls.js";
-import { shelve, unshelve } from "./details-shelf.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { pressAttributes } from "../lib/controls.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
@@ -95,12 +114,11 @@ import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { onPressAway } from "../dom/press.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { keeps, layoutPx } from "../lib/keeps.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-
+import { contents, listenEvents } from "../lib/effect-helpers.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 
 
 
@@ -110,30 +128,29 @@ import { sayRan } from "../dom/keyboard/key-scopes.js";
 // target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
 const BAR = 3;
 const CLEAR = 6;
-const KINDS = {
-  change: "lf-change-bar",
-  work: "lf-at-work-bar",
-}         ;
-
 // A gap's bar is as tall as the gap it stands in, within these bounds, so it shows
 // between blocks set close and stays a mark between blocks set far apart.
 const GAP_BAR = { min: 8, max: 20 };
 // How far the card's words stand in from its edge.
 const CARD_INSET = 13;
-
-/** What the chrome mounts: the stands the bars stand in. */
-export const marginBarLayer = el("div", "lf-ui lf-margin-bars");
+// The card's key among the boxes.
+const CARD = "card";
 
 const outlined = Atom.make               (null).pipe(Atom.keepAlive);
-// Each gap's stand-in, by its change, and the change each stands in for.
-const proxies = new Map                     ();
-const proxied = new WeakMap                 ();
-/** Where the keys stand for a change that only took blocks out: its gap's stand-in. */
-export const removalProxy = (change        ) => proxies.get(change) ?? null;
 /** Outline the change the user points at, or nothing. */
 export function outlineChange(change               ) {
   documentRuntime.registry.set(outlined, change);
 }
+
+// An element's part in a key: its id where it has one, so the element a revision draws
+// anew in its place takes the same key, else the element itself.
+const elementIds = objectIds();
+const elementKey = (element         ) =>
+  element.id ? `#${element.id}` : `@${elementIds(element)}`;
+// A change's key: where it stands, and for a gap which side of that element, or in it.
+const changeKey = ({ at, gap }        ) => `${elementKey(at)} ${gap ?? "blocks"}`;
+// The id a gap's stand-in wears, by its change's key, which the walk finds it by.
+const standInId = (key        ) => `lf-change-gap-${encodeURIComponent(key)}`;
 
 // What a block draws (dom/geometry.js, `inkedBox`), reaching over a list marker beside it,
 // as the marks it draws round itself do, so the paint beside an item stands clear of
@@ -237,308 +254,532 @@ const tracedExtent = (change        , rect     )      =>
   (change.blocks.length && union(change.blocks.flatMap((b) => markedBox(b) ?? []))) ||
   extentOf(change, rect);
 
-// The open change's card: a head saying what the change did between which versions,
-// then one line a block.
-function cardFor(change        , comparing           ) {
-  const redline = changeRedline(change, comparing);
-  if (!redline) return null;
-  const card = el("div", "lf-ui lf-change-card");
-  card.id = CHANGE_CARD;
-  card.setAttribute("role", "group");
-  card.setAttribute("aria-label", redline.account);
-  card.append(
-    el("p", "lf-change-card-head", `${redline.account} · ${redline.versions}`),
-  );
-  for (const block of redline.blocks) {
-    const line = el("p", "lf-change-card-block");
-    line.dataset.lfKind = block.kind;
-    for (const run of block.runs)
-      line.append(
-        run.kind === "same"
-          ? run.text
-          : el(run.kind === "delete" ? "del" : "ins", "", run.text),
-      );
-    card.append(line);
+// What an empty box says of itself: its class, the id of what it stands by, and for a
+// gap's bar or trace which side of that element the gap stands.
+const Face = Schema.Struct({
+  key: Schema.String,
+  className: Schema.String,
+  for: Schema.NullOr(Schema.String),
+  gap: Schema.NullOr(Schema.String),
+  traced: Schema.Boolean,
+});
+
+// What the open change's card reads (version.js, `changeRedline`).
+const Redline = Schema.Struct({
+  account: Schema.String,
+  versions: Schema.String,
+  blocks: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals(["heading", "code", "text"]),
+      runs: Schema.Array(
+        Schema.Struct({
+          kind: Schema.Literals(["same", "delete", "insert"]),
+          text: Schema.String,
+        }),
+      ),
+    }),
+  ),
+});
+
+
+// A box over its target: what it draws (`face`, none for the card), where it stands as a
+// function of its target's placement, and the elements whose size moves it.
+
+
+
+
+
+
+
+
+
+
+
+
+// Where the agent is at work: each target an entry at work stands by.
+const atWorkAtom = Atom.make((get)                     => {
+  const { entries, targets } = get(annotationInventory.atom);
+  const places = new Set         ();
+  for (const entry of entries) {
+    const target = entry.atWork ? targets.get(entry.key) : null;
+    if (target?.isConnected) places.add(target);
   }
-  return card;
-}
+  return [...places];
+}).pipe(Atom.withEquality(sameFields));
+// The open card says the change between the revisions the comparison stands on, so it
+// is drawn again as the revision shown is stamped, as the change's entry says it.
+const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
 
-export function createMarginBars() {
-  const bars = paintSet(marginBarLayer);
-  const drawn                                          = {
-    change: new Map(),
-    work: new Map(),
-  };
-  // The gaps of the changes that only took blocks out, by the change.
-  const gaps = new Map                     ();
-  const outline = el("span", "lf-change-outline");
-  keeps(outline, "data-lf-traced", "");
-  const ring = el("span", "lf-change-outline lf-change-ring");
-  let card                                                                     = null;
-  let pointed                = null;
-  // The change whose gap's stand-in holds focus.
-  let ringed                = null;
-  let frame = 0;
+// A bar beside `target`.
+const bar = (kind                   , target         )       => ({
+  key: `${kind} ${elementKey(target)}`,
+  face: {
+    key: `${kind} ${elementKey(target)}`,
+    className: kind === "change" ? "lf-change-bar" : "lf-at-work-bar",
+    for: target.id || null,
+    gap: null,
+    traced: false,
+  },
+  target,
+  rect: ({ rect }) => {
+    const left = barLeft(target, rect);
+    return { left, right: left + BAR, top: rect.top, bottom: rect.bottom };
+  },
+  watches: [target],
+});
+// The bar standing in a gap, centred in it.
+const gapBar = (change        )       => ({
+  key: `gap ${changeKey(change)}`,
+  face: {
+    key: `gap ${changeKey(change)}`,
+    className: "lf-change-bar",
+    for: change.at.id || null,
+    gap: change.gap ?? "",
+    traced: false,
+  },
+  target: change.at,
+  rect: ({ rect }) => {
+    const { top, bottom } = gapOf(change, rect);
+    const tall = Math.min(Math.max(bottom - top, GAP_BAR.min), GAP_BAR.max);
+    const middle = (top + bottom) / 2;
+    const left = barLeft(change.at, rect);
+    return {
+      left,
+      right: left + BAR,
+      top: middle - tall / 2,
+      bottom: middle + tall / 2,
+    };
+  },
+  watches: [change.at],
+});
+// A contour round a change: the outline the user points at, and the ring round a gap
+// whose stand-in holds focus.
+const round = (key                    , change        )       => ({
+  key,
+  face: {
+    key,
+    className:
+      key === "ring" ? "lf-change-outline lf-change-ring" : "lf-change-outline",
+    for: null,
+    gap: key === "outline" && !change.blocks.length ? "" : null,
+    traced: key === "outline",
+  },
+  target: change.at,
+  rect: ({ rect }) => (key === "ring" ? extentOf : tracedExtent)(change, rect),
+  watches: [change.at, ...change.blocks],
+});
 
-  function items()
-
-
-
-      {
-    const barsOf = (kind      ) =>
-      [...drawn[kind]].map(([target, node]) => ({
-        node,
-        target,
-        rect: ({ rect }           ) => {
-          const left = barLeft(target, rect);
-          return { left, right: left + BAR, top: rect.top, bottom: rect.bottom };
-        },
-      }));
-    const gapBars = [...gaps].map(([change, node]) => ({
-      node,
-      target: change.at,
-      rect: ({ rect }           ) => {
-        const { top, bottom } = gapOf(change, rect);
-        const tall = Math.min(Math.max(bottom - top, GAP_BAR.min), GAP_BAR.max);
-        const middle = (top + bottom) / 2;
-        const left = barLeft(change.at, rect);
-        return {
-          left,
-          right: left + BAR,
-          top: middle - tall / 2,
-          bottom: middle + tall / 2,
-        };
-      },
-    }));
-    // The ring gives way to its change's card, as the outline does (margin-projection.js).
-    const rounds                                                  = [
-      [pointed, outline, tracedExtent],
-      [ringed === card?.change ? null : ringed, ring, extentOf],
+// What the view draws over the page, in paint order: the change's bars, the gaps' bars,
+// the work's bars over them in their shared lane, the outline, the ring round the gap
+// `ringed` names (which gives way to its change's card, as the outline does,
+// margin-projection.js), and the card over every bar.
+const paintAtom = Atom.family((ringed               ) =>
+  Atom.make((get)        => {
+    const changes = get(comparisonChangesAtom);
+    const comparing            = get(comparingAtom);
+    const pointed = get(outlined);
+    const opened = comparing.opened;
+    const redline = opened && changeRedline(opened, comparing);
+    const card = opened && redline ? { change: opened, redline } : null;
+    const gaps = changes.filter((change) => !change.blocks.length);
+    const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
+    const items         = [
+      ...changes.flatMap((change) =>
+        change.blocks.map((block) => bar("change", block)),
+      ),
+      ...gaps.map(gapBar),
+      ...get(atWorkAtom).map((target) => bar("work", target)),
+      ...(pointed ? [round("outline", pointed)] : []),
+      ...(ringedChange && ringedChange !== card?.change
+        ? [round("ring", ringedChange)]
+        : []),
     ];
-    const round = rounds.flatMap(([reach, node, extent]) =>
-      reach
-        ? [
-            {
-              node,
-              target: reach.at,
-              rect: ({ rect }           ) => extent(reach, rect),
-            },
-          ]
-        : [],
-    );
-    const open = card;
-    const over = open
-      ? [
-          {
-            node: open.node,
-            target: open.change.at,
-            // A point: the card keeps the size its words give it, at its blocks' width,
-            // over the change's blocks, or hung from its gap over what follows.
-            rect: ({ rect }           ) => {
-              const box = extentOf(open.change, rect);
-              const top = open.change.blocks.length ? box.top - CARD_INSET : box.top;
-              return { left: box.left - CARD_INSET, top };
-            },
-          },
-        ]
-      : [];
-    // Later items paint over earlier ones: the work's bar over the change's in their
-    // shared lane, and the card over every bar.
-    return [...barsOf("change"), ...gapBars, ...barsOf("work"), ...round, ...over];
-  }
-
-  function place() {
-    frame = 0;
-    // The card's width is its blocks', read and written before the set reads its
-    // boxes, so their reading meets no write.
     if (card) {
-      const rect = card.change.at.getBoundingClientRect();
-      const box = extentOf(card.change, rect);
-      card.node.style.inlineSize = layoutPx(box.right - box.left + 2 * CARD_INSET);
-    }
-    // Outside its target, so no scroller around the target cuts it; it hides with its
-    // target's anchor instead.
-    bars.place(items().map((item) => ({ ...item, cut: false })));
-  }
-  const schedule = () => {
-    if (!frame) frame = nextRender(place);
-  };
-  // A target whose size changes, as a revision rewording it does, is placed again.
-  const sizes = sizeObserver(schedule, { counted: false });
-  let observed = new Set         ();
-  // Every target the boxes read, watched for its size; and nothing drawn clears the set.
-  function redraw() {
-    const targets = new Set(items().flatMap(({ target }) => target));
-    for (const target of card?.change.blocks ?? []) targets.add(target);
-    for (const target of pointed?.blocks ?? []) targets.add(target);
-    if (ringed) targets.add(ringed.at);
-    for (const target of observed) if (!targets.has(target)) sizes.unobserve(target);
-    for (const target of targets) if (!observed.has(target)) sizes.observe(target);
-    observed = targets;
-    if (targets.size) schedule();
-    else {
-      cancelRender(frame);
-      frame = 0;
-      bars.clear();
-    }
-  }
-
-  function show(kind      , places              ) {
-    const targets = drawn[kind];
-    let changed = false;
-    for (const target of targets.keys())
-      if (!places.has(target)) {
-        targets.delete(target);
-        changed = true;
-      }
-    for (const target of places)
-      if (!targets.has(target)) {
-        const node = el("span", KINDS[kind]);
-        keeps(node, "data-lf-for", target.id || null);
-        targets.set(target, node);
-        changed = true;
-      }
-    if (changed) redraw();
-  }
-
-  // Where the agent is at work, as each paint of the margin's entries says
-  // (application.js).
-  function work({ entries, targets }           ) {
-    const places = new Set         ();
-    for (const entry of entries) {
-      const target = entry.atWork ? targets.get(entry.key) : null;
-      if (target?.isConnected) places.add(target);
-    }
-    show("work", places);
-  }
-  documentRuntime.registry.subscribe(
-    comparisonChangesAtom,
-    (changes) => {
-      show("change", new Set(changes.flatMap((change) => change.blocks)));
-      const empty = new Set(changes.filter((change) => !change.blocks.length));
-      let changed = false;
-      for (const change of gaps.keys())
-        if (!empty.has(change)) {
-          gaps.delete(change);
-          const proxy = proxies.get(change);
-          if (proxy) unshelve(proxy);
-          proxies.delete(change);
-          changed = true;
-        }
-      for (const change of empty)
-        if (!gaps.has(change)) {
-          const node = el("span", "lf-change-bar");
-          keeps(node, "data-lf-for", change.at.id || null);
-          node.dataset.lfGap = change.gap ?? "";
-          gaps.set(change, node);
-          const proxy = offerAction(
-            "proxy",
-            "lf-change-gap",
-            changeSince(change, comparingWith(readAtom)),
-          );
-          proxy.tabIndex = -1;
-          keeps(proxy, "aria-controls", CHANGE_CARD);
-          keeps(proxy, "aria-expanded", "false");
-          proxy.addEventListener("click", () => toggleChangeCard(change));
-          shelve(change.at, proxy, () => null, { presents: false });
-          proxies.set(change, proxy);
-          proxied.set(proxy, change);
-          changed = true;
-        }
-      if (changed) redraw();
-    },
-    { immediate: true },
-  );
-  // Focus on a gap's stand-in opens what folds the gap away, brings the gap into view
-  // and rings it.
-  onCurrentLocation((node) => {
-    const change = (node && proxied.get(node)) ?? null;
-    if (change) {
-      reveal(gapHolder(change), retainUserIntent());
-      scrollIntoView(gapRange(change), {
-        behavior: scrollBehavior(),
-        block: "nearest",
+      const { change } = card;
+      items.push({
+        key: CARD,
+        face: null,
+        target: change.at,
+        // The card keeps the height its words give it, at its blocks' width, over the
+        // change's blocks, or hung from its gap over what follows.
+        rect: ({ rect }) => {
+          const box = extentOf(change, rect);
+          const top = change.blocks.length ? box.top - CARD_INSET : box.top;
+          return {
+            left: box.left - CARD_INSET,
+            top,
+            right: box.right + CARD_INSET,
+          };
+        },
+        watches: [change.at, ...change.blocks],
       });
     }
-    if (change === ringed) return;
-    ringed = change;
-    redraw();
-  });
-  documentRuntime.registry.subscribe(
-    outlined,
-    (next) => {
-      pointed = next;
-      keeps(outline, "data-lf-gap", pointed && !pointed.blocks.length ? "" : null);
-      redraw();
+    return {
+      items,
+      card: card && { key: changeKey(card.change), redline: card.redline },
+    };
+  }),
+);
+
+// Each gap's stand-in: its key, what it says, and whether the card it opens stands open.
+const gapsAtom = Atom.make((get) => {
+  const comparing            = get(comparingAtom);
+  return get(comparisonChangesAtom)
+    .filter((change) => !change.blocks.length)
+    .map((change) => ({
+      key: changeKey(change),
+      change,
+      label: changeSince(change, comparing),
+      open: comparing.opened === change,
+    }));
+});
+// The element each stand-in stands by, which names it as its details.
+const gapElements = Atom.make(
+  (get) => new Map(get(gapsAtom).map(({ key, change }) => [key, change.at])),
+);
+
+// The paint's stands and boxes (readings/target-paint-geometry.js, `paintHomes`).
+const bars = paintHomes();
+
+/** Where the keys stand for a change that only took blocks out: its gap's stand-in. */
+export const removalProxy = (change        ) =>
+  document.getElementById(standInId(changeKey(change)));
+
+// A stand-in, which the element it stands by names as its details, for as long as it
+// stands.
+const NameStandIn = relatedNote("MarginBars.gap", gapElements, { presents: false });
+
+// A frame or box the view draws, standing as its key's for the paint, which writes
+// where it stands before the draw commits.
+const StandBox = Mount.make(
+  "MarginBars.box",
+  { args: { key: Schema.String }, beforeCommit: true },
+  (node             , { key }) => {
+    const release = bars.stand(key, node);
+    return Effect.never.pipe(
+      Effect.ensuring(Effect.sync(release)),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+// The layer's placement: what the view draws (`paintAtom`, for the gap `ringed` names)
+// measured and positioned in a rendering pass, again on layout, a resize and a change in
+// the size of a box it reads, which a revision rewording a block makes. A paint with
+// nothing to draw takes no pass.
+const PlaceBars = Mount.make(
+  "MarginBars.place",
+  { args: { ringed: Schema.NullOr(Schema.String) } },
+  (layer             , _first, changes) =>
+    Effect.gen(function* () {
+      let items                  = [];
+      let frame = 0;
+      const place = () => {
+        frame = 0;
+        bars.place(
+          layer,
+          items.map(({ key, target, rect }) => ({
+            node: key,
+            target,
+            rect,
+            cut: false,
+          })),
+        );
+      };
+      const schedule = () => {
+        if (!frame) frame = nextRender(place);
+      };
+      const sizes = sizeObserver(schedule, { counted: false });
+      let observed = new Set         ();
+      const follow = ({ items: next }       ) =>
+        Effect.sync(() => {
+          items = next;
+          const watched = new Set(items.flatMap(({ watches }) => watches));
+          for (const target of observed)
+            if (!watched.has(target)) sizes.unobserve(target);
+          for (const target of watched)
+            if (!observed.has(target)) sizes.observe(target);
+          observed = watched;
+          if (items.length) return schedule();
+          cancelRender(frame);
+          place();
+        });
+      const shifted = () => items.length && schedule();
+      document.addEventListener(LAYOUT, shifted);
+      window.addEventListener("resize", shifted, { passive: true });
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          cancelRender(frame);
+          sizes.disconnect();
+          document.removeEventListener(LAYOUT, shifted);
+          window.removeEventListener("resize", shifted);
+        }),
+      );
+      // `changes` starts with the args the view drew first.
+      yield* changes.pipe(
+        Stream.switchMap(({ ringed }) => Atom.toStream(paintAtom(ringed))),
+        Stream.runForEach(follow),
+        Effect.forkScoped,
+      );
+      return Component.noop;
+    }),
+);
+
+// One of the empty boxes: a bar, the outline or the ring.
+const PaintBox = Html.component({
+  name: "MarginBars.mark",
+  props: Face,
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.span
+      .attrs({
+        class: h.props.className,
+        "data-lf-for": h.props.for ?? undefined,
+        "data-lf-gap": h.props.gap ?? undefined,
+        "data-lf-traced": h.props.traced ? "" : undefined,
+      })
+      .onMount(StandBox({ key: h.props.key })),
+});
+
+// The open change's card: a head saying what the change did between which revisions,
+// then one line a block.
+const ChangeCard = Html.component({
+  name: "MarginBars.card",
+  props: Schema.Struct({ redline: Redline }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { account, versions, blocks } = h.props.redline;
+    return h.div
+      .attrs({
+        id: CHANGE_CARD,
+        class: "lf-ui lf-change-card",
+        role: "group",
+        "aria-label": account,
+      })
+      .onMount(StandBox({ key: CARD }))
+      .children(
+        h.p.class("lf-change-card-head").children(`${account} · ${versions}`),
+        blocks.map((block) =>
+          h.p
+            .attrs({ class: "lf-change-card-block", "data-lf-kind": block.kind })
+            .children(
+              block.runs.map((run) =>
+                run.kind === "same"
+                  ? run.text
+                  : (run.kind === "delete" ? h.del : h.ins).children(run.text),
+              ),
+            ),
+        ),
+      );
+  },
+});
+
+// The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape"), at its place
+// in the keyboard's one order of what closes next.
+const CARD_KEYS           = {
+  scope: "change-card",
+  stands: "page",
+  title: null,
+  rows: [
+    {
+      command: "change.card.close",
+      keys: ["Escape"],
+      title: "close change details",
+      does: "runs",
     },
-    { immediate: true },
-  );
-  // Clicking outside the open change card closes it, leaving presses on the card
-  // itself or on a Change trigger to toggle normally.
-  function dismissCardOnPointer(event              ) {
-    if (!card) return;
-    const path = event.composedPath();
-    if (
-      path.some(
-        (node) =>
-          node === card?.node ||
-          (node instanceof Element &&
-            (proxied.has(node) || node.matches('[data-lf-kinds~="change"]'))),
-      )
-    )
-      return;
+  ],
+};
+const CloseCard = Command.make("MarginBars.closeCard", { args: {} }, () =>
+  Effect.sync(() => {
     closeChangeCard();
-  }
-  // The open card says the change between the versions the comparison stands on, so it
-  // is drawn again as the version shown is stamped, as the change's entry says it.
-  const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
-  documentRuntime.registry.subscribe(
-    comparingAtom,
-    (comparing) => {
-      const change = comparing.opened;
-      for (const [each, proxy] of proxies)
-        keeps(proxy, "aria-expanded", String(each === change));
-      if (card?.comparing === comparing) return;
-      const had = Boolean(card);
-      const node = change ? cardFor(change, comparing) : null;
-      card = change && node ? { change, comparing, node } : null;
-      if (Boolean(card) !== had) {
-        if (card) document.addEventListener("pointerdown", dismissCardOnPointer, true);
-        else document.removeEventListener("pointerdown", dismissCardOnPointer, true);
-      }
-      redraw();
-    },
-    { immediate: true },
-  );
-  // The card is a step Escape takes back (dom/keyboard/AGENTS.md, "Escape"), at its
-  // place in the keyboard's one order of what closes next.
-  declareKeys(
-    Atom.make((get)                      =>
-      get(openedChangeAtom)
-        ? [
-            {
-              scope: "change-card",
-              stands: "page",
-              title: null,
-              rows: [
-                {
-                  command: "change.card.close",
-                  keys: ["Escape"],
-                  title: "close change details",
-                  does: "runs",
-                },
-              ],
-            },
-          ]
-        : [],
+    return Component.noop;
+  }),
+);
+const StandsMessage = UiSchema.TaggedEnum({ ClosedCard: {} });
+// A press anywhere but the card, a gap's stand-in or a Change entry, each of which
+// presses its own way, puts the card away.
+const pressAway = Subscription.make("MarginBars.pressAway", null, () =>
+  listenEvents                           ((send) =>
+    onPressAway(
+      (path) =>
+        !path.some(
+          (node) =>
+            node instanceof Element &&
+            node.matches(`#${CHANGE_CARD}, .lf-change-gap, [data-lf-kinds~="change"]`),
+        ),
+      () => send(StandsMessage.ClosedCard()),
     ),
-    (row, _scope, binding) => {
-      if (row.does !== "runs") return;
-      closeChangeCard();
-      sayRan(row, binding);
-    },
-  );
-  document.addEventListener(LAYOUT, schedule);
-  addEventListener("resize", schedule, { passive: true });
-  return { work };
-}
+  ),
+);
+
+const Homes = UiAtom.share(bars.atom, { name: "MarginBars.homes" });
+
+// The layer: each stand the last pass placed, its frames, outermost first, and its
+// carrier holding its boxes, each bound once and placed in its stand.
+const Stands = Html.component({
+  name: "MarginBars.stands",
+  props: Schema.Struct({
+    faces: Schema.Array(Face),
+    card: Schema.NullOr(Schema.Struct({ key: Schema.String, redline: Redline })),
+    ringed: Schema.NullOr(Schema.String),
+  }),
+  model: Schema.Null,
+  message: StandsMessage,
+  reads: { homes: Homes },
+  children: ($) => {
+    const faces = new Map($.props.faces.map((face) => [face.key, face]));
+    return {
+      boxes: Component.childMany(PaintBox, {
+        keys: [...faces.keys()],
+        props: (key) => faces.get(key) ,
+      }),
+      // Keyed by its change, so another change's card opens at its own start.
+      card:
+        $.props.card &&
+        Component.child(ChangeCard, {
+          key: $.props.card.key,
+          props: { redline: $.props.card.redline },
+        }),
+    };
+  },
+}).make({
+  init: () => null,
+  update: { ClosedCard: ($) => $.run(CloseCard.make({})) },
+  subscriptions: ({ props }) => (props.card ? [pressAway] : []),
+  view: (h) => {
+    const box = (key        ) =>
+      key === CARD ? h.children.card() : h.children.boxes(key);
+    const stands = h.reads.homes.map((home) => {
+      let inner = h.div
+        .key("carrier")
+        .class("lf-paint-carrier")
+        .children(home.boxes.map(box));
+      for (const frame of home.frames.toReversed())
+        inner = h.div
+          .key(frame)
+          .class("lf-paint-frame")
+          .onMount(StandBox({ key: frame }))
+          .children(inner);
+      return h.div
+        .key(home.key)
+        .attrs({
+          class: "lf-ui lf-target-paint lf-paint-stand",
+          "data-lf-paint-plane": home.plane,
+        })
+        .style({ position: "fixed" })
+        .children(inner);
+    });
+    return h.div
+      .class("lf-ui lf-margin-bars")
+      .onMount(PlaceBars({ ringed: h.props.ringed }))
+      .children(
+        stands,
+        h.props.card
+          ? KeyScopeRows(h, {
+              key: "card-keys",
+              props: { scope: CARD_KEYS },
+              onEmit: { Pressed: () => StandsMessage.ClosedCard() },
+            })
+          : null,
+      );
+  },
+});
+
+// What a gap's stand-in does for the gap its key names, as the comparison now reads it:
+// focus on it shows the gap, what folds it away opened and the gap in view; its press
+// opens its change's card as its entry's does.
+const ActOnGap = Command.make(
+  "MarginBars.actOnGap",
+  { args: { key: Schema.String, act: Schema.Literals(["show", "press"]) } },
+  ({ key, act }) =>
+    Effect.sync(() => {
+      const change = readAtom(gapsAtom).find((gap) => gap.key === key)?.change;
+      if (change && act === "press") toggleChangeCard(change);
+      else if (change) {
+        reveal(gapHolder(change), retainUserIntent());
+        scrollIntoView(gapRange(change), {
+          behavior: scrollBehavior(),
+          block: "nearest",
+        });
+      }
+      return Component.noop;
+    }),
+);
+
+const BarsMessage = UiSchema.TaggedEnum({
+  Entered: { key: Schema.String },
+  Left: { key: Schema.String },
+  Pressed: { key: Schema.String },
+  Regapped: {},
+});
+const PaintShare = UiAtom.family(paintAtom, { name: "MarginBars.paint" });
+const GapsShare = UiAtom.share(gapsAtom, { name: "MarginBars.gaps" });
+
+/** The margin's bars, the comparison's outline, ring and card, and the gaps' stand-ins,
+ *  which the chrome draws for as long as it stands (document-root.js). Its Model is the
+ *  gap whose stand-in holds focus, which its ring rounds. */
+export const MarginBars = Html.component({
+  name: "leaf/MarginBars",
+  model: Schema.Struct({ ringed: Schema.NullOr(Schema.String) }),
+  message: BarsMessage,
+  reads: {
+    paint: { provider: PaintShare, select: (model) => model.ringed },
+    gaps: { provider: GapsShare, onChange: () => BarsMessage.Regapped() },
+  },
+}).make({
+  init: () => ({ ringed: null }),
+  update: {
+    Entered: ($, { key }) =>
+      $.evolve({ ringed: key }).run(ActOnGap.make({ key, act: "show" })),
+    Left: ($, { key }) =>
+      $.model.ringed === key ? $.evolve({ ringed: null }) : $.model,
+    Pressed: ($, { key }) => $.run(ActOnGap.make({ key, act: "press" })),
+    // A stand-in a draw took away while it held focus rings nothing: Firefox fires no
+    // focusout for a removed node.
+    Regapped: ($) =>
+      $.model.ringed && !$.reads.gaps.some(({ key }) => key === $.model.ringed)
+        ? $.evolve({ ringed: null })
+        : $.model,
+  },
+  view: (h, { ringed }) => {
+    const { items, card } = h.reads.paint;
+    return contents(h, [
+      Stands(h, {
+        key: "stands",
+        props: {
+          faces: items.flatMap(({ face }) => (face ? [face] : [])),
+          card,
+          ringed,
+        },
+      }),
+      h.reads.gaps.length
+        ? h.div.attrs({ class: "lf-details-shelf" }).children(
+            h.reads.gaps.map(({ key, label, open }) =>
+              h.button
+                .key(key)
+                .attrs({
+                  ...pressAttributes("proxy", "lf-change-gap"),
+                  id: standInId(key),
+                  tabindex: "-1",
+                  "aria-controls": CHANGE_CARD,
+                  "aria-expanded": open ? "true" : "false",
+                })
+                .on("focusin", BarsMessage.Entered({ key }))
+                .on("focusout", BarsMessage.Left({ key }))
+                .on("click", BarsMessage.Pressed({ key }))
+                .onMount(NameStandIn({ key }))
+                .children(label),
+            ),
+          )
+        : null,
+    ]);
+  },
+});

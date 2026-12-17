@@ -151,7 +151,7 @@ export function hasThreadStops(get          )          {
 // upgrades), and each comment the user began and hasn't sent, by its draft's context
 // (records/drafts.js, the drafts list), placed at its passage or element, so the walk
 // reaches every draft Threads lists. A reply or a rewrite is its thread's, whose stop
-// opens the thread, a resolved one included. A comment whose subject this version no
+// opens the thread, a resolved one included. A comment whose subject this revision no
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
 // through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
@@ -207,7 +207,7 @@ const listNames = ({ keys, drafts }       ) =>
       : { noun: null, qualifier: "threads and drafts" };
 
 // Arrive at one thread a walk chose, by its id: the one arrival both the t/T walk and
-// the queue walk (queue-walk.js) make. It opens the thread at its destination: a
+// the queue walk (on-list-walk.js) make. It opens the thread at its destination: a
 // declared widget outlet first, then the thread margin entry's card, then the floating
 // panel's view of it (records/thread/destination.js).
 //

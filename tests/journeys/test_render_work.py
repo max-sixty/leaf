@@ -26,7 +26,7 @@ from leaf.commands import cli as cli_model
 from leaf.log.event_log import read_events
 from leaf.records import page_data as page_data_model
 from leaf.source.passages import page_passages
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf.source.structure import SourceDocument
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -178,7 +178,10 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
           document.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
         }""")
         page.keyboard.press("c")
-        write(page.locator(".lf-composer leaf-text"), f"Discuss {status} status")
+        write(
+            page.locator(".lf-anchored-comment-box-draft leaf-text"),
+            f"Discuss {status} status",
+        )
         with sending(page, f"the comment on generated {status} status"):
             page.keyboard.press("ControlOrMeta+Enter")
         [comment] = [

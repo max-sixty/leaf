@@ -35,12 +35,12 @@ from interact_support import (
     leaf,
     lock_contention,
     package_findings,
-    publish,
     read_record,
     record_claim,
     registry_refusal,
     serving,
     shipped_payload,
+    stamp_version,
     vendored_at_another_protocol,
     wait_for,
     write_record,
@@ -67,8 +67,8 @@ from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.page import page_instructions
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_gate import browser as browser_model
-from leaf.pages.render_gate.preview import preview_server
+from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check.preview import preview_server
 from leaf.records.revisioning import activate_source
 from leaf.serving.http_assets import page_delivery
 from leaf.source import data as data_model
@@ -119,8 +119,8 @@ def layer_files(page: Path) -> dict[str, bytes]:
     return layer_model.selected_layer(layer_2, page).files
 
 
-def layer_instructions(page: Path) -> dict[str, bytes]:
-    """The instructions the layer `page` selects composes, by file name."""
+def layer_instructions(page: Path) -> dict[str, dict[str, str]]:
+    """The instructions the layer `page` selects composes, by audience and package."""
     record = registry_storage.layer_record(page)
     assert record is not None
     return layer_model.selected_vocabulary(record, page).instructions
@@ -197,7 +197,7 @@ def test_agent_interaction_command_help(regtest):
 def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     """Actual CLI recovery after two user messages arrive in one delivery."""
     page = claimed
-    publish(page)
+    stamp_version(page)
     ids = []
     outputs = []
     references = []
@@ -383,7 +383,7 @@ def test_a_page_a_newer_leaf_initialized_is_refused_whatever_its_shape(claimed):
     file."""
     from leaf.records.event_contracts import write_refusal
 
-    publish(claimed)
+    stamp_version(claimed)
     path = claimed / schema_model.LAYER_FILE
     record = registry_storage.layer_record(claimed)
     assert record is not None
@@ -416,7 +416,7 @@ def test_page_state_refuses_a_layer_this_leaf_cannot_serve(claimed):
     A fresh process, as an agent's is: this one holds the revision `publish`
     captured in memory, under the vocabulary before the change."""
     page_dir = claimed
-    publish(page_dir)
+    stamp_version(page_dir)
     vendored_at_another_protocol(page_dir)
     source = page_dir / "index.html"
     source.write_text(source.read_text().replace("<h2>Plan</h2>", "<h2>Plans</h2>"))
@@ -580,7 +580,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
 
     stamped = written(["page", "stamp", str(page_dir), "--text", "first cut"])
     assert stamped == logged(stamped)
-    assert (stamped["kind"], stamped["version"], stamped["seq"]) == ("note", 1, 1)
+    assert (stamped["kind"], stamped["version"], stamped["seq"]) == ("version", 1, 1)
 
     again = leaf("page", "stamp", page_dir, "--text", "again")
     assert again.exit_code != 0  # nothing changed, so there is no second version
@@ -1391,11 +1391,12 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
     blue, and one for `.away` the panel's away leaf red; a rule for `.choice` would
     outline a playground's own choices the same way.
 
-    The names Leaf writes without its prefix are a library's, on an element Leaf draws
-    for that library to read or style: Pierre's row attributes on lf-diff's own rows,
-    the class markdown-it gives a task item's checkbox, which the composer's editor
-    draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds
-    where to return focus, on the comment field.
+    The names Leaf writes without its prefix are a library's or standard's, on an element
+    Leaf draws for that library to read or style: Pierre's row attributes on lf-diff's own
+    rows, the class markdown-it gives a task item's checkbox, which the comment field's editor
+    draws too, the Effect UI kit's `data-final-focus`, by which its popover finds where to
+    return focus, on the comment field, and WHATWG's `language-json`, which `codeLanguage`
+    (`syntax-tokens.js`) reads to highlight About this page's JSON blocks.
 
     Read from each module's source (`js_facts.mjs`, `marks`), with the classes of each
     control face (`ACTION_FACES`, control-faces.js), so a name built from a dynamic
@@ -1405,6 +1406,7 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
         "data-final-focus",
         "data-line-type",
         "data-overflow",
+        "language-json",
         "task-list-item-checkbox",
     }
     modules = [
@@ -1824,7 +1826,7 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
 
     One selector spelled the same on both sides is what this reads, which is the shape
     a copy takes. Two different selectors that tie on one element are the same defect
-    and cannot be seen in a file; `adopted_sheet_findings` (test_render_gate.py) puts
+    and cannot be seen in a file; `adopted_sheet_findings` (test_render_check.py) puts
     that question to a browser."""
     adopted = _stated_faces(
         schema_model.ASSETS / "runtime" / "chrome.css", only_top_level=True
@@ -2022,7 +2024,7 @@ def test_site_page_accepts_events_across_build_and_container_python_versions(
 ):
     """The build host and serving container can run different Python releases."""
     page = claimed
-    publish(page)
+    stamp_version(page)
     monkeypatch.setattr(sys, "version", "container Python version")
     planned = leaf("page", "init", "--dry-run", page)
     assert planned.exit_code == 0, planned.output
@@ -3976,19 +3978,24 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert theme.index("lf-solo { --lf-block-frame: 1; }") < theme.index(
         ":root { --solo-night: 1; }"
     )
-    instructions = layer_instructions(page)["author.md"].decode()
-    assert instructions == (
-        "# Package `solo`\n\nUse one solo.\n\n# Package `night`\n\nUse after dusk.\n"
-    )
-    assert "Report the result." in layer_instructions(page)["worker.md"].decode()
-    assert "Check the contrast." in layer_instructions(page)["reviewer.md"].decode()
+    instructions = layer_instructions(page)["author"]
+    assert list(instructions) == ["solo", "night"]
+    assert instructions == {
+        "solo": "Use one solo.\n",
+        "night": "Use after dusk.\n",
+    }
+    assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
+    assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
     reading = leaf("page", "vocabulary", page)
     assert reading.exit_code == 0, reading.output
-    assert json.loads(reading.output)["$instructions"] == {
+    vocab_instructions = json.loads(reading.output)["$instructions"]
+    assert list(vocab_instructions) == ["author", "reviewer", "worker"]
+    assert list(vocab_instructions["author"]) == ["solo", "night"]
+    assert vocab_instructions == {
         "author": instructions,
-        "reviewer": "# Package `night`\n\nCheck the contrast.\n",
-        "worker": "# Package `solo`\n\nReport the result.\n",
+        "reviewer": {"night": "Check the contrast.\n"},
+        "worker": {"solo": "Report the result.\n"},
     }
 
     revendored = leaf("page", "init", page)
@@ -4188,7 +4195,11 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     command reference's (panel/page-keys/command-reference.js), and Enter in Menu's and
     Threads' (panel/panel-view.js); ↑ and ↓ between the reference's rows are rows of its
     results' scope. The media viewer lets PhotoSwipe's own `keydown` hook pan the image
-    the user is in (records/media.js), and answers no command there. Another is how
+    the user is in (records/media.js), and answers no command there. The file tree's
+    capture listener (packages/file-tree/widgets/lf-file-tree.js) observes Enter while
+    `@pierre/trees`'s search is open because Trees selects the match and stops
+    propagation inside its shadow root without clicking the row, keeping search text
+    and focus in the field. Another is how
     every drift the keyboard replaced began — a `keydown` beside a display list, the two
     of them free to disagree about which keys the widget answers."""
     sources = [
@@ -4217,6 +4228,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "command-reference.js": 1,
         "panel-view.js": 1,
         "media.js": 1,
+        "lf-file-tree.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
         "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "
@@ -4441,14 +4453,16 @@ def test_every_bundled_package_says_when_to_select_it():
 
 def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path):
     """`leaf page vocabulary` is the one home for composed package instructions
-    under `$instructions` (by audience) alongside widget declarations, without
-    adding `$instructions` to the underlying served registry or duplicating them
-    in `leaf page instructions`."""
+    under `$instructions` (audience -> package -> Markdown) alongside widget
+    declarations, without adding `$instructions` to the underlying served registry
+    or duplicating them in `leaf page instructions`."""
     result = leaf("page", "vocabulary", instruction_page)
     assert result.exit_code == 0, result.output
     vocab = json.loads(result.output)
-    assert set(vocab["$instructions"]) == {"author", "coordinator"}
-    assert "Shared composition instructions." in vocab["$instructions"]["author"]
+    assert vocab["$instructions"] == {
+        "author": {"instructed": "Shared composition instructions.\n"},
+        "coordinator": {"instructed": "Assign the selected work.\n"},
+    }
     assert "lf-instruction-owner" in vocab
     # Underlying candidate registry stays free of CLI-only `$instructions`.
     assert (
@@ -4642,7 +4656,7 @@ def test_selected_instructions_cover_dependencies_without_loading_unused_vocabul
     assert selected["producer"] == (
         "# Data contract `instruction-records`\n\nSupply records in one snapshot.\n"
     )
-    assert author.count("# Vocabulary `lf-instruction-owner`") == 1
+    assert author.count("# Element `lf-instruction-owner`") == 1
     # A widget holding a contract's value selects the contract as one reading it does.
     holder = page_instructions(instruction_page, entries=("lf-instruction-unused",))
     assert (

@@ -213,7 +213,7 @@ def open_seat_box(page, host):
     outlet and the comment box now standing in it."""
     seat = page.locator(f"{host} {SEAT}")
     page.locator(f"{host} .lf-test-comment").click()
-    box = seat.locator(".lf-fab-input")
+    box = seat.locator(".lf-response-control")
     expect(box).to_be_focused()
     return seat, box
 
@@ -473,7 +473,7 @@ HOLD_MOTION = """
 # away from that edge, and the card Send opens keeps it.
 HELD_EDGE = """() => document.querySelector("script[data-lf-entry]")
   .lfFloatingSelections()
-  .find((selection) => selection.floating.matches(".lf-fab-bar")).edges.left"""
+  .find((selection) => selection.floating.matches(".lf-anchored-comment-box")).edges.left"""
 # Every shape the decision predicate has to tell apart, on one page: four things the page is
 # waiting on the user for, one the user has answered (`serve_obligations` logs the pick,
 # since markup alone answers nothing), and, beneath them, one of each way of not being one.
@@ -545,7 +545,7 @@ HONORED_PICK = {
     "author": "user",
     "revision": 1,
     "widget": "honored",
-    "action": "choose",
+    "verb": "choose",
     "detail": {"value": ["hon-tiers"]},
     "answered": True,
 }
@@ -666,7 +666,7 @@ MESSAGE_ROOM_PAGE = leaf_page(
 
 
 # What each item of the panel's On view says, as On Me's card or On <agent>'s line: its
-# obligation's id, the list it stands in ("you", "agent" or "done"), its title, its
+# obligation's id, the list it stands in ("user", "agent" or "done"), its title, its
 # prompt where its card is open, and what it says of its ending (such as "Answered: …"),
 # each null where the item has none, and its box.
 ON_ITEM_SAYS = """() => [...document.querySelectorAll(

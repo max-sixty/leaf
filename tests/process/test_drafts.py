@@ -6,7 +6,7 @@ the page and reaches no part of what the agent reads."""
 import json
 
 from click.testing import CliRunner
-from interact_support import fetch, publish, server  # noqa: F401 (fixture)
+from interact_support import fetch, server, stamp_version  # noqa: F401 (fixture)
 
 from leaf.base import page_memory as page_memory_model
 from leaf.commands import cli as cli_model
@@ -125,7 +125,7 @@ def test_a_cancel_preserves_a_held_reply_missing_from_the_tab_s_edit(tmp_path):
 
 def test_admitting_a_send_settles_the_generation_it_carries(server, page_dir):  # noqa: F811
     """The send settles its own generation in every tab and device, and only that one."""
-    publish(page_dir)
+    stamp_version(page_dir)
     for context, attempt in (
         ("general", "sent-attempt-00001"),
         ("reply:other", "kept-attempt-00001"),
@@ -166,7 +166,7 @@ def test_a_draft_moves_the_tabs_news_and_nothing_the_page_or_agent_reads(
 ):
     """A keystroke's write is news to the page's tabs, which read it from the document
     and `/api/drafts`, and no part of the page's reading or of `page state`."""
-    publish(page_dir)
+    stamp_version(page_dir)
     words = "A thought the user hasn't sent."
     before = json.loads(fetch(f"{server}/api/news")[1])
     status, body = fetch(
@@ -197,7 +197,7 @@ def test_a_draft_moves_the_tabs_news_and_nothing_the_page_or_agent_reads(
 
 
 def test_a_draft_of_the_wrong_shape_is_refused(server, page_dir):  # noqa: F811
-    publish(page_dir)
+    stamp_version(page_dir)
     status, body = fetch(
         f"{server}/api/draft",
         data=json.dumps(

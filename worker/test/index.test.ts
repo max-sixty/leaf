@@ -1792,7 +1792,7 @@ describe("website event analytics", () => {
             id: eventId,
             attempt,
             kind: "action",
-            action: "choose",
+            verb: "choose",
             revision: 2,
             detail: { private: "not analytics" },
           },
@@ -1803,7 +1803,7 @@ describe("website event analytics", () => {
                 id: eventId,
                 attempt,
                 kind: "action",
-                action: "choose",
+                verb: "choose",
                 revision: 2,
                 detail: { private: "not analytics" },
               },
@@ -1835,7 +1835,7 @@ describe("website event analytics", () => {
       kind: "action",
       attempt,
       widget: "private-widget-id",
-      action: "choose",
+      verb: "choose",
       revision: 2,
       detail: { private: "user input" },
     });
@@ -3005,7 +3005,7 @@ describe("website page agent", () => {
             needs_reply: true,
             state: {
               events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-              activity: { obligations: [`update:${eventId}`] },
+              activity: { obligations: [eventId] },
             },
           });
         }
@@ -3092,7 +3092,7 @@ describe("website page agent", () => {
           needs_reply: true,
           state: {
             events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { obligations: [`update:${eventId}`] },
+            activity: { obligations: [eventId] },
           },
         }),
       )
@@ -3141,7 +3141,7 @@ describe("website page agent", () => {
           needs_reply: true,
           state: {
             events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { obligations: [`update:${eventId}`] },
+            activity: { obligations: [eventId] },
           },
         }),
       )

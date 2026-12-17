@@ -153,7 +153,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Layer,
   ListNavigation,
@@ -165,12 +164,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  moveScrollerBy,
-  pageScroller,
-  scrollToEnd,
-  scrollLimit,
-} from "../../dom/scrolling.js";
+import { moveScrollerBy, scrollToEnd, scrollLimit } from "../../dom/scrolling.js";
 import {
   type AtomRead,
   createStateAtom,
@@ -233,7 +227,7 @@ import {
 } from "../../lib/shadow-tree.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
 import {
   cardsDrawnAtom,
@@ -294,7 +288,7 @@ type PlacementSession = {
   entry: string;
   width: number | null;
   wide: boolean;
-  scroller: Element;
+  context: Node | null;
   followed: boolean;
 };
 
@@ -333,16 +327,12 @@ const MarginCardProps = Schema.Struct({
 });
 type MarginCardProps = (typeof MarginCardProps)["Type"];
 
-// Where the user stands among the card's tab stops, as its focus last moved: at the
-// first, which Shift+Tab leaves for the entry, and at the last, which Tab leaves past it.
-const CardEdge = Schema.Struct({ first: Schema.Boolean, last: Schema.Boolean });
-type CardEdge = typeof CardEdge.Type;
-const AWAY: CardEdge = { first: false, last: false };
-
 const MarginCardModel = Schema.Struct({
   // Keeps the last shown thread inert while the closing opacity transition plays.
   fading: ShownCard,
-  edge: CardEdge,
+  // Whether focus, as it last moved, stands on the card's first tab stop, which
+  // Shift+Tab leaves for the entry (`cardKeys`).
+  first: Schema.Boolean,
 });
 
 const MarginCardMessage = UiSchema.TaggedEnum({
@@ -357,31 +347,29 @@ const MarginCardMessage = UiSchema.TaggedEnum({
   // What the thread's reply box holds changed, which the line the card keeps still
   // may follow (`keptLine`).
   ReplyChanged: {},
-  MovedFocus: { edge: CardEdge },
+  MovedFocus: { first: Schema.Boolean },
   PressedKey: { command: Schema.String },
 });
 
 /** The key scope the card carries, which says the user is in it. */
 export const CARD_SCOPE = "margin.card";
 
-// Where `node` stands among the tab stops of `card` (`CardEdge`).
-const edgeIn = (card: Element, node: Element | null): CardEdge => {
-  if (!node || !under(node, card)) return AWAY;
-  const beside = tabStops(card)
-    .filter((stop) => stop !== node && !renderedUnder(node, stop))
-    .map((stop) => Math.sign(renderedOrder(stop, node)));
-  return { first: !beside.includes(-1), last: !beside.includes(1) };
-};
+// Whether `node` is the first of the card's tab stops.
+const firstIn = (card: Element, node: Element | null) =>
+  node !== null &&
+  under(node, card) &&
+  !tabStops(card).some(
+    (stop) =>
+      stop !== node && !renderedUnder(node, stop) && renderedOrder(stop, node) < 0,
+  );
 
-// The card's half of its Tab order, which the margin's entry completes
-// (`openerRows`): from the card's first stop Shift+Tab goes back onto the entry the card
-// hangs from, and from its last Tab goes on past that entry, as though the card stood
-// right after it.
-const cardKeys = (
-  threadKey: string,
-  opener: boolean,
-  { first, last }: CardEdge,
-): KeyScope => ({
+// The card stands in the chrome right after the margin's rail, which holds the entry
+// it hangs from, so the browser's own Tab order goes from the rail's stop into the card
+// and on from its last stop past the rail, as a popover's goes after its invoker
+// (`MarginChromeView`). The rail's one stop is the entry only while the user stands on
+// it, so from the card's first stop Shift+Tab goes back onto the entry the card hangs
+// from rather than onto whatever row holds the rail's stop.
+const cardKeys = (threadKey: string, opener: boolean, first: boolean): KeyScope => ({
   scope: CARD_SCOPE,
   of: threadKey,
   stands: "around",
@@ -394,15 +382,6 @@ const cardKeys = (
       repeat: true,
       listed: "keys",
       does: opener && first ? "runs" : "unavailable",
-    },
-    {
-      command: "margin.card.onward",
-      keys: ["Tab"],
-      title: "on past the margin entry",
-      native: true,
-      repeat: true,
-      listed: "keys",
-      does: opener && last ? "runs" : "unavailable",
     },
   ],
 });
@@ -573,17 +552,6 @@ export function createMarginCard({
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
   // them again; its thread's card moves its own (card.ts, `cardsDrawnAtom`).
   const cardDrawn = invalidation();
-  const stopsBeside = (root: Element, at: Element, side: number) =>
-    tabStops(root).filter(
-      (stop) =>
-        stop !== at &&
-        !renderedUnder(at, stop) &&
-        Math.sign(renderedOrder(stop, at)) === side,
-    );
-  const onOpener = (get: AtomRead) => {
-    const control = openerControl(get);
-    return control !== null && focused(get) === control;
-  };
 
   function stepPreviewThread(step: -1 | 1) {
     const shown = readAtom(shownCardAtom);
@@ -631,47 +599,6 @@ export function createMarginCard({
     ),
   );
   const CardProps = UiAtom.share(cardPropsAtom, { name: "MarginCardProps" });
-
-  // The entry's half of the card's Tab order (`cardKeys`), which the margin reports with
-  // its own keys: on the entry the card hangs from, Tab goes into the card, and
-  // Shift+Tab goes on back past it where the card stands just before the entry in the
-  // chrome's order, as the browser's own Shift+Tab goes on from there.
-  const openerRows = (get: AtomRead): KeyRow[] => {
-    const does = get(shownCardAtom) && onOpener(get) ? "runs" : "unavailable";
-    return [
-      {
-        command: "margin.card.enter",
-        keys: ["Tab"],
-        title: "into the thread card",
-        repeat: true,
-        listed: "keys",
-        does,
-      },
-      {
-        command: "margin.card.over",
-        keys: ["Shift+Tab"],
-        title: "back past the thread card",
-        native: true,
-        repeat: true,
-        listed: "keys",
-        does,
-      },
-    ];
-  };
-  const pressOpener = (command: string) => {
-    const card = cardElement();
-    if (!card) return;
-    if (command === "margin.card.enter") {
-      const [target] = tabStops(card);
-      if (target) focusDestination(target, "step");
-      return;
-    }
-    const opener = openerControl(readAtom);
-    const chrome = closestAcross(card, ".lf-chrome");
-    const before = opener && chrome && stopsBeside(chrome, opener, -1).at(-1);
-    if (command === "margin.card.over" && under(before, card))
-      focusDestination(card, "return");
-  };
 
   function keptLine(card: Element, side: Side) {
     const active = focused(readAtom);
@@ -782,14 +709,14 @@ export function createMarginCard({
         Effect.map(AtomRegistry.AtomRegistry, (registry) =>
           Stream.callback<typeof MarginCardMessage.Type>((queue) =>
             Effect.gen(function* () {
-              // Where focus stands among the card's stops, which its keys read
+              // Whether focus stands on the card's first stop, which its keys read
               // (`cardKeys`).
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
                   const moved = (node: Element | null) =>
                     Queue.offerUnsafe(
                       queue,
-                      MarginCardMessage.MovedFocus({ edge: edgeIn(card, node) }),
+                      MarginCardMessage.MovedFocus({ first: firstIn(card, node) }),
                     );
                   moved(focused(readAtom));
                   return onCurrentLocation((node) => moved(node));
@@ -1029,7 +956,7 @@ export function createMarginCard({
                   entry: intent.entryKey,
                   width: null,
                   wide: false,
-                  scroller: pageScroller,
+                  context: null,
                   followed: false,
                 };
                 session = created;
@@ -1187,9 +1114,10 @@ export function createMarginCard({
                 }
                 const boundary = commentBoundary({
                   scroller: place.scroller,
+                  context: place.contextNode,
                   at: { x: place.column ?? place.extent.left, y: place.row },
                 });
-                active.scroller = place.scroller;
+                active.context = place.contextNode;
                 if (!boundary.width || !boundary.height) {
                   void floatingUi().then((ui) => stillCurrent() && watch(ui));
                   return false;
@@ -1413,7 +1341,7 @@ export function createMarginCard({
                         grip,
                         bounds: (() =>
                           commentBoundary({
-                            scroller: session?.scroller,
+                            context: session?.context,
                           })) as GripBounds,
                         dropped: (box) => {
                           const active = session;
@@ -1571,17 +1499,14 @@ export function createMarginCard({
         return Component.noop;
       }),
   );
-  // A key asked to leave the card for the entry it hangs from: back onto it, or on past
-  // it, as the browser's Tab goes on from there.
-  const LeaveForOpener = Command.make(
-    "MarginCard.leaveForOpener",
-    { args: { onward: Schema.Boolean } },
-    ({ onward }) =>
-      Effect.sync(() => {
-        const target = visibleOpener(readAtom);
-        if (target) focusDestination(target, onward ? "return" : "step");
-        return Component.noop;
-      }),
+  // Shift+Tab from the card's first stop goes back onto the entry it hangs from
+  // (`cardKeys`).
+  const LeaveForOpener = Command.make("MarginCard.leaveForOpener", { args: {} }, () =>
+    Effect.sync(() => {
+      const target = visibleOpener(readAtom);
+      if (target) focusDestination(target, "step");
+      return Component.noop;
+    }),
   );
 
   const MarginCard = Html.component({
@@ -1590,7 +1515,7 @@ export function createMarginCard({
     model: MarginCardModel,
     message: MarginCardMessage,
   }).make({
-    init: () => ({ fading: null, edge: AWAY }),
+    init: () => ({ fading: null, first: false }),
     onPropsChange: (props, previous) => {
       if (props.shown === null && previous.shown !== null)
         return MarginCardMessage.Closing({ snapshot: previous.shown });
@@ -1611,19 +1536,17 @@ export function createMarginCard({
       OpenedInPanel: ($, { id }) => $.run(OpenInPanel.make({ id })),
       Dismissed: ($) => $.run(Act.make({ act: "dismiss" })),
       ReplyChanged: ($) => $.run(Act.make({ act: "reply" })),
-      MovedFocus: ($, { edge }) =>
-        Equal.equals(edge, $.model.edge) ? $.model : $.evolve({ edge }),
+      MovedFocus: ($, { first }) =>
+        first === $.model.first ? $.model : $.evolve({ first }),
       // A press the card's keys still offer.
       PressedKey: ($, { command }) => {
         const { shown, opener } = $.props;
         const row = shown
-          ? cardKeys(shown.threadKey, opener, $.model.edge).rows.find(
+          ? cardKeys(shown.threadKey, opener, $.model.first).rows.find(
               (one) => one.command === command,
             )
           : undefined;
-        return row?.does === "runs"
-          ? $.run(LeaveForOpener.make({ onward: command === "margin.card.onward" }))
-          : $.model;
+        return row?.does === "runs" ? $.run(LeaveForOpener.make({})) : $.model;
       },
     },
     view: (h, model) => {
@@ -1652,7 +1575,9 @@ export function createMarginCard({
           shown
             ? KeyScopeRows(h, {
                 key: "keys",
-                props: { scope: cardKeys(shown.threadKey, h.props.opener, model.edge) },
+                props: {
+                  scope: cardKeys(shown.threadKey, h.props.opener, model.first),
+                },
                 onEmit: {
                   Pressed: ({ command }) => MarginCardMessage.PressedKey({ command }),
                 },
@@ -1709,9 +1634,12 @@ export function createMarginCard({
     },
   });
 
-  // The margin's chrome (annotations/margin-chrome.js): the card, which its thread asks
-  // the margin's growth rule as it decides (card.ts, `FloatingThread`), and after it the
-  // rail (margin-rail.js), with what follows the page's readings for them (`follows`).
+  // The margin's chrome (annotations/margin-chrome.js): the rail (margin-rail.js), and
+  // after it the card, which its thread asks the margin's growth rule as it decides
+  // (card.ts, `FloatingThread`), with what follows the page's readings for them
+  // (`follows`). The card follows the rail so that Tab reaches it from the rail's stop
+  // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
+  // which paints over the other.
   // Its Subscriptions, Mounts and Commands run on the Scheduler of the context this
   // layer is built in rather than of the root that draws it, so it brings Effect UI's
   // sync Scheduler, as the widget seats' does (host/widget-seat.js, `seatLayer`): what
@@ -1731,8 +1659,8 @@ export function createMarginCard({
       update: {},
       view: (h) =>
         contents(h, [
-          MarginCard(h, { key: "card", props: h.reads.card }),
           rail(h, { key: "rail", props: {} }),
+          MarginCard(h, { key: "card", props: h.reads.card }),
         ]),
     });
     return MarginChrome.toLayer(
@@ -1914,8 +1842,6 @@ export function createMarginCard({
         ) ?? null
       );
     },
-    openerRows,
-    pressOpener,
     show,
     setIntent,
     close,

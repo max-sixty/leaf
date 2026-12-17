@@ -87,7 +87,10 @@ import { carriersOf } from "../readings/scroll-containers.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { barAnchor, composerDraft } from "./composing/comment-bar.js";
+import {
+  boxAnchor,
+  anchoredCommentBoxDraft,
+} from "./composing/anchored-comment-box.js";
 import {
   contents,
   elementRef,
@@ -181,7 +184,7 @@ const markReadingAtom = Atom.make((get)              => {
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
-  const draft = composerDraft(get);
+  const draft = anchoredCommentBoxDraft(get);
   const resolved = draft.anchor ? pendingPlacement(get) : null;
   if (resolved) remember(resolved);
   const drafted = Boolean(resolved && resolved.status !== "outdated") && !draft.drawing;
@@ -194,7 +197,7 @@ const markReadingAtom = Atom.make((get)              => {
       : null;
   // The comment box's target, while no box is open on it: an element it names, which
   // takes a press.
-  const active = draft.open ? null : get(barAnchor.atom);
+  const active = draft.open ? null : get(boxAnchor.atom);
   if (active?.element) followId(get, active.element);
   const action = active && !active.quote ? resolveAnchor(active) : null;
   if (action) remember(action);
@@ -700,8 +703,8 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
       // are floats. Asked at the rounded point, it can answer a different thread than the
       // marks' aim just promised at the true one: a quote lit up under the hand and a
       // press on it opening nothing. A click with no press behind it carries 0,0 rather
-      // than a position (`offer` calls click() to supply the keys a span doesn't come
-      // with), and the record would answer for wherever the pointer is parked, so that
+      // than a position (a key's press calls click(), supplying the keys a span doesn't
+      // come with), and the record would answer for wherever the pointer is parked, so that
       // one reads the event.
       //
       // The press picked words where they stood, and the thread opens without travel, so

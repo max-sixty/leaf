@@ -21,8 +21,8 @@ from interact_support import (
     Prose,
     append_carried_log_record,
     append_command,
-    publish,
     shipped_core_registry,
+    stamp_version,
     yaml_document,
 )
 
@@ -231,7 +231,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     """Measure real built delivery envelopes for three common turns, including
     a thread with superseded progress messages and a summary so digest pruning
     shows directly in the budget ledger."""
-    publish(page)
+    stamp_version(page)
     # Admitted, so the comment records the element its anchor names (`about`).
     comment = append_command(
         page,
@@ -347,7 +347,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -634,7 +634,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ts": long_ago,
             "detail": None,
             "detail_source": None,
-            "obligations": [{"id": "update:u1"}],
+            "obligations": [{"id": "u1"}],
         },
     )
 

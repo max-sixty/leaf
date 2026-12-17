@@ -40,7 +40,7 @@ from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.records.reply_phases import turn_phases
 from leaf.serving.served_state.page import tab_events
-from leaf.source.render_checks import HANDOVER_DEADLINE_MS, OUTSTANDING
+from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.commands.journey import chart as journey_chart
@@ -594,7 +594,7 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
             "opened": picked_up,
             "titled": titled,
             "progress": progress,
-            "published": replied - 500,
+            "activated": replied - 500,
             "answered": replied,
         }
         comment = {
@@ -887,7 +887,7 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
     )
 
     stopped = page_state(page_dir)
-    assert stopped["activity"]["obligations"] == [f"update:{comment['id']}"]
+    assert stopped["activity"]["obligations"] == [comment["id"]]
     assert not journey.still_answering(stopped, comment["id"])
 
 
@@ -898,7 +898,7 @@ def test_the_deploy_gate_stops_waiting_on_a_page_with_no_agent_on_the_comment():
     behind it. Extending the wait there would spend the step's whole budget to raise
     the failure it could already raise.
     """
-    owed = ["update:comment-id"]
+    owed = ["comment-id"]
     for standing in (("waiting", None), ("stalled", "stopped"), ("stalled", "quiet")):
         state = dict(zip(("state", "reason"), standing, strict=True))
         assert not journey.still_answering(
@@ -1048,7 +1048,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
             "presence": "here",
             "state": "running",
             "reason": None,
-            "obligations": ["update:comment-id"],
+            "obligations": ["comment-id"],
         },
         "events": [
             {
@@ -1155,7 +1155,7 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
         "milestones"
     ]
     assert milestones["titled"]["elapsed_s"] > 0
-    assert "published" not in milestones
+    assert "activated" not in milestones
 
 
 def test_an_agent_turn_splits_into_delivery_model_and_tool_phases():

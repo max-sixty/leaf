@@ -39,7 +39,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -80,11 +80,11 @@ def test_the_covered_words_gate_reads_a_chart_s_labels_and_what_is_shown(
               document.querySelector('main').append(box);
             }"""
         )
-        assert render_checks_model.evaluate_probe(page, "coveredWords") == []
+        assert render_probes_model.evaluate_probe(page, "coveredWords") == []
         page.locator("#saved-state").evaluate("node => node.style.display = 'inline'")
-        assert render_checks_model.evaluate_probe(page, "coveredWords")
+        assert render_probes_model.evaluate_probe(page, "coveredWords")
         page.locator("#saved-state").evaluate("node => node.style.display = 'none'")
-        assert render_checks_model.evaluate_probe(page, "coveredWords") == []
+        assert render_probes_model.evaluate_probe(page, "coveredWords") == []
         page.locator("#states").evaluate("box => box.remove()")
 
     with subtests.test("a tick naming its month on a second line"):
@@ -119,8 +119,8 @@ def test_the_covered_words_gate_reads_a_chart_s_labels_and_what_is_shown(
         )
         # The same named reading with its same-label hold disabled.
         held, reported = (
-            render_checks_model.evaluate_probe(page, "coveredWords"),
-            render_checks_model.evaluate_probe(
+            render_probes_model.evaluate_probe(page, "coveredWords"),
+            render_probes_model.evaluate_probe(
                 page, "coveredWords", {"holdLabelLines": False}
             ),
         )
@@ -158,7 +158,7 @@ def test_the_covered_words_gate_reads_a_chart_s_labels_and_what_is_shown(
         for scrolled in (False, True):
             if scrolled:
                 page.locator("#c-line").scroll_into_view_if_needed()
-            covered = render_checks_model.evaluate_probe(page, "coveredWords")
+            covered = render_probes_model.evaluate_probe(page, "coveredWords")
             assert [f for f in covered if {f["words"], f["covered"]} == set(moved)], (
                 f"two of a chart's labels stood on each other unreported: {covered}",
                 scrolled,
@@ -176,7 +176,7 @@ def test_a_chart_wears_the_page_s_colors_and_turns_over_with_the_scheme(browser,
     painted values would fail here and pass every static check.
 
     Before that, two readings of the same page. A chart that drew nothing still has a
-    box and no console error, so the render gate passes it: each body makes a different
+    box and no console error, so the render check passes it: each body makes a different
     shape of call — rows handed to a mark, a faceted mark, marks stacked by Plot, a line
     over ISO dates on a time scale, dots — and each is counted rather than merely found,
     because a call that lost its data would still draw axes. And a drawing is one
@@ -479,7 +479,7 @@ def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
     page.evaluate("() => import('/vendor/plot.esm.js').then(() => true)")
     held.pop().continue_()
     page.unroute("**/widgets/lf-chart.js")
-    render_checks_model.wait_until_ready(page)
+    render_probes_model.wait_until_ready(page)
     heights = """() => Object.fromEntries(['c-short', 'c-tall'].map(id => [id,
         Number(document.querySelector(`#${id} svg[role=img]`).getAttribute('height'))]))"""
     drawn_for_room = """() => ['c-short', 'c-tall'].every(id => {
@@ -826,7 +826,7 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     width = svg.get_attribute("width")
     chart.evaluate("el => { el.style.width = `${el.clientWidth - 80}px`; }")
     expect(svg).not_to_have_attribute("width", width)
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     expect(preview).to_be_hidden()
     expect(ring).to_be_hidden()
     # A key's step is the user aiming again: it steps on from the point Escape put
@@ -878,7 +878,7 @@ def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
     # Focus by Tab puts the reader on the first point, so the step below goes to the
     # second; its ring says the chart has taken that focus in.
     expect(chart.locator(".lf-chart-at circle")).to_be_visible()
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
 
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.press("ArrowDown")
@@ -942,7 +942,7 @@ def test_a_line_chart_s_step_says_its_place_while_its_series_runs_past_the_windo
     assert top < 0 and bottom > height, (
         "the tall chart's drawing doesn't fill the window"
     )
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
@@ -989,7 +989,7 @@ def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, s
                    scrollBy(0, r.top + r.height / 2 - innerHeight / 2);
                    el.focus({preventScroll: true}); }"""
     )
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
@@ -1076,9 +1076,9 @@ def test_after_a_click_on_the_chart_the_next_point_shows_its_preview(
 def test_a_chart_s_author_picks_which_marks_say_their_values_and_their_words(
     browser, serve
 ):
-    """Where an author gives some marks Plot's `tip`, only those and marks with a `title`
-    channel say their values; a mark's `title` channel says its own words, its first line
-    as the name and the rest beneath, with no platform tooltip beside them."""
+    """Where an author gives some marks Plot's `tip` or a `title` channel, only those say
+    their values; a mark's `title` channel says its own words, its first line as the name
+    and the rest beneath, with no platform tooltip beside them."""
     picked = chart_markup(
         "picked",
         """{
@@ -1410,7 +1410,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     that draws no shape for it. Each comment names its point by its datum."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
-    quote = page.locator("#lf-composer-quote")
+    quote = page.locator("#lf-anchored-comment-box-quote")
 
     # The pointer's comments come before the line's, since the card a send opens beside
     # the line's point stands over the dots below it. The reader reads the dot's value, which stays up under Alt, and puts the bin's
@@ -1430,7 +1430,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
             expect(preview).to_be_hidden()
         page.keyboard.down("Alt")
         if not escaped:
-            render_checks_model.rendered(page)
+            render_probes_model.rendered(page)
             assert said(page) == words.split(", "), chart
         # The aim stands on the ring round a dot, and on the bar Plot drew for a bin.
         aimed = page.locator("[data-lf-aimed]")
@@ -1458,7 +1458,7 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     assert said(page) == ["week May 11, 2026", "team frontend", "hours 21"]
     # The points the keys reached join no list a reader picks from: each chart offers a
     # screen reader a response to the whole chart and to each of its axes.
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     expect(page.locator(".lf-visual-action")).to_have_text(
         [
             *("Respond to chart", "Respond to y axis, hours", "Respond to x axis"),
@@ -1515,7 +1515,9 @@ def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
     assert said(page) == ["week 3", "sessions 8,412"]
     page.mouse.click(x, y + 25)
     page.keyboard.up("Alt")
-    expect(page.locator("#lf-composer-quote")).not_to_have_text(re.compile("week"))
+    expect(page.locator("#lf-anchored-comment-box-quote")).not_to_have_text(
+        re.compile("week")
+    )
     page.keyboard.type("Why does it rise?")
     with sending(page, "the chart's comment"):
         page.keyboard.press("Enter")
@@ -1561,7 +1563,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     entry, and over a text the chart draws, such as the axis's title or a label, at
     that text, and Alt and a click comment on each, named by the axis or by its words.
     A label whose words the chart says twice names neither copy, so Alt there aims at
-    the whole chart. The target picker and a screen reader's responses offer the axes
+    the whole chart. Select mode and a screen reader's responses offer the axes
     and the legend's entries."""
     body = """{
   ariaLabel: "Hours by week for two teams, both peaking in week 2",
@@ -1585,7 +1587,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     )
     chart = page.locator("#p-parts")
     expect(chart.locator("svg[role=img]")).to_be_visible()
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     expect(page.locator(".lf-visual-action")).to_have_text(
         [
             "Respond to chart",
@@ -1595,16 +1597,16 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
             "Respond to x axis, week",
         ]
     )
-    quote = page.locator("#lf-composer-quote")
+    quote = page.locator("#lf-anchored-comment-box-quote")
     # The picker's hint stands by its target's upper-left corner
     # (readings/key-badges/hints.js, `seatHints`).
     axis = chart.locator(".lf-chart-axis").nth(1).bounding_box()
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint[data-lf-hint-code]")
+    hints = page.locator(".lf-select-mode-hint[data-lf-hint-code]")
     expect(hints).not_to_have_count(0)
     code = page.evaluate(
         """({x, y}) => [...document.querySelectorAll(
-            '.lf-target-picker-hint[data-lf-hint-code]')].find((hint) => {
+            '.lf-select-mode-hint[data-lf-hint-code]')].find((hint) => {
           const box = hint.getBoundingClientRect();
           return Math.abs(box.top - y) < 40 && Math.abs(box.left - x) < 60;
         })?.dataset.lfHintCode""",
@@ -1614,7 +1616,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     page.keyboard.type(code)
     expect(quote).to_have_text("\u00a7 chart \u00b7 x axis, week")
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     aimed = page.locator("[data-lf-aimed]")
     for shown, words, visual in (
         (
@@ -1669,7 +1671,7 @@ def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, s
     page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
-    quote = page.locator("#lf-composer-quote")
+    quote = page.locator("#lf-anchored-comment-box-quote")
     page.mouse.move(*_shape_middle(page, "p-dots", 0))
     waited_out(page)
     page.locator("#before").focus()
@@ -1683,7 +1685,7 @@ def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, s
     expect(page.locator(PREVIEW)).to_be_hidden()
     expect(chart.locator(".lf-chart-at")).to_be_hidden()
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(quote).not_to_have_text(re.compile("week"))
 
 
@@ -1714,7 +1716,7 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     # A dot's and a vertex's comment wears a ring round its datum; a bin's is marked on
     # the bar Plot drew, and takes no ring.
     def stands_on_its_datum():
-        render_checks_model.rendered(page)
+        render_probes_model.rendered(page)
         for chart in POINT_IDS:
             drawn = page.evaluate(
                 DATUM_AT, [chart, POINT_SHAPES.get(chart), index[chart]]
@@ -1862,8 +1864,8 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, s
     page = open_page(browser, url)
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
-    composer = page.locator(".lf-composer")
-    quote = page.locator("#lf-composer-quote")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
+    quote = page.locator("#lf-anchored-comment-box-quote")
     page.locator("#before").focus()
     page.keyboard.press("Tab")
     page.keyboard.press("Tab")
@@ -1871,10 +1873,10 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, s
     page.keyboard.press("ArrowRight")
     assert said(page) == ["week 2", "sessions 5,200"]
     page.keyboard.press("c")
-    expect(composer).to_be_visible()
+    expect(anchored_comment_box).to_be_visible()
     expect(quote).to_have_text("\u00a7 chart \u00b7 week 2, sessions 5,200")
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     expect(chart).to_be_focused()
     # A focus handed back opens no tooltip, and the ring stands on the point.
     expect(chart.locator(".lf-chart-at")).to_be_visible()
@@ -1886,7 +1888,7 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, s
     expect(page.locator(PREVIEW)).to_be_hidden()
     expect(chart.locator(".lf-chart-at")).to_be_hidden()
     page.keyboard.press("c")
-    expect(composer).to_be_visible()
+    expect(anchored_comment_box).to_be_visible()
     expect(quote).not_to_have_text(re.compile("week"))
     page.keyboard.press("Escape")
     expect(chart).to_be_focused()
@@ -1896,7 +1898,7 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, s
     assert said(page) == ["week 3", "sessions 8,412"]
     page.keyboard.press("c")
     expect(page.locator(".lf-page-thread .lf-thread-reply leaf-text")).to_be_focused()
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
 
 def _seeded(serve, *anchors):
@@ -1943,10 +1945,10 @@ def test_leaving_a_pointed_comment_hands_focus_to_its_point(browser, serve):
     page.keyboard.down("Alt")
     page.mouse.click(x, y)
     page.keyboard.up("Alt")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.mouse.move(2, 2)
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect(chart).to_be_focused()
     _stands_on(page, chart, "week 3", 2)
 
@@ -2012,7 +2014,7 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
         ".lf-thread-reply leaf-text"
     )
     expect(reply).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
 def _c_title_names_the_thread(page, on_thread):
@@ -2061,7 +2063,7 @@ def test_c_as_focus_arrives_takes_the_point_the_chart_settles_on(browser, serve)
     expect(page.locator("#p-dots")).to_be_focused()
     expect(page.locator(PREVIEW).locator(".lf-preview-word")).to_have_text("week 1")
     page.keyboard.press("c")
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "\u00a7 chart \u00b7 week 1, sessions 4,100"
     )
 
@@ -2076,7 +2078,7 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
     assert said(page)[0] == "week 2"
     _c_title_names_the_thread(page, False)
     page.keyboard.press("c")
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "\u00a7 chart \u00b7 week 2, sessions 5,200"
     )
     page.keyboard.press("Escape")
@@ -2086,7 +2088,7 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
     _c_title_names_the_thread(page, True)
     page.keyboard.press("c")
     expect(page.locator(".lf-page-thread .lf-thread-reply leaf-text")).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
 def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):

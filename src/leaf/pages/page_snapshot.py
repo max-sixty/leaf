@@ -92,7 +92,7 @@ class PageSnapshot:
     def events(self) -> list[dict]:
         return list(self.context.events)
 
-    def published_versions(self, events: list[dict]) -> set[int]:
+    def stamped_versions(self, events: list[dict]) -> set[int]:
         return {item["version"] for item in self.context.versions}
 
     def served_document(self) -> tuple[RevisionArtifact, int, int | None]:
@@ -139,17 +139,17 @@ def capture_page_snapshot(
     """Freeze a candidate and every page authority it is projected against.
 
     The log, the list of revisions it can name, the stored data and the page's
-    presence are read together under the page's append lease, which every gesture
+    presence are read together under the page's append lease, which every update
     waits for. A host publishing from an existing transition lends its held
     transaction. Other callers take the lease for those reads alone, so a capture
-    holds up a gesture only while it reads them (root `AGENTS.md`,
+    holds up an update only while it reads them (root `AGENTS.md`,
     "Responsiveness"). The capture executes the candidate before it takes the lease,
     since that reads nothing of the log. It reads no other revision: the snapshot
     reads each one its server is asked for (`PageSnapshot`).
 
     `log` and `data` are the part of the page's log and stored data to freeze in
     place of all of them, which every reading of the capture folds from
-    (`exporting`, `render_gate.messages`).
+    (`exporting`, `render_check.messages`).
     """
     if artifact is not None and artifact.html != document.data:
         raise ValueError("preview artifact does not contain the checked document")

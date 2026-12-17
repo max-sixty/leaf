@@ -17,7 +17,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 COMMENT_ON_OBLIGATION = {
@@ -44,7 +44,7 @@ ACTION_ON_OBLIGATION = {
     "author": "user",
     "revision": 1,
     "widget": "bracket",
-    "action": "choose",
+    "verb": "choose",
     "detail": {"value": ["br-steel"]},
     "answered": True,
     "meaning": {
@@ -324,7 +324,7 @@ def put_card_away(page):
 def seeded_thread(page, page_dir, passage):
     """Comment on a passage by pointer and let the card go, leaving its thread behind."""
     page.locator(passage).click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.type(f"A thread on {passage}.")
     with sending(page, f"the comment on {passage}"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -369,12 +369,12 @@ MARGIN_TEXT_LINES = """node => {
 def send_anchored_comment(page, text):
     """The gesture the contract's sentence is about: a comment accepted on a passage."""
     page.locator("#mounts-p").click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), text)
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), text)
     rendered(page)
-    frame = page.locator(".lf-fab-bar").bounding_box()
-    lines = page.locator(".lf-fab-input").evaluate(
+    frame = page.locator(".lf-anchored-comment-box").bounding_box()
+    lines = page.locator(".lf-response-control").evaluate(
         "(box, read) => eval(read)(window.marginEditorRoots.get(box).querySelector('.cm-content'))",
         MARGIN_TEXT_LINES,
     )

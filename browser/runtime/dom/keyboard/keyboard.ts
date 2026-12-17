@@ -268,7 +268,10 @@ const KeyListener = Html.component({
 /* The host's own source, with the keys handed over from short of the document heard as a
    key on the document is. A `native` listener takes its keys and leaves the browser its
    own answer as well, as Tab goes on from a list a command closes. The taking listener
-   stands first, so a key it takes is prevented by the time the native one reads it. */
+   stands first, so a key it takes is prevented by the time the native one reads it.
+   A row's command runs after the listener returns, and Firefox's Tab doesn't go on
+   from a node focused that late, as Chromium's does, so the command of a `native` row
+   leaves focus where the browser's answer starts. */
 const hearing = (native: boolean) =>
   KeyListener.pipe(
     Component.provide(

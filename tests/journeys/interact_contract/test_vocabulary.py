@@ -2,7 +2,7 @@
 
 import json
 
-from interact_support import append_carried_log_record, append_command, publish
+from interact_support import append_carried_log_record, append_command, stamp_version
 from model.interact_contract import _stateful_page_declaration
 
 from leaf.agents import thread as thread_model
@@ -15,7 +15,7 @@ def test_candidate_vocabulary_can_change_after_thread_widget_actions(page_dir):
     authored = page_dir / "page" / "registry.json"
     declaration = _stateful_page_declaration(page_dir, "lf-thread-local")
     authored.write_text(json.dumps({"lf-thread-local": declaration}))
-    publish(page_dir)
+    stamp_version(page_dir)
     revision = files_model.latest_revision(page_dir)
     append_carried_log_record(
         page_dir,
@@ -34,7 +34,7 @@ def test_candidate_vocabulary_can_change_after_thread_widget_actions(page_dir):
             "author": "user",
             "revision": revision,
             "widget": "thread-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "user"},
         },
     )

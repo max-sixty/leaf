@@ -27,22 +27,22 @@ from interact_support import (
     claim_page,
     continued,
     declare_work,
-    declared,
     delivered,
     delivered_ref,
     drop_claim,
     entered_contexts,
     freeze_events,
+    handed_over,
     heard_next,
     inlined,
     last_deliverable_seq,
     owed_answers,
     page_state,
-    publish,
     receive_through,
     record_claim,
     said,
     serving,
+    stamp_version,
     vendored_at_another_protocol,
     wait_for,
     working,
@@ -72,7 +72,7 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
@@ -144,7 +144,7 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
     """A page's row counts the asks On Me holds, which the session's name, its
     Claude Code band and `leaf page list` read. A developer preview's row counts
     none, since its asks are test material, while its own On Me still lists them."""
-    publish(claimed)
+    stamp_version(claimed)
     append_carried_log_record(
         claimed,
         {
@@ -173,7 +173,7 @@ def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
     assert [item["title"] for item in row["on_user_items"]] == (
         [] if preview else ["Runner image"]
     )
-    assert len(page_state(claimed)["browser"]["views"]["1"]["queues"]["on_user"]) == 1
+    assert len(page_state(claimed)["browser"]["views"]["1"]["on_lists"]["on_user"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -510,7 +510,7 @@ def test_the_prompt_hook_opens_the_turn_on_every_page_the_session_holds(
     assert claim_record_11 is not None
     assert claim_record_11["turn_closed"]
 
-    status_before = declared(claimed)
+    handover_before = handed_over(claimed)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
@@ -522,7 +522,7 @@ def test_the_prompt_hook_opens_the_turn_on_every_page_the_session_holds(
     assert claim_record_13 is not None
     assert claim_record_13["turn_closed"] is None
     # Only the stamp moves: what the agent said it was doing stays the agent's.
-    assert declared(claimed) == status_before
+    assert handed_over(claimed) == handover_before
 
     # Another session's prompt says nothing about this one's pages.
     hooks_model.cmd_hook(
@@ -565,14 +565,14 @@ def test_a_named_wait_does_not_invent_turn_entry(claimed, printing, capsys):
     append_carried_log_record(
         claimed, {"kind": "comment", "id": "c1", "author": "user", "text": "one"}
     )
-    status_before = declared(claimed)
+    handover_before = handed_over(claimed)
 
     assert session_model.cmd_wait(claimed) == 0
     capsys.readouterr()
     claim_record_17 = service_model.page_claim(claimed)
     assert claim_record_17 is not None
     assert claim_record_17["turn_closed"]
-    assert declared(claimed) == status_before
+    assert handed_over(claimed) == handover_before
     assert acknowledged_through(claimed) == 0
     assert not any(
         event["kind"] == "pickup" for event in events_model.read_events(claimed)
@@ -763,8 +763,8 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
         str(claimed),
         [comments[claimed]["id"]],
     )
-    [offer] = read_interactions(claimed, types=("hook_delivery",))
-    [copy] = read_interactions(moved, types=("hook_delivery",))
+    [offer] = read_observations(claimed, types=("hook_delivery",))
+    [copy] = read_observations(moved, types=("hook_delivery",))
     assert copy == offer
     assert offer["route"] == "inline" and offer["omittedPages"] == [str(moved)]
     assert offer["contextBytes"] < offer["candidateBytes"]
@@ -828,7 +828,7 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
 
     # Confirmed by reading the pointer: the session's watch is the background Stop
     # hook's, which a wait the model ran would only take the lease from.
-    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
+    monkeypatch.setattr("leaf.log.observation_log.launched", time.time)
     read = CliRunner().invoke(cli_model.cli, ["delivery", "read", delivery_id])
     assert read.exit_code == 0, read.output
     confirmed = json.loads(read.output)
@@ -840,7 +840,7 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
         f"Leaf's note on `leaf delivery read` ({delivery_id}): "
         f"delivery {delivery_id} acknowledged"
     )
-    command = read_interactions(claimed, types=("leaf_command",))[-1]
+    command = read_observations(claimed, types=("leaf_command",))[-1]
     assert command["command"] == "delivery read"
     assert command["stdoutBytes"] == len(read.stdout_bytes) > 0
     [batch] = confirmed["batches"]
@@ -1982,7 +1982,7 @@ def test_a_wake_for_owed_work_is_never_followed_by_another_for_its_own_turn(
     if kind == "update":
         assert "The user wrote “Did CI pass?”" in woke
     else:
-        assert "`on-hold --text" in woke
+        assert "`on_hold --text" in woke
 
     turn()
     assert left_owed_ids(claimed) == []
@@ -2029,7 +2029,7 @@ def test_a_new_owner_hears_a_to_do_its_predecessor_was_reminded_of(
     claimed, interactive, monkeypatch, capsys
 ):
     """A reminder is the session's that was given it. A session that takes the page
-    over is told at its first prompt of an active to-do nothing has in hand, though
+    over is told at its first prompt of a waiting to-do nothing has in hand, though
     the page's last owner was reminded of it and left it."""
     serving(claimed, 1)
     todo = append_carried_log_record(
@@ -2103,8 +2103,8 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
 ):
     """An owed update reminded once and then started is asked about once more, at the
     first close on it, however often it was named before; a started to-do likewise.
-    An active to-do that isn't running wakes once via `left_owed` until resumed,
-    deferred (`later`), held (`on-hold`), or ended."""
+    A waiting to-do that isn't running wakes once via `left_owed` until resumed,
+    deferred (`later`), held (`on_hold`), or ended."""
     serving(claimed, 1)
     live = {
         "state": "busy",
@@ -2153,7 +2153,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     assert left_owed_ids(claimed) == []
 
     # 2. A started to-do is asked about once at the first close on it; moving it to
-    # `on-hold` or `later` stops all future wakes.
+    # `on_hold` or `later` stops all future wakes.
     reply = thread_model.post_reply(
         claimed,
         {"parent": asked["id"], "responds": asked["id"]},
@@ -2199,7 +2199,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == []
 
-    # Starting again and then moving to `on-hold` clears the start so
+    # Starting again and then moving to `on_hold` clears the start so
     # it stays parked and never wakes.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
@@ -2217,7 +2217,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
         CliRunner()
         .invoke(
             cli_model.cli,
-            ["task", "status", str(claimed), tid, "on-hold", "--text", "CI runner"],
+            ["task", "status", str(claimed), tid, "on_hold", "--text", "CI runner"],
         )
         .exit_code
         == 0
@@ -2227,7 +2227,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == []
 
-    # 3. Unstarted active to-dos wake once; `later` to-dos never wake; promoting
+    # 3. Unstarted waiting to-dos wake once; `later` to-dos never wake; promoting
     # `later` -> `active` wakes once.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
@@ -2264,7 +2264,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed_ids(claimed) == [active_todo["id"]]
 
-    # Deferring the active to-do silences it; promoting the later to-do wakes it.
+    # Deferring the waiting to-do silences it; promoting the later to-do wakes it.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
     capsys.readouterr()
@@ -2279,7 +2279,7 @@ def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     assert (
         CliRunner()
         .invoke(
-            cli_model.cli, ["task", "status", str(claimed), later_todo["id"], "active"]
+            cli_model.cli, ["task", "status", str(claimed), later_todo["id"], "waiting"]
         )
         .exit_code
         == 0
@@ -2363,7 +2363,7 @@ def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot)
     page = claimed
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     (page / "index.html").write_text(source)
-    publish(page)
+    stamp_version(page)
     observations = {}
 
     def hook(name):
@@ -2498,7 +2498,7 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
         page.take_claim(claude_code_model.ClaudeCodeHarness("s2", "Claude"))
     assert (
         "ref"
-        not in delivery_model.current_responses(
+        not in delivery_model.current_answers(
             claimed, events_model.read_events(claimed)
         )[asked["id"]]
     )
@@ -2835,12 +2835,12 @@ def holding_a_readable_sibling(tmp_path: Path) -> tuple[Path, dict]:
     return sibling, waiting
 
 
-def status_logged_without_its_ts(page_dir: Path) -> None:
-    """Leave `page_dir`'s log holding a `status` event with no `ts`, which the
+def handover_logged_without_its_ts(page_dir: Path) -> None:
+    """Leave `page_dir`'s log holding a `handover` event with no `ts`, which the
     page's presence reads before any fold of its work does."""
     events_model.append_event(
         page_dir,
-        {"kind": "status", "author": "agent", "attention": False},
+        {"kind": "handover", "author": "agent", "attention": False},
     )
     log = page_dir / "events.jsonl"
     lines = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
@@ -2861,7 +2861,7 @@ def replaced_logged_without_its_ranks(page_dir: Path) -> None:
     the older protocol: its log holding an activation whose `replaced` has no
     `ranks`. Every fold of the log reads them, the one renewal takes to check the
     page's source under the new layer included."""
-    publish(page_dir)
+    stamp_version(page_dir)
     events_model.append_event(
         page_dir,
         {
@@ -2898,7 +2898,7 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
     [
         (logged_under_an_older_protocol, "TypeError"),
         (replaced_logged_without_its_ranks, "KeyError"),
-        (status_logged_without_its_ts, "KeyError"),
+        (handover_logged_without_its_ts, "KeyError"),
         (ack_logged_without_its_through, "KeyError"),
         (
             logged_under_a_renamed_type,
@@ -3336,7 +3336,7 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(
     )
     assert acknowledged_through(claimed) < event["seq"]
     assert delivery_model.read_delivery(delivery_id)["acknowledge"] is None
-    [offer] = read_interactions(claimed, types=("hook_delivery",))
+    [offer] = read_observations(claimed, types=("hook_delivery",))
     assert (offer["delivery"], offer["route"], offer["reason"]) == (
         delivery_id,
         "pointer",

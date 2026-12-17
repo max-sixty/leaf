@@ -38,7 +38,7 @@ from interact_support import ModelPage, model_layer, served_state_error, served_
 
 from leaf.base.files import document_descriptor, version_descriptors
 from leaf.log.projection import page_reading
-from leaf.log.replaced_versions import replaced
+from leaf.log.replaced_revisions import replaced
 from leaf.records.event_contracts import admitted_event
 from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.page import read_served_page
@@ -56,7 +56,7 @@ NOW = "2026-09-19T12:00:00+00:00"
 # facts a fold is allowed to see, and a fixture that reached for the real reading
 # would bring the developer's own machine with it.
 UNCLAIMED = {
-    "status": {},
+    "handover": {},
     "listening": False,
     "cursor": 0,
     "user_unacknowledged": 0,
@@ -260,18 +260,18 @@ def _fold(
     door = ModelPage(documents=parsed, registry=registry, data=data)
     kinds = registry["$events"]["kinds"]
     log = []
-    # Each revision after the first goes live as the server publishes it, by an
-    # `activation` that records what the version it replaces held
-    # (`replaced_versions`), ahead of every command made on it. A command keeps the
+    # Each revision after the first goes live as the server activates it, by an
+    # `activation` that records what the revision it replaces held
+    # (`replaced_revisions`), ahead of every command made on it. A command keeps the
     # id its place among `events` gives it, so a test names it whatever goes live.
-    unpublished = sorted(parsed)[1:]
+    pending = sorted(parsed)[1:]
     explicit = {
         command["revision"] for command in events if command.get("kind") == "activation"
     }
 
-    def publish(through: int) -> None:
-        while unpublished and unpublished[0] <= through:
-            revision = unpublished.pop(0)
+    def activate(through: int) -> None:
+        while pending and pending[0] <= through:
+            revision = pending.pop(0)
             if revision in explicit:
                 continue
             log.append(
@@ -283,7 +283,7 @@ def _fold(
                     "kind": "activation",
                     "attention": False,
                     "revision": revision,
-                    "publication": f"r{revision}-{'0' * 16}",
+                    "activation": f"r{revision}-{'0' * 16}",
                     "replaced": replaced_record(parsed, registry, revision, log),
                 }
             )
@@ -293,12 +293,12 @@ def _fold(
         # the revision goes on only where the record has somewhere to put it: a
         # resolve or an undo names no document and is refused if handed one.
         carries = kinds.get(command.get("kind"), {}).get("record", {})
-        publish(command.get("revision", 1))
+        activate(command.get("revision", 1))
         stamped = {"id": f"e{index}", "seq": len(log) + 1, "ts": NOW, "author": "user"}
         if "revision" in carries.get("properties", {}):
             stamped["revision"] = 1
         if command.get("kind") == "activation":
-            # `event_contracts._publication_error` refuses it from any other writer.
+            # `event_contracts._activation_error` refuses it from any other writer.
             log.append(
                 {
                     **stamped,
@@ -311,7 +311,7 @@ def _fold(
             )
             continue
         log.append(admitted_event(door, log, {**stamped, **command}))
-    publish(max(parsed))
+    activate(max(parsed))
     active_revision = max(parsed)
     active = document_descriptor(
         active_revision,

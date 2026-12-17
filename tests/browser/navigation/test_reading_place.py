@@ -36,7 +36,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -259,7 +259,7 @@ def test_history_returns_the_working_place_as_well_as_the_viewport(browser, serv
     page.go_back()
     expect(page.locator("#reference")).to_be_focused()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_have_attribute(
+    expect(page.locator(".lf-response-control")).to_have_attribute(
         "aria-label", "Comment on a · Read the destination"
     )
 
@@ -1610,7 +1610,7 @@ def test_reading_restore_leaves_a_concealed_landmark_alone(browser, serve, subte
                 """async ({identity, words, conceal, quote}) => {
               const {restorePlace, landingBand, shownBox} = await window.__lfCheckApi();
               const section = document.getElementById(identity);
-              const place = {section: section.id, sectionTop: 0};
+              const place = {element: section.id, elementTop: 0};
               if (quote) Object.assign(place, {quote: words, quoteTop: 0});
               restorePlace(place);
               const range = document.createRange();
@@ -1809,7 +1809,7 @@ def _select_remembered_backwards(page):
         return {left: box.left, right: box.right, y: box.top + box.height / 2};
     }""")
     select(page, (box["right"] - 1, box["y"]), (box["left"], box["y"]))
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.wait_for_function(
         "() => getSelection().toString() === "
         "'The amber passage keeps its own identity.'"
@@ -2693,7 +2693,7 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     rendered(page)
     page.keyboard.press("Escape")
     page.locator("#other").click(modifiers=["Alt"])
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     write(editor, "Words about the violet subject")
     page.keyboard.press("Escape")
     page.locator("#away").scroll_into_view_if_needed()
@@ -2737,7 +2737,7 @@ def test_restore_selection_reveals_a_filtered_diff_datum(browser, serve):
     page.mouse.dblclick(point["x"], point["y"])
     selected = page.evaluate("() => getSelection().toString()")
     assert selected
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("Escape")
     search = page.locator('lf-diff input[name="diff-search"]')
     write(search, "Dockerfile")
@@ -2774,7 +2774,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     expect(line).to_contain_text("amber")
     point = word_point(line, "amber")
     page.mouse.dblclick(point["x"], point["y"])
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("Escape")
     page.locator("lf-diff summary").click()
     # Evidence admission precedes listing; delay the textual drawing that selection

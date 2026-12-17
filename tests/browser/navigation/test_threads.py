@@ -40,7 +40,7 @@ from render_harness import (
 from browser.navigation import READING_REGIONS_PAGE, expect_walk_position
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rule, rings_drawn
 
@@ -576,8 +576,8 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
         anchored=[("second", "open thread")],
     )
     page = open_page(browser, url)
-    field = page.locator(".lf-fab-input")
-    box = page.locator("#lf-composer .lf-compose-field")
+    field = page.locator(".lf-response-control")
+    box = page.locator("#lf-anchored-comment-box-draft .lf-compose-field")
     page.locator("#first").click(modifiers=["Alt"])
     write(field, "About the first.")
     page.keyboard.press("Escape")
@@ -600,7 +600,9 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     expect_walk_position(page, "1 of 3 threads and drafts")
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
-    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(0)
+    expect(page.locator(".lf-anchored-comment-box-draft[data-lf-open]")).to_have_count(
+        0
+    )
     page.keyboard.press("t")
     expect(box).to_be_focused()
     expect(field).to_have_js_property("value", "About the passage.")
@@ -2085,8 +2087,8 @@ def test_thread_url_takes_priority_over_automatic_draft_recovery(browser, serve)
     expect(linked_thread(page, "general1")).to_be_focused()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "Keep this unsent comment"
     )
 

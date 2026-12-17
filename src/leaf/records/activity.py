@@ -5,8 +5,8 @@ only the claim, the turn and the harness can say, and is the one producer of `ru
 and `stalled` (`standing`): for each update's delivery, each update's record and each
 to-do, and for the page.
 
-The evidence, each dated by when it was written: the agent's newest `status`
-event, which hands over saved source (`declaration`); a start is the agent's word
+The evidence, each dated by when it was written: the agent's newest `handover`
+event, which hands over saved source (`handover`); a start is the agent's word
 that it has the item it names in hand, which stands until it says otherwise
 (`todos`, `start_holds`); the claim proves who holds the page and when its turn opened
 and closed; a pickup proves a delivery; the harness's own record says what its
@@ -30,7 +30,7 @@ from typing import NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.log.obligations import response_address
+from leaf.log.obligations import answer_address
 from leaf.records.todos import TodoReading, last_start
 
 WORKING_GRACE = timedelta(minutes=15)
@@ -44,18 +44,13 @@ TERMINAL = "terminal"
 BACKGROUND_DETAIL = "in the background"
 
 
-def undeclared() -> dict:
-    """The status of a page whose agent has written no `status` declaration yet."""
-    return {}
-
-
-def declaration(events: list) -> dict:
-    """The agent's latest `status` declaration in `events`, or `undeclared` before
-    the first (`status` hands over saved source and puts down earlier starts)."""
+def handover(events: list) -> dict:
+    """When the agent last handed the page over in `events`, or `{}` before the first
+    `handover`, which hands over saved source and puts down earlier starts."""
     for event in reversed(events):
-        if event["kind"] == "status":
+        if event["kind"] == "handover":
             return {"ts": event["ts"]}
-    return undeclared()
+    return {}
 
 
 def _moment(value: str | None) -> datetime | None:
@@ -314,7 +309,7 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
         f"{item['id']} with {answer_command(item['answer'], page_dir)}"
         if item["answer"]
         else f"{item['id']} with `leaf task status {page_dir} {item['id']} "
-        'later|on-hold --text "<what>"|done|dropped`'
+        'later|on_hold --text "<what>"|done|dropped`'
         for item in items
     )
     return (
@@ -327,15 +322,15 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
 
 
 def todo_choices(todos: list[dict], page_dir: Path) -> str:
-    """Name active to-dos on the page at `page_dir` that nothing has in hand, and what
+    """Name waiting to-dos on the page at `page_dir` that nothing has in hand, and what
     the agent can do with each, as every reminder of one says it."""
     named = "; ".join(f"{todo['id']} ({todo['prompt']['text']})" for todo in todos)
     return (
-        f"Leaf sees no work of yours going on for {len(todos)} active "
+        f"Leaf sees no work of yours going on for {len(todos)} waiting "
         f"to-do{'s' if len(todos) != 1 else ''}: {named}. Set each with "
         f"`leaf task status {page_dir} <id> ...`: "
         '`running --text "<what you are doing>"` if you go on with it; '
-        '`on-hold --text "<what>"` if it waits on anything else; `later` to defer it; '
+        '`on_hold --text "<what>"` if it waits on anything else; `later` to defer it; '
         'or `done|dropped --text "<detail>"` to end it'
     )
 
@@ -375,7 +370,7 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     hook or an App Server client closes it. Not every harness runs a hook on
     interruption, so an open stamp is believed only while something in that turn
     renewed it within the working grace: its last opening, or the agent's newest
-    declaration (`declared`: a status or a start written during it). Past that
+    declaration (`declared`: a handover or a start written during it). Past that
     nothing says whether it runs, which reads as not running without calling it
     ended.
 
@@ -422,11 +417,11 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
 
 
 def declared_at(present: dict, events: list) -> str | None:
-    """When the agent last declared anything about the page: its newest status, or
+    """When the agent last declared anything about the page: its newest handover, or
     the newest start in the log (`todos.last_start`)."""
     moments = [
         (parsed, moment)
-        for moment in (present["status"].get("ts"), last_start(events))
+        for moment in (present["handover"].get("ts"), last_start(events))
         if (parsed := _moment(moment)) is not None
     ]
     return max(moments, key=lambda pair: pair[0])[1] if moments else None
@@ -451,8 +446,8 @@ def nudge_due(present: dict, turn: Turn) -> bool:
 def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:
     """Whether the claimant has handed over a source saved at `saved`, in nanoseconds
     since the epoch: its turn is not running (closed, interrupted, quiet, dead, or no
-    claimant), or it declared the page open (`present["status"]["ts"]`) in that save's
-    millisecond or later, since the declaration keeps its time only to the millisecond.
+    claimant), or it handed the page over (`present["handover"]["ts"]`) in that save's
+    millisecond or later, since the handover keeps its time only to the millisecond.
 
     Both post-change tasks on a served page read this one decision: the served state
     surfaces a failing save's `source_error` to the browser once handed over
@@ -461,7 +456,7 @@ def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:
     to coalesce post-handover writes before starting Chrome)."""
     if not turn.running:
         return True
-    declared = _moment(present["status"].get("ts"))
+    declared = _moment(present["handover"].get("ts"))
     return (
         declared is not None
         and round(declared.timestamp() * 1000) >= saved // 1_000_000
@@ -619,7 +614,7 @@ def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
     records = []
     for record in updates:
         record = dict(record)
-        if record["state"] != "done" and (held := serving.get(record["id"])):
+        if record["state"] != "ended" and (held := serving.get(record["id"])):
             strongest = max(held, key=lambda item: (strength(item), item["seq"]))
             record.update(
                 state=strongest["state"],
@@ -652,7 +647,7 @@ def canonical_activity(
     `obligations` are the answers the agent owes: for each update record whose next
     actor is the agent, the workflow of the input it names, carrying the record's id as
     `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
-    operation that answers it (`obligations.response_address`) with what its workflow
+    operation that answers it (`obligations.answer_address`) with what its workflow
     gives it: the markup a stamped version must hold, and its pickup's `ref`
     (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
@@ -662,12 +657,12 @@ def canonical_activity(
     after counts as `running`, and otherwise by where its update stands.
 
     `detail_source` preserves the selected start's event and item identity when
-    its authored words supply the status's detail. Harness observations and general
-    status declarations have no exact input source. Consumers never recover one
+    its authored words supply the status's detail. Harness observations and handovers
+    have no exact input source. Consumers never recover one
     by matching the displayed words."""
     log = todo_reading or TodoReading(events)
     now = datetime.fromisoformat(now_iso)
-    status = present["status"]
+    handed = present["handover"]
     declared = declared_at(present, events)
     turn = claimant_turn(present, declared, now)
     # What the harness observed the agent doing now: its own word that the turn waits
@@ -695,7 +690,7 @@ def canonical_activity(
         if record["next_actor"] == "agent"
     }
     owed = {record["id"] for record in owing.values()}
-    status_dropped = _dropped(status.get("ts"), turn.ended)
+    handover_dropped = _dropped(handed.get("ts"), turn.ended)
     unheld = present["session_alive"] is False or (
         present["session_alive"] is None and not present["listening"]
     )
@@ -714,7 +709,7 @@ def canonical_activity(
 
     def owed_answer(item: dict) -> dict:
         return {
-            **response_address(owing[item["input"]]),
+            **answer_address(owing[item["input"]]),
             **bindings[item["input"]],
         }
 
@@ -793,8 +788,8 @@ def canonical_activity(
     reason = None
     detail = ""
     detail_source = None
-    ts = status.get("ts")
-    dropped = status_dropped
+    ts = handed.get("ts")
+    dropped = handover_dropped
     if attended and in_hand_now:
         # What the work *is* comes from the agent, on every harness: the line of the
         # newest item it has in hand. An observed step says a session is alive and

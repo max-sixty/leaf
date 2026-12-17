@@ -10,7 +10,7 @@
 
    `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
    what waits on the user counted in front of the authored one (`tabTitle`), `<html>`'s
-   `lang` and `dir` as the version shown was written, and in a live sample whether it
+   `lang` and `dir` as the revision shown was written, and in a live sample whether it
    lays out as a block (`data-lf-sample-block`). The title goes into the authored
    `<title>`, which a revision leaves to the root, bringing its own title as data
    (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
@@ -21,7 +21,7 @@
    (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
    changes, so a value a page script set there stands until the head next changes: a
    revision, a change in what waits on the user (the count in the tab's title), or a
-   sample changing its layout. It takes the delivered version's and the settings
+   sample changing its layout. It takes the delivered revision's and the settings
    the sample's host offered with the port as its props (`DocumentProps`), and a
    revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
    (host/sample-child.ts), which hears the host for as long as it stands and tells the
@@ -81,6 +81,7 @@ import { CommentMarks } from "./annotations/comment-marks.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
+import { MarginBars } from "./features/margin-bars.js";
 
 import {                 VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
@@ -94,8 +95,8 @@ import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
-import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
-import { QueueWalkKeys } from "./panel/queue-walk.js";
+import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
+import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
@@ -111,7 +112,10 @@ import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
-import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
+import {
+  AnchoredCommentBox,
+  CommentSeat,
+} from "./annotations/composing/anchored-comment-box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -123,7 +127,7 @@ import { LivePages } from "./host/live-pages.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
-import { onUserCountAtom } from "./state/queue-api.js";
+import { onUserCountAtom } from "./state/on-list-api.js";
 import {
   CommandReference,
   commandReferenceLayer,
@@ -146,7 +150,7 @@ import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
-import { LayerClient } from "./transport/layer-client.js";
+import { ServerClient } from "./transport/server-client.js";
 import { Notifications } from "./transport/notifications.js";
 import { Traffic } from "./transport/traffic.js";
 
@@ -311,12 +315,12 @@ export const ChromeRoot = Html.component({
       .onMount(KeepChromeKeys())
       .children(
         // The comment box floats over the page beside its target while no widget's
-        // outlet draws it (annotations/composing/comment-bar.js); a page that draws its
+        // outlet draws it (annotations/composing/anchored-comment-box.js); a page that draws its
         // own annotations stands it in the floating panel's row instead. It stands
         // ahead of the imperative chrome, as the box Tab leaves for the page behind it
         // and the panel after it.
         h.reads.comment === "floating"
-          ? CommentBar(h, { key: "comment", props: { surface: "floating" } })
+          ? AnchoredCommentBox(h, { key: "comment", props: { surface: "floating" } })
           : null,
         // The margin's chrome, its thread card, which the overlay draws on a page whose
         // annotations it presents (annotations/margin-chrome.js), ahead of the
@@ -328,6 +332,9 @@ export const ChromeRoot = Html.component({
               fallback: () => contents(h, []),
             })
           : null,
+        // The margin's bars, the comparison's card and the gaps' stand-ins
+        // (features/margin-bars.js), which every page draws, under the foreground.
+        MarginBars(h, { key: "bars" }),
         h.div
           .key("imperative")
           .style({ display: "contents" })
@@ -368,7 +375,7 @@ export const ChromeRoot = Html.component({
         PageKeys(h, {}),
         DesignKeys(h, {}),
         DesignLegend(h, {}),
-        QueueWalkKeys(h, {}),
+        OnListWalkKeys(h, {}),
         HintKeys(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
@@ -398,9 +405,10 @@ const Authored = Schema.Struct({
 
 
 const DocumentMessage = UiSchema.TaggedEnum({
-  // The version shown says `authored`, as a revision drew it or a page script retitled it.
+  // The revision shown says `authored`, as a revision drew it or a page script retitled
+  // it.
   Revised: { authored: Authored },
-  // What waits on the user now counts `waiting` (state/queue-api.js, `onUserCountAtom`).
+  // What waits on the user now counts `waiting` (state/on-list-api.js, `onUserCountAtom`).
   Counted: { waiting: Schema.Number },
   // The page's own script wrote `title` into `document.title` (`TitleWrites`).
   TitleWritten: { title: Schema.String },
@@ -419,7 +427,7 @@ const authoredDir = (dir        ) => HtmlHead.dir(dir                 );
  *  it while it is above zero ("(2) Finish the ship review"). The user chose this:
  *  someone waiting on the agent has the terminal in front of them and the page in a
  *  tab, and the favicon says the agent's state but not whether anything waits on them.
- *  The count is On Me's own (`onUserCountAtom`, state/queue-api.js), so the tab and the
+ *  The count is On Me's own (`onUserCountAtom`, state/on-list-api.js), so the tab and the
  *  panel's badge show one number. */
 const tabTitle = (waiting        , title        ) =>
   waiting > 0 ? `(${waiting}) ${title}`.trim() : title;
@@ -614,7 +622,7 @@ const coreTelemetryLayer = Layer.mergeAll(
   LivePages.layer,
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
-const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
+const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,

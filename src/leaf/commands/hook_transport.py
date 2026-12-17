@@ -171,7 +171,7 @@ from leaf.base.sessions import (
     take_status_check,
 )
 from leaf.base.state import flocked
-from leaf.log.interaction_log import note_pages
+from leaf.log.observation_log import note_pages
 from leaf.records.transaction import PageTransaction, held_pages
 
 
@@ -480,7 +480,7 @@ def pick_up_acknowledged(
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
     lifecycle: dict | None = None,
 ) -> None:
-    """Record a prompt's or Stop's entry of already-acked debt, due active to-dos
+    """Record a prompt's or Stop's entry of already-acked debt, due to-dos
     and the running check's items that `remedies()` actually names as a separate
     transition. The list of running items a prompt carries records nothing, so it
     never spends the check.

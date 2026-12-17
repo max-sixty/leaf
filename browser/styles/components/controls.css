@@ -978,7 +978,7 @@ input[data-lf-voice="leaf"]::placeholder {
   justify-content: normal;
 }
 /* A symbol in the accent's tone (`data-lf-tone`) is the commit of what it stands in,
-   such as the composer's Send and a rewrite's Save, and keeps the accent under the
+   such as the anchored comment box's Send and a rewrite's Save, and keeps the accent under the
    pointer; disabled, it takes the quiet ink. */
 .lf-icon-action[data-lf-tone="accent"]:not(:disabled, [aria-disabled="true"]) {
   color: var(--lf-accent);
@@ -1031,12 +1031,12 @@ input[data-lf-voice="leaf"]::placeholder {
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
    own ink, whose state shows on a disc behind it, a square of the face (its
-   `::before`), while its box stays clear: the composer's Send and Dictate, the passage
-   composer's Other responses, and a thread's Resolve and Reopen. The disc is clear at
+   `::before`), while its box stays clear: the anchored comment box's Send, Dictate and
+   Other responses, and a thread's Resolve and Reopen. The disc is clear at
    rest and takes its tint under a pointer or visible focus, or while what the press
    opens shows, as a symbol's chip does; a toggle on (Dictate listening) shows it in
    the accent. Its ink is its tone (`data-lf-tone`): the quiet ink by default
-   (Dictate, Other responses), the accent for the composer's commit (Send), the full
+   (Dictate, Other responses), the accent for the anchored comment box's commit (Send), the full
    ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at rest,
    so the press shows on hover as a deeper disc), and the danger tone for a dictation
    that failed. Reopen's disc wears a neutral hairline edge on its chip tint. The tint is the
@@ -1044,7 +1044,7 @@ input[data-lf-voice="leaf"]::placeholder {
    hovered Resolve from looking already done. A press disabled keeps the quiet ink.
 
    A disc stands on the ground its holder gives it (`--lf-disc-ground`), none by
-   default: a composer whose words run under Send gives its paper, so Send covers the
+   default: an anchored comment box whose words run under Send gives its paper, so Send covers the
    words, and the letters before it fade into that ground (response.css seats the fade,
    its `::after`); a holder that lights the disc before the press takes a pointer gives
    its rest a tint (`--lf-disc-rest`). */
@@ -1695,7 +1695,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the comment box,
    which wears the frame, height and lift the bar's field wears too (above) and lays
-   out its symbol or glyph with its word (annotations/composing/comment-bar.js,
+   out its symbol or glyph with its word (annotations/composing/anchored-comment-box.js,
    `responsePress`). A reaction among them, a toggle (`aria-pressed`), wears a
    reaction's states (above) on the frame's opaque ground while not in force; the
    others, Comment and Suggest, take the frame's accent edge under the pointer and
@@ -1723,7 +1723,7 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-card);
 }
 /* The comment box's face while the box rests (`data-lf-rest`; annotations/composing/surface.js,
-   `restFab`) wears the corner of the card the box becomes, as the open box's field
+   `letBoxRest`) wears the corner of the card the box becomes, as the open box's field
    does (annotation-chrome.css). */
 [data-lf-rest] > .lf-response-face {
   border-radius: var(--lf-r-l);
@@ -1881,8 +1881,8 @@ input[data-lf-voice="leaf"]::placeholder {
    of lines: a fixed height can stop a long comment with the screen mostly empty.
    Both selectors: the panel's boxes sit inside .lf-ui, a widget's own box wears the
    class itself. */
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-fab-input)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-fab-input)) {
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
   padding: var(--lf-compose-pad-block, 8px) var(--lf-compose-pad-inline-start, 10px);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -2008,8 +2008,8 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-quiet);
   opacity: 1;
 }
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-fab-input)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-fab-input)) {
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
   --lf-ring-at: 0px;
   &:is(:focus-visible, leaf-text:focus) {
     border-color: transparent;
@@ -2059,12 +2059,15 @@ input[data-lf-voice="leaf"]::placeholder {
 
 /* A choice among a few views, such as a recording's scope, an image pair's view or a
    dial's depth, is a radio group of buttons that a widget offers in the word role:
-   words in a faint pill, the chosen one wearing a toggle's selected face. The pill
-   stands on the ground beneath it, so a group the page scrolls under stays opaque.
-   The user chose it over bare words, upstream's framed and joined segments, and an
-   underline. Their words take the choice type and the word role's height, which that
-   face leaves alone; the row wraps where it runs out of room, and a long name wraps
-   inside its radio. */
+   words in a recessed, borderless track derived from the local `--lf-ground` so tinted
+   surfaces keep their own hue, with the chosen one seated on a raised neutral thumb
+   (`--lf-radio-thumb`) and accent ink. The track is opaque, so
+   a group the page scrolls under stays legible. The transparent hairline preserves the
+   `--lf-chooser` height and stays visible under `forced-colors`. The user chose this
+   over the double-bordered blue toggle pill, bare words, upstream's framed and joined
+   segments, and an underline. Their words take the choice type and the word role's
+   height, which that face leaves alone; the row wraps where it runs out of room, and a
+   long name wraps inside its radio. */
 .lf-radio-group:not(fieldset) {
   box-sizing: border-box;
   display: inline-flex;
@@ -2074,18 +2077,29 @@ input[data-lf-voice="leaf"]::placeholder {
   max-inline-size: 100%;
   min-block-size: var(--lf-chooser);
   padding: 2px;
-  border: 1px solid var(--lf-rule);
-  border-radius: calc(var(--lf-r) * 2);
-  background: var(--lf-ground);
+  border: 1px solid transparent;
+  border-radius: var(--lf-r);
+  background: light-dark(
+    color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+    oklab(from var(--lf-ground) calc(l - 0.032) a b)
+  );
 }
 .lf-radio-group > [role="radio"] {
   font: var(--lf-font-choice);
+  color: var(--lf-ink-2);
+  border-radius: var(--lf-r-s);
   margin: 0;
   min-inline-size: 0;
   max-inline-size: 100%;
   box-sizing: border-box;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+/* Stay at (0,2,0) so `.lf-btn[aria-checked="true"][data-lf-partial]` keeps its border. */
+.lf-radio-group > [aria-checked="true"] {
+  border-color: var(--lf-rule);
+  background: var(--lf-radio-thumb);
+  color: var(--lf-accent);
 }
 .lf-radio-group > [role="radio"]:focus-visible {
   z-index: 2;
@@ -2153,7 +2167,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Trial (pointer-control field end): an external action at the floating panel field's end
    that has no adjacent control in the row (`data-lf-control`) wears a compact framed
    button face within one line height so swapping with placeholder text never shifts row
-   height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions. */
+   height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions,
+   each setting its role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
@@ -2171,7 +2186,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-inline-action[data-lf-control][data-lf-tone="thread"] {
   color: var(--lf-accent);
-  background-color: color-mix(in srgb, var(--lf-accent) 9%, transparent);
+  background-color: var(--lf-accent-tint);
   border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
 }
 /* Inside a framed field-end control, the key badge drops its own box so it never crowds
@@ -2216,8 +2231,11 @@ input[data-lf-voice="leaf"]::placeholder {
     background-color: color-mix(in srgb, var(--lf-ok) 18%, transparent);
     border-color: var(--lf-ok);
   }
+  /* The Threads tone's words wear the page's accent, which a fill stronger than the
+     tint can leave under 4.5:1. Under the pointer the press keeps the tint, and the
+     hover shows in its border turning to the accent. */
   .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover {
-    background-color: color-mix(in srgb, var(--lf-accent) 16%, transparent);
+    background-color: var(--lf-accent-tint);
     border-color: var(--lf-accent);
   }
 }
@@ -2303,7 +2321,7 @@ input[data-lf-voice="leaf"]::placeholder {
   border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);
-  /* A row that is where the user is (`aria-current="location"`), as the version the
+  /* A row that is where the user is (`aria-current="location"`), as the revision the
      page shows is in Versions, wears the user's ink. */
   &[aria-current="location"] {
     border-inline-start-color: var(--lf-ok);

@@ -591,7 +591,7 @@ own; `user-select: all` selected the whole label at once. Chromium 156.0.8078.4
 and Firefox 157.0, build 1555, selected part of the label, a word and the
 paragraph. A drag beginning outside still extends into the button in all three.
 So a control whose label is the page's own words is a span with a role
-(`selectableOffer`, `browser/runtime/lib/controls.ts`), and one with a
+(`selectableAttributes`, `browser/runtime/lib/controls.ts`), and one with a
 button's role takes Enter and Space there (`ROLE_BUTTON_OFFER`),
 on a page with Leaf or without it. Recheck with that button and a double click
 on one of its words, reading `getSelection().toString()`.
@@ -629,7 +629,7 @@ opaque frame 300 px below the window ran 600 animation frames in 5 s, where Chro
 its frame shows, except that a block's page counts until it arrives or a deadline
 passes, since its arrival sets the frame's height (`browser/runtime/host/sample.ts`), and
 `page check --render` scrolls each frame still waiting into view, or waits for the page
-of one no scroll can show (`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
+of one no scroll can show (`src/leaf/source/render_probes.py`, `start_near_work`). A sample the reader saw as it started
 holds the page's presentation, or the jump that showed it, only while they still see
 its frame (`browser/runtime/host/sample.ts`). Recheck with
 `tests/journeys/startup/test_hosting.py`,
@@ -669,7 +669,7 @@ or grid box's items. Once Firefox ships it, weigh it against the rules, the edge
 `--lf-holds-edge`, rechecking
 `test_block_margins_follow_density_frames_and_the_column_on_one_page` and
 `test_a_row_at_a_frame_edge_holds_the_trim_by_declaring_it` in
-`tests/browser/test_render_gate.py`.
+`tests/browser/test_render_check.py`.
 
 ### A pane's body sized by `stretch` in Firefox
 
@@ -771,7 +771,7 @@ light children child by child, the one place a widget clears its host, since a t
 outlet in a stage can hold a frame. Recheck with `test_a_diff_revision_leaves_a_line_thread_where_it_stands`
 in `tests/browser/widgets/test_diffs.py`.
 
-### Area capture rendering
+### Capture area rendering
 
 `browser/runtime/host/page-image.ts` reconstructs the DOM with SnapDOM.
 Accepted differences include text wrapping, native form controls and a live
@@ -876,7 +876,7 @@ the box on the element, and all three placed it on the drawing's `<svg>`.
 `anchorElement` in `browser/runtime/dom/css-anchors.ts` anchors such an element
 through the drawing in every engine, as it does the drawing's own shapes, with
 the box's insets measured from the drawing. A scroller inside the drawing's HTML
-doesn't move the drawing, so a mark or composer against a target in it stays
+doesn't move the drawing, so a mark or anchored comment box against a target in it stays
 where it was placed as that scroller scrolls, until it is placed again;
 accepted, since no shipped page scrolls inside a drawing. Recheck with
 `test_a_chip_stands_beside_a_link_in_an_svg_drawing_s_html` with the

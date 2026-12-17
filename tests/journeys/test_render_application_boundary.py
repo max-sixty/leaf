@@ -48,7 +48,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, slow_cpu, text_field
 
 
@@ -380,7 +380,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "thread-local",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": "chosen"},
         },
     )

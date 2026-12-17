@@ -1,8 +1,8 @@
-/* What the floating panel's views draw and emit (panel/pages-list.ts, panel/menu-view.ts,
-   panel/threads-list.ts, panel/queue-view.ts): All pages' self and neighbour rows, the
-   menu's status block, seated/copy/group rows and search matches, Threads' drafts,
-   open threads, folded resolved disclosure and empty/loading states, and On Me /
-   On <agent>'s cards, plan steps, work lines, and summary view. */
+/* What the floating panel's views draw and emit (panel/menu-view.ts,
+   panel/threads-list.ts, panel/on-list-view.ts): the menu's status block, seated/copy/group
+   rows and search matches, Threads' drafts, open threads, folded resolved disclosure and
+   empty/loading states, and On Me / On <agent>'s cards, plan steps, work lines, and
+   summary view. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -16,14 +16,13 @@ import {
   MenuViewProps,
   menuView,
 } from "/runtime/panel/menu-view.js";
-import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
   HoldCardSeat,
-  QueueViewEvents,
-  QueueViewProps,
-  queueView,
-} from "/runtime/panel/queue-view.js";
+  OnListViewEvents,
+  OnListViewProps,
+  onListView,
+} from "/runtime/panel/on-list-view.js";
 import {
   ThreadsListEvents,
   ThreadsListProps,
@@ -46,16 +45,6 @@ const wrapView = (name, props, events, render) =>
     view: (h) => render(h, h.props, identity),
   });
 
-const PagesList = Html.component({
-  name: "PagesListTestHost",
-  props: PagesListProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => pagesListView(h, h.props),
-});
 const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
 const ThreadsList = wrapView(
   "ThreadsListTestHost",
@@ -63,11 +52,11 @@ const ThreadsList = wrapView(
   ThreadsListEvents,
   threadsListView,
 );
-const QueueView = wrapView(
-  "QueueViewTestHost",
-  QueueViewProps,
-  QueueViewEvents,
-  queueView,
+const OnListView = wrapView(
+  "OnListViewTestHost",
+  OnListViewProps,
+  OnListViewEvents,
+  onListView,
 );
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
@@ -75,55 +64,6 @@ const scene = (component, props, steps) =>
   Effect.gen(function* () {
     return steps(yield* HtmlScene.make(component, props));
   }).pipe(Effect.scoped, Effect.runSync);
-
-// ---------- PagesList ----------
-
-test("PagesList draws self row as non-link, neighbour rows as external links", () =>
-  scene(
-    PagesList,
-    {
-      rows: [
-        {
-          key: "self",
-          self: true,
-          href: null,
-          title: "Design review",
-          tone: "ready",
-          parts: [{ text: "Ready", voice: "leaf" }],
-          account: "Design review\n/repo/app\nReady",
-          rest: "/repo/app",
-        },
-        {
-          key: "other-1",
-          self: false,
-          href: "http://127.0.0.1:4123/",
-          title: "Release notes",
-          tone: "working",
-          parts: [{ text: "Editing summary", voice: "agent" }],
-          account: "Release notes\n/repo/docs\nEditing summary",
-          rest: "/repo/docs",
-        },
-      ],
-    },
-    (s) => {
-      const selfRow = s.get(
-        Locator.and(Locator.tag("div"), Locator.attr("class", "lf-fp-page")),
-      );
-      assert.equal(Locator.textOf(selfRow), "Design reviewThis page/repo/app");
-      assert.equal(selfRow.attrs.title, "Design review\n/repo/app\nReady");
-      const link = s.get(Locator.attr("data-lf-key", "other-1"));
-      assert.equal(link.tag, "a");
-      assert.equal(link.attrs.href, "http://127.0.0.1:4123/");
-      assert.equal(link.attrs.target, "_blank");
-      assert.equal(link.attrs.rel, "noopener");
-      s.expect(Locator.text("Editing summary")).toExist();
-    },
-  ));
-
-test("PagesList shows an empty message when no pages are live", () =>
-  scene(PagesList, { rows: [] }, (s) => {
-    s.expect(Locator.text("No pages are live.")).toExist();
-  }));
 
 // ---------- MenuView ----------
 
@@ -293,12 +233,12 @@ test("MenuView renders a group subview without a search footer", () =>
       rows: [
         {
           kind: "control",
-          key: "pages",
-          row: "pages",
-          label: "All pages",
-          value: "2",
-          shortcut: ["g", "L"],
-          command: "navigation.panel.pages",
+          key: "map",
+          row: "map",
+          label: "Page Map",
+          value: "",
+          shortcut: ["g", "P"],
+          command: "navigation.map.open",
           urgent: false,
           disabled: false,
           opens: false,
@@ -309,8 +249,8 @@ test("MenuView renders a group subview without a search footer", () =>
     },
     (s) => {
       s.expect(Locator.tag("hr")).toHaveCount(0);
-      s.click(Locator.attr("data-lf-row", "pages"));
-      s.emitted({ _tag: "PressedControl", key: "pages", binding: null });
+      s.click(Locator.attr("data-lf-row", "map"));
+      s.emitted({ _tag: "PressedControl", key: "map", binding: null });
     },
   ));
 
@@ -535,12 +475,12 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
   });
 });
 
-// ---------- QueueView ----------
+// ---------- OnListView ----------
 
-test("QueueView draws On Me cards with choices, answered undo/reply, outlets, and folded Done", () => {
+test("OnListView draws On Me cards with choices, answered undo/reply, outlets, and folded Done", () => {
   const choiceCard = {
     key: "ob-1",
-    list: "you",
+    list: "user",
     card: true,
     opened: false,
     obligationId: "ob-1",
@@ -612,7 +552,7 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
     previewAt: null,
   };
   scene(
-    QueueView,
+    OnListView,
     {
       kind: "list",
       empty: null,
@@ -626,7 +566,7 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
           items: [choiceCard, answeredCard],
         },
         {
-          key: "done:you",
+          key: "done:user",
           title: "Done",
           count: 3,
           folds: true,
@@ -666,14 +606,14 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
       s.click(HtmlLocator.role("button", { name: "Reply" }));
       s.emitted({ _tag: "PressedDiscuss", threadKey: "t-wait" });
       s.click(Locator.attr("data-lf-band", ""));
-      s.emitted({ _tag: "ToggledGroup", key: "done:you" });
+      s.emitted({ _tag: "ToggledGroup", key: "done:user" });
     },
   );
 });
 
-test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary", () => {
+test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary", () => {
   scene(
-    QueueView,
+    OnListView,
     {
       kind: "list",
       empty: null,
@@ -697,7 +637,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
                   face: "running",
                   word: "Under way",
                   mark: "activity",
-                  title: "Port QueueView",
+                  title: "Port OnListView",
                   onUser: false,
                   runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
                   runningText: "Running runtime tests",
@@ -774,7 +714,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
   );
 
   scene(
-    QueueView,
+    OnListView,
     {
       kind: "summary",
       summary: {
@@ -804,14 +744,14 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
   );
 });
 
-test("QueueView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
+test("OnListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
 
   // Start with empty notice + folded Done, then let an open question arrive:
   // the Done disclosure button stays the exact same connected DOM node.
   const doneGroup = {
-    key: "done:you",
+    key: "done:user",
     title: "Done",
     count: 1,
     folds: true,
@@ -823,7 +763,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
     empty: "Nothing waiting on you.",
     groups: [doneGroup],
   });
-  const root = mountChrome(QueueView, host, props.atom);
+  const root = mountChrome(OnListView, host, props.atom);
   t.after(() => {
     root.close();
     props.dispose();
@@ -855,7 +795,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
 
   const makeCard = (choices) => ({
     key: "ob-1",
-    list: "you",
+    list: "user",
     card: true,
     opened: false,
     obligationId: "ob-1",

@@ -51,7 +51,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -383,9 +383,9 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
 
     expect(line).to_be_focused()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Does this preserve sparse-checkout behavior?",
     )
     page.keyboard.press("ControlOrMeta+Enter")
@@ -1207,8 +1207,8 @@ def test_a_narrow_rename_header_reserves_basenames_before_folders(
         assert file.get_attribute("data-lf-datum") == identity
         assert "legacy/" in head.aria_snapshot() and "plugins/" in head.aria_snapshot()
     page.get_by_role("button", name=f"Comment on {path}", exact=True).click()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(path)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(path)
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Escape")
 
 
@@ -1506,10 +1506,10 @@ body { font-family: system-ui, sans-serif; }
     receipt_copy.scroll_into_view_if_needed()
     receipt_copy.select_text()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Add a link to the deployment run without changing this receipt copy.",
     )
     page.keyboard.press("ControlOrMeta+Enter")

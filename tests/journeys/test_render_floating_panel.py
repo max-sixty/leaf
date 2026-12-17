@@ -36,8 +36,7 @@ from render_harness import (
 from render_harness import leaf_page as titled_page
 
 from leaf.agents import thread as thread_model
-from leaf.pages import hosting as hosting_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev import browser as dev_browser
 
 
@@ -76,7 +75,6 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
-    all_pages_offered,
     expect_panel_says,
     open_threads,
     panel_view,
@@ -506,20 +504,6 @@ def test_an_older_version_says_so_in_the_row_and_one_press_opens_the_latest(
     expect(latest).to_have_count(0)
 
 
-def test_all_pages_in_the_menu_counts_the_pages_it_lists(
-    browser, serve, other_leaf, live_page
-):
-    """The menu's All pages row says how many pages its view lists, this page
-    included, and follows the page list while it stands open: a neighbour that stops leaves the count."""
-    _, closing_dir = live_page("closing", "The closing leaf")
-    page = floating(browser, serve(LONG_PAGE))
-    all_pages_offered(page)
-    row = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="pages"]')
-    expect(row.locator(".lf-fp-value")).to_have_text("3")
-    hosting_model.cmd_stop(closing_dir)
-    expect(row.locator(".lf-fp-value")).to_have_text("2")
-
-
 def test_the_row_s_marks_and_presses_share_the_words_line(browser, serve):
     """Everything in the row stands on the one line the words are written on: the
     leaf at rest, Dictate as the user opens the field, and Send while
@@ -623,67 +607,6 @@ def test_a_long_reply_takes_its_room_from_the_thread_s_top(browser, serve):
     settled(page)
     assert view.evaluate("v => v.clientHeight") == room
     assert view.evaluate(beside) == pytest.approx(stood, abs=1)
-
-
-def test_all_pages_is_a_view_of_the_panel(browser, serve, other_leaf):
-    """All pages, from the leaf's menu under Navigate or by `g L`, opens a view above
-    the row listing the pages live on this machine, this one first and marked as this
-    page, each other one a link that opens it in a tab of its own. `g L` puts it away
-    again."""
-    page = floating(browser, serve(LONG_PAGE))
-    all_pages_offered(page)
-    pages = page.locator(panel_view("pages"))
-    panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="pages"]').click()
-    expect(page.locator(".lf-fp-title")).to_have_text("All pages")
-    expect(page.locator(".lf-fp-controls")).to_be_hidden()
-    expect(page.locator(".lf-fp-head .lf-fp-close")).to_be_visible()
-    rows = pages.locator(".lf-fp-page")
-    expect(rows).to_have_count(2)
-    expect(rows.first).to_contain_text("This page")
-    expect(rows.first).not_to_have_attribute("href", re.compile("."))
-    other = pages.locator("a.lf-fp-page", has_text="The other leaf")
-    expect(other).to_have_attribute("target", "_blank")
-    page.keyboard.press("Escape")
-    expect(pages).to_have_count(0)
-
-    page.locator("body").focus()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    expect(pages).to_be_visible()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    expect(pages).to_have_count(0)
-
-
-def test_a_finger_reads_a_neighbouring_page_s_whole_account(
-    browser, serve, live_page, tmp_path
-):
-    """All pages cuts a row's words to the panel's width and says the whole account on
-    hover, where a finger never is. Under one, each row's title and what its agent is
-    doing stand whole, with where its session works under them, which is what tells two
-    pages of one title apart."""
-    title = (
-        "The other leaf, whose title runs well past what one line of the panel holds"
-    )
-    live_page("other", title)
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
-    page = open_page(browser, serve(LONG_PAGE), context=context)
-    all_pages_offered(page)
-    panel_menu(page, "navigate", touch=True).locator(
-        '.lf-fp-item[data-lf-row="pages"]'
-    ).tap()
-    panel_settled(page, view="pages")
-    row = page.locator(f"{panel_view('pages')} a.lf-fp-page")
-    expect(row.locator(".lf-fp-label")).to_have_text(title)
-    expect(row.locator(".lf-fp-page-rest")).to_have_text(str(tmp_path / "other-work"))
-    expect(row.locator(".lf-fp-page-rest")).to_be_visible()
-    for words in (".lf-fp-label", ".lf-fp-value", ".lf-fp-page-rest"):
-        assert row.locator(words).evaluate(
-            "el => el.scrollWidth <= el.clientWidth + 1"
-            " && el.scrollHeight <= el.clientHeight + 1"
-        ), words
 
 
 def test_a_sample_shows_its_threads_in_its_panel(browser, serve):

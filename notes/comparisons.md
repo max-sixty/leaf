@@ -90,9 +90,10 @@ so any change asks again.
 
 **Attention across sessions.** VS Code, Paradev, Sfora, Chopin and Plannotator
 each added one list of what needs the user across agents or documents, and Agent
-Autoloop delivers questions as answerable cards in chat apps. Leaf's All pages
-view lists every page served on the machine with what its agent is doing, while
-On Me, the list of what waits on the user, covers one page.
+Autoloop delivers questions as answerable cards in chat apps. Leaf's
+`readLivePages` API (backed by `GET /api/pages`) exposes every other page served on
+the machine for widgets to subscribe to, while On Me, the list of what waits on the
+user, covers one page.
 
 **Waking the agent.** MCP's Events extension
 ([SEP-3415](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3415)),
@@ -342,7 +343,7 @@ the server-held draft design in
 [#323](https://github.com/kunchenguid/lavish-axi/issues/323) is unbuilt.
 Mermaid-to-Excalidraw editing, standalone asset export and the browser's
 overflow reports remain useful references beside Leaf's
-[render gate](../src/leaf/pages/render_gate/version.py).
+[render check](../src/leaf/pages/render_check/version.py).
 
 ## Crit
 

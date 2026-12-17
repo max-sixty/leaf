@@ -19,13 +19,13 @@ Read the author instructions for the page's packages and the widgets you are rev
 (`page-authoring.md`, "Read the registry"). They own how each widget keeps the user's
 answer and presents it after you have acted on it.
 
-## Publish several authored files together
+## Stamp several authored files together
 
 When the HTML and its modules must change together, save `source.digest` from
 `leaf page state <page>` before copying or editing the files. It identifies the
 current `index.html` and complete `page/` tree, including an invalid source save.
 Prepare a separate directory holding the replacement `index.html` and whole `page/`
-tree, with any media it uses already in the live page, then publish:
+tree, with any media it uses already in the live page, then stamp it:
 
 ```sh
 leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
@@ -60,9 +60,9 @@ still stays provisional until the stamped revision its `handling` asks for.
 
 ## Make changes easy to find
 
-Before handing over a changed page, compare it with the last version the user saw and
+Before handing over a changed page, compare it with the last revision the user saw and
 mark each significant addition, such as a `.lf-tag` reading "new" beside a new section's
-heading. Remove those marks in the next version you hand over.
+heading. Remove those marks in the next revision you hand over.
 
 ## Keep the current page current
 

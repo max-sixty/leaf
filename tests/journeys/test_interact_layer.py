@@ -25,7 +25,7 @@ from interact_support import (
     fetch,
     install_payload,
     leaf,
-    publish,
+    stamp_version,
     vendored_at_another_protocol,
 )
 from model.test_interact_layer import PLAIN_PAGE, layer_files, layer_files_of_revision
@@ -132,9 +132,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert publish_result.returncode == 0, publish_result.stderr
-    assert interact_files.published_versions(page, events_model.read_events(page)) == [
-        1
-    ]
+    assert interact_files.stamped_versions(page, events_model.read_events(page)) == [1]
 
 
 @pytest.mark.network
@@ -484,7 +482,7 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
     )
     assert (
         "Use them for short notices."
-        in layer.vocabulary.instructions["author.md"].decode()
+        in layer.vocabulary.instructions["author"][".leaf"]
     )
     assert "/widgets/lf-callout.js" in layer.files
     assert (
@@ -511,7 +509,7 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
 def _replying_after(page, server, edit):
     """Reply to a user comment after `edit` changes what the page's layer records,
     as a Leaf update leaves it, and return the command's result."""
-    publish(page)
+    stamp_version(page)
     code, response = fetch(
         f"{server}/api/event",
         data=json.dumps({"kind": "comment", "revision": 1, "text": "Hello"}).encode(),
@@ -600,7 +598,7 @@ from leaf.source import vocabulary as vocabulary_model
 
 def test_read_commands_leave_an_older_page_and_its_server_alone(claimed, server):
     """A read by another session cannot take a held page across a protocol bump."""
-    publish(claimed)
+    stamp_version(claimed)
     vendored_at_another_protocol(claimed)
     revisions = interact_files.list_revisions(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
@@ -873,16 +871,12 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
         "always": False,
         "description": "Select this package for the analytics team's pages. "
         "It charts in their house style.",
-        "entries": {
-            "lf-trend": packages_model.starter_element_declaration("lf-trend")[
-                "description"
-            ]
-        },
-        "contracts": {},
+        "entries": ["lf-trend"],
+        "contracts": [],
     }
     assert packages["diagram"]["installed"] is True
     assert packages["diagram"]["always"] is False
-    assert packages["diagram"]["entries"] == {}
+    assert packages["diagram"]["entries"] == []
     assert packages["playwright"]["installed"] is False
     assert "lf-trace" in packages["playwright"]["entries"]
     assert "playwright-trace" in packages["playwright"]["contracts"]

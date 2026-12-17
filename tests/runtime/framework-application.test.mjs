@@ -73,7 +73,7 @@ const OPEN = {
 };
 const ANSWERED = {
   next_actor: null,
-  state: "done",
+  state: "ended",
   reason: null,
   outcome: "done",
   answered: true,
@@ -109,7 +109,7 @@ const wireObligation = (
 });
 // A view's obligations as the served lists hold them: each the user owes on their list, On Me,
 // and each that is no longer open, done.
-const obligationQueues = (records) => {
+const obligationOnLists = (records) => {
   const item = (record) =>
     servedObligationRow(record, {
       subject: { kind: "widget", id: record.source.id },
@@ -117,14 +117,14 @@ const obligationQueues = (records) => {
   return {
     on_user: records.filter((record) => record.next_actor === "user").map(item),
     on_agent: [],
-    done: records.filter((record) => record.state === "done").map(item),
+    done: records.filter((record) => record.state === "ended").map(item),
   };
 };
 const coordinate = ["choice", "choice", "decide"];
 const action = (attempt, outcome = "accept") => ({
   kind: "action",
   widget: "choice",
-  action: "decide",
+  verb: "decide",
   detail: { outcome },
   revision: 1,
   attempt,
@@ -152,13 +152,13 @@ const state = (taken, events = [], changes = {}) =>
                     state: event.meaning?.state ?? definition("lf-choice", spec),
                   },
                 },
-                coordinate: [event.widget, event.widget, event.action],
+                coordinate: [event.widget, event.widget, event.verb],
                 spec,
                 scope: "page",
-                value: event.action,
+                value: event.verb,
                 restated: [],
                 rank: null,
-                stands: true,
+                in_force: true,
               })),
               actions: events.map((event) => event.id),
               desired: events.slice(-1).map((event) => event.id),
@@ -177,7 +177,7 @@ const threadWorkflow = (id, { thread = "root", input = thread, ...changes } = {}
     subject: { kind: "thread", id: thread },
     thread,
     coordinate: ["thread", thread],
-    obligation: `update:${input}`,
+    obligation: input,
     ...changes,
   });
 const capture = (extraDescriptors = [], extraAuthored = []) => {
@@ -291,7 +291,7 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   assert.equal(app.peek().unresolved.length, 2);
   assert.throws(() => app.peek().effective.widgets.set("wrong", {}), TypeError);
   assert.throws(() => {
-    app.peek().unresolved[1].event.action = "other";
+    app.peek().unresolved[1].event.verb = "other";
   }, TypeError);
   app.refuse("later");
   assert.equal(decision(app), "accept");
@@ -794,7 +794,7 @@ test("an answer concerns the thread it resolves from the reading that logs it", 
     {
       kind: "action",
       widget: "sug-refill",
-      action: "decide",
+      verb: "decide",
       detail: { outcome: "accept" },
       revision: 1,
       attempt: "accept",
@@ -859,7 +859,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
     [
       { kind: "thread", id: "pending:send" },
       "pending:send",
-      "update:pending:send",
+      "pending:send",
       ["thread", "pending:send"],
     ],
   );
@@ -937,7 +937,7 @@ test("semantic readings include visible revision facts but not transport metadat
   const beforeRevisionFacts = semanticMoves;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
-  revisionFacts.browser.views[1].queues = obligationQueues([choice]);
+  revisionFacts.browser.views[1].on_lists = obligationOnLists([choice]);
   app.adopt(revisionFacts);
   assert.ok(semanticMoves > beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
@@ -1490,16 +1490,16 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
     kind: "message",
     subject: { kind: "thread", id: item.id },
   });
-  accepted.browser.views[1].queues = { ...obligationQueues([]), done: [done] };
+  accepted.browser.views[1].on_lists = { ...obligationOnLists([]), done: [done] };
   accepted.browser.views[1].thread.threads = [servedThread([item, kept])];
   app.adopt(accepted);
 
   app.enqueue({ kind: "undo", undoes: kept.id, attempt: "take-back" }, "now");
   const pending = app.peek().effective;
   assert.deepEqual(pending.obligations.user, []);
-  assert.deepEqual(pending.queues.on_user, []);
+  assert.deepEqual(pending.on_lists.on_user, []);
   assert.deepEqual(
-    pending.queues.done.map(({ kind, id }) => [kind, id]),
+    pending.on_lists.done.map(({ kind, id }) => [kind, id]),
     [["message", answered.id]],
   );
 
@@ -1507,8 +1507,8 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
   const undo = { kind: "undo", id: "e-undo", undoes: kept.id, attempt: "take-back" };
   const answeredUndo = state(3, [kept, undo]);
   answeredUndo.browser.views[1].obligations = [reopened];
-  answeredUndo.browser.views[1].queues = {
-    ...obligationQueues([]),
+  answeredUndo.browser.views[1].on_lists = {
+    ...obligationOnLists([]),
     on_user: [
       servedObligationRow(reopened, {
         kind: "message",
@@ -1520,10 +1520,10 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
     servedThread([item], { leading: reopened.id }),
   ];
   app.adopt(answeredUndo);
-  const { thread, queues } = app.peek().effective;
+  const { thread, on_lists: lists } = app.peek().effective;
   assert.deepEqual(thread.collection.threads[0].leading, reopened);
   assert.deepEqual(
-    queues.on_user.map(({ kind, id }) => [kind, id]),
+    lists.on_user.map(({ kind, id }) => [kind, id]),
     [["message", answered.id]],
   );
 });
@@ -1605,7 +1605,7 @@ test("an unsettled report supplies desired widget state", () => {
   const report = {
     kind: "report",
     widget: source.id,
-    action: "preview",
+    verb: "preview",
     detail: { value: "reported" },
     revision: 1,
     id: "report-1",
@@ -1627,7 +1627,7 @@ test("an unsettled report supplies desired widget state", () => {
         value: "reported",
         restated: [],
         rank: null,
-        stands: false,
+        in_force: false,
       },
     ],
     actions: [],
@@ -1781,7 +1781,7 @@ test("An obligation contains the local typed answer while completion waits for a
   const reading = state(2);
   const item = wireObligation("choice-context", "lf-context", "choice", "lf-choice");
   reading.browser.views[1].obligations = [item];
-  reading.browser.views[1].queues = obligationQueues([item]);
+  reading.browser.views[1].on_lists = obligationOnLists([item]);
   app.adopt(reading);
   assert.equal(app.peek().effective.obligations.all[0].answer, null);
   app.enqueue(action("typed"), "now");
@@ -1793,7 +1793,7 @@ test("An obligation contains the local typed answer while completion waits for a
   assert.equal(pending.all[0].state, "waiting");
   assert.equal(pending.all[0], pending.user[0]);
   assert.equal(pending.all[0], pending.unanswered[0]);
-  assert.equal(app.peek().effective.queues.on_user[0].kind, "widget");
+  assert.equal(app.peek().effective.on_lists.on_user[0].kind, "widget");
   app.refuse("typed");
   assert.equal(app.peek().effective.obligations.all[0].answer, null);
 });
@@ -1831,11 +1831,11 @@ test("empty completed answer and wrapper changes preserve obligation identity", 
     answer: { value: [], event: null },
   };
   reading.browser.views[1].obligations = [item];
-  reading.browser.views[1].queues = obligationQueues([item]);
+  reading.browser.views[1].on_lists = obligationOnLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, []);
-  assert.equal(app.peek().effective.queues.on_user.length, 0);
-  assert.equal(app.peek().effective.queues.done[0].kind, "widget");
+  assert.equal(app.peek().effective.on_lists.on_user.length, 0);
+  assert.equal(app.peek().effective.on_lists.done[0].kind, "widget");
   const wrapped = structuredClone(reading);
   wrapped.taken = 3;
   wrapped.browser.views[1].obligations[0].prompt.target = "new-context";
@@ -1879,7 +1879,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     );
     const accepted = {
       ...action("empty-answer"),
-      action: "answer",
+      verb: "answer",
       detail: {},
       id: "e1",
       seq: 1,
@@ -1894,7 +1894,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
       answer: { value, event: accepted },
     };
     reading.browser.views[1].obligations = [item];
-    reading.browser.views[1].queues = obligationQueues([item]);
+    reading.browser.views[1].on_lists = obligationOnLists([item]);
     app.adopt(reading);
     assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, value);
     // The widget says the undo leaves its question open, as the runtime asks it.
@@ -1903,7 +1903,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     });
     assert.equal(app.peek().effective.obligations.all[0].state, "waiting");
     assert.equal(app.peek().effective.obligations.all[0].answer, null);
-    assert.equal(app.peek().effective.queues.on_user[0].obligation.answer, null);
+    assert.equal(app.peek().effective.on_lists.on_user[0].obligation.answer, null);
     app.refuse("undo-empty");
     assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, value);
   }
@@ -1961,16 +1961,16 @@ test("pending undo removes a custom obligation answer before authoritative compl
     answer: { value: { outcome: "accept" }, event: accepted },
   };
   reading.browser.views[1].obligations = [item];
-  reading.browser.views[1].queues = obligationQueues([item]);
+  reading.browser.views[1].on_lists = obligationOnLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, {
     outcome: "accept",
   });
   app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-answer" }, "now");
   const pending = app.peek().effective.obligations.all[0];
-  assert.equal(pending.state, "done");
+  assert.equal(pending.state, "ended");
   assert.equal(pending.answer, null);
-  assert.equal(app.peek().effective.queues.done[0].obligation.answer, null);
+  assert.equal(app.peek().effective.on_lists.done[0].obligation.answer, null);
   app.refuse("undo-answer");
   assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, {
     outcome: "accept",
@@ -2046,7 +2046,7 @@ test("unchanged selection republishes when a move changes its members", () => {
     {
       kind: "action",
       widget: "manifest",
-      action: "move",
+      verb: "move",
       detail: { unit: "cargo", value: "south", rank: "1" },
       revision: 1,
       attempt: "move",
@@ -2106,7 +2106,7 @@ test("parent memberships include flat creations until undone", () => {
       kind: "action",
       revision: 1,
       widget: "tray",
-      action: "sow",
+      verb: "sow",
       detail: { seed: "elm", label: "Elm" },
       attempt: "sow-elm",
     },

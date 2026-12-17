@@ -45,7 +45,7 @@ from leaf.log import event_log as events_model
 from leaf.serving import user_views as user_views_model
 from leaf.source.layer import served_layer
 from leaf.source.page_inputs import page_reading, source_readings
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -640,10 +640,10 @@ export default defineWidget('lf-probe', Probe);"""
 
 
 # Each answer and each focus once: which answer arrives and where focus stood are
-# independent facts, and the composer's keeping its words is one decision over both.
+# independent facts, and the anchored comment box's keeping its words is one decision over both.
 @pytest.mark.parametrize("answer, focus", [("ready", "sample"), ("offline", "chrome")])
 def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, focus):
-    """Presentation applies saved facts without re-deciding the user's open composer."""
+    """Presentation applies saved facts without re-deciding the user's open anchored comment box."""
     source = leaf_page(
         "Uninterrupted draft",
         '<h1>Uninterrupted draft</h1><p id="passage">The prototype needs a mobile check.</p>'
@@ -658,9 +658,9 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
     page.goto(serve(source), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     select_words(page, "#passage")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "Keep these words.")
     field.evaluate("field => field.setSelectionRange(7, 7)")

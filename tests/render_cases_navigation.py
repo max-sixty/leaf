@@ -27,7 +27,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf.source.vocabulary import read_page_registry
 
 
@@ -235,17 +235,17 @@ def pending_text(page):
 
 
 def wait_for_pending_mark(page):
-    """Wait until the open composer's own passage is painted: the ranges over its words,
+    """Wait until the open anchored comment box's own passage is painted: the ranges over its words,
     or the outline on the element it named.
 
     Not `CSS.highlights.get('lf-pending')`. The anchor pass registers that name on every
     run, empty ranges and all, so the registry holds it from the page's first pass and a
-    wait on the key alone returns before the composer has painted anything — a read behind
+    wait on the key alone returns before the anchored comment box has painted anything — a read behind
     it takes the frame before the press, which is an unmarked page.
 
-    Either form of paint satisfies it, because which one the composer chose is what the
+    Either form of paint satisfies it, because which one the anchored comment box chose is what the
     callers assert. Waiting for the ranges alone would spend the whole timeout on a
-    composer that took the element anchor, and report the wrong-anchor result as a wait
+    anchored comment box that took the element anchor, and report the wrong-anchor result as a wait
     that ran out rather than the assertion written to name it."""
     page.wait_for_function(
         "() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"
@@ -282,22 +282,22 @@ def mark_point(page, name, index=0):
     return box["x"], box["y"]
 
 
-def composer_quote(page):
-    """What the composer says about its own passage, and whether the user can see it.
+def anchored_comment_box_quote(page):
+    """What the anchored comment box says about its own passage, and whether the user can see it.
     The node stays in the accessibility tree either way — a painted mark has no exposure,
     so it is the box's aria description — which is why this asks the class, not the text."""
     return page.evaluate("""() => {
-        const q = document.getElementById('lf-composer-quote');
+        const q = document.getElementById('lf-anchored-comment-box-quote');
         return {text: q.textContent, shown: !q.classList.contains('lf-quiet')};
     }""")
 
 
-def mark_shows_beside_composer(page):
-    """Whether any of the composer's own mark is on screen and not behind the box. The mark
+def mark_shows_beside_anchored_comment_box(page):
+    """Whether any of the anchored comment box's own mark is on screen and not behind the box. The mark
     is the only thing naming the passage the box is about, so a box covering all of it is a
     box about nothing — which no state may reach."""
     return page.evaluate("""() => {
-        const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+        const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
         const rects = [...(CSS.highlights.get('lf-pending') ?? [])]
             .flatMap(r => [...r.getClientRects()])
             .concat([...document.querySelectorAll('[data-lf-mark~=pending]')]
@@ -841,19 +841,19 @@ def _publish(page_dir, version, html, note):
 
 
 def compose(page, passage, text=None):
-    """Open the composer on a passage the way a user does, and type into it.
+    """Open the anchored comment box on a passage the way a user does, and type into it.
 
     Without text it only opens, which is how a second tab meets a draft already
     attached to that passage: the two gestures are the same one, so the anchor the
     key is built from is the same in both tabs."""
     page.locator(passage).scroll_into_view_if_needed()
     page.locator(passage).click(click_count=3)
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(page.locator(".lf-fab-input:focus")).to_have_count(0)
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-response-control:focus")).to_have_count(0)
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     if text is not None:
-        write(page.locator(".lf-fab-input"), text)
+        write(page.locator(".lf-response-control"), text)
 
 
 # The two presses this asks about, on one page: a draft's ✎ (a thing to do) and a pick

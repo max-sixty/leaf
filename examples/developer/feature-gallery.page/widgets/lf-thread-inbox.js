@@ -53,7 +53,7 @@ const InboxThread = Schema.Struct({
   turns: Schema.Array(Turn),
 });
 
-const StartComposerMessage = UiSchema.TaggedEnum({
+const StartBoxMessage = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Submitted: {},
   Settled: {
@@ -67,11 +67,11 @@ const InboxActionEvent = UiSchema.TaggedEnum({
   Acted: {},
 });
 
-export const StartComposer = Html.component({
-  name: "StartComposer",
+export const StartBox = Html.component({
+  name: "StartBox",
   props: Schema.Struct({ commentable: Schema.Boolean }),
   model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
-  message: StartComposerMessage,
+  message: StartBoxMessage,
   events: InboxActionEvent,
 }).make({
   init: () => ({ draft: "", edit: 0 }),
@@ -85,9 +85,7 @@ export const StartComposer = Html.component({
         .emit(InboxActionEvent.Acted())
         .run(
           ThreadAction.make({ action: { kind: "start", text } }).pipe(
-            Command.map((outcome) =>
-              StartComposerMessage.Settled({ outcome, text, edit }),
-            ),
+            Command.map((outcome) => StartBoxMessage.Settled({ outcome, text, edit })),
           ),
         );
     },
@@ -102,7 +100,7 @@ export const StartComposer = Html.component({
   view: (h, model) =>
     h.form
       .attrs(offerAttributes("form", "start-form"))
-      .on("submit", StartComposerMessage.Submitted(), { preventDefault: true })
+      .on("submit", StartBoxMessage.Submitted(), { preventDefault: true })
       .children(
         h.input
           .attrs(offerAttributes("input"))
@@ -111,7 +109,7 @@ export const StartComposer = Html.component({
           .attr("placeholder", "Start a new thread…")
           .attr("disabled", h.props.commentable ? undefined : "")
           .prop("value", model.draft)
-          .on("input", ({ value }) => StartComposerMessage.Typed({ text: value })),
+          .on("input", ({ value }) => StartBoxMessage.Typed({ text: value })),
         h.button
           .attrs(pressAttributes("word", "", "Start"))
           .attr("type", "submit")
@@ -120,7 +118,7 @@ export const StartComposer = Html.component({
       ),
 });
 
-const ReplyComposerMessage = UiSchema.TaggedEnum({
+const ReplyBoxMessage = UiSchema.TaggedEnum({
   Typed: { thread: Schema.String, text: Schema.String },
   Submitted: { thread: Schema.String },
   Settled: {
@@ -131,14 +129,14 @@ const ReplyComposerMessage = UiSchema.TaggedEnum({
   },
 });
 
-export const ReplyComposer = Html.component({
-  name: "ReplyComposer",
+export const ReplyBox = Html.component({
+  name: "ReplyBox",
   props: Schema.Struct({ thread: Schema.String, commentable: Schema.Boolean }),
   model: Schema.Struct({
     drafts: Schema.Record(Schema.String, Schema.String),
     edits: Schema.Record(Schema.String, Schema.Number),
   }),
-  message: ReplyComposerMessage,
+  message: ReplyBoxMessage,
   events: InboxActionEvent,
 }).make({
   init: () => ({ drafts: {}, edits: {} }),
@@ -160,7 +158,7 @@ export const ReplyComposer = Html.component({
         .run(
           ThreadAction.make({ action: { kind: "reply", thread, text } }).pipe(
             Command.map((outcome) =>
-              ReplyComposerMessage.Settled({ outcome, thread, text, edit }),
+              ReplyBoxMessage.Settled({ outcome, thread, text, edit }),
             ),
           ),
         );
@@ -180,7 +178,7 @@ export const ReplyComposer = Html.component({
     const draft = model.drafts[thread] ?? "";
     return h.form
       .attrs(offerAttributes("form", "reply-form"))
-      .on("submit", ReplyComposerMessage.Submitted({ thread }), {
+      .on("submit", ReplyBoxMessage.Submitted({ thread }), {
         preventDefault: true,
       })
       .children(
@@ -191,9 +189,7 @@ export const ReplyComposer = Html.component({
           .attr("placeholder", "Write a reply…")
           .attr("disabled", commentable ? undefined : "")
           .prop("value", draft)
-          .on("input", ({ value }) =>
-            ReplyComposerMessage.Typed({ thread, text: value }),
-          ),
+          .on("input", ({ value }) => ReplyBoxMessage.Typed({ thread, text: value })),
         h.button
           .attrs(pressAttributes("word", "", "Reply"))
           .attr("type", "submit")
@@ -333,8 +329,8 @@ export const TurnRow = Html.component({
               .attr("role", "alert")
               .children(
                 baseMoved
-                  ? "Couldn't save — message changed (draft kept)"
-                  : "Couldn't save — try again (draft kept)",
+                  ? "Not saved — message changed (draft kept)"
+                  : "Not saved — try again (draft kept)",
               )
           : h.span.key("edited").children(turn.edited ? "edited" : ""),
       ),
@@ -499,7 +495,7 @@ export const ThreadInbox = Html.component({
                     .children("Show updates")
                 : null,
             ),
-            StartComposer(h, {
+            StartBox(h, {
               props: { commentable },
               onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
             }),
@@ -600,7 +596,7 @@ export const ThreadInbox = Html.component({
                             ),
                         ),
                       ),
-                    ReplyComposer(h, {
+                    ReplyBox(h, {
                       props: { thread: selected.key, commentable },
                       onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
                     }),

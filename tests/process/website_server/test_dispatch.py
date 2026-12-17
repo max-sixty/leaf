@@ -13,7 +13,7 @@ from conftest import app_server_message_error
 from interact_support import (
     STATED_TIMEOUT,
     activity_reading,
-    declared,
+    handed_over,
     running_http_server,
     wait_for,
 )
@@ -26,7 +26,7 @@ from leaf.agents.delivery import read_delivery
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.source.registry.storage import layer_record
 from leaf_website import server as website_server
 from process.website_server import (
@@ -686,9 +686,9 @@ def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
             page.take_claim(
                 website_server.website_harness("hosted-thread", os.getpid())
             )
-            set_status(page)
+            hand_over(page)
         winner["epoch"] = session_record("hosted-thread")
-        winner["status"] = declared(page_dir)
+        winner["handover"] = handed_over(page_dir)
 
     monkeypatch.setattr(website_server, "log_agent", competing_work)
     try:
@@ -699,6 +699,6 @@ def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
             old.begin()
         old.commit({"id": "started-turn", "status": "completed", "items": []})
         assert session_record("hosted-thread") == winner["epoch"]
-        assert declared(page_dir) == winner["status"]
+        assert handed_over(page_dir) == winner["handover"]
     finally:
         harness.close()

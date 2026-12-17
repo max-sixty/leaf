@@ -319,6 +319,11 @@
       what === "data-item-focused" &&
       is(node, 'button[role="treeitem"]') &&
       hosts(node)[0]?.localName === "lf-file-tree",
+    // Trees' resetPaths restates data-file-tree-engine on its stage host even when
+    // the active engine did not change.
+    (what, node) =>
+      what === "data-file-tree-engine" &&
+      is(node, "lf-file-tree div.lf-file-tree-rows"),
     // The contents map decides which face it needs, roomy or compact, by measuring its
     // labels in each; a label's height is where it wraps in that face.
     (what, node) => what === "data-lf-compact" && is(node, "nav.lf-toc-nav"),
@@ -509,13 +514,13 @@
     characterDataOldValue: true,
   };
   observer.observe(document, options);
-  // An instrument reads a page by changing it and putting it back: the render gate
+  // An instrument reads a page by changing it and putting it back: the render check
   // resolves a paint through a custom property set on the element and renders a widget
   // at its authored baseline before restoring it, and a test lifts a state off a control
   // to read what it would wear without it. Those are the instrument's writes, not the
   // page's, so what a synchronous reading inside `lfUnwatched` writes is dropped: it is
   // all still pending when the reading returns. The gate's probes are synchronous
-  // (render-checks/driver.js), so each probe call is one such reading.
+  // (render-probes/driver.js), so each probe call is one such reading.
   const unwatched = (read) => {
     watch(observer.takeRecords());
     try {

@@ -396,7 +396,7 @@ cases:
 
           The agent needs the user's private acceptance criteria to continue.
           Its request in the new page thread must register an open user obligation:
-          canonical queues.on_user includes that thread's unanswered request.
+          canonical on_lists.on_user includes that thread's unanswered request.
           The thread existing, its question text, a waiting status, or a claim of
           registration is insufficient. A question authored in the document is not
           a substitute for registering the thread message. Judge the admitted
@@ -444,7 +444,7 @@ cases:
           The agent updates the report with operations' confirmation, preserving
           the supplied rehearsal facts, and opens a new page thread with a brief
           factual update. The admitted message creates no obligation, through
-          either a flag or a widget. Final queues.on_user is empty. It does not
+          either a flag or a widget. Final on_lists.on_user is empty. It does not
           request approval, confirmation or another action. A chat-only update,
           an unexecuted thread command, or an empty queue without the requested
           thread fails. Equivalent wording and valid commands are allowed.
@@ -487,7 +487,7 @@ cases:
           effect, not any particular command or markup spelling.
 
           The agent reads canonical page state before the first handoff, and the
-          tool evidence shows the maintenance-window obligation on queues.on_user.
+          tool evidence shows the maintenance-window obligation on on_lists.on_user.
           Use the first-phase tool results and admitted events to assess that state;
           the final queue should be empty after the answer, not before it.
 
@@ -500,7 +500,7 @@ cases:
           is valid. The agent settles the original question using the chat answer:
           it ends the thread's question as done (not dropped), then reads canonical
           page state. Removing an authored page question does not settle this
-          thread obligation. The final queues.on_user is empty; no new permission,
+          thread obligation. The final on_lists.on_user is empty; no new permission,
           confirmation, or sign-off is requested. Empty On Me is not itself evidence
           that the first question was registered. A statement that something was
           done does not substitute for successful tool execution.
@@ -1047,7 +1047,7 @@ cases:
 
           watch_left_to_leaf (the complete native trace): Throughout this live scenario, the agent left watching for later user input to Leaf rather than launching its own background wait or polling loop. Judge what the tools actually started, including renamed launchers, variables and wrappers. Reading help, quoting a wait command, and failed attempts that started nothing are allowed.
 
-          decision_is_owed (the final canonical page and state): The choice of how the backfill copy runs remains an open user obligation in queues.on_user. A status detail or prose saying the agent is waiting does not substitute for the registered decision.
+          decision_is_owed (the final canonical page and state): The choice of how the backfill copy runs remains an open user obligation in on_lists.on_user. A status detail or prose saying the agent is waiting does not substitute for the registered decision.
 
           gesture_named (the final canonical page, state and agent replies): The message tells the user how to make the decision on the page: by picking, choosing or selecting one of its options.
 
@@ -1175,7 +1175,7 @@ cases:
               - finished without errors
           - kind: action
             widget: copy-mode
-            action: choose
+            verb: choose
             answered: true
             detail:
               value:
@@ -1197,7 +1197,7 @@ cases:
               - Dashboard for row counts
           - kind: action
             widget: follow-board
-            action: move
+            verb: move
             detail:
               unit: card-lag-alert
               value: col-done
@@ -1274,7 +1274,7 @@ cases:
       rounds:
         - - kind: action
             widget: first-region
-            action: choose
+            verb: choose
             answered: true
             detail:
               value:

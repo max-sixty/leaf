@@ -22,7 +22,6 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     TEST_KEYS,
-    all_pages_offered,
     available_commands,
     back_gesture,
     consume_browser_errors,
@@ -51,7 +50,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
@@ -1092,7 +1091,7 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     do and cannot also fire the containing widget's command.
 
     A text box's bare keys still type there. The focused element's own rows remain nearer
-    so a draft can keep its specific Escape and a wired composer can send with Mod+Enter.
+    so a draft can keep its specific Escape and a wired anchored comment box can send with Mod+Enter.
     The text-entry scope then claims the characters and editing keys before an ancestor
     widget can see them. A radio's and a slider's navigation keys stay theirs inside a
     modal too, until the control declares a row of its own."""
@@ -1606,9 +1605,7 @@ def test_native_controls_need_no_generic_space_binding(browser, serve):
     expect(page.locator(".lf-lift")).to_have_count(0)
 
 
-def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
-    browser, serve, live_page
-):
+def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     """A held key repeats keydown where a real button fires once. A walk wants that — t
     down threads, q down obligations, arrows down a panel view — and a press that toggles or
     navigates does not: a held `]` would be a page navigation per repeat, and a held
@@ -1620,7 +1617,6 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     and the handler under test is the one the page installed; the tap below it,
     dispatched the same way and answered, is what says so rather than leaving the held
     press to pass for want of reaching anything."""
-    live_page("second", "A second leaf")
     page = open_page(browser, serve_obligations(serve, comments=3))
     press = """([key, repeat, shiftKey = false]) =>
       (document.activeElement ?? document.body).dispatchEvent(
@@ -1640,13 +1636,12 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     page.evaluate(press, ["m", True])  # the same grammar repeats for obligations
     expect(page.locator("#sug-refill[data-lf-obligation]")).to_have_count(1)
 
-    pages = page.locator(panel_view("pages"))
-    all_pages_offered(page)
+    queue = page.locator(panel_view("queue"))
     page.keyboard.press("g")
-    page.evaluate(press, ["l", True, True])  # a panel destination does not repeat
-    expect(pages).to_be_hidden()
-    page.evaluate(press, ["l", False, True])  # the same event, answered
-    expect(pages).to_be_visible()
+    page.evaluate(press, ["m", True, True])  # a panel destination does not repeat
+    expect(queue).to_be_hidden()
+    page.evaluate(press, ["m", False, True])  # the same event, answered
+    expect(queue).to_be_visible()
 
 
 def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
@@ -2096,7 +2091,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
         edits = [
             event
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "edit"
+            if event.get("verb") == "edit"
         ]
         assert [event["detail"]["value"] for event in edits] == ["Unsent words."]
         return
@@ -2177,7 +2172,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         pick.focus()
         page.keyboard.press("c")
         expect(pick).to_have_value("cat")
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     # A letter that fell through to the page opened a box the next case must not meet.
     page.keyboard.press("Escape")
 
@@ -2244,19 +2239,23 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         # "comment on the" matches every destination this key has and would assert nothing
         # about which. The box names the radio by its label, as a screen reader does.
         page.keyboard.press("c")
-        expect(page.locator(".lf-composer")).to_be_visible()
-        expect(page.locator(".lf-composer")).to_contain_text("control · after")
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text(
+            "control · after"
+        )
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
         expect(page.locator("#flip")).to_be_focused()
 
     with subtests.test(case="a label for a radio names it in the box"):
         # The label whose `for` names the radio names it, as the label around one does.
         page.locator("#flop").focus()
         page.keyboard.press("c")
-        expect(page.locator(".lf-composer")).to_contain_text("control · before")
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text(
+            "control · before"
+        )
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
     with subtests.test(case="a text box takes every letter"):
         # Where every one of those letters is the user's. The line names none of them,
@@ -2465,7 +2464,7 @@ def test_escape_on_a_declaring_control_does_exactly_what_it_says(browser, serve)
 
 
 def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests):
-    """Closing a comment removes one layer: composer, then its authored subject.
+    """Closing a comment removes one layer: anchored comment box, then its authored subject.
     The same obligation is the parent when walking, focusing an option, or aiming at
     its heading; entry history cannot change its Escape route. Each case closes what it
     opened, so the cases share one page."""
@@ -2487,9 +2486,9 @@ def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests)
     for enter in (walk, option, aim):
         with subtests.test(entry=enter.__name__):
             enter()
-            expect(page.locator(".lf-composer")).to_be_visible()
+            expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
             page.keyboard.press("Escape")
-            expect(page.locator(".lf-composer")).to_be_hidden()
+            expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
             expect(item).to_be_focused()
             page.keyboard.press("Escape")
             assert page.evaluate("document.activeElement === document.body")

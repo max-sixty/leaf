@@ -34,7 +34,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
@@ -731,9 +731,11 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
         )
 
 
-@pytest.mark.parametrize("new_composer", [False, True], ids=["control", "composer"])
+@pytest.mark.parametrize(
+    "new_anchored_comment_box", [False, True], ids=["control", "anchored-comment-box"]
+)
 def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
-    browser, serve, new_composer
+    browser, serve, new_anchored_comment_box
 ):
     """Taking a reaction back ends its response gesture before the log answers it."""
     source = leaf_page(
@@ -766,9 +768,9 @@ def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
     holding(page, held, 1, "the reaction withdrawal")
     page.locator("#later-control").click()
     current = page.locator("#later-control")
-    if new_composer:
+    if new_anchored_comment_box:
         page.keyboard.press("c")
-        current = page.locator(".lf-fab-input")
+        current = page.locator(".lf-response-control")
         write(current, "Keep this newer draft")
     expect(current).to_be_focused()
     before = page.evaluate("scrollY")
@@ -778,7 +780,7 @@ def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
     expect(current).to_be_visible()
     expect(current).to_be_focused()
     assert page.evaluate("scrollY") == before
-    if new_composer:
+    if new_anchored_comment_box:
         expect(current).to_have_js_property("value", "Keep this newer draft")
     withdrawn = events_model.read_events(serve.page_dir)[-1]
     assert (withdrawn["kind"], withdrawn["undoes"]) == (
@@ -829,7 +831,7 @@ def test_a_reference_command_finishes_its_gesture_before_a_newer_control(
     if newer_control:
         expect(page.locator("#later")).to_be_focused()
     else:
-        expect(page.locator(".lf-fab-input")).to_be_focused()
+        expect(page.locator(".lf-response-control")).to_be_focused()
         expect(page.locator("#origin")).to_have_attribute("data-lf-projected-mark", "")
     assert page.evaluate("scrollY") == before
 

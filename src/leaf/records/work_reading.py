@@ -60,7 +60,7 @@ class WorkReading:
 
     @cached_property
     def within(self) -> dict:
-        """The published page's containment, which every fold of the threads takes,
+        """The active revision's containment, which every fold of the threads takes,
         whichever revision's document this reading reads them beside."""
         if self._within is not None:
             return self._within
@@ -71,7 +71,7 @@ class WorkReading:
         revision shows it. That revision captured its thread widgets under its
         own registry, so their decisions, the obligations they answer and the attention those
         obligations give a thread are classified under it, as the page's own are. The threads
-        themselves fold as every reading of them does, under the published page's
+        themselves fold as every reading of them does, under the active revision's
         containment (`events.build_threads`)."""
         if page is self.page:
             return self
@@ -101,7 +101,9 @@ class WorkReading:
         )
 
     @cached_property
-    def all_obligations(self) -> dict:
+    def questions(self) -> dict:
+        """What waits on the user: each page widget's, thread widget's and message's
+        question, as an `obligations.collection`, with the to-dos' gates applied."""
         records = [
             dict(record)
             for record in (
@@ -126,7 +128,7 @@ class WorkReading:
             page=self.page,
             events=self.events,
             todo_reading=self.log,
-            items=self.all_obligations,
+            items=self.questions,
         )
 
     @property
@@ -137,8 +139,8 @@ class WorkReading:
     @property
     def updates(self) -> dict:
         """The obligations the user's updates publish (`workflows.handed_over`), as an
-        `obligations.collection`. They are read beside `all_obligations`, which they
-        depend on: whether a widget's obligation is answered decides whether an action
+        `obligations.collection`. They are read beside `questions`, which they
+        depend on: whether a widget's question is answered decides whether an action
         on it is owed."""
         return self._handover.records
 
@@ -149,17 +151,15 @@ class WorkReading:
 
     @property
     def plan_ids(self) -> set[str]:
-        """The ids a plan step may name: the obligations and the updates, which `plan`
+        """The ids a plan step may name: the questions and the updates, which `plan`
         resolves, its `records` being `updates` as `activity` stands them."""
-        return {
-            item["id"] for item in [*self.all_obligations["all"], *self.updates["all"]]
-        }
+        return {item["id"] for item in [*self.questions["all"], *self.updates["all"]]}
 
     def plan(self, records: list[dict]) -> dict | None:
         """The plan in force, its steps reading the page's `records`: this reading's
-        obligations and the to-dos, standing as `activity` reads them."""
+        questions, the updates and the to-dos, standing as `activity` reads them."""
         return plan_reading(
-            self.events, self.log.withdrawn, [*self.all_obligations["all"], *records]
+            self.events, self.log.withdrawn, [*self.questions["all"], *records]
         )
 
 

@@ -1,5 +1,4 @@
-/* What the status and All pages say for each served activity reading
-   (`state/activity-words.js`).
+/* What the status says for each served activity reading (`state/activity-words.js`).
 
    Every case starts from the activity the server sends for a page a live session holds
    (`served.mjs`), changing only the fields the case is about, and reads it at the moment
@@ -10,12 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 
-import {
-  activityFacts,
-  leafRow,
-  pageStatus,
-  statusModel,
-} from "/runtime/state/activity-words.js";
+import { pageStatus, statusModel } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { getService } from "/runtime/base/document-context.js";
@@ -42,7 +36,7 @@ const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
 const minutesAgo = (minutes) => new Date(NOW - minutes * 60_000).toISOString();
-const NO_QUEUES = { on_user: [], on_agent: [], done: [] };
+const NO_ON_LISTS = { on_user: [], on_agent: [], done: [] };
 
 // The page's served state with `activity`, as the status reads it.
 const state = (activity) => ({
@@ -84,7 +78,7 @@ test("authored activity detail retains its exact source only in the words that s
     detail_source: source,
   };
   const reading = pageStatus(readAtom, state(activity));
-  const model = statusModel(reading, NO_QUEUES, "Claude");
+  const model = statusModel(reading, NO_ON_LISTS, "Claude");
   assert.equal(model.summary, "checking the roof");
   assert.deepEqual(
     model.summaryParts.filter((part) => part.source),
@@ -92,7 +86,7 @@ test("authored activity detail retains its exact source only in the words that s
   );
   const stalled = statusModel(
     pageStatus(readAtom, state({ ...activity, ...QUIET })),
-    NO_QUEUES,
+    NO_ON_LISTS,
     "Claude",
   );
   assert.equal(
@@ -109,7 +103,7 @@ test("authored activity detail retains its exact source only in the words that s
   );
   const generic = statusModel(
     pageStatus(readAtom, state({ ...activity, detail_source: null })),
-    NO_QUEUES,
+    NO_ON_LISTS,
     "Claude",
   );
   assert.equal(
@@ -307,7 +301,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     tone: "blocked",
     summary: "Lost the connection — reconnecting",
     explanation:
-      "Lost the connection — reconnecting. Keep this page open so changes made here go through.",
+      "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
     adds: "",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
@@ -332,14 +326,14 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "broken" }), {
     kind: "broken",
     tone: "blocked",
-    summary: "Couldn't show the latest — reload",
-    explanation: "Couldn't show the latest — reload",
+    summary: "Latest changes not shown — reload",
+    explanation: "Latest changes not shown — reload",
     adds: "",
     asks: true,
   });
 });
 
-test("an unreachable unheld local page reports closure calmly without queues", () => {
+test("an unreachable unheld local page reports closure calmly without On lists", () => {
   assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
     kind: "closed",
     tone: "",
@@ -360,14 +354,14 @@ test("an unreachable unheld local page reports closure calmly without queues", (
     pageStatus(readAtom, state(READY), { reach: "unreachable" }).kind,
     "unreachable",
   );
-  const reading = servedReading("queues on both sides");
+  const reading = servedReading("on lists on both sides");
   const closed = statusModel(
     pageStatus(
       readAtom,
       { ...reading, activity: servedActivity(GONE) },
       { reach: "unreachable" },
     ),
-    publishedQueues(reading),
+    publishedOnLists(reading),
     reading.agent,
   );
   assert.equal(
@@ -378,7 +372,7 @@ test("an unreachable unheld local page reports closure calmly without queues", (
 
 test("a status asks the user to act only where its words do", () => {
   const asks = (activity) =>
-    statusModel(pageStatus(readAtom, state(activity)), NO_QUEUES, "Claude").asks;
+    statusModel(pageStatus(readAtom, state(activity)), NO_ON_LISTS, "Claude").asks;
   // A nudge and work waiting in its own session ask.
   assert.equal(asks({ ...STRANDED, counts: { stalled: 1 } }), true);
   assert.equal(asks({ ...TERMINAL, observed_kind: "terminal" }), true);
@@ -392,30 +386,30 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(asks(GONE), false);
   // A server that went away reconnects by itself; a refused key waits on the user.
   const reached = (reach) =>
-    statusModel(pageStatus(readAtom, null, { reach }), NO_QUEUES, "Claude").asks;
+    statusModel(pageStatus(readAtom, null, { reach }), NO_ON_LISTS, "Claude").asks;
   assert.equal(reached("unreachable"), false);
   assert.equal(reached("refused"), true);
 });
 
-// The served lists as `queuesAtom` (state/queue-api.js) publishes them, each row joined
+// The served lists as `onListsAtom` (state/on-list-api.js) publishes them, each row joined
 // to its record.
-function publishedQueues(reading) {
-  const { obligations, queues } = reading.browser.views["1"];
+function publishedOnLists(reading) {
+  const { obligations, on_lists: lists } = reading.browser.views["1"];
   const records = new Map(obligations.map((record) => [record.id, record]));
   const join = (rows) =>
     rows.map((row) => ({ ...row, obligation: records.get(row.id) }));
-  return { on_user: join(queues.on_user), on_agent: join(queues.on_agent) };
+  return { on_user: join(lists.on_user), on_agent: join(lists.on_agent) };
 }
 
 test("the explanation names what waits on each side", () => {
-  const reading = servedReading("queues on both sides");
-  const queues = publishedQueues(reading);
+  const reading = servedReading("on lists on both sides");
+  const lists = publishedOnLists(reading);
   const status = pageStatus(readAtom, {
     ...reading,
     activity: servedActivity(READY),
   });
-  const model = statusModel(status, queues, reading.agent);
-  const long = statusModel(status, queues, "Codex Research Agent");
+  const model = statusModel(status, lists, reading.agent);
+  const long = statusModel(status, lists, "Codex Research Agent");
   assert.match(long.explanation, /Waiting on Codex Research Agent: 1 reply/);
   assert.equal(
     model.explanation,
@@ -429,24 +423,27 @@ test("the explanation names what waits on each side", () => {
     ["Rebuild the chart"],
   );
   // A page with nothing waiting adds nothing, and an offline page counts nothing.
-  assert.equal(statusModel(status, NO_QUEUES, "Agent").explanation, status.explanation);
+  assert.equal(
+    statusModel(status, NO_ON_LISTS, "Agent").explanation,
+    status.explanation,
+  );
   const offline = statusModel(
     pageStatus(readAtom, reading, { reach: "unreachable" }),
-    queues,
+    lists,
     reading.agent,
   );
   assert.equal(
     offline.explanation,
-    "Lost the connection — reconnecting. Keep this page open so changes made here go through.",
+    "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
   );
 });
 
-test("a status joins its explanation only when read, counting the queues' items once", () => {
+test("a status joins its explanation only when read, counting the On lists' items once", () => {
   // The floating panel reads the status at each place it draws it, most of them for its
   // tone alone, so one update reads one model several times (panel/page-status.js,
   // `statusEntryAtom`), and the explanation names each open to-do. The work is counted
   // in the explanations joined and in the reads of each item's kind.
-  const reading = servedReading("queues on both sides");
+  const reading = servedReading("on lists on both sides");
   const status = pageStatus(readAtom, {
     ...reading,
     activity: servedActivity(READY),
@@ -464,12 +461,12 @@ test("a status joins its explanation only when read, counting the queues' items 
         get: () => (reads++, item.kind),
       }),
     );
-  const published = publishedQueues(reading);
-  const queues = {
+  const published = publishedOnLists(reading);
+  const lists = {
     on_user: counting(published.on_user),
     on_agent: counting(published.on_agent),
   };
-  const model = statusModel(watched, queues, reading.agent);
+  const model = statusModel(watched, lists, reading.agent);
   assert.equal(model.tone, status.tone);
   assert.deepEqual([joined, reads], [0, 0]);
   const words = model.explanation;
@@ -481,16 +478,16 @@ test("a status joins its explanation only when read, counting the queues' items 
 });
 
 test("what the disclosure adds to the row says only what the row does not", () => {
-  const reading = servedReading("queues on both sides");
-  const queues = publishedQueues(reading);
-  const adds = (activity, onBoth = NO_QUEUES) =>
+  const reading = servedReading("on lists on both sides");
+  const lists = publishedOnLists(reading);
+  const adds = (activity, onBoth = NO_ON_LISTS) =>
     statusModel(pageStatus(readAtom, state(activity)), onBoth, "Claude").adds;
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
   // Working restates the row; what follows the sentence is all it adds. What waits on
   // each side stands on the tabs beside the menu, so the menu's status leaves it out.
   assert.equal(adds(work), "");
   assert.equal(
-    adds({ ...work, observed_kind: "working", observed: "in the background" }, queues),
+    adds({ ...work, observed_kind: "working", observed: "in the background" }, lists),
     "in the background",
   );
   assert.equal(adds({ ...READY, detail: "" }), "");
@@ -538,67 +535,4 @@ test("a hosted copy's agent is on call", () => {
   const working = published({ ...WORKING, detail: "revising the plan" });
   assert.equal(working.tone, "working");
   assert.equal(working.summary, "revising the plan");
-});
-
-test("a leaves row says each kind in a row's words, with the updates still waiting", () => {
-  const row = (activity) => leafRow(readAtom, state(activity)).line;
-  assert.equal(row({ ...WORKING, detail: "recording the demo" }), "recording the demo");
-  assert.equal(
-    row({
-      ...WORKING,
-      detail: "",
-      observed_kind: "working",
-      counts: { undelivered: 3 },
-    }),
-    "Working · 3 responses owed on updates awaiting delivery",
-  );
-  assert.equal(
-    row({
-      ...TERMINAL,
-      detail: "Writing the page",
-      observed_kind: "terminal",
-    }),
-    "Waiting in the terminal — Writing the page",
-  );
-  // Each part is in the voice of whoever said it.
-  const voices = (activity) =>
-    leafRow(readAtom, state(activity)).parts.map((part) => [part.text, part.voice]);
-  assert.deepEqual(voices({ ...WORKING, detail: "recording the demo" }), [
-    ["recording the demo", "agent"],
-  ]);
-  assert.deepEqual(voices({ ...QUIET, detail: "revising", ts: minutesAgo(20) }), [
-    ["Last checked in 20m ago", "leaf"],
-    [" — ", "leaf"],
-    ["revising", "agent"],
-  ]);
-  assert.equal(row({ ...READY, detail: "" }), "Ready");
-  assert.equal(
-    row({ ...READY, detail: "", counts: { undelivered: 1 } }),
-    "Ready · 1 response owed on updates awaiting delivery",
-  );
-  assert.equal(
-    row({ ...QUIET, detail: "revising", ts: minutesAgo(20) }),
-    "Last checked in 20m ago — revising",
-  );
-  assert.equal(row({ ...STOPPED, detail: "", ts: minutesAgo(5) }), "Stopped 5m ago");
-  assert.equal(row(AWAY), "Away");
-  assert.equal(
-    row({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }),
-    "Stopped 5m ago",
-  );
-  assert.equal(row(GONE), "Not on this page right now");
-  assert.equal(leafRow(readAtom, state(QUIET)).tone, "away");
-});
-
-test("the facts both seats share count what the agent owes apart from what waits", () => {
-  const facts = activityFacts(
-    readAtom,
-    state({ counts: { running: 1, waiting: 2, stalled: 1, undelivered: 3 } }),
-  );
-  assert.deepEqual(facts.waiting, ["3 responses owed on updates awaiting delivery"]);
-  assert.deepEqual(facts.owed, [
-    "1 response being worked on",
-    "2 responses owed",
-    "1 response held up",
-  ]);
 });

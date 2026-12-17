@@ -44,7 +44,7 @@ from browser.navigation import expect_walk_position, walk_position
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -1502,7 +1502,7 @@ def test_walking_to_an_obligation_shows_its_discussion_clear_of_its_choices(
     expect(page.locator("#cache-disk")).to_have_attribute("selected", "")
     page.keyboard.press("c")
     expect(thread.locator("leaf-text")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 def test_walking_to_an_obligation_on_a_phone_continues_its_discussion_in_the_panel(
@@ -1526,7 +1526,7 @@ def test_walking_to_an_obligation_on_a_phone_continues_its_discussion_in_the_pan
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     expect(thread).to_be_visible()
     expect(panel_field(page)).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 @pytest.mark.parametrize("family", ["decision", "suggestion"])
@@ -1701,7 +1701,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
         media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
     )
     page = open_page(browser, url)
-    composer = page.locator(".lf-composer")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
 
     def comment_after_flipping(shot_id):
         comparison = page.locator(f"#{shot_id} .lf-shotcomparison")
@@ -1709,27 +1709,27 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
         box = comparison.bounding_box()
         page.mouse.click(box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)
         page.keyboard.press("c")
-        expect(composer).to_be_visible()
+        expect(anchored_comment_box).to_be_visible()
 
     page.keyboard.press("m")
     expect(page.locator("#count-ask")).to_be_focused()
     comment_after_flipping("count-shot")
-    expect(composer).to_contain_text("group · Show the card count?")
+    expect(anchored_comment_box).to_contain_text("group · Show the card count?")
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     # Answered, the frame still holds what the question is about.
     option = page.locator("#count-keep")
     option.click()
     expect(option).to_have_attribute("selected", "")
     comment_after_flipping("count-shot")
-    expect(composer).to_contain_text("group · Show the card count?")
+    expect(anchored_comment_box).to_contain_text("group · Show the card count?")
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     comment_after_flipping("loose-shot")
-    expect(composer).to_contain_text("shot")
-    expect(composer).not_to_contain_text("question")
+    expect(anchored_comment_box).to_contain_text("shot")
+    expect(anchored_comment_box).not_to_contain_text("question")
 
 
 def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
@@ -1774,12 +1774,13 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     page = open_page(browser, url)
     open_panel_thread(page, about_obligation)
     # The panel draws a new copy of the reply each time it opens the thread, so the
-    # contribution follows the copy it shows, as a widget's own contribution does.
+    # contribution's target is the copy it shows, and it publishes each move, as a
+    # widget's own contribution does by registering for each drawing.
     page.evaluate(
         """async (thread) => {
       const {registerContribution} =
         await window.__lfCheckApi();
-      registerContribution({key: 'reply-capture',
+      window.lfReplyCapture = registerContribution({key: 'reply-capture',
         target: () => document.querySelector(`${thread} lf-shot`),
         read: () => ({entries: [{key: 'review', glyph: 'R',
           label: 'Review reply capture'}]}), activate: () => {},
@@ -1803,6 +1804,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     page.keyboard.press("m")
     expect(page.locator("#ship-ask")).to_be_focused()
     open_panel_thread(page, about_obligation)
+    page.evaluate("window.lfReplyCapture.update()")
     option = page.locator("#follow-yes")
     option.click()
     expect(option).to_have_attribute("selected", "")

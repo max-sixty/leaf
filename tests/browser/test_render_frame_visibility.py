@@ -134,7 +134,7 @@ def test_a_framed_page_moves_nobody_until_the_user_enters_it(browser, serve):
     page's control they just pressed would lose its focus to the frame. A framed page
     holds no user until they enter it, so neither its arrival nor the embedding page
     sending it to a fragment moves anybody; a press inside it still lands them where
-    Leaf puts them, here the composer an ⌥-press opens."""
+    Leaf puts them, here the anchored comment box an ⌥-press opens."""
     page = open_page(
         browser,
         serve(
@@ -175,4 +175,4 @@ def test_a_framed_page_moves_nobody_until_the_user_enters_it(browser, serve):
     assert not embedded.evaluate("document.hasFocus()")
 
     embedded.locator("#passage").click(modifiers=["Alt"])
-    expect(embedded.locator(".lf-composer leaf-text")).to_be_focused()
+    expect(embedded.locator(".lf-anchored-comment-box-draft leaf-text")).to_be_focused()

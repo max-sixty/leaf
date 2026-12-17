@@ -18,7 +18,7 @@ from render_harness import (
     write,
 )
 
-from leaf.source.render_checks import evaluate_probe, rendered
+from leaf.source.render_probes import evaluate_probe, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -691,13 +691,16 @@ CONTRAST = """([selector, property]) => {
 
 
 # A word press and a field Leaf builds by role, as a widget builds them (`offerAction`,
-# `offer`), into the page's `#controls`: Leaf's own controls, which wear their faces
-# with a theme or without one.
+# `offerAttributes`), into the page's `#controls`: Leaf's own controls, which wear their
+# faces with a theme or without one.
 LEAF_CONTROLS = """async () => {
-    const {offerAction, offer} = await import("/runtime/lib/controls.js");
+    const {offerAction, offerAttributes} = await import("/runtime/lib/controls.js");
     const press = offerAction('word', '', 'Recompute');
     press.id = 'press';
-    const field = offer('input', '', undefined, 'text');
+    const field = document.createElement('input');
+    field.type = 'text';
+    for (const [name, value] of Object.entries(offerAttributes('input', '', {type: 'text'})))
+      field.setAttribute(name, value);
     field.id = 'field';
     field.setAttribute('aria-label', 'Volume');
     document.getElementById('controls').append(press, ' ', field);

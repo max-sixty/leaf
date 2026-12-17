@@ -1,7 +1,7 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
-   (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
-   `queueView`) and `newsNoticeView`, how it keeps its field's box across its views and
+   (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
+   `onListView`) and `newsNoticeView`, how it keeps its field's box across its views and
    draws search, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -28,7 +28,7 @@ import {
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
+import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
 import { PanelSeat } from "/runtime/panel/panel-trigger.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
@@ -85,7 +85,7 @@ const scene = (props, steps) =>
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
-    // No comment box stands in the panel's row (comment-bar.js).
+    // No comment box stands in the panel's row (anchored-comment-box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
@@ -369,7 +369,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
                 ],
               },
               {
-                key: "done:you",
+                key: "done:user",
                 title: "Done",
                 count: 1,
                 folds: true,
@@ -383,7 +383,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       controls: {
         tabs: [
           { id: "menu", label: "Menu", current: false, count: null, command: null },
-          { id: "you", label: "On Me", current: true, count: 2, command: null },
+          { id: "user", label: "On Me", current: true, count: 2, command: null },
           {
             id: "threads",
             label: "Threads",
@@ -408,14 +408,14 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
-      s.emitted({ _tag: "QueueEvent", event: { _tag: "PressedPlanOnMe" } });
+      s.emitted({ _tag: "OnListEvent", event: { _tag: "PressedPlanOnMe" } });
       assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.focus", "FloatingPanel.tab[you]"],
+        ["HtmlCommand.focus", "FloatingPanel.tab[user]"],
       ]);
-      s.click(Locator.attr("data-lf-walk-key", "group:done:you"));
+      s.click(Locator.attr("data-lf-walk-key", "group:done:user"));
       s.emitted({
-        _tag: "QueueEvent",
-        event: { _tag: "ToggledGroup", key: "done:you" },
+        _tag: "OnListEvent",
+        event: { _tag: "ToggledGroup", key: "done:user" },
       });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
@@ -578,7 +578,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
   }
 });
 
-test("renders Pages, Menu, and Threads views inline and emits their events directly", async () => {
+test("renders Menu and Threads views inline and emits their events directly", async () => {
   scene(
     baseProps({
       stage: {
@@ -678,7 +678,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       });
     },
   );
-  // Mounted root renders PagesList and the notice of joining threads, which a press
+  // Mounted root renders an open view and the notice of joining threads, which a press
   // shows, and runs PresentView's mountView cleanup.
   const host = document.createElement("div");
   let mountedViews = 0;
@@ -698,25 +698,12 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       joinedNotice: { text: "1 new", label: "1 new thread" },
       stage: {
         openingKey: "4",
-        route: "pages",
+        route: "errors",
         threadId: null,
         rises: false,
         body: {
-          kind: "pages",
-          props: {
-            rows: [
-              {
-                key: "self",
-                self: true,
-                href: null,
-                title: "Current page",
-                tone: "ready",
-                parts: [{ text: "Ready", voice: "leaf" }],
-                account: "Current page",
-                rest: "",
-              },
-            ],
-          },
+          kind: "errors",
+          props: { rows: [], details: null },
         },
       },
     }),
@@ -733,10 +720,6 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
     assert.equal(joined?.textContent, "1 new");
     joined.click();
     assert.deepEqual(emitted, ["PressedJoined"]);
-    assert.equal(
-      host.querySelector(".lf-fp-page .lf-fp-label")?.textContent,
-      "Current page",
-    );
     // Switching to another opening unmounts the previous view.
     props.set(
       baseProps({
@@ -797,7 +780,7 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
   );
 });
 
-test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and folded items", () => {
+test("story: list walk skips rules, disabled menu rows, and folded items", () => {
   story(
     baseProps({
       stage: {
@@ -948,7 +931,7 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
   });
 
   // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
-  const queueItem = (key, list, card) => ({
+  const onListItem = (key, list, card) => ({
     key,
     list,
     card,
@@ -971,7 +954,7 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
     runningLine: null,
     previewAt: null,
   });
-  const queueListStage = (doneOpen) => ({
+  const onListStage = (doneOpen) => ({
     openingKey: "q-1",
     route: "queue",
     threadId: null,
@@ -987,7 +970,7 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
             folds: false,
             open: true,
             count: 2,
-            items: [queueItem("q-1", "you", true), queueItem("q-2", "agent", false)],
+            items: [onListItem("q-1", "user", true), onListItem("q-2", "agent", false)],
           },
           {
             key: "done",
@@ -995,22 +978,22 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
             folds: true,
             open: doneOpen,
             count: 1,
-            items: [queueItem("q-3", "done", false)],
+            items: [onListItem("q-3", "done", false)],
           },
         ],
         empty: null,
       },
     },
   });
-  story(baseProps({ stage: queueListStage(false) }), () => {
-    assert.deepEqual(panelWalkModel(queueListStage(false)).stops, [
+  story(baseProps({ stage: onListStage(false) }), () => {
+    assert.deepEqual(panelWalkModel(onListStage(false)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
     ]);
   });
-  story(baseProps({ stage: queueListStage(true) }), () => {
-    assert.deepEqual(panelWalkModel(queueListStage(true)).stops, [
+  story(baseProps({ stage: onListStage(true) }), () => {
+    assert.deepEqual(panelWalkModel(onListStage(true)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
@@ -1061,54 +1044,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
       );
     });
   }
-
-  // All pages: skips this page (`self: true`) and unlinked rows (`href: null`).
-  const leavesStage = {
-    openingKey: "l-1",
-    route: "pages",
-    threadId: null,
-    rises: false,
-    body: {
-      kind: "pages",
-      props: {
-        rows: [
-          {
-            key: "self",
-            self: true,
-            href: null,
-            title: "Current",
-            tone: "",
-            parts: [],
-            account: "",
-            rest: "",
-          },
-          {
-            key: "unlinked",
-            self: false,
-            href: null,
-            title: "Offline peer",
-            tone: "",
-            parts: [],
-            account: "",
-            rest: "",
-          },
-          {
-            key: "peer-1",
-            self: false,
-            href: "http://127.0.0.1:4123/",
-            title: "Peer",
-            tone: "",
-            parts: [],
-            account: "",
-            rest: "",
-          },
-        ],
-      },
-    },
-  };
-  story(baseProps({ stage: leavesStage }), () => {
-    assert.deepEqual(panelWalkModel(leavesStage).stops, ["peer-1"]);
-  });
 });
 
 test("story: Versions walks normalize from Compare and Left/Right switch columns only on comparable rows", () =>
@@ -1190,7 +1125,7 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
       controls: {
         tabs: [
           { id: "menu", label: "Menu", count: null, current: false, command: null },
-          { id: "you", label: "On Me", count: null, current: true, command: null },
+          { id: "user", label: "On Me", count: null, current: true, command: null },
           {
             id: "agent",
             label: "On Agent",
@@ -1518,7 +1453,7 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
   const host = document.createElement("div");
   const props = createStateAtom(baseProps());
   const root = mountChrome(FloatingPanelView, host, props.atom);
-  const queueItem = (key, list, card) => ({
+  const onListItem = (key, list, card) => ({
     key,
     list,
     card,
@@ -1639,7 +1574,10 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               folds: false,
               open: true,
               count: 2,
-              items: [queueItem("q-1", "you", true), queueItem("q-2", "agent", false)],
+              items: [
+                onListItem("q-1", "user", true),
+                onListItem("q-2", "agent", false),
+              ],
             },
             {
               key: "done",
@@ -1647,7 +1585,7 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               folds: true,
               open: true,
               count: 1,
-              items: [queueItem("q-3", "done", false)],
+              items: [onListItem("q-3", "done", false)],
             },
           ],
           empty: null,
@@ -1688,39 +1626,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
             },
           ],
           token: "v2",
-        },
-      },
-    },
-    {
-      openingKey: "c-leaves",
-      route: "pages",
-      threadId: null,
-      rises: false,
-      body: {
-        kind: "pages",
-        props: {
-          rows: [
-            {
-              key: "self",
-              self: true,
-              href: null,
-              title: "Current",
-              tone: "",
-              parts: [],
-              account: "",
-              rest: "",
-            },
-            {
-              key: "peer-1",
-              self: false,
-              href: "http://127.0.0.1:4123/",
-              title: "Peer",
-              tone: "",
-              parts: [],
-              account: "",
-              rest: "",
-            },
-          ],
         },
       },
     },

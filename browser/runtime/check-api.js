@@ -153,8 +153,8 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { agentLayout } from "./panel/queue-controller.js";
-export { chosenGrouping } from "./panel/queue-walk.js";
+export { agentLayout } from "./panel/on-list-controller.js";
+export { chosenGrouping } from "./panel/on-list-walk.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export {
   frameVisibility,
@@ -181,9 +181,8 @@ export { servedElements } from "./features/version.js";
 export { versionPicker } from "./features/version-picker.js";
 
 export { pageRange } from "./dom/native-selection.js";
-export { pagesOffered } from "./host/live-pages.js";
 // The mounted application's Effect services, with every option they take: the render
-// gate opens each thread that holds markup without moving focus or the page.
+// check opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
 export { CommandDispatch, PageNavigation } from "./host/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";

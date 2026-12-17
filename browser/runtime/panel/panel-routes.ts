@@ -1,7 +1,7 @@
 /* Shared route types, opening-record state, view constants, and thread lookup helpers
    for the floating panel and its controllers (`floating-panel.ts`,
    `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
-   `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
+   `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
@@ -20,12 +20,12 @@ export type MenuGroup = (typeof GROUPS)[number];
 // The On view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
 // (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
-export const ON_TABS = Object.freeze(["menu", "you", "agent", "threads"] as const);
+export const ON_TABS = Object.freeze(["menu", "user", "agent", "threads"] as const);
 
 export type PanelTabId = (typeof ON_TABS)[number];
 
 export const ON_DOORS = Object.freeze({
-  you: "navigation.panel.queue",
+  user: "navigation.panel.queue",
   agent: "navigation.panel.agent",
   threads: "navigation.panel.threads",
 } as const);
@@ -40,7 +40,7 @@ export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
 // What a press on the leaf opens (`leafOpens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
   menu: "Menu",
-  you: "On Me",
+  user: "On Me",
   threads: "Threads",
 } as const);
 
@@ -48,7 +48,7 @@ export const LEAF_PRESSES = Object.freeze({
 export const FOLD = "panel.floating.fold";
 // The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
 export const LEAF = "panel.floating.leaf";
-// Versions' own `l` and `v`: the live latest version, and the comparison with the
+// Versions' own `l` and `v`: the live latest revision, and the comparison with the
 // version the user is on.
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
 export const VERSIONS_COMPARE_COMMAND = "panel.floating.versions.compare";
@@ -57,14 +57,10 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
   `command:${FOLD}`,
 ]);
 
-export type QueueTab = "you" | "agent";
+export type OnListTab = "user" | "agent";
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
-export type PanelDoor =
-  | "menu"
-  | "threads"
-  | QueueTab
-  | Extract<PanelRoute["view"], "pages" | "versions">;
+export type PanelDoor = "menu" | "threads" | OnListTab | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }
@@ -73,7 +69,6 @@ export type PanelRoute = (
   | { view: "menu" }
   | { view: "threads" }
   | { view: "queue" }
-  | { view: "pages" }
   | { view: "versions" }
 ) & {
   thread?: string;
@@ -116,7 +111,6 @@ export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
   listed?: (get: AtomRead) => boolean;
-  row?: PanelRoute;
   launcher?: boolean;
 }
 

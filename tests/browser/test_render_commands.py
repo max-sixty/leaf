@@ -38,10 +38,10 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from leaf.pages.render_gate import browser as browser_model
-from leaf.pages.render_gate import command as render_command_model
+from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check import command as render_command_model
 from leaf.pages.validation.command import check_page
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -173,7 +173,7 @@ const Unlinked = Html.component({
 export default defineWidget('lf-unlinked', Unlinked);
 """
 # The same module, imported only once a reader outside the page first asks how ready
-# it is (`lfReadiness`, which the render gate's wait for the widget layer reads), so
+# it is (`lfReadiness`, which the render check's wait for the widget layer reads), so
 # the page declares it cannot start after the gate has seen the runtime start.
 LATE_MODULE = """
 const entry = document.querySelector('script[data-lf-entry]');
@@ -192,9 +192,9 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
 ):
     """A package widget's module that imports a name the imported module doesn't
     export fails to link, so its widget fails in its seat while the rest of the page
-    starts. `page check --render` fails on the render gate's finding, which quotes the
+    starts. `page check --render` fails on the render check's finding, which quotes the
     browser's message naming the module and the name. The page has no code of its own,
-    so the render gate is the only gate that reads it. The finding is the same whichever
+    so the render check is the only gate that reads it. The finding is the same whichever
     of the gate's waits reads the page's declaration, since either may."""
     widgets = (
         {"lf-unlinked.js": UNLINKED_MODULE}
@@ -531,7 +531,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
             # the runtime lands the arrival clear of the panel in the next frame.
             page.keyboard.press("Tab")
             expect(link).to_be_focused()
-            render_checks_model.rendered(page)
+            render_probes_model.rendered(page)
             before = shot.bounding_box()
             box = link.bounding_box()
             page.keyboard.press("Enter")
@@ -570,7 +570,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     # New words leave the chosen view and the focused control where they were.
     view = shot.get_by_role("radio", name="Pair", exact=True)
     view.focus()
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     focused = view.element_handle()
     place = view.bounding_box()
     restate(serve.page_dir, page, source, {"alt": "the updated rail"})
@@ -880,7 +880,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     peer, failing = sources["failed-focus"]
     route_of(peer).continue_()
     image_loaded(page, peer)
-    render_checks_model.rendered(page, facts=("updatesSettled",))
+    render_probes_model.rendered(page, facts=("updatesSettled",))
     boxes = """shots => Object.fromEntries(shots.map(shot => [shot.id,
       [shot, ...shot.querySelectorAll('.lf-shotframe')].map(node => {
         const box = node.getBoundingClientRect();
@@ -915,7 +915,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         if not route.request.url.endswith((peer, failing)):
             route.continue_()
     page.unroute("**/media/*.png")
-    render_checks_model.wait_until_ready(page)
+    render_probes_model.wait_until_ready(page)
     expect(held_view).to_be_focused()
     expect(shots.locator(".lf-shotframe").first).to_be_visible()
     expect(page.locator("#held-focus .lf-shotframe img").first).to_have_js_property(
@@ -1140,7 +1140,7 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
     )
     holding(page, held, 1, "the new pair's after image")
     image_loaded(page, stale_src[0])
-    render_checks_model.rendered(page, facts=("updatesSettled",))
+    render_probes_model.rendered(page, facts=("updatesSettled",))
     assert shown() == first
     # Replaced again, `after` first, so that no capture asks for the held image again.
     source = restate(
@@ -1149,11 +1149,11 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
         source,
         {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]},
     )
-    render_checks_model.rendered(page, facts=("updatesSettled",))
+    render_probes_model.rendered(page, facts=("updatesSettled",))
     box = shot.bounding_box()
     held.pop().continue_()
     image_loaded(page, stale_src[1])
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     assert shown() == first
     assert shot.bounding_box() == box
 
@@ -1200,7 +1200,7 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
         "--lf-shot-pixels", re.compile(r"^url\(")
     )
     shot_a.get_by_role("radio", name="Pair", exact=True).click()
-    render_checks_model.rendered(page)
+    render_probes_model.rendered(page)
     assert clustering_requests == []
     expect(shot_a.locator(".lf-shotdiff")).to_have_count(0)
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
@@ -1617,7 +1617,7 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
     page.keyboard.press("Escape")
     expect(options).not_to_be_visible()
     expect(patch.locator(".lf-shotdiff").last).to_be_hidden()
-    # Reading or pointing at evidence cannot silently switch comparison modes.
+    # Reading or pointing at evidence cannot silently switch the versions Changes compares.
     patch.locator(".lf-shotpixels").click(position={"x": 10, "y": 10})
     expect(pixels).to_have_attribute("aria-checked", "true")
     expect(patch.locator(".lf-shotpixels")).to_be_visible()
@@ -1773,7 +1773,7 @@ def test_the_gate_passes_collapsed_words_that_overlap_when_visible(browser, serv
     collapsed = page.locator("#collapsed")
     collapsed.evaluate("node => node.removeAttribute('hidden')")
     expect(collapsed.locator("p").first).to_be_visible()
-    visible = render_checks_model.evaluate_probe(page, "coveredWords")
+    visible = render_probes_model.evaluate_probe(page, "coveredWords")
     assert any(
         {found["words"], found["covered"]}
         == {"First hidden line", "Second hidden line"}
@@ -1784,7 +1784,7 @@ def test_the_gate_passes_collapsed_words_that_overlap_when_visible(browser, serv
     collapsed.evaluate("node => node.setAttribute('hidden', 'until-found')")
     expect(collapsed.locator("p").first).to_be_hidden()
 
-    assert render_checks_model.evaluate_probe(page, "coveredWords") == []
+    assert render_probes_model.evaluate_probe(page, "coveredWords") == []
 
 
 def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, serve):
@@ -1831,7 +1831,7 @@ def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, 
         )
     )
     page = open_page(browser, url)
-    found = render_checks_model.evaluate_probe(page, "coveredWords")
+    found = render_probes_model.evaluate_probe(page, "coveredWords")
 
     assert (
         page.locator(".numeral").evaluate(
@@ -1871,7 +1871,7 @@ def test_reduced_motion_is_the_page_s_to_answer(browser, serve):
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="reduce")
     expect(page.locator("#busy")).to_have_css("animation-iteration-count", "infinite")
-    found = render_checks_model.evaluate_probe(page, "unreducedMotion")
+    found = render_probes_model.evaluate_probe(page, "unreducedMotion")
 
     assert [f["at"] for f in found] == ["<div id=busy>"], found
 
@@ -1907,8 +1907,8 @@ def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):
           document.body.append(float);
         }"""
     )
-    held = render_checks_model.evaluate_probe(page, "coveredWords")
-    reported = render_checks_model.evaluate_probe(
+    held = render_probes_model.evaluate_probe(page, "coveredWords")
+    reported = render_probes_model.evaluate_probe(
         page, "coveredWords", {"holdFloating": False}
     )
     page.close()
@@ -1946,7 +1946,7 @@ def test_the_gate_measures_an_inline_widget_by_its_words(browser, serve):
     )
 
     assert (
-        render_checks_model.evaluate_probe(page, "tinyBoxes", page_declarations(page))
+        render_probes_model.evaluate_probe(page, "tinyBoxes", page_declarations(page))
         == []
     ), "the gate refuses glosses and a suggestion with nothing wrong with them"
 
@@ -1956,7 +1956,7 @@ def test_the_gate_measures_an_inline_widget_by_its_words(browser, serve):
     del undeclared["lf-suggestion"]["inline"]
     assert [
         box
-        for box in render_checks_model.evaluate_probe(page, "tinyBoxes", undeclared)
+        for box in render_probes_model.evaluate_probe(page, "tinyBoxes", undeclared)
         if box["tag"] == "lf-suggestion"
     ], (
         "with `inline` stripped the gate stays quiet, so the floor is gone rather than declared"
@@ -1967,7 +1967,7 @@ def test_the_gate_measures_an_inline_widget_by_its_words(browser, serve):
     page.add_style_tag(
         content="lf-gloss { display: block; height: 2px; overflow: hidden; }"
     )
-    flattened = render_checks_model.evaluate_probe(
+    flattened = render_probes_model.evaluate_probe(
         page, "tinyBoxes", page_declarations(page)
     )
     page.close()

@@ -8,7 +8,7 @@
  * cross documents. Drafts and chrome preferences use their own stores.
  *
  * A fresh-document install is a reload, and every reload, the user's own or one Leaf
- * asks for (transport/layer-client.js, `reloadDocument`) for an update, a revision it
+ * asks for (transport/server-client.js, `reloadDocument`) for an update, a revision it
  * can't patch in place or startup recovery, lands from the one checkpoint the entry
  * keeps (records/history.js, `beginArrival`): the page's place, the thread view and
  * where they were in it, which reader the margin's rule opens it in where its passage
@@ -129,7 +129,7 @@ import { readAtom, stateOf } from "../base/state-atom.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
@@ -189,7 +189,7 @@ export function createVersionContinuity({
     try {
       await land();
     } catch (error) {
-      getService(LayerClient).reportPageError(error, `Revision continuity failed`);
+      getService(ServerClient).reportPageError(error, `Revision continuity failed`);
     }
   }
 
@@ -756,9 +756,10 @@ export function createVersionContinuity({
 
   // Each composition change in progress (`preserveReadingRegions`), by its owner: the
   // user's intent when it began and the places of its own scrollers then. Inside a
-  // composition only its own scrollers are restored: document travel belongs to the
-  // navigation that changed it. A widget may recompose without the user, so what it
-  // captures serves its own restore and is no place the user recorded.
+  // composition only scrollers strictly inside it are restored: moving its own body or
+  // the document belongs to the navigation that changed it. A widget may recompose
+  // without the user, so what it captures serves its own restore and is no place the
+  // user recorded.
   const compositionChanges: Map<
     Element,
     { currentIntent: UserIntent; captured: Map<string, ReadingPlace> }
@@ -768,6 +769,7 @@ export function createVersionContinuity({
       .filter(
         (region) =>
           regionScrollBehavior(region) === "bounded" &&
+          region.body !== owner &&
           under(region.body, owner) &&
           shownRegionBounds(region),
       )

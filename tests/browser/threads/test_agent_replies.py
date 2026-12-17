@@ -49,9 +49,9 @@ from leaf.agents import thread as thread_model
 from leaf.commands import cli as cli_model
 from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
-from leaf.log import interaction_log as interaction_model
+from leaf.log import observation_log as observation_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -180,7 +180,7 @@ def test_a_message_obligation_opens_its_question_and_accepts_an_answer(
     mark = page.locator(".lf-fp-leaf")
     expect_on_me(page, 1)
     mark.click()
-    row = page.locator('.lf-fp-on-item[data-lf-list="you"]')
+    row = page.locator('.lf-fp-on-item[data-lf-list="user"]')
     expect(row).to_contain_text(question)
     expect(row.get_by_role("button", name="Reply", exact=True)).to_be_visible()
     row.get_by_role("button", name="Show", exact=True).click()
@@ -446,7 +446,7 @@ def test_pending_progress_is_the_threads_working_message_and_never_unread(
         thread.locator(".lf-msg").first.click()
     feedback = [
         row
-        for row in interaction_model.read_interactions(serve.page_dir)
+        for row in observation_model.read_observations(serve.page_dir)
         if row.get("type") == "reply_visible"
     ]
     assert any(

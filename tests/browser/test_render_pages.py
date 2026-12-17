@@ -25,7 +25,7 @@ from render_cases_interaction import (
 )
 from render_cases_layout import MARK, SHOT_SRC, SHOTS
 from render_cases_navigation import (
-    composer_quote,
+    anchored_comment_box_quote,
 )
 from render_cases_widgets import (
     BROKEN_DIAGRAM_PAGE,
@@ -84,8 +84,8 @@ from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.scheme import console_finding
-from leaf.source.render_checks import asked_again, rendered, wait_until_ready
+from leaf.pages.render_check.scheme import console_finding
+from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -354,11 +354,11 @@ def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve)
 
     summary.scroll_into_view_if_needed()
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).not_to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     code = summary.evaluate(
         """element => {
           const box = element.getBoundingClientRect();
-          const hints = [...document.querySelectorAll('.lf-target-picker-hint')].map(node => {
+          const hints = [...document.querySelectorAll('.lf-select-mode-hint')].map(node => {
             const at = node.getBoundingClientRect();
             return {
               code: node.dataset.lfHintCode,
@@ -372,7 +372,7 @@ def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve)
           return hints[0]?.distance < 30 ? hints[0].code : null;
         }"""
     )
-    assert code, "the summary had no target-picker hint"
+    assert code, "the summary had no select-mode hint"
     page.keyboard.type(code)
     expect(page.locator(".lf-live")).to_contain_text("Chosen list: Observed")
 
@@ -541,7 +541,7 @@ def test_a_written_comment_keeps_its_originating_agent(browser, serve, monkeypat
 
 
 @pytest.mark.parametrize("draft", [False, True], ids=["empty", "draft"])
-def test_a_failed_agent_root_restores_the_focused_first_message_composer(
+def test_a_failed_agent_root_restores_the_focused_first_message_box(
     browser, serve, draft
 ):
     """A rejected inline root gives the widget's seat and the focused comment box in it
@@ -556,20 +556,20 @@ def test_a_failed_agent_root_restores_the_focused_first_message_composer(
         layer_widgets=SEATED_OBLIGATION_WIDGETS,
     )
     page = open_page(browser, live_url(url))
-    seat, composer = open_seat_box(page, "#proposal")
+    seat, anchored_comment_box = open_seat_box(page, "#proposal")
     words = "keep this first message" if draft else ""
-    write(composer, words)
-    composer.evaluate(
+    write(anchored_comment_box, words)
+    anchored_comment_box.evaluate(
         "(input, selection) => input.setSelectionRange(...selection)",
         [3, 12, "backward"] if draft else [0, 0, "none"],
     )
     # Read the arrangement back rather than pinning the literal that made it: Chromium
     # reports a collapsed selection as `forward` whichever direction set it, so the
     # restored reading is compared with the one the browser actually held.
-    selection = composer.evaluate(
+    selection = anchored_comment_box.evaluate(
         "input => [input.selectionStart, input.selectionEnd, input.selectionDirection]"
     )
-    expect(composer).to_be_focused()
+    expect(anchored_comment_box).to_be_focused()
 
     broken = []
 
@@ -602,11 +602,11 @@ def test_a_failed_agent_root_restores_the_focused_first_message_composer(
 
     inline = seat.locator(f':scope > .lf-page-thread[data-lf-thread="{root["id"]}"]')
     expect(inline).to_have_count(0)
-    expect(composer).to_have_count(1)
-    expect(composer).to_be_focused()
-    expect(composer).to_have_js_property("value", words)
+    expect(anchored_comment_box).to_have_count(1)
+    expect(anchored_comment_box).to_be_focused()
+    expect(anchored_comment_box).to_have_js_property("value", words)
     assert (
-        composer.evaluate(
+        anchored_comment_box.evaluate(
             "input => [input.selectionStart, input.selectionEnd, input.selectionDirection]"
         )
         == selection
@@ -617,8 +617,8 @@ def test_a_failed_agent_root_restores_the_focused_first_message_composer(
     told(page)
     expect(inline.locator(".lf-msg-body")).to_have_text("candidate root")
     # The box the user opened is theirs until they put it away, words in it or not.
-    expect(composer).to_be_visible()
-    expect(composer).to_have_js_property("value", words)
+    expect(anchored_comment_box).to_be_visible()
+    expect(anchored_comment_box).to_have_js_property("value", words)
 
 
 def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
@@ -832,16 +832,18 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     # The inner svg belongs to the renderer and carries generated ids; the anchor
     # belongs to the widget that holds it, which is the element the page gave a name.
     page.locator("#flow svg").click(modifiers=["Alt"])
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.locator("#flow[data-lf-mark~=pending][data-lf-projected-mark]").wait_for()
     expect(page.locator("#flow")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    assert not composer_quote(page)["shown"], "a picture has no words to quote back"
+    assert not anchored_comment_box_quote(page)["shown"], (
+        "a picture has no words to quote back"
+    )
     page.keyboard.press("Escape")
 
     page.locator("#tree").click(modifiers=["Alt"])
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.locator("#tree[data-lf-mark~=pending][data-lf-projected-mark]").wait_for()
     tree = page.locator("#tree")
     expect(tree).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
@@ -852,7 +854,7 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     # And a paragraph is still text: the click reaches no picture and raises nothing.
     page.locator("#p").click()
     expect(
-        page.locator(".lf-fab-input"),
+        page.locator(".lf-response-control"),
         "a click on prose was read as a click on a picture",
     ).not_to_be_visible()
 
@@ -965,7 +967,7 @@ def test_a_screenshot_comment_contour_paints_above_its_edge_to_edge_frame(
     comparison = shot.locator(".lf-shotcomparison")
     comparison.click(modifiers=["Alt"], position={"x": box["width"] / 4, "y": 80})
     expect(comparison).to_have_attribute("data-lf-position", "50")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     expect(shot).to_have_attribute("data-lf-projected-mark", "")
     expect(shot).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     ink = shot.evaluate(_MARK_INK)

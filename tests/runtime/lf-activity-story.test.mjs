@@ -24,7 +24,7 @@ const row = (id) => ({
   label: id,
   thread: `thread-${id}`,
   excerpt: null,
-  undone: false,
+  withdrawn: false,
 });
 const first = [row("a")];
 /** The feed's presentation as the tab kept it. @param {boolean} open */

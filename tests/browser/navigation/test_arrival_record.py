@@ -35,7 +35,7 @@ from render_harness import (
 
 from browser.test_render_drawing import draw_over
 from browser.threads import open_panel_thread
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, on_tab
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -309,7 +309,7 @@ def test_a_reload_leaves_a_kept_draft_shut(serve, browser):
     )
     scroll_settled(page)
     reload(page)
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     assert page.evaluate(CARET) is None
     assert page.evaluate(FOCUS_SEEN)
     page.keyboard.press("t")

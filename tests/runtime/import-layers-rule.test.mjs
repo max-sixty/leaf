@@ -37,7 +37,7 @@ test("a module names its own layer, the layers below it and what stands outside 
     'import { keeps } from "../lib/keeps.js";',
     'import { focused } from "/runtime/dom/focus.js";',
     'import { Html } from "/vendor/effect-ui.js";',
-    'import { probe } from "/checks/probe.js";',
+    'import { probe } from "/probes/probe.js";',
     'import { parse } from "acorn";',
     'import kernel from "../state/kernel-registry.json" with { type: "json" };',
     // A comment names no module, whatever it says.

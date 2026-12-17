@@ -1,11 +1,11 @@
 /* This module owns Design mode and legend geometry. Anchor resolution owns the
  * target reading shared by its direct presses, pointer promise, and keyboard picker. */
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { shownBox } from "../dom/geometry.js";
+import { shownBox, watchCovers } from "../dom/geometry.js";
 import { keepsText, layoutPx } from "../lib/keeps.js";
 import { paintSet, paintStand } from "../readings/target-paint-geometry.js";
 import { labelAim } from "../readings/target-paint.js";
-import { choosingTarget } from "./composing/target-picker.js";
+import { choosingTarget } from "./composing/select-mode.js";
 import { el } from "../lib/elements.js";
 import { tabEntry } from "../state/storage.js";
 import {
@@ -19,7 +19,7 @@ import { leafSurface } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { designName, DESIGN_MODE_KEY } from "../base/design-readings.js";
-import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
+import { enterPageMode, leavePageMode, pageModeStands } from "../dom/page-modes.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
@@ -64,16 +64,17 @@ import type { AimOptions, AimTarget } from "../readings/anchor-resolution.js";
  * picker: a remark on it has no reader who can act on it, and a mode that took it
  * would take the way out of whatever the mode's own send opened. Prose keeps the
  * browser's selection — words are still the way to point at words — and a plain click on
- * prose comments on the block it is in. `designMode` is the state, written by the one
- * setter; the mode's keys, its legend and the name under the pointer are views the
- * chrome draws from it (document-root.js), and every comment opened while it stands
+ * prose comments on the block it is in. Whether it stands is the page's modes' to say
+ * (dom/page-modes.js), which the one setter enters and leaves; the mode's keys, its
+ * legend and the name under the pointer are views the chrome draws from that reading
+ * (document-root.js), and every comment opened while it stands
  * carries `about: "design"`, which is how the agent tells design intent from a remark
  * about the page's words. The mode supplies `active` to every renderer or command
  * outside the tree that needs the reading. */
 
-// Whether the user is in Design mode. `createDesignMode`'s setter writes it; the mode's
-// keys, its legend and the aim read it through `get`, so they follow it.
-const designMode = createStateAtom(false);
+// Whether the user is in Design mode, which the page's modes say (dom/page-modes.js); the
+// mode's keys, its legend and the aim read it through `get`, so they follow it.
+const designOn = (get: AtomRead) => pageModeStands(get, "design");
 // Whether this tab was in Design mode, kept for the page until the tab closes, so a reload
 // returns to it (`restore`).
 const designModeKept = tabEntry({
@@ -81,7 +82,7 @@ const designModeKept = tabEntry({
   schema: Schema.Boolean,
   defaultValue: () => false,
 });
-const DesignMode = UiAtom.share(designMode.atom, { name: "DesignMode" });
+const DesignMode = UiAtom.share(Atom.make(designOn), { name: "DesignMode" });
 // The name of what the aim marks while Design mode stands, which the aim writes at each
 // refresh (composing/aim.js, `refreshAim`): the aim's edge until the aim is a view.
 // `placed` counts the aim's placements, so the label stands again at the aim's corner
@@ -97,7 +98,7 @@ const Inspected = UiAtom.share(inspected.atom, { name: "Inspected" });
 // way the ⌥ aim's row does. A mode spans the whole page rather than standing on
 // part of it, so it stands at its place beside the page
 // (key-reading.ts, `PLACES`): everything the user puts up while it holds is put up
-// inside it and Escape takes it off last, before the page itself. A composer opened in
+// inside it and Escape takes it off last, before the page itself. An anchored comment box opened in
 // the mode closes first, its own scope being nearer, then a panel the mode's own send
 // opened, then the mode. The way in is the page's; the mode's own scope takes the
 // letter back out, nearer than the page.
@@ -459,7 +460,11 @@ export const legendScrolled = () => invalidate(legendScrollEnded);
 // it until the box goes with the mode. The aim reads what the pointer is over as the
 // legend comes and as it goes, once the draw that brings or takes it has committed, so
 // the name it shows is read from the page that draw left, not from a view the same act
-// is putting away, as a menu row that turns the mode on is.
+// is putting away, as a menu row that turns the mode on is. Under full motion the
+// panel's card that held the row still covers the point as that draw commits, so the
+// aim reads it again each time the chrome's cover moves (dom/geometry.js, `watchCovers`,
+// which the panel's motion announces as it starts and ends), and a pointer left where
+// the row was names what it stands over once the card has gone.
 const PaintLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
@@ -468,6 +473,7 @@ const PaintLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
     const stop = [
       registry.subscribe(legendMoved, () => painter.queue()),
       registry.subscribe(legendScrollEnded, () => painter.scrolled()),
+      watchCovers(() => aim()),
     ];
     aim();
     yield* Effect.addFinalizer(() =>
@@ -517,7 +523,7 @@ const Choosing = UiAtom.share(
 /** Design mode's legend: a box for every addressable element near the window while the
  *  mode stands, in the chrome's layer. Paint about the page, so it says nothing to a
  *  screen reader; the mode's announcement and the names under the pointer are the
- *  spoken copy. While the target picker stands, its keys name the boxes' corners, so the
+ *  spoken copy. While Select mode stands, its keys name the boxes' corners, so the
  *  tags step aside (chrome.css, `.lf-picking`). */
 export const DesignLegend = Html.component({
   name: "DesignLegend",
@@ -554,22 +560,25 @@ export const DesignLegend = Html.component({
 export function createDesignMode({
   refreshAim,
   pageShifted,
-  composer,
+  anchoredCommentBox,
   marginTargetAt,
 }: {
   refreshAim: () => unknown;
   pageShifted: () => unknown;
-  composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
+  anchoredCommentBox: Pick<
+    ReturnType<typeof createResponseSurface>,
+    "showBox" | "openAnchoredCommentBox"
+  >;
   marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
 }) {
   // Live activation belongs to this controller, which a reload restores from what the tab
-  // kept (`restore`). Another page mode entering takes Design mode off through the page-mode
-  // slot's exit (dom/page-modes.js), the slot's own edge until the slot is the root's.
+  // kept (`restore`). Another page mode entering takes Design mode off through its exit
+  // (dom/page-modes.js).
   const kept = stateOf(designModeKept);
+  const active = (get: AtomRead = readAtom) => designOn(get);
   function setDesignMode(on: boolean) {
     if (on) enterPageMode("design", () => setDesignMode(false));
     else leavePageMode("design");
-    designMode.set(on);
     kept.set(on);
     repaint();
   }
@@ -581,24 +590,24 @@ export function createDesignMode({
   // but prose, and whatever in the chrome the agent made. A widget, a control, a picture —
   // none has words to select and each has something a press would otherwise do, and the
   // mode's promise is that it does none of it. Whether the press has a durable target decides only whether a
-  // composer can open; it never gives the activation back to the page. Prose is left to the
+  // anchored comment box can open; it never gives the activation back to the page. Prose is left to the
   // browser, so a drag still selects, and the click that ends a plain press on it reaches
   // the handler in the entry module rather than being taken here.
   function designPress(target: Node | null) {
     const at = target instanceof Element ? target : target?.parentElement;
-    if (!designMode.peek() || !at) return false;
+    if (!active() || !at) return false;
     return Boolean(leafSurface(at) ? designTarget(at) : designPressAt(at));
   }
 
-  // The one way a design target becomes the composer's anchor: the element by id, and the
+  // The one way a design target becomes the anchored comment box's anchor: the element by id, and the
   // control's word where the press landed on one.
   function openOnDesign({ anchor }: AimTarget) {
-    composer.showFab(null);
-    composer.openComposer(anchor, "");
+    anchoredCommentBox.showBox(null);
+    anchoredCommentBox.openAnchoredCommentBox(anchor, "");
   }
 
   return {
-    active: (get: AtomRead = readAtom) => get(designMode.atom),
+    active,
     // The tab's kept mode, restored without a word as the page starts.
     restore: () => {
       if (kept.peek()) setDesignMode(true);

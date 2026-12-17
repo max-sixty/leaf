@@ -32,7 +32,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 from leaf_dev.example_data import named_source, patch_manifest
@@ -107,9 +107,9 @@ Two classic models.</pre></lf-code>
         (words["x"] + 2, y),
         (words["x"] + words["width"] - 2, y),
     )
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Still anchored?")
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Still anchored?")
     page.keyboard.press("ControlOrMeta+Enter")
 
     open_threads(page)
@@ -180,16 +180,18 @@ def test_a_page_loads_only_the_widget_modules_its_markup_uses(browser, serve):
     expect(page.locator("lf-board[data-lf-rendered]")).to_have_count(1)
 
 
-def test_composers_take_their_fields_when_they_first_open(browser, serve):
-    """The comment composer holds no field on the page until it first opens, since a
+def test_comment_boxes_take_their_fields_when_they_first_open(browser, serve):
+    """The anchored comment box holds no field on the page until it first opens, since a
     field on the page builds its editor (annotations/composing/selection.js). Its open, and `c` into
     the panel's page comment, place the caret in the same turn, so the words typed
     straight after land there, and a draft kept from before a reload reaches the field
-    when its composer opens again."""
+    when its anchored comment box opens again."""
     page = open_page(browser, serve(LONG_PAGE))
     card_box = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    composer_box = page.locator("#lf-composer leaf-text")
-    expect(composer_box).to_have_count(0)
+    anchored_comment_box_field = page.locator(
+        "#lf-anchored-comment-box-draft leaf-text"
+    )
+    expect(anchored_comment_box_field).to_have_count(0)
 
     page.keyboard.press("c")
     page.keyboard.type("Words for the page")
@@ -200,13 +202,17 @@ def test_composers_take_their_fields_when_they_first_open(browser, serve):
     box = page.locator("#p10").bounding_box()
     select(page, (box["x"] + 4, box["y"] + 6), (box["x"] + 150, box["y"] + 6))
     page.keyboard.press("c")
-    expect(composer_box).to_be_focused()
+    expect(anchored_comment_box_field).to_be_focused()
     page.keyboard.type("Words for the passage")
-    expect(composer_box).to_have_js_property("value", "Words for the passage")
+    expect(anchored_comment_box_field).to_have_js_property(
+        "value", "Words for the passage"
+    )
 
     page.reload()
     wait_until_ready(page)
-    expect(composer_box).to_have_js_property("value", "Words for the passage")
+    expect(anchored_comment_box_field).to_have_js_property(
+        "value", "Words for the passage"
+    )
     page_comment(page)
     expect(card_box).to_have_js_property("value", "Words for the page")
 
@@ -229,7 +235,7 @@ def test_comment_focus_waits_for_the_lazy_placement_module(browser, serve):
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
         page = open_page(browser, serve(LONG_PAGE), context=context, upgraded=False)
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "the response placement module")
         assert (
@@ -399,7 +405,7 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
     browser, serve
 ):
     """A surface the failed lazy module cannot place goes away: the thread card
-    closes rather than standing open and unseen, and the response composer is
+    closes rather than standing open and unseen, and the anchored comment box is
     withdrawn rather than holding focus while hidden."""
     url = serve(LONG_PAGE, anchored=[("p3", "Paragraph 3.")])
     page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -426,8 +432,8 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
     ):
         page.locator("#p10").click(modifiers=["Alt"])
     assert failed[0] in str(raised.value)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     consume_browser_errors(page, *failed)
 
 

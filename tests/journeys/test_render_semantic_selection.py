@@ -28,7 +28,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -68,7 +68,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     with sending(page, "the second pick"):
         page.locator("#opt-a").tap()
 
-    # A mode offers no step of its own: a stroke's undo is on its drawing's composer, so
+    # A mode offers no step of its own: a stroke's undo is on its drawing's anchored comment box, so
     # each mode's way out is the ✕ before the leaf, its name beside it.
     for entry, stands, name in (
         ("command:draw.mode.enter", "html[data-lf-draw-mode]", "Draw"),
@@ -84,7 +84,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
         expect(page.locator(stands)).to_have_count(0)
         expect(way_out).to_have_count(0)
         expect(leaf).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     panel_control(page, "command:design.mode.enter", at="annotate").tap()
     # A touchscreen hears what the mode does and no key; the ✕ beside its name leaves it.
@@ -104,11 +104,11 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     leaf.tap()
     expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     page.locator("#h").tap()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "The heading sits too close to the top.")
     with sending(page, "the design comment"):
-        page.locator(".lf-fab-bar .lf-compose-submit").tap()
+        page.locator(".lf-anchored-comment-box .lf-compose-submit").tap()
     assert events_model.read_events(serve.page_dir)[-1]["about"] == "design"
     thread = page.locator(PANEL_THREAD)
     expect(thread).to_be_visible()
@@ -143,11 +143,11 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     )
     page.locator("#h").evaluate("el => getSelection().selectAllChildren(el)")
     comment.tap()
-    composer = page.locator(".lf-fab-input")
-    expect(composer).to_be_focused()
+    anchored_comment_box = page.locator(".lf-response-control")
+    expect(anchored_comment_box).to_be_focused()
     expect(exit_design).to_be_visible()
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     exit_design.tap()
     expect_design_mode(page, on=False)
 
@@ -203,16 +203,16 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     # Picking an element has no `s` under a finger, and selecting words picks no
     # widget; Annotations holds Select mode, named beside the ✕ that closes it, and a
     # tap on an element chooses it for a comment.
-    panel_control(page, "command:target.picker.open", at="annotate").tap()
+    panel_control(page, "command:select.mode.open", at="annotate").tap()
     cancel = row.locator(":scope > .lf-fp-exit")
     expect(row.locator(".lf-fp-mode")).to_have_text("Select")
     expect(cancel).to_be_visible()
     cancel.tap()
     expect(cancel).to_have_count(0)
-    panel_control(page, "command:target.picker.open", at="annotate").tap()
+    panel_control(page, "command:select.mode.open", at="annotate").tap()
     expect(cancel).to_be_visible()
     page.locator("#note-cli").tap()
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     expect(cancel).to_have_count(0)
 
 
@@ -230,7 +230,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
     page = open_page(browser, serve(source))
     field = panel_field(page)
     offered = selection_field(page)
-    composer = page.locator(".lf-fab-input")
+    anchored_comment_box = page.locator(".lf-response-control")
 
     def select(paragraph):
         page.locator(paragraph).evaluate("el => getSelection().selectAllChildren(el)")
@@ -246,7 +246,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
     page.keyboard.type("A page note")
     expect(field).to_have_js_property("value", "A page note")
     expect(field).to_have_attribute("aria-label", "Comment on the page")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     page.locator(".lf-fp-leaf").focus()
     select("#first")
@@ -254,7 +254,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
     expect(context).to_have_text("Selection")
     assert preview_parts(context) == ["“The first passage holds its words.”"]
     field.click()
-    expect(composer).to_be_focused()
+    expect(anchored_comment_box).to_be_focused()
     expect(field).to_have_js_property("value", "A page note")
     expect(context).to_have_text("")
 
@@ -265,7 +265,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
         serve(source.replace("<body>", '<body data-annotations="page">', 1)),
     )
     offered = selection_field(page)
-    composer = page.locator(".lf-fab-input")
+    anchored_comment_box = page.locator(".lf-response-control")
     select("#first")
     expect(offered).to_be_visible()
     # A native selectionchange can deliver the next passage before the preceding
@@ -275,8 +275,8 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
     page.clock.pause_at(1)
     offered.click()
     # Focus the native editor while its scheduled landing is also held.
-    composer.focus()
-    composer.blur()
+    anchored_comment_box.focus()
+    anchored_comment_box.blur()
     page.evaluate("""async () => {
       await new Promise(resolve => {
         document.addEventListener('selectionchange', resolve, {once: true});
@@ -288,5 +288,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
         "placeholder", "“A second passage comes after it.” · Comment… c"
     )
     offered.click()
-    expect(composer).to_be_focused()
-    expect(page.locator("#lf-composer-quote")).to_contain_text("A second passage")
+    expect(anchored_comment_box).to_be_focused()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        "A second passage"
+    )

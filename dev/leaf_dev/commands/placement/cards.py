@@ -84,7 +84,7 @@ import click
 from playwright.sync_api import Page
 
 from leaf.log.event_log import read_events
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import base_option, choose_arms, run_directory
 from leaf_dev.browser import (
@@ -315,7 +315,7 @@ CASES = (
     Case("heading", "A question on a heading", "h-steps", None, (MEDIUM,)),
     Case("list-item", "A question on words in a list item", "step-1", STEP, (MEDIUM,)),
     # The choice's own question waits on the reader, and On Me lists a thread about a
-    # decision on the decision's row (served_state/queues.py). So `m` arrives at the
+    # decision on the decision's row (served_state/on_lists.py). So `m` arrives at the
     # choice's controls without opening the card, and its marker opens it instead. For
     # the same reason the fixture holds the choice below every subject `m` walks to from
     # the page's top, whose walk would otherwise stop at the choice first.
@@ -723,9 +723,11 @@ def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
         page.locator(f"#{case.subject}").click(
             modifiers=["Alt"], position={"x": 40, "y": 8}
         )
-    page.locator(".lf-fab-bar[data-lf-placement]").wait_for()
+    page.locator(".lf-anchored-comment-box[data-lf-placement]").wait_for()
     if case.carry:
-        grip = page.locator(".lf-fab-bar > .lf-surface-grip").bounding_box()
+        grip = page.locator(
+            ".lf-anchored-comment-box > .lf-surface-grip"
+        ).bounding_box()
         assert grip is not None
         x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
         page.mouse.move(x, y)
@@ -738,7 +740,7 @@ def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
             page.keyboard.insert_text(typed)
         page.mouse.move(0, 0)
         settle(page)
-        reading = page.evaluate(READ, [".lf-fab-bar", aim])
+        reading = page.evaluate(READ, [".lf-anchored-comment-box", aim])
         boxes.append({"stage": stage, "reading": reading, "image": screenshot(page)})
     before = page.evaluate("scrollY")
     page.keyboard.press("ControlOrMeta+Enter")

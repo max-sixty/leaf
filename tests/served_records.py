@@ -106,7 +106,7 @@ BOTH_SIDES = (
     {
         "kind": "action",
         "widget": "ship",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["ship-now"]},
         "answered": True,
     },
@@ -253,7 +253,7 @@ def build() -> dict:
                     {
                         "kind": "action",
                         "widget": "feeder-board",
-                        "action": "move",
+                        "verb": "move",
                         "detail": {
                             "unit": "card-baffle",
                             "value": "col-doing",
@@ -267,7 +267,7 @@ def build() -> dict:
             "a reaction answered": _served(ANSWERED_REACTION),
             # The agent asked the user a question, the only thing On Me holds.
             "question": served_answer(PAGE, (QUESTION,)),
-            "queues on both sides": served_reading(
+            "on lists on both sides": served_reading(
                 OBLIGATION_PAGE,
                 BOTH_SIDES,
                 presence=HELD,
@@ -319,7 +319,7 @@ def build() -> dict:
                     {
                         "kind": "action",
                         "widget": "sug-refill",
-                        "action": "decide",
+                        "verb": "decide",
                         "detail": {"outcome": "accept"},
                         "answered": True,
                     },
@@ -333,7 +333,7 @@ def build() -> dict:
                     {
                         "kind": "action",
                         "widget": "ship",
-                        "action": "choose",
+                        "verb": "choose",
                         "detail": {"value": ["ship-now"]},
                         "answered": True,
                     },
@@ -376,7 +376,7 @@ def build() -> dict:
 # a start's line stays current for (`activity.WORKING_GRACE`).
 HELD = {
     **UNCLAIMED,
-    "status": {"ts": NOW},
+    "handover": {"ts": NOW},
     "listening": True,
     "session_alive": True,
     "claim_session": "served-records",
@@ -386,7 +386,7 @@ HELD = {
 QUIET = "2026-09-19T11:30:00+00:00"
 
 OBLIGATION_PAGE = leaf_page(
-    "Served queues",
+    "Served On lists",
     '<lf-group id="pick-ask" label="Which one?"><h2 id="pick-ask-h">Which one?</h2><lf-options id="pick">'
     '<lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option>'
     "</lf-options></lf-group>"
@@ -397,11 +397,11 @@ OBLIGATION_PAGE = leaf_page(
 
 
 def _served_obligation_row() -> dict:
-    """One obligation's row as On Me lists it (`served_state.queues`)."""
+    """One obligation's row as On Me lists it (`served_state.on_lists`)."""
     state = served_reading(OBLIGATION_PAGE, BOTH_SIDES)
     return next(
         row
-        for row in state["browser"]["views"]["1"]["queues"]["on_user"]
+        for row in state["browser"]["views"]["1"]["on_lists"]["on_user"]
         if row["kind"] == "widget"
     )
 
@@ -444,7 +444,7 @@ def obligation_value_cases():
                 "id": f"e{seq}",
                 "seq": seq,
                 "widget": "owner",
-                "action": "set",
+                "verb": "set",
                 "detail": detail,
             }
             # The action as a version that rewrote the `restated` members of the set it
@@ -595,7 +595,7 @@ def gesture_sequence() -> dict:
         {
             "kind": "action",
             "widget": "draft-ops",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": value},
             "answered": True,
             "attempt": f"sequence-edit-{index:03}",
@@ -612,7 +612,7 @@ def gesture_sequence() -> dict:
     commands.append(withdrawal)
     commands.extend(
         {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": revision - 1,
             "revision": revision,
@@ -641,7 +641,7 @@ def gesture_sequence() -> dict:
     try:
         served_reading({1: documents[1]}, [*commands[:4], duplicate])
     except EventRefused as error:
-        assert error.findings[0].code == "withdrawn-gesture", str(error)
+        assert error.findings[0].code == "withdrawn-event", str(error)
     else:
         raise AssertionError("The duplicate undo must be refused")
     layer = model_layer()
@@ -672,7 +672,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "kinds",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["red"]},
         "attempt": "tail-attempt-0001",
         "answered": False,
@@ -680,7 +680,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "kinds",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["red", "blue"]},
         "attempt": "tail-attempt-0002",
         "answered": False,
@@ -689,7 +689,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "ship",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["now"]},
         "attempt": "tail-attempt-0004",
         "answered": True,
@@ -720,7 +720,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "kinds",
-        "action": "answer",
+        "verb": "answer",
         "detail": {},
         "answered": True,
         "attempt": "tail-attempt-0008",
@@ -812,7 +812,7 @@ def tail_cases() -> list[dict]:
             {
                 "kind": "action",
                 "widget": "typed",
-                "action": "set",
+                "verb": "set",
                 "detail": {"value": value},
                 "answered": True,
             }

@@ -1,6 +1,6 @@
-"""The panel's status and the other pages it lists, and the chrome holding still
-through news: the agent's state announced in its own words, the row's controls left
-where they stood when news arrives, and All pages following each page's status."""
+"""The panel's status and the chrome holding still through news: the agent's state
+announced in its own words, and the row's controls left where they stood when news
+arrives."""
 
 import pytest
 from interact_support import (
@@ -26,16 +26,11 @@ from render_harness import (
     nudge,
     open_page,
     panel_field,
-    panel_view,
     refuse,
     stamp_page,
 )
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-# The panel's All pages view, which `g L` opens while other pages are live.
-PAGES = panel_view("pages")
 
 
 def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, serve):
@@ -170,7 +165,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
                     "author": "user",
                     "revision": 1,
                     "widget": widget,
-                    "action": "decide",
+                    "verb": "decide",
                     "detail": {"outcome": "accept"},
                     "answered": True,
                 },

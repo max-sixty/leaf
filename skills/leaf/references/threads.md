@@ -135,11 +135,11 @@ Every answer declares whose turn it leaves:
   `--obligation`.
 - `--todo "<what you owe>"`: yours beyond this turn, opening a to-do under the reply's id
   until `leaf task status <page> <reply-id> done` ([Long-running work](conversation-loop.md#long-running-work)).
-  Starts `active` (waking if unstarted/stalled at turn end); add `--running "<line>"` to
+  Starts `waiting` (with a reminder if unstarted or stalled at turn end); add `--running "<line>"` to
   start it immediately, `--later` for deferred work, `--on-hold "<what>"` when blocked
   externally (listed under `on_hold` on future deliveries per
   [conversation loop](conversation-loop.md#delivered-event-batches)), or
-  `--gates widget:<id>` when a decision waits on it. Move existing to-dos between lanes via
+  `--gates widget:<id>` when a decision waits on it. Move existing to-dos between states via
   `leaf task status`.
 - `--done`: nobody's; delivers what was asked and leaves no user decision.
 - `--no-reply`: nobody's, quietly (no text, bubble, unread mark, or reopen), for pure
@@ -286,6 +286,6 @@ leaf thread summarize <page> --from <first-message-id> --through <last-message-i
 The second form folds without summary prose; both accept `--label <name>` (shown bold
 ahead of the summary). Summaries replace the range in the thread (originals stay
 unfoldable) and answer no update; a recap in a normal reply folds nothing. Because
-summaries stay as written when a folded message is edited or undone, re-summarize the
+summaries stay as written when a folded message is edited or withdrawn, re-summarize the
 range whenever a change alters what the summary reports (`summaries` in deliveries and
 `thread edit` notes name covering summaries).

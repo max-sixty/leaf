@@ -44,9 +44,9 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
-from leaf.log import interaction_log as interaction_model
+from leaf.log import observation_log as observation_model
 from leaf.serving import user_views as user_views_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
@@ -217,7 +217,7 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -247,7 +247,7 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
     assert reference["binding"] == "?"
     tabs = {row["tab"] for row in inputs + clicks + commands}
     assert len(tabs) == 1
-    # The tab its view reports name is the tab `leaf page interactions --tab` reads.
+    # The tab its view reports name is the tab `leaf page observations --tab` reads.
     views = wait_for(
         lambda: user_views_model.read_user_views(serve.page_dir, None)["tabs"],
         bool,
@@ -338,7 +338,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     # queued rows are persisted before this later user gesture's row is acknowledged.
     with page.expect_response(lambda response: trace_has(response, "click")):
         page.locator("h1").click()
-    trace = interaction_model.read_interactions(serve.page_dir)
+    trace = observation_model.read_observations(serve.page_dir)
     assert not any(row.get("type") == "reply_visible" for row in trace)
 
     # Unrelated preparation prevents global presentation proof, while the reply's
@@ -360,7 +360,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
         .some((region) => region.startsWith('widget:timing-local:render'))""")
     page.evaluate("releaseTimingPreparation()")
     rendered(page)
-    trace = interaction_model.read_interactions(serve.page_dir)
+    trace = observation_model.read_observations(serve.page_dir)
     submitted = next(
         row
         for row in trace
@@ -415,7 +415,7 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -465,7 +465,7 @@ def test_browser_trace_records_where_touch_events_are_not_exposed(browser, serve
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -506,7 +506,7 @@ def test_browser_trace_sheds_repeated_gestures_when_delivery_stalls(browser, ser
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -554,7 +554,7 @@ def test_browser_trace_keeps_actions_ahead_of_new_repeated_observations(browser,
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -1056,7 +1056,7 @@ export default defineWidget('lf-controller-stage', ControllerStage);
             "author": "user",
             "revision": 1,
             "widget": "page-local",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": "chosen"},
         },
     )
@@ -1936,15 +1936,15 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
       return readThreads(readAtom).threads === readThreads(readAtom).threads;
     }""")
     assert same_identity is True
-    # Empty region `places` are isolated across distinct regions, and an open composer's
-    # `composing.anchor` is frozen so a caller cannot mutate the live composer target.
+    # Empty region `places` are isolated across distinct regions, and an open anchored comment box's
+    # `composing.anchor` is frozen so a caller cannot mutate the live anchored comment box target.
     page.evaluate("""async () => {
       const { getService, ThreadActions } = await window.__lfCheckApi();
       getService(ThreadActions).composeThread(
         { id: 'actions', tag: 'lf-thread-actions', scope: { kind: 'page' } },
       );
     }""")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     isolation = page.evaluate("""async () => {
       'use strict';
       const { readThreads } = await window.__lfThreadsApi();

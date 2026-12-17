@@ -12,9 +12,9 @@ from interact_support import (
     append_command,
     declare_on_page,
     last_deliverable_seq,
-    publish,
     queue_board_registry,
     receive_through,
+    stamp_version,
     state_json,
 )
 
@@ -48,7 +48,7 @@ def _owed_answers(page_dir, reading):
 def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     """The reply to the newer message answers both, so only the newer one publishes a
     record, and the older one's workflow delivers toward it too."""
-    publish(page_dir)
+    stamp_version(page_dir)
     first = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "A"}
     )
@@ -61,14 +61,14 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
         item for item in state["obligations"] if item["source"]["kind"] == "update"
     ]
     assert (record["id"], record["state"], record["next_actor"]) == (
-        f"update:{second['id']}",
+        second["id"],
         "waiting",
         "agent",
     )
     assert sorted(
         (item["input"], item["obligation"]) for item in state["workflows"]
     ) == sorted([(first["id"], record["id"]), (second["id"], record["id"])])
-    assert [row["id"] for row in state["queues"]["on_agent"]] == [record["id"]]
+    assert [row["id"] for row in state["on_lists"]["on_agent"]] == [record["id"]]
     assert [item["id"] for item in state["activity"]["obligations"]] == [record["id"]]
 
     thread_model.post_reply(
@@ -78,7 +78,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     )
     answered = state_json(page_dir, "--all")
     assert answered["workflows"] == []
-    assert answered["queues"]["on_agent"] == []
+    assert answered["on_lists"]["on_agent"] == []
     [done] = [
         item for item in answered["obligations"] if item["source"]["kind"] == "update"
     ]
@@ -98,7 +98,7 @@ def _listed_once(state) -> dict:
     lists update records and to-dos alone, and every widget record the agent holds
     stands beside an open update record the agent owes in the same thread."""
     view = state["views"]["1"]
-    queues = view["queues"]
+    queues = view["on_lists"]
     records = {record["id"]: record for record in view["obligations"]}
     listed = [row["id"] for row in queues["on_user"] + queues["on_agent"]]
     assert len(listed) == len(set(listed))
@@ -142,8 +142,8 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
     }
     assert _listed_once(model.reading(document, [comment])) == {
         "on_user": [],
-        "on_agent": ["update:c1"],
-        "agents": ["update:c1", "widget:choice"],
+        "on_agent": ["c1"],
+        "agents": ["c1", "widget:choice"],
     }
 
     opened = {"kind": "comment", "id": "t", "author": "user", "text": "Help me pick."}
@@ -159,8 +159,8 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
     bare_page = model.leaf_page("Questions", "<p>Nothing to answer here.</p>")
     assert _listed_once(model.reading(bare_page, [opened, asked, later])) == {
         "on_user": [],
-        "on_agent": ["update:r"],
-        "agents": ["update:r", "widget:t-choice"],
+        "on_agent": ["r"],
+        "agents": ["r", "widget:t-choice"],
     }
 
 
@@ -178,7 +178,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             '<lf-draft id="note"><pre>Blue room.</pre></lf-draft></section>',
         )
     )
-    publish(claimed)
+    stamp_version(claimed)
     first = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "A"}
     )
@@ -218,7 +218,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
                 "author": "user",
                 "revision": 1,
                 "widget": "triage",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": card, "value": "keep", "rank": rank},
                 # The queue says it is answered once its Queued column is empty.
                 "answered": emptied,
@@ -233,7 +233,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             "author": "user",
             "revision": 1,
             "widget": "note",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Green room."},
             # A draft says words stand in it, whether or not it asks the user.
             "answered": True,
@@ -246,7 +246,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },

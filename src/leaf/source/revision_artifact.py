@@ -18,10 +18,10 @@ Moving a script between head and body reloads, so a retained script cannot dupli
 an arriving body script. Moving among containers within body without changing
 script order, or editing prose, does not reload. The HTML revision file is the commit marker: the complete bundle is made durable before
 that file appears. Users never discover a staged or incomplete revision,
-including after a process crash. A publication that also changes the log stages
+including after a process crash. An activation that also changes the log stages
 its bundle, records the exact bundle name in its first admitted prerequisite,
-and publishes this marker only after all dependent transitions are durable.
-`revision_publication.finish_publications` completes that sequence before transaction
+and writes this marker only after all dependent transitions are durable.
+`revision_activation.finish_activations` completes that sequence before transaction
 consumers read the page.
 
 Every reader of a stored revision takes `read_revision`: one held reading per
@@ -291,11 +291,11 @@ def _path_stamp(path: Path) -> tuple:
 CAPTURED_TREES = ("page", MEDIA_DIR)
 
 
-def version_written(page_dir: Path) -> int:
-    """When a file a version is built from was last written, in nanoseconds since the
+def revision_written(page_dir: Path) -> int:
+    """When a file a revision is built from was last written, in nanoseconds since the
     epoch: the document, the layer it selects with the page's package copies, and the
     trees a capture reads. A data update, for one, moves the page's source
-    (`page_inputs.source_readings`) but makes no new version. It reads the stamps the
+    (`page_inputs.source_readings`) but makes no new revision. It reads the stamps the
     page's readings take (`page_inputs.page_stamps`)."""
     inputs = {"index.html", LAYER_FILE, PACKAGES_DIR, *CAPTURED_TREES}
     return max(
@@ -586,12 +586,12 @@ def _capture_artifact(
     # captures the same revision. A page is often read by two Leaf versions at
     # once, as a server keeps the Leaf it started with while the agent's commands
     # run a newer one, and each composes its own vocabulary: digesting that
-    # vocabulary would have each publish the other's capture again and reload the
+    # vocabulary would have each activate the other's capture again and reload the
     # tab every time. What an open document runs under comes from the serving Leaf
     # instead: a change to its runtime or a bundled package reaches the tab as a
     # server that refuses it (`runtime_selection`), and a new selection or a
     # changed package copy as a new generation (`vendoring`), which a tab speaks
-    # to the server (`runtime/transport/layer-client.js`).
+    # to the server (`runtime/transport/server-client.js`).
     declarations = resources.get(PAGE_DECLARATIONS)
     executable = _digest(
         _canonical_json(
@@ -660,7 +660,7 @@ def artifact_name(revision: int, artifact: RevisionArtifact) -> str:
 class Disposable:
     """Whether Leaf built this page for itself and deletes it, as a sample's child
     (`samples`), so nothing reads its revisions after a crash and staging and
-    publishing them skip every fsync.
+    activating them skip every fsync.
 
     The builder sets it in the memory it holds for the page's life
     (`page_memory.memory_of`). A page whose memory never held the mark, or dropped
@@ -741,7 +741,7 @@ def _captured_files(page_dir: Path) -> dict[str, Path]:
 
 
 def staged_reading(page_dir: Path, name: str) -> SourceReading:
-    """Read the exact durable bundle named by an admitted publication prerequisite."""
+    """Read the exact durable bundle named by an admitted activation prerequisite."""
     bundle = page_dir / "revisions" / name
     return SourceReading(
         SourceDocument((bundle / "index.html").read_bytes().decode("utf-8")),
@@ -749,7 +749,7 @@ def staged_reading(page_dir: Path, name: str) -> SourceReading:
     )
 
 
-def publish_artifact(page_dir: Path, name: str, reading: SourceReading) -> Path:
+def activate_artifact(page_dir: Path, name: str, reading: SourceReading) -> Path:
     """Commit a staged bundle only after its dependent log transitions are durable."""
     destination = page_dir / "revisions" / name
     marker = destination.with_name(f"{name}.html")
@@ -767,8 +767,8 @@ def publish_artifact(page_dir: Path, name: str, reading: SourceReading) -> Path:
 def write_artifact(
     page_dir: Path, revision: int, artifact: RevisionArtifact, reading: SourceReading
 ) -> Path:
-    """Publish a complete bundle whose revision has no prerequisite log transitions."""
-    return publish_artifact(
+    """Activate a complete bundle whose revision has no prerequisite log transitions."""
+    return activate_artifact(
         page_dir, stage_artifact(page_dir, revision, artifact), reading
     )
 
@@ -787,7 +787,7 @@ def read_artifact(page_dir: Path, revision: int) -> RevisionArtifact:
 
 class _Artifacts:
     """The four most recently served bundles of this page. A tab can keep showing an
-    earlier revision while a publication reads the whole history."""
+    earlier revision while an activation reads the whole history."""
 
     def __init__(self) -> None:
         self.read = lru_cache(maxsize=4)(_materialize)
@@ -832,7 +832,7 @@ class RevisionReading(SourceReading):
 
     @cached_property
     def activated_at(self) -> str:
-        """The immutable marker's publication date, shared by every delivery."""
+        """The immutable marker's activation date, shared by every delivery."""
         return datetime.fromtimestamp(self.marker.stat().st_mtime, UTC).isoformat()
 
     @cached_property
@@ -928,7 +928,7 @@ class _Readings:
     parses under about 160 MB. A reading is charged its source once it parses its
     document (`RevisionReading.document`), and nothing before, since until then it
     holds little more than the revision's manifest, once read. A state read asks
-    earlier revisions for small facts, such as the words of an element a gesture
+    earlier revisions for small facts, such as the words of an element an action
     names, and `_Facts` keeps each once read, so most of those readings never parse.
     Charging
     them their source would push the active revision's parse out of a long
@@ -972,11 +972,11 @@ class _Readings:
 class _Facts(Stamped):
     """Small values kept for each stored revision (`RevisionReading.kept`), such as
     its authored orders, the action holding each Done's pick, and the tag, name and
-    words of an element a gesture names. They last as long as the page's memory,
+    words of an element an action names. They last as long as the page's memory,
     outside `_Readings`' budget.
 
     A state read asks many earlier revisions for such values: history rows and undo
-    offers describe each gesture in the words of the revision it was made on. A
+    offers describe each action in the words of the revision it was made on. A
     revision's values take a small fraction of the memory its parse does, so a long
     page's whole history of them fits where two of its parses would not, and a value
     one read took costs a later read no parse. Under a byte budget, a walk longer

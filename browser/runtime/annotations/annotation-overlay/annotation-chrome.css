@@ -110,7 +110,7 @@
      the reader scrolls, and so would the box's width. Only the
      field paints; the transparent rows neither take document flow nor intercept
      presses. Its tracks shrink into that frame, and attached images hang outside it. */
-  .lf-fab-bar:not([data-lf-target-only], [data-lf-presentation="inline"]) {
+  .lf-anchored-comment-box:not([data-lf-target-only], [data-lf-presentation="inline"]) {
     box-sizing: border-box;
     /* An auto-height positioned box borrows its inset-modified available height.
        Intrinsic sizing keeps that inset from masquerading as content resize. */
@@ -131,7 +131,7 @@
     padding: var(--lf-comment-frame-top) 0 var(--lf-comment-frame-bottom);
     pointer-events: none;
   }
-  .lf-fab-bar:has(.lf-compose-field > leaf-text:state(overflows)):not(
+  .lf-anchored-comment-box:has(.lf-compose-field > leaf-text:state(overflows)):not(
       [data-lf-target-only],
       [data-lf-presentation="inline"]
     ) {
@@ -139,16 +139,16 @@
   }
   /* Floating, the bar shows once its placement stands it, and not while it waits for room
      (floating-response.js). Inline, its outlet shows it. */
-  .lf-fab-bar:not([data-lf-presentation="inline"]):is(
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"]):is(
       :not([data-lf-placement]),
       [data-lf-withheld]
     ) {
     visibility: hidden;
   }
-  .lf-fab-bar > * {
+  .lf-anchored-comment-box > * {
     pointer-events: auto;
   }
-  .lf-fab-bar {
+  .lf-anchored-comment-box {
     position: fixed;
     width: max-content;
     align-items: flex-end;
@@ -156,29 +156,30 @@
     white-space: nowrap;
     max-width: var(--lf-float-w, calc(100vw - 16px));
   }
-  .lf-fab-bar[data-lf-margin-raised] {
+  .lf-anchored-comment-box[data-lf-margin-raised] {
     display: none;
   }
   /* The comment box stands just under the card Send turns it into, over the margin rows
      it covers (comment-placement.js, `place-beside`), the one raised at the user's
      location included. A box on a target inside the chrome stands above the chrome, as
      that target's paint does (chrome.css). */
-  .lf-fab-bar:not([data-lf-paint-plane="chrome"]) {
+  .lf-anchored-comment-box:not([data-lf-paint-plane="chrome"]) {
     z-index: calc(var(--lf-z-margin-preview) - 1);
   }
   /* A floating surface anchored in the page's plane (floating.js) shows wherever its
      placement puts it, its anchor scrolled away or not. */
-  :is(.lf-fab-bar, .lf-margin-preview) {
+  :is(.lf-anchored-comment-box, .lf-margin-preview) {
     position-visibility: always;
   }
   /* Window-plane paint stays independent of the scroll anchor it released. */
-  :is(.lf-fab-bar, .lf-margin-preview)[data-lf-plane="window"] {
+  :is(.lf-anchored-comment-box, .lf-margin-preview)[data-lf-plane="window"] {
     will-change: opacity;
   }
   /* Floating, the comment box draws its own frame, border, and shadow directly on
      `.lf-compose-field`, so typing resizes it in one frame and its focus ring moves with
      it without clipping. */
-  .lf-fab-bar:not([data-lf-presentation="inline"]) > .lf-composer[data-lf-open] {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    > .lf-anchored-comment-box-draft[data-lf-open] {
     display: grid;
     grid-column: 1;
     grid-row: 1;
@@ -186,7 +187,7 @@
     min-height: 0;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-field {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-field {
     box-sizing: border-box;
     min-height: var(--lf-comment-box-h);
     grid-column: 1;
@@ -198,7 +199,8 @@
     background: var(--lf-card);
     box-shadow: var(--lf-raise-1);
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"]) leaf-text.lf-fab-input {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    leaf-text.lf-response-control {
     min-height: 0;
     border: 0;
     background: transparent;
@@ -208,25 +210,26 @@
   /* The box shows its field's focus on the field (`data-lf-focus-face="over"`,
      surfaces.css): its ring stands one band inside its edge, in place of its border,
      over any error cover that reaches its edge. */
-  .lf-fab-bar:not([data-lf-presentation="inline"])
-    .lf-compose-field:has(> leaf-text.lf-fab-input:focus) {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    .lf-compose-field:has(> leaf-text.lf-response-control:focus) {
     border-color: var(--lf-card);
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-field::after {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    .lf-compose-field::after {
     inset: -1px;
     z-index: 1;
     border-radius: inherit;
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-error {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-error {
     inset: 0;
     border-radius: calc(var(--lf-r-l) - 1px);
   }
-  /* The box at rest beside a target (annotations/composing/surface.js, `restFab`) wears the field's
+  /* The box at rest beside a target (annotations/composing/surface.js, `letBoxRest`) wears the field's
      face in the field's cell of the same frame, so opening it empty moves nothing; kept
      words it cuts short wrap once it opens, and its key's room goes. The user
      doesn't carry it, so it shows no grip. */
-  .lf-fab-bar > .lf-fab-rest {
+  .lf-anchored-comment-box > .lf-anchored-comment-box-rest {
     grid-column: 1;
     grid-row: 1;
     align-self: stretch;
@@ -237,18 +240,18 @@
   }
   /* Its words in the empty field's ink and Leaf's italic, cut short within the box,
      where its key stays whole. */
-  .lf-fab-rest > .lf-compose-placeholder {
+  .lf-anchored-comment-box-rest > .lf-compose-placeholder {
     min-width: 0;
     color: var(--lf-muted);
     font-style: italic;
   }
   /* A kept draft's words in their place, in the ink and face the open box writes them
      in. */
-  .lf-fab-rest > .lf-compose-placeholder[data-lf-words] {
+  .lf-anchored-comment-box-rest > .lf-compose-placeholder[data-lf-words] {
     color: var(--lf-ink);
     font-style: normal;
   }
-  .lf-fab-bar[data-lf-rest] > .lf-surface-grip {
+  .lf-anchored-comment-box[data-lf-rest] > .lf-surface-grip {
     display: none;
   }
   /* Attached images hang off the box on the side away from its passage, outside its
@@ -267,7 +270,8 @@
      none. Under the field, the marks on the pictures' top corners face it, so the
      pictures stand clear of it by the marks' reach too, which a finger's aim floor
      makes wider than the gap: a tap on the field stays the field's. */
-  .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-composer-media:not([hidden]) {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    .lf-compose-media:not([hidden]) {
     position: absolute;
     /* Out of the grid, so its offsets read from the box's edge, not the field's cell. */
     grid-area: auto;
@@ -281,16 +285,18 @@
     align-items: flex-start;
     pointer-events: none;
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"])[data-lf-media-side="top"]
-    .lf-composer-media:not([hidden]) {
+  .lf-anchored-comment-box:not(
+      [data-lf-presentation="inline"]
+    )[data-lf-media-side="top"]
+    .lf-compose-media:not([hidden]) {
     inset-block: auto
       calc(
         100% - var(--lf-comment-frame-top) + var(--lf-media-gap) - var(--lf-media-room)
       );
     align-items: flex-end;
   }
-  .lf-fab-bar:not([data-lf-presentation="inline"])
-    .lf-composer-media:not([hidden])
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    .lf-compose-media:not([hidden])
     > * {
     pointer-events: auto;
   }
@@ -332,7 +338,7 @@
      expanding smoothly on sends while keeping `height: auto` at rest for instant typing.
      Its inner list clips the message bands and reply box to the inner rounding, leaving
      the face free to draw its inset focus ring on `::after` over the border and every
-     positioned or isolated child inside it (as `.lf-fab-bar .lf-compose-field::after`
+     positioned or isolated child inside it (as `.lf-anchored-comment-box .lf-compose-field::after`
      does above). */
   .lf-margin-preview-card {
     position: relative;
@@ -434,7 +440,8 @@
   .lf-margin-preview > .lf-surface-grip {
     z-index: 1;
   }
-  .lf-fab-bar[data-lf-carried] .lf-compose-field:not(:has(> leaf-text:focus)) {
+  .lf-anchored-comment-box[data-lf-carried]
+    .lf-compose-field:not(:has(> leaf-text:focus)) {
     border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
     transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
@@ -443,7 +450,7 @@
     transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   @media (hover: hover) {
-    .lf-fab-bar:has(> .lf-surface-grip:hover)
+    .lf-anchored-comment-box:has(> .lf-surface-grip:hover)
       .lf-compose-field:not(:has(> leaf-text:focus)) {
       border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
       transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
@@ -457,14 +464,14 @@
   [data-lf-carried] * {
     cursor: grabbing;
   }
-  .lf-fab-bar > .lf-surface-grip {
+  .lf-anchored-comment-box > .lf-surface-grip {
     inset: calc(var(--lf-comment-frame-top) - var(--lf-grip-out))
       calc(-1 * var(--lf-grip-out))
       calc(var(--lf-comment-frame-bottom) - var(--lf-grip-out));
   }
   /* A target-only box is not carried; one seated in a widget hides its grip in that
      widget's tree (response.css). */
-  .lf-fab-bar[data-lf-target-only] > .lf-surface-grip {
+  .lf-anchored-comment-box[data-lf-target-only] > .lf-surface-grip {
     display: none;
   }
   .lf-margin-preview-nav {
@@ -496,10 +503,6 @@
     @media (pointer: coarse) {
       display: none;
     }
-  }
-  /* Nothing on the line moves for the press, so a card keeps no seat for it. */
-  .lf-margin-thread-controls .lf-next-unread[data-lf-unoffered] {
-    display: none;
   }
   .lf-margin-preview-step:first-child > .lf-action-icon {
     inset-inline-start: 4px;
@@ -573,7 +576,8 @@
      Deliberate visual tradeoff: this pale thumb falls below WCAG's usual 3:1
      contrast guidance for custom controls, chosen to keep the card's chrome quiet.
      Native scrolling, hiding, and hover widening remain browser-controlled. */
-  .lf-fab-bar:not([data-lf-presentation="inline"]) leaf-text.lf-fab-input,
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    leaf-text.lf-response-control,
   .lf-margin-thread .lf-thread-transcript {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)) transparent;
@@ -672,7 +676,7 @@
     align-items: stretch;
     margin: 0 calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-thread-pad));
   }
-  .lf-margin-thread .lf-thread-reply .lf-composer-media {
+  .lf-margin-thread .lf-thread-reply .lf-compose-media {
     grid-row: 1;
   }
   .lf-margin-thread .lf-thread-reply .lf-compose-field {

@@ -2200,7 +2200,6 @@ export const Playground = Html.component({
                             )
                             .children(
                               h.span.children(submitWords),
-                              // Its digit, on its corner (defaults.css).
                               keys.badge(h.span, "playground.choose"),
                             ),
                       ),
@@ -2233,6 +2232,18 @@ export const Playground = Html.component({
                                     error: "Unable to copy instruction",
                                   }),
                                 ),
+                            ),
+                            actionPress(
+                              h,
+                              "symbol",
+                              undefined,
+                              "Close instruction",
+                              { key: "close", action: "close" },
+                              (press) =>
+                                press.attrs({
+                                  popovertarget: instructionId,
+                                  popovertargetaction: "hide",
+                                }),
                             ),
                           ),
                           output !== null

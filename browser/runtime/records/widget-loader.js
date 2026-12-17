@@ -17,7 +17,7 @@ import {
 } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
 import { getService } from "../base/document-context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { watchMediaImages } from "./media.js";
 import { runHeadScripts } from "./leaf-root.js";
 import { watchNativeContent } from "./native-content.js";
@@ -85,7 +85,7 @@ export function warmWidgetModules(scope       ) {
 
 /** Load `/registry.json`, stage descriptors and initial authored states from the
  *  captured template source before mount.
- *  False where the registry names another layer generation, which LayerClient's
+ *  False where the registry names another layer generation, which ServerClient's
  *  source probe settles by reloading. */
 export const prepareDocument = (captured               ) =>
   Effect.gen(function* () {
@@ -95,7 +95,7 @@ export const prepareDocument = (captured               ) =>
         .get(registryUrl())
         .pipe(Effect.flatMap((response) => response.json)))                   ,
     );
-    if (!(yield* LayerClient).sameLayer(registry.$layer.generation)) return false;
+    if (!(yield* ServerClient).sameLayer(registry.$layer.generation)) return false;
     const scope = captured.source;
     if (!scope) throw new Error("The initial document has no authored root");
     const descriptors = stageWidgetDescriptors(scope);
@@ -116,15 +116,15 @@ export const prepareDocument = (captured               ) =>
  *  itself (`dressCode` in widget-api.js), as a widget's own draw does. */
 export async function upgradeWidgets({
   initialDocument,
-  buildReactionBar,
+  buildReactBox,
   afterScripts,
 }
 
 
 
  ) {
-  getService(LayerClient).revealLayer();
-  buildReactionBar();
+  getService(ServerClient).revealLayer();
+  buildReactBox();
   await whenApplicationPresented();
   if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
   afterScripts?.();

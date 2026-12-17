@@ -34,11 +34,11 @@ export const outline = Atom.make((get) => {
 // An open gate explains why a question waits. Its outcome explains what
 // changed when the question came back, even if the task failed.
 export const gatingTasks = Atom.make((get) => {
-  const { agent, finished } = readObligations(get).work;
+  const { on_agent, finished } = readObligations(get).work;
   const open = new Map<string, Inline[]>();
   const ended = new Map<string, Inline[]>();
-  for (const { obligation, status } of [...agent, ...finished]) {
-    const done = obligation.state === "done";
+  for (const { obligation, status } of [...on_agent, ...finished]) {
+    const done = obligation.state === "ended";
     const gates = done ? ended : open;
     for (const id of obligation.gates ?? []) {
       const titles = gates.get(id) ?? [];

@@ -40,7 +40,7 @@ import { rowWalk } from "../../records/walk-position.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
@@ -79,7 +79,6 @@ export function createMarginRoving({
   rows,
   row: rowNamed,
   rowOf,
-  opener,
   optionsOpen,
   expandedOptions,
   hasEntries,
@@ -95,11 +94,6 @@ export function createMarginRoving({
   rows: () => readonly MarginRow[];
   row: (key: string) => MarginRow | undefined;
   rowOf: (node: Node | null) => MarginRow | null;
-  // The entry's half of the open card's Tab order (margin-card.js, `openerRows`).
-  opener: {
-    rows: (get: AtomRead) => KeyRow[];
-    press: (command: string) => void;
-  };
   // The entry whose options stand open (margin-projection.js, `openOptions`), through
   // `get` or as it stands.
   optionsOpen: Atom.Atom<{ key: string | null; owner: string | null }>;
@@ -442,7 +436,6 @@ export function createMarginRoving({
             repeat: true,
             does: steps ? "runs" : "unavailable",
           },
-          ...opener.rows(get),
         ],
       },
       {
@@ -463,9 +456,7 @@ export function createMarginRoving({
     if (row.does !== "runs") return;
     const key = binding ?? row.keys[0] ?? "";
     if (scope === MARKER_SCOPE) walk(key);
-    else if (row.command === "margin.controls")
-      stepClusterMarginEntries(of === undefined ? undefined : rowNamed(of), key);
-    else opener.press(row.command);
+    else stepClusterMarginEntries(of === undefined ? undefined : rowNamed(of), key);
     sayRan(row, binding);
   });
 

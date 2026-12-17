@@ -1060,7 +1060,7 @@ const partTarget = (
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as
-// a whole, as the target picker's, keeps it whole.
+// a whole, as Select mode's, keeps it whole.
 export function focusTargetAt(node         )                   {
   const visual = visualAt(node, { unclaimed: false });
   const admits = visual?.element === node ? visualAdmission(node) : null;

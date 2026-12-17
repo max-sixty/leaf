@@ -65,7 +65,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 import type { DrawnThread } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, walkWords, type WalkStops } from "../records/walk-position.js";
-import { onUserCountAtom } from "../state/queue-api.js";
+import { onUserCountAtom } from "../state/on-list-api.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
@@ -77,7 +77,7 @@ import { getService } from "../base/document-context.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
 import { hasThreadStops, NEXT_THREAD } from "./navigation.js";
-import { NEXT_ON_ME } from "./queue-walk.js";
+import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
@@ -324,7 +324,7 @@ export function createFieldController({
 
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
-  // words in the order they are said (`STANDING_PARTS`): the version the page shows
+  // words in the order they are said (`STANDING_PARTS`): the revision the page shows
   // where it is older than the latest (features/version-picker.js, `shownBehind`), how many
   // changes the page marks since the version it compares with (features/version.js),
   // whose bars say only that a block changed, and that the user hid the annotation
@@ -398,7 +398,7 @@ export function createFieldController({
     };
   }
 
-  // Open latest, which the field's end offers while the page shows an older version
+  // Open latest, which the field's end offers while the page shows an older revision
   // than the latest, as its words say first (`standing`), when no other press is
   // offered there (`pagePress`). Its verb and its keys say it acts, as every other
   // press at the field's end says its key: "Latest" alone, in the dim face every word
@@ -423,9 +423,9 @@ export function createFieldController({
   }
 
   // The page's own press at the field's end: Open latest while the page shows an older
-  // version (`OPEN_LATEST`), else Next On Me while On Me lists anything, else Next thread
-  // while open threads or anchored drafts stand on the page, or null where Comment… [c]
-  // stands (`pageOffer`). It comes and goes with the server's reading
+  // revision (`OPEN_LATEST`), else Next On Me while On Me lists anything, else Next
+  // thread while open threads or anchored drafts stand on the page, or null where
+  // Comment… [c] stands (`pageOffer`). It comes and goes with the server's reading
   // rather than with the user's input, so while the pointer rests on the panel the
   // field's end keeps what it showed, and takes the change at the user's next input or
   // once the pointer leaves: a press arriving there would stand where the user was

@@ -25,7 +25,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 EARLY_PAGE = leaf_page(
     "Early comments",
@@ -137,9 +137,9 @@ def test_an_early_anchored_send_merges_history_and_keeps_its_seen_revision(
         ),
     )
     select_words(page, "#passage")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     words = "A new comment before the container has answered."
     write(editor, words)
@@ -158,7 +158,7 @@ def test_an_early_anchored_send_merges_history_and_keeps_its_seen_revision(
     draw_over(page, page.locator("#passage"))
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     drawing_words = "This stroke is also local before history arrives."
-    write(page.locator(".lf-fab-input"), drawing_words)
+    write(page.locator(".lf-response-control"), drawing_words)
     page.keyboard.press("ControlOrMeta+Enter")
     # The margin's card stands the drawing's thread at the passage now.
     expect(pending.locator(".lf-msg-body", has_text=drawing_words)).to_have_count(1)
@@ -230,9 +230,9 @@ def test_first_history_preserves_the_early_anchored_editor_and_caret(browser, se
     """First history preserves the anchored editor's words, focus and caret."""
     page, release_state = _cold_page(browser, serve(EARLY_PAGE) + "#passage")
     select_words(page, "#passage")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     words = "Keep my unfinished comment here."
     write(editor, words)
@@ -300,7 +300,7 @@ def test_an_early_touch_comment_returns_its_words_when_delivery_is_refused(
     expect(editor).to_have_js_property("value", words)
     assert stored_draft_text(page, "general") == words
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_have_text(
-        "Couldn't save the comment — The cold comment was refused before append"
+        "Comment not saved — The cold comment was refused before append"
     )
     assert not [
         event

@@ -19,7 +19,7 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import tasks as tasks_model
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log import event_log as events_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records.revisioning import activate_source
@@ -150,7 +150,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
         ("agent", "s1")
     }
     assert not any("anchor" in record or "by" in record for record in wrote)
-    on_me = cmd_page_state(claimed)["queues"]["on_user"]
+    on_me = cmd_page_state(claimed)["on_lists"]["on_user"]
     assert [row["id"] for row in on_me] == [
         f"message:{record['id']}" for record in wrote
     ]
@@ -219,7 +219,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     ]
     state = cmd_page_state(claimed)
     assert {t["id"]: t["resolved"] for t in state["threads"]}[first["id"]] is None
-    assert [(row["id"], row["also"]) for row in state["queues"]["on_user"]] == [
+    assert [(row["id"], row["also"]) for row in state["on_lists"]["on_user"]] == [
         (question, [])
     ]
     [record] = [o for o in state["obligations"] if o["id"] == question]
@@ -332,7 +332,7 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
         {"kind": "widget", "id": "cache", "tag": "lf-options"},
         "user",
     )
-    assert [row["id"] for row in cmd_page_state(claimed)["queues"]["on_user"]] == [
+    assert [row["id"] for row in cmd_page_state(claimed)["on_lists"]["on_user"]] == [
         asking["id"]
     ]
 
@@ -768,7 +768,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
     )
     [record] = done["wrote"]
-    [on_me] = cmd_page_state(claimed)["queues"]["on_user"]
+    [on_me] = cmd_page_state(claimed)["on_lists"]["on_user"]
     assert on_me["id"] == f"message:{record['id']}"
     asked_line, found_line = done["told"]
     assert "Leaf's turn-end check asked the user" in asked_line
@@ -804,7 +804,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         [],
         [],
     )
-    [note] = read_interactions(claimed, types=("turn_end_check",))
+    [note] = read_observations(claimed, types=("turn_end_check",))
     assert note["failed"] == (
         "Leaf applied nothing from this report: Leaf's step failed: boom"
     )
@@ -823,7 +823,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         assert "from these notes" in unasked and why in unasked
         assert "> LRU or TTL: which would you like?" in unasked
         assert "The benchmark job runs, and no page shows it." in found
-        assert cmd_page_state(claimed)["queues"]["on_user"] == []
+        assert cmd_page_state(claimed)["on_lists"]["on_user"] == []
         assert agent_queue_model.queued("s1")[-2:] == [unasked, found]
 
 
@@ -843,7 +843,7 @@ def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsy
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
     )
     assert (done["wrote"], done["told"]) == ([], [])
-    [note] = read_interactions(claimed, types=("turn_end_check",))
+    [note] = read_observations(claimed, types=("turn_end_check",))
     assert note["dropped"] == "another turn opened since the fork was made"
 
 
@@ -943,8 +943,8 @@ def _reads(page_dir) -> str:
 
 def _fixed(capsys, page_dir, words: str, replacement: str) -> dict:
     """What Leaf changed for a stale finding whose fix is `words` → `replacement`,
-    asked at the end of the turn it answers, with the page published as its server
-    publishes it."""
+    asked at the end of the turn it answers, with the page activated as its server
+    activates it."""
     activate_source(page_dir)
     hook(capsys, "UserPromptSubmit")
     question = asked()
@@ -977,7 +977,7 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     claimed, capsys, words, replacement, old, new, shown
 ):
     """The fork reads the page as the user does, a block to a line, and where a few
-    of its words have gone stale, Leaf swaps in the fork's words, publishes the page
+    of its words have gone stale, Leaf swaps in the fork's words, activates the page
     and tells the agent the old and new words, so the agent can change them back."""
     page = claimed.resolve()
     activate_source(claimed)
@@ -994,7 +994,7 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     assert shown in _reads(claimed)
     assert (
         f'Leaf\'s turn-end check changed "{old}" to "{new}" in {page}/index.html '
-        "and published it " in hook(capsys, "PostToolBatch")
+        "and activated it " in hook(capsys, "PostToolBatch")
     )
 
 
@@ -1017,7 +1017,7 @@ def _unfixed(page, edit: dict | None = None) -> str:
 def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
     """A stale passage Leaf has no few-word fix for starts the page's repair fork, a
     fork of the conversation kept to the page's source and companions, with the
-    passage as the check found it. Once it ends, Leaf publishes what it saved and
+    passage as the check found it. Once it ends, Leaf activates what it saved and
     tells the agent, at its next step and without waking it, the words the page now
     reads differently, read from the page rather than the repair fork's account, with
     what the repair fork says it left undone."""
@@ -1048,13 +1048,13 @@ def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
     assert "The cutoff lives in jobs/cutoff.py:12, since #881." in _reads(claimed)
     assert done["told"] == [
         f'Leaf\'s turn-end check changed "jobs/backfill.py:88." to '
-        f'"jobs/cutoff.py:12, since #881." in {page}/index.html and published it '
+        f'"jobs/cutoff.py:12, since #881." in {page}/index.html and activated it '
         f"({MOVED.rstrip('.')}). Revert or edit it if wrong, and carry it into any "
         f"file you build this page from.\nThe repair left this undone: {undone}"
     ]
     assert agent_queue_model.waking("s1") == []
     assert done["told"][0] in hook(capsys, "PostToolBatch")
-    [noted] = read_interactions(claimed, types=("page_repair",))
+    [noted] = read_observations(claimed, types=("page_repair",))
     assert (noted["run"], noted["outcome"]) == (step["id"], "changed")
 
 
@@ -1191,7 +1191,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
     }
 
     def notes() -> list[dict]:
-        return read_interactions(claimed, types=("turn_end_check",))
+        return read_observations(claimed, types=("turn_end_check",))
 
     turn_end_check_model.checked(
         "s1", {**run, "answer": '{"asks": [], "findings": []}'}
@@ -1312,4 +1312,4 @@ def test_closed_pages_are_omitted_from_the_turn_end_check_and_receive_no_writes(
     )
     assert done["wrote"] == []
     assert len(events_model.read_events(claimed)) == events_before
-    assert read_interactions(claimed, types=("turn_end_check",)) == []
+    assert read_observations(claimed, types=("turn_end_check",)) == []

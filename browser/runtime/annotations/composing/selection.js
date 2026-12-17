@@ -1,55 +1,55 @@
-/* Compiled from selection.ts by build/typescript.mjs; edit that file. */ /* The selection composer: the comment box's draft on a passage. It sets the state the
-   bar draws from, which comment-bar.js keeps.
+/* Compiled from selection.ts by build/typescript.mjs; edit that file. */ /* The anchored comment box's draft on a passage. It sets the state the
+   box draws from, which anchored-comment-box.js keeps.
 
-   The comment box is the bar a selection or a chosen target raises, which the surface it
-   stands on draws (comment-bar.js, `CommentBar`): floating beside its target, or in the
-   outlet a widget offers for it (records/thread/outlets.js, `composerOutlet`). The box
-   can change surface while the user types, and each surface draws a fresh bar, since
+   The comment box is the box a selection or a chosen target raises, which the surface it
+   stands on draws (anchored-comment-box.js, `AnchoredCommentBox`): floating beside its target, or in the
+   outlet a widget offers for it (records/thread/outlets.js, `anchoredCommentBoxOutlet`). The box
+   can change surface while the user types, and each surface draws a fresh box, since
    Effect UI places a node only in the view that draws it and a widget draws its own
-   outlet (the maintainer's pick). One bar stands at a time (`commentBox`). The box's
-   words are the draft of the passage it stands on, which the bar's field shows and
+   outlet (the maintainer's pick). One box stands at a time (`commentBox`). The box's
+   words are the draft of the passage it stands on, which the box's field shows and
    writes (records/comment-field.js); what a move keeps besides lives in the comment's editing
-   session (records/editor-sessions.js), which the composer keeps for the page's life,
+   session (records/editor-sessions.js), which the anchored comment box keeps for the page's life,
    whatever passage the box stands on: the caret and undo history the box that went
-   held, an image still uploading and a dictation, which the next bar's field takes up,
+   held, an image still uploading and a dictation, which the next box's field takes up,
    and whether the user was writing in it, which takes them into that field
    (`standBox`). Text an input method is composing as the box moves stays as typed,
    and the user converts it again.
 
-   The selection composer keeps its passage painted after an explicit Comment gesture
+   The anchored comment box keeps its passage painted after an explicit Comment gesture
    moves focus into the field. Automatic passage selection leaves the native
-   selection in place. Its `.lf-composer` wrapper draws nothing: seated in a widget it is
+   selection in place. Its `.lf-anchored-comment-box-draft` wrapper draws nothing: seated in a widget it is
    `display: contents`, and floating it is the box holding what moves as the field
    changes size (annotation-chrome.css), and only the field's frame draws. Whether it is
-   open (`composerOpen`) the bar draws as `data-lf-open`; the shared response
-   stylesheet derives its field and bar's visible shape from that and the surface's
+   open (`anchoredCommentBoxOpen`) the box draws as `data-lf-open`; the shared response
+   stylesheet derives its field and box's visible shape from that and the surface's
    target-only state.
    Reopening the same passage resumes its words, seed, and modes; omitted modes
    initialize only a new passage, while explicit options restore a stored record.
-   `openComposer`'s `focus` option decides focus independently. Outside clicks and
+   `openAnchoredCommentBox`'s `focus` option decides focus independently. Outside clicks and
    Escape hide without discarding words. A successful send settles only the submitted draft generation.
 
    A hidden draft is news and a place: hiding one that still holds words, or moving the
    box off it to another passage or a thread, says so once, and Resume writing or its
    row under Threads' Drafts brings its editor back. A refused send reopens its box with the
-   words while the user has done nothing since Send. Startup reopens a stored composer
+   words while the user has done nothing since Send. Startup reopens a stored anchored comment box
    record through `openDraft`. Every path that discards words empties
    the box first, so those hide silently.
 
    The response surface (annotations/composing/surface.js) constructs the command owner
-   with its bar's commands and boot's travel, delivery, and repaint capabilities.
-   Importing this module exposes only the state the bar draws and live draft readings;
-   each bar's field stands as the bar draws it (`standBox`), once those owners exist. */
+   with the box's commands and boot's travel, delivery, and repaint capabilities.
+   Importing this module exposes only the state the box draws and live draft readings;
+   each box's field stands as the box draws it (`standBox`), once those owners exist. */
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 
 import {
   alike,
   clearDraft,
-  composerCtx,
-  composerPayload,
+  anchoredCommentBoxCtx,
+  anchoredCommentBoxPayload,
   draftContexts,
   draftsAtom,
-  isComposerDraft,
+  isAnchoredCommentBoxDraft,
   loadDraft,
   noticeDraftKept,
   saveDraft,
@@ -96,8 +96,8 @@ import { focusDestination } from "../../dom/focus.js";
 import { holdsDraft } from "../../records/comment-field.js";
 import {
   COMMENT_SESSION,
-  composerOpen,
-  composerOpened,
+  anchoredCommentBoxOpen,
+  anchoredCommentBoxOpened,
   optionsOpen,
   pendingAbout,
   pendingAnchor,
@@ -106,19 +106,19 @@ import {
   responseOffer,
   suggesting,
   suggestOffered,
-} from "./comment-bar.js";
+} from "./anchored-comment-box.js";
 
 
 
 // The comment field keeps Send or Dictate as its primary action. Other responses
 // open in one anchored picker from a ⋯ in the field's corner, Tab, or e. The same
-// picker follows the composer between the floating panel, a passage, and a widget
+// picker follows the anchored comment box between the floating panel, a passage, and a widget
 // outlet; opening it never changes the field's size or position.
 //
 // The ⋯ stands beside Dictate only while the field is empty, and the draft's first
-// word takes its place, so the field spans the bar in every state and nothing moves
+// word takes its place, so the field spans the box in every state and nothing moves
 // as the user starts typing (response.css). Max chose this over a
-// bordered button beside the field, which keeps part of the bar from the words
+// bordered button beside the field, which keeps part of the box from the words
 // and ends a sent card's message short of its Reply field, over hiding that button
 // at the first key, which widens the field under the caret, and over no button at
 // all, which leaves a mouse or finger no way to Suggest or a reaction. Rejected too: a
@@ -169,7 +169,7 @@ import {
 
 
 
-/** A bar's comment box as it stands (comment-bar.js, `StandBox`): the bar, its field's
+/** A box as it stands (anchored-comment-box.js, `StandBox`): its element, its field's
  *  editor, and Other responses' trigger, which stands in the field beside the words. */
 
 
@@ -177,7 +177,7 @@ import {
 
 
 // The comment box standing now, if one does.
-const standing = createStateAtom                    (null);
+const standing = createStateAtom                                (null);
 /** The comment box standing now, read through `get`, or as it stands without one. */
 export const commentBox = (get           ) =>
   get ? get(standing.atom) : standing.peek();
@@ -191,34 +191,34 @@ function wordsOf(element         ) {
   return words?.quote?.trim() ? words : null;
 }
 
-export function createSelectionComposer({
+export function createAnchoredCommentBox({
   setReact,
   designModeActive,
   fieldFocused,
   fieldBlurred,
   openPageThread,
   anchorTravelAt,
-  fabAnchorAt,
-  fabPointAt,
-  fabFrameAt,
-  fabPositioned,
-  beginFabFocus,
-  endFabFocus,
-  landFabFocus,
-  showFab,
-  letGoOfFab,
-  takeDownFab,
+  boxAnchorAt,
+  boxPointAt,
+  boxFrameAt,
+  boxPositioned,
+  beginBoxFocus,
+  endBoxFocus,
+  landBoxFocus,
+  showBox,
+  letGoOfBox,
+  takeDownBox,
   createComment,
   refreshThread,
   drawingEdits,
-}                 ) {
+}                           ) {
   const closeReactions = () => setReact(false);
 
-  // What the open composer's comment is about: "design" for one opened in design mode, so
+  // What the open anchored comment box's comment is about: "design" for one opened in design mode, so
   // the anchor chosen there — a widget, a control, a runtime part — posts with the word
   // that says so. Decided at the open, where the anchor is, and carried with the draft: a
   // draft in the panel remains about design however the mode stands when it is sent.
-  // The composer's draft is keyed by the passage it is on. Under one key — which is what it
+  // The anchored comment box's draft is keyed by the passage it is on. Under one key — which is what it
   // was while a draft lived and died in one tab — two tabs composing on different passages
   // would each overwrite the other's words, so the key says which passage and the record
   // says the rest: the anchor and its capture revision (a later document still has to
@@ -226,23 +226,24 @@ export function createSelectionComposer({
   // which is what picks the one to reopen at load. The key is the anchor's identity, so a
   // draft follows an identified subject across a data replacement as `sameAnchor` does;
   // reopened on the re-minted anchor, it posts that anchor, the rendering last aimed at.
-  const COMPOSER_KEY = COMMENT_SESSION;
-  // The comment's editing session, which the composer keeps for the page's life from
+  const ANCHORED_COMMENT_BOX_KEY = COMMENT_SESSION;
+  // The comment's editing session, which the anchored comment box keeps for the page's life from
   // the first box it stands (`standBox`).
   const sessions = () => getService(EditorSessions);
   let keptSession                      = null;
-  // The comment's words: the draft of the passage the box stands on, which the bar's
+  // The comment's words: the draft of the passage the box stands on, which the box's
   // field shows and writes (records/comment-field.js), whether or not a box stands, so a moment
   // with no box, as within the draw that moves the box, reads what the next box shows.
-  const composerDraftCtx = () => composerCtx(pendingAnchor.peek());
-  const syncComposer = {
-    value: () => loadDraft(composerDraftCtx())?.text ?? "",
+  const anchoredCommentBoxDraftCtx = () => anchoredCommentBoxCtx(pendingAnchor.peek());
+  const syncAnchoredCommentBox = {
+    value: () => loadDraft(anchoredCommentBoxDraftCtx())?.text ?? "",
     // The box takes up another draft with a history of its own: the dictation running
     // stops, an upload under way lands nowhere, and no field hands it the caret and
     // history of the draft that went (records/editor-sessions.js, `arrive`).
-    arrive: () => sessions().arrive(COMPOSER_KEY),
-    empty: (get          ) => !holdsDraft(get, composerCtx(get(pendingAnchor.atom))),
-    hasMedia: () => readAttachedMedia(syncComposer.value()).paths.length > 0,
+    arrive: () => sessions().arrive(ANCHORED_COMMENT_BOX_KEY),
+    empty: (get          ) =>
+      !holdsDraft(get, anchoredCommentBoxCtx(get(pendingAnchor.atom))),
+    hasMedia: () => readAttachedMedia(syncAnchoredCommentBox.value()).paths.length > 0,
     // A capture's pictures upload in the comment's session, as a paste's do, unless the
     // draft suggests replacement text, which takes none.
     addMedia: (images                 ) => {
@@ -250,16 +251,16 @@ export function createSelectionComposer({
       if (suggesting.peek()) {
         getService(Errors).raiseError(
           "Images can be added to comments, not replacement text",
-          { subject: composerDraftCtx() },
+          { subject: anchoredCommentBoxDraftCtx() },
         );
         return Promise.resolve(false);
       }
       getService(Notifications).announce(
         images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
       );
-      return sessions().upload(COMPOSER_KEY, images);
+      return sessions().upload(ANCHORED_COMMENT_BOX_KEY, images);
     },
-    cancelDictation: () => sessions().cancelDictation(COMPOSER_KEY),
+    cancelDictation: () => sessions().cancelDictation(ANCHORED_COMMENT_BOX_KEY),
     // The box standing now: its field's frame, and the seat that holds it.
     composition: () => {
       const input = commentBox()?.input;
@@ -270,65 +271,69 @@ export function createSelectionComposer({
     },
   };
   let pendingRevision = applicationState.peek().document.revision;
-  const composerDraftPayload = () =>
-    composerPayload({
+  const anchoredCommentBoxDraftPayload = () =>
+    anchoredCommentBoxPayload({
       anchor: pendingAnchor.peek(),
       revision: pendingRevision,
       suggest: suggesting.peek(),
       about: pendingAbout.peek(),
       drawing: pendingDrawing.peek(),
     });
-  const saveComposerDraft = (text = syncComposer.value()) =>
-    saveDraft(composerCtx(pendingAnchor.peek()), text, composerDraftPayload());
+  const saveAnchoredCommentBoxDraft = (text = syncAnchoredCommentBox.value()) =>
+    saveDraft(
+      anchoredCommentBoxCtx(pendingAnchor.peek()),
+      text,
+      anchoredCommentBoxDraftPayload(),
+    );
   // Words and their submission metadata belong to the shared draft generation.
   // The draft store parses and caches it once for every reader, including parked ink.
-  const composerRecord = (ctx        ) => {
+  const anchoredCommentBoxRecord = (ctx        ) => {
     const draft = loadDraft(ctx);
-    return draft && isComposerDraft(draft.payload)
+    return draft && isAnchoredCommentBoxDraft(draft.payload)
       ? { ...draft.payload, text: draft.text }
       : null;
   };
   // The drawing a passage's draft holds, whether or not its box is up: putting the box
   // away keeps the draft, strokes included.
   const draftDrawing = (anchor               ) => {
-    return composerRecord(composerCtx(anchor))?.drawing ?? null;
+    return anchoredCommentBoxRecord(anchoredCommentBoxCtx(anchor))?.drawing ?? null;
   };
   // Every passage's draft that holds a drawing, box up or not: each is ink the user drew
   // and has neither sent nor taken back, so the page shows all of it. `open` says the
-  // composer stands on it now.
+  // anchored comment box stands on it now.
   function heldDrawings(get          ) {
     get(draftsAtom);
-    const at = composerCtx(get(pendingAnchor.atom));
+    const at = anchoredCommentBoxCtx(get(pendingAnchor.atom));
     const held = [];
     for (const ctx of draftContexts()) {
-      if (!ctx.startsWith(COMPOSER_KEY)) continue;
-      const record = composerRecord(ctx);
+      if (!ctx.startsWith(ANCHORED_COMMENT_BOX_KEY)) continue;
+      const record = anchoredCommentBoxRecord(ctx);
       const drawing = ctx === at ? get(pendingDrawing.atom) : record?.drawing;
       if (!record || !drawing) continue;
       held.push({
         anchor: record.anchor,
         drawing,
-        open: get(composerOpen.atom) && ctx === at,
+        open: get(anchoredCommentBoxOpen.atom) && ctx === at,
       });
     }
     return held;
   }
   // Replace the drawing a passage's draft holds, or take it off with null, leaving the
-  // words. The composer on that passage, up or put away, holds the draft's
+  // words. The anchored comment box on that passage, up or put away, holds the draft's
   // current reading, so it takes the change and saves it; any other draft is rewritten
   // where it is stored, and one left holding nothing is settled.
   function setDraftDrawing(anchor               , drawing                     ) {
-    const ctx = composerCtx(anchor);
-    if (ctx === composerCtx(pendingAnchor.peek())) {
+    const ctx = anchoredCommentBoxCtx(anchor);
+    if (ctx === anchoredCommentBoxCtx(pendingAnchor.peek())) {
       const before = pendingDrawing.peek();
       pendingDrawing.set(drawing);
-      saveComposerDraft();
+      saveAnchoredCommentBoxDraft();
       syncSuggestMode();
       if (!replayingDrawing && !alike(before, drawing))
         recordDrawing(anchor, before, drawing);
       return;
     }
-    const record = composerRecord(ctx);
+    const record = anchoredCommentBoxRecord(ctx);
     if (!record) return;
     const { text, ...payload } = record;
     if (!text && !drawing) clearDraft(ctx);
@@ -340,7 +345,7 @@ export function createSelectionComposer({
   // or the next to (records/editor-sessions.js, `record`), as the stroke that opens the
   // box comes before its field stands; taking it back or redoing it puts the drawing as
   // it stood and says how many strokes it holds. A drawing another tab writes is where
-  // the history stands rather than a step in it (`adoptComposerDraft`).
+  // the history stands rather than a step in it (`adoptAnchoredCommentBoxDraft`).
   let replayingDrawing = false;
   function recordDrawing(
     anchor               ,
@@ -360,35 +365,35 @@ export function createSelectionComposer({
       );
     };
     sessions().record(
-      COMPOSER_KEY,
-      composerCtx(anchor),
+      ANCHORED_COMMENT_BOX_KEY,
+      anchoredCommentBoxCtx(anchor),
       () => put(before),
       () => put(after),
     );
   }
   // An empty open box is not settled, but holds nothing to reopen. The newest draft
   // with words or ink stays recoverable even when its original passage is detached.
-  function pendingComposer() {
+  function pendingAnchoredCommentBox() {
     let best = null;
     for (const ctx of draftContexts()) {
-      if (!ctx.startsWith(COMPOSER_KEY)) continue;
-      const record = composerRecord(ctx);
+      if (!ctx.startsWith(ANCHORED_COMMENT_BOX_KEY)) continue;
+      const record = anchoredCommentBoxRecord(ctx);
       if ((record?.text || record?.drawing) && (!best || record.touched > best.touched))
         best = record;
     }
     return best;
   }
-  let composerEpoch = 0;
+  let anchoredCommentBoxEpoch = 0;
   // What the box holds that a user would miss, asked once: the complete draft, because an
   // attached image is in it and not in the field, plus a drawing, which stands beside the
   // words rather than in them. The sentence a hiding box says about what became of the
   // words asks, and so does the word Escape's row shows; the field's own send asks its
   // draft and drawing alike (records/comment-field.js).
-  const composerHolds = (get           = readAtom) =>
-    !syncComposer.empty(get) || Boolean(get(pendingDrawing.atom));
+  const anchoredCommentBoxHolds = (get           = readAtom) =>
+    !syncAnchoredCommentBox.empty(get) || Boolean(get(pendingDrawing.atom));
 
-  // The composer's suggest mode as the box says it: the offer of it and the button label
-  // the bar draws (comment-bar.js), and the placeholder and send the box's wiring paints
+  // The anchored comment box's suggest mode as the box says it: the offer of it and the button label
+  // the box draws (anchored-comment-box.js), and the placeholder and send the box's wiring paints
   // from its hint, which `syncSuggestMode` asks for, so the four paths that set that state
   // (toggle, open, close, another tab's keystroke) can't each restate half of it.
   function syncSuggestMode() {
@@ -397,7 +402,7 @@ export function createSelectionComposer({
   }
   function setSuggestionMode(suggest         ) {
     suggesting.set(Boolean(suggest));
-    if (suggesting.peek() && syncComposer.hasMedia()) {
+    if (suggesting.peek() && syncAnchoredCommentBox.hasMedia()) {
       suggesting.set(false);
       syncSuggestMode();
       getService(Errors).raiseError(
@@ -407,10 +412,10 @@ export function createSelectionComposer({
     }
     // Entering suggestion mode seeds the box with the passage to edit in place.
     const quote = pendingAnchor.peek()?.quote;
-    const seeds = suggesting.peek() && !syncComposer.value() && quote;
+    const seeds = suggesting.peek() && !syncAnchoredCommentBox.value() && quote;
     if (seeds) seededQuote = quote;
     syncSuggestMode();
-    saveComposerDraft(seeds ? quote : syncComposer.value());
+    saveAnchoredCommentBoxDraft(seeds ? quote : syncAnchoredCommentBox.value());
   }
 
   // Whether Other responses stand open, read through `get`.
@@ -418,8 +423,8 @@ export function createSelectionComposer({
     get(optionsOpen.atom) !== null;
 
   // Other responses opening on the choice `focus` names, the first that stands or the
-  // first reaction, by the input `method` names, or closing, which the bar's popover
-  // follows (comment-bar.ts). While they stand open, their own `e` moves the user to the
+  // first reaction, by the input `method` names, or closing, which the box's popover
+  // follows (anchored-comment-box.ts). While they stand open, their own `e` moves the user to the
   // first reaction.
   function setResponseOptions(
     open         ,
@@ -433,54 +438,57 @@ export function createSelectionComposer({
   }
   const closeResponseOptions = () => setResponseOptions(false);
   // Focus going somewhere outside Other responses, as the kit's popover reports it
-  // (comment-bar.ts): they stay open while the user is in the bar, back in its field, and
-  // close as focus leaves the bar. The close is the kit's focus-out, so it leaves the user
+  // (anchored-comment-box.ts): they stay open while the user is in the box, back in its field, and
+  // close as focus leaves the box. The close is the kit's focus-out, so it leaves the user
   // where focus went rather than handing them back to the field.
   const leaveResponseOptions = (get          ) => {
-    if (!currentLocationIn(get, commentBox(get)?.bar ?? null)) closeResponseOptions();
+    if (!currentLocationIn(get, commentBox(get)?.element ?? null))
+      closeResponseOptions();
   };
 
   const toggleOptions = (method                        = "keyboard") =>
     setResponseOptions(!responseOptionsAreOpen(), { method });
 
-  function syncResponseOptions(anchor                = fabAnchorAt(readAtom)) {
+  function syncResponseOptions(anchor                = boxAnchorAt(readAtom)) {
     suggestOffered.set(
       Boolean(
         anchor?.quote &&
         !designModeActive() &&
-        (!composerOpen.peek() || (!pendingAbout.peek() && !pendingDrawing.peek())),
+        (!anchoredCommentBoxOpen.peek() ||
+          (!pendingAbout.peek() && !pendingDrawing.peek())),
       ),
     );
     if (responseOptionsAreOpen() && !responseOffer(readAtom).stands)
       setResponseOptions(false);
   }
 
-  // Whether the composer is up, and the only thing that decides it. The stylesheet renders
+  // Whether the anchored comment box is up, and the only thing that decides it. The stylesheet renders
   // this state; nothing reads it back, because the rendering has a third value the state
   // doesn't — display is "" before the first open, which is neither "block" nor "none", and
   // a guard testing for one of them ran on every mousedown in the page and swallowed the
-  // click. The page's threads follow it (`composerDraft`), so the mark and the box are up
+  // click. The page's threads follow it (`anchoredCommentBoxDraft`), so the mark and the box are up
   // together.
-  function showComposer(open         ) {
-    if (!open) syncComposer.cancelDictation();
+  function setOpen(open         ) {
+    if (!open) syncAnchoredCommentBox.cancelDictation();
     // Hiding keeps the words and says so: a hide that says nothing lets a press on the
     // chrome take the box off screen with the user's sentence in it and leaves no sign the
     // sentence still exists — recoverable only by reselecting that exact passage on that
-    // exact version. Said here rather than at each dismissal because every one of them — an
-    // outside press, Escape, another target — leaves the same state, and
-    // every path that discards the words empties the box before hiding it (leaveComposer),
+    // exact revision. Said here rather than at each dismissal because every one of them —
+    // an outside press, Escape, another target — leaves the same state, and
+    // every path that discards the words empties the box before hiding it (leaveAnchoredCommentBox),
     // so those stay silent. The notice offers the press that brings the draft back,
     // which is the whole of what the user needs from this moment.
-    if (composerOpen.peek() && !open && composerHolds()) noticeDraftKept();
+    if (anchoredCommentBoxOpen.peek() && !open && anchoredCommentBoxHolds())
+      noticeDraftKept();
     // An explicit Comment gesture focuses the field and drops the native selection, so
     // the threads' mark then becomes the durable pointer to the quoted passage. Automatic
     // passage selection leaves both readings in place until the user enters the field.
-    // The field draws before the box stands open on it (comment-bar.js, `StandBox`).
-    if (open) composerOpened.set(true);
-    composerOpen.set(open);
+    // The field draws before the box stands open on it (anchored-comment-box.js, `StandBox`).
+    if (open) anchoredCommentBoxOpened.set(true);
+    anchoredCommentBoxOpen.set(open);
     // A box put away is one the user writes in no more, so the next box that stands
     // takes no one with it, and the next opening judges each outlet afresh.
-    if (!open) sessions().leave(COMPOSER_KEY);
+    if (!open) sessions().leave(ANCHORED_COMMENT_BOX_KEY);
     if (!open && refusedSeats.peek().size) refusedSeats.set(new Set());
     repaint();
   }
@@ -495,15 +503,15 @@ export function createSelectionComposer({
   // It says whether the draft moved the box's anchor or its drawing, and whether it
   // changed anything the box holds. The box shows the words of the passage's draft
   // itself (records/comment-field.js); words other than those it showed are no seed.
-  function adoptComposerDraft({
+  function adoptAnchoredCommentBoxDraft({
     anchor,
     revision,
     text,
     suggest,
     about,
     drawing,
-  }                                            ) {
-    const typed = syncComposer.value() !== text;
+  }                                                      ) {
+    const typed = syncAnchoredCommentBox.value() !== text;
     if (typed) seededQuote = "";
     const retargeted = pendingAnchor.set(anchor);
     const revised = pendingRevision !== revision;
@@ -514,11 +522,11 @@ export function createSelectionComposer({
     const changed = typed || retargeted || revised || reframed || redrawn || remoded;
     return { retargeted, redrawn, changed };
   }
-  // A new passage defaults to the mode current at the open — a composer opened in
+  // A new passage defaults to the mode current at the open — an anchored comment box opened in
   // design mode is about design — and a restored draft passes its saved modes. A pointing
   // gesture passes the row inside the target it landed on (`point`, readings/pointed-place.js),
-  // or null; a route that names no point leaves the bar where it stands on this anchor.
-  function openComposer(
+  // or null; a route that names no point leaves the box where it stands on this anchor.
+  function openAnchoredCommentBox(
     anchor               ,
     text                           ,
     {
@@ -537,12 +545,12 @@ export function createSelectionComposer({
 
       = {},
   ) {
-    // The comment's session outlives each passage's box, from the first the composer
+    // The comment's session outlives each passage's box, from the first the anchored comment box
     // opens, so what one box hands the next is there as it stands.
-    keptSession ??= sessions().keep(COMPOSER_KEY);
+    keptSession ??= sessions().keep(ANCHORED_COMMENT_BOX_KEY);
     closeReactions();
-    const ctx = composerCtx(anchor || null);
-    const previousCtx = composerCtx(pendingAnchor.peek());
+    const ctx = anchoredCommentBoxCtx(anchor || null);
+    const previousCtx = anchoredCommentBoxCtx(pendingAnchor.peek());
     const drawingSupplied = drawing !== undefined;
     let storedDrawing = null;
     if (previousCtx !== ctx) {
@@ -550,179 +558,184 @@ export function createSelectionComposer({
       about = about === undefined ? (designModeActive() ? "design" : null) : about;
       // The machine's untouched seed belongs to its passage. Resuming that passage
       // retains it; moving to another neither carries it nor mistakes it for user words.
-      const seeded = Boolean(seededQuote) && syncComposer.value() === seededQuote;
+      const seeded =
+        Boolean(seededQuote) && syncAnchoredCommentBox.value() === seededQuote;
       seededQuote = "";
-      composerEpoch += 1;
+      anchoredCommentBoxEpoch += 1;
       // Another target's outlets judge the box afresh (surface.js, `admits`).
       if (refusedSeats.peek().size) refusedSeats.set(new Set());
       // Every passage keeps its own draft (records/drafts.js, `draftSubject`), so the box
       // takes up the one at the passage it opens on, whatever gesture opened it, and
       // the words it leaves stay with their passage, listed under Threads' Drafts.
-      if (composerOpen.peek() && !seeded && composerHolds()) noticeDraftKept();
-      const record = text ? null : composerRecord(ctx);
-      storedDrawing = composerRecord(ctx)?.drawing ?? null;
+      if (anchoredCommentBoxOpen.peek() && !seeded && anchoredCommentBoxHolds())
+        noticeDraftKept();
+      const record = text ? null : anchoredCommentBoxRecord(ctx);
+      storedDrawing = anchoredCommentBoxRecord(ctx)?.drawing ?? null;
       if (record) ({ text, suggest, about } = record);
     }
-    adoptComposerDraft({
+    adoptAnchoredCommentBoxDraft({
       anchor: anchor || null,
       revision,
-      text: text || (previousCtx !== ctx ? "" : syncComposer.value()),
+      text: text || (previousCtx !== ctx ? "" : syncAnchoredCommentBox.value()),
       suggest: suggest === undefined ? suggesting.peek() : suggest,
       about: about === undefined ? pendingAbout.peek() : about,
       drawing: previousCtx !== ctx ? storedDrawing : pendingDrawing.peek(),
     });
     // The box takes up the passage's draft as it stands, and its history starts there; a
     // drawing the gesture brings is a change to that draft, which the history holds.
-    if (previousCtx !== ctx) syncComposer.arrive();
+    if (previousCtx !== ctx) syncAnchoredCommentBox.arrive();
     if (drawingSupplied) pendingDrawing.set(drawing ?? null);
     // Chromium may collapse the native page Selection before dispatching the field's
     // focus event. Mark the handoff before showing the surface so that an intermediate
-    // selectionchange cannot dismiss the durable passage this composer is opening on.
-    const handoff = focus ? beginFabFocus() : null;
-    if (!focus) endFabFocus();
-    showComposer(true);
-    showFab(anchor, { point, reveal: true });
-    // The suggest mode renders against the bar once it stands on this anchor with the box
-    // open: rendered before, its response choices would follow the bar's previous
-    // anchor and flip as the bar arrived.
+    // selectionchange cannot dismiss the durable passage this anchored comment box is opening on.
+    const handoff = focus ? beginBoxFocus() : null;
+    if (!focus) endBoxFocus();
+    setOpen(true);
+    showBox(anchor, { point, reveal: true });
+    // The suggest mode renders against the box once it stands on this anchor with the box
+    // open: rendered before, its response choices would follow the box's previous
+    // anchor and flip as the box arrived.
     syncSuggestMode();
     // The landing waits on the placement this open is about to ask for, so it is set up
     // after the surface is shown rather than against the previous anchor's placement.
     if (handoff) {
-      const focusEpoch = composerEpoch;
-      void landFabFocus(
+      const focusEpoch = anchoredCommentBoxEpoch;
+      void landBoxFocus(
         handoff,
         pendingAnchor.peek(),
-        () => focusEpoch === composerEpoch,
+        () => focusEpoch === anchoredCommentBoxEpoch,
       );
     }
-    watchComposer();
+    watchAnchoredCommentBox();
     // An automatically opened empty field has no draft to save; its first edit does.
-    const stood = composerRecord(ctx)?.drawing ?? null;
+    const stood = anchoredCommentBoxRecord(ctx)?.drawing ?? null;
     if (drawingSupplied && !alike(stood, pendingDrawing.peek())) {
       // The stroke that opens the box is the draft's first change.
       recordDrawing(anchor || null, stood, pendingDrawing.peek());
-      saveComposerDraft();
-      // The box on the drawing's draft stands as the bar draws it, after this.
+      saveAnchoredCommentBoxDraft();
+      // The box on the drawing's draft stands as the box draws it, after this.
       rememberWriting(null, ctx);
     }
   }
   // A capture arrives with its passage and bytes together. Opening and attaching in one
   // synchronous turn binds delivery to that draft's arrival generation. Upload
-  // completion cannot retarget the picture if the user moves this composer to another
+  // completion cannot retarget the picture if the user moves this anchored comment box to another
   // passage.
-  function openComposerWithMedia(
+  function openAnchoredCommentBoxWithMedia(
     anchor               ,
     images                 ,
-    options                                     = {},
+    options                                               = {},
   ) {
-    openComposer(anchor, "", options);
-    return syncComposer.addMedia(images);
+    openAnchoredCommentBox(anchor, "", options);
+    return syncAnchoredCommentBox.addMedia(images);
   }
   // The box is one view of the draft on this passage, and it follows the plain
-  // boxes' rule with one thing of its own: the composer is chrome as well as a box, so a
+  // boxes' rule with one thing of its own: the anchored comment box is chrome as well as a box, so a
   // draft settled in another tab — sent, or discarded — leaves it nothing to be open about
   // and it goes down. The subscription moves with the anchor, because the key does.
-  let composerWatch                      = null;
+  let anchoredCommentBoxWatch                      = null;
   // The box opens on the draft it follows wherever its words come back, as a refusal
   // gives them back, so the draft has a place Resume writing opens it at (`resume`)
   // from the moment the box follows it, before its field draws.
-  function watchComposer() {
-    composerWatch?.();
-    const ctx = composerCtx(pendingAnchor.peek());
-    composerWatch = watchDraft(
+  function watchAnchoredCommentBox() {
+    anchoredCommentBoxWatch?.();
+    const ctx = anchoredCommentBoxCtx(pendingAnchor.peek());
+    anchoredCommentBoxWatch = watchDraft(
       ctx,
       (value) => {
         // Settled, not discarded. A send masks its generation and leaves the record
         // in place, because a refusal has to give the words back; discarding here would
         // tombstone them first and there would be nothing left to give.
-        if (value === null) return settleComposer();
-        const record = composerRecord(composerCtx(pendingAnchor.peek()));
-        if (!record) return settleComposer();
-        const { retargeted, redrawn, changed } = adoptComposerDraft(record);
+        if (value === null) return settleAnchoredCommentBox();
+        const record = anchoredCommentBoxRecord(
+          anchoredCommentBoxCtx(pendingAnchor.peek()),
+        );
+        if (!record) return settleAnchoredCommentBox();
+        const { retargeted, redrawn, changed } = adoptAnchoredCommentBoxDraft(record);
         // The box's own save comes back as its draft's reading, with nothing new in it.
         if (!changed) return;
         // Another tab's drawing is where the box's history stands, not a step in it;
         // its words start the history afresh as the box shows them (records/comment-field.js).
-        if (redrawn) syncComposer.arrive();
-        if (retargeted && composerOpen.peek()) showFab(pendingAnchor.peek());
+        if (redrawn) syncAnchoredCommentBox.arrive();
+        if (retargeted && anchoredCommentBoxOpen.peek()) showBox(pendingAnchor.peek());
         syncSuggestMode();
       },
-      { resume: () => composerDestination(ctx) },
+      { resume: () => anchoredCommentBoxDestination(ctx) },
     );
   }
   // Hiding keeps the draft and closing discards it, but the mark goes down with the box
-  // either way: a marked passage with no composer on screen points at nothing.
-  const hideComposer = () => showComposer(false);
-  function leaveComposer(discard         ) {
-    // The composer stops following its draft before discarding it. Otherwise it would
-    // hear its own discard as a settlement (`settleComposer`) and let go of the bar
+  // either way: a marked passage with no anchored comment box on screen points at nothing.
+  const closeBox = () => setOpen(false);
+  function leaveAnchoredCommentBox(discard         ) {
+    // The anchored comment box stops following its draft before discarding it. Otherwise it would
+    // hear its own discard as a settlement (`settleAnchoredCommentBox`) and let go of the box
     // while this call is still taking it down.
-    composerWatch?.();
-    composerWatch = null;
-    if (discard) clearDraft(composerCtx(pendingAnchor.peek())); // before the anchor goes: the key is the anchor
+    anchoredCommentBoxWatch?.();
+    anchoredCommentBoxWatch = null;
+    if (discard) clearDraft(anchoredCommentBoxCtx(pendingAnchor.peek())); // before the anchor goes: the key is the anchor
     seededQuote = "";
     suggesting.set(false);
     pendingAnchor.set(null);
     pendingRevision = null;
     pendingAbout.set(null);
     pendingDrawing.set(null);
-    syncComposer.arrive();
+    syncAnchoredCommentBox.arrive();
     syncSuggestMode(); // after the state it renders, which is now all of it
-    hideComposer();
+    closeBox();
   }
-  // `c` taking the user into a thread's reply leaves the composer's passage. Its draft
+  // `c` taking the user into a thread's reply leaves the anchored comment box's passage. Its draft
   // stays there (records/drafts.js, `draftSubject`), and the box going down says so where it
   // held words. Advancing the generation makes the detachment later than both a draft
   // watch and a send already in flight, so neither can reclaim the view when it settles.
   function leaveForThread() {
     if (!pendingAnchor.peek()) return;
-    const kept = composerOpen.peek() && composerHolds();
-    composerEpoch += 1;
-    leaveComposer(false);
-    showFab(null);
+    const kept = anchoredCommentBoxOpen.peek() && anchoredCommentBoxHolds();
+    anchoredCommentBoxEpoch += 1;
+    leaveAnchoredCommentBox(false);
+    showBox(null);
     if (kept) noticeDraftKept();
   }
-  // This tab's send, while it settles the composer it sends from (`send` below).
+  // This tab's send, while it settles the anchored comment box it sends from (`send` below).
   let sending                                           = null;
-  // The composer going down because its draft is spent rather than because the user
+  // The anchored comment box going down because its draft is spent rather than because the user
   // dropped it: the words are somewhere else now, or on their way back.
-  function settleComposer() {
-    leaveComposer(false);
-    // A send lands the user itself, on the conversation it opens, so the bar it takes
+  function settleAnchoredCommentBox() {
+    leaveAnchoredCommentBox(false);
+    // A send lands the user itself, on the conversation it opens, so the box it takes
     // down lets go of no one first. Letting go reads the page's reading place, which
     // the first read after a change measures across the whole page (readings/reading-place.js,
     // `runsIn`), only for the send to move the user on.
     if (sending) {
-      sending.letGo = takeDownFab();
+      sending.letGo = takeDownBox();
       return;
     }
     // Settlement may arrive after Escape has already started another keyboard gesture.
-    // Move focus only when it still belongs to the field this settlement hid; showFab's
+    // Move focus only when it still belongs to the field this settlement hid; showBox's
     // page return makes that distinction from a later focus elsewhere.
-    letGoOfFab();
+    letGoOfBox();
   }
 
   // The comment box's Comment action returns to this same compact field on the anchor
-  // the bar is carrying. It remains a button only while the choices are visible.
+  // the box is carrying. It remains a button only while the choices are visible.
 
-  // The one place a stored composer record becomes an open box. Startup reopens the most
+  // The one place a stored anchored comment box record becomes an open box. Startup reopens the most
   // recently touched draft through it, and the address below returns to that same record
   // mid-session; two hand-written copies of "what a record means" would be free to drift
   // about the mode a draft was written in. A detached record retains its native editor
   // in the shared unanchored window posture; losing the passage never loses its words.
-  function openDraft(record = pendingComposer(), { focus = true } = {}) {
+  function openDraft(record = pendingAnchoredCommentBox(), { focus = true } = {}) {
     if (!record) return false;
-    openComposer(record.anchor, record.text, { ...record, focus });
+    openAnchoredCommentBox(record.anchor, record.text, { ...record, focus });
     return true;
   }
 
   // Whether the box stands open on the draft `ctx` names.
   const openOn = (ctx        ) =>
-    composerOpen.peek() && composerCtx(pendingAnchor.peek()) === ctx;
+    anchoredCommentBoxOpen.peek() &&
+    anchoredCommentBoxCtx(pendingAnchor.peek()) === ctx;
   // Where Resume writing opens the box on the draft `ctx` names.
-  function composerDestination(ctx        ) {
-    const record = composerRecord(ctx);
+  function anchoredCommentBoxDestination(ctx        ) {
+    const record = anchoredCommentBoxRecord(ctx);
     if (!record) return null;
     return {
       hasContent: Boolean(record.text || record.drawing),
@@ -730,27 +743,30 @@ export function createSelectionComposer({
       // Arrival clears covering surfaces before this same field is materialized.
       where: anchorTravelAt(record.anchor) ?? commentBox()?.input ?? document.body,
       input: () => (openOn(ctx) ? (commentBox()?.input ?? null) : null),
-      frame: () => (openOn(ctx) ? (syncComposer.composition()?.field ?? null) : null),
+      frame: () =>
+        openOn(ctx) ? (syncAnchoredCommentBox.composition()?.field ?? null) : null,
       close: () => {
         if (openOn(ctx)) leaveForThread();
       },
       open: () => {
-        openDraft(composerRecord(ctx), { focus: false });
-        const handoff = beginFabFocus();
-        return () => endFabFocus(handoff);
+        openDraft(anchoredCommentBoxRecord(ctx), { focus: false });
+        const handoff = beginBoxFocus();
+        return () => endBoxFocus(handoff);
       },
-      present: fabPositioned,
+      present: boxPositioned,
     };
   }
-  registerDraftHost(COMPOSER_KEY, { destination: composerDestination });
+  registerDraftHost(ANCHORED_COMMENT_BOX_KEY, {
+    destination: anchoredCommentBoxDestination,
+  });
 
-  // What the bar's field says and does (comment-bar.js, `field`): its words go to the
+  // What the box's field says and does (anchored-comment-box.js, `field`): its words go to the
   // passage's draft as the user writes them, with its mode, anchor and drawing; its
   // shelf's drawing presses act on that draft's drawing, and taking the drawing off
   // returns the user to the words; and a send posts the comment, the second send's
-  // holding the widget it is about while its thread is open (`fabHoldAt`). Its
+  // holding the widget it is about while its thread is open (`boxHoldAt`). Its
   // dictation is the comment's, so it keeps listening as the box moves.
-  const saveComment = (value        ) => saveComposerDraft(value);
+  const saveComment = (value        ) => saveAnchoredCommentBoxDraft(value);
   const undoStroke = () => {
     drawingEdits.undoStroke(pendingAnchor.peek());
     const input = commentBox()?.input;
@@ -758,24 +774,24 @@ export function createSelectionComposer({
   };
   const removeDrawing = () => drawingEdits.remove(pendingAnchor.peek());
   async function sendComment(raw        , alternate         ) {
-    const owns = () => syncComposer.value() === raw;
+    const owns = () => syncAnchoredCommentBox.value() === raw;
     const anchor = structuredClone(pendingAnchor.peek());
     const holds = alternate ? anchor?.element : null;
     const revision = pendingRevision;
-    const ctx = composerCtx(anchor);
+    const ctx = anchoredCommentBoxCtx(anchor);
     const suggestion = suggesting.peek();
     const about = pendingAbout.peek();
     const held = pendingDrawing.peek();
     const drawing = held && sentDrawing(structuredClone(held));
     // The accepted comment becomes a thread, drawn as a card beside the passage unless
     // Threads is open. The new card stands where the field did (`origin`).
-    const origin = fabFrameAt();
-    const point = fabPointAt();
-    const epoch = composerEpoch;
+    const origin = boxFrameAt();
+    const point = boxPointAt();
+    const epoch = anchoredCommentBoxEpoch;
     const currentIntent = retainUserIntent();
     // A send that lands the user nowhere, its conversation unshown or a later
-    // gesture taking over, lets them go from the bar it took down as the
-    // settlement would have (`takeDownFab`).
+    // gesture taking over, lets them go from the box it took down as the
+    // settlement would have (`takeDownBox`).
     const settling                                    = { letGo: null };
     sending = settling;
     const landElsewhere = () => settling.letGo?.();
@@ -783,7 +799,7 @@ export function createSelectionComposer({
     try {
       sent = sendMessage(
         ctx,
-        () => composerCtx(pendingAnchor.peek()) === ctx && owns(),
+        () => anchoredCommentBoxCtx(pendingAnchor.peek()) === ctx && owns(),
         (attempt) => {
           // Kept under the attempt, which names the thread before and after the log
           // answers (`threadKey`), with the words that find the row again.
@@ -806,10 +822,11 @@ export function createSelectionComposer({
         // A refusal withdraws the thread the send drew and hands the words back to
         // this passage's draft, and the user who has done nothing since back to its
         // box (records/draft-delivery.js, `sendMessage`), as the page comment card's does, unless
-        // another passage's composer stands meanwhile.
+        // another passage's anchored comment box stands meanwhile.
         () => {
-          if (composerEpoch !== epoch || composerOpen.peek()) return;
-          const record = composerRecord(ctx);
+          if (anchoredCommentBoxEpoch !== epoch || anchoredCommentBoxOpen.peek())
+            return;
+          const record = anchoredCommentBoxRecord(ctx);
           if (record) openDraft(record);
         },
       );
@@ -833,7 +850,7 @@ export function createSelectionComposer({
     // A later draft or selection keeps its focus. The accepted comment still belongs
     // in an open panel, including when revealing it must widen the panel's filter.
     const revealAvailable = () =>
-      composerEpoch === epoch && loadDraft(ctx) === null && !pageSelection();
+      anchoredCommentBoxEpoch === epoch && loadDraft(ctx) === null && !pageSelection();
     const mayReveal = () => revealAvailable() && currentIntent();
     const shouldReveal = mayReveal();
     // Land where any send leaves the user (`landSent`): on the conversation's
@@ -854,14 +871,14 @@ export function createSelectionComposer({
     landElsewhere();
   }
 
-  // A bar's comment box stands (comment-bar.js, `StandBox`): its field shows the
+  // A box stands (anchored-comment-box.js, `StandBox`): its field shows the
   // passage's draft, and, as it presents the comment's session, takes up the caret, undo
   // history, upload and dictation the last box held (records/editor-sessions.js),
-  // which the composer keeps for the page's life; and the user goes on writing in it
+  // which the anchored comment box keeps for the page's life; and the user goes on writing in it
   // where they were writing in the last. What it gives back is the box going.
-  function standBox(made             ) {
+  function standBox(made                         ) {
     const { input } = made;
-    const writing = sessions().userIn(COMPOSER_KEY);
+    const writing = sessions().userIn(ANCHORED_COMMENT_BOX_KEY);
     standing.set(made);
     const listening = new AbortController();
     const { signal } = listening;
@@ -870,14 +887,15 @@ export function createSelectionComposer({
     // The user writing in the last box goes on writing in this one, once it stands where
     // they can. A handoff that leaves them elsewhere, as one does once they act before it
     // lands, ends their writing here, so a later box takes no focus from where they went.
-    if (writing && composerOpen.peek()) {
-      const epoch = composerEpoch;
-      void landFabFocus(
-        beginFabFocus(),
+    if (writing && anchoredCommentBoxOpen.peek()) {
+      const epoch = anchoredCommentBoxEpoch;
+      void landBoxFocus(
+        beginBoxFocus(),
         pendingAnchor.peek(),
-        () => epoch === composerEpoch,
+        () => epoch === anchoredCommentBoxEpoch,
       ).then((landed) => {
-        if (!landed && commentBox() === made) sessions().leave(COMPOSER_KEY);
+        if (!landed && commentBox() === made)
+          sessions().leave(ANCHORED_COMMENT_BOX_KEY);
       });
     }
     return () => {
@@ -886,12 +904,12 @@ export function createSelectionComposer({
     };
   }
 
-  // The bar's own presses (comment-bar.js): Comment opens the box on the target the bar
+  // The box's own presses (anchored-comment-box.js): Comment opens the box on the target the box
   // stands for, Suggest turns the draft to replacement text and back, and Other
   // responses closing as the platform closes a popover leaves them closed.
   const pressComment = () => {
-    const anchor = fabAnchorAt(readAtom);
-    if (anchor) openComposer(anchor, "");
+    const anchor = boxAnchorAt(readAtom);
+    if (anchor) openAnchoredCommentBox(anchor, "");
   };
   const pressSuggest = () => {
     setResponseOptions(false);
@@ -911,22 +929,22 @@ export function createSelectionComposer({
     removeDrawing,
     refuseSeat,
     // Whether the user writes in the box: in it now, or in the one a draw just took away.
-    writing: () => sessions().userIn(COMPOSER_KEY),
-    composition: () => syncComposer.composition(),
-    pendingComposer,
+    writing: () => sessions().userIn(ANCHORED_COMMENT_BOX_KEY),
+    composition: () => syncAnchoredCommentBox.composition(),
+    pendingAnchoredCommentBox,
     draftDrawing,
     heldDrawings,
     setDraftDrawing,
-    composerHolds,
+    anchoredCommentBoxHolds,
     responseOptionsAreOpen,
     toggleOptions,
     setResponseOptions,
     syncResponseOptions,
     closeResponseOptions,
     leaveResponseOptions,
-    openComposer,
-    openComposerWithMedia,
-    hideComposer,
+    openAnchoredCommentBox,
+    openAnchoredCommentBoxWithMedia,
+    closeBox,
     leaveForThread,
     openDraft,
     pressComment,

@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 from render_harness import leaf_page, open_page, sending, tab_onto, told, write
 
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -150,8 +150,11 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     app_file.locator(
         '.lf-diff-line-comment[data-lf-line=\'["app.py","both",25,25]\']'
     ).click()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "Note on expanded line 25")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Note on expanded line 25",
+    )
     with sending(page, "expanded line comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect(

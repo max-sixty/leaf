@@ -1,4 +1,4 @@
-"""The composer shows the actual page beneath a drawing, frozen beside the draft."""
+"""The anchored comment box shows the actual page beneath a drawing, frozen beside the draft."""
 
 import pytest
 from interact_support import append_carried_log_record
@@ -47,13 +47,13 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     # both drawing measurements are over, so its timer cannot enter the counter.
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     audits = []
-    context.route("**/checks/view.js", lambda route: audits.append(route))
+    context.route("**/probes/view.js", lambda route: audits.append(route))
     page = open_page(browser, url, context=context)
     holding(page, audits, 1, "the optional user-view audit")
     assert (
         page.evaluate("""async () => {
       const {readApplication} = await window.__lfCheckApi();
-      return readApplication().effective.queues.on_user
+      return readApplication().effective.on_lists.on_user
         .filter(item => item.kind === "message").length;
     }""")
         == 1
@@ -84,7 +84,7 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     before_renderer = page.evaluate("[...window.drawingStyleCards]")
     rendered(page)
     held[0].continue_()
-    expect(page.locator(".lf-composer-drawing canvas")).to_have_attribute(
+    expect(page.locator(".lf-compose-drawing canvas")).to_have_attribute(
         "data-lf-drawing-context", "ready"
     )
     assert "card-20" in before_renderer
@@ -93,7 +93,7 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     assert len(after_capture) <= 2, after_capture
     for route in audits:
         route.continue_()
-    context.unroute("**/checks/view.js")
+    context.unroute("**/probes/view.js")
 
 
 @pytest.mark.parametrize("scheme,touch", [("light", False), ("dark", True)])
@@ -110,9 +110,9 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     if not touch:
         target.evaluate("el => el.style.width = '600px'")
     draw_over(page, target)
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     pixels = preview.evaluate("""canvas => {
       const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
       let red = 0, ink = 0;
@@ -126,7 +126,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     assert pixels["ink"] > 20, (
         "the picture must include the green draft ink over the page"
     )
-    shelf = page.locator(".lf-fab-bar .lf-composer-media")
+    shelf = page.locator(".lf-anchored-comment-box .lf-compose-media")
     assert shelf.evaluate("el => el.scrollWidth <= el.clientWidth"), (
         "both drawing controls must fit"
     )
@@ -155,7 +155,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     if not touch:
         assert preview.evaluate("canvas => canvas.width") > 320
         page.set_viewport_size({"width": 390, "height": 900})
-        # The page places the composer for the narrow window in the rendering updates
+        # The page places the anchored comment box for the narrow window in the rendering updates
         # after the resize. Until then the button stands where the wide window put
         # it, outside this one, and a key pressed there lets go of it
         # (panel/page-keys/controller.js).
@@ -186,7 +186,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     page.keyboard.press("Escape")
     expect(viewer).not_to_be_visible()
     expect(inspect).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "A comment about this area"
     )
     assert preview.evaluate("canvas => canvas.toDataURL()") == pixels["picture"]
@@ -204,7 +204,7 @@ def test_drawing_preview_reads_shadow_content_and_scrolled_area(browser, serve):
       root.firstChild.scrollTop = 160;
     }""")
     draw_over(page, target)
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
     colors = preview.evaluate("""canvas => {
       const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -234,7 +234,7 @@ def test_drawing_preview_keeps_fixed_content_after_root_scroll(browser, serve):
     }""")
     target = page.locator("#subject")
     draw_over(page, target)
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
     red = preview.evaluate("""canvas => {
       const pixels = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
@@ -259,7 +259,7 @@ def test_drawing_preview_failure_keeps_ink_and_reports_missing_context(browser, 
         ),
     )
     draw_over(page, page.locator("#subject"))
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "unavailable")
     expect(page.get_by_text("Page preview unavailable", exact=True)).to_be_visible()
     inspect = page.get_by_role(
@@ -290,7 +290,7 @@ def test_closing_a_drawing_preview_retires_its_pending_encoding(browser, serve):
     """A late canvas encode cannot paint into a reopened viewer or revoke its URL."""
     page = open_page(browser, serve(CONTEXT_PAGE))
     draw_over(page, page.locator("#subject"))
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
     rendered(page)
     preview.evaluate(
@@ -372,7 +372,7 @@ def test_drawing_preview_crops_fixed_svg_after_root_scroll(browser, serve):
       window.scrollTo(0, 500);
     }""")
     draw_over(page, page.locator("#subject svg"))
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
     pixel = preview.evaluate(
         "canvas => [...canvas.getContext('2d').getImageData(0,0,1,1).data]"
@@ -391,7 +391,7 @@ def test_drawing_preview_captures_one_frame_after_its_renderer_arrives(browser, 
     target = page.locator("#subject")
     draw_over(page, target, points=((0.25, 0.375), (0.5, 0.5), (0.75, 0.625)))
     holding(page, held, 1, "the drawing context renderer")
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     assert preview.evaluate("canvas => [canvas.width, canvas.height]") == [208, 88]
     pending_picture = preview.evaluate("canvas => canvas.toDataURL()")
     page.get_by_role("button", name="Inspect drawing, 1 stroke").click()
@@ -462,7 +462,7 @@ def test_drawing_preview_preserves_the_painted_area(browser, serve, backing):
     if backing == "svg":
         target = page.locator("#painted-svg")
     draw_over(page, target)
-    preview = page.locator(".lf-composer-drawing canvas")
+    preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
     # The lower context band is blank page paint. Keep clear of platform-dependent
     # glyph placement at the top and raster antialiasing at the crop boundary.

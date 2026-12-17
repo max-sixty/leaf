@@ -5,7 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, declare_open, record_claim
+from interact_support import append_carried_log_record, record_claim, write_handover
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, PANEL_PAGE, live_url
 from render_cases_layout import assert_drawn_in, token_colour
@@ -40,7 +40,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -879,7 +879,7 @@ def test_unit_claim_arrivals_share_one_window_with_the_open_page_map(browser, se
     assert len(moves) == 2
     assert all(event["attention"] for event in moves)
     # Observe pickup separately from the task that made these moves input.
-    declare_open(serve.page_dir)
+    write_handover(serve.page_dir)
     record_claim(serve.page_dir)
     with transaction_model.PageTransaction(serve.page_dir) as transaction:
         delivery_model.record_pickup(transaction, moves)
@@ -964,7 +964,7 @@ def test_a_reaction_s_thread_keeps_an_unided_selected_blocks_visual_coordinate(
         (box["x"] + box["width"] - 8, box["y"] + box["height"] - 6),
         steps=12,
     )
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     page.keyboard.press("e")
     # The choices stay with the captured selection. The thread the reaction opens must

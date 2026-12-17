@@ -244,7 +244,7 @@ def host_key() -> str:
 
     The key exists because serving anywhere but loopback puts an unauthenticated
     writer on whatever network reached us, and `POST /api/event` appends to a log
-    that outranks the document and replays onto every version after.
+    that outranks the document and replays onto every revision after.
 
     One key for the machine rather than one per page, because every page here
     goes to the same user — the one person the agent is working with. A page

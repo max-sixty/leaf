@@ -118,7 +118,7 @@ have had the key, so a popup open on that control closes first.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin clusters coexist beside a view the floating
   panel opens, and focus decides which answers first.
-- A composer returns to its element, a reply box to its thread, a find box to its panel,
+- An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
 - A selected destination, such as a thread, an obligation or a heading, steps back to the

@@ -60,7 +60,7 @@ import type {
 import type {
   CompleteUnion,
   ServedObligation,
-  ServedQueueRow,
+  ServedOnListRow,
   ServedState,
   ServedSubject,
   ServedView,
@@ -177,18 +177,18 @@ type ObligationLists = {
   unanswered: readonly ObligationRecord[];
 };
 
-/** One row of On Me, On <agent> or Done, as `served_state.queues` serves it or this
+/** One row of On Me, On <agent> or Done, as `served_state.on_lists` serves it or this
  * tab places it: `owner` names the list. A row names its record by `id`, and `also`
- * the other records the user answers at its place. `localQueues` joins the current
- * obligation record before publication (`CurrentQueueItem`), which says where the item
+ * the other records the user answers at its place. `localOnLists` joins the current
+ * obligation record before publication (`CurrentOnListItem`), which says where the item
  * stands: whether the agent has it in hand, and how a done one ended. */
-export type QueueItem = CompleteUnion<ServedQueueRow>;
-export type CurrentQueueItem = QueueItem & { obligation: ObligationRecord };
+export type OnListItem = CompleteUnion<ServedOnListRow>;
+export type CurrentOnListItem = OnListItem & { obligation: ObligationRecord };
 
-type WireQueues = {
-  on_user: readonly QueueItem[];
-  on_agent: readonly QueueItem[];
-  done: readonly QueueItem[];
+type WireOnLists = {
+  on_user: readonly OnListItem[];
+  on_agent: readonly OnListItem[];
+  done: readonly OnListItem[];
 };
 
 export type SemanticDocument = {
@@ -241,7 +241,7 @@ const admittedEntry = (
   e: wire.event,
   restated: wire.restated,
   rank: wire.rank,
-  stands: wire.stands,
+  inForce: wire.in_force,
   scope: wire.scope,
   spec: wire.spec,
   unit: wire.coordinate[1],
@@ -337,9 +337,9 @@ const widgetObligation = (
   const { value, present } = obligationValue(widget, verb, item.answered);
   const pendingValue =
     (widget.entries as { e: Event }[]).some(
-      ({ e }) => e.action === verb && !Number.isInteger(e.seq),
+      ({ e }) => e.verb === verb && !Number.isInteger(e.seq),
     ) ||
-    withdrawals.some(({ e }) => e.action === verb || e.id === item.answer?.event?.id);
+    withdrawals.some(({ e }) => e.verb === verb || e.id === item.answer?.event?.id);
   const answer = present
     ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
     : null;
@@ -350,7 +350,7 @@ const widgetObligation = (
 // user again where the server had it answered. One the server withdrew stays withdrawn,
 // and an open one keeps its next actor, which only the log decides.
 const saidAnswered = <R extends ObligationRecord>(item: R, said: boolean): R =>
-  item.state === "done" && item.outcome !== "done"
+  item.state === "ended" && item.outcome !== "done"
     ? item
     : said
       ? { ...item, ...ended("done"), answered: true }
@@ -391,10 +391,10 @@ function normalizedObligations(
 const collection = (all: readonly ObligationRecord[]): ObligationLists => ({
   all,
   user: all.filter((item) => item.next_actor === "user"),
-  unanswered: all.filter((item) => item.state !== "done"),
+  unanswered: all.filter((item) => item.state !== "ended"),
 });
 
-const NO_QUEUES: WireQueues = { on_user: [], on_agent: [], done: [] };
+const NO_ON_LISTS: WireOnLists = { on_user: [], on_agent: [], done: [] };
 
 // The ids of the captured widgets that declare `awaits`, of the page's markup and of
 // messages': whether a region's markup asks the user something, whatever the inventory
@@ -505,7 +505,7 @@ function currentWidgetRelations(
 }
 
 /* What is on the user (On Me), what is on the agent (On <agent>), and what is done:
- * the view's served rows (`served_state.queues`) and a row for each record this tab's
+ * the view's served rows (`served_state.on_lists`) and a row for each record this tab's
  * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
  * gesture moves a row only through its record: a widget's word answers or reopens its
  * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
@@ -513,9 +513,9 @@ function currentWidgetRelations(
  * Which other obligations a send answers waits for the server's reading of it. A row
  * keeps the place the server gave it, and one that ended in this tab lists first in
  * Done, newest first as the server serves it. */
-// The list a record's row stands on (`queues.row_list`).
-const rowList = (record: ObligationRecord): keyof WireQueues | null =>
-  record.state === "done"
+// The list a record's row stands on (`on_lists.row_list`).
+const rowList = (record: ObligationRecord): keyof WireOnLists | null =>
+  record.state === "ended"
     ? "done"
     : record.next_actor === "user"
       ? "on_user"
@@ -524,7 +524,7 @@ const rowList = (record: ObligationRecord): keyof WireQueues | null =>
         ? "on_agent"
         : null;
 // A record this tab published, as the row the server would list it under.
-const localRow = (item: ObligationRecord): QueueItem => ({
+const localRow = (item: ObligationRecord): OnListItem => ({
   kind: "update",
   id: item.id,
   owner: "agent",
@@ -537,8 +537,8 @@ const localRow = (item: ObligationRecord): QueueItem => ({
  * @param record each obligation by its id, in the inventory's order
  * @param sendingIn the record a send this tab has in flight publishes, by its thread
  * @param serving the strongest workflow serving each record (`servingIndex`) */
-function localQueues(
-  served: WireQueues,
+function localOnLists(
+  served: WireOnLists,
   local: readonly ObligationRecord[],
   record: ReadonlyMap<string, ObligationRecord>,
   sendingIn: ReadonlyMap<string, string>,
@@ -547,8 +547,8 @@ function localQueues(
   const inventoryAt = new Map([...record.keys()].map((id, at) => [id, at]));
   const ours = new Set(local);
   const listed: Record<
-    keyof WireQueues,
-    (CurrentQueueItem & { workflow: Workflow | null })[]
+    keyof WireOnLists,
+    (CurrentOnListItem & { workflow: Workflow | null })[]
   > = { on_user: [], on_agent: [], done: [] };
   for (const item of [
     ...served.on_user,
@@ -557,7 +557,7 @@ function localQueues(
     ...served.done,
   ]) {
     const obligation = record.get(item.id);
-    if (!obligation) throw new Error(`Queue item ${item.id} names no obligation`);
+    if (!obligation) throw new Error(`On-list item ${item.id} names no obligation`);
     const list = rowList(obligation);
     // A served update open in a thread this tab is sending to is the send's to answer,
     // and the record the send publishes stands for it.
@@ -599,7 +599,7 @@ function localUpdates(workflows: readonly Workflow[]) {
   const named = workflows.map((workflow): Workflow => {
     if (!workflow.local) return workflow;
     const owner = newest.get(workflow.thread)!;
-    const id = `update:${owner.id}`;
+    const id = owner.id;
     // The record stands where its workflow does (`activity._stand_records`).
     if (owner === workflow)
       records.push({
@@ -620,7 +620,7 @@ function localUpdates(workflows: readonly Workflow[]) {
 
 // The order the server lists On Me in: obligations, then updates to send again;
 // records of a kind among themselves in the order the view's inventory holds them.
-const onUserRank = (item: QueueItem) => (item.kind === "update" ? 1 : 0);
+const onUserRank = (item: OnListItem) => (item.kind === "update" ? 1 : 0);
 
 export type SemanticRoot = ReturnType<
   ReturnType<typeof createSemanticApplication>["peek"]
@@ -709,10 +709,10 @@ function widgetReading(
             !descriptor.quoted,
           unavailable: parts.hostAvailable ? null : "no agent or server is available",
           inForce: desired
-            .filter(({ e }) => e.action === verb)
+            .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
           undo: parts.hostAvailable
-            ? [...localUndo, ...durableUndo].filter((event) => event.action === verb)
+            ? [...localUndo, ...durableUndo].filter((event) => event.verb === verb)
             : [],
         },
       ]),
@@ -969,7 +969,7 @@ export function createSemanticApplication({
         delivery_session: null,
         delivery_turn: null,
         handed_seq: null,
-        response: null,
+        failure: null,
         started_by: [],
         launching: entry.launching,
         subject: { kind: "thread", id: thread },
@@ -1013,10 +1013,10 @@ export function createSemanticApplication({
       ready,
     );
     const threadsNamed = threadIndex(threads);
-    const queues = {
+    const onLists = {
       phase,
-      ...localQueues(
-        ready ? (view?.queues ?? NO_QUEUES) : NO_QUEUES,
+      ...localOnLists(
+        ready ? (view?.on_lists ?? NO_ON_LISTS) : NO_ON_LISTS,
         localRecords,
         obligationsById,
         sendingIn,
@@ -1048,8 +1048,8 @@ export function createSemanticApplication({
       // The agent's plan in force, as the server read it (`plans.plan_reading`).
       plan: ready ? (state?.browser.plan ?? null) : null,
       // On Me (on the user), On <agent> (on the agent), and done: the served rows and
-      // this tab's sends, each on its record's list (`localQueues`).
-      queues,
+      // this tab's sends, each on its record's list (`localOnLists`).
+      on_lists: onLists,
       // Part of the effective reading, so a read that changes only the view's
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,
@@ -1317,7 +1317,7 @@ export function createSemanticApplication({
           ? before.document.descriptors.get(event.widget)?.declaration
           : null;
       const spec =
-        event.kind === "action" && widget ? declaration?.verbs?.[event.action] : null;
+        event.kind === "action" && widget ? declaration?.verbs?.[event.verb] : null;
       const unit =
         event.kind === "action" && spec
           ? spec.unit === "widget"
@@ -1340,18 +1340,18 @@ export function createSemanticApplication({
             ? {
                 unit,
                 spec,
-                coordinate: stateCoordinate(event.widget, unit, event.action),
+                coordinate: stateCoordinate(event.widget, unit, event.verb),
                 localOrder,
                 e: {
                   ...event,
                   id: localId,
                   meaning: {
                     state:
-                      before.document.registry.$states[widget.tag]?.[event.action]
+                      before.document.registry.$states[widget.tag]?.[event.verb]
                         ?.definition,
                   },
                 },
-                value: spec.record ? foldedValue(event, spec.record) : event.action,
+                value: spec.record ? foldedValue(event, spec.record) : event.verb,
               }
             : null;
       // The action whose widget's question the gesture speaks for: the action itself,

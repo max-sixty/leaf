@@ -17,10 +17,10 @@ from interact_support import (
     decide,
     declare_on_page,
     found,
-    publish,
-    published,
     read_page_data,
     stamp,
+    stamp_version,
+    stamped,
     state_json,
     suggested,
 )
@@ -52,7 +52,7 @@ def test_a_visual_admits_the_parts_its_prefixes_begin(page_dir):
     them: any id a prefix begins is a part a comment may name, and one outside them is
     refused by name."""
     (page_dir / "index.html").write_text(FLOW_PAGE)
-    published(page_dir)
+    stamped(page_dir)
 
     named = comment(
         page_dir, "--element", "flow", "--part", "node:B", "--text", "and this?"
@@ -102,7 +102,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
         '<p id="old-wording">The retry starts here.</p><lf-diagram id="flow">',
     )
     (page_dir / "index.html").write_text(v1)
-    published(page_dir)
+    stamped(page_dir)
     root = json.loads(
         comment(
             page_dir,
@@ -185,7 +185,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         '<h2>Plan</h2><table id="labels"><tr><th>Alpha</th><th>Gamma</th><th>Unchanged</th></tr></table>',
     )
     (page_dir / "index.html").write_text(original)
-    publish(page_dir)
+    stamp_version(page_dir)
     roots = {}
     for quote in ("Alpha", "Gamma", "Unchanged"):
         roots[quote] = json.loads(
@@ -302,7 +302,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
 def test_a_quote_without_a_section_detaches_when_its_words_disappear(page_dir):
     original = PAGE.replace("</main>", "<p>Alpha</p></main>")
     (page_dir / "index.html").write_text(original)
-    publish(page_dir)
+    stamp_version(page_dir)
     root = json.loads(
         comment(
             page_dir, "--quote", "Alpha", "--text", "Keep this discussion attached."
@@ -342,7 +342,7 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
         '<p id="old-wording">The retry starts here.</p><lf-diagram id="flow">',
     )
     (page_dir / "index.html").write_text(v1)
-    published(page_dir)
+    stamped(page_dir)
     root = json.loads(
         comment(
             page_dir,
@@ -433,7 +433,7 @@ def test_a_moving_reply_validates_markup_against_the_prospective_revision(page_d
     """Reply markup validates against the edited source before either lands. It cannot
     take an id the prospective page already owns, and a failed reply leaves the prior
     revision active."""
-    published(page_dir)
+    stamped(page_dir)
     root = json.loads(
         comment(
             page_dir, "--element", "backfill-first", "--text", "Move this when fixed."
@@ -523,7 +523,7 @@ from leaf.source import passages as passages_model
 def test_a_comments_widget_markup_shares_one_id_universe_with_replies(page_dir):
     """A Claude comment's markup lands in the panel exactly as a reply's does, so it
     validates the same way and claims ids from the same pool."""
-    published(page_dir)
+    stamped(page_dir)
     assert (
         comment(
             page_dir,
@@ -572,7 +572,7 @@ def test_a_blank_line_that_splits_a_messages_pre_is_refused(page_dir):
     Markdown reads the lines after it as its own blocks, such as paragraphs or a list,
     so the code loses its blank lines, indents and marks while the HTML stays well
     formed. A fence, or a `<pre>` opening its own line after a blank line, keeps them."""
-    published(page_dir)
+    stamped(page_dir)
     code = "def a():\n    return 1\n\ndef b():\n    return 2"
     for split in (code, "steps:\n\n- build\n- ship"):
         refused = comment(
@@ -596,7 +596,7 @@ def test_a_widget_sharing_its_opening_line_is_refused_for_its_paragraph_alone(
     Markdown draws a paragraph around it, and its `<pre>` closes that paragraph. The
     refusal names that repair alone, not the widget the parser emptied, which the
     agent wrote whole."""
-    published(page_dir)
+    stamped(page_dir)
     code = '<lf-code id="snippet">{}<pre><code class="language-python">print(1)</code></pre></lf-code>'
     refused = comment(page_dir, "--text", "Here:\n\n" + code.format(""))
     assert refused.exit_code != 0
@@ -626,7 +626,7 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
             "</lf-text-document></section>\n</main>",
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     drawn = read_page_data(page_dir)["sources"]["essay"]["revision"]
 
     def selected(quote, prefix, suffix):

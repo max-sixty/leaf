@@ -7,7 +7,7 @@ The release pass loads three pages, holds each to the release `leaf-dev site bui
 the built site through the local Worker and its page container, printing the Worker's
 log beside a failure. That local pass also restores a private document, comment and
 choice while its page container is stopped, then wakes the container for a mechanical
-write after removing its mutable source and log to prove external-record recovery.
+write after removing its saved source and log to prove external-record recovery.
 `.github/workflows/publish-site.yaml` runs the local pass before deploying and the
 release pass again against the deployed release.
 
@@ -29,7 +29,7 @@ from urllib.parse import urljoin, urlsplit
 import click
 from playwright.sync_api import Error as PlaywrightError
 
-from leaf.source.render_checks import open_render_context, open_render_page
+from leaf.source.render_probes import open_render_context, open_render_page
 from leaf_dev.browser import go_to_threads, headless_shell, panel_view
 from leaf_dev.startup import startup_line, startup_profile, startup_reading
 from leaf_dev.website import (
@@ -268,7 +268,7 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
     warm_profile = startup_reading(warm_page)
     context.close()
     # Docker may retain a stopped container's writable layer. Empty the fixture's
-    # mutable source and log there so the next write must restore the external
+    # saved source and log there so the next write must restore the external
     # record, just as a replacement container must. Published baseline assets stay
     # intact. The container stops first, since its server would publish the emptied
     # files as the session's own change.
@@ -411,7 +411,7 @@ if activation.error:
     raise RuntimeError(activation.error)
 revision = latest_revision(page)
 with PageTransaction(page) as transaction:
-    choice, _ = append_admitted(transaction, {"kind": "action", "author": "user", "revision": revision, "widget": "heat-first", "action": "choose", "detail": {"value": ["heat-opt-window"]}, "answered": True})
+    choice, _ = append_admitted(transaction, {"kind": "action", "author": "user", "revision": revision, "widget": "heat-first", "verb": "choose", "detail": {"value": ["heat-opt-window"]}, "answered": True})
     comment, _ = append_admitted(transaction, {"kind": "comment", "author": "user", "revision": revision, "text": "Saved before the container stopped."})
 print(json.dumps({"revision": revision, "revision_name": revision_path(page, revision).name, "comment": comment["id"], "choice": choice["id"], "stylesheet": stylesheet}))
 """

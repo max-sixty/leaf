@@ -2,7 +2,7 @@
 select from.
 
 The reading uses one transaction and holds the two lists the active view serves
-(`served_state.queues`): On Me (`on_user`) holds the open obligations on the user, the
+(`served_state.on_lists`): On Me (`on_user`) holds the open obligations on the user, the
 updates handed back to them among them; On <agent>
 (`on_agent`) holds the updates the agent owes an answer and its to-dos. `page_state`
 returns the complete obligation inventory (`obligations`), the agent's to-dos and
@@ -14,7 +14,7 @@ their counts under `omitted`.
 `activity.obligations` names each answer the agent owes: its update's record `id` and,
 as `answer`, the operation that answers it with the reference its delivery gave, so an
 agent recovers what it owes without the delivery. `source` states whether a document
-is live and whether an invalid source save leaves the last valid version active. Its
+is live and whether an invalid source save leaves the last valid revision active. Its
 `digest` identifies the current index.html and complete page/ tree, even when invalid,
 for `page stamp --replace`. Before the first valid revision, an invalid candidate
 registry leaves no active document or readable vocabulary; its
@@ -31,7 +31,7 @@ turn-end check, which selects from it what its fork is shown
 
 from pathlib import Path
 
-from leaf.agents.delivery import current_responses
+from leaf.agents.delivery import current_answers
 from leaf.agents.turn_end_check import page_facts
 from leaf.base.files import revision_path
 from leaf.base.findings import Finding, note
@@ -52,9 +52,9 @@ from leaf.records.authored_checks.admission import logged_id
 from leaf.records.document_reading import DocumentReading
 from leaf.records.event_facts import EventFacts
 from leaf.records.page_data import page_data_binding_inventory
-from leaf.records.publishing import authored_digest, authored_files, authored_roots
 from leaf.records.render_reading import drawn_visuals
 from leaf.records.revisioning import activate_source
+from leaf.records.stamping import authored_digest, authored_files, authored_roots
 from leaf.records.transaction import PageTransaction, held_pages, unacknowledged
 from leaf.records.work import page_subject
 from leaf.serving.served_state.context import read_page
@@ -77,14 +77,14 @@ def state_entry(coordinate, e: dict, facts: dict, thread: str | None = None) -> 
     with the facts its delivery carried about it (`event_facts`).
 
     `revision` is the exact document the action was taken on, which for a widget an agent
-    sent is a fact about the gesture and none about the widget: no page version
+    sent is a fact about the action and none about the widget: no page revision
     bounds thread markup.
     """
     widget, unit, _verb = coordinate
     return {
         "widget": widget,
         "unit": unit,
-        "action": e["action"],
+        "verb": e["verb"],
         "detail": e["detail"],
         "revision": e["revision"],
         "seq": e["seq"],
@@ -147,7 +147,7 @@ def cmd_page_state(
             ):
                 undrawn_revision = context.active["revision"]
     if undrawn_revision is not None:
-        from leaf.pages.render_gate.drawn_anchor import (
+        from leaf.pages.render_check.drawn_anchor import (
             drawn_visuals as draw_page_visuals,
         )
 
@@ -221,10 +221,10 @@ def _base_state(
         # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
         # What is on the user (On Me) and what is on the agent (On <agent>), each item
-        # naming its kind and subject (`served_state.queues`); the agent's plan, which
+        # naming its kind and subject (`served_state.on_lists`); the agent's plan, which
         # arranges them (`plans`); and the complete canonical obligation inventory
         # those lists select from, whose records a row names by `id`.
-        "queues": {"on_user": [], "on_agent": []},
+        "on_lists": {"on_user": [], "on_agent": []},
         "plan": None,
         "obligations": [],
         # Current semantic facts only. A thread's history belongs to
@@ -247,7 +247,7 @@ def _orders(
 ) -> dict | None:
     """Each position verb the element `record` owns → container id → its units in
     the order the page draws them (`folded_positions`), or None for an element that
-    records no positions. A version that changes a container writes each moved unit
+    records no positions. A revision that changes a container writes each moved unit
     where this order puts it (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data")."""
     owner = record["attrs"].get("id")
     specs = [
@@ -291,8 +291,8 @@ def _apply_document_state(
     facts: EventFacts,
     drawn: dict[str, dict],
 ) -> None:
-    """The version's elements, each visual among them with the `parts` it drew where
-    the page's render reading read this version with the data the page holds now
+    """The revision's elements, each visual among them with the `parts` it drew where
+    the page's render reading read this revision with the data the page holds now
     (`render_reading.drawn_visuals`), and the state in force on them."""
     parser = document.document
     projection = document.projection
@@ -323,10 +323,10 @@ def _apply_document_state(
 def _apply_thread_state(
     state: dict, thread: ThreadMarkupReading, registry: dict, facts: EventFacts
 ) -> None:
-    # The panel's own document, listed and projected the way the version's is, and
+    # The panel's own document, listed and projected the way the revision's is, and
     # for the same reason: a widget an agent sent is a widget, and the user
-    # answering one is answering the page. The projection above is of the published
-    # version's elements alone, so a press on an AskUserQuestion resolved no
+    # answering one is answering the page. The projection above is of the active
+    # revision's elements alone, so a press on an AskUserQuestion resolved no
     # declaration and stood nowhere — a session picking the page up read the user's
     # answer to its own question as an answer nobody had given, while the question's
     # task read answered.
@@ -358,7 +358,7 @@ def _apply_thread_state(
         for coordinate, (event, _) in in_force
     ]
     state["state"].sort(
-        key=lambda reading: (reading["widget"], reading["unit"], reading["action"])
+        key=lambda reading: (reading["widget"], reading["unit"], reading["verb"])
     )
 
 
@@ -483,7 +483,7 @@ def page_state(
     (`measurement_lag_entries`), each comment thread's current state, attention, and
     the agent messages in it the user has not read, the obligations, the agent's
     to-dos among them, the two lists, On Me and On <agent>, that they and the workflows
-    add up to (`served_state.queues`, the panel's own counts), and presence beside what
+    add up to (`served_state.on_lists`, the panel's own counts), and presence beside what
     answers for it. It is a
     selection from the reading /api/state serves (`read_served_page`), with the parts,
     computed on demand from the log, revision, registry, source store and render
@@ -511,7 +511,7 @@ def page_state(
         **{
             key: served[key]
             for key in (
-                "status",
+                "handover",
                 "listening",
                 "cursor",
                 "user_unacknowledged",
@@ -587,16 +587,16 @@ def page_state(
             thread["leading"] = served_threads[thread["id"]]["leading"]
         state["obligations"] = view["obligations"]
         state["plan"] = browser["plan"]
-        served_queues = view["queues"]
-        state["queues"] = {
-            side: served_queues[side] for side in ("on_user", "on_agent")
+        served_lists = view["on_lists"]
+        state["on_lists"] = {
+            side: served_lists[side] for side in ("on_user", "on_agent")
         }
     subject = None
     if target is not None:
         subject = page_subject(page_dir, events, target)
         if subject is None:
             held = logged_id(
-                page_dir, events, target, current_responses(page_dir, events)
+                page_dir, events, target, current_answers(page_dir, events)
             )
             raise Refused(
                 f"{target!r} names no thread or widget on this page"
@@ -635,11 +635,7 @@ def page_state(
             if thread_reading.subject_thread(report["target"]) == thread_id
         ]
         content = []
-        content_source = {
-            "kind": "thread",
-            "thread": thread_id,
-            "vocabulary": str(page_dir / "registry.json"),
-        }
+        content_source = {"kind": "thread", "thread": thread_id}
         after = after or 0
         limit = limit or HISTORY_LIMIT
         matching = [

@@ -11,18 +11,18 @@ export const on = (actor: "user" | "agent") =>
 
 /** The standing of something that ended with `outcome` (`standing.ended`). */
 export const ended = (outcome: "done") =>
-  ({ next_actor: null, state: "done", reason: null, outcome }) as const;
+  ({ next_actor: null, state: "ended", reason: null, outcome }) as const;
 
 /** The record an update the user handed over publishes while someone owes it a move
- * (`obligations.update_obligation`): `source` is the input's id, `subject` the thread or
- * widget it stands on. */
+ * (`obligations.update_obligation`): `source` is the input's id, which is the record's id
+ * too, and `subject` the thread or widget it stands on. */
 export const updateObligation = (
   source: string,
   subject: ServedWorkflow["subject"],
   thread: string | null,
   message: string | null,
 ) => ({
-  id: `update:${source}`,
+  id: source,
   source: { kind: "update" as const, id: source, subject },
   thread,
   message,
@@ -109,7 +109,7 @@ export function threadAskedObligations<T extends ServedObligation>(
       item.message === latest.id &&
       item.source.kind === "widget" &&
       live(item) &&
-      item.state !== "done",
+      item.state !== "ended",
   );
 }
 

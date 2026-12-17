@@ -8,35 +8,36 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 
 const { createReactionController } = await import("/runtime/annotations/reactions.js");
-const { marginRaise } = await import("/runtime/annotations/composing/comment-bar.js");
+const { marginRaise } =
+  await import("/runtime/annotations/composing/anchored-comment-box.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 
 // `createReactionController` registers page-wide reaction commands once per document.
 let hooks = {
   openMarginEntryOptions: () => null,
-  fabAnchorAt: () => null,
-  fabTargetAt: () => null,
-  showFab: () => {},
+  boxAnchorAt: () => null,
+  boxTargetAt: () => null,
+  showBox: () => {},
 };
 const reactions = createReactionController({
   openMarginEntryOptions: (target, owner) =>
     hooks.openMarginEntryOptions(target, owner),
   response: {
-    fabAnchorAt: () => hooks.fabAnchorAt(),
-    fabTargetAt: () => hooks.fabTargetAt(),
+    boxAnchorAt: () => hooks.boxAnchorAt(),
+    boxTargetAt: () => hooks.boxTargetAt(),
     hasPageSelectionTarget: () => false,
-    hideComposer: () => {},
-    showFab: (...args) => hooks.showFab(...args),
-    showFabOptions: () => {},
+    closeBox: () => {},
+    showBox: (...args) => hooks.showBox(...args),
+    showBoxOptions: () => {},
     syncResponseOptions: () => {},
-    updateFab: () => {},
-    fabReturnPlaces: () => [],
+    updateBox: () => {},
+    boxReturnPlaces: () => [],
   },
   commentTarget: () => null,
   designModeActive: () => false,
 });
-reactions.buildReactBar({
+reactions.buildReactBox({
   withdrawReaction: () => Promise.resolve(true),
   postReaction: () => Promise.resolve(true),
 });
@@ -48,16 +49,16 @@ test("failing to open margin reaction options neither leaks the bar's raise nor 
   target.id = "p1";
   document.body.append(target);
   // The bar draws `data-lf-margin-raised` while the margin holds its reactions raised
-  // (comment-bar.js, `marginRaise`), so each change of that is a write there.
+  // (anchored-comment-box.js, `marginRaise`), so each change of that is a write there.
   const writes = [];
   const raised = Atom.make((get) => get(marginRaise.atom) !== null);
   const stop = documentRuntime.registry.subscribe(raised, (up) => writes.push(up));
   let openResult = null;
   hooks = {
     openMarginEntryOptions: () => openResult,
-    fabAnchorAt: () => ({ element: "p1" }),
-    fabTargetAt: () => target,
-    showFab: () => {},
+    boxAnchorAt: () => ({ element: "p1" }),
+    boxTargetAt: () => target,
+    showBox: () => {},
   };
   try {
     // When openMarginEntryOptions returns null, the bar must not stay raised, which would

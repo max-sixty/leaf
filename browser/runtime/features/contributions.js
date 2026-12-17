@@ -1,13 +1,12 @@
 /* Compiled from contributions.ts by build/typescript.mjs; edit that file. */ /* One current reading and activation capability for every contributed page action.
    The registration owns data and commands; each surface draws its own controls for it
-   (contribution-controls.js), and each subscribed renderer owns its own paint and
-   geometry. Changes in one script publish once: the margin's rail follows them as a
-   reading, and each subscriber draws them on the annotations presenter's pass, at the
-   end of the task that changed them, so a press paints the margin once. A focus asked
-   with an update, or by `focus`, lands on the control a surface stands for the entry
-   once the script that asked has run (`requestControlFocus`). A control lookup in the
-   same script finds the controls already drawn and none about to be. */
-import { afterScript } from "../base/rendering.js";
+   as a view (contribution-controls.js). Every change publishes at once to whatever reads
+   the contributions through `get` (`followContributions`): the margin's inventory and the
+   seats beside widgets in thread messages, which draw it with the rest of the root's
+   draw. A focus asked with an update, or by `focus`, lands on the control a surface
+   stands for the entry once the script that asked has run (`requestControlFocus`). A
+   control lookup in the same script finds the controls already drawn and none about to
+   be. */
 import { followKeys, invalidateKeys,               } from "../base/state-atom.js";
 import {
   contributionControl,
@@ -88,9 +87,6 @@ function publishReading(offered                    ) {
 }
 
 const contributions = new Set                    ();
-// A subscriber asks its renderer to draw the change.
-const listeners                     = new Set();
-let owed = false;
 // The key a reading of the contributions follows them by in the document's keyed
 // invalidation (base/state-atom.js, `followKeys`), which each change to them moves at
 // once, so a reading in the same script, as the margin's inventory, reads the change.
@@ -98,26 +94,9 @@ const CONTRIBUTIONS = "contributions";
 /** Has the reading `get` belongs to read again once a contribution comes, changes or
  *  goes. */
 export const followContributions = (get          ) => followKeys(get, [CONTRIBUTIONS]);
-const changed = () => {
-  invalidateKeys([CONTRIBUTIONS]);
-  owed = true;
-  afterScript(settle);
-};
-function settle() {
-  if (!owed) return;
-  owed = false;
-  for (const listener of listeners) listener();
-}
+const changed = () => invalidateKeys([CONTRIBUTIONS]);
 
 export const contributionEntries = () => contributions.values();
-// A render that reads every contribution presents whatever change was owed.
-export function presentingContributions() {
-  owed = false;
-}
-export function watchContributions(listener               ) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
 
 
 export function registerContribution({
@@ -136,7 +115,8 @@ export function registerContribution({
   const owner = text(key);
   if (!owner) throw new TypeError("A contribution needs a key");
   // A target is an element or a function returning the one that anchors the action
-  // now; consumers call it each time, so a function target follows its live anchor.
+  // now. Consumers call it each time they read the contributions, which they read again
+  // only on a change to them, so a function whose answer moves publishes it (`update`).
   const targetOf = typeof target === "function" ? target : () => target;
   const sourceOf =
     source === target ? targetOf : typeof source === "function" ? source : () => source;
@@ -149,10 +129,7 @@ export function registerContribution({
     entryKey        ,
     surface                             = null,
     visible          = false,
-  ) => {
-    settle();
-    return contributionControl(offered, entryKey, surface, visible);
-  };
+  ) => contributionControl(offered, entryKey, surface, visible);
   const registration                           = Object.freeze({
     entry(entryKey) {
       return entry(text(entryKey));

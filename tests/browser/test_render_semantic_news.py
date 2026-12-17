@@ -2,7 +2,7 @@
 
 import re
 
-from interact_support import declare_open, record_claim, working
+from interact_support import record_claim, working, write_handover
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -136,7 +136,7 @@ def test_the_agent_starting_work_is_said_by_the_status_not_a_notice(browser, ser
     notice stands in front of it, and a later step changes only the status."""
     url = serve(PANEL_PAGE)
     record_claim(serve.page_dir)
-    declare_open(serve.page_dir)
+    write_handover(serve.page_dir)
     page = open_page(browser, url)
 
     for line in ("Checking the page", "Using a tool"):

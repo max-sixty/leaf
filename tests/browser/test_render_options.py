@@ -72,7 +72,7 @@ from browser.threads import open_panel_thread
 from leaf.agents import delivery as delivery_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -829,7 +829,7 @@ def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_a
         # option cell holds its words off its edge at the column the group reserves, so
         # one that opens on the edge hangs out of the column its own neighbours share.
         #
-        # Here rather than in the render gate, on the line tests/AGENTS.md draws: a
+        # Here rather than in the render check, on the line tests/AGENTS.md draws: a
         # property caused by a particular page belongs to the gate, which must report it
         # to that page's author, and one identical for every valid page belongs to the
         # suite. A live group is leaf's own theme — no authored page can make it
@@ -1339,7 +1339,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "widget": "quoted-suggestion",
-                "action": "decide",
+                "verb": "decide",
                 "detail": {"outcome": "accept"},
                 "answered": True,
             },
@@ -2000,7 +2000,7 @@ def test_a_nested_obligations_pick_is_not_part_of_its_outers_record(browser, ser
             "author": "user",
             "revision": 1,
             "widget": "outer",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["out-drill"]},
             "answered": False,
         },
@@ -2079,8 +2079,8 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
         "failure reads off the list instead of costing"
     )
     page.mouse.up()
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert not option.evaluate(picked), "selecting the option's evidence answered it"
 
     assert [
@@ -2089,7 +2089,7 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
 
     # And the option's own words still answer it, which is what the card is for.
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#ro-column-p").click()
     expect(page.locator("#ro-column .lf-pick")).to_have_text("selected")
     round_trip(page)
@@ -2188,7 +2188,7 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     )
     held = page.evaluate("() => getSelection().toString()")
     assert held.strip(), f"the drag selected nothing, so this says nothing: {held!r}"
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     assert not option.evaluate(picked), "the drag across the option's words picked it"
 
     page.mouse.click(run["left"] + width * 0.4, run["y"])
@@ -2554,7 +2554,7 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     expect(done).to_have_attribute("aria-label", "Done: these picks are complete")
     expect_obligations_answered(page, "0/3")
     events = events_model.read_events(serve.page_dir)
-    answers = [event for event in events if event.get("action") == "answer"]
+    answers = [event for event in events if event.get("verb") == "answer"]
     assert len(answers) == 1 and answers[0]["detail"] == {}
     assert [event["undoes"] for event in events if event["kind"] == "undo"] == [
         answers[0]["id"]
@@ -2599,7 +2599,7 @@ def test_a_pick_states_the_whole_set(browser, serve):
     picks = [
         (e["widget"], e["detail"])
         for e in events_model.read_events(serve.page_dir)
-        if e.get("action") == "choose"
+        if e.get("verb") == "choose"
     ]
     assert picks == [
         ("jobs", {"value": ["job-mounts"]}),
@@ -2663,7 +2663,7 @@ def test_a_send_waits_for_the_send_before_it(browser, serve):
     assert [
         e["detail"]["value"]
         for e in events_model.read_events(serve.page_dir)
-        if e.get("action") == "choose"
+        if e.get("verb") == "choose"
     ] == [["br-steel"], ["br-cedar"]]
 
 
@@ -2869,7 +2869,7 @@ def test_the_sample_gutter_is_painted_in_both_schemes(browser, serve):
     """The gutter is the whole marking, and it is the one part of a sample with
     a color of its own: a token with no dark half would leave the bar
     transparent and the quoting silently gone. Nothing else catches that — not even
-    render_version, which reads only the light palette, and where a transparent border
+    render_revision, which reads only the light palette, and where a transparent border
     is not an error, resizes no box, and leaves every word selectable."""
     url = serve(SAMPLE_PAGE)
     for scheme in ("light", "dark"):
@@ -3226,7 +3226,7 @@ def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serv
     adds = [
         event["detail"]
         for event in events_model.read_events(serve.page_dir)
-        if event.get("kind") == "action" and event.get("action") == "add"
+        if event.get("kind") == "action" and event.get("verb") == "add"
     ]
     assert adds == [
         {"option": added.get_attribute("id"), "text": "Keep **both** routes"}
@@ -3662,7 +3662,7 @@ def test_picking_an_option_pops_its_check_only_on_live_picks(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "replayed",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["rep-a"]},
             "answered": True,
         },

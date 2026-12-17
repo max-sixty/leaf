@@ -35,8 +35,8 @@ from leaf.base import leases as leases_model
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
-from leaf.records.event_contracts import set_status
-from leaf.source.render_checks import rendered
+from leaf.records.event_contracts import hand_over
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, mouse_press
 
 # The open thread's reply, the editor standing in the panel's field, and the thread's
@@ -184,7 +184,7 @@ def claim_for_codex(page_dir, request):
     assert lease
     request.addfinalizer(lease.close)
     with transaction_model.PageTransaction(page_dir) as transaction:
-        set_status(transaction)
+        hand_over(transaction)
 
 
 def paste_image(field, pixels, *, count=1):
@@ -578,7 +578,7 @@ def pressed_send_surface(browser, serve, surface):
         box.click()
         send = thread.locator(".lf-thread-reply .lf-compose-submit")
         after, reply = thread, box
-    elif surface == "composer-widget":
+    elif surface == "anchored-comment-box-widget":
         url = serve(
             leaf_page(
                 "diff",
@@ -595,8 +595,8 @@ def pressed_send_surface(browser, serve, surface):
         page.get_by_role(
             "button", name="Comment on app.py · new line 1", exact=True
         ).click()
-        box = page.locator(".lf-fab-input")
-        send = page.locator(".lf-composer .lf-compose-submit")
+        box = page.locator(".lf-response-control")
+        send = page.locator(".lf-anchored-comment-box-draft .lf-compose-submit")
         after = page.locator("lf-diff .lf-page-thread")
         reply = after.locator(".lf-thread-reply leaf-text")
     else:
@@ -615,12 +615,12 @@ def pressed_send_surface(browser, serve, surface):
             page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
             holder = page.locator(".lf-margin-preview")
             box = holder.locator(".lf-thread-reply leaf-text")
-        elif surface in {"composer", "composer-panel"}:
-            if surface == "composer-panel":
+        elif surface in {"anchored-comment-box", "anchored-comment-box-panel"}:
+            if surface == "anchored-comment-box-panel":
                 open_threads(page)
             page.locator("#how-cap").click(click_count=3)
-            page.locator(".lf-fab-input").click()
-            holder = page.locator(".lf-composer")
+            page.locator(".lf-response-control").click()
+            holder = page.locator(".lf-anchored-comment-box-draft")
             box = holder.locator("leaf-text")
         else:
             open_panel_thread(page, root)
@@ -635,14 +635,14 @@ def pressed_send_surface(browser, serve, surface):
         card = page.locator(".lf-margin-preview .lf-page-thread")
         after = {
             "card": card,
-            "composer": card,
-            "composer-panel": card,
+            "anchored-comment-box": card,
+            "anchored-comment-box-panel": card,
             "panel": page.locator(PANEL_THREAD),
             "general": page.locator(PANEL_THREAD),
         }[surface]
         reply = (
             page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
-            if surface.startswith("composer")
+            if surface.startswith("anchored-comment-box")
             else box
             if surface == "card"
             else reply_box
@@ -739,7 +739,7 @@ def open_capture_area(page, *, touch=False):
     annotations = panel_menu(page, "annotate", touch=touch)
     press_visible(
         page,
-        annotations.locator('.lf-fp-item[data-lf-row="command:capture.region.open"]'),
+        annotations.locator('.lf-fp-item[data-lf-row="command:capture.area.open"]'),
         touch=touch,
     )
     surface = page.get_by_role("region", name="Capture area", exact=True)

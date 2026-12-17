@@ -201,8 +201,8 @@ Usage: leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]
   An answer declares what it leaves with --done, --no-reply, --todo, or
   --obligation; --ephemeral progress declares nothing, and --done and --no-reply
   need a reference. Add --resolve with --done, --no-reply, or PAGE MESSAGE to
-  resolve the thread atomically. The reply publishes your saved page edits,
-  checked as `page check` checks them without a browser. The Leaf skill's
+  resolve the thread atomically. The reply activates your saved source, checked
+  as `page check` checks it without a browser. The Leaf skill's
   references/threads.md says which to use and what each leaves.
 
 Options:
@@ -221,12 +221,12 @@ Options:
                      reply's id
   --running LINE     with --todo: also start the to-do immediately with LINE as
                      its status line
-  --later            with --todo: defer the to-do to Later (no idle wake until
+  --later            with --todo: defer the to-do to Later (no reminder until
                      started or promoted)
   --on-hold WHAT     with --todo: park the to-do on hold waiting on WHAT
                      (something you don't control, in a few words); stays on
                      hold until you change its status or end it
-  --gates WIDGET:ID  with --todo: keep this widget decision (widget:<id>) off On
+  --gates WIDGET:ID  with --todo: keep this widget question (widget:<id>) off On
                      Me until the to-do ends; repeatable
   --ephemeral        one-line progress, without answering
   --obligation [ID]  the next move is the user's \u2014 an asking widget in the text
@@ -269,19 +269,19 @@ Options:
   --help  Show this message and exit.
 
 ## leaf task status --help
-Usage: leaf task status [OPTIONS] PAGE ID {running|active|later|on-
-                        hold|done|failed|dropped}
+Usage: leaf task status [OPTIONS] PAGE ID
+                        {running|waiting|later|on_hold|done|failed|dropped}
 
   Set the status of ID (an owed update's event id or an open to-do's id).
 
-  running --text "<line>"   mark an owed update or open to-do Working (promotes
-                            later/on-hold to-dos to active)
-  active                    move an open to-do to active; clears any start and
+  running --text "<line>"   mark an owed update or open to-do On it (promotes
+                            later/on_hold to-dos to waiting)
+  waiting                   move an open to-do to waiting; clears any start and
                             any on-hold wait
-  later                     defer an open to-do to later (no idle wake); clears
+  later                     defer an open to-do to later (no reminder); clears
                             any start and any on-hold wait
-  on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
-                            clears any start and keeps it in `on_hold` on deliveries
+  on_hold --text "<what>"   park an open to-do waiting on WHAT (no reminder);
+                            clears any start and keeps it in `on_hold` on deliveries;
                             add --follow PAGE ID to save a task reference
   done                      end an open to-do or settle an owed page update
                             (optional --text "<detail>")
@@ -296,13 +296,13 @@ Usage: leaf task status [OPTIONS] PAGE ID {running|active|later|on-
   no longer applies, resolve its thread with `leaf thread resolve`.
 
 Options:
-  --text TEXT        required with running (what you are doing) and on-hold
+  --text TEXT        required with running (what you are doing) and on_hold
                      (what you wait on); optional with done/failed/dropped
-                     (where the result is, or why); not used with active or
+                     (where the result is, or why); not used with waiting or
                      later
-  --follow PAGE ID   with on-hold, also save the other to-do's page directory
+  --follow PAGE ID   with on_hold, also save the other to-do's page directory
                      and id
-  --gates WIDGET:ID  with active, later, or on-hold: set the widget decisions
+  --gates WIDGET:ID  with waiting, later, or on_hold: set the widget questions
                      (widget:<id>) gated off On Me while this to-do is open;
                      repeatable
   --help             Show this message and exit.
@@ -310,8 +310,8 @@ Options:
 ## leaf task show --help
 Usage: leaf task show [OPTIONS] PAGE ID
 
-  Read ID on PAGE, even after it ends or the server stops. This reads the
-  published page without activating saved edits, claiming it or acknowledging
+  Read ID on PAGE, even after it ends or the server stops. This reads the active
+  revision; it activates no saved source, claims no page and acknowledges no
   input.
 
 Options:
@@ -349,9 +349,9 @@ Options:
 ## leaf page stamp --help
 Usage: leaf page stamp [OPTIONS] PAGE
 
-  Stamp PAGE/index.html with a changelog.
+  Stamp PAGE/index.html with a version note.
 
-  Checks the source first, then records it as the next public version.
+  Checks the source first, then records it as the next stamped version.
 
   --replace DIR DIGEST replaces index.html and the whole page/ tree from DIR and
   stamps them in one step. DIGEST is source.digest from page state before
@@ -359,9 +359,9 @@ Usage: leaf page stamp [OPTIONS] PAGE
   left as it was.
 
 Options:
-  --text TEXT           the changelog
-  --file PATH           read the changelog from PATH, - for stdin; with neither
-                        option, from piped stdin
+  --text TEXT           the version note
+  --file PATH           read the version note from PATH, - for stdin; with
+                        neither option, from piped stdin
   --replace DIR DIGEST  replace index.html and page/ together from candidate
                         DIR, if the source still has DIGEST, the source.digest
                         page state printed

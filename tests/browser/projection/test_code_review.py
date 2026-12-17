@@ -36,7 +36,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import scroll_settled
 from leaf_dev.example_data import patch_manifest
 
@@ -89,7 +89,7 @@ def test_page_state_and_browser_share_the_decision_and_bound_sources(browser, se
     assert result.exit_code == 0, result.output
     inspection = json.loads(result.output)
     [decision] = [entry for entry in inspection["state"] if entry["widget"] == "change"]
-    assert (decision["action"], decision["detail"]) == ("decide", {"outcome": "accept"})
+    assert (decision["verb"], decision["detail"]) == ("decide", {"outcome": "accept"})
     for identity, source, value in (
         ("current", "instructions", "Current instructions.\n"),
         ("reviewed", "reviewed-instructions", "Reviewed instructions.\n"),
@@ -283,8 +283,10 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
     assert card.evaluate("el => el.__reviewIdentity") is True
     assert page.evaluate("() => getSelection().toString()") == selected
     selection_field(page).click()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(f"“{selected}”")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        f"“{selected}”"
+    )
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
     resized(page, 390, 900)
     assert root_overflow(page) == 0
@@ -722,7 +724,7 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
     )
     select(page, start, end)
     page.keyboard.press("c")
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Too obvious?")
     with sending(page, "the comment across two lines"):
         draft.press("ControlOrMeta+Enter")
@@ -801,8 +803,10 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         expect(line).to_be_focused()
         expect(line).to_be_in_viewport()
         page.keyboard.press("c")
-        expect(page.locator("#lf-composer-quote")).to_contain_text(json.loads(key)[0])
-        expect(page.locator(".lf-fab-input")).to_be_focused()
+        expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+            json.loads(key)[0]
+        )
+        expect(page.locator(".lf-response-control")).to_be_focused()
         page.keyboard.press("Escape")
     # Source navigation never replaces the projection's destination identity.
     assert (
@@ -913,7 +917,9 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
             == "removed_a()"
         )
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
-        expect(page.locator("#lf-composer-quote")).to_contain_text("§ b.py · file")
+        expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+            "§ b.py · file"
+        )
         page.keyboard.press("Escape")
 
     page_data_model.cmd_data_set(
@@ -1171,7 +1177,7 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     # diff, not on another call's row; no row the widget draws now names that call's
     # own revision, so nothing says the comment is on earlier data.
     page.keyboard.press("c")
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Keep this helper")
     with sending(page, "the call comment"):
         draft.press("ControlOrMeta+Enter")
@@ -1277,12 +1283,12 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
         select(page, (words["left"] + 1, y), (words["right"] - 1, y))
     else:
         page.locator("#source [data-lf-datum]").click(modifiers=["Alt"])
-    quote = page.locator("#lf-composer-quote")
+    quote = page.locator("#lf-anchored-comment-box-quote")
     # A whole datum is named as its widget is; only a quote carries its words.
     expect(quote).to_contain_text(
         "Original source words." if quote_anchor else "§ text document"
     )
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Keep this comment about the original source.")
     expect(draft).to_be_focused()
     assert (
@@ -1292,7 +1298,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
         )
         > 0
     )
-    original_bar = page.locator(".lf-fab-bar").bounding_box()
+    original_bar = page.locator(".lf-anchored-comment-box").bounding_box()
 
     page_data_model.cmd_data_set(
         serve.page_dir, "document", "Replacement source words."
@@ -1314,7 +1320,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
     expect(
         page.locator("#source[data-lf-mark~=pending], #source [data-lf-mark~=pending]")
     ).to_have_count(0 if quote_anchor else 1)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", re.compile("(top|bottom)-start"))
     rendered(page)
     before = bar.bounding_box()

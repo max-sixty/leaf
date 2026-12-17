@@ -38,13 +38,13 @@
  *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
- * keeps the field's text and focus. Each row is a native button, so Enter or Space on
- * a row presses it as a click does: Trees folds a folder or selects a file, and the
- * mount opens the file Trees selected. The widget's keys name those presses and Trees'
- * arrow keys, and run nothing themselves: the browser and Trees answer them. They stand
- * on Trees' tree, which the mount gives the widget's `keys.field`, so Leaf's key
- * reference lists them for their keys alone and the tree says them while the user is on
- * one of its rows. */
+ * opens it when it is a file, keeping the field's text and focus. Each row is a native
+ * button, so Enter or Space on a row presses it as a click does: Trees folds a folder
+ * or selects a file, and the mount opens the file Trees selected. The widget's keys
+ * name those presses and Trees' arrow keys, and run nothing themselves: the browser and
+ * Trees answer them. They stand on Trees' tree, which the mount gives the widget's
+ * `keys.field`, so Leaf's key reference lists them for their keys alone and the tree
+ * says them while the user is on one of its rows. */
 import {
   Command,
   Component,
@@ -318,21 +318,39 @@ const DrawTrees = Mount.makeStream(
         );
 
         const signal = yield* Effect.abortSignal;
+        const openFocused = () => {
+          const item = tree.getFocusedItem();
+          if (item && !item.isDirectory())
+            send(FileTreeMessage.OpenedFile({ path: item.getPath() }));
+        };
         node.addEventListener(
           "click",
           (event) => {
             // A modified click keeps its usual meaning, and a folder's press only
             // folds it.
-            const item = tree.getFocusedItem();
-            if (
-              plainPress(event) &&
-              event.composedPath().some(isRow) &&
-              item &&
-              !item.isDirectory()
-            )
-              send(FileTreeMessage.OpenedFile({ path: item.getPath() }));
+            if (plainPress(event) && event.composedPath().some(isRow)) openFocused();
           },
           { signal },
+        );
+        // While search is open, Trees selects the focused match on Enter and stops
+        // propagation without clicking the row button, so observe Enter in capture.
+        node.addEventListener(
+          "keydown",
+          (event) => {
+            if (
+              !event.defaultPrevented &&
+              !event.isComposing &&
+              !event.repeat &&
+              event.key === "Enter" &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.shiftKey &&
+              tree.isSearchOpen()
+            )
+              openFocused();
+          },
+          { capture: true, signal },
         );
         // Trees scrolls its virtualized list and focuses with preventScroll. The row
         // can still lie outside Leaf's outer reading viewport, so that reveal goes to

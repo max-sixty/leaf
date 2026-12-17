@@ -18,7 +18,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -240,13 +240,13 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
         "a selection must consume its native touch gesture, including fling generation"
     )
     assert page.evaluate("!captureTouchStarts.at(-1).defaultPrevented")
-    expect(page.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(page.locator(".lf-compose-media-item")).to_have_count(0)
     assert events_model.read_events(serve.page_dir) == before
     assert sorted((serve.page_dir / "media").glob("*")) == before_media
     surface = open_capture_area(page, touch=True)
     page.keyboard.press("Escape")
     expect(surface).to_be_hidden()
-    expect(page.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(page.locator(".lf-compose-media-item")).to_have_count(0)
     surface = open_capture_area(page, touch=True)
     # The lift must start capture, and the next press must belong to its own gesture,
     # before queued work from the drag runs. Keep that ordering independent of load.
@@ -258,14 +258,14 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
             "lifting the drag must start capture before drag timers run"
         )
     expect(surface).to_be_hidden()
-    attachment = page.locator(".lf-composer-media-item img")
+    attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
     image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
     assert image.size == (360, 260)
     # Which element each part of the removal tap reached, for the reading below.
     page.evaluate("""() => {
         window.removalTap = [];
-        const original = document.querySelector('.lf-composer-media-remove');
+        const original = document.querySelector('.lf-compose-media-remove');
         const box = node => node?.getBoundingClientRect().toJSON();
         const named = node => node instanceof Element
             ? `${node.localName}.${[...node.classList].join('.')}`
@@ -281,9 +281,9 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
                     point: [point.clientX, point.clientY],
                     hit: named(document.elementFromPoint(point.clientX, point.clientY)),
                     originalConnected: original.isConnected,
-                    sameButton: original === document.querySelector('.lf-composer-media-remove'),
+                    sameButton: original === document.querySelector('.lf-compose-media-remove'),
                     button: box(original),
-                    grip: box(document.querySelector('.lf-fab-bar > .lf-surface-grip')),
+                    grip: box(document.querySelector('.lf-anchored-comment-box > .lf-surface-grip')),
                 });
             }, {capture: true});
     }""")

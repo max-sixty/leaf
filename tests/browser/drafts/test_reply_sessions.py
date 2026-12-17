@@ -1,5 +1,5 @@
-"""A reply editor's native session: what typing, clicks, sends, resolution and a
-replaced outlet leave of its caret, focus, reading position and Send."""
+"""A reply editor's native session: what typing, clicks, sends, resolution, leaving the
+box and a replaced outlet leave of its caret, focus, reading position and Send."""
 
 import re
 
@@ -37,7 +37,7 @@ from browser.threads import (
 )
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -628,6 +628,71 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
         assert stored_draft_text(page, f"reply:{root}") == words
 
 
+# A thread on a passage between two of the page's own buttons, which Tab reaches from
+# the thread's margin card.
+BUTTONS_AROUND_A_THREAD = leaf_page(
+    "A thread between buttons",
+    '<p><button id="before">Before</button></p>'
+    '<p id="open">Two layers close onto the control that opened them.</p>'
+    '<p><button id="after">After</button></p>',
+)
+
+
+@pytest.mark.parametrize("leave", ["shift-tab", "escape"])
+def test_a_card_reply_keeps_its_words_and_caret_as_the_user_leaves_and_comes_back(
+    browser, serve, leave
+):
+    """The user writes in a margin card's reply, puts the caret inside the words and
+    leaves. Shift+Tab out to a button on the page leaves the card standing, since
+    moving focus is no key meant to put away a box holding words, and Tab brings them
+    back into it; Escape twice puts the card away, and a press on the thread's marker
+    opens it again. Either way the words come back with the caret where the user left
+    it."""
+    comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "What should we do here?",
+        "anchor": {"element": "open"},
+    }
+    page = open_page(browser, serve(BUTTONS_AROUND_A_THREAD, events=[comment]))
+    resized(page, 1440, 900)
+    marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker')
+    marker.click()
+    card = page.locator(".lf-margin-preview")
+    reply = text_field(card, name="Reply", exact=True)
+    reply.click()
+    words = "the words typed"
+    page.keyboard.type(words)
+    for _ in range(5):
+        page.keyboard.press("ArrowLeft")
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+    assert reply.evaluate(caret) == [10, 10]
+    in_reply = "() => document.activeElement.matches('.lf-margin-preview leaf-text')"
+    if leave == "shift-tab":
+        after = page.locator("#after")
+        for _ in range(10):
+            page.keyboard.press("Shift+Tab")
+            if page.evaluate("() => document.activeElement.id === 'after'"):
+                break
+        expect(after).to_be_focused()
+        # Back by Tab: the margin entry the card hangs from, then on into the card.
+        for _ in range(10):
+            page.keyboard.press("Tab")
+            if page.evaluate(in_reply):
+                break
+    else:
+        # The first Escape stands the user on the thread, the second puts the card away.
+        page.keyboard.press("Escape")
+        expect(card.locator(".lf-page-thread")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(card).to_be_hidden()
+        marker.click()
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", words)
+    assert reply.evaluate(caret) == [10, 10]
+
+
 def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, serve):
     """A replaced patch carries the same Send control to the thread's margin card."""
     patch = (
@@ -846,7 +911,9 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
     expect(search).to_be_focused()
     page.keyboard.press("Tab")
     page.keyboard.press("End")
-    target = page.locator("#files").get_by_role("treeitem", name="tests.py", exact=True)
+    target = page.locator("#files").get_by_role(
+        "treeitem", name=re.compile(r"^tests\.py,")
+    )
     expect(target).to_be_focused()
     page.keyboard.press("Enter")
     wait_until_ready(page)
@@ -1037,7 +1104,7 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
         held.pop().continue_()
     page.unroute("**/api/media")
     rendered(page)
-    shelf = page.locator(".lf-fp-field .lf-composer-media-item")
+    shelf = page.locator(".lf-fp-field .lf-compose-media-item")
     assert shelf.count() == 1
     expect(field).not_to_have_attribute("aria-busy", "true")
     expect(field).to_have_js_property("value", "Keep the reaper")
@@ -1048,14 +1115,14 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     expect(card).to_be_visible()
     typed = card.locator("leaf-text")
     expect(typed).to_be_focused()
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
     page.keyboard.press("ControlOrMeta+z")
-    expect(card.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(0)
     expect(typed).to_have_js_property("value", "Keep the reaper")
     # Redo is pressed as a keyboard sends it, Shift making the key "Z": a "Shift+z"
     # press sends "z", which CodeMirror on Linux reads as Ctrl+Z, undo.
     page.keyboard.press("ControlOrMeta+Shift+Z")
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
     expect(typed).to_have_js_property("value", "Keep the reaper")
 
 
@@ -1081,7 +1148,7 @@ def test_a_picture_uploading_into_a_reply_put_away_lets_the_page_settle(browser,
     assert kept.startswith("Keep the reaper\n\n![Attached image](/media/"), kept
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     expect(card).to_be_visible()
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
 
 
 def test_words_an_input_method_composes_in_a_card_s_reply_go_on_into_the_panel(

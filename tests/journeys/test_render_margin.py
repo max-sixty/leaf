@@ -17,8 +17,8 @@ from browser.margin import (
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
-    declare_open,
     record_claim,
+    write_handover,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -45,7 +45,7 @@ from render_harness import (
 
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_for_probe
+from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -298,7 +298,7 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
 
     def statuses():
         yield "working", measure(start_reading)
-        yield "waiting", measure(lambda: declare_open(serve.page_dir))
+        yield "waiting", measure(lambda: write_handover(serve.page_dir))
 
     partway = transcript.evaluate(place)
     assert 0 < partway[0] < partway[1] - 20, partway

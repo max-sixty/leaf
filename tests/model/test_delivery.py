@@ -24,11 +24,11 @@ from interact_support import (
     owed_answers,
     page_state,
     printed,
-    publish,
     receive_through,
     served_thread,
     serving,
     stamp,
+    stamp_version,
     state_json,
     thread_records,
     woken,
@@ -42,7 +42,7 @@ from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from model.interact_contract import _stateful_page_declaration
@@ -58,7 +58,7 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
         "author": "user",
         "revision": 1,
         "widget": "w",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["a"]},
         "meaning": {
             "scope": "page",
@@ -181,7 +181,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     of that after pickup and after the work the question followed has ended, as it
     is of a reopening that puts the question back.
     """
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def write(kind, **fields):
         event = append_command(page_dir, {"kind": kind, "author": "user", **fields})
@@ -235,7 +235,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     assert opened.exit_code == 0, opened.output
     assert owed_answers(page_dir) == []
     with transaction_model.PageTransaction(page_dir) as page:
-        set_status(page)
+        hand_over(page)
     assert retired in transaction_model.unacknowledged(
         events_model.read_events(page_dir), newest["seq"]
     )
@@ -251,7 +251,7 @@ def test_delivery_distinguishes_composing_an_obligation_from_changing_input_in_h
         "</section>", '<lf-draft id="draft"><pre>Blue room.</pre></lf-draft></section>'
     )
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def action(widget, verb, detail, **answered):
         return append_command(
@@ -261,7 +261,7 @@ def test_delivery_distinguishes_composing_an_obligation_from_changing_input_in_h
                 "author": "user",
                 "revision": 1,
                 "widget": widget,
-                "action": verb,
+                "verb": verb,
                 "detail": detail,
                 **answered,
             },
@@ -340,7 +340,7 @@ def test_recordless_requests_wake_without_user_obligations(
     )
     (page_dir / "index.html").write_text(source)
     serving(page_dir, 1)
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def action(verb, widget="row"):
         return append_command(
@@ -350,7 +350,7 @@ def test_recordless_requests_wake_without_user_obligations(
                 "author": "user",
                 "revision": latest_revision(page_dir),
                 "widget": widget,
-                "action": verb,
+                "verb": verb,
                 "detail": {},
             },
         )
@@ -358,12 +358,12 @@ def test_recordless_requests_wake_without_user_obligations(
     def work():
         return read_work(page_dir, events_model.read_events(page_dir)).durable
 
-    assert work().all_obligations["all"] == []
+    assert work().questions["all"] == []
     quiet = action("edit")
     assert not quiet["attention"]
     first = action("archive")
     assert first["attention"]
-    assert work().all_obligations["all"] == []
+    assert work().questions["all"] == []
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
     payload, _, events = printed(capsys.readouterr().out)
@@ -378,7 +378,7 @@ def test_recordless_requests_wake_without_user_obligations(
     (page_dir / "index.html").write_text(
         source.replace("Archive this", "Archive this row")
     )
-    note = publish(page_dir)
+    note = stamp_version(page_dir)
     assert not note["attention"]
     assert work().workflows == []
     # A stamp settles the receipt; taking back the requested state still needs
@@ -432,7 +432,7 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
         '<lf-test-tasks id="tasks"><lf-test-task id="task" status="active"><strong>Check</strong></lf-test-task></lf-test-tasks></section>',
     )
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
     done = append_command(
         page_dir,
         {
@@ -440,7 +440,7 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
             "author": "user",
             "revision": 1,
             "widget": "permit",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["publish"]},
             "answered": True,
         },
@@ -456,7 +456,7 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
             "author": "agent",
             "revision": 1,
             "widget": "task",
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "done"},
         },
     )
@@ -480,7 +480,7 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
 
 
 def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     root = append_carried_log_record(
         page_dir,
@@ -560,7 +560,7 @@ def test_a_delivered_reply_carries_the_thread_it_lands_in(page_dir, capsys):
         "parent": followed["id"],
         "responds": followed["id"],
     }
-    assert delivery_model.response_address(shown[0]["answer"]["ref"])["page"] == str(
+    assert delivery_model.answer_address(shown[0]["answer"]["ref"])["page"] == str(
         page_dir
     )
     [thread] = header["threads"]
@@ -606,7 +606,7 @@ def test_a_delivered_message_carries_the_words_a_revision_rewrote_under_its_thre
     about, as `page state` tells a later session."""
     original = PAGE.replace("<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha</p>')
     (page_dir / "index.html").write_text(original)
-    publish(page_dir)
+    stamp_version(page_dir)
     opened = append_carried_log_record(
         page_dir,
         {
@@ -655,7 +655,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     (page_dir / "index.html").write_text(
         PAGE.replace("</section>", subjects + "</section>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     # A second thread carrying a widget of its own, so resolving the acted
     # widget to its thread is a result and not the only answer available.
@@ -691,7 +691,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
             "author": "user",
             "revision": 1,
             "widget": "gm",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["m-cap"]},
             "answered": True,
         },
@@ -734,7 +734,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     _, batch, _ = delivered(capsys)
     [carried] = batch["threads"]
     assert [
-        (a["author"], a["widget"], a["action"], a["detail"]) for a in carried["actions"]
+        (a["author"], a["widget"], a["verb"], a["detail"]) for a in carried["actions"]
     ] == [("user", "gm", "choose", {"value": ["m-cap"]})]
 
     # Taken back, and the thread stops carrying it — the log keeps the
@@ -758,7 +758,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
             "author": "user",
             "revision": 1,
             "widget": "gm",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["m-cap"]},
             "answered": True,
         },
@@ -772,7 +772,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
 def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     """Auto mode's classifier reads the waking line and not the delivery, so a
     message whose last words qualify its request reaches it with those words."""
-    publish(page_dir)
+    stamp_version(page_dir)
     request = "Merge the pull request once the checks pass. " * 10
     text = request + "\n\nActually, don't merge it: I want to read the diff first."
     wrote = append_carried_log_record(
@@ -794,7 +794,7 @@ def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", _board([card], [("b", "", "B")]) + "</main>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     moved = append_command(
         page_dir,
         {
@@ -802,7 +802,7 @@ def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "b1",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "a", "value": "c-done", "rank": "0i"},
         },
     )
@@ -825,7 +825,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     and an undo says what it takes back."""
     asked = PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     (page_dir / "index.html").write_text(asked)
-    publish(page_dir)
+    stamp_version(page_dir)
     (page_dir / "index.html").write_text(
         asked.replace("Ship dark.", "Ship behind the flag, reworded.").replace(
             "<strong>Flag first</strong>", "<strong>Reworded choice</strong>"
@@ -842,7 +842,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": False,
         },
@@ -854,7 +854,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
             "author": "user",
             "revision": 2,
             "widget": "plan-choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -898,7 +898,7 @@ def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     answered = append_command(
         page_dir,
@@ -907,7 +907,7 @@ def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -927,7 +927,7 @@ def test_one_action_can_belong_to_its_widget_thread_and_the_thread_it_resolves(
     event is stored once, while exact selection and wait expose both semantic
     memberships without duplicating the event in a delivered batch."""
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     target = append_carried_log_record(
         page_dir,
@@ -966,7 +966,7 @@ def test_one_action_can_belong_to_its_widget_thread_and_the_thread_it_resolves(
             "author": "user",
             "revision": 1,
             "widget": "thread-answer",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -1006,7 +1006,7 @@ def test_a_delivered_gesture_on_a_sent_widget_keeps_its_message_in_a_long_thread
     """A pick is meaningful only beside the message that declared its widget. Keep
     that message even when a long thread would normally elide it from the delivery
     envelope."""
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     root = append_carried_log_record(
         page_dir,
@@ -1045,7 +1045,7 @@ def test_a_delivered_gesture_on_a_sent_widget_keeps_its_message_in_a_long_thread
             "author": "user",
             "revision": 1,
             "widget": "thread-commands",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["restart"]},
             "answered": True,
         },
@@ -1098,7 +1098,7 @@ def test_a_delivery_and_page_state_agree_on_what_a_floor_took_back(
             "anchor": {"element": "picks"},
         },
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     answered = append_command(
         page_dir,
         {
@@ -1106,7 +1106,7 @@ def test_a_delivery_and_page_state_agree_on_what_a_floor_took_back(
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -1114,7 +1114,7 @@ def test_a_delivery_and_page_state_agree_on_what_a_floor_took_back(
     # Rewriting the option they picked retracts the pick: the thing they chose is
     # not the thing on the page any more. Leaving it alone is the other arm.
     note = {
-        "kind": "note",
+        "kind": "version",
         "author": "agent",
         "version": 2,
         "revision": 2,
@@ -1156,7 +1156,7 @@ def test_the_bound_keeps_the_message_a_carried_gesture_needs(page_dir, capsys):
     otherwise deliver `choose m-cap` with nothing saying what `gm` asked or what
     `m-cap` said — the defect this reading exists to fix, surviving the bound."""
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     serving(page_dir, 1)
     root = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "how?"}
@@ -1179,7 +1179,7 @@ def test_the_bound_keeps_the_message_a_carried_gesture_needs(page_dir, capsys):
             "author": "user",
             "revision": 1,
             "widget": "gm",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["m-cap"]},
             "answered": False,
         },
@@ -1224,7 +1224,7 @@ def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
     from leaf.agents.presence import read_work
 
     serving(page_dir, 1)
-    publish(page_dir)
+    stamp_version(page_dir)
     question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
     cut = append_command(
         page_dir,
@@ -1285,7 +1285,7 @@ def test_successful_replies_folds_edits_and_keeps_quiet_settlements(page_dir):
     """`successful_replies` returns the folded message the browser sees across edits,
     keeps quiet `no_reply` and emoji settlements, and drops a `no_reply` once its
     opening comment is withdrawn."""
-    publish(page_dir)
+    stamp_version(page_dir)
     asked = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Question?"},
@@ -1367,7 +1367,7 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
         '<p id="aside">An aside.</p>',
     )
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def asked(anchor):
         root = append_carried_log_record(
@@ -1403,7 +1403,7 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
             "author": "user",
             "revision": 1,
             "widget": "permit",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["publish"]},
             "answered": True,
         },
@@ -1432,7 +1432,7 @@ def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_di
         '<p id="aside">An aside.</p>',
     )
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def delivered(anchor):
         comment = append_command(
@@ -1492,7 +1492,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         + playground("other", "other-card")
         + '<p id="aside">An aside.</p></main></body></html>'
     )
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def user(event):
         dated = {} if event["kind"] in {"undo", "edit"} else {"revision": 1}
@@ -1503,7 +1503,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
             {
                 "kind": "action",
                 "widget": widget,
-                "action": "tune",
+                "verb": "tune",
                 "detail": {"values": {"radius": radius}},
                 "answered": submitted.get(widget, False),
             }
@@ -1518,7 +1518,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         {
             "kind": "action",
             "widget": "notify",
-            "action": "choose",
+            "verb": "choose",
             "detail": submit,
             "answered": True,
         }
@@ -1560,7 +1560,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         [batch] = freeze_events(page_dir, inputs)["batches"]
         return {event["id"]: event.get("unsent") for event in batch["events"]}
 
-    fields = ("id", "seq", "author", "widget", "action", "detail")
+    fields = ("id", "seq", "author", "widget", "verb", "detail")
     on_page = {
         opened["id"]: [{key: round_[key] for key in fields}],
         reply["id"]: [{key: sharper[key] for key in fields}],
@@ -1603,14 +1603,14 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         page_dir,
         lambda registry: registry["lf-playground"]["verbs"]["tune"].pop("unsent"),
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert shown([opened, reply, edit, aside]) == on_page
 
 
 def test_delivered_action_strips_internal_meaning_state(page_dir):
     """The log stores `meaning.state` JSON Schema for admission/projection, but a
     delivered action drops it while preserving the fields an agent acts on."""
-    publish(page_dir)
+    stamp_version(page_dir)
     action = append_command(
         page_dir,
         {
@@ -1618,7 +1618,7 @@ def test_delivered_action_strips_internal_meaning_state(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -1649,7 +1649,7 @@ def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
 </body></html>
 """
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     # Admitted, so the comment records the element its anchor names (`about`).
     section_comment = append_command(
         page_dir,
@@ -1740,7 +1740,7 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_di
     """A delivery whose only event in a thread is `resolve` omits settled messages,
     summaries, and widget gestures while keeping any still-owed user turn (`owed_updates`),
     and mixed `reply` + `resolve` or `reopen` still carry prior context."""
-    publish(page_dir)
+    stamp_version(page_dir)
     # Admitted, so the comment records the element its anchor names (`about`).
     root = append_command(
         page_dir,
@@ -1903,7 +1903,7 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_di
             "author": "user",
             "revision": 1,
             "widget": "mode-pick",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["mode-a"]},
             "answered": True,
         },
@@ -1945,7 +1945,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
 
     from leaf.serving import user_views
 
-    publish(page_dir)
+    stamp_version(page_dir)
 
     # Open and finished to-dos.
     open_todo = json.loads(

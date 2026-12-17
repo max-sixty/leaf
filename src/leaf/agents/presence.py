@@ -23,9 +23,8 @@ from leaf.records.activity import (
     Turn,
     blocking_obligations,
     claimant_turn,
-    declaration,
     declared_at,
-    undeclared,
+    handover,
 )
 from leaf.records.transaction import (
     PageTransaction,
@@ -370,10 +369,10 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     carries only the compact presentation fields derived from these facts. A captured
     host publication without a process keeps durable acknowledgement and pending
     input, while omitting claimant, watcher and turn facts, and the
-    declaration its log holds: whoever answers a hosted copy is the host's agent,
-    which has declared nothing, and which its served state names
+    handover its log holds: whoever answers a hosted copy is the host's agent,
+    which has handed nothing over, and which its served state names
     (`served_state.page.read_served_page`)."""
-    status = declaration(events) if process else undeclared()
+    handed = handover(events) if process else {}
     claim = page_claim(page_dir) if process else None
     facts = live_facts(page_dir, claim, process=process)
     active = claim if facts["session_alive"] else None
@@ -382,7 +381,7 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     # which lets the runtime carry it forward onto versions written without it.
     cursor = acknowledged(events)
     reading = {
-        "status": status,
+        "handover": handed,
         **facts,
         "cursor": cursor,
         # The user's number, not the watcher's: their own messages the agent
@@ -422,12 +421,10 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
-        # Where the claimant is working (`prepare_claim`), for All pages' hover: what
-        # tells one leaf from another is the work behind it, and neither the title
-        # nor the page directory says which that is. It outlives the session that
-        # wrote it, as every other fact in this record does — a page All pages
-        # calls unheld came out of somewhere, and that is still where it came from.
-        # None for a page nothing ever claimed, which is the honest nothing.
+        # Where the claimant is working (`prepare_claim`), shown in About this page and in
+        # each entry `readLivePages` returns, so a widget can tell apart pages that share
+        # a title. It outlives the session that wrote it, as every other fact in this
+        # record does. None for a page nothing ever claimed.
         "session_cwd": claim.get("cwd") if claim else None,
     }
     return reading

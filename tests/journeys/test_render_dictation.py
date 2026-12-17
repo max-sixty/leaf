@@ -1,7 +1,7 @@
 """The native dictation affordance shares the comment editor's normal send contract.
 
 Recognition events are covered at their controller boundary under tests/runtime;
-this browser journey checks the real composers and their registered controls without
+this browser journey checks the real comment boxes and their registered controls without
 depending on a remote speech service or replacing a browser API.
 """
 
@@ -96,9 +96,9 @@ def test_every_comment_surface_shares_the_empty_microphone_and_typed_send(
         expect(panel.locator(".lf-compose-dictate")).to_be_visible()
     panel_field(page).press("Escape")
 
-    # A widget's first message and its continuing reply use the same composer.
+    # A widget's first message and its continuing reply use the same comment box.
     seat, _box = open_seat_box(page, "#proposal")
-    first = seat.locator(".lf-fab-bar")
+    first = seat.locator(".lf-anchored-comment-box")
     field = enter_words(first, "An earlier shuttle would help.")
     with sending(page, "widget comment"):
         field.press("Enter")
@@ -112,9 +112,9 @@ def test_every_comment_surface_shares_the_empty_microphone_and_typed_send(
     if supported:
         expect(widget_reply.locator(".lf-compose-dictate")).to_be_visible()
 
-    # The floating anchored composer uses the identical action position.
+    # The floating anchored comment box uses the identical action position.
     page.locator("#passage").click(modifiers=["Alt"], position={"x": 30, "y": 8})
-    anchored = page.locator(".lf-composer")
+    anchored = page.locator(".lf-anchored-comment-box-draft")
     expect(anchored).to_be_visible()
     field = enter_words(anchored, "Could this run every half hour?")
     with sending(page, "anchored comment"):

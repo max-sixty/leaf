@@ -2380,7 +2380,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
   <figure><figcaption>Longer sample caption wrapping onto multiple lines here right now</figcaption><lf-sample id="smp-b" label="b"><div style="height:140px">B</div></lf-sample></figure>
 </div>
 <div id="seven" class="lf-compare">
-  <div id="s7-a"><div id="s7-1">1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div id="s7-7">7</div></div>
+  <div id="s7-a"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div id="s7-6">6</div><div id="s7-7">7</div></div>
   <div id="s7-b"><div>1</div><div>2</div></div>
 </div>
 <div id="auto" class="lf-compare" data-width="available">
@@ -2413,7 +2413,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
         chATag: r('ch-a-tag'), chA: r('ch-a'),
         choicesBorder: getComputedStyle(document.getElementById('choices')).borderTopWidth,
         smpA: r('smp-a'), smpB: r('smp-b'),
-        s71: r('s7-1'), s77: r('s7-7'),
+        s76: r('s7-6'), s77: r('s7-7'),
         autoA: r('auto-a'), autoB: r('auto-b'),
       };
     }""")
@@ -2425,8 +2425,9 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     assert geom["choicesBorder"] == "0px", geom["choicesBorder"]
     assert geom["smpA"]["t"] == pytest.approx(geom["smpB"]["t"], abs=0.5), geom
     assert geom["smpA"]["h"] < geom["smpB"]["h"] - 40, geom
-    assert geom["s77"]["l"] == pytest.approx(geom["s71"]["l"], abs=0.5), geom
-    assert geom["s77"]["t"] > geom["s71"]["b"], geom
+    assert geom["s76"]["h"] > 0, geom
+    assert geom["s77"]["l"] == pytest.approx(geom["s76"]["l"], abs=0.5), geom
+    assert geom["s77"]["t"] >= geom["s76"]["b"] - 0.5, geom
     assert geom["autoB"]["l"] >= geom["autoA"]["r"], geom
     resized(page, 390, 844)
     rendered(page)

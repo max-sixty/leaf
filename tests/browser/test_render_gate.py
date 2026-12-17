@@ -100,6 +100,7 @@ from leaf.source.registry.validation import incoming_registry
 from leaf.source.render_checks import (
     SERVED_TIMEOUT_MS,
     asked_again,
+    one_frame,
     rendered,
     wait_until_ready,
 )
@@ -3177,10 +3178,15 @@ DISCLOSURES = """() => [...document.querySelectorAll('details')]
     summary: (d.querySelector('summary')?.textContent || '').trim().slice(0, 40),
     // What a disclosure holds is its content, a widget's generated words included,
     // and not the runtime's apparatus, which paper drops. An authored output
-    // placeholder that is explicitly hidden has no paper reading.
-    shown: [...d.children].filter(c =>
-      !c.matches('summary, script, style, template, .lf-ui') && !c.hidden)
-      .every(c => c.checkVisibility()),
+    // placeholder that is explicitly hidden has no paper reading. A `display:
+    // contents` child draws no box of its own, so checkVisibility() is false for
+    // it even when its children show; it is read by what it holds.
+    shown: (function shown(parent) {
+      return [...parent.children].filter(c =>
+        !c.matches('summary, script, style, template, .lf-ui') && !c.hidden)
+        .every(c => getComputedStyle(c).display === 'contents'
+          ? shown(c) : c.checkVisibility());
+    })(d),
   }))"""
 
 
@@ -3396,14 +3402,29 @@ def pressable_paper_findings(page):
         f"the page shows what its shut disclosures hold before the medium changes: {shut}"
     )
 
-    page.emulate_media(media="print")
-    printed = page.evaluate(PRINTED_OFFERS)
-    # A disclosure omitted from paper altogether, such as a draft's edit history,
-    # is not a visible summary concealing content from a reader of the sheet.
-    on_paper = [
-        d for d in page.evaluate(DISCLOSURES) if d["displayed"] and not d["open"]
-    ]
-    page.emulate_media(media="screen")
+    # Each switch waits out the rendering update it causes, so paper is read as a
+    # laid-out sheet and the corpus is back on screen before the next reading. In the
+    # update into print, Chromium 159 keeps some boxes' frame trim (rendered.css) at
+    # its screen result although their parents' computed values no longer match it,
+    # and corrects them only at the next style write on the root, which the runtime
+    # makes while observers deliver. The boxes already delivered then resize and the
+    # browser reports a ResizeObserver loop, so this round-trip's loop notices are set
+    # aside; every other problem still reaches the fixture.
+    outside = getattr(page, "lf_resize_notices", None)
+    page.lf_resize_notices = []
+    try:
+        page.emulate_media(media="print")
+        one_frame(page)
+        printed = page.evaluate(PRINTED_OFFERS)
+        # A disclosure omitted from paper altogether, such as a draft's edit history,
+        # is not a visible summary concealing content from a reader of the sheet.
+        on_paper = [
+            d for d in page.evaluate(DISCLOSURES) if d["displayed"] and not d["open"]
+        ]
+        page.emulate_media(media="screen")
+        one_frame(page)
+    finally:
+        page.lf_resize_notices = outside
     assert len(printed) >= 10, (
         f"paper kept {len(printed)} injected controls, which is too few for the "
         f"assertion below to be about the ones that speak"

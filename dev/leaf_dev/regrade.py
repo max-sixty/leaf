@@ -21,12 +21,12 @@ response that failed, such as an author that did not complete, fails again witho
 being graded. By default a test carries its case's current assertions. A named
 judgment replaces them:
 
-- `pair` judges two columns' samples of one task side by side. A pair runs as two
-  tests, one per presentation order, and a winner counts only where both completed
-  orders name it
-  (`eval report` reads them together). Exploration the judge could not finish is
-  insufficient evidence rather than a tie, and a pair with a failed response is
-  unscored.
+- `pair` judges two columns' samples of one task side by side under each reader
+  persona in `evals/workflows/regrade.yaml` (`personas:`). Each pair and persona runs
+  as two tests, one per presentation order, and a winner counts only where both
+  completed orders name it (`eval report` reads each pair and persona together).
+  Exploration the judge could not finish is insufficient evidence rather than a tie,
+  and a pair with a failed response is unscored.
 - `discovery` explores one sample's saved pages for observations, choosing its own
   window sizes and interactions; a `focus` variable (Promptfoo's `--var focus=...`)
   can direct it. It neither authors samples nor picks winners: a changed request
@@ -78,12 +78,14 @@ def judgment(
     *,
     harness: str | None = None,
     model: str | None = None,
+    persona: str | None = None,
 ) -> dict:
     """The assertion making the named judgment, with its evidence under EVIDENCE."""
     config = (
         {"evidence": str(evidence)}
         | ({"harness": harness} if harness else {})
         | ({"model": model} if model else {})
+        | ({"persona": persona} if persona else {})
     )
     return {
         "type": "python",
@@ -205,6 +207,7 @@ def pair(output, context: dict) -> dict:
     )
     rubric = DEFINITION["pair_single" if single_turn else "pair"]
     prompt = rubric["prompt"].format(
+        persona=f"{DEFINITION['personas'][context['config']['persona']]}\n\n",
         brief=comparison["brief"] + "\n\n" + rubric["brief_intro"],
         decision_task=comparison["decision_task"]
         if comparison["decision_task"] is not None

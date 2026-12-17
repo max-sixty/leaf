@@ -227,7 +227,8 @@ import { partCommands } from "../records/thread/message-part.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
-import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
+import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
+import { whenChanges } from "../dom/geometry.js";
 import {
   CONNECTING,
   SEARCH_PROMPTS,
@@ -284,6 +285,14 @@ import {
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
+import {
+  drawnPanelLeaf,
+  hasPanelTrigger,
+  isPanelAnchored,
+  panelAnchoredAtom,
+  setLeafHandlers,
+} from "./panel-trigger.js";
+import { commentSeat, composerOpen } from "../annotations/composing/comment-bar.js";
 
 
 import { statusEntryAtom } from "./page-status.js";
@@ -326,7 +335,12 @@ import {
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
-import { claimReleaseClick, onPressAway, pressRecords } from "../dom/press.js";
+import {
+  claimReleaseClick,
+  onPressAway,
+  pressRecords,
+  standsFor,
+} from "../dom/press.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
@@ -405,6 +419,37 @@ export function createFloatingPanel({
   if (!drawnHost) throw new Error("The document's root has drawn no floating panel");
   const host              = drawnHost;
   const { registry } = documentRuntimeFor(host.ownerDocument);
+  // Page-local rest state when `<lf-panel-trigger>` seats the panel, keeping the shared
+  // `chromeRest` preference untouched while anchored. Pages without a trigger never write
+  // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a trigger,
+  // an open row carries across fallback (and `onCurrentLocation` below carries an active
+  // editor back onto the seat and clears an empty blurred row).
+  const anchoredRest = createStateAtom            ("mark", { registry });
+  const restAtom                            = Atom.writable(
+    (get) =>
+      get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
+        ? get(anchoredRest.atom)
+        : get(chromeRest),
+    (ctx, next) => {
+      if (hasPanelTrigger()) anchoredRest.set(next);
+      if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
+    },
+  );
+  // Whether CSS Anchor Positioning flipped an open anchored panel below its trigger
+  // (`flip-block` resolves computed `align-self` from `"end"` to `"start"` across engines).
+  const flippedAtom = createStateAtom(false, { registry });
+  let stopFlipWatch                      = null;
+  const readFlipped = () => getComputedStyle(host).alignSelf === "start";
+  const syncFlip = () => {
+    if (!isPanelAnchored() || isFolded()) {
+      stopFlipWatch?.();
+      stopFlipWatch = null;
+      flippedAtom.set(false);
+      return;
+    }
+    flippedAtom.set(readFlipped());
+    stopFlipWatch ??= whenChanges(readFlipped, flippedAtom.set, [host]);
+  };
   // The panel's view of a thread is the thread the reading of where the open thread is
   // drawn puts in the primary, while the panel is the primary, or one the reading has
   // moved to the page until the user has landed there (records/thread/destination.js,
@@ -600,7 +645,7 @@ export function createFloatingPanel({
     const words = hasFieldDraft(get);
     const reading = fieldReading(top?.thread ?? null, null, get);
     const selection = !search && reading.says === "selection" && words;
-    const folded = isFolded(state, get);
+    const { anchored, folded, leafCloses } = readRow(state, get);
     const statusModel = status(get);
     const { onUser, news, newsOnUser, kept } = leafCounts(get);
     const exit = fieldExit(search, top, get);
@@ -623,13 +668,17 @@ export function createFloatingPanel({
     const expanded = expandedNow(top, words, state, get);
     const head = top ? headProps(top, closeAtFoot, search, state, get) : null;
     const leafTarget = leafOpens(reading, get);
-    const leafLabel = folded
-      ? leafTarget === "you"
-        ? LEAF_PRESSES.you
-        : "Unfold Leaf"
-      : LEAF_PRESSES[leafTarget];
+    const leafLabel =
+      anchored && leafCloses
+        ? "Close"
+        : folded && !anchored
+          ? leafTarget === "you"
+            ? LEAF_PRESSES.you
+            : "Unfold Leaf"
+          : LEAF_PRESSES[leafTarget];
     return {
       rest: folded ? "mark" : "row",
+      flipped: get(flippedAtom.atom),
       // The row's More room mark stands while the draft runs long or while the non-thread
       // field is wide; search takes no draft and a thread view carries Expand in its head.
       long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
@@ -637,7 +686,7 @@ export function createFloatingPanel({
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
-      corner: get(pointerState.atom) === "corner",
+      corner: !anchored && get(pointerState.atom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
       // Whether the open thread stands resolved as its cards draw it (`headProps`).
       resolved: Boolean(head?.threadHead?.resolved),
@@ -663,7 +712,7 @@ export function createFloatingPanel({
           .filter(Boolean)
           .join(" · "),
         tone: statusModel.tone || "",
-        expanded: folded ? null : onViewStands(state),
+        expanded: anchored ? !folded : folded ? null : onViewStands(state),
         // The label carries the status's summary for a screen reader; the tooltip says
         // it in full, folded, where neither the row nor the menu shows it.
         says:
@@ -740,7 +789,25 @@ export function createFloatingPanel({
   // (`drawPanel`, in `mount`).
   let keeping                               = null;
   let drawing = false;
-  const panelFocusedAtom = Atom.make((get) => currentLocationIn(get, host));
+  // Whether `node` (or the user's current location) stands inside the panel host or its
+  // active `.lf-fp-leaf` button (which may live inside a page `<lf-panel-trigger>`).
+  const underPanel = (node             ) => {
+    const button = drawnPanelLeaf();
+    return Boolean(
+      node && (renderedUnder(node, host) || (button && renderedUnder(node, button))),
+    );
+  };
+  const inPanel = (get          ) => {
+    const button = drawnPanelLeaf();
+    return (
+      currentLocationIn(get, host) || Boolean(button && currentLocationIn(get, button))
+    );
+  };
+  const focusLeaf = () => {
+    const button = drawnPanelLeaf();
+    if (button) focusDestination(button, "return");
+  };
+  const panelFocusedAtom = Atom.make((get) => inPanel(get));
   const shell = (name        ) => {
     const node = host.querySelector(`.lf-fp-${name}`);
     if (!(node instanceof HTMLElement))
@@ -780,7 +847,6 @@ export function createFloatingPanel({
     pointer = null;
     readCorner();
   });
-  const leaf = shell("leaf");
   const field = shell("field");
   const editorSeat = shell("editors");
   // A long draft offers more room, by the user's press rather than on its own: past
@@ -846,8 +912,22 @@ export function createFloatingPanel({
           : "";
   const isListSearch = (search             = activeSearch()) =>
     search === "menu" || search === "threads";
-  const isFolded = (state               = store.peek(), get           = readAtom) =>
-    get(chromeRest) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
+  const readRow = (state               = store.peek(), get           = readAtom) => {
+    const anchored = get(panelAnchoredAtom);
+    const search = activeSearch(state, get);
+    const top = state.trail.at(-1);
+    const response = get(composerOpen.atom) && get(commentSeat) === "panel";
+    const inMode = modeSays(get) !== null;
+    const canClose = !search && !inMode && !response;
+    const folded = get(restAtom) === "mark" && !top && !search && !(anchored && inMode);
+    const bareAnchored =
+      anchored && get(anchoredRest.atom) === "row" && !top && canClose;
+    const leafCloses = anchored
+      ? !folded && (Boolean(top) || bareAnchored || response)
+      : onViewStands(state);
+    return { anchored, response, canClose, folded, bareAnchored, leafCloses };
+  };
+  const isFolded = (state               , get           ) => readRow(state, get).folded;
   function closeThreadSearch() {
     refit();
     store.dispatch({ _tag: "CloseThreadsSearch" });
@@ -1143,7 +1223,7 @@ export function createFloatingPanel({
   function clearRow() {
     const before = getTrail().at(-1);
     Atom.batch(() => {
-      registry.set(chromeRest, "row");
+      registry.set(restAtom, "row");
       store.dispatch({ _tag: "ClearRow" });
     });
     transition(before);
@@ -1207,7 +1287,10 @@ export function createFloatingPanel({
   }
   function close() {
     const before = getTrail().at(-1);
-    store.dispatch({ _tag: "Close" });
+    Atom.batch(() => {
+      store.dispatch({ _tag: "Close" });
+      if (isPanelAnchored() && !readRow().response) anchoredRest.set("mark");
+    });
     transition(before);
   }
   // A row's press puts away the view it stands in, the menu or a list it leads to, and
@@ -1221,7 +1304,7 @@ export function createFloatingPanel({
   // the closed row rect while `!getTop()`, so the command runs against the cleared page
   // immediately and the panel commits once at the final state.
   function putAwayThen(run               ) {
-    if (currentLocationIn(readAtom, host)) focusDestination(leaf, "return");
+    if (inPanel(readAtom)) focusLeaf();
     close();
     run();
   }
@@ -1255,6 +1338,10 @@ export function createFloatingPanel({
     shownView: () => shownView(),
     readCorner,
     onRoomHeld: () => fitOpened(),
+    isAnchored: isPanelAnchored,
+    isFlipped: flippedAtom.peek,
+    isFolded: () => isFolded(),
+    getLeaf: drawnPanelLeaf,
   });
   // A view's arrival completes once the view stands (`Opening.shown`), unless a newer
   // opening has replaced it first, which wins: a thread opening in it shows what its
@@ -1377,7 +1464,7 @@ export function createFloatingPanel({
     putAwayThen,
     openRow,
     getHeldCurrentLocation: () => heldCurrentLocation,
-    getLeaf: () => leaf,
+    getLeaf: () => drawnPanelLeaf() ?? host,
     runPress: (press) => {
       pressReading(press).run();
     },
@@ -1652,13 +1739,13 @@ export function createFloatingPanel({
     const before = getTrail().at(-1);
     // Folding takes away whatever the user was on in the panel but the leaf, so it
     // keeps them on the leaf it folds to; from the page they stay where they are.
-    const inside = currentLocationIn(readAtom, host);
+    const inside = inPanel(readAtom);
     Atom.batch(() => {
-      registry.set(chromeRest, rest);
+      registry.set(restAtom, rest);
       store.dispatch({ _tag: "SetRest", rest });
       transition(before);
     });
-    if (inside) focusDestination(leaf, "return");
+    if (inside) focusLeaf();
   }
 
   function afterCommit() {
@@ -1667,6 +1754,7 @@ export function createFloatingPanel({
     pendingLeaveReply = null;
     syncRoom();
     holdRoom({ fit: false });
+    syncFlip();
     if (deferHeightCount === 0) playPendingHeight();
     afterQueueCommit();
   }
@@ -1681,11 +1769,16 @@ export function createFloatingPanel({
   // the field), and a finger reads the menu first, as it reads a thread before the
   // keyboard rises (panel-view.js, `entered`).
   function pressLeaf() {
+    if (isPanelAnchored()) {
+      if (readRow().leafCloses) setRest("mark");
+      else openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)));
+      return;
+    }
     if (isFolded()) {
       const opensYou =
         leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)) === "you";
       Atom.batch(() => {
-        registry.set(chromeRest, "row");
+        registry.set(restAtom, "row");
         if (opensYou) openDoor("you");
       });
       return;
@@ -1757,41 +1850,72 @@ export function createFloatingPanel({
   // acts on that place gets back (records/history.js, `readPlace`).
   let heldCurrentLocation                                      = null;
   // It is still where they are on the page while they stand in the panel.
-  holdPagePlace(() => (currentLocationIn(readAtom, host) ? heldCurrentLocation : null));
+  holdPagePlace(() => (inPanel(readAtom) ? heldCurrentLocation : null));
   // A press reads it before the press moves focus, which may put away what held it, and
   // the focus that press moves, a finger's included, which lands only after its release,
   // keeps it (dom/press.js, `pressing`).
   const fromThePage = pressRecords         ();
-  host.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (currentLocationIn(readAtom, host)) return;
-      heldCurrentLocation = readPlace();
-      fromThePage.keep(event, true);
+  const holdFromPointer = (event              ) => {
+    if (inPanel(readAtom)) return;
+    heldCurrentLocation = readPlace();
+    fromThePage.keep(event, true);
+  };
+  host.addEventListener("pointerdown", holdFromPointer, true);
+  // Keep keyboard focus on the leaf when it remounts into another seat or the corner tile
+  // (including after `display: none` blurs the outgoing seat before `whenChanges` runs).
+  let focusedLeaf                     = null;
+  setLeafHandlers({
+    onPointerDown: holdFromPointer,
+    onAttached: (button, seated) => {
+      if (seated) standsFor(button, () => host);
+      if (focusedLeaf && focusedLeaf !== button) {
+        focusedLeaf = button;
+        focusDestination(button, "return");
+      }
     },
-    true,
-  );
+  });
   onCurrentLocation((node, _cause, left) => {
-    const inside = Boolean(node) && renderedUnder(node, host);
+    const inside = underPanel(node);
+    const leaf = drawnPanelLeaf();
+    if (node && node === leaf) focusedLeaf = leaf;
+    else if (node || (focusedLeaf && focusedLeaf.isConnected && drawn(focusedLeaf)))
+      focusedLeaf = null;
     // Stepping in from the page holds where the user was, and from nowhere holds no
     // place. A row the panel just took away, as a pressed menu row hands the user to the
     // leaf, is no longer under the panel but came from it, and holds nothing.
     if (inside && !left && !fromThePage.kept()) heldCurrentLocation = null;
-    else if (inside && left?.isConnected && !renderedUnder(left, host))
+    else if (inside && left?.isConnected && !underPanel(left))
       heldCurrentLocation = readPlace(left);
+    // While unanchored, focusing the open row (e.g. clicking the editor before scrolling
+    // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
+    // any carried open state so it does not pop back open when the seat returns, while
+    // leaving visible typed words untouched so scrolling never hides them.
+    if (hasPanelTrigger() && !isPanelAnchored() && !getTrail().length) {
+      if (inside && node !== drawnPanelLeaf()) {
+        const row = readRow();
+        if (!row.folded && row.canClose) anchoredRest.set("row");
+      } else if (!inside && !hasFieldDraft()) {
+        anchoredRest.set("mark");
+      }
+    }
   });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   onPressAway(
-    (path) => getTrail().length > 0 && !path.includes(host) && nativeModalAdmits(host),
-    () => close(),
+    (path) =>
+      (getTrail().length > 0 || readRow().bareAnchored) &&
+      !path.includes(host) &&
+      nativeModalAdmits(host),
+    () => (getTrail().length > 0 ? close() : setRest("mark")),
   );
 
   // ---------- keyboard, doors, and cover give-way ----------
   const { clearFor, doors } = createPanelKeyboardController({
     host,
     opened,
-    leaf,
+    focusLeaf,
+    inPanel,
+    underPanel,
     onMeLists: onMe.lists,
     viewOf,
     getTrail: (get) => get(store.trailAtom),
@@ -1808,6 +1932,11 @@ export function createFloatingPanel({
     back,
     close,
     setRest,
+    restAtom,
+    isAnchored: (get) => get(panelAnchoredAtom),
+    isFolded: (get) => isFolded(get(store.atom), get),
+    canCloseRow: (get) => readRow(get(store.atom), get).canClose,
+    leafCloses: (get) => readRow(get(store.atom), get).leafCloses,
     foldItem,
     closeThreadSearch,
     leafOpensNow: (get) =>
@@ -1877,6 +2006,7 @@ export function createFloatingPanel({
   function mount() {
     keepPageSession();
     onPageModeEnter(({ keepsView }) => {
+      if (!keepsView && isPanelAnchored()) anchoredRest.set("mark");
       if (!keepsView && getTrail().length) putAway();
     });
     mountBoxMotion();
@@ -1943,7 +2073,7 @@ export function createFloatingPanel({
           () => (store.peek().opening === committedOpening ? shownView() : null),
           () =>
             pendingLeaveReply?.() && !getTrail().at(-1)?.thread && !activeSearch()
-              ? leaf
+              ? drawnPanelLeaf()
               : null,
         );
         if (!drawing) return;

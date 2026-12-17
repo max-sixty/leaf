@@ -20,7 +20,7 @@ import {
   documentStage,
 } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
-import { hasObligationSource } from "./state/obligations/source.js";
+import { hasObligationSource, questionScope } from "./state/obligations/source.js";
 import { answeredInWords } from "./records/obligations/model.js";
 import { readObligations } from "./records/obligations/place.js";
 import {
@@ -126,6 +126,7 @@ import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById, settlementsWith } from "./readings/passages.js";
+import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readPageSourceIndex,                     } from "./state/widget-output.js";
@@ -334,6 +335,10 @@ function createApplication({
       floatingPanel.clearFor(destination, landed) ?? null,
   });
   standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
+  declareContainerScope((get, container) => {
+    const held = readObligations(get, container).all;
+    return held.length === 1 ? questionScope(held[0] .id) : null;
+  });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
   // panel's thread, which a live revision carries across a patch.

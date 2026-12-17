@@ -75,7 +75,6 @@
     --lf-motion-leaf-sway: 420ms;
     --lf-motion-leaf-twirl: 420ms;
     --lf-motion-leaf-beckon: 400ms;
-    --lf-motion-leaf-pose: 400ms;
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
@@ -201,26 +200,24 @@
     padding: var(--lf-thread-pad);
     box-sizing: border-box;
     position: relative;
-    transition: opacity var(--lf-motion-disclosure);
   }
   /* While another window or a child frame holds focus (`dom/focus-targets.js`,
-     `documentHoldsKeys`), dim the resting panel's row and soften its shadow; the
-     card stays opaque so underlying page text never bleeds through, open views stay
-     at full strength, and hovering restores the row. Uses `opacity` rather than
-     `filter` so `position: fixed` descendants stay viewport-anchored (above). */
+     `documentHoldsKeys`), the resting panel drops its shadow, takes the page's paper
+     for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
+     symbols, so a reader can tell it from the panel that receives keys. An open view
+     keeps its usual look. The words keep their colour, because the status is already
+     at AA's 4.5:1 (`--lf-quiet`) and any dimming would take it below. A live sample's
+     panel shows this state whenever the page around it holds focus, so readers see it
+     often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
+     the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
+     status at 2.1:1. */
   .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
+    --lf-fp-surface: var(--lf-paper);
     .lf-fp-card {
-      box-shadow:
-        0 0 0 1px var(--lf-fp-ring),
-        var(--lf-raise-1);
+      box-shadow: 0 0 0 1px var(--lf-fp-ring);
     }
-    .lf-fp-row {
-      opacity: 0.55;
-    }
-  }
-  @media (hover: hover) {
-    .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]):hover .lf-fp-row {
-      opacity: 1;
+    .lf-fp-row svg {
+      opacity: 0.7;
     }
   }
   /* While a view stands open, one hairline, inset as far as the words, sets the row off
@@ -265,6 +262,7 @@
   .lf-fp-leaf {
     --lf-icon-action-face: var(--lf-line);
     --lf-ring-at: 0px;
+    --lf-motion-leaf-pose: 400ms;
     flex: none;
     margin-inline-start: calc(var(--lf-thread-pad) - 2px);
   }
@@ -2275,6 +2273,144 @@
     }
     .lf-fp-page {
       min-height: 44px;
+    }
+  }
+  /* ---------- anchored to a page-owned `<lf-panel-trigger>` seat ---------- */
+  /* The active `<lf-panel-trigger>` owns the trigger's outer box (`idioms.css`,
+     `panel/panel-trigger.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
+     the real `.lf-fp-leaf` button (`panel/panel-host.js`, `PanelTrigger`), so the button
+     sits as a descendant of `.lf-chrome` (matching this `@scope`, `chrome-guard.css`,
+     `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
+     properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */
+  :scope.lf-fp-seat {
+    display: flex;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    border-radius: inherit;
+    color-scheme: inherit;
+  }
+  .lf-fp-leaf[data-lf-seated] {
+    position: relative;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    margin: 0;
+    color-scheme: inherit;
+    --lf-ring-at: var(--lf-focus-ring-inset);
+    transition: opacity var(--lf-motion-disclosure);
+  }
+  .lf-fp-leaf[data-lf-seated][data-lf-unfocused] {
+    opacity: 0.55;
+  }
+  @media (hover: hover) {
+    .lf-fp-leaf[data-lf-seated][data-lf-unfocused]:hover {
+      opacity: 1;
+    }
+  }
+  .lf-fp-leaf[data-lf-seated]::after {
+    inset: 0;
+  }
+  .lf-fp-leaf[data-lf-seated] > .lf-badges {
+    inset: var(--lf-clear) var(--lf-clear) auto;
+    --lf-badge-reach: 0px;
+  }
+  .lf-fp-leaf[data-lf-seated] > .lf-badges > * {
+    box-shadow: none;
+  }
+  .lf-floating-panel[data-lf-anchored] {
+    position-anchor: --lf-panel-trigger;
+    .lf-fp-rest-box {
+      display: none;
+    }
+    .lf-fp-peek {
+      inset: auto;
+      position-anchor: --lf-panel-trigger;
+      position-area: top span-all;
+      position-try-fallbacks: flip-block;
+      justify-self: anchor-center;
+      margin: var(--lf-floating-gap) 16px;
+    }
+  }
+  .lf-floating-panel[data-lf-anchored][data-lf-rest="mark"] {
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    .lf-fp-card {
+      display: none;
+    }
+  }
+  /* `position-area` makes the remaining viewport strip above (or below on `flip-block`)
+     the containing block so `max-height` keeps long views and the comment row inside the
+     viewport without `anchor()` in `max-height`. Flooring the cap at half the space
+     outside the trigger stops a narrow strip above a wrapped header from qualifying as
+     fitting, so all three engines flip to the larger side. */
+  .lf-floating-panel[data-lf-anchored]:not([data-lf-rest="mark"]) {
+    inset: auto;
+    position-area: top span-all;
+    position-try-fallbacks: flip-block;
+    justify-self: anchor-center;
+    align-self: end;
+    margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2);
+    width: var(--lf-fp-width);
+    max-height: max(
+      100% - 2 * var(--lf-floating-gap),
+      (100dvh - anchor-size(height, var(--lf-fp-folded))) / 2 - 2 *
+        var(--lf-floating-gap)
+    );
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    .lf-fp-card {
+      --lf-fp-card-max-height: 100%;
+      min-height: 0;
+    }
+    .lf-fp-inner {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: 100%;
+    }
+    .lf-fp-row:not(:has(> .lf-fp-exit)) > .lf-fp-field:has(leaf-text:focus) {
+      margin-inline-end: calc(-1 * var(--lf-thread-pad));
+      padding-inline-end: var(--lf-thread-pad);
+      border-start-end-radius: var(--lf-r-l);
+      border-end-end-radius: var(--lf-r-l);
+    }
+    &[data-lf-open]
+      .lf-fp-row:not(:has(> .lf-fp-exit))
+      > .lf-fp-field:has(leaf-text:focus) {
+      border-start-end-radius: 0;
+    }
+    &[data-lf-long] .lf-fp-row {
+      padding-inline-end: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    }
+    /* When `flip-block` places the panel below a top trigger, keep the top edge fixed
+       during height changes so controls and row stay stationary while switching views. */
+    &[data-lf-flipped] {
+      .lf-fp-card,
+      .lf-fp-inner {
+        justify-content: flex-start;
+      }
+      &:not([data-lf-open="thread"]) {
+        .lf-fp-row {
+          background-position: bottom center;
+        }
+        .lf-fp-controls {
+          padding: var(--lf-reach-room) var(--lf-thread-pad) 3px var(--lf-fp-text-edge);
+        }
+        &[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
+          border-start-start-radius: var(--lf-r-l);
+          border-end-start-radius: 0;
+        }
+        &[data-lf-open]
+          .lf-fp-row:not(:has(> .lf-fp-exit))
+          > .lf-fp-field:has(leaf-text:focus) {
+          border-start-end-radius: var(--lf-r-l);
+          border-end-end-radius: 0;
+        }
+      }
     }
   }
   @media (forced-colors: active) {

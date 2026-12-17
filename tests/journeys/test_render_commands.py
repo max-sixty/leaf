@@ -34,6 +34,7 @@ from render_cases_layout import (
     SHOT_PAGE,
     SHOT_SRC,
     SHOTS,
+    UNMARKABLE_PAGE,
     UNPARSABLE_DIAGRAM,
     shown_frames,
     solid_png,
@@ -96,25 +97,17 @@ def test_check_render_refuses_what_only_a_browser_can_see(serve):
     # the page's, so Leaf's own panel and fields must raise none.
     assert not [f for f in clean["findings"] if f["code"] == "devtools-issue"], clean
 
-    # A box that cuts off its own words passes the static lint, and only a layout
-    # engine sees the words it loses.
-    (d / "index.html").write_text(
-        LONG_PAGE.replace(
-            "</main>",
-            "<div id='short-box' style='height: 3rem; overflow: hidden'>"
-            "<p>First of three.</p><p>Second of three.</p><p>Third of three.</p>"
-            "</div>\n</main>",
-        )
-    )
+    # Words standing in no box of their own pass the static lint, and only a layout
+    # engine sees that no comment or mark has anywhere to land on them.
+    (d / "index.html").write_text(UNMARKABLE_PAGE)
     broken = gate()
     assert broken.returncode == 1, broken.stderr
     report = json.loads(broken.stdout)
     assert report["status"] == 1
     assert report["browser"]["asked"] == report["browser"]["ran"] == ["render check"]
     assert report["browser"]["browser"] == "Chrome"
-    [cut] = [f for f in report["findings"] if f["code"] == "clipped-content"]
-    assert cut["widths"] == [360, 1920], report
-    assert cut["severity"] == "error" and cut["values"]["down"] > 0, cut
+    [ghost] = [f for f in report["findings"] if f["code"] == "unmarkable"]
+    assert ghost["at"] == "<div id=ghost>" and ghost["severity"] == "error", report
     screens = report["browser"]["screens"]
     into = Path(screens["directory"])
     names = {name for view in screens["views"] for name in view["files"]}

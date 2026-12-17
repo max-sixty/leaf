@@ -2341,6 +2341,102 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
         assert custom[1]["bottom"] <= custom[2]["top"] + 1, custom
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, engine):
+    """`.lf-compare` keeps matching child bands level across columns when one side wraps,
+    even with `align-items: start` on the grid, ignores non-rendered children such as
+    `<template>` and `[hidden]` siblings, keeps `.lf-tag` pills and `<lf-sample>` gutters
+    at their own size, falls back cleanly at seven or more children, and stacks to one
+    column when narrow."""
+    body = """<h1>Comparison</h1>
+<div id="pair" class="lf-compare">
+  <section id="pair-a" class="pane">
+    <header id="pair-a-h">Current</header>
+    <div id="pair-a-b" style="height:40px">Short body</div>
+  </section>
+  <section id="pair-b" class="pane">
+    <header id="pair-b-h">Candidate with a much longer metadata line that wraps across several rows inside a narrow pane</header>
+    <div id="pair-b-b" style="height:120px">Tall body</div>
+  </section>
+  <section id="pair-hidden" hidden><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div></section>
+</div>
+<fieldset id="choices" class="lf-compare">
+  <legend>Timing</legend>
+  <article id="ch-a" class="card">
+    <label><input type="radio" name="t" value="a" checked> Crisp</label>
+    <small class="lf-tag" id="ch-a-tag">220 ms</small>
+    <template><p>ignored</p></template>
+    <div id="ch-a-b" style="height:30px">A</div>
+  </article>
+  <article id="ch-b" class="card">
+    <label><input type="radio" name="t" value="b"> Much longer candidate label wrapping onto another line here</label>
+    <small class="lf-tag" id="ch-b-tag">300 ms</small>
+    <template><p>ignored</p></template>
+    <div id="ch-b-b" style="height:60px">B</div>
+  </article>
+</fieldset>
+<div id="samples" class="lf-compare">
+  <figure><figcaption>Short</figcaption><lf-sample id="smp-a" label="a"><div style="height:40px">A</div></lf-sample></figure>
+  <figure><figcaption>Longer sample caption wrapping onto multiple lines here right now</figcaption><lf-sample id="smp-b" label="b"><div style="height:140px">B</div></lf-sample></figure>
+</div>
+<div id="seven" class="lf-compare">
+  <div id="s7-a"><div id="s7-1">1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div id="s7-7">7</div></div>
+  <div id="s7-b"><div>1</div><div>2</div></div>
+</div>
+<div id="auto" class="lf-compare" data-width="available">
+  <div id="auto-a"><div>Short</div><div>A</div></div>
+  <div id="auto-b"><div>Longer</div><div>B</div></div>
+</div>"""
+    head = """<style>
+#pair, #choices, #samples, #seven {
+  max-inline-size: 520px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#pair { align-items: start; }
+.pane { border: 1px solid var(--lf-rule); }
+.pane > header { padding: 6px; border-bottom: 1px solid var(--lf-rule); }
+.card { row-gap: 8px; }
+</style>"""
+    driver = request.getfixturevalue(engine)
+    page = open_page(driver, serve(leaf_page("compare", body, head=head)))
+    resized(page, 1024, 900)
+    rendered(page)
+    geom = page.evaluate("""() => {
+      const r = id => {
+        const b = document.getElementById(id).getBoundingClientRect();
+        return {l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height};
+      };
+      return {
+        pairAH: r('pair-a-h'), pairBH: r('pair-b-h'),
+        pairAB: r('pair-a-b'), pairBB: r('pair-b-b'),
+        chAB: r('ch-a-b'), chBB: r('ch-b-b'),
+        chATag: r('ch-a-tag'), chA: r('ch-a'),
+        choicesBorder: getComputedStyle(document.getElementById('choices')).borderTopWidth,
+        smpA: r('smp-a'), smpB: r('smp-b'),
+        s71: r('s7-1'), s77: r('s7-7'),
+        autoA: r('auto-a'), autoB: r('auto-b'),
+      };
+    }""")
+    assert geom["pairAH"]["b"] == pytest.approx(geom["pairBH"]["b"], abs=0.5), geom
+    assert geom["pairAB"]["t"] == pytest.approx(geom["pairBB"]["t"], abs=0.5), geom
+    assert geom["pairAH"]["h"] > 45, f"expected wrapped header: {geom['pairAH']}"
+    assert geom["chAB"]["t"] == pytest.approx(geom["chBB"]["t"], abs=0.5), geom
+    assert geom["chATag"]["w"] < geom["chA"]["w"] * 0.6, geom
+    assert geom["choicesBorder"] == "0px", geom["choicesBorder"]
+    assert geom["smpA"]["t"] == pytest.approx(geom["smpB"]["t"], abs=0.5), geom
+    assert geom["smpA"]["h"] < geom["smpB"]["h"] - 40, geom
+    assert geom["s77"]["l"] == pytest.approx(geom["s71"]["l"], abs=0.5), geom
+    assert geom["s77"]["t"] > geom["s71"]["b"], geom
+    assert geom["autoB"]["l"] >= geom["autoA"]["r"], geom
+    resized(page, 390, 844)
+    rendered(page)
+    narrow = page.evaluate("""() => {
+      const r = id => document.getElementById(id).getBoundingClientRect().toJSON();
+      return {a: r('auto-a'), b: r('auto-b')};
+    }""")
+    assert narrow["b"]["top"] >= narrow["a"]["bottom"], narrow
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_table_of_prose_wraps_inside_its_box_in_every_engine(request, serve, engine):
     """A table whose cells hold sentences wraps them inside the box it stands in, and

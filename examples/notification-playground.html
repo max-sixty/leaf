@@ -49,16 +49,10 @@
       }
 
       .notification-demo-candidates {
-        display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-rows: auto 1fr;
         font: var(--lf-font-ui);
-        gap: var(--lf-sp-3);
-        align-items: start;
         height: 100%;
-        min-width: 0;
-        margin: 0;
-        padding: 0;
-        border: 0;
       }
 
       .notification-demo-candidates > legend {
@@ -70,13 +64,9 @@
       /* Each format is a card the user selects by pressing it; the chosen one wears the
          accent. */
       .notification-demo-candidate {
-        display: grid;
-        grid-template-rows: auto 1fr;
-        gap: var(--lf-sp-2);
+        row-gap: var(--lf-sp-2);
         box-sizing: border-box;
         height: 100%;
-        min-width: 0;
-        margin: 0;
         padding: var(--lf-sp-3);
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
@@ -383,7 +373,7 @@
               beside its preview.
             </p>
             <div id="notification-simulator">
-              <fieldset id="format" class="notification-demo-candidates">
+              <fieldset id="format" class="lf-compare notification-demo-candidates">
                 <legend>Format</legend>
                 <figure class="notification-demo-candidate" id="format-banner">
                   <div class="notification-demo-caption">

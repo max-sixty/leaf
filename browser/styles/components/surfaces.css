@@ -217,8 +217,8 @@ a[data-lf-external]::after,
  * same object at rest — one ground, one ink, one corner, one size — and the user has
  * to press one to find out.
  *
- * The marker is the runtime's own, not a new one: `offer` and `selectableOffer` write
- * data-lf-offer on everything a widget builds to be worked, and three other passes
+ * The marker is the runtime's own, not a new one: `offerAttributes` and
+ * `selectableAttributes` write data-lf-offer on everything a widget builds to be worked, and three other passes
  * ask it (print, the drag guard, the render check). So the hand, the ground under the
  * aim, and the focus ring are stated once against that attribute rather than restated by
  * each widget's rules — which is what makes them a layer fact. A widget family that
@@ -265,11 +265,11 @@ a[data-lf-external]::after,
  *
  * The value and not the bare attribute, because `offer` writes two different facts into
  * one dataset key: "button" or a native choice's input type for a press it built, the
- * role for a `selectableOffer`, and the empty string for everything else it makes — the
+ * role for a `selectableAttributes` span, and the empty string for everything else it makes — the
  * draft's controls row, its history
  * disclosure, its edit box, a generated form. Those are chrome a widget injected, not
  * things to press, and the bare attribute put the hand on a textarea and a wrapper div.
- * The distinction is the one `offer` already draws; this reads it rather than keeping a
+ * The distinction is the one `offerAttributes` already draws; this reads it rather than keeping a
  * list of the tags and roles that count, so a role a widget reaches for next year is a
  * pressable the day its module names it.
  *

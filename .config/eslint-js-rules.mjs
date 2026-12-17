@@ -252,7 +252,6 @@ const EFFECT_UI_METHODS = new Set([
   "children",
 ]);
 const SELECTABLE_FACE = new Map([
-  ["selectableOffer", 3],
   ["selectableAttributes", 2],
 ]);
 

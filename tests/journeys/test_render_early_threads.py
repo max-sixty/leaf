@@ -25,7 +25,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 EARLY_PAGE = leaf_page(
     "Early comments",
@@ -300,7 +300,7 @@ def test_an_early_touch_comment_returns_its_words_when_delivery_is_refused(
     expect(editor).to_have_js_property("value", words)
     assert stored_draft_text(page, "general") == words
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_have_text(
-        "Couldn't save the comment — The cold comment was refused before append"
+        "Comment not saved — The cold comment was refused before append"
     )
     assert not [
         event

@@ -42,7 +42,7 @@ browsers.
 """
 
 from leaf.base.findings import Finding
-from leaf.log.events import taken_back
+from leaf.log.events import withdrawn_ids
 from leaf.log.thread_context import event_threads
 from leaf.source.registry.kernel import kinds_declaring
 
@@ -101,7 +101,7 @@ def unread_content(
     """
     marked = set()
     latest_move: dict[str, int] = {}
-    withdrawn = taken_back(events)
+    withdrawn = withdrawn_ids(events)
     for event in events:
         if event["kind"] == "read":
             marked.update(

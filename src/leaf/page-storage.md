@@ -13,21 +13,22 @@ the name below with its `since` before the suffix, as `drafts@51.json`, so a Lea
 one shape never reads or replaces another's. A state-home record whose pages are gone
 is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`).
 
-- `index.html` — the author's mutable document. The server validates it before
-  activation and never serves it directly. An invalid save creates no revision, leaves
-  the previous revision live, and shows its diagnostic in page state and the browser.
+- `index.html` — the saved source, the document the author edits. The server
+  validates it before activation and never serves it directly. An invalid save
+  creates no revision, leaves the previous revision live, and shows its diagnostic in
+  page state and the browser.
 
-- `revisions/rN-H.html` — the marker of one valid save, where N is the activation order
-  and H the first 16 hex characters of the artifact manifest's digest. Its sibling
-  `revisions/rN-H/` holds everything the page's author owns in that revision, durable
-  before the marker appears: the document, its own declarations and modules, its
+- `revisions/rN-H.html` — the marker of one revision, a changed valid save once
+  activated, where N is the activation order and H the first 16 hex characters of the
+  artifact manifest's digest. Its sibling `revisions/rN-H/` holds everything the
+  page's author owns in that revision, durable before the marker appears: the document, its own declarations and modules, its
   media references, and the layer selection its manifest names. The serving Leaf
   supplies the runtime and the layer (`runtime_selection.py`). Identical artifacts
   reuse a revision, and a bundle hard-links the resources whose bytes the previous
   revision captured, so no file is written in place (`revision_artifact.py`).
 
-- `/versions/v1.html…` — virtual addresses. Each `note` event maps a version to its
-  immutable revision, which the server renders at the version's URL, so a pinned
+- `/versions/v1.html…` — virtual addresses. Each `version` event maps a stamped
+  version to its immutable revision, which the server renders at the version's URL, so a pinned
   version never moves as later saves go live. A static-site build may write these
   responses out as disposable delivery output, never an authority.
 
@@ -63,7 +64,7 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   page state or acknowledgement.
 
 - `observations/` — gzipped archives of older diagnostic traces rotated out of
-  `observations.jsonl` (`interaction_log.py`), read through `read_interactions`.
+  `observations.jsonl` (`observation_log.py`), read through `read_observations`.
 
 - `user-views.json` — replaceable observations of the user's browser views, and when a
   document last showed the page (`user_views.py`). They are context for the author, not
@@ -145,13 +146,13 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 - `<state-home>/render-readings/<page-key>.json` — the page's latest render check
   (`render_reading.py`), for its server (`handover_pass.py`), for the
   parts `leaf page state` lists and for the parts `leaf thread create --part` and
-  `leaf thread reply --part` take. No page's fold reads it, and without it a version is
+  `leaf thread reply --part` take. No page's fold reads it, and without it a revision is
   read again. `page init` on a fresh page removes the prior reading across shapes.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — disposable single-pass visual-parts
   cache written by on-demand `drawn_anchor.drawn_visuals` (targeted
   `leaf page state <page> <visual-id>` and `thread create`/`reply --part`), kept
-  separate from `render-readings` so caching visuals never marks a version render-checked
+  separate from `render-readings` so caching visuals never marks a revision render-checked
   for `handover_pass.py`.
 
 ## Revision delivery
@@ -162,9 +163,9 @@ revision manifest's `executable` digest decides whether an open tab patches its
 document or replaces it (`revision_artifact.py`). The browser compares the two
 authored DOM baselines to decide which widgets a patch keeps (`features/version.js`).
 
-A publication that also changes the log stages its bundle, names it in its first
+An activation that also changes the log stages its bundle, names it in its first
 admitted event, and writes the revision marker last, and the next page transaction
-finishes one that was interrupted (`revision_publication.py`).
+finishes one that was interrupted (`revision_activation.py`).
 
 ## Page state
 
@@ -207,7 +208,7 @@ holds the trace lock at its deadline-sensitive handoff. Unobserved output, time
 or token usage stays unknown. A time, distribution or total computed from the logs belongs in the
 query that needs it.
 
-`interaction_log.py` writes and reads the trace. `leaf page interactions` reads
+`observation_log.py` writes and reads the trace. `leaf page observations` reads
 one page, `leaf-dev logs` answers timing and usage questions, and
 `leaf session-review` surveys the local state home. A snapshot such as
 `user-views.json` answers what is current. Its latest value cannot establish

@@ -17,7 +17,7 @@ from interact_support import (
     leaf,
     page_packages,
     page_state,
-    publish,
+    stamp_version,
 )
 
 from leaf.agents import thread as thread_model
@@ -25,7 +25,7 @@ from leaf.base import files as files_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_gate import preview as render_gate_model
+from leaf.pages.render_check import preview as render_check_model
 from leaf.records import reports as reports_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import structure as structure_model
@@ -46,7 +46,7 @@ def test_init_allows_a_log_the_incoming_layer_no_longer_speaks(page_dir):
             '<h2>Plan</h2><lf-draft id="d1"><pre>A decision.</pre></lf-draft>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {
@@ -54,7 +54,7 @@ def test_init_allows_a_log_the_incoming_layer_no_longer_speaks(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "d1",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"decision": "approved"},
             "meaning": {
                 "scope": "page",
@@ -85,7 +85,7 @@ def test_init_revendors_over_a_record_the_running_contract_would_not_admit(
     """A record shape is not a gap re-vendoring creates, unlike the dropped token and
     retired verb above: admission is the schema's only reader, and the logged event
     replays the same either way."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {
@@ -115,7 +115,7 @@ def test_init_allows_a_destination_schema_that_rejects_recorded_values(page_dir)
         "</section>", '<lf-local id="local-choice" value="a">Local</lf-local></section>'
     )
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
     append_command(
         page_dir,
         {
@@ -123,7 +123,7 @@ def test_init_allows_a_destination_schema_that_rejects_recorded_values(page_dir)
             "author": "user",
             "revision": files_model.latest_revision(page_dir),
             "widget": "local-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "first"},
         },
     )
@@ -147,7 +147,7 @@ def test_init_allows_a_logged_report_the_incoming_layer_no_longer_speaks(page_di
             "<strong>Parse</strong></lf-test-task></lf-test-tasks></section>",
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert leaf("page", "report", page_dir, "t1", "status", "value=done").exit_code == 0
 
     registry = vocabulary(page_dir)
@@ -173,7 +173,7 @@ def test_init_allows_a_logged_report_the_incoming_layer_no_longer_speaks(page_di
 def test_init_allows_to_orphan_a_logged_visual_anchor(page_dir):
     """A provider can remove a visual target without deleting its original comment."""
     (page_dir / "index.html").write_text(FLOW_PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {
@@ -212,7 +212,7 @@ def test_a_preview_keeps_its_contract_while_revendoring_completes(page_dir):
         1,
         url="/",
     )
-    with render_gate_model.preview_server(page_dir, snapshot) as url:
+    with render_check_model.preview_server(page_dir, snapshot) as url:
         status, captured = fetch(url, token=None)
         assert status == 200
         vendoring_model.cmd_init(page_dir, page_packages()[:-1])
@@ -226,7 +226,7 @@ def test_revendoring_serializes_with_a_worker_report_entering_the_log(
     page_dir, monkeypatch
 ):
     _tasks_version(page_dir, "active")
-    publish(page_dir)
+    stamp_version(page_dir)
     registry = vocabulary(page_dir)
     task = registry["lf-test-task"]
     task.pop("verbs")
@@ -255,13 +255,13 @@ def test_revendoring_serializes_with_a_worker_report_entering_the_log(
 @pytest.mark.parametrize("in_sample", [False, True])
 def test_message_markup_uses_the_current_layer(page_dir, in_sample):
     """Current markup admission does not inventory old document vocabularies."""
-    publish(page_dir)
+    stamp_version(page_dir)
     overlay = page_dir.parent / ".leaf"
     overlay.mkdir(parents=True)
     local = element_declaration("lf-local-thread")
     (overlay / "registry.json").write_text(json.dumps({"lf-local-thread": local}))
     vendoring_model.cmd_init(page_dir, selected=(*page_packages(), "./.leaf"))
-    publish(page_dir)
+    stamp_version(page_dir)
     markup = '<lf-local-thread id="local">Choose locally.</lf-local-thread>'
     if in_sample:
         markup = f'<template id="practice" data-sample>{markup}</template>'
@@ -304,7 +304,7 @@ def test_revendoring_can_change_thread_widget_vocabulary(
                 "author": "user",
                 "revision": 1,
                 "widget": "thread-choice",
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 "answered": action == "choose",
             },
@@ -345,8 +345,8 @@ def test_revendoring_can_change_thread_widget_vocabulary(
     browser = page_state(page_dir)["browser"]
     choice = {"form": "choice", "chosen": ["My answer"]}
     [view] = browser["views"].values()
-    assert view["undo"][0]["gesture"] == choice
-    assert [r["gesture"] for r in browser["history"] if r["kind"] == "action"] == [
+    assert view["undo"][0]["action"] == choice
+    assert [r["action"] for r in browser["history"] if r["kind"] == "action"] == [
         choice,
         {"form": "add", "words": "My answer"},
     ]
@@ -363,7 +363,7 @@ def test_revendoring_checks_the_effective_page_owned_vocabulary(page_dir):
             '<lf-local id="local-choice" value="author">Local</lf-local></section>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_command(
         page_dir,
         {
@@ -371,7 +371,7 @@ def test_revendoring_checks_the_effective_page_owned_vocabulary(page_dir):
             "author": "user",
             "revision": files_model.latest_revision(page_dir),
             "widget": "local-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "user"},
         },
     )

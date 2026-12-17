@@ -810,10 +810,19 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     judged = []
 
     def judge(
-        pages, widths, prompt, schema, evidence, *, handovers, harness=None, model=None
+        pages,
+        widths,
+        prompt,
+        schema,
+        evidence,
+        *,
+        handovers,
+        harness=None,
+        model=None,
+        hide_panel=False,
     ):
         assert evidence.parent == tmp_path / "out" / "judgments"
-        judged.append((set(pages), prompt, set(schema["properties"])))
+        judged.append((set(pages), prompt, set(schema["properties"]), hide_panel))
         if "overall" not in schema["properties"]:
             return {
                 "output": {
@@ -880,14 +889,38 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         )
         return judging, results
 
-    # Each pair is judged in both presentation orders, and the report counts a
-    # winner both orders name, by column. The author that did not complete keeps
-    # its place, and its pair is unscored.
+    # Each pair is judged under every persona in both presentation orders, and the
+    # report counts a winner both orders name, by column. The author that did not
+    # complete keeps its place, and its pair is unscored.
+    personas = list(regrade.DEFINITION["personas"])
+    assert len(personas) >= 2
     judging, results = graded("pair", {})
     assert [
         [reference["column"] for reference in result["testCase"]["metadata"]["saved"]]
         for result in results
-    ] == [[base, head], [head, base]] * 2
+    ] == [[base, head], [head, base]] * (2 * len(personas))
+    assert [
+        (
+            result["testCase"]["description"],
+            result["testCase"]["metadata"]["persona"],
+            result["testCase"]["metadata"]["order"],
+            result["testCase"]["assert"][0]["config"]["persona"],
+        )
+        for result in results[: 2 * len(personas)]
+    ] == [
+        (
+            f"document-live-status · pair 1 · {persona} · order {order}",
+            persona,
+            order,
+            persona,
+        )
+        for persona in personas
+        for order in (1, 2)
+    ]
+    for index, persona in enumerate(personas):
+        assert judged[index * 2][1].startswith(
+            f"{regrade.DEFINITION['personas'][persona]}\n\nYou are judging two web pages"
+        )
     assert head in results[1]["gradingResult"]["componentResults"][0]["reason"]
     assert judged[0][0] == {
         f"{position}{suffix}"
@@ -897,34 +930,63 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert {"evidence", "decisions", "layout", "comment", "applied", "overall"} <= (
         judged[0][2]
     )
-    (source, pair), (_, unscored) = eval_report.pair_records((judging,))
-    assert source == judging / "results.json"
-    assert pair["status"] == "complete" and pair["winner"] == head
-    assert pair["orders"][1]["defects"] == {base: ["Clipped table"], head: []}
-    assert unscored["status"] == "unscored" and unscored["orders"] == [None, None]
+    assert all(not hide for _, _, _, hide in judged)
+    records = eval_report.pair_records((judging,))
+    assert len(records) == 2 * len(personas)
+    scored = [
+        pair
+        for source, pair in records
+        if pair["pair"] == 1 and source == judging / "results.json"
+    ]
+    unscored = [pair for _, pair in records if pair["pair"] == 2]
+    assert [pair["persona"] for pair in scored] == personas
+    assert all(
+        pair["status"] == "complete"
+        and pair["winner"] == head
+        and pair["orders"][1]["defects"] == {base: ["Clipped table"], head: []}
+        for pair in scored
+    )
+    assert [pair["persona"] for pair in unscored] == personas
+    assert all(
+        pair["status"] == "unscored" and pair["orders"] == [None, None]
+        for pair in unscored
+    )
     assert eval_report.run_samples((judging,)) == {}
 
+    before = len(judged)
     judging, _ = graded("discovery", {"focus": "Investigate long decision premises"})
-    pages, prompt, _ = judged[-1]
+    pages, prompt, _, _ = judged[-1]
     assert pages == {"page", "page_before_decision", "page_before_revision"}
     assert "Investigate long decision premises" in prompt
+    assert all(not hide for _, _, _, hide in judged[before:])
     section = eval_report.discovery_section(tmp_path / "report", (judging,))
     assert section.count("Desktop navigation.") == 3
 
-    # Single-turn authoring runs select `pair_single`, while multi-turn runs
-    # without a decision still keep `pair`; both reach `eval report`.
-    for tag, author_phases, expected, excluded in (
+    # Only single-turn runs without a decision select `pair_single` and hide the panel.
+    for tag, author_phases, decision_task, expected, excluded, hides in (
         (
             "pair-single",
             [1],
+            None,
             {"evidence", "hierarchy", "interaction", "proportion", "overall"},
             {"comment", "applied"},
+            True,
         ),
         (
             "pair-two-turn-no-decision",
             [1, 2],
+            None,
             {"evidence", "decisions", "layout", "comment", "applied", "overall"},
             {"hierarchy", "proportion"},
+            False,
+        ),
+        (
+            "pair-single-decision",
+            [1],
+            "Pick one.",
+            {"evidence", "decisions", "layout", "comment", "applied", "overall"},
+            {"hierarchy", "proportion"},
+            False,
         ),
     ):
         before = len(judged)
@@ -932,19 +994,140 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
             tmp_path / tag,
             comparison={
                 "brief": "Build a quick dashboard.",
-                "decision_task": None,
+                "decision_task": decision_task,
                 "phases": {"": str(author_phases[-1])},
                 "author_phases": author_phases,
                 "widths": {"desktop": [1280, 800]},
             },
         )
         judging, _ = graded("pair", {}, source=variant, tag=f"{tag}-judged")
-        schemas = [props for _, _, props in judged[before:]]
-        assert schemas and all(
-            expected <= props and not (excluded & props) for props in schemas
+        calls = judged[before:]
+        assert len(calls) == 2 * len(personas)
+        assert all(
+            expected <= props and not (excluded & props) and hide is hides
+            for _, _, props, hide in calls
         )
-        (_, variant_pair), _ = eval_report.pair_records((judging,))
-        assert variant_pair["status"] == "complete" and variant_pair["winner"] == head
+        if tag == "pair-single":
+            assert judged[before][1].startswith(
+                f"{regrade.DEFINITION['personas'][personas[0]]}\n\nYou are judging two single-turn"
+            )
+        variant_scored = [
+            pair
+            for _, pair in eval_report.pair_records((judging,))
+            if pair["pair"] == 1
+        ]
+        assert [pair["persona"] for pair in variant_scored] == personas
+        assert all(
+            pair["status"] == "complete" and pair["winner"] == head
+            for pair in variant_scored
+        )
+
+
+def test_pair_report_separates_personas(tmp_path):
+    """`report` groups pair verdicts by persona, renders sorted chart personas with a
+    legend, and numbers unjudged pairs after the max judged pair number rather than the
+    persona-expanded row count."""
+    from html import unescape
+
+    import turbohtml
+
+    from leaf_dev.commands.eval import report as eval_report
+
+    def row(persona: str, order: int, winner: str) -> dict:
+        refs = [
+            {"column": c, "sample": f"{c}-0"}
+            for c in (("html", "leaf") if order == 1 else ("leaf", "html"))
+        ]
+        meta = {
+            "judgment": "pair",
+            "subject": "triage",
+            "pair": 1,
+            "persona": persona,
+            "order": order,
+            "saved": refs,
+        }
+        out = {
+            "status": "complete",
+            "overall": "A" if refs[0]["column"] == winner else "B",
+            "margin": "clear",
+            "defects_A": [],
+            "defects_B": [],
+            "reason": winner,
+        }
+        return {
+            "id": f"{persona}-{order}",
+            "testCase": {"metadata": meta},
+            "gradingResult": {
+                "componentResults": [{"metadata": {"judge": {"output": out}}}]
+            },
+        }
+
+    judging = tmp_path / "judging"
+    judging.mkdir()
+    cases = [("low-ceremony", "leaf"), ("clarity-first", "html")]
+    (judging / "results.json").write_text(
+        json.dumps(
+            {"results": {"results": [row(p, o, w) for p, w in cases for o in (1, 2)]}}
+        )
+    )
+    records = eval_report.pair_records((judging,))
+    assert {(r["persona"], r["status"], r["winner"]) for _, r in records} == {
+        (p, "complete", w) for p, w in cases
+    }
+
+    page = tmp_path / "report"
+    page.mkdir()
+    found = {
+        "triage": {
+            c: [
+                {
+                    "sample": f"{c}-0",
+                    "identity": c * 4,
+                    "work": tmp_path / c,
+                    "diagnostics": {"condition": c},
+                }
+            ]
+            for c in ("html", "leaf")
+        }
+    }
+    rendered = eval_report.judge_preferences(page, records, found, None)
+    assert [
+        tuple(cell.text for cell in tr.select("th, td"))[:2]
+        for tr in turbohtml.parse_fragment(rendered, context="main").select(
+            "#preference-outcomes tbody tr"
+        )
+    ] == [("triage", "clarity-first"), ("triage", "low-ceremony")]
+    assert 'legend: true, domain: ["clarity-first", "low-ceremony"]' in unescape(
+        rendered
+    )
+
+    assert (
+        eval_report.pair_label(3, {"pair": 1, "persona": "clarity-first"}),
+        eval_report.pair_label(2, None),
+    ) == ("Pair 1 · clarity-first", "Pair 2")
+    columns = run_samples((saved_run(tmp_path / "saved"),))["document-live-status"]
+    judged = [
+        {
+            "subject": "document-live-status",
+            "pair": 1,
+            "persona": p,
+            "samples": {
+                c: f"document-{c.split('/')[1]}-{i}"
+                for i, c in enumerate(sorted(columns))
+            },
+            "orders": [None, None],
+            "status": "unscored",
+            "winner": None,
+        }
+        for p in ("clarity-first", "low-ceremony")
+    ]
+    task_html = eval_report.task_section(page, "document-live-status", columns, judged)
+    anchor = eval_report.task_anchor("document-live-status")
+    assert "Pairwise judgments (per pair and persona):" in task_html
+    assert (
+        f'<section id="{anchor}-pair-3"><h3>Pair 2: Compare the outputs</h3>'
+        in task_html
+    )
 
 
 def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatch):
@@ -1233,12 +1416,14 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
     ).read_bytes() == alpha_leaf_first.read_bytes()
 
     def write_judge_run(
-        name: str, model: str, verdicts: dict[str, tuple[str, str]]
+        name: str, model: str, verdicts: list[tuple[str, str, str, str]]
     ) -> Path:
         run_dir = tmp_path / name
         run_dir.mkdir()
         jresults = []
-        for idx, (subject, (winner_cond, margin)) in enumerate(verdicts.items(), 1):
+        pair_numbers: dict[str, int] = {}
+        for subject, persona, winner_cond, margin in verdicts:
+            idx = pair_numbers.setdefault(subject, len(pair_numbers) + 1)
             refs = {
                 cond: {
                     "run": str(authored),
@@ -1255,12 +1440,13 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
                 win_pos = "A" if (order == 1) == (winner_cond == "leaf") else "B"
                 jresults.append(
                     {
-                        "id": f"{name}-{subject}-{order}",
+                        "id": f"{name}-{subject}-{persona}-{order}",
                         "testCase": {
                             "metadata": {
                                 "judgment": "pair",
                                 "subject": subject,
                                 "pair": idx,
+                                "persona": persona,
                                 "order": order,
                                 "saved": saved,
                             }
@@ -1294,16 +1480,17 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
     codex_run = write_judge_run(
         "judge-codex",
         "gpt-6.3-astra",
-        {
-            "beta-html-win": ("html", "clear"),
-            "gamma-mixed": ("html", "slight"),
-            "alpha-leaf-win": ("leaf", "clear"),
-        },
+        [
+            ("beta-html-win", "low-ceremony", "html", "clear"),
+            ("gamma-mixed", "low-ceremony", "html", "slight"),
+            ("alpha-leaf-win", "low-ceremony", "leaf", "clear"),
+            ("alpha-leaf-win", "clarity-first", "leaf", "clear"),
+        ],
     )
     gemini_run = write_judge_run(
         "judge-gemini",
         "gemini-4-neon-xhigh",
-        {"gamma-mixed": ("leaf", "slight")},
+        [("gamma-mixed", "clarity-first", "leaf", "slight")],
     )
 
     res = CliRunner().invoke(
@@ -1335,8 +1522,12 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
         ) == anchors_before[title]
         assert str(link.attrs["href"]).endswith("-view")
     assert [s.text.strip() for s in rows[1].select(".visual-pair-verdict > small")] == [
-        "gemini-4-neon-xhigh",
-        "gpt-6.3-astra",
+        "gemini-4-neon-xhigh · clarity-first",
+        "gpt-6.3-astra · low-ceremony",
+    ]
+    assert [s.text.strip() for s in rows[2].select(".visual-pair-verdict > small")] == [
+        "gpt-6.3-astra · clarity-first",
+        "gpt-6.3-astra · low-ceremony",
     ]
     assert [tag.text.strip() for tag in rows[1].select(".lf-tag")] == [
         "Leaf slight",
@@ -1352,6 +1543,18 @@ def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
     ) == eval_report.visual_pairs(
         page, eval_report.pair_records((gemini_run, codex_run)), found
     )
+
+    single_judge = turbohtml.parse_fragment(
+        eval_report.visual_pairs(page, eval_report.pair_records((codex_run,)), found),
+        context="main",
+    )
+    assert "judge: gpt-6.3-astra" in single_judge.text
+    assert [
+        s.text.strip()
+        for s in single_judge.select("tbody > tr")[2].select(
+            ".visual-pair-verdict > small"
+        )
+    ] == ["clarity-first", "low-ceremony"]
 
     all_ids = [str(el.attrs["id"]) for el in doc.select("[id]")]
     assert not [ident for ident, count in Counter(all_ids).items() if count > 1]
@@ -2716,12 +2919,12 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
     page_dir, tmp_path
 ):
     """`comment_answer` returns edited reply text and handles `no_reply` and emoji."""
-    from interact_support import append_command, publish
+    from interact_support import append_command, stamp_version
 
     from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, arrangement_eval, eval_pages
 
-    publish(page_dir)
+    stamp_version(page_dir)
     sample = tmp_path / "sample"
     sample.mkdir()
     run = eval_pages.Run("document", ROOT, sample, tmp_path / "shots")
@@ -2770,12 +2973,12 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     page_dir, tmp_path, monkeypatch
 ):
     """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
-    from interact_support import append_command, publish
+    from interact_support import append_command, stamp_version
 
     from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, arrangement_eval
 
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def fake_author(run, _cwd):
         (run.directory / "stream.jsonl").write_text(
@@ -2843,12 +3046,12 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     """`delivery_eval` reads folded edited text and handles `no_reply` and emoji."""
     from contextlib import contextmanager
 
-    from interact_support import append_command, publish
+    from interact_support import append_command, stamp_version
 
     from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, delivery_eval
 
-    publish(page_dir)
+    stamp_version(page_dir)
     work = tmp_path / "work"
     work.mkdir()
     scratch_dir = tmp_path / "scratch"
@@ -2933,3 +3136,70 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     assert delivered["metadata"]["texts"]["2"] == ""
     assert delivered["metadata"]["texts"]["3"] == "👍"
     assert all(delivered["metadata"]["checks"][f"replied-{i}"] for i in (1, 2, 3))
+
+
+def test_judge_pages_hides_leaf_panel_via_init_script(tmp_path, monkeypatch):
+    import shlex
+
+    from leaf_dev import ROOT, eval_pages
+
+    leaf_page, html_page = tmp_path / "leaf", tmp_path / "html"
+    arms.run_leaf(ROOT, tmp_path / "state", "page", "init", str(leaf_page), check=True)
+    (leaf_page / "index.html").write_text(
+        "<!doctype html><html><head><title>L</title></head>"
+        '<body><main class="layout-column"><h1 id="h">Hi</h1></main></body></html>'
+    )
+    html_page.mkdir()
+    (html_page / "index.html").write_text(
+        '<!doctype html><div class="lf-floating-panel">Keep</div>'
+        "<script>const sheet = 1; window.__ok = sheet;</script>"
+    )
+    pages = {
+        "leaf": {"page": leaf_page, "payload": ROOT, "condition": "leaf"},
+        "html": {"page": html_page, "payload": ROOT, "condition": "html"},
+    }
+    read_panel = (
+        "() => new Promise((r) => {"
+        " const f = () => { const e = document.querySelector('.lf-floating-panel');"
+        " return e && (r({d: getComputedStyle(e).display, ok: window.__ok ?? null}), 1); };"
+        " if (!f()) new MutationObserver((_, o) => f() && o.disconnect())"
+        ".observe(document.documentElement, {childList: true, subtree: true}); })"
+    )
+    observed: dict = {}
+
+    def fake_agent(cwd, instructions, *_a, env, **_kw):
+        cfg = json.loads((cwd / "browser.json").read_text())["browser"]
+        observed["cfg"] = cfg
+        if "initScript" in cfg:
+            assert Path(cfg["initScript"][0]).is_file()
+            prefix = "Use this browser CLI: "
+            cmd = shlex.split(instructions.splitlines()[1].removeprefix(prefix))
+            urls = json.loads(instructions.split("Pages:\n", 1)[1].splitlines()[0])
+
+            def run(*args: str) -> str:
+                return subprocess.run(
+                    [*cmd, "-s=p", *args],
+                    cwd=cwd,
+                    env=arms.environment(**env),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout
+
+            run("open", urls["leaf"], "--config", str(cwd / "browser.json"))
+            for key in ("leaf", "html"):
+                if key == "html":
+                    run("goto", urls[key])
+                out = run("eval", read_panel).split("### Result\n", 1)[1]
+                observed[key] = json.loads(out.split("\n### ", 1)[0])
+        raise RuntimeError("probed")
+
+    monkeypatch.setattr(eval_pages, "run_agent", fake_agent)
+    for name, hide in (("on", True), ("off", False)):
+        res = eval_pages.judge_pages(
+            pages, {}, "Check.", {}, tmp_path / name, hide_panel=hide
+        )
+        assert res["error"] == "probed"
+    assert observed["leaf"]["d"] == "none"
+    assert observed["html"] == {"d": "block", "ok": 1}
+    assert "initScript" not in observed["cfg"]

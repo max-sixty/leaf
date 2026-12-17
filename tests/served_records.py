@@ -106,7 +106,7 @@ BOTH_SIDES = (
     {
         "kind": "action",
         "widget": "ship",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["ship-now"]},
         "answered": True,
     },
@@ -253,7 +253,7 @@ def build() -> dict:
                     {
                         "kind": "action",
                         "widget": "feeder-board",
-                        "action": "move",
+                        "verb": "move",
                         "detail": {
                             "unit": "card-baffle",
                             "value": "col-doing",
@@ -319,7 +319,7 @@ def build() -> dict:
                     {
                         "kind": "action",
                         "widget": "sug-refill",
-                        "action": "decide",
+                        "verb": "decide",
                         "detail": {"outcome": "accept"},
                         "answered": True,
                     },
@@ -333,7 +333,7 @@ def build() -> dict:
                     {
                         "kind": "action",
                         "widget": "ship",
-                        "action": "choose",
+                        "verb": "choose",
                         "detail": {"value": ["ship-now"]},
                         "answered": True,
                     },
@@ -444,7 +444,7 @@ def obligation_value_cases():
                 "id": f"e{seq}",
                 "seq": seq,
                 "widget": "owner",
-                "action": "set",
+                "verb": "set",
                 "detail": detail,
             }
             # The action as a version that rewrote the `restated` members of the set it
@@ -595,7 +595,7 @@ def gesture_sequence() -> dict:
         {
             "kind": "action",
             "widget": "draft-ops",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": value},
             "answered": True,
             "attempt": f"sequence-edit-{index:03}",
@@ -612,7 +612,7 @@ def gesture_sequence() -> dict:
     commands.append(withdrawal)
     commands.extend(
         {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": revision - 1,
             "revision": revision,
@@ -641,7 +641,7 @@ def gesture_sequence() -> dict:
     try:
         served_reading({1: documents[1]}, [*commands[:4], duplicate])
     except EventRefused as error:
-        assert error.findings[0].code == "withdrawn-gesture", str(error)
+        assert error.findings[0].code == "withdrawn-event", str(error)
     else:
         raise AssertionError("The duplicate undo must be refused")
     layer = model_layer()
@@ -672,7 +672,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "kinds",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["red"]},
         "attempt": "tail-attempt-0001",
         "answered": False,
@@ -680,7 +680,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "kinds",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["red", "blue"]},
         "attempt": "tail-attempt-0002",
         "answered": False,
@@ -689,7 +689,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "ship",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["now"]},
         "attempt": "tail-attempt-0004",
         "answered": True,
@@ -720,7 +720,7 @@ TAIL_LOG = (
     {
         "kind": "action",
         "widget": "kinds",
-        "action": "answer",
+        "verb": "answer",
         "detail": {},
         "answered": True,
         "attempt": "tail-attempt-0008",
@@ -812,7 +812,7 @@ def tail_cases() -> list[dict]:
             {
                 "kind": "action",
                 "widget": "typed",
-                "action": "set",
+                "verb": "set",
                 "detail": {"value": value},
                 "answered": True,
             }

@@ -12,7 +12,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 
 def test_a_draft_typed_during_a_reply_s_send_outlives_its_admission(browser, serve):

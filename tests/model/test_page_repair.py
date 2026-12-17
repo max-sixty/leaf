@@ -14,8 +14,8 @@ from leaf.records.transaction import PageTransaction
 
 
 def _fix(page_dir, words: str, replacement: str) -> dict | None:
-    """The fix of `words` to `replacement` on the page at `page_dir`, published as its
-    server publishes it, as the turn-end check makes one (`page_repair.fix`)."""
+    """The fix of `words` to `replacement` on the page at `page_dir`, activated as its
+    server activates it, as the turn-end check makes one (`page_repair.fix`)."""
     activate_source(page_dir)
     with page_locked(page_dir), PageTransaction(page_dir) as page:
         return page_repair_model.fix(

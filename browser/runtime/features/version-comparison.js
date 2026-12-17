@@ -15,7 +15,7 @@
  * in the picker's menu, where the note saying what changed in words sits beside the
  * press that marks it on the page.
  *
- * Both sides are sources: the base version's and this version's, each painted with
+ * Both sides are sources: the base version's and this revision's, each painted with
  * the widget state it shows (`paintedSource`). What a module wrote into the page is in
  * neither, so it can't read as a change, marked or not. A changed block then marks the
  * live node its source node stands for (`standingFor`).
@@ -69,7 +69,7 @@ import {
 
 import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
-import { LayerClient, LayerRefused } from "../transport/layer-client.js";
+import { ServerClient, LayerRefused } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 
 
@@ -201,10 +201,10 @@ export class VersionLoadError extends Schema.TaggedError
 function baseReading(
   baseRevision        ,
   throughSeq        ,
-)                                                                   {
+)                                                                     {
   const failed = (cause          ) =>
     new VersionLoadError({
-      message: `couldn't project revision r${baseRevision}`,
+      message: `revision r${baseRevision} not projected`,
       cause,
     });
   return Effect.gen(function* () {
@@ -217,11 +217,11 @@ function baseReading(
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.
-    if (!getService(LayerClient).admitReading(res))
+    if (!getService(ServerClient).admitReading(res))
       return yield* new LayerRefused({ message: "Leaf changed while comparing" });
     if (!res.ok) return yield* failed();
     return yield* Effect.tryPromise({
-      try: () => res.json()                             ,
+      try: () => res.json()                               ,
       catch: failed,
     });
   });
@@ -236,7 +236,7 @@ function inOrder(before                   , after                   ) {
   return kept;
 }
 
-// A painted source holds the same accepted body projection as its version would
+// A painted source holds the same accepted body projection as its revision would
 // show: the event's exact source, never a collapsed comparison value.
 function paintBodies(
   doc          ,
@@ -258,7 +258,7 @@ function paintBodies(
     }
 }
 
-// A child an action in force created (`creates`) stood on the page that version
+// A child an action in force created (`creates`) stood on the page that revision
 // showed, so its painted source holds it too, as passages.py adds it to the file's
 // reading: at its owner's end, marked `data-lf-added`, its words the user's inline
 // Markdown. Without it, an option the user added before the base reads as changed since.
@@ -287,11 +287,11 @@ function placeCreated(
     }
 }
 
-// A version's source as that version shows with `widgets`' state: a copy in a document
-// of its own, its Markdown formatted, its body records painted and the children its
-// actions created placed. `sourceOf` maps each copied element to the source element it
-// copies, read before formatting replaces a Markdown body's <pre>; what the painting
-// made has none.
+// A revision's source as that revision shows with `widgets`' state: a copy in a
+// document of its own, its Markdown formatted, its body records painted and the
+// children its actions created placed. `sourceOf` maps each copied element to the
+// source element it copies, read before formatting replaces a Markdown body's <pre>;
+// what the painting made has none.
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MATH_NS = "http://www.w3.org/1998/Math/MathML";
 
@@ -476,7 +476,7 @@ export function changedSince(
   const gapBefore = new Map              ();
   const gapAfter = new Map              ();
   const gapIn = new Map              ();
-  /** A live block, the current source's block it stands for, and the base block it
+  /** A live block, this revision's source block it stands for, and the base block it
    * kept, null where it is new. */
 
   // The live element `taken` stands in where it was the last block of it: the nearest
@@ -492,7 +492,7 @@ export function changedSince(
     return null;
   };
   // The element the taken block `near` shared with the base block `by` kept, found in
-  // this version's source as many elements up from `by` as it was in the base, and its
+  // this revision's source as many elements up from `by` as it was in the base, and its
   // child holding `by`, beside which a gap between them stands.
   const sharedWith = (by        , near         ) => {
     let child = by.source;
@@ -714,7 +714,7 @@ function changeRuns(
 export function diffWith(
   doc          ,
   baseAuthored                                        ,
-  baseDocument                              ,
+  baseDocument                                ,
   currentVersion               ,
 ) {
   // The base version's widget state, folded as the publisher folds the current one:
@@ -726,7 +726,7 @@ export function diffWith(
   // then has no value here to compare, so the fold leaves it out.
   const baseProjection = projectDocument(baseDocument.projection);
   const declaredAlike = ({ e, spec }                 ) => {
-    const current = baseAuthored.get(e.widget)?.specs.get(e.action);
+    const current = baseAuthored.get(e.widget)?.specs.get(e.verb);
     return current?.unit === spec.unit && sameRecord(current.record, spec.record);
   };
   const baseWidgets = foldWidgetStates(baseAuthored, {
@@ -752,7 +752,7 @@ export function diffWith(
   for (const [id, now] of readApplication().effective.widgets) {
     const before = baseWidgets.get(id);
     const widget = elementById(id);
-    // New to this version: the content half marks it.
+    // New to this revision: the content half marks it.
     if (!before || !widget || inChrome(widget) || quoted(widget)) continue;
     for (const [verb, spec] of now.specs) {
       if (!spec.record || spec.record.kind === "body" || !before.specs.has(verb))
@@ -959,7 +959,7 @@ function redlineOf(
 
 /** What a change's card reads: each of its blocks as `redlineOf` reads it, and each base
  * block it took out, struck, after the last of its blocks whose base version stood
- * before it, so the card reads in the base's order where the two versions share it.
+ * before it, so the card reads in the base's order where the two revisions share it.
  * Null where it has nothing to show, as for a pure state change, a card moved or an
  * option picked, which reads on the page itself. */
 export function buildChangeRedline(

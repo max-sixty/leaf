@@ -162,7 +162,7 @@ test("a widget's gesture answers its question in the publication that draws it",
     {
       kind: "action",
       widget: "pick",
-      action: "choose",
+      verb: "choose",
       detail: { value: ["one"] },
       revision: 1,
       attempt: "a2",
@@ -193,7 +193,7 @@ test("a gesture that leaves its widget open says nothing new", () => {
     {
       kind: "action",
       widget: "pick",
-      action: "choose",
+      verb: "choose",
       detail: { value: [] },
       revision: 1,
       attempt: "a2",

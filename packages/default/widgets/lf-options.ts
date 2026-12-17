@@ -642,7 +642,7 @@ export const Options = Html.component({
       const was = pickedIds($.props, options);
       const next = config.multiple ? was.filter((picked) => picked !== id) : [];
       // While a single choice's question is asked, a press on the pick it shows answers
-      // with that pick rather than taking it back: a version that asks again keeps the
+      // with that pick rather than taking it back: a revision that asks again keeps the
       // user's pick, as an authored default is shown picked.
       const dropped = was.includes(id) && (config.multiple || !$.reads.facts.asking);
       if (!dropped) next.push(id);

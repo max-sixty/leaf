@@ -48,7 +48,7 @@ export const LEAF_PRESSES = Object.freeze({
 export const FOLD = "panel.floating.fold";
 // The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
 export const LEAF = "panel.floating.leaf";
-// Versions' own `l` and `v`: the live latest version, and the comparison with the
+// Versions' own `l` and `v`: the live latest revision, and the comparison with the
 // version the user is on.
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
 export const VERSIONS_COMPARE_COMMAND = "panel.floating.versions.compare";

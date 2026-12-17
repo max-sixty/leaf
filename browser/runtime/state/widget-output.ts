@@ -54,7 +54,7 @@ const outputAtom = Atom.family((_key: string) =>
 );
 const outputObservers = new Set<(published: PublishedOutput) => void>();
 
-/** Observe every `WidgetOutput` publication (used by render checks installed before
+/** Observe every `WidgetOutput` publication (used by render probes installed before
  *  entry execution to validate declared output contracts across page and samples). */
 export function observePublishedOutputs(
   listener: (published: PublishedOutput) => void,

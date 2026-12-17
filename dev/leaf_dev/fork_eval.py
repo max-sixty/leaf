@@ -211,8 +211,8 @@ print(json.dumps(look(session, page, after)[0]))
 NOTE = """
 import json, sys
 from pathlib import Path
-from leaf.log.interaction_log import read_interactions
-notes = read_interactions(Path(sys.argv[1]), types=(sys.argv[2],))
+from leaf.log.observation_log import read_observations
+notes = read_observations(Path(sys.argv[1]), types=(sys.argv[2],))
 print(json.dumps(notes[-1] if notes else None))
 """
 

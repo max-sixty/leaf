@@ -63,7 +63,7 @@ function board() {
     foldWidgetStates(authored, {
       desired: new Map(
         moves
-          .filter((m) => !m.undone)
+          .filter((m) => !m.withdrawn)
           .map((m) => [JSON.stringify(["board", m.unit, "move"]), m]),
       ),
     }).get("board").state.move;
@@ -74,14 +74,14 @@ function board() {
         id: `m${moves.length}`,
         seq: moves.length,
         widget: "board",
-        action: "move",
+        verb: "move",
         detail,
       };
       moves.push({ unit: card, spec, e, value: to });
       return moves.at(-1);
     },
     undo(move) {
-      move.undone = true;
+      move.withdrawn = true;
     },
     order: () => state().value,
   };
@@ -181,7 +181,7 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
             id: `m${seq}`,
             seq,
             widget: "board",
-            action: "move",
+            verb: "move",
             detail: { unit: card, value: to, rank },
           },
         },
@@ -199,7 +199,7 @@ test("a widget nothing moved compares equal to its last folding", () => {
     id: "m0",
     seq: 0,
     widget: "board",
-    action: "move",
+    verb: "move",
     detail: { unit: "a", value: "done", rank: "5" },
   };
   const coordinate = JSON.stringify(["board", "a", "move"]);

@@ -19,7 +19,10 @@
     {
       "name": "journeys",
       "tests": [
-        { "name": "test_render_gate::test_page_fixture_renders[corpus]", "retries": 11 }
+        {
+          "name": "test_render_check::test_page_fixture_renders[corpus]",
+          "retries": 11
+        }
       ]
     }
   ]

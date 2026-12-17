@@ -79,6 +79,20 @@
         margin: 0;
       }
 
+      #bg-compare-box > section {
+        border: 1px solid var(--lf-rule);
+        border-radius: var(--lf-r);
+        background: var(--lf-card);
+      }
+      #bg-compare-box > section > header {
+        padding: var(--lf-sp-2) var(--lf-sp-3);
+        border-block-end: 1px solid var(--lf-rule);
+      }
+      #bg-compare-box > section > p {
+        padding: var(--lf-sp-2) var(--lf-sp-3);
+        margin: 0;
+      }
+
       #bg-charts > * {
         margin: 0;
       }
@@ -131,7 +145,7 @@
           "kind": "action",
           "author": "user",
           "widget": "bg-margin-layer-packing",
-          "action": "move",
+          "verb": "move",
           "detail": {
             "unit": "bg-margin-layer-map",
             "value": "bg-margin-layer-ready",
@@ -1754,6 +1768,33 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             </div>
           </section>
 
+          <section id="bg-compare-grid">
+            <hgroup>
+              <p>lf-compare</p>
+              <h2><strong>Side-by-side cards with aligned rows</strong></h2>
+            </hgroup>
+            <p id="bg-compare-grid-guide">
+              Two cards in an <code>lf-compare</code> container share their row tracks,
+              even though the second header wraps across lines. Inspect that the bodies
+              stay level; narrow the window to see them stack.
+            </p>
+            <div id="bg-compare-box" class="lf-compare">
+              <section id="bg-compare-current">
+                <header><strong>Current</strong></header>
+                <p>Warm cache lost after each worker restart.</p>
+              </section>
+              <section id="bg-compare-proposed">
+                <header>
+                  <strong
+                    >Proposed shared cache persisted across every rolling worker restart
+                    and region failover</strong
+                  >
+                </header>
+                <p>Entries survive deploys with one round trip on first read.</p>
+              </section>
+            </div>
+          </section>
+
           <section id="bg-ask-across">
             <hgroup>
               <p class="bg-feature-elements">lf-group · lf-chart · lf-options</p>
@@ -2680,10 +2721,10 @@ gallery/
               <p id="bg-activity-guide">
                 Press Show activity to read this page's own log: the seeded threads,
                 reactions, user actions, and published versions. The board move near the
-                end was taken back, so its row stays struck through and marked “undone”.
-                Press a thread row to open its thread, or a widget row to travel to the
-                widget. New rows wait behind the fixed control while you read; press it
-                to reveal them.
+                end was withdrawn, so its row stays struck through and marked
+                “withdrawn”. Press a thread row to open its thread, or a widget row to
+                travel to the widget. New rows wait behind the fixed control while you
+                read; press it to reveal them.
               </p>
               <lf-activity id="bg-activity"></lf-activity>
             </section>

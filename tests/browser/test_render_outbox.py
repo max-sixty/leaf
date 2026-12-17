@@ -88,9 +88,9 @@ from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.scheme import console_finding
+from leaf.pages.render_check.scheme import console_finding
 from leaf.source.registry.contract import RANK
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 
 DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
@@ -336,7 +336,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["opt-a"]},
             "answered": True,
         },
@@ -445,7 +445,7 @@ def test_undo_takes_a_gesture_in_view_at_once_whatever_the_agent_has_received(
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["opt-a"]},
             "answered": True,
         },
@@ -499,7 +499,7 @@ def test_undo_takes_a_choice_out_of_view_then_travels_to_it(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["opt-a"]},
             "answered": True,
         },
@@ -606,7 +606,7 @@ def _choose(page_dir, option="opt-a"):
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": [option]},
             "answered": True,
         },
@@ -1041,7 +1041,7 @@ def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(browser, 
         assert [request["attempt"] for request in requests].count(first_attempt[0]) == 1
         assert len(refused) == 1
         assert [
-            (event["widget"], event["detail"].get("outcome", event["action"]))
+            (event["widget"], event["detail"].get("outcome", event["verb"]))
             for event in actions(serve.page_dir)
         ] == [
             ("sug-refill", "accept"),
@@ -1109,7 +1109,7 @@ def test_a_failed_background_presentation_keeps_the_new_undo_authority(browser, 
                 "author": "user",
                 "revision": 1,
                 "widget": "sprint",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
             },
         )
@@ -1411,7 +1411,7 @@ def test_a_refused_position_restores_the_complete_sibling_order(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "sprint",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-heater", "value": "col-todo", "rank": "k"},
         },
     )
@@ -1677,7 +1677,7 @@ def test_refusal_does_not_overlay_an_accepted_attempt_already_in_the_log(
                 "author": "user",
                 "revision": 1,
                 "widget": "sprint",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
             },
         )
@@ -1773,7 +1773,7 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "author": "user",
             "revision": 1,
             "widget": "sprint",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
@@ -1940,7 +1940,7 @@ def test_an_older_settlement_cannot_repaint_over_a_newer_decision(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "sug-refill",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "reject"},
             "answered": True,
         },
@@ -1954,7 +1954,7 @@ def test_an_older_settlement_cannot_repaint_over_a_newer_decision(browser, serve
     expect(page.locator("#sug-refill lf-old")).to_be_visible()
     expect(page.locator("#sug-refill lf-new")).to_be_hidden()
     assert [
-        (event["widget"], event["detail"].get("outcome", event["action"]))
+        (event["widget"], event["detail"].get("outcome", event["verb"]))
         for event in actions(serve.page_dir)
     ] == [
         ("sug-refill", "accept"),
@@ -2181,7 +2181,7 @@ def test_a_refused_draft_keeps_newer_authoritative_words_under_its_editor(
             "author": "user",
             "revision": 1,
             "widget": "note-cli",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Remote B"},
             "answered": True,
         },
@@ -2236,7 +2236,7 @@ def test_a_draft_commit_stages_before_deferred_projection_retries(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "note-cli",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Remote B"},
             "answered": True,
         },
@@ -2291,7 +2291,7 @@ def test_undo_walks_back_through_gestures_rather_than_toggling_one(browser, serv
     # neither — the page derived both from what still stands.
     log = events_model.read_events(serve.page_dir)
     edit, choose = actions(serve.page_dir)
-    assert [(e["action"], e["detail"]) for e in (edit, choose)] == [
+    assert [(e["verb"], e["detail"]) for e in (edit, choose)] == [
         ("edit", {"value": "Rewritten."}),
         ("choose", {"value": ["opt-a"]}),
     ]
@@ -2335,7 +2335,7 @@ def test_an_undo_reveals_the_prior_winner_before_its_send_finishes(
         },
     )
     response, refusal = fetch_whole_state(held[0])
-    assert response.status == 400 and refused_on(refusal).code == "withdrawn-gesture"
+    assert response.status == 400 and refused_on(refusal).code == "withdrawn-event"
     assert other_undo in refusal["state"]["events"]
     if not refusal_first:
         cut.restore()
@@ -2876,7 +2876,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
             "author": "user",
             "revision": 1,
             "widget": "sprint",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-heater", "value": "col-done", "rank": "0i"},
         },
     )
@@ -3018,7 +3018,7 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
             "author": "user",
             "revision": 1,
             "widget": "sug-thistle",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },

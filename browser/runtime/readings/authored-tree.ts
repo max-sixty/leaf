@@ -54,6 +54,7 @@ import {
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
+import { offlineInteractive } from "../state/context.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/obligations/source.js";
@@ -72,7 +73,7 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import { SeatFeature, type DrawOverrides } from "./seat.js";
+import { PanelTriggerFeature, SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -659,6 +660,17 @@ const drawResolved = (
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
     });
+  if (!node.opaque && node.tag === "lf-panel-trigger")
+    return offlineInteractive
+      ? drawPlainElement(h, node, {
+          ...overrides,
+          attrs: { ...overrides?.attrs, hidden: "" },
+        })
+      : PanelTriggerFeature.render(h, {
+          key: node.key,
+          props: { node, overrides },
+          fallback: () => drawPlainElement(h, node, overrides) as never,
+        });
   return drawPlainElement(h, node, overrides);
 };
 

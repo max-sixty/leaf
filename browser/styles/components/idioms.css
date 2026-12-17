@@ -35,10 +35,10 @@
    * every layer's chips read, so a band of chips and an inline tag stand the same height.
    * A long word breaks only where it would overflow (break-word): `anywhere` also made
    * each letter a place the chip could shrink to, so a table's automatic layout squeezed
-   * a status column down to "pas" over "sed". It rides in a line at its own height: in
-   * the middle of a line of prose, and of a row a page lays out as flex or grid, where
-   * stretched it took the height of a link a size up beside it, its text at the top of a
-   * tall box. */
+   * a status column down to "pas" over "sed". It keeps its own size in a line of prose
+   * and in a row a page lays out as flex or grid, where stretched it took the height of a
+   * link a size up beside it, its text at the top of a tall box, or a grid column's whole
+   * width. */
   .lf-tag {
     display: inline-block;
     font-family: var(--lf-sans);
@@ -211,21 +211,21 @@
     max-width: none;
   }
 
-  /* A side-by-side comparison grid whose items share row tracks (`subgrid`) so matching
-   * bands (header, caption, artifact, footer) start level across a row when one
-   * neighbour wraps to more lines. Draws no card frame so plain figures, custom cards
-   * and selectable fieldsets keep their own look; panes keep their own `auto 1fr auto`
-   * tracks because `elements.css` outranks `lf-idioms`.
+  /* Items side by side whose matching rows (a header, a caption, an artifact, a footer)
+   * stay level when one item's row wraps: each item takes its rows from the grid's tracks
+   * (subgrid). It draws no frame, so items keep their own look, and a pane keeps its own
+   * `auto 1fr auto` rows, since elements.css outranks this layer.
    *
-   * `--lf-compare-rows` counts the deepest item's rendered element children (2..6), keyed
-   * on `.lf-compare` so no `:has()` precedes a combinator (CSS cannot count bare text
-   * nodes, so the registry tells authors to wrap text and inline peers in one element).
-   * Items with 7 or more children reset to 0 and keep their normal flow instead of
-   * spilling into an implicit column, since a subgrid spans a fixed integer number of
-   * rows. `--lf-holds-edge: 1` stops an enclosing frame from trimming only the first
-   * item's margin; `align-content: start` keeps auto header rows from absorbing spare
-   * height in a fixed-height grid; `row-gap: 0` on each item lets the container's gap
-   * separate rows of items without opening a gap between a header and its body. */
+   * A subgrid spans a fixed number of rows, so `--lf-compare-rows` counts the most
+   * element children any item has, from 2 to 6 (CSS can't count text, so the registry has
+   * authors wrap it). The count reaches the items through a property and a style query,
+   * because an item can be any element and `css-has-typed-subject` refuses a `:has()`
+   * ahead of an untyped subject. Seven or more in any item set it to 0 and every item
+   * keeps its normal flow, since a subgrid piles surplus children into its last row.
+   * `--lf-holds-edge: 1` keeps an enclosing frame's trim out of the items, so the first
+   * item's first row keeps the margin its neighbours keep; `align-content: start` stops
+   * auto rows sharing out a fixed height; an item's `row-gap: 0` leaves the grid's gap
+   * between rows of items and none inside an item. */
   .lf-compare {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
@@ -277,30 +277,10 @@
   ) {
     --lf-compare-rows: 0;
   }
-  .lf-compare
-    > :not(
-      legend,
-      script,
-      style,
-      template,
-      [hidden],
-      [data-lf-gen],
-      input[type="hidden"]
-    ) {
+  .lf-compare > :not(legend, script, style, template, [hidden], [data-lf-gen]) {
     min-width: 0;
     margin: 0;
-  }
-  @container not style(--lf-compare-rows: 0) {
-    .lf-compare
-      > :not(
-        legend,
-        script,
-        style,
-        template,
-        [hidden],
-        [data-lf-gen],
-        input[type="hidden"]
-      ) {
+    @container not style(--lf-compare-rows: 0) {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: subgrid;
@@ -438,5 +418,22 @@
         text-underline-offset: var(--lf-link-underline-offset);
       }
     }
+  }
+
+  /* An author-placed seat for Leaf's floating panel button (`panel/panel-trigger.js`).
+   * Placed in `@layer lf-idioms` so page rules override its outer box freely; the active
+   * seat renders `.lf-fp-leaf` inside itself and claims `--lf-panel-trigger`. */
+  lf-panel-trigger {
+    display: inline-flex;
+    flex-shrink: 0;
+    inline-size: var(--lf-floating-row);
+    block-size: var(--lf-floating-row);
+    box-sizing: border-box;
+  }
+  lf-panel-trigger[hidden] {
+    display: none;
+  }
+  lf-panel-trigger[data-lf-panel-seat] {
+    anchor-name: --lf-panel-trigger;
   }
 }

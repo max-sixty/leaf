@@ -51,7 +51,7 @@ from browser.threads import seated_reply
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -182,7 +182,7 @@ def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, on
     edits = [
         event
         for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "action" and event["action"] == "edit"
+        if event["kind"] == "action" and event["verb"] == "edit"
     ]
     assert [event["detail"]["value"] for event in edits] == [text]
     assert edits[0]["attempt"]
@@ -216,7 +216,7 @@ def test_one_shared_added_option_has_one_action_payload_across_tabs(
                 "kind": "action",
                 "revision": 1,
                 "widget": "jobs",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": value},
                 "answered": answered,
             },
@@ -261,12 +261,10 @@ def test_one_shared_added_option_has_one_action_payload_across_tabs(
         for event in events_model.read_events(serve.page_dir)[earlier:]
         if event.get("kind") == "action" and event.get("widget") == "jobs"
     ]
-    adds = [event["detail"] for event in moves if event["action"] == "add"]
+    adds = [event["detail"] for event in moves if event["verb"] == "add"]
     assert adds == [held_detail]
     picks = {
-        tuple(event["detail"]["value"])
-        for event in moves
-        if event["action"] == "choose"
+        tuple(event["detail"]["value"]) for event in moves if event["verb"] == "choose"
     }
     assert picks == {("job-mounts", held_detail["option"])}
     # Each tab sent the generation's `add` and its pick once.
@@ -466,7 +464,7 @@ def test_a_late_refusal_cannot_restore_an_attempt_another_tab_settled(
                     "error": "the earlier execution was refused",
                 },
             )
-        expect_panel_says(first, "Couldn't save the reply")
+        expect_panel_says(first, "Reply not saved")
         expected_error = Finding(
             "console-error",
             values={

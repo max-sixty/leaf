@@ -606,7 +606,7 @@ class SourceDocument:
 
     @property
     def restated(self) -> set:
-        """Ids this version declares it has rewritten, which the user's decisions
+        """Ids this revision declares it has rewritten, which the user's decisions
         resting on them lose (`events.md`, "Widget answers")."""
         return {
             rec["attrs"]["id"]
@@ -616,7 +616,7 @@ class SourceDocument:
 
     @property
     def overruled(self) -> set:
-        """Ids this version declares it keeps its own state on, over a worker's
+        """Ids this revision declares it keeps its own state on, over a worker's
         report in force — the agent writer's mirror of `restated`."""
         return {
             rec["attrs"]["id"]
@@ -671,7 +671,7 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     and the one `quotedBy` makes over the DOM for a descriptor's own `quoted` flag.
     Asked of `spoken` instead, containment became a question about the page's words:
     the reading that says what stands around one widget walks every character of the
-    version to do it, so an action POST on a 90KB page spent forty milliseconds
+    document to do it, so an action POST on a 90KB page spent forty milliseconds
     finding out what a single id sat in. It reads a record rather than an id for the
     same reason `quotedBy` takes an element — an element the author left unnamed
     stands where it stands."""

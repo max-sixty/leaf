@@ -287,7 +287,7 @@ export class InteractionLog extends Context.Service
             // Tied to the document: if the page leaves first, the closeout sends the
             // oldest of these entries again, and the 64 KiB a page may keep in flight
             // past leaving stays free for the user's gestures (`postEvent`,
-            // layer-client.js).
+            // server-client.js).
             const response = yield* post(body, false);
             if (response.status >= 400 && response.status < 500) {
               // A rejected batch cannot become valid by retrying. Its sequence gap is
@@ -373,7 +373,7 @@ export class InteractionLog extends Context.Service
       };
 
       // Input values, selected text and keyboard input go in the page's trace, for
-      // debugging (`interaction_log.py` records the choice).
+      // debugging (`observation_log.py` records the choice).
       const signal = yield* Effect.abortSignal;
       for (const type of [
         "pointerdown",

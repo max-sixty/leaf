@@ -129,11 +129,11 @@ def test_page_round_trip(browser, serve):
     # stamps browser events `user`), the anchor, and the move's placement.
     events = events_model.read_events(d)
     assert [(e["kind"], e["author"], e["revision"]) for e in events] == [
-        ("note", "agent", 1),
+        ("version", "agent", 1),
         ("comment", "user", 1),
         ("action", "user", 1),
         ("action", "user", 1),
-        ("note", "agent", 2),
+        ("version", "agent", 2),
     ]
     # The board after the paragraph is module-rendered and therefore an opaque
     # passage cell. Context stops at that shared browser/file fence.
@@ -144,14 +144,14 @@ def test_page_round_trip(browser, serve):
         "suffix": "",
     }
     assert events[1]["text"] == "Is 0041 idempotent?"
-    assert {k: events[2][k] for k in ("widget", "action", "detail")} == {
+    assert {k: events[2][k] for k in ("widget", "verb", "detail")} == {
         "widget": "board",
-        "action": "move",
+        "verb": "move",
         "detail": {"unit": "card-x", "value": "col-done", "rank": "i"},
     }
-    assert {k: events[3][k] for k in ("widget", "action", "detail")} == {
+    assert {k: events[3][k] for k in ("widget", "verb", "detail")} == {
         "widget": "draft-ops",
-        "action": "edit",
+        "verb": "edit",
         "detail": {"value": DRAFT_EDITED},
     }
 
@@ -287,7 +287,7 @@ def test_text_alignment_keeps_every_character_and_each_saved_edit_is_logged(
         if event["kind"] == "action"
     ]
     assert [event["detail"]["value"] for event in events] == edits
-    assert [event["action"] for event in events] == ["edit", "edit"]
+    assert [event["verb"] for event in events] == ["edit", "edit"]
 
 
 def test_a_pinned_version_shows_only_the_edits_logged_up_to_it(browser, serve):
@@ -306,7 +306,7 @@ def test_a_pinned_version_shows_only_the_edits_logged_up_to_it(browser, serve):
                 "author": "user",
                 "revision": version,
                 "widget": "draft-ops",
-                "action": "edit",
+                "verb": "edit",
                 "detail": {"value": text},
                 "answered": True,
             },
@@ -344,7 +344,7 @@ def test_an_acknowledged_decision_still_survives_the_next_version(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-x", "value": "col-done", "rank": "0i"},
         },
     )
@@ -355,7 +355,7 @@ def test_an_acknowledged_decision_still_survives_the_next_version(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "draft-ops",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": DRAFT_EDITED},
             "answered": True,
         },
@@ -394,7 +394,7 @@ def test_a_comment_written_on_an_edited_draft_lands_on_their_words(browser, serv
             "author": "user",
             "revision": 1,
             "widget": "draft-ops",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": DRAFT_EDITED},
             "answered": True,
         },

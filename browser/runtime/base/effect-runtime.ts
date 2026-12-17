@@ -12,10 +12,10 @@
    (`unhandledRunner`).
 
    A fault is offered to the document's `Faults` queue, named for what failed
-   (`reportFault`), and LayerClient takes each from it in its scope and reports it to
-   the agent (transport/layer-client.ts). The queue holds what Leaf meets before
-   LayerClient starts. Errors the page's own scripts raise reach the window instead,
-   where LayerClient and prepaint hear them as they come.
+   (`reportFault`), and ServerClient takes each from it in its scope and reports it to
+   the agent (transport/server-client.ts). The queue holds what Leaf meets before
+   ServerClient starts. Errors the page's own scripts raise reach the window instead,
+   where ServerClient and prepaint hear them as they come.
 
    Effect UI fails an instance whose view, update, Command, Subscription or Mount
    throws, as a seat whose subscription calls something that isn't there, draws it
@@ -58,7 +58,7 @@ export type DocumentRuntime = {
 // Effect's shared default async scheduler, so `Effect.runSync` used to start a fiber
 // synchronously does not leak its sync scheduler (which turns `Effect.sleep(0)` and
 // op-budget yields into microtasks) onto document-scoped services, and the fault queue
-// wakes LayerClient's take on it.
+// wakes ServerClient's take on it.
 const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
 
 const runtimes = new WeakMap<Document, DocumentRuntime>();

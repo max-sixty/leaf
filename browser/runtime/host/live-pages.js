@@ -75,7 +75,7 @@ export class LivePages extends Context.Service                             ()(
             }
             return (yield* Effect.tryPromise(() =>
               response.json(),
-            ))                     ;
+            ))                       ;
           }),
         ),
       ).pipe(

@@ -198,7 +198,9 @@
   async function staticDocument() {
     // The page's runtime module, by the name the export's import map gives it.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
-    for (const node of document.querySelectorAll(".lf-chrome, body [data-lf-runtime]"))
+    for (const node of document.querySelectorAll(
+      ".lf-chrome, body [data-lf-runtime], lf-panel-trigger",
+    ))
       node.remove();
     markHighlights();
     const shown = trees().filter(

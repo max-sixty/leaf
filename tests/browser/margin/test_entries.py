@@ -1,5 +1,5 @@
 """How each margin entry is drawn, labelled and kept through repaints. The bounds on a
-repaint's work are held on the corpus (`journeys/test_render_gate.py`), and the feature
+repaint's work are held on the corpus (`journeys/test_render_check.py`), and the feature
 gallery's margin atlas is read on the gallery's one journey
 (`journeys/test_render_navigation.py`)."""
 
@@ -32,7 +32,7 @@ from browser.margin import (
     _comment_on,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -835,7 +835,7 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "packing",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "map", "value": "ready", "rank": "z"},
         },
     )

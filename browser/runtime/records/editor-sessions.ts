@@ -59,7 +59,7 @@ import { describeFailure } from "../lib/exception.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createDictation } from "./dictation.js";
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
@@ -87,8 +87,8 @@ export type InputField = HTMLElement & {
 export type SessionKey = string;
 /** What a box shows while its draft holds nothing (`text`), and what a draft started
  *  from those words keeps beside them (`payload`, records/drafts.js): a rewrite shows
- *  its message's words, and a draft started from them keeps the message revision they
- *  come from. */
+ *  its message's words, and a draft started from them keeps the message's content
+ *  version they come from. */
 export type Blank = Readonly<{ text: string; payload?: DraftPayload | undefined }>;
 /** A field presenting a session: the field, the draft it writes, which an error about
  *  an upload into it is about (transport/errors.js), what its box holds while that
@@ -225,7 +225,7 @@ export class EditorSessions extends Context.Service<
       const registry = yield* AtomRegistry.AtomRegistry;
       const errors = yield* Errors;
       const notifications = yield* Notifications;
-      const { uploadMedia } = yield* LayerClient;
+      const { uploadMedia } = yield* ServerClient;
 
       // The sessions open now, by key, which plain readers ask: each is added by its
       // session's acquisition and taken out by its release.
@@ -460,7 +460,7 @@ export class EditorSessions extends Context.Service<
       // What the box `at` holds on its draft: the draft's words and payload, else its
       // blank. Words and pictures that come while no box shows the session join these,
       // so a draft they start keeps what the box's owner keeps beside its words, as a
-      // rewrite keeps the message revision its words come from.
+      // rewrite keeps the message content version its words come from.
       const drafted = (at: SessionField) => {
         if (!at.draft) return null;
         const { text, payload } = activeDraftRecord(at.draft) ?? at.blank;
@@ -503,12 +503,9 @@ export class EditorSessions extends Context.Service<
               }).pipe(
                 Effect.tapError((error) =>
                   Effect.sync(() =>
-                    errors.raiseError(
-                      `Could not add image — ${describeFailure(error)}`,
-                      {
-                        subject: subject(),
-                      },
-                    ),
+                    errors.raiseError(`Image not added — ${describeFailure(error)}`, {
+                      subject: subject(),
+                    }),
                   ),
                 ),
                 Effect.orElseSucceed(() => null),

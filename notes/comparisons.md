@@ -342,7 +342,7 @@ the server-held draft design in
 [#323](https://github.com/kunchenguid/lavish-axi/issues/323) is unbuilt.
 Mermaid-to-Excalidraw editing, standalone asset export and the browser's
 overflow reports remain useful references beside Leaf's
-[render gate](../src/leaf/pages/render_gate/version.py).
+[render check](../src/leaf/pages/render_check/version.py).
 
 ## Crit
 

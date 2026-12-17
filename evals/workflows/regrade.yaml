@@ -1,8 +1,28 @@
 # The live judges of eval samples (`dev/leaf_dev/regrade.py`). The authoring judge
 # grades one sample against its case's rubric; the judgments `leaf-dev eval run --from`
-# makes of saved samples are pair, which compares two live pages built for one request,
-# and discovery, which explores one page for observations and has no winner or fitness
-# score.
+# makes of saved samples are pair, which compares two live pages built for one request
+# under each reader persona in `personas:`, and discovery, which explores one page for
+# observations and has no winner or fitness score.
+personas:
+  low-ceremony: >-
+    You are decisive and want to finish cleanly with as few clicks as possible. On
+    reversible choices, you prefer instant, clearly recorded actions you can undo over
+    multi-step forms, submit buttons, or confirmation prompts; save extra friction for
+    genuinely irreversible actions.
+  agent-collaborator: >-
+    You are a sharp, busy engineer checking a page your agent just made so you can both
+    move on. You value direct manipulation, keyboard speed, and clarity about what is
+    saved and undoable, and you dislike ceremony (extra confirmation dialogs or submit
+    buttons) on reversible choices.
+  power-user: >-
+    You live in a terminal and tools like Linear: you prefer calm, quiet, instant-action
+    tools over forms and dashboards, with terse labels and no confirmation prompts or
+    extra submit steps on reversible choices.
+  clarity-first: >-
+    You read carefully and judge the first glance: crisp visual hierarchy, typography, and
+    breathing room matter as much as interaction speed. You dislike clutter, jargon, or
+    floating controls covering content, and you want every action's state and reversibility
+    to be self-evident without prior familiarity or guesswork.
 reachable:
   A labeled control whose content is out of view, such as a collapsed section, an unselected
   item or a scroll region's remainder, counts as reachable but costs the user a step; content
@@ -40,7 +60,7 @@ authoring:
     additionalProperties: false
 pair:
   prompt: |-
-    You are judging two web pages built for the same user request. Explore their
+    {persona}You are judging two web pages built for the same user request. Explore their
     supplied live versions at the provided window sizes before comparing them.
 
     {brief}
@@ -61,9 +81,9 @@ pair:
     decisions on the page, still try making representative decisions and
     completing the page's offered route.
 
-    Judge as the user who made the request would, from the rendered pages and
-    the behavior you actually operate. Your inspection choices are not changes
-    the author made to the user's recorded final decisions.
+    Judge as the user who made the request would, applying the reader preferences above,
+    from the rendered pages and the behavior you actually operate. Your inspection choices
+    are not changes the author made to the user's recorded final decisions.
     {reachable} Ignore which tool or framework made a page, without excusing any fixed
     or sticky bar, floating panel, or overlay as outside the author's work. Judge the
     whole rendered experience the user sees—typography, visual hierarchy, click-induced
@@ -148,20 +168,22 @@ pair:
     Each live copy starts before your inspection actions.
 pair_single:
   prompt: |-
-    You are judging two single-turn web pages built for the same user request. Explore
+    {persona}You are judging two single-turn web pages built for the same user request. Explore
     their supplied live versions at the provided window sizes before comparing them.
 
     {brief}
 
     Operate every primary control, switch views, scroll top to bottom, and if the user's
-    request asks for a decision or submission, try taking representative choices and
+    request asks for a decision, try taking representative choices and
     completing the page's offered route. Judge as the user who made the request would,
-    from the rendered pages and the behavior you actually operate.
+    applying the reader preferences above, from the rendered pages and the behavior you
+    actually operate.
     {reachable} Ignore which tool or framework made a page, without excusing any fixed
     or sticky bar, floating panel, or overlay as outside the author's work. Judge the
     whole rendered experience the user sees—typography, visual hierarchy, density,
     click-induced scroll jumps, anything covering content, and how the page feels to
-    scroll and operate.
+    scroll and operate. Focus on each page's own presentation and controls rather than
+    live agent chat.
 
     Compare A and B on:
     - evidence: the request's substantive facts, calculations, and constraints are

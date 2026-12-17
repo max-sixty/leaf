@@ -12,7 +12,7 @@ from collections.abc import Callable
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.log.event_log import read_events
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import CHECK_API, settle
 from leaf_dev.serving import PageClient, ServedPage
 

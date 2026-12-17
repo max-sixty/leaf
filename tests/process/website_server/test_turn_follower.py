@@ -663,7 +663,7 @@ def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
         expected=session_record("hosted-thread"),
     )
 
-    # The ending writes a status declaration and nothing else.
+    # The ending writes a handover and nothing else.
     after = read_events(page_dir)
     assert after[: len(before)] == before
     assert [event["kind"] for event in after[len(before) :]] == ["handover"]

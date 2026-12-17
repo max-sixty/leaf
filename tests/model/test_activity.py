@@ -822,7 +822,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         )
     )
 
-    # Handing off an already-open page appends no `status` event and preserves active starts.
+    # Handing off an already-open page appends no `handover` and preserves active starts.
     events_before = events_model.read_events(claimed)
     again = CliRunner().invoke(cli_model.cli, handoff)
     assert again.exit_code == 0, again.output

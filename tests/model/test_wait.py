@@ -993,9 +993,9 @@ def test_a_watch_an_older_leaf_runs_takes_no_input(tmp_path, monkeypatch):
 def test_wait_declares_open_on_held_pages_and_skips_closed(
     claimed, tmp_path, monkeypatch
 ):
-    """Entering `leaf wait` writes a `status` declaration once on each held page
+    """Entering `leaf wait` writes a `handover` once on each held page
     (clearing lingering starts), leaves a closed (unclaimed) sibling untouched,
-    and writes no status in a bare-shell wait."""
+    and writes no handover in a bare-shell wait."""
     serving(claimed, 1)
     working(claimed, "drafting reply")
     closed = tmp_path / "closed"
@@ -1022,7 +1022,7 @@ def test_wait_declares_open_on_held_pages_and_skips_closed(
         == 1
     )
 
-    # A bare-shell wait on an unclaimed page writes no agent status event.
+    # A bare-shell wait on an unclaimed page writes no handover.
     unclaimed = tmp_path / "unclaimed"
     vendoring_model.cmd_init(unclaimed)
     serving(unclaimed, 3)

@@ -1409,12 +1409,11 @@ def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     )
 
 
-def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
-    """A `status` declaration leaves feedback available without an obligation: every
-    start written before it is put down, by the `status` event the declaration
-    writes. A started move goes back to where its delivery stands, and a started
-    to-do stays open, waiting with no line. A start after the declaration is in hand
-    again."""
+def test_a_handover_puts_down_every_start_before_it(page_dir):
+    """A `handover` leaves feedback available without an obligation: every start
+    written before it is put down. A started move goes back to where its delivery
+    stands, and a started to-do stays open, waiting with no line. A start after the
+    handover is in hand again."""
     claim_page(page_dir)
     publish(page_dir)
     comment = append_carried_log_record(
@@ -2579,12 +2578,12 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         None,
     )
 
-    # on_hold -> on_hold updates the reason; a `status` declaration leaves it on_hold
+    # on_hold -> on_hold updates the reason; a `handover` leaves it on_hold
     written(leaf("task", "status", page_dir, tid, "on_hold", "--text", "CI green"))
     write_handover(page_dir)
     assert open_todos(state_json(page_dir))[0]["waiting_on"] == "CI green"
 
-    # on_hold -> later clears waiting_on; a `status` declaration leaves it in later
+    # on_hold -> later clears waiting_on; a `handover` leaves it in later
     deferred = written(leaf("task", "status", page_dir, tid, "later"))
     assert (deferred["kind"], deferred["item"], deferred["state"]) == (
         "task_status",
@@ -2610,7 +2609,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         "Merging now",
     )
 
-    # started -> waiting on a `status` declaration (puts down start lease)
+    # started -> waiting on a `handover` (puts down start lease)
     write_handover(page_dir)
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["start"]) == ("waiting", None)

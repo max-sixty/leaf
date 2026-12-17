@@ -164,7 +164,7 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
     (`delivery.reminded`). The start that sets an item running moves it; one that
     restates an item already running doesn't, so the running check asks once however
     often the agent restates it. A status change ends the running and moves the item,
-    a `status` declaration ends every running item, and a new delivery of an update
+    a `handover` ends every running item, and a new delivery of an update
     moves it, each so that the next start moves it again. Another session's reminder
     is no reminder to this one."""
 

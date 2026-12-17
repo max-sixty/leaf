@@ -222,7 +222,7 @@ class TodoReading:
     @cached_property
     def todos(self) -> list[dict]:
         """Fold the durable records. A start promotes
-        the work to waiting even after a declaration puts the start down. Only
+        the work to waiting even after a handover puts the start down. Only
         `item_starts` decides which starts survive."""
         todos: dict[str, dict] = {}
         threads = thread_names(self.events)

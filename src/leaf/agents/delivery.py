@@ -1127,8 +1127,8 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     item already running doesn't. So while an item stays running, a session is
     reminded of it at most once (`activity.marked_running`): the agent answers a
     running check by saying what carries the item, and that word stands rather than
-    arming another check. The item stops running at a status change, at a `status`
-    declaration, which puts down every start (`todos.item_starts`), and at a new
+    arming another check. The item stops running at a status change, at a
+    `handover`, which puts down every start (`todos.item_starts`), and at a new
     delivery of an update, a new input it answers; a start after any of these moves
     it again."""
     from leaf.records.todos import start_reading

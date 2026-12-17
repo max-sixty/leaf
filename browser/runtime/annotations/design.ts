@@ -219,22 +219,25 @@ export const queueLegend = () => invalidate(legendMoved);
 export const legendScrolled = () => invalidate(legendScrollEnded);
 
 const legendIds = objectIds();
+// What an addressable's box says of it: its key, its id, and its name unless it is a
+// widget's part, read once for each element.
+const legendFace = Atom.family((target: Element) =>
+  Atom.make(() => ({
+    key: `@${legendIds(target)}`,
+    for: target.id,
+    name: tagsDeclaring((e) => e.owners).includes(target.tagName.toLowerCase())
+      ? null
+      : designName(target),
+  })),
+);
 // The addressables the legend names while the mode stands, in document order so a
-// part's box paints over its widget's, each with its key and its face.
+// part's box paints over its widget's, each with its face.
 const legendAtom = Atom.make((get) => {
   if (!designOn(get)) return [];
   get(legendMoved);
-  const parts = new Set(tagsDeclaring((e) => e.owners));
   return [...document.querySelectorAll(ADDRESSABLE)]
     .filter(isAddressable)
-    .map((target) => ({
-      target,
-      face: {
-        key: `@${legendIds(target)}`,
-        for: target.id,
-        name: parts.has(target.tagName.toLowerCase()) ? null : designName(target),
-      },
-    }));
+    .map((target) => ({ target, face: get(legendFace(target)) }));
 });
 const LegendFace = Schema.Struct({
   key: Schema.String,

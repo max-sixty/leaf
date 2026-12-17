@@ -2341,13 +2341,13 @@ def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
         assert custom[1]["bottom"] <= custom[2]["top"] + 1, custom
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, engine):
     """`.lf-compare` keeps matching child bands level across columns when one side wraps,
-    even with `align-items: start` on the grid, ignores non-rendered children such as
-    `<template>` and `[hidden]` siblings, keeps `.lf-tag` pills and `<lf-sample>` gutters
-    at their own size, falls back cleanly at seven or more children, and stacks to one
-    column when narrow."""
+    even with `align-items: start` on the grid or inside an enclosing frame, ignores
+    non-rendered children such as `<template>` and `[hidden]` siblings without adding an
+    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` gutters at their own size,
+    falls back cleanly at seven or more children, and stacks to one column when narrow."""
     body = """<h1>Comparison</h1>
 <div id="pair" class="lf-compare">
   <section id="pair-a" class="pane">
@@ -2383,12 +2383,18 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
   <div id="s7-a"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div id="s7-6">6</div><div id="s7-7">7</div></div>
   <div id="s7-b"><div>1</div><div>2</div></div>
 </div>
+<aside class="lf-callout">
+  <div id="framed" class="lf-compare">
+    <div><p id="fr-a">First</p><div>A</div></div>
+    <div><p id="fr-b">Second</p><div>B</div></div>
+  </div>
+</aside>
 <div id="auto" class="lf-compare" data-width="available">
   <div id="auto-a"><div>Short</div><div>A</div></div>
   <div id="auto-b"><div>Longer</div><div>B</div></div>
 </div>"""
     head = """<style>
-#pair, #choices, #samples, #seven {
+#pair, #choices, #samples, #seven, #framed {
   max-inline-size: 520px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -2410,10 +2416,11 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
         pairAH: r('pair-a-h'), pairBH: r('pair-b-h'),
         pairAB: r('pair-a-b'), pairBB: r('pair-b-b'),
         chAB: r('ch-a-b'), chBB: r('ch-b-b'),
-        chATag: r('ch-a-tag'), chA: r('ch-a'),
+        chATag: r('ch-a-tag'), chA: r('ch-a'), chB: r('ch-b'),
         choicesBorder: getComputedStyle(document.getElementById('choices')).borderTopWidth,
         smpA: r('smp-a'), smpB: r('smp-b'),
         s76: r('s7-6'), s77: r('s7-7'),
+        frA: r('fr-a'), frB: r('fr-b'),
         autoA: r('auto-a'), autoB: r('auto-b'),
       };
     }""")
@@ -2421,6 +2428,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     assert geom["pairAB"]["t"] == pytest.approx(geom["pairBB"]["t"], abs=0.5), geom
     assert geom["pairAH"]["h"] > 45, f"expected wrapped header: {geom['pairAH']}"
     assert geom["chAB"]["t"] == pytest.approx(geom["chBB"]["t"], abs=0.5), geom
+    assert geom["chB"]["b"] == pytest.approx(geom["chBB"]["b"], abs=0.5), geom
     assert geom["chATag"]["w"] < geom["chA"]["w"] * 0.6, geom
     assert geom["choicesBorder"] == "0px", geom["choicesBorder"]
     assert geom["smpA"]["t"] == pytest.approx(geom["smpB"]["t"], abs=0.5), geom
@@ -2428,6 +2436,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     assert geom["s76"]["h"] > 0, geom
     assert geom["s77"]["l"] == pytest.approx(geom["s76"]["l"], abs=0.5), geom
     assert geom["s77"]["t"] >= geom["s76"]["b"] - 0.5, geom
+    assert geom["frA"]["t"] == pytest.approx(geom["frB"]["t"], abs=0.5), geom
     assert geom["autoB"]["l"] >= geom["autoA"]["r"], geom
     resized(page, 390, 844)
     rendered(page)

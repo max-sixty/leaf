@@ -553,8 +553,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   `.github/workflows/ci.yaml` unchanged. Builders run the focused browser tests for the
   subsystem they touched locally (`tests/AGENTS.md`, "Selecting checks"), answer for
   growth with `leaf-dev bench` base beside head on the generated pages and inputs the
-  change can reach (fixing any new `!` or raised order before landing, per root
-  `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
+  change can reach (fixing any new over-limit reading or raised order before landing,
+  per root `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
   cross-harness Codex review for contract moves and the zoomed-out review below.
 - **Stop and escalate to the maintainer immediately when any trigger fires:**
   1. **Before the second dependent port:** Do not dispatch parallel builders on a shared

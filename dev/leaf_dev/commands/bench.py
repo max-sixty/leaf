@@ -26,7 +26,7 @@ option to click, reads none of that input, and the report names it as missing.
 `--read` chooses what is read, by default `count`, `cpu` and `paint`, and in Firefox
 `cpu`. With `--base` and no `--profile`, the default is `count` alone. A run beside a
 base answers for growth (root `AGENTS.md`, "Responsiveness"), and only counts carry
-growth marks; the timing passes, which take most of a run's time, mark nothing.
+growth fits; the timing passes, which take most of a run's time, report levels only.
 
 - `count` counts the work of the page's load and of each input in a tab of its own
   (`count_pass`): the blocks of script V8 runs, the elements Blink styles, its style
@@ -59,25 +59,26 @@ to attribute every request in the window to its starter, and which names the POS
 attempt.
 
 Each reading is a row of its page's table, with a column for each size and arm. With
-three sizes or more, each count has an exponent, fitted from its growth across the
-sizes (`exponent`), and an exponent above the count's `limit` is marked `!`. A busy
-host slows the page but scarcely changes what it counts, so two runs make the same
-marks, and a time is a level for the reader, with no exponent. A span's script
-grows as fast as its steepest function once the page is large enough. Where that
-function's exponent is steeper than the span's own, the span's `blocks` cell shows
-the span's exponent and then the function's, as in `0.48 2.25!`, and marks the
-function's (`steepest`). The report names each function over the limit by its
-hottest block's runs at each size: a walk of one collection for each member of
-another, which the rest of the span's script hides at these sizes.
+three sizes or more, each count has an exponent `k` fitted from its growth across the
+sizes (`exponent`), printed as `n^k`, with `(> n^limit)` appended when `k` exceeds the
+count's `limit` (for example `n^1.89 (> n^1.5)`). A busy host slows the page but
+scarcely changes what it counts, so two runs flag the same readings, and a time is a
+level for the reader, with no growth fit. A span's script grows as fast as its steepest
+function once the page is large enough. Where that function's exponent is steeper than
+the span's own, the span's `blocks` cell shows the span's growth and then the
+function's, as in `n^0.48, n^2.25 (> n^1.5)`, and checks the function's against the
+limit (`steepest`). The report names each function over the limit by its hottest block's
+runs at each size: a walk of one collection for each member of another, which the rest
+of the span's script hides at these sizes.
 
 The work of an input the browser answers alone, such as a keystroke or a wheel step,
 and the requests and bytes an input causes shouldn't grow at all (`held`). Above
-GROWING, such a count marks a walk of the page on each input, or the page sent whole
+GROWING, such a count points to a walk of the page on each input, or the page sent whole
 for a change to part of it. Style and layout passes are held in every span, since
 each pass can reach the whole page. Any other count, and any of an input whose
 result is the whole page (`Input`), may grow with the page, and above SUPERLINEAR it
-marks a step nesting one walk of the page inside another. A mark is for the reader to
-weigh; nothing passes or fails on it.
+points to a step nesting one walk of the page inside another. A flag is for the reader
+to weigh; nothing passes or fails on it.
 
 Each pass reads a page built afresh, so no input meets what another pass or round made
 on the page, and a pass takes the inputs on the page's own content before those that
@@ -88,8 +89,8 @@ reading's lowest, since a busy host adds time to a reading and never takes it aw
 run's timing can add work too, as when a page presents in two passes what a quicker
 run presents in one, or a timer of the page's own fires inside a window, so a count
 and each function's runs take their lowest as well, and the count pass takes at least
-two rounds (`COUNT_ROUNDS`), which takes most such work out of the counts the marks
-rest on. `--read count` reads only the counts.
+two rounds (`COUNT_ROUNDS`), which takes most such work out of the counts the growth
+fits rest on. `--read count` reads only the counts.
 Every round's readings, each paint window's requests and the pages land in a run
 directory under `.tmp/bench/`, whose `results.json` also keeps the table's lowest
 readings by page, size and arm (`lowest`).
@@ -101,8 +102,8 @@ thread from the input to the last painted goal (`attribute`). Profiling slows th
 page, so read proportions from a profiled run and durations from one without.
 
 --browser firefox measures Playwright's Firefox, on macOS or Linux, and reads only
-`cpu`, so its table marks no growth. The script a page runs is Leaf's in either engine,
-and Chromium counts it; Gecko's own style and layout work goes uncounted. Firefox
+`cpu`, so its table has no growth column. The script a page runs is Leaf's in either
+engine, and Chromium counts it; Gecko's own style and layout work goes uncounted. Firefox
 offers no count of its tasks, so there an input's CPU is the page's main thread's as the OS
 counts it (`ContentClock`), the clock Chromium's thread ticks read.
 To name what took Firefox's time, run under the Gecko profiler's variables;
@@ -208,7 +209,7 @@ def bench(
         # Only CPU: the count and paint passes read Chrome's DevTools protocol.
         chosen = {"cpu"}
     elif base is not None and not profile:
-        # Beside a base, only the counts that carry growth marks; a profile is read
+        # Beside a base, only the counts that carry growth fits; a profile is read
         # in the timing passes.
         chosen = {"count"}
     else:

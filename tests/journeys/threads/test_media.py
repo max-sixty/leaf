@@ -50,7 +50,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
         url = out.as_uri()
     page = open_page(browser, url)
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     if not offline:
         # Until PhotoSwipe arrives the viewer shows no image, so the image's first
         # box is PhotoSwipe's, here where the viewport's height binds the fit.
@@ -168,7 +168,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         assert page.evaluate("({url:location.href,scroll:scrollY})") == before
         image_link.click()
         expect(viewer).to_be_visible()
-        viewer.get_by_role("button", name="Close image preview", exact=True).click()
+        viewer.get_by_role("button", name="Close image viewer", exact=True).click()
         expect(viewer).to_be_hidden()
         expect(image_link).to_be_focused()
     # Even an image that initially fits at 100% can be enlarged by a wheel gesture.

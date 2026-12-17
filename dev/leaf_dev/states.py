@@ -2429,7 +2429,7 @@ def image_preview(page: Page) -> None:
     """Inspect the gallery's pasted screenshot through the shared image viewer."""
     open_thread(page, "2be2443f0bb6cc49fc86b52f340e6073")
     page.locator(f"{panel_view('thread')} .lf-media-open").first.click()
-    page.get_by_role("dialog", name="Image preview").wait_for(state="visible")
+    page.get_by_role("dialog", name="Image viewer").wait_for(state="visible")
 
 
 def image_steps(page: Page) -> None:

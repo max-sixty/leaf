@@ -777,7 +777,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_pa
     expect(show_resolved(page)).not_to_have_count(0)
     media_thread = open_panel_thread(page, "2be2443f0bb6cc49fc86b52f340e6073")
     media_thread.locator(".lf-message-media").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img")).to_have_attribute(
         "src", "/media/051bee487bfb5d13.png"
     )

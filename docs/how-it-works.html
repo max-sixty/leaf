@@ -797,7 +797,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <h3>Wait for updates or finish</h3>
                 <p id="waiting-flow">
                   <code>leaf server start ./review</code> activates the source and
-                  leaves the page available for feedback. Questions that need an answer
+                  leaves the page open to updates. Questions that need an answer
                   go in thread messages with <code>--obligation</code>, which puts them
                   in On Me. The harness integration keeps watching after the turn ends
                   and sends later updates back to the same session.
@@ -1081,7 +1081,7 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Close a page or report progress</strong><br />Close a
-                        page for feedback, or report a widget’s declared state
+                        page to updates, or report a widget’s declared state
                         transition.
                       </td>
                       <td>

@@ -1216,7 +1216,7 @@ def test_an_image_opened_from_a_popover_closes_it_and_the_viewer_lets_go(
     page.get_by_role("button", name="Image options", exact=True).click()
     original = page.get_by_role("link", name="Open original", exact=True)
     original.click()
-    viewer = page.get_by_role("dialog", name="Image preview", exact=True)
+    viewer = page.get_by_role("dialog", name="Image viewer", exact=True)
     expect(viewer).to_be_visible()
     expect(page.locator("#component-options")).to_be_hidden()
     preparations_settled = (

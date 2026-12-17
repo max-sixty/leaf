@@ -1333,7 +1333,7 @@ def test_message_markdown_reads_a_link_scheme_as_the_attribute_resolves_it(
     expect(media_button.locator("img")).to_have_attribute("alt", "A media chart")
     media_button.focus()
     page.keyboard.press("Enter")
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator("img")).to_have_attribute("alt", "A media chart")
     page.keyboard.press("Escape")
@@ -1510,7 +1510,7 @@ def test_a_dialog_a_script_closes_stays_closed(browser, serve):
     )
 
     page.locator("#image").click()
-    closes(page.get_by_role("dialog", name="Image preview"), "#lf-media-viewer")
+    closes(page.get_by_role("dialog", name="Image viewer"), "#lf-media-viewer")
 
 
 def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(

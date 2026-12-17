@@ -12,7 +12,7 @@
    column and row heads sit inline in the single top bar (bold title, muted detail),
    clamped to one line with a hover tooltip where truncated (`TitleWhereCut`); uncaptioned
    images leave the left side quiet while the dialog keeps the accessible name
-   `"Image preview"`. Image details (the full caption where one exists, resolution where
+   `"Image viewer"`. Image details (the full caption where one exists, resolution where
    the file states one, live zoom scale, non-generic alt text, and the `Open original`
    link beside the file format) live in a `…` popover wearing `.lf-popover` and
    `dl.lf-facts`. Decode and encode failures stand in the stage with `Open original`
@@ -648,7 +648,7 @@ const prepared = (
       failure,
     });
     const unavailable = (message: string) =>
-      `Image preview unavailable: ${message.replace(/\.+$/, "")}.`;
+      `Image viewer unavailable: ${message.replace(/\.+$/, "")}.`;
     const url =
       typeof source === "string"
         ? source
@@ -880,7 +880,7 @@ const VIEWER_KEYS = "image-preview";
 const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
   scope: VIEWER_KEYS,
   stands: "around",
-  title: "Image preview",
+  title: "Image viewer",
   rows: [
     { command: "image.close", keys: ["Escape"], title: "close image", does: "runs" },
     {
@@ -1032,7 +1032,7 @@ const viewerView = (
     .attr("id", "lf-media-viewer")
     .class("lf-ui lf-media-viewer")
     .attr("closedby", "any")
-    .attr("aria-label", "Image preview")
+    .attr("aria-label", "Image viewer")
     .modal(!model.closing)
     .on("cancel", MediaViewerMessage.Dismissed(), { preventDefault: "always" })
     .on("close", MediaViewerMessage.Closed())
@@ -1143,7 +1143,7 @@ const viewerView = (
             h,
             "symbol",
             "",
-            "Close image preview",
+            "Close image viewer",
             { key: "close", action: "close" },
             (press) =>
               keys.control(
@@ -1267,7 +1267,7 @@ const ON_IMAGE: KeyScope = {
     {
       command: "image.open",
       keys: ["Enter"],
-      title: "open image preview",
+      title: "open image viewer",
       does: "runs",
     },
   ],

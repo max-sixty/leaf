@@ -1495,7 +1495,7 @@ def test_a_sent_drawing_keeps_its_pasted_photo_outside_the_text_viewport(
     )
     box = photo.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    expect(page.get_by_role("dialog", name="Image preview", exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog", name="Image viewer", exact=True)).to_be_visible()
 
 
 def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_replay(

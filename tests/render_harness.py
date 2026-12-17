@@ -2462,7 +2462,7 @@ def fresh_taps():
     states its own count, but a touch tap takes Chromium's. So two taps a test sends
     back to back near one spot are a double tap wherever the page answers fast
     enough, and the floating panel presses nothing for a run's later press on a
-    control its first press drew there (panel/floating-panel.js, `runOfClicks`): a test that
+    control its first press drew there (panel/floating-panel.js, its `mousedown` listener): a test that
     taps the menu open and then the row that opened under the finger would pass only on
     a host slow enough to space them. So each tap through `Locator.tap` or
     `Touchscreen.tap`, the suite's Playwright tap routes, waits until `TAP_RUN_S` has

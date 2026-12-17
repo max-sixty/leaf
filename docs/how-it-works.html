@@ -6038,14 +6038,14 @@ sequenceDiagram
           <section id="navigation-other-contexts">
             <h2>Panels and Escape</h2>
             <p id="navigation-escape-summary">
-              Escape unwinds one layer at a time from wherever focus stands—composer to
+              Escape unwinds one layer at a time from wherever focus stands—comment box to
               its target, search to its list, then covering panels—leaving unfinished
               drafts intact.
             </p>
             <details id="navigation-escape-cases">
               <summary>Escape's next step depends on focus</summary>
               <p id="navigation-escape-rule">
-                A comment composer returns to its element; a reply box returns to its
+                A new comment's box returns to its element; a reply box returns to its
                 thread. In Threads, Escape clears a search before leaving it. Page-side
                 selections, targets and margin cards can unwind while a desktop panel
                 stays open. A covering panel must close before the page behind it is
@@ -6534,7 +6534,7 @@ flowchart TD
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Composer open</th>
+                  <th scope="row">Comment box open</th>
                   <td>
                     Only a user action—Send, Cancel, Escape or a press elsewhere—or
                     removal of its passage closes it. Scroll, resize, panel closure and

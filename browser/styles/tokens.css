@@ -629,7 +629,7 @@
 :root,
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
-:where(.lf-chrome [part~="composer"]) {
+:where(.lf-chrome [part~="comment-box"]) {
   --lf-ground: var(--lf-paper);
   /* Raised surfaces, such as cards, panels and controls, stand lighter than the
      ground in either scheme. */
@@ -854,7 +854,7 @@
     --lf-focus-ring: var(--lf-focus-ring-w) solid Highlight;
   }
   /* The same band cast as a shadow, for the boxes that cannot spend an outline on it:
-     the anchored response bar, whose focused states already write `outline: none` so
+     the anchored comment box, whose focused states already write `outline: none` so
      the field and its choices keep one silhouette, and an item hint, a chip in a layer
      nothing can focus. A spread with no offsets and no blur draws exactly what the
      outline draws, in the same ink and through the same width, so there is still one

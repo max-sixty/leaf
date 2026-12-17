@@ -401,7 +401,7 @@ RING_CASES = (
     ),
     # Enter opens Comment on the item the keyboard is browsing and focuses its field.
     (
-        "the response bar",
+        "the comment box",
         ("Tab", "s", "Shift+Tab", "Tab", "Enter"),
         {RING_CHROME: ((".lf-fab-input", OVER_RING),)},
     ),
@@ -533,7 +533,7 @@ RING_SCOPE_SURFACE = {
     # rebuilt from nothing on every open, and the bar is in the document from the first
     # frame and shows only for an anchor.
     "target hints": ".lf-target-picker-hint.lf-current",
-    "the response bar": ".lf-fab-bar .lf-composer[data-lf-open]",
+    "the comment box": ".lf-fab-bar .lf-composer[data-lf-open]",
     "On Me": '.lf-floating-panel[data-lf-open="queue"]',
     "All pages": '.lf-floating-panel[data-lf-open="pages"]',
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',

@@ -1079,7 +1079,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
     (package / "chrome.css").write_text(
         '[part~="panel"] { font-family: cursive; --lf-r: 0px; }'
         'html & [part~="card"] { --lf-r: 5px; }'
-        '@media screen { [part~="composer"] { letter-spacing: 3px; } }'
+        '@media screen { [part~="comment-box"] { letter-spacing: 3px; } }'
         "p { color: rgb(255, 0, 0); }"
         "body:has(&) { border-top: 9px solid rgb(255, 0, 0); }"
     )
@@ -1092,7 +1092,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
                     "<h1>t</h1><p>Words.</p>",
                     head='<style>[part~="panel"] { font-family: fantasy;'
                     " color: rgb(0, 128, 0); --lf-ink: rgb(1, 2, 3); }"
-                    '[part~="composer"] { --lf-sans: monospace; }</style>',
+                    '[part~="comment-box"] { --lf-sans: monospace; }</style>',
                 ),
                 packages=(package,),
             )
@@ -1105,8 +1105,8 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
             family: cs(panel).fontFamily,
             color: cs(panel).color,
             corner: cs(panel.querySelector('.lf-fp-card')).borderTopLeftRadius,
-            composer: cs(document.querySelector('[part~="composer"]')).letterSpacing,
-            font: cs(document.querySelector('[part~="composer"]'))
+            composer: cs(document.querySelector('[part~="comment-box"]')).letterSpacing,
+            font: cs(document.querySelector('[part~="comment-box"]'))
                 .getPropertyValue('--lf-font-message').trim().split(' ').at(-1),
             card: cs(document.querySelector('.lf-chrome [part~="card"]'))
                 .getPropertyValue('--lf-r').trim(),
@@ -1139,7 +1139,7 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
     `--lf-accent-tint` follows the part's purple accent rather than `:root`'s blue `ui`
     theme, `--lf-ok-wash` mixes against achromatic lightness so picked controls stay
     green, `ui`'s `--lf-code-inline-bg: none` still reaches the panel, and role tokens
-    on `[part~="composer"]` also derive `--lf-font-message` and `--lf-r-s` on the
+    on `[part~="comment-box"]` also derive `--lf-font-message` and `--lf-r-s` on the
     inline composer seated inside the panel while keeping the panel's tinted surface."""
     url = serve(
         leaf_page(
@@ -1150,7 +1150,7 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
                 " --lf-paper: light-dark(#f2effc, #1d1931);"
                 " --lf-accent: light-dark(#5b3fd6, #a994ff);"
                 " }"
-                '[part~="composer"] { --lf-sans: monospace; --lf-r: 20px; }</style>'
+                '[part~="comment-box"] { --lf-sans: monospace; --lf-r: 20px; }</style>'
             ),
         ).replace("<body>", '<body data-annotations="page">', 1),
         packages=("ui",),
@@ -1214,7 +1214,7 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
     select_words(page, "#lede")
     page.keyboard.press("c")
     inline_composer = page.locator(
-        '.lf-fp-response [part~="composer"][data-lf-presentation="inline"]'
+        '.lf-fp-response [part~="comment-box"][data-lf-presentation="inline"]'
     )
     expect(inline_composer).to_be_visible()
     composer_tokens = inline_composer.evaluate("""el => {

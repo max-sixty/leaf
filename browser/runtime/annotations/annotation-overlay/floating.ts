@@ -1,4 +1,4 @@
-/* Floating UI for the page's floating surfaces: the response bar (annotations/composing/surface.js)
+/* Floating UI for the page's floating surfaces: the comment box (annotations/composing/surface.js)
    and the inline thread card (thread-preview.js).
 
    Each places a box beside something on the page, and each leaves the browser's

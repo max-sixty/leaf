@@ -824,7 +824,7 @@ def test_more_room_for_a_draft_at_the_pages_end_leaves_the_page_still(
 def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
     engine, request, serve, subtests
 ):
-    """Where the caret stands in the response bar's field, and that it shows."""
+    """Where the caret stands in the comment box's field, and that it shows."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(

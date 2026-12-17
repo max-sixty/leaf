@@ -4259,7 +4259,7 @@ def select_words(page, passage):
     """Triple-click a passage's words, which is not the same point as its box.
 
     Playwright aims at the element's centre, and a short paragraph in a wide column is
-    mostly empty there. The response bar the user already opened on a neighbouring
+    mostly empty there. The comment box the user already opened on a neighbouring
     passage stands in that empty half — it is placed to keep its own target clear, not
     the page — so a gesture aimed at the centre lands on the field instead of on the
     words and never reaches the passage. The words are where a user aims, so the

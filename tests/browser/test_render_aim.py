@@ -3073,7 +3073,7 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
     """Leaf's own surfaces stay Leaf's where a widget seats them.
 
     A diff seats a thread beside its line, inside page content, where the page's presses
-    are the mode's; so does the response bar it seats in its own outlet. The thread's
+    are the mode's; so does the comment box it seats in its own outlet. The thread's
     reply box still takes the caret and sends a reply. It stands in the diff's shadow
     tree, so the press is read where it lands rather than at the host it is retargeted
     to."""

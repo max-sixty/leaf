@@ -72,7 +72,7 @@
    - `reaction`: a reaction's emoji in a message's strip, its own mark rather than
      an action's symbol, quiet until hovered and marked in the ok tone while in force
      (`aria-pressed="true"`), as a chosen answer is.
-   - `response`: a choice of the response bar, which Leaf builds: Comment, Suggest or
+   - `response`: a choice of the comment box, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
      (annotations/composing/comment-bar.js, `responsePress`); a reaction among them is a toggle
      (`aria-pressed`) and wears a reaction's states. The comment box's face while the

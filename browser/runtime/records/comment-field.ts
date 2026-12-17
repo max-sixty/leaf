@@ -373,7 +373,7 @@ export const CommentFieldProps = Schema.Struct({
   // Attributes of the owner's on the editor, such as an id other controls name.
   marks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   // What draws the box's focus ring (element-marks.css, `data-lf-focus-face`): its own
-  // frame, as a comment box's (`box`, the default), or a floating bar's over it
+  // frame, as a comment box's (`box`, the default), or a floating comment box's over it
   // (`over`); a surface around it, as the floating panel's field and an option group
   // (`surface`); or the editor itself, as an outlet's comment box rings (`self`).
   ring: Schema.optional(Schema.Literals(["box", "over", "surface", "self"])),

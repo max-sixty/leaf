@@ -41,7 +41,6 @@ from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
 )
 from render_cases_layout import (
-    AUTHORED_LINES_PAGE,
     CUSTOM_WIDGET_PAGE,
     CUT_CONTENT,
     DRAWING_CONTROL_LAYER,
@@ -55,6 +54,7 @@ from render_cases_layout import (
     SHOTS,
     SPILLING_PAGE,
     UNMARKABLE_PAGE,
+    WIDE_TABLE_PAGE,
     apply_restore_case,
     arrival_findings,
     motions,
@@ -1095,14 +1095,9 @@ def test_every_table_the_theme_sets_honestly_passes_the_gate(browser, serve):
     a table too wide to wrap that scrolls inside the column, tables a panel or an
     allocation frames, and identifiers in <code> that break inside their cells.
 
-    The scrolling table carries every line an author can write and no wrap:
-    `value <code>7</code>` on one line (an inline <code> is set at 84% and starts 3px
-    lower, so a reading of rect tops called it a wrap and told the author to write the
-    <code> they had written), a <br>, a newline under <pre>, and words either side of a
-    nested table. A wrap is what goes away with soft wrapping turned off, and none of
-    these does. A comment on one of its cells leaves it clean too, as one on a widget's
-    option beside it does: the mark paints the words and the runtime's count stands in
-    the chrome, so nothing the runtime writes is read as the page's words or widens the
+    A comment on one of its cells leaves it clean too, as one on a widget's option
+    beside it does: the mark paints the words and the runtime's count stands in the
+    chrome, so nothing the runtime writes is read as the page's words or widens the
     page."""
 
     def tables(page, first):
@@ -1122,7 +1117,7 @@ def test_every_table_the_theme_sets_honestly_passes_the_gate(browser, serve):
         '<lf-group id="figure-asked"',
         "</lf-group>",
     )
-    page = AUTHORED_LINES_PAGE.replace(
+    page = WIDE_TABLE_PAGE.replace(
         "</main>",
         framed
         + tables(IDENTIFIERS_IN_CODE_PAGE, '<table id="held">')

@@ -381,6 +381,43 @@ def _scroll_mark(v: dict) -> str:
     return 'with class="lf-scroll"'
 
 
+def _past_column(at: str, v: dict) -> str:
+    head = f"{at} is set {v['past']}px past the column, out in the margin; "
+    kind = v.get("kind")
+    if kind == "inline":
+        return (
+            f"{head}data-width does not widen an inline element — remove white-space:"
+            " nowrap (on it or its children) if set and set overflow-wrap: anywhere"
+            " so long tokens wrap"
+        )
+    if kind == "inline-child":
+        return (
+            f"{head}data-width does not widen an inline element, and it overflows"
+            f" because of {v['child']} — constrain that child to fit the column, or"
+            " move it into a block of its own"
+        )
+    if kind == "svg-child":
+        return (
+            f"{head}data-width does not apply inside an <svg> — widen the enclosing"
+            " <svg>'s viewBox (or its width, if it has no viewBox) so the content fits;"
+            ' if the <svg> then needs more room, give it data-width="wide" or'
+            f' "available", or wrap it in a box that scrolls sideways {_scroll_mark(v)}'
+        )
+    return (
+        head
+        + (
+            f"as a {v['item']} item it is by default no narrower than its content, so"
+            " first give it min-width: 0, which keeps a wide table or scrolling box in"
+            " it scrolling inside the column; or, "
+            if v.get("item")
+            else ""
+        )
+        + 'to give it more room, mark it data-width="wide" or "available" rather than'
+        " sizing it past the column, or scroll it sideways in a box of its own"
+        f" {_scroll_mark(v)}"
+    )
+
+
 def _clipped_content(at: str, v: dict) -> str:
     cuts = []
     if v["down"]:
@@ -828,23 +865,20 @@ _TEXT = {
         ),
     ),
     # Geometry, read across the width sweep.
-    "page-scrolls": lambda at, v: f"the page scrolls sideways by {v['past']}px",
+    "page-scrolls": lambda at, v: (
+        f"the page scrolls sideways by {v['past']}px"
+        + (
+            " (widest: "
+            + ", ".join(f"{item['at']} {item['past']}px past" for item in v["widest"])
+            + ")"
+            if v.get("widest")
+            else ""
+        )
+    ),
     "outside-part": lambda at, v: (
         f"{at} stands {v['past']}px outside the {v['host']} it is part of"
     ),
-    "past-column": lambda at, v: (
-        f"{at} is set {v['past']}px past the column, out in the margin; "
-        + (
-            f"as a {v['item']} item it is by default no narrower than its content, so"
-            " first give it min-width: 0, which keeps a wide table or scrolling box in"
-            " it scrolling inside the column; or, "
-            if v.get("item")
-            else ""
-        )
-        + 'to give it more room, mark it data-width="wide" or "available" rather than'
-        " sizing it past the column, or scroll it sideways in a box of its own"
-        f" {_scroll_mark(v)}"
-    ),
+    "past-column": _past_column,
     "outside-frame": lambda at, v: (
         f"{at} stands {v['past']}px outside the {v['frame']} that frames it — to widen"
         " the frame with it, put data-width on the frame; to hold it inside, draw the"

@@ -13,8 +13,16 @@ import {
   TEXT_BOX,
   uiInside,
 } from "/runtime/check-api.js";
+import { clippingAxes } from "/runtime/lib/rect.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
-import { skipped } from "/runtime/lib/shadow-tree.js";
+import {
+  isSVG,
+  openRoot,
+  renderedParent,
+  renderedUnder,
+  skipped,
+} from "/runtime/lib/shadow-tree.js";
+import { contentsRects, DRAWING } from "/runtime/lib/shown-box.js";
 import { laidOutItems } from "./framing.js";
 import { at as element, place } from "./locate.js";
 import { drawnPage } from "./open-roots.js";
@@ -30,6 +38,96 @@ const at = (el) => (el === pageScroller ? "<root scrollport>" : element(el));
 const breaksOut = (el) =>
   getComputedStyle(el).getPropertyValue("--lf-breakout").trim() === "1";
 
+const MAX_OVERFLOWING = 3;
+
+// The deepest drawn page elements reaching farthest past the root scrollport's
+// scrollable edge (at scroll position zero), skipping elements clipped horizontally
+// by an ancestor, fixed to the viewport, or inside an SVG (whose overflow is ink-only
+// and does not expand `scrollWidth`). Called only when `rootOverflow() > 0`.
+/** @param {Element[]} drawn @returns {{at: string, past: number}[]} */
+function overflowCulprits(drawn) {
+  const rtl = getComputedStyle(pageScroller).direction === "rtl";
+  const scrollLeft = pageScroller.scrollLeft;
+  const edge = rtl ? -scrollLeft : pageScroller.clientWidth - scrollLeft;
+  /** @param {number} left @param {number} right */
+  const reach = (left, right) => (rtl ? edge - left : right - edge);
+  /** @type {Map<Element, boolean>} */
+  const skip = new Map();
+  /** @param {Element} el @returns {boolean} */
+  const excluded = (el) => {
+    const cached = skip.get(el);
+    if (cached !== undefined) return cached;
+    const { position } = getComputedStyle(el);
+    const parent =
+      position === "fixed" || position === "absolute"
+        ? el instanceof HTMLElement
+          ? el.offsetParent
+          : null
+        : renderedParent(el);
+    const out =
+      (position === "fixed" && !parent) ||
+      Boolean(
+        parent &&
+        parent !== pageScroller &&
+        (isSVG(parent) || clippingAxes(getComputedStyle(parent)).x || excluded(parent)),
+      );
+    skip.set(el, out);
+    return out;
+  };
+  /** @type {{el: Element, past: number, innerPast: number}[]} */
+  const hits = [];
+  for (const el of drawn) {
+    if (el === pageScroller || !inPage(el) || excluded(el)) continue;
+    const box = el.getBoundingClientRect();
+    const boxFar = reach(box.left, box.right);
+    let textFar = -Infinity;
+    const style = getComputedStyle(el);
+    // Direct text (such as `white-space: nowrap`) can spill past a block whose own
+    // border box stays inside the viewport.
+    if (!clippingAxes(style).x && el.scrollWidth > el.clientWidth) {
+      for (const root of [el, openRoot(el)]) {
+        for (let node = root?.firstChild ?? null; node; node = node.nextSibling) {
+          if (!(node instanceof Text) || !node.data.trim()) continue;
+          if (node.assignedSlot && excluded(node.assignedSlot)) continue;
+          for (const rect of contentsRects(node)) {
+            textFar = Math.max(textFar, reach(rect.left, rect.right));
+          }
+        }
+      }
+    }
+    const past = Math.round(Math.max(boxFar, textFar));
+    if (past <= 0) continue;
+    const inset = rtl
+      ? parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+      : parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight);
+    hits.push({ el, past, innerPast: Math.round(Math.max(boxFar - inset, textFar)) });
+  }
+  /** @type {Map<Element, number>} */
+  const deepest = new Map();
+  for (const { el, past } of hits) {
+    for (let a = renderedParent(el); a && a !== pageScroller; a = renderedParent(a)) {
+      if ((deepest.get(a) ?? -Infinity) >= past) break;
+      deepest.set(a, past);
+    }
+  }
+  const leaves = hits
+    .filter(({ el, innerPast }) => (deepest.get(el) ?? -Infinity) < innerPast - 1)
+    .sort((a, b) => b.past - a.past);
+  /** @type {{at: string, past: number}[]} */
+  const widest = [];
+  /** @type {Element[]} */
+  const picked = [];
+  for (const { el, past } of leaves) {
+    if (picked.some((p) => renderedUnder(el, p))) continue;
+    picked.push(el);
+    const name = at(el);
+    if (widest.some((w) => w.at === name)) continue;
+    widest.push({ at: name, past });
+    if (widest.length === MAX_OVERFLOWING) break;
+  }
+  return widest;
+}
+
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
 // (render_check/version.py), each field read by its own consumer in readings.py. These
@@ -40,8 +138,10 @@ const breaksOut = (el) =>
 /** @param {string[]} open */
 export function geometryReading(open) {
   const drawn = drawnPage();
+  const overflow = rootOverflow();
   return {
-    overflow: rootOverflow(),
+    overflow,
+    ...(overflow > 0 ? { widest: overflowCulprits(drawn) } : {}),
     misplaced: misplacedBoxes(),
     contained: containedSpace(),
     arrangement: arrangedBoxes(open),
@@ -558,11 +658,47 @@ export function misplacedBoxes() {
     const item = ["flex", "grid"].find((kind) => display.includes(kind));
     return item && getComputedStyle(el).minInlineSize === "auto" ? { item } : {};
   };
+  /** @param {Element} el */
+  const isInlineFlow = (el) =>
+    !isSVG(el) && getComputedStyle(el).display === "inline" && !el.matches(DRAWING);
+  /** @param {Element} el @returns {{kind?: "inline" | "inline-child" | "svg-child", child?: string}} */
+  const boxKind = (el) => {
+    if (isSVG(el)) return el.ownerSVGElement ? { kind: "svg-child" } : {};
+    if (!isInlineFlow(el)) return {};
+    let holder = renderedParent(el);
+    while (
+      holder &&
+      (isInlineFlow(holder) || getComputedStyle(holder).display === "contents")
+    )
+      holder = renderedParent(holder);
+    const hs = holder && getComputedStyle(holder);
+    const room =
+      holder && hs
+        ? holder.clientWidth - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight)
+        : right - left;
+    /** @type {Element | null} */
+    let atomic = null;
+    let widest = -1;
+    for (const [desc, [past]] of over) {
+      if (desc === el || !el.contains(desc) || isInlineFlow(desc)) continue;
+      const ds = getComputedStyle(desc);
+      const extent =
+        desc.getBoundingClientRect().width +
+        Math.max(0, parseFloat(ds.marginLeft) || 0) +
+        Math.max(0, parseFloat(ds.marginRight) || 0);
+      if (extent <= room + 1) continue;
+      if (past > widest) {
+        widest = past;
+        atomic = desc;
+      }
+    }
+    return atomic ? { kind: "inline-child", child: at(atomic) } : { kind: "inline" };
+  };
   // Each finding is a record (findings.py) carrying its element's place
   // (locate.js) beside its code, so a reader that takes this pass at several widths
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
-  /** @typedef {{past: number, item?: string, built?: boolean, host?: string, frame?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
+  /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, frame?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
   /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
   const found = [];
   /** @param {Element} el @param {string} code @param {Misplacement} values */
@@ -578,7 +714,8 @@ export function misplacedBoxes() {
   for (const [el, [past, wide, frame, host]] of over) {
     if ([...over.keys()].some((other) => other !== el && other.contains(el))) continue;
     if (host) report(el, "outside-part", { past, host: at(host) });
-    else if (!wide) report(el, "past-column", { past, ...asItem(el), ...built(el) });
+    else if (!wide)
+      report(el, "past-column", { past, ...asItem(el), ...boxKind(el), ...built(el) });
     else if (frame) report(el, "outside-frame", { past, frame: at(frame) });
     else report(el, "past-room", { past });
   }

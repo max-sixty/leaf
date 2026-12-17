@@ -657,23 +657,32 @@ def start_near_work(page, state: dict | None = None, **ready) -> None:
         wait_until_ready(page, state, **ready)
 
 
+def holding_frames(frame) -> list:
+    """The `<iframe>` elements that hold `frame`'s document, innermost first. Chromium
+    renders no frame out of view, and Playwright's wait for a stable box waits on a
+    rendering of the box's document, so a box in a frame is scrolled into view through
+    these, outermost first."""
+    elements = []
+    while frame.parent_frame is not None:
+        elements.append(frame.frame_element())
+        frame = frame.parent_frame
+    return elements
+
+
 def _show(frame, page, state, ready) -> None:
     """Scroll `frame` into view, outermost frame first, wait until its holder has
     taken in what it draws, and scroll every box it moved back."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-    elements = []
-    while frame.parent_frame is not None:
-        elements.append(frame.frame_element())
-        frame = frame.parent_frame
+    elements = holding_frames(frame)
     if not all(element.evaluate(_SHOWS) for element in elements):
         return
     held = [element.evaluate_handle(_HOLDERS) for element in elements]
     holder = elements[0].owner_frame()
     try:
-        # Outermost first, and each only once the document holding it renders, as
-        # Playwright's wait for a stable box needs: a frame an ancestor clips stays out
-        # of sight however it scrolls.
+        # Outermost first (`holding_frames`), and each only once the document holding
+        # it renders, since a frame an ancestor clips stays out of sight however it
+        # scrolls.
         for element in reversed(elements):
             owner = element.owner_frame()
             if owner.parent_frame is not None and not owner.evaluate(_RENDERED):

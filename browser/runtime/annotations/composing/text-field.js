@@ -218,7 +218,12 @@ sheet.replaceSync(`
   .cm-editor { font: inherit; color: inherit; background-color: transparent; }
   .cm-editor.cm-focused { outline: none; }
   .cm-scroller { font-family: inherit; line-height: inherit; overflow: visible; }
-  .cm-content { padding: 0; caret-color: inherit; min-height: 1lh; }
+  /* Leaf's chrome (\`.lf-chrome\`, chrome.css) sets user-select: none, which inherits
+     into this closed shadow root onto the contenteditable node in WebKit (unlike the
+     resting textarea's UA rule) and Chromium. Restore it here so iOS does not treat
+     the focused editor as unselectable while the host stays unselectable. */
+  .cm-content { padding: 0; caret-color: inherit; min-height: 1lh;
+    user-select: text; -webkit-user-select: text; }
   /* An empty field draws no editor until the user arrives in it (#build). This box
      holds the empty line's place, as tall as the editor's line, and takes the focus
      that builds the editor; while the editor loads, it holds the words, wrapped as

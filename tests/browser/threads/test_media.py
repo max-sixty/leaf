@@ -19,6 +19,7 @@ from render_cases_layout import (
 )
 from render_cases_navigation import go_to_address
 from render_harness import (
+    EDITOR_ROOTS,
     LONG_PAGE,
     example_media,
     leaf_page,
@@ -1402,3 +1403,22 @@ def test_going_back_under_the_viewer_lands_where_going_back_does(
 
     plain = back(False)
     assert back(True) == plain
+
+
+def test_a_comment_editor_keeps_text_selection_in_webkit(webkit_browser, serve):
+    """Leaf's chrome stops selection at the `leaf-text` host; in WebKit, CodeMirror's
+    inner contenteditable restores `user-select: text` while the host stays `none`."""
+    page = open_page(webkit_browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page_comment(page)
+    selection = page.evaluate(
+        """() => {
+          const host = document.querySelector('.lf-fp-field leaf-text');
+          const cm = window.editorRoots.get(host).querySelector('.cm-content');
+          return {
+            host: getComputedStyle(host).webkitUserSelect,
+            cm: getComputedStyle(cm).webkitUserSelect,
+            cmStandard: getComputedStyle(cm).userSelect,
+          };
+        }"""
+    )
+    assert selection == {"host": "none", "cm": "text", "cmStandard": "text"}, selection

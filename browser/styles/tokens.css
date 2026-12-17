@@ -621,16 +621,15 @@
 }
 /* The values Leaf derives from a theme's role tokens (colours, corners, lifts and the
    type ladder). A custom property resolves where it is declared, so these are declared on
-   `:root` and again on each standalone chrome part (the panel, a thread card and the
-   floating composer), where a theme may restate the role tokens (extending-leaf.md,
-   "Leaf's chrome"). The parts' selectors weigh nothing, so a theme's rule on a part
-   overrides any of these. A box inside a part, such as the panel's inline composer or a
-   widget's own part, inherits the part's values instead, so a token set on the panel
-   reaches it. */
+   `:root` and again on each public chrome part (the panel, a thread card and the
+   composer), where a theme may restate the role tokens (extending-leaf.md, "Leaf's
+   chrome"). The parts' selectors weigh nothing, so a theme's rule on a part overrides any
+   of these. A part nested inside another (such as the panel's inline composer) inherits
+   its parent's role tokens unless restyled itself. */
 :root,
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
-:where(.lf-chrome [part~="composer"]:not([data-lf-presentation="inline"])) {
+:where(.lf-chrome [part~="composer"]) {
   --lf-ground: var(--lf-paper);
   /* Raised surfaces, such as cards, panels and controls, stand lighter than the
      ground in either scheme. */

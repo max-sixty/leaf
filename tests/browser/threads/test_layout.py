@@ -1138,7 +1138,9 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
     message strips (`--lf-card`) stay strictly lighter than agent strips (`--lf-paper`),
     `--lf-accent-tint` follows the part's purple accent rather than `:root`'s blue `ui`
     theme, `--lf-ok-wash` mixes against achromatic lightness so picked controls stay
-    green, and `ui`'s `--lf-code-inline-bg: none` still reaches the panel."""
+    green, `ui`'s `--lf-code-inline-bg: none` still reaches the panel, and role tokens
+    on `[part~="composer"]` also derive `--lf-font-message` and `--lf-r-s` on the
+    inline composer seated inside the panel while keeping the panel's tinted surface."""
     url = serve(
         leaf_page(
             "Tinted panel",
@@ -1147,9 +1149,10 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
                 '<style>[part~="panel"] {'
                 " --lf-paper: light-dark(#f2effc, #1d1931);"
                 " --lf-accent: light-dark(#5b3fd6, #a994ff);"
-                " }</style>"
+                " }"
+                '[part~="composer"] { --lf-sans: monospace; --lf-r: 20px; }</style>'
             ),
-        ),
+        ).replace("<body>", '<body data-annotations="page">', 1),
         packages=("ui",),
         reading=False,
     )
@@ -1207,6 +1210,33 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
         assert p_acc_b > p_acc_r > p_acc_g, (scheme, colours)
 
         assert colours["inlineCodeBg"] == "none", (scheme, colours)
+
+    select_words(page, "#lede")
+    page.keyboard.press("c")
+    inline_composer = page.locator(
+        '.lf-fp-response [part~="composer"][data-lf-presentation="inline"]'
+    )
+    expect(inline_composer).to_be_visible()
+    composer_tokens = inline_composer.evaluate("""el => {
+        const cs = getComputedStyle(el);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d', {willReadFrequently: true});
+        const probe = el.appendChild(document.createElement('span'));
+        probe.style.color = 'var(--lf-card)';
+        ctx.fillStyle = getComputedStyle(probe).color;
+        ctx.fillRect(0, 0, 1, 1);
+        probe.remove();
+        return {
+            font: cs.getPropertyValue('--lf-font-message').trim().split(' ').at(-1),
+            rSmall: cs.getPropertyValue('--lf-r-s').trim(),
+            cardRgb: [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)],
+        };
+    }""")
+    assert composer_tokens["font"] == "monospace", composer_tokens
+    assert composer_tokens["rSmall"] == "calc(20px / 2)", composer_tokens
+    c_r, c_g, c_b = composer_tokens["cardRgb"]
+    assert c_b > c_r > c_g, composer_tokens
 
 
 def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):

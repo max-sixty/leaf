@@ -389,7 +389,13 @@ export function createThreadPresentation({
         if (yieldingEntry === entry) yielding = null;
         if (authored === entry) {
           authored = null;
-          restoreYielding();
+          // The chrome's reader returns once the script that took the package's away
+          // ends, unless a package's reader has taken the place by then, as one a
+          // revision draws in the same commit does: the panel, which the document's
+          // root draws in that commit too, never shows a thread for the moment between.
+          queueMicrotask(() => {
+            if (!authored) restoreYielding();
+          });
         }
       },
     });

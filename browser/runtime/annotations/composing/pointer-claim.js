@@ -41,6 +41,7 @@ import {
 import { pageModeStands } from "../../dom/page-modes.js";
 import { pressHolds, pressRecords } from "../../dom/press.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
+import { setRuntimeRootAttribute } from "../../state/root-state.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 
 /** An event of the press Capture area claimed. */
@@ -138,10 +139,10 @@ export const pointerClaimLayer = ({
       const follow = (standing                               ) => {
         if (standing === marked) return;
         const root = document.documentElement;
-        if (marked) root.removeAttribute(ROOT_MARK[marked]);
+        if (marked) setRuntimeRootAttribute(root, ROOT_MARK[marked], null);
         if (marked === "area")
           document.removeEventListener("touchstart", touch, { capture: true });
-        if (standing) root.setAttribute(ROOT_MARK[standing], "");
+        if (standing) setRuntimeRootAttribute(root, ROOT_MARK[standing], "");
         if (standing === "area")
           document.addEventListener("touchstart", touch, {
             capture: true,

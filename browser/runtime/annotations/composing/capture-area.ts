@@ -154,6 +154,8 @@ const Leave = Command.make(
     }),
 );
 
+// A capture's pixels, as the page's image hands them over.
+const Picture = Schema.instanceOf(window.Blob);
 const Region = Schema.Struct({
   x: Schema.Number,
   y: Schema.Number,
@@ -203,7 +205,7 @@ const Attach = Command.make(
   {
     args: {
       key: Schema.Number,
-      blob: Schema.instanceOf(Blob),
+      blob: Picture,
       anchor: Schema.NullOr(Schema.Unknown),
       warnings: Schema.Array(Schema.String),
     },
@@ -332,7 +334,7 @@ const AreaMessage = UiSchema.TaggedEnum({
   Measured: { window: Window },
   Captured: {
     attempt: Schema.Number,
-    blob: Schema.instanceOf(Blob),
+    blob: Picture,
     anchor: Schema.NullOr(Schema.Unknown),
     warnings: Schema.Array(Schema.String),
   },

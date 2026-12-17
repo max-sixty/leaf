@@ -333,8 +333,8 @@ export const TurnRow = Html.component({
               .attr("role", "alert")
               .children(
                 baseMoved
-                  ? "Couldn't save — message changed (draft kept)"
-                  : "Couldn't save — try again (draft kept)",
+                  ? "Not saved — message changed (draft kept)"
+                  : "Not saved — try again (draft kept)",
               )
           : h.span.key("edited").children(turn.edited ? "edited" : ""),
       ),

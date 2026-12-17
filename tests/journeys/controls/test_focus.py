@@ -14,7 +14,7 @@ from render_cases_layout import WIDE_DIFF_PAGE
 from render_cases_navigation import DIFF_PAGE
 from render_harness import LONG_PAGE, open_page, resized, scroll_settled
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

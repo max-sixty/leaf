@@ -13,7 +13,7 @@ export const randomId = () =>
   ).join("");
 
 // This document's tab id. Its interaction log and its view reports carry the same one, so
-// the tab a `user_views` report names is the tab `leaf page interactions --tab` reads.
+// the tab a `user_views` report names is the tab `leaf page observations --tab` reads.
 export const tabId = randomId();
 
 // Returns a function that gives each object it is asked about a whole number, counting

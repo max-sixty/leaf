@@ -5,7 +5,7 @@
 // Knip follows imports from the entries, the modules something other than an import
 // loads, and resolves a root-absolute specifier the way a served page answers it: the
 // composed `/runtime/`, `/vendor/` and `/widgets/` directories (tests/served-paths.mjs)
-// and the render gate's probes at `/checks/`. An entry's own exports count as read,
+// and the render check's probes at `/probes/`. An entry's own exports count as read,
 // since its loader reads them by name, so an unused one there goes unreported. A
 // namespace import that its module both reads members of and passes whole counts as
 // reading only those members (knip's guide, "Namespace Imports"), so hand the
@@ -34,9 +34,9 @@ export default {
     "browser/runtime/{,annotations/annotation-overlay/}check-api.js",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
-    // The render gate's probes, which Python calls by name, and the script an export
+    // The render check's probes, which Python calls by name, and the script an export
     // draws its page with.
-    "src/leaf/source/render-checks/*.js",
+    "src/leaf/source/render-probes/*.js",
     "src/leaf/pages/static-export.js",
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
@@ -64,7 +64,7 @@ export default {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),
     "/widgets/*": composed("widgets"),
-    "/checks/*": ["src/leaf/source/render-checks/*"],
+    "/probes/*": ["src/leaf/source/render-probes/*"],
   },
   include: ["files", "exports", "types", "cycles"],
   // Knip grades a cycle a warning by default, which exits 0.

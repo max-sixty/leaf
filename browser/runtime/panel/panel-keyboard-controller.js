@@ -303,7 +303,7 @@ export function createPanelKeyboardController({
   };
 
   // Versions' own `l` and `v` (panel-view.ts), which `g V` reaches from the page: the
-  // latest version, and the comparison with the version Versions opens at
+  // latest revision, and the comparison with the version Versions opens at
   // (`offeredVersion`). A notice's press and `?` say them as `g V l` and `g V v`, so they
   // are listed for their keys alone, and they stand down while Versions shows, where its
   // own rows answer.

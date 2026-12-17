@@ -329,7 +329,7 @@ if (inSample) {
   });
   // The containing page's check asks for all near work (readings/presentation.js,
   // `startNearWork`); this document starts its own and answers at once, and the check
-  // waits for each document's readiness itself (render_checks.py, `start_near_work`).
+  // waits for each document's readiness itself (render_probes.py, `start_near_work`).
   registerSampleCommand("near-work", () => {
     startNearWork();
     return null;

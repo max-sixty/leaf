@@ -25,12 +25,12 @@ from interact_support import (
     owed,
     owed_answers,
     page_state,
-    publish,
     receive_through,
     served_obligations,
     served_thread,
     served_updates,
     serving,
+    stamp_version,
     state_json,
 )
 
@@ -130,7 +130,7 @@ def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
 def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligation(
     page_dir,
 ):
-    publish(page_dir)
+    stamp_version(page_dir)
     source = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "failed-input", "author": "user", "text": "A"},
@@ -177,7 +177,7 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
     """The user's resolve leaves a request owed, so a harness that then gives up on
     it hands it back to the user as in an open thread: nothing else would say that no
     answer is coming. Resolving over a failure the user already has retires it."""
-    publish(page_dir)
+    stamp_version(page_dir)
     source = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "A"}
     )
@@ -207,7 +207,7 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
 
 
 def test_user_resend_clears_terminal_failure_recovery(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "failed-first", "author": "user", "text": "A"},
@@ -321,7 +321,7 @@ def test_input_after_a_settled_response_batch_does_not_revive_older_inputs(page_
 
 
 def test_unrelated_agent_update_does_not_clear_an_open_user_obligation(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "ask-root", "author": "user", "text": "Start"},
@@ -362,7 +362,7 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
     owed: its record stays the agent's, on the agent's list, and the answer goes into
     the thread, which stays closed. The agent's own resolve answers for the thread,
     whatever the user closes after it, until the thread reopens."""
-    publish(page_dir)
+    stamp_version(page_dir)
     asked = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "Say so in CLAUDE.md."},
@@ -417,7 +417,7 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
 def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
     """The user's reaction on the agent's question answers it and hands the thread to
     the agent, which `--no-reply` settles quietly without adding a visible message."""
-    publish(page_dir)
+    stamp_version(page_dir)
     question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
     browser = page_state(page_dir)["browser"]
     [before] = served_thread(browser)["threads"]
@@ -480,7 +480,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "thread-region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["thread-east"]},
             "answered": True,
         },
@@ -492,7 +492,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "thread-region",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -580,7 +580,7 @@ def test_an_owed_pick_in_a_thread_outlives_the_users_resolve(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "thread-region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["thread-east"]},
             "answered": True,
         },
@@ -681,7 +681,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
             "author": "user",
             "revision": 1,
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
         },
     )
@@ -724,7 +724,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
             "author": "user",
             "revision": 1,
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
@@ -753,7 +753,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
             "author": "user",
             "revision": 1,
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-heater", "value": "col-done", "rank": "0i"},
         },
     )
@@ -806,7 +806,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
     # A playground is answered once its settings are submitted, not by a tune.
     tune = {
         **action,
-        "action": "tune",
+        "verb": "tune",
         "detail": {"values": {"tone": "urgent"}},
         "answered": False,
     }
@@ -814,7 +814,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
     chosen = admit(
         {
             **action,
-            "action": "choose",
+            "verb": "choose",
             "detail": {"values": {"tone": "urgent"}, "instruction": "Build it."},
             "answered": True,
         }
@@ -1050,7 +1050,7 @@ def test_a_widget_reply_does_not_settle_newer_thread_input(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["east"]},
             "answered": True,
         },
@@ -1107,7 +1107,7 @@ def choose(page_dir, option: str) -> dict:
             "author": "user",
             "revision": 1,
             "widget": "file-issue",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": [option]},
             "answered": True,
         },
@@ -1302,7 +1302,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
             "author": "user",
             "revision": 1,
             "widget": "regions",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["east"]},
             "answered": False,
         },
@@ -1322,7 +1322,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
             "author": "user",
             "revision": 1,
             "widget": "regions",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -1352,7 +1352,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
             "author": "user",
             "revision": 1,
             "widget": "regions",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -1397,7 +1397,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
     `<lf-history>`, cannot be named as a reply parent, and refuses an already-answered
     reference with `no-reply-nothing-owed`."""
-    from leaf.log.gesture_words import GestureWords
+    from leaf.log.action_words import ActionWords
     from leaf.log.history import history as log_history
 
     assert revisioning_model.activate_source(page_dir).error is None
@@ -1449,7 +1449,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     rows = log_history(
         events,
         build_threads(events, {}),
-        GestureWords(events, reading.registry, ctx.revision),
+        ActionWords(events, reading.registry, ctx.revision),
         thread_names(events),
         {},
     )
@@ -1565,7 +1565,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "ship-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["ship-yes"]},
             "answered": True,
         },
@@ -1599,7 +1599,7 @@ def test_a_pick_the_server_admits_folds_the_log_once(
     from the kept fold after the page's memory drops the revision's parse. Count
     folds rather than time, so contention cannot change the result."""
     (page_dir / "index.html").write_text(PAGE.replace(PAGE_GROUP, group, 1))
-    publish(page_dir)
+    stamp_version(page_dir)
     folds = []
     fold = work_reading_model.WorkReading.__init__
     monkeypatch.setattr(
@@ -1622,7 +1622,7 @@ def test_a_pick_the_server_admits_folds_the_log_once(
                     "kind": "action",
                     "revision": 1,
                     "widget": "choice",
-                    "action": "choose",
+                    "verb": "choose",
                     "detail": {"value": [option]},
                     "answered": True,
                     "attempt": f"pick-attempt-{attempt:010d}",
@@ -1649,7 +1649,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     ones before it, and appends none where any is refused. The fold kept of a trial
     log it admitted against is the reading of that log alone, so a later read in the
     process answers from the log the page holds."""
-    publish(page_dir)
+    stamp_version(page_dir)
     todo = {
         "kind": "todo",
         "author": "agent",

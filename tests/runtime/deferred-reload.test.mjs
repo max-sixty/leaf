@@ -1,4 +1,4 @@
-/* A forced delivery reload (`admitResponse`, transport/layer-client.js) defers while the
+/* A forced delivery reload (`admitResponse`, transport/server-client.js) defers while the
    user is focused in a text input or composing with an IME (`dom/focus.js`, `isTyping`,
    `whenNotTyping`), and triggers once focus leaves text entry and composition ends. */
 import assert from "node:assert/strict";
@@ -44,9 +44,9 @@ const { getService, provideDocumentLayer } =
 provideDocumentLayer(document, coreServicesLayer);
 const { isTyping, onCurrentLocation, whenNotTyping } =
   await import("/runtime/dom/focus.js");
-const { LayerClient } = await import("/runtime/transport/layer-client.js");
-const layerClient = () => getService(LayerClient);
-layerClient().revealLayer();
+const { ServerClient } = await import("/runtime/transport/server-client.js");
+const serverClient = () => getService(ServerClient);
+serverClient().revealLayer();
 
 // `promise`, or a failure naming `what` where it hasn't settled in ten seconds, far
 // longer than any step here takes, so a step that never comes fails rather than hangs.
@@ -217,12 +217,15 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
     const answer = new Response("{}", {
       headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
     });
-    assert.equal(layerClient().deliveryReloading(), false);
-    assert.equal(layerClient().admitResponse(answer), false);
-    assert.equal(layerClient().deliveryReloading(), true);
+    assert.equal(serverClient().deliveryReloading(), false);
+    assert.equal(serverClient().admitResponse(answer), false);
+    assert.equal(serverClient().deliveryReloading(), true);
 
     const callsBefore = fetchCalls;
-    const posted = await layerClient().postEvent({ kind: "comment", text: "deferred" });
+    const posted = await serverClient().postEvent({
+      kind: "comment",
+      text: "deferred",
+    });
     assert.equal(posted, null);
     assert.equal(fetchCalls, callsBefore);
 

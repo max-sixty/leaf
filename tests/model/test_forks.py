@@ -32,7 +32,7 @@ from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.records import revisioning as revisioning_model
 from leaf.records.transaction import PageTransaction
 from leaf.serving import event_endpoint as endpoint_model
@@ -168,7 +168,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     assert [line.split()[2] for line in nudged] == [str(claimed.resolve())]
     assert [
         (row["type"], row.get("outcome"))
-        for row in read_interactions(claimed, types=("fork_asked", "fork_outcome"))
+        for row in read_observations(claimed, types=("fork_asked", "fork_outcome"))
     ] == [("fork_asked", None), ("fork_outcome", "posted")]
 
     thread_model.post_reply(claimed, {"responds": asked}, "It matches the lease.")
@@ -277,7 +277,7 @@ def test_a_pick_after_the_rounds_message_takes_its_line(claimed):
             "author": "user",
             "revision": 1,
             "widget": "file-issue",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["file"]},
             "answered": True,
         },
@@ -571,7 +571,7 @@ def test_a_long_thread_is_summarized_by_a_fork_beside_its_line_fork(claimed, lan
     assert (written["id"], written["author"]) == (outcome["summary"], "agent")
     [told] = agent_queue_model.queued("s1")
     assert outcome["summary"] in told and "> The TTL went to ten, then five." in told
-    [noted] = read_interactions(claimed, types=("summary_fork",))
+    [noted] = read_observations(claimed, types=("summary_fork",))
     assert noted["outcome"] == "summarized"
 
 
@@ -592,7 +592,7 @@ def test_the_fork_folds_the_range_it_chose(claimed, withdrawn):
     assert summaries_written(claimed) == [
         (chosen["from"], chosen["through"], "The TTL went to ten.")
     ]
-    [noted] = read_interactions(claimed, types=("summary_fork",))
+    [noted] = read_observations(claimed, types=("summary_fork",))
     assert noted["suggested"] == {
         "from": basis_["from"],
         "through": summary["basis"]["through"],
@@ -672,9 +672,9 @@ def test_the_follower_reads_a_thread_a_version_reopened_as_the_fold_does(
         {"kind": "comment", "id": "contained-c1", "author": "user"}
         | {"text": "Tighten this section?"},
         {"kind": "action", "id": "contained-a1", "author": "user", "revision": 1}
-        | {"widget": "w1", "action": "answer", "detail": {}}
+        | {"widget": "w1", "verb": "answer", "detail": {}}
         | {"meaning": {"unit": "w1", "answer": "contained-c1", "depends": ["sec1"]}},
-        {"kind": "note", "id": "contained-n1", "author": "agent", "revision": 2}
+        {"kind": "version", "id": "contained-n1", "author": "agent", "revision": 2}
         | {"restated": ["sec1"], "text": "Rewrote the section."},
     ]
     with (claimed / "events.jsonl").open("a", encoding="utf-8") as log:

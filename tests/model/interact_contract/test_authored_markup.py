@@ -13,7 +13,7 @@ from interact_support import (
     command_findings,
     command_notes,
     found,
-    published,
+    stamped,
     styled,
 )
 
@@ -32,7 +32,7 @@ def test_check_refuses_the_runtimes_own_markers_in_authored_markup(page_dir):
     class the runtime does not coin today and is refused all the same. A list of
     the names it happens to write is a list that admits the next one it coins:
     were .lf-quiet outside such a list, the chrome stylesheet would clip an
-    authored copy of it to 1x1 with both render gates skipping the class
+    authored copy of it to 1x1 with both render checks skipping the class
     unconditionally, so nothing anywhere would say the page's own words had
     gone. The <p class="note"> is the control: an ordinary class is the author's
     to write, and the count below is exact so a reservation that swallowed it
@@ -366,7 +366,7 @@ def test_a_message_sample_cannot_select_the_thread_holding_it(page_dir, poster):
         ' data-sample-threads="aabb0011"><h1>Loop</h1></template></lf-sample>'
     )
     if poster == "agent":
-        published(page_dir)
+        stamped(page_dir)
         append_carried_log_record(
             page_dir,
             {"kind": "comment", "id": "aabb0011", "author": "agent", "text": "Open"},
@@ -411,7 +411,7 @@ def sample_holder_findings(page_dir, holder, source) -> list[Finding]:
         )
         _, findings = check_findings(page_dir)
         return findings
-    published(page_dir)
+    stamped(page_dir)
     return command_findings(
         "thread",
         "create",
@@ -538,7 +538,7 @@ def test_what_delivery_cannot_read_is_refused_at_each_door(
         (page_dir / "index.html").write_text(source)
         _, findings = check_findings(page_dir)
     else:
-        published(page_dir)
+        stamped(page_dir)
         findings = command_findings(
             "thread",
             "create",
@@ -565,7 +565,7 @@ def test_a_sheet_delivery_refuses_reports_nothing_dropped(page_dir, door):
     sheet = "<style>p { ] }</style>"
     sample = f'<template id="practice" data-sample>{sheet}<h1>Child</h1></template>'
     if door == "message-sample":
-        published(page_dir)
+        stamped(page_dir)
         findings = command_findings(
             "thread",
             "create",
@@ -589,7 +589,7 @@ def test_a_message_takes_the_advice_its_markup_draws_on_a_page(page_dir):
     """The advice that reads only markup reaches a message's HTML as it reaches a
     page's source: literal Markdown inside an HTML block posts, and its command says so
     beside it."""
-    published(page_dir)
+    stamped(page_dir)
     noted = command_notes(
         "thread",
         "create",
@@ -616,7 +616,7 @@ def test_a_dropped_declaration_is_advice(page_dir):
         "<h1>Child</h1></template>"
     )
     (page_dir / "index.html").write_text(PAGE)
-    published(page_dir)
+    stamped(page_dir)
     noted = command_notes(
         "thread",
         "create",
@@ -663,7 +663,7 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "author": "user",
             "ts": "t",
             "widget": "sug-a",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "defer"},
             "meaning": {"unit": "sug-a", "depends": [], "answer": None},
         },
@@ -675,12 +675,12 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "author": "user",
             "ts": "t",
             "widget": "sug-a",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "meaning": {"unit": "sug-a", "depends": ["sug-note"], "answer": "c1"},
         },
         {
-            "kind": "note",
+            "kind": "version",
             "id": "v2",
             "seq": 4,
             "revision": 2,
@@ -775,7 +775,7 @@ SAMPLE_FIXTURE_REFUSALS = [
         {"event": 1, "id": "child"},
     ),
     (
-        '[{"kind":"action","widget":"absent","action":"choose","detail":{"value":[]}}]',
+        '[{"kind":"action","widget":"absent","verb":"choose","detail":{"value":[]}}]',
         'type="application/json"',
         'data-sample-events="fixture"',
         "fixture-event",
@@ -892,7 +892,7 @@ def test_a_fixture_anchor_keeps_the_context_it_gives(page_dir):
         "</div></template>"
     )
     (page_dir / "index.html").write_text(PAGE.replace("</main>", source + "</main>"))
-    published(page_dir)
+    stamped(page_dir)
     holder = structure_model.SourceDocument((page_dir / "index.html").read_text())
     [template] = holder.samples
     events, notes = initial_sample_events(

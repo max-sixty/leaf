@@ -4,7 +4,7 @@ A sample owns an ordinary source, revision, data store, and event log. Its paren
 supplies immutable resources and optional selected thread history, never a live
 state projection. Each unguessable child path is a capability for that child's
 ordinary document, captured dependencies, and APIs. It grants no parent routes.
-Browser gestures enter the ordinary page event door. Each page owns its child
+Browser updates enter the ordinary page event door. Each page owns its child
 capabilities; releasing one drops its whole subtree. Admitted requests retain their
 samples until delivery ends, and the last reference cleans each temporary directory.
 Nothing reads one after a crash, so revisions are staged without fsync

@@ -96,7 +96,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
           window.fetch = (input, init) => {
             const event = String(input).endsWith('/api/event') && init?.body
               ? JSON.parse(init.body) : null;
-            if (held && event?.kind === 'action' && event.action === 'edit') {
+            if (held && event?.kind === 'action' && event.verb === 'edit') {
               return new Promise((resolve, reject) => {
                 window.releaseDraftSend = () => {
                   held = false;
@@ -169,7 +169,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     edits = [
         event
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ]
     assert [event["detail"] for event in edits] == [
         {"value": sent},
@@ -235,9 +235,7 @@ def test_a_refused_selection_comment_leaves_the_words_on_their_passage(
             },
         )
     # The words went back to a box out of view, so the refusal says they are kept.
-    expect_panel_says(
-        page, "Couldn't save the comment — refused before append. Draft kept"
-    )
+    expect_panel_says(page, "Comment not saved — refused before append. Draft kept")
     expect(field_press(page).locator(".lf-compose-press-word")).to_have_text(
         "Resume writing"
     )
@@ -290,7 +288,7 @@ def test_a_refused_selection_comment_reopens_its_words_while_the_send_owns_inten
     # about the passage's box, so it stands there over the words, which send nothing
     # until the user's first key or press there, and the leaf's dot waits for it.
     cover = page.locator(".lf-fab-bar .lf-compose-error")
-    expect(cover).to_have_text("Couldn't save the comment — refused before append")
+    expect(cover).to_have_text("Comment not saved — refused before append")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
     # The first Enter only lifts the cover, with the caret at the words' end, so the
     # words are never sent unseen; the error waits in the leaf's menu.
@@ -307,9 +305,7 @@ def test_a_refused_selection_comment_reopens_its_words_while_the_send_owns_inten
     holding(page, held, 1, "the comment sent again")
     assert held[0].request.post_data_json["text"] == words
     held.pop(0).continue_()
-    expect_error_waits_in_menu(
-        page, "Couldn't save the comment — refused before append"
-    )
+    expect_error_waits_in_menu(page, "Comment not saved — refused before append")
     consume_browser_errors(page, http_error_console(400))
 
 
@@ -387,7 +383,7 @@ def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve
     box = page.locator(".lf-fab-input")
     cover = page.locator(".lf-fab-bar .lf-compose-error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
-    expect(cover).to_have_text("Couldn't save the comment — refused before append")
+    expect(cover).to_have_text("Comment not saved — refused before append")
     expect(dot).to_be_hidden()
     assert cover.evaluate(COVER_LINE_REMAINDER) == pytest.approx(0, abs=0.01)
 
@@ -397,9 +393,7 @@ def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve
     compose(page, "#p9")
     expect(box).to_have_js_property("value", "")
     expect(cover).to_be_hidden()
-    expect_error_waits_in_menu(
-        page, "Couldn't save the comment — refused before append"
-    )
+    expect_error_waits_in_menu(page, "Comment not saved — refused before append")
     consume_browser_errors(page, http_error_console(400))
 
 
@@ -448,14 +442,12 @@ def test_a_page_comment_refused_after_another_thread_opened_says_where_its_words
     open_panel_thread(page, other)
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{other}"]')).to_be_visible()
     refuse(page, held)
-    expect_panel_says(
-        page, "Couldn't save the comment — refused before append. Draft kept"
-    )
+    expect_panel_says(page, "Comment not saved — refused before append. Draft kept")
     # The Errors list says the same, and its Resume writing brings the words back.
     panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
     newest = page.locator(panel_view("errors")).locator(".lf-fp-error").first
     expect(newest.locator(".lf-fp-error-words b")).to_have_text(
-        "Couldn't save the comment — refused before append. Draft kept"
+        "Comment not saved — refused before append. Draft kept"
     )
     expect(newest.locator(".lf-fp-error-press")).to_have_text("Resume writing")
     newest.locator(".lf-fp-error-press").click()
@@ -498,7 +490,7 @@ def test_a_refused_selection_comment_written_past_is_where_resume_writing_goes(
 
     expect_error_waits_in_menu(
         page,
-        "Couldn't save the comment — refused before append. Draft kept",
+        "Comment not saved — refused before append. Draft kept",
         press="Resume writing",
         run=True,
     )
@@ -551,7 +543,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
     expect(box).to_have_js_property("value", parent)
     expect_panel_says(
         page,
-        "Couldn't save the comment — refused before append. "
+        "Comment not saved — refused before append. "
         "Reply kept — it comes back once its comment is saved",
     )
     expect(card).to_have_count(0)
@@ -565,7 +557,7 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
 
     # The refusal covers the words it gave back until the user comes back to them.
     cover = page.locator(".lf-fp-field .lf-compose-error")
-    expect(cover).to_contain_text("Couldn't save the comment — refused before append")
+    expect(cover).to_contain_text("Comment not saved — refused before append")
     # Resume writing leads to the comment, the one place that brings the reply back,
     # and is the user coming back to its words: the error goes to the leaf's menu and
     # the caret stands at the words' end, where Enter sends them.
@@ -994,7 +986,7 @@ def test_a_refused_comment_takes_its_message_back_and_returns_the_words(
     # address for them.
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", words)
-    expect_panel_says(page, "Couldn't save the comment — refused before append")
+    expect_panel_says(page, "Comment not saved — refused before append")
     assert "Draft kept" not in panel_says(page)
     assert stored_draft_text(page, "general") == words
     assert not [

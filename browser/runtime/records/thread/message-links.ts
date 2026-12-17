@@ -1,6 +1,6 @@
 /* A message's links to places on the page.
 
-   A link to a section the shown version lacks goes nowhere. It reads as going nowhere
+   A link to a section the shown revision lacks goes nowhere. It reads as going nowhere
    where the message draws it: `drawWords` writes `linkMarks` on the words it draws, and
    an authored message's Source takes them before its view draws it (`withMissingLinks`).
    A press on it says why rather than following it (transcript.js, `MessageNode`).
@@ -19,7 +19,7 @@ import {
   type SourceNode,
 } from "../../state/page-source.js";
 
-/** Why a link to a section the shown version lacks goes nowhere. */
+/** Why a link to a section the shown revision lacks goes nowhere. */
 export const missingReference = (href: string) =>
   `§ ${fragmentId(href)} isn't in the version shown`;
 
@@ -38,7 +38,7 @@ export const collectingLinks = (links: string[]): MarkdownLinks => ({
 });
 
 // Which of a message's links (`messageLinks`, which keeps one list for each rendering)
-// name a place the shown version doesn't hold, as a fragment's arrival reads it
+// name a place the shown revision doesn't hold, as a fragment's arrival reads it
 // (`fragmentAddress`): an element by the whole id first, else a widget and a key, each
 // looked up through `get` as the walk files ids and settles content away.
 const missingLinks = Atom.family((links: readonly string[]) =>
@@ -50,7 +50,7 @@ const missingLinks = Atom.family((links: readonly string[]) =>
     return links.filter((href) => !fragmentAddress(href, { named, shown: null }));
   }),
 );
-/** The links among a message's (`messageLinks`) to places the shown version lacks. */
+/** The links among a message's (`messageLinks`) to places the shown revision lacks. */
 export const MissingLinks = UiAtom.family(missingLinks, { name: "MissingLinks" });
 
 /** What a link to a missing place wears: muted ink and a dashed underline

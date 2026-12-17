@@ -1,7 +1,7 @@
 """Document-scoped browser projection and undo readings."""
 
+from leaf.log.action_words import ActionWords
 from leaf.log.events import UndoReading
-from leaf.log.gesture_words import GestureWords
 from leaf.log.projection import PageReading, StateProjection
 from leaf.records.document_reading import DocumentReading
 from leaf.serving.served_state.wire import browser_projection
@@ -28,9 +28,9 @@ def browser_undo_candidates(
     thread_projection: StateProjection,
     *,
     undo_reading: UndoReading,
-    words: GestureWords,
+    words: ActionWords,
 ) -> list[dict]:
-    """The user's gestures this document can take back, newest first.
+    """The user's undoable events this document can withdraw, newest first.
 
     This is the one undo list: ⌘Z takes its first entry and a widget's Undo offers
     the entries naming that widget, so the browser applies no rule of its own. Beyond
@@ -41,20 +41,20 @@ def browser_undo_candidates(
     later revision restating what it rests on can end (`events.InForce`). A decision
     carried from an earlier revision is otherwise as undoable as one made on this one.
 
-    ⌘Z takes back the user's newest gesture or nothing, so the head carries
-    `newest` only when it is that gesture: the newest of the user's events that
-    is neither bookkeeping, an undo, nor already withdrawn. A gesture the door
+    ⌘Z withdraws the user's newest undoable event or nothing, so the head carries
+    `newest` only when it is that event: the newest of the user's events that
+    is neither bookkeeping, an undo, nor already withdrawn. An event the door
     refuses or this document no longer paints, such as a pick a later revision
     restated, ends the walk rather than letting ⌘Z reach past it. Every entry
     stays on the list for the exact control that names it, as a reaction's chip or
     mark does, but a message with words, which no exact control names, is listed only
-    while it is the newest gesture: an older one is deleted by rewriting it to no
+    while it is the newest undoable event: an older one is deleted by rewriting it to no
     words (events.md, "Undo").
 
-    The head carries `gesture`, what an action did in its own document's words
-    (`GestureWords.gesture`), so `z` names what it takes in every tab and after a
+    The head carries `action`, what an action did in its own document's words
+    (`ActionWords.action`), so `z` names what it takes in every tab and after a
     reload. Only the head pays for that reading: an exact control names the
-    gesture it shows, and the browser words the other kinds from what it already
+    event it shows, and the browser words the other kinds from what it already
     holds (records/undo.js)."""
     candidates = []
     withdrawn = undo_reading.withdrawn
@@ -101,5 +101,5 @@ def browser_undo_candidates(
         head = candidates[0]
         head["newest"] = True
         if head["event"]["kind"] == "action":
-            head["gesture"] = words.gesture(head["event"])
+            head["action"] = words.action(head["event"])
     return candidates

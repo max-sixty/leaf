@@ -635,12 +635,12 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         started = time.monotonic()
         url = require(running_server(page), "the page has no server")["url"]
         comment = post(url, "withdrawn", "Never mind, I'll check this myself.")
-        taken_back = PageClient(url).post(
+        withdrawal = PageClient(url).post(
             {"kind": "undo", "undoes": comment, "attempt": attempt("undo")}
         )["id"]
-        held = drop(taken_back)
+        held = drop(withdrawal)
         cc.until(
-            lambda: delivery_ended(since(held), taken_back),
+            lambda: delivery_ended(since(held), withdrawal),
             "withdrawn: the take-back Escape dropped never reached the agent",
             120,
         )

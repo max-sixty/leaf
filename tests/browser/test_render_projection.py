@@ -42,10 +42,10 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.readings import DevtoolsIssues
+from leaf.pages.render_check.readings import DevtoolsIssues
 from leaf.records import page_data as page_data_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -378,7 +378,7 @@ def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
     browser, serve, tmp_path, monkeypatch
 ):
     """The premise `tests/journeys/test_render_projection.py`'s
-    `test_the_render_gate_reads_a_page_that_has_finished_arriving` rests on, stated
+    `test_the_render_check_reads_a_page_that_has_finished_arriving` rests on, stated
     where it can fail on its own.
 
     With nothing in the log to settle it, <lf-drift> keeps the offset its markup
@@ -390,7 +390,7 @@ def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
     )
     page = open_page(browser, url)
-    covered = render_checks_model.evaluate_probe(page, "coveredWords")
+    covered = render_probes_model.evaluate_probe(page, "coveredWords")
 
     assert covered and all(names(f, "drift-note") for f in covered), covered
 
@@ -523,11 +523,11 @@ def test_atlas_send_and_pause_is_one_thread_fold(browser, serve):
     )
 
     undo(page)
-    # Taking the resolution back leaves its row where it stood, marked undone, once
+    # Taking the resolution back leaves its row where it stood, marked withdrawn, once
     # the record shows the change it holds.
     page.locator("#atlas-record .lf-activity-news").click()
-    expect(released).to_have_attribute("data-lf-undone", "")
-    expect(released).to_contain_text("undone")
+    expect(released).to_have_attribute("data-lf-withdrawn", "")
+    expect(released).to_contain_text("withdrawn")
     assert [
         event["kind"]
         for event in events_model.read_events(d)

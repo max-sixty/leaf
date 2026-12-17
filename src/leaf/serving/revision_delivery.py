@@ -40,7 +40,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import turbohtml
 
-from leaf.base.schema import BROWSER_DIRS, LAYER_TOP_FILES, MEDIA_DIR, RENDER_CHECKS_DIR
+from leaf.base.schema import BROWSER_DIRS, LAYER_TOP_FILES, MEDIA_DIR, RENDER_PROBES_DIR
 from leaf.source.layer import DOCUMENT_LAYER_ORDER
 from leaf.source.registry.contract import body_is_data
 from leaf.source.resource_urls import authored_imports, dependency_reference
@@ -429,7 +429,7 @@ def layer_import_map(asset_root: str) -> dict:
     return {
         "imports": {
             f"/{name}/": f"{root}/{name}/"
-            for name in (*BROWSER_DIRS, RENDER_CHECKS_DIR)
+            for name in (*BROWSER_DIRS, RENDER_PROBES_DIR)
         }
     }
 

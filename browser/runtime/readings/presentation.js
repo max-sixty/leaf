@@ -123,7 +123,7 @@ export async function whenArrived() {
 }
 
 /** How many declared arrivals have yet to land. A reader outside the page that waits
-    on `arrived` takes a fall in it as progress (render_checks.py, `HandoverProgress`). */
+    on `arrived` takes a fall in it as progress (render_probes.py, `HandoverProgress`). */
 export const arrivalsOutstanding = () => arriving.size;
 
 /** Run `work` once the page has presented, as an arrival the page answers for from
@@ -261,7 +261,7 @@ const READINESS_STAGES = new Set(READINESS.map(([stage]) => stage));
     in the middle of a gesture — a drag holding a revision back, a fold still animating
     — asks only that the page has taken the write in, which is `state`.
 
-    Finite animation is not a stage: the render gate's `pageSettled` asks that
+    Finite animation is not a stage: the render check's `pageSettled` asks that
     separately. */
 export function pageReadiness(
   held                                            = null,

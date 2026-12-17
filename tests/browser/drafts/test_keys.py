@@ -102,10 +102,10 @@ def test_registered_control_keys_activate_once(browser, serve):
     # the repeats below must add none of their own.
     round_trip(page)
     sent = events_model.read_events(serve.page_dir)
-    assert [e for e in sent if e.get("action") == "choose"] != [], (
+    assert [e for e in sent if e.get("verb") == "choose"] != [], (
         "the first press sent nothing, so the repeats below had nothing to duplicate"
     )
-    assert len([e for e in sent if e.get("action") == "choose"]) == 1, (
+    assert len([e for e in sent if e.get("verb") == "choose"]) == 1, (
         "a held key sent one decision per repeat"
     )
 

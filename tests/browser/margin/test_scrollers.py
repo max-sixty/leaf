@@ -27,7 +27,7 @@ from browser.margin import (
     PANE_PIN_PAGE,
     _comment_on,
 )
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

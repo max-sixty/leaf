@@ -150,7 +150,7 @@ export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 state, or input data settles (read whether the widget is drawn or not):
 
 - **`kept`**: Model fields persisted across reloads.
-- **`answerWords`**, **`answered`**: how a gesture summarizes its answer and whether it
+- **`answerWords`**, **`answered`**: how an action summarizes its answer and whether it
   satisfies the question.
 - **`word`**: display noun for this widget kind (such as `"rewrite"` for a suggestion).
 - **`says`**: fallback text naming the widget when none is authored.

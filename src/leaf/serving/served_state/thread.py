@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 from leaf.base.schema import agent_name
+from leaf.log.action_words import about_element, thread_element
 from leaf.log.events import (
     active_summaries,
     owed_updates,
@@ -10,7 +11,6 @@ from leaf.log.events import (
     spoken_messages,
     thread_outlet,
 )
-from leaf.log.gesture_words import about_element, thread_element
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
 from leaf.serving.served_state.wire import browser_projection
@@ -69,11 +69,11 @@ def progress_ends(
 
 
 def gone_element(thread: dict, held: dict) -> dict | None:
-    """The element a thread is about (`about_element`), where the latest version
+    """The element a thread is about (`about_element`), where the latest revision
     doesn't hold it, as the message that placed the thread on it recorded it
-    (`thread_element`). `held` is the latest version's ids (`WorkReading.within`),
-    which every view keeps, so a view of an earlier version that lacks an element a
-    later version added doesn't call it gone."""
+    (`thread_element`). `held` is the latest revision's ids (`WorkReading.within`),
+    which every view keeps, so a view of an earlier revision that lacks an element a
+    later revision added doesn't call it gone."""
     if about_element(thread) in held:
         return None
     return thread_element(thread)
@@ -91,7 +91,7 @@ def browser_thread(
     the thread no longer shows carries `completed_by` (`progress_ends`), where `runs`
     says whether a step's work still holds. A thread carries `gone_element`
     (`gone_element`), so the page can name the element it is about where the latest
-    version doesn't hold it."""
+    revision doesn't hold it."""
     events, threads = work.events, work.threads
     reading = work.thread
     fragments = reading.structure.fragments
@@ -124,7 +124,7 @@ def browser_thread(
                     not in (
                         "root",
                         "turns",
-                        "revisions",
+                        "edits",
                         "closings",
                         "answered_by",
                         "closed_by_user",

@@ -21,8 +21,8 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import (
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import (
     evaluate_probe,
     rendered,
     start_near_work,
@@ -148,7 +148,7 @@ def about_this_page(page):
         ),
         (
             {"status": 200, "body": "{"},
-            "Couldn't show the latest",
+            "Latest changes not shown",
             "read failed",
         ),
     ],
@@ -296,7 +296,7 @@ SAMPLE_REGISTRY = re.compile(r"/api/samples/[^/]+/revisions/[^/]+/registry\.json
 MOVED_BOARD = (
     '<script id="moves" type="application/json">['
     + ",".join(
-        '{"kind": "action", "author": "user", "widget": "board", "action": "move",'
+        '{"kind": "action", "author": "user", "widget": "board", "verb": "move",'
         f' "detail": {{"unit": "card-{card}", "value": "done", "rank": "{rank}"}}}}'
         for card, rank in ((1, "a"), (2, "b"))
     )
@@ -406,7 +406,7 @@ def test_a_check_waits_for_the_page_of_a_sample_no_scroll_can_show(
                 held.pop().continue_()
         return wait_until_ready(target, *args, **kwargs)
 
-    monkeypatch.setattr(render_checks_model, "wait_until_ready", waiting)
+    monkeypatch.setattr(render_probes_model, "wait_until_ready", waiting)
     with hold_routes(page, SAMPLE_REGISTRY) as held:
         page.goto(
             serve(

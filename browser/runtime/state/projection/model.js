@@ -52,11 +52,11 @@ const compareProjected = (a                 , b                 ) => {
 
 /* Fold normalized durable entries and pending local gestures into the canonical
    projection views. Each entry carries `coordinate`, `e`, `unit`, `spec`, and `value`;
-   it may also carry `restated`, `rank`, `stands`, `scope`, or `terminal`. Pending
+   it may also carry `restated`, `rank`, `inForce`, `scope`, or `terminal`. Pending
    entries are already filtered for rejection and authoritative receipts by their
    delivery owner. A pending undo removes its target from the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
-   says `stands`, or authored state in that order. A verb has one writer, so a
+   says is in force (`inForce`), or authored state in that order. A verb has one writer, so a
    coordinate a local gesture reaches never holds an agent's report. */
 export function foldProjection({
   entries = [],
@@ -102,7 +102,9 @@ export function foldProjection({
     const durable = [...classified.values()]
       .filter((entry)                           =>
         Boolean(
-          entry.stands && entry.coordinate === coordinate && !withdrawn.has(entry.e.id),
+          entry.inForce &&
+          entry.coordinate === coordinate &&
+          !withdrawn.has(entry.e.id),
         ),
       )
       .sort(compareProjected)
@@ -131,7 +133,7 @@ export function foldProjection({
 
 const authoredValue = (
   authoredSnapshots             ,
-  { unit, e: { widget: owner, action: verb } }                 ,
+  { unit, e: { widget: owner, verb } }                 ,
 ) => {
   const authored = authoredSnapshots.get(owner);
   if (!authored) return undefined;
@@ -245,23 +247,23 @@ function foldWidget(
   for (const entry of entries) {
     const { spec, e, unit } = entry;
     const record = spec.record;
-    // A record stands at the entry's value, which a version that rewrote a member of
+    // A record stands at the entry's value, which a revision that rewrote a member of
     // the set it records narrows (`events.InForce` in Python), so the event's own
     // detail is the gesture as the user made it.
-    const value = record ? structuredClone(entry.value) : e.action;
+    const value = record ? structuredClone(entry.value) : e.verb;
     const detail = record
       ? { ...structuredClone(e.detail), value: structuredClone(entry.value) }
       : structuredClone(e.detail);
-    const current = { action: e.action, value, detail };
-    const target = state[e.action];
+    const current = { action: e.verb, value, detail };
+    const target = state[e.verb];
     if (target && "units" in target) {
       target.units[unit] = current;
       if ("ranks" in target)
         place(target, unit, { ...e.detail, rank: entry.rank ?? e.detail["rank"] });
     } else {
       if (spec.unit !== "widget")
-        throw new Error(`Missing authored units for ${e.widget}/${e.action}`);
-      state[e.action] = current;
+        throw new Error(`Missing authored units for ${e.widget}/${e.verb}`);
+      state[e.verb] = current;
     }
   }
   for (const position of Object.values(state))

@@ -231,7 +231,7 @@ export function createRegionSelector({
       if (ticket !== attempt) return;
       busy = false;
       keeps(overlay, "aria-busy", null);
-      const message = `Could not capture — ${describeFailure(error)}`;
+      const message = `Not captured — ${describeFailure(error)}`;
       keepsText(status, message);
       getService(Errors).raiseError(message);
       moved();

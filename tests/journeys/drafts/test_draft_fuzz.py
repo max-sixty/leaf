@@ -44,7 +44,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.source.passages import markdown_dialect
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -342,7 +342,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         return [
             event["detail"]["value"]
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "edit" and event.get("widget") == draft_id
+            if event.get("verb") == "edit" and event.get("widget") == draft_id
         ]
 
     saved = value()

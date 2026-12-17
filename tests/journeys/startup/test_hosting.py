@@ -24,7 +24,7 @@ from render_harness import (
     watched,
 )
 
-from leaf.source.render_checks import rendered, start_near_work, wait_until_ready
+from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

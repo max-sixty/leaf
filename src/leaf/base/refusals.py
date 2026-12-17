@@ -26,7 +26,7 @@ class Refused(Exception):
     """A request this code turns down, with what to do about it.
 
     `str()` is the reason the agent or the command line reads. `user` is what a
-    browser shows the person whose gesture it was: the reason itself, unless the gate
+    browser shows the person whose update it was: the reason itself, unless the gate
     worded it for them (`findings.Rejected`)."""
 
     findings: tuple | list = ()

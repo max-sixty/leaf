@@ -12,15 +12,15 @@ import pytest
 from interact_support import BUNDLED_PACKAGE_ROOTS
 from render_harness import Traffic, round_trip
 
-from leaf.pages.render_gate.scheme import served
-from leaf.pages.render_gate.widget_quality import (
+from leaf.pages.render_check.scheme import served
+from leaf.pages.render_check.widget_quality import (
     WRAPPERS,
     example_pages,
     own_tags,
     served_examples,
 )
 from leaf.source.layer import checked_layer_inputs, compose_layer, package_layer_inputs
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     RENDER_VIEWPORT,
     rendered,
     wait_for_probe,
@@ -109,7 +109,7 @@ UNRESOLVED = """async () => {
     location.href);
   const api = await import(new URL('runtime/check-api.js', boot));
   const unsent = (event) => event.kind === 'action' &&
-    api.declarationFor(document.getElementById(event.widget))?.verbs?.[event.action]
+    api.declarationFor(document.getElementById(event.widget))?.verbs?.[event.verb]
       ?.unsent === true;
   return api.readApplication().unresolved.map(({ event }) =>
     [event.attempt, event.kind, unsent(event)]);

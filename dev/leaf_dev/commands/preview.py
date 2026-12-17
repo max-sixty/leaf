@@ -91,7 +91,7 @@ from leaf.base.locations import canonical_path
 from leaf.base.refusals import Refused
 from leaf.base.schema import LAYER_FILE, PACKAGES_DIR
 from leaf.log.file_changes import FileChanges
-from leaf.records.publishing import (
+from leaf.records.stamping import (
     authored_digest,
     authored_files,
     write_authored_files,

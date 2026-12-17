@@ -16,7 +16,7 @@ from pathlib import Path
 from leaf.source.layer import package_files
 from leaf.source.package_lint import local_package_dirs
 from leaf.source.registry.contract import read_registry_declarations
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev import ROOT
 from leaf_dev.browser import headless_shell, load, settle, tab
 from leaf_dev.serving import ServedPage, live_copies

@@ -26,7 +26,7 @@ from leaf.agents.delivery import (
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.commands.hook_transport import ATTENTION_OPENING
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.records.reply_phases import (
     LEAF_WAKE,
     claude_code_debug_records,
@@ -71,12 +71,12 @@ def test_journey_declares_automation_after_a_user_preview_starts(
     # The setup step's checks read a session's claim, which this page has none of.
     monkeypatch.setattr(terminal, "passed", lambda *args, **kwargs: None)
     with journey.user_at(None, place, terminal, time.monotonic()):
-        contexts = read_interactions(page_dir, types=("run_context",))
+        contexts = read_observations(page_dir, types=("run_context",))
         assert [row["purpose"] for row in contexts] == ["user-review", "automated"]
         assert contexts[-1]["run"] == str(evidence)
 
 
-def test_release_publication_requires_the_marker_in_board_markup():
+def test_release_activation_requires_the_marker_in_board_markup():
     """A site embeds its release hash in asset URLs before an agent edits the board."""
     marker = "71b197da"
 
@@ -125,7 +125,7 @@ def test_release_publication_requires_the_marker_in_board_markup():
     assert end.names(active, marker)
 
 
-def test_release_publication_ignores_rebased_resource_urls_in_board():
+def test_release_activation_ignores_rebased_resource_urls_in_board():
     from leaf.serving.revision_delivery import rebase_document
 
     marker = "71b197da"
@@ -135,7 +135,7 @@ def test_release_publication_ignores_rebased_resource_urls_in_board():
     assert not journey.board_names_release(served, marker)
 
 
-def test_release_publication_reads_the_served_source_template():
+def test_release_activation_reads_the_served_source_template():
     """A served revision delivers its authored body inside `<template id="lf-source">`."""
     from leaf.serving.revision_delivery import wrap_source_template
     from leaf.source.structure import SourceDocument
@@ -150,7 +150,7 @@ def test_release_publication_reads_the_served_source_template():
     assert journey.board_names_release(served, marker)
 
 
-def test_a_missing_publication_quotes_where_the_release_words_stand():
+def test_a_missing_activation_quotes_where_the_release_words_stand():
     """A website's page is gone once the run ends, so the failure carries where the
     agent put the release's words when the board check found no name."""
     marker = "nectar-harbor"
@@ -164,7 +164,7 @@ def test_a_missing_publication_quotes_where_the_release_words_stand():
     )
 
 
-def test_release_publication_ignores_inline_script_and_style_text():
+def test_release_activation_ignores_inline_script_and_style_text():
     marker = "71b197da"
     authored = (
         "<main>Release board unchanged"
@@ -1120,7 +1120,7 @@ def test_pis_events_give_the_turn_phases(monkeypatch):
 
 def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     """Over HTTP the release ask is posted as the page's tab posts one, and the same
-    check as in a browser waits on its turn, title and answer, requiring a published
+    check as in a browser waits on its turn, title and answer, requiring an activated
     revision naming the release; it reads nothing a browser would. A step's comment
     is posted on its section."""
     from leaf.agents.thread import post_reply, title_event
@@ -1155,7 +1155,7 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
             ROOT, state, "page", "stamp", str(page), "--text", "Recorded.", check=True
         )
         append_event(page, title_event(comment["id"], "Release recorded", agent))
-        # As `leaf thread reply` answers, standing on the revision it published.
+        # As `leaf thread reply` answers, standing on the revision it activated.
         post_reply(
             page,
             {"parent": comment["id"], "responds": comment["id"]},
@@ -1173,7 +1173,7 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
         "reply": "Recorded.",
     }
     assert set(reading) == {"version", "comment", "change"}
-    assert {"titled", "published", "answered"} <= set(reading["comment"]["milestones"])
+    assert {"titled", "activated", "answered"} <= set(reading["comment"]["milestones"])
     assert "sinceSendMs" not in reading["comment"]
     [asked] = [
         e for e in read_events(page) if e.get("attempt") == "journey-step-release"

@@ -352,8 +352,8 @@ def test_authored_module_entry_exports_through_its_one_import_map_url(tmp_path, 
         "script[data-lf-export]"
     )
     assert select_one_result is not None
-    package = json.loads(select_one_result.text)
-    composed = SourceDocument(package["document"])
+    bundle = json.loads(select_one_result.text)
+    composed = SourceDocument(bundle["document"])
     select_one_result_2 = composed.tree.select_one('script[type="importmap"]')
     assert select_one_result_2 is not None
     import_map = json.loads(select_one_result_2.text)["imports"]
@@ -366,7 +366,7 @@ def test_authored_module_entry_exports_through_its_one_import_map_url(tmp_path, 
         if "data-lf-runtime" not in script["attrs"]
     )
     assert entry["attrs"]["src"] == import_map[f"leaf:{logical}"]
-    assert import_map[f"leaf:{logical}"] in package["resources"]
+    assert import_map[f"leaf:{logical}"] in bundle["resources"]
 
 
 def test_export_uses_the_current_layer_widgets(tmp_path):

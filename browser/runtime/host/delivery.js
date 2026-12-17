@@ -18,13 +18,13 @@ import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { isReaction } from "../state/thread/model.js";
 import {
-  LayerClient,
+  ServerClient,
   completeState,
   heldReading,
 
 
 
-} from "../transport/layer-client.js";
+} from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
 import { Errors,                    } from "../transport/errors.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
@@ -59,12 +59,12 @@ const eventKindWord = (event         ) => {
 // An answer that is neither is incomplete.
 const acceptedAnswer = (
   response          ,
-  answer             ,
-)                                               =>
+  answer               ,
+)                                                 =>
   response.ok && "state" in answer && !("final" in answer);
 const refusedAnswer = (
-  answer             ,
-)                                                  => "final" in answer;
+  answer               ,
+)                                                    => "final" in answer;
 
 
 
@@ -78,7 +78,7 @@ const refusedAnswer = (
 const applyAnswerState = (
   apply            ,
   state       ,
-  reportCarried                                     ,
+  reportCarried                                      ,
 ) => apply(state).catch((error) => reportCarried(error, "state in event response"));
 
 
@@ -106,7 +106,7 @@ function createDelivery({
   applyAcceptedState,
   settleRejected,
   settlementChanged,
-  layerClient,
+  serverClient,
   errors,
   runDrain,
 }
@@ -129,7 +129,7 @@ function createDelivery({
       const kind = eventKindWord(event);
       const outcome =
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
-      const answered = yield* layerClient.postEventEffect(event, held).pipe(
+      const answered = yield* serverClient.postEventEffect(event, held).pipe(
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
           Effect.sync(() => {
@@ -153,7 +153,7 @@ function createDelivery({
         retrying(`${capitalized(kind)} not through yet — trying again…`);
         return yield* new DeliveryRetry({});
       }
-      const answer              = decoded.answer;
+      const answer                = decoded.answer;
       if (acceptedAnswer(response, answer)) {
         // An accepted answer settles this gesture only once its state holds the receipt:
         // the logged event that carries its attempt.
@@ -167,7 +167,7 @@ function createDelivery({
             application: applyAnswerState(
               applyAcceptedState,
               state,
-              layerClient.reportCarried,
+              serverClient.reportCarried,
             ),
           };
       }
@@ -178,7 +178,7 @@ function createDelivery({
         return {
           accepted: null,
           ...(answer.state ? { state: completeState(answer.state, held) } : {}),
-          refusal: `Couldn't ${event.kind === "undo" ? "undo" : `save the ${kind}`} — ${answer.error || "it was refused"}`,
+          refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${answer.error || "it was refused"}`,
         };
       }
       retrying(`${capitalized(kind)} not through yet — trying again…`);
@@ -235,7 +235,7 @@ function createDelivery({
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            layerClient.reportCarried(error, "event settlement");
+            serverClient.reportCarried(error, "event settlement");
             return dependents;
           }),
         ),
@@ -307,24 +307,24 @@ function createDelivery({
 async function deliverBookkeeping(
   event                ,
   applyState            ,
-  layerClient                    ,
+  serverClient                     ,
 )                                                {
   const held = heldReading();
   let answered;
   try {
-    answered = await layerClient.postEvent(event, held);
+    answered = await serverClient.postEvent(event, held);
   } catch {
     return "unreached";
   }
   if (!answered || answered.response.status === 503 || "error" in answered.decoded)
     return "unreached";
   const { response } = answered;
-  const answer              = answered.decoded.answer;
+  const answer                = answered.decoded.answer;
   if (answer.state)
     await applyAnswerState(
       applyState,
       completeState(answer.state, held),
-      layerClient.reportCarried,
+      serverClient.reportCarried,
     );
   return acceptedAnswer(response, answer)
     ? "accepted"
@@ -340,12 +340,12 @@ export class Delivery extends Context.Service                           ()(
     Layer.effect(
       Delivery,
       Effect.gen(function* () {
-        const layerClient = yield* LayerClient;
+        const serverClient = yield* ServerClient;
         const errors = yield* Errors;
         const runDrain = yield* FiberHandle.makeRuntime                    ();
         const { drain, drainEffect } = createDelivery({
           ...options,
-          layerClient,
+          serverClient,
           errors,
           runDrain,
         });
@@ -353,7 +353,7 @@ export class Delivery extends Context.Service                           ()(
           drain,
           drainEffect,
           deliverBookkeeping: (event, applyState) =>
-            deliverBookkeeping(event, applyState, layerClient),
+            deliverBookkeeping(event, applyState, serverClient),
         };
       }),
     );

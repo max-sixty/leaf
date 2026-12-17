@@ -13,9 +13,9 @@ export type StampedRegistry = { $states: Record<string, Record<string, StampedSt
 export function stampedState(
   registry: StampedRegistry,
   tag: string,
-  event: { kind: string; action: string },
+  event: { kind: string; verb: string },
 ) {
-  const state = registry.$states[tag]?.[event.action];
+  const state = registry.$states[tag]?.[event.verb];
   return state?.writer === VERB_WRITERS[event.kind] ? state : null;
 }
 

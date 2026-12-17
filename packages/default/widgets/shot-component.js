@@ -322,7 +322,7 @@ function maskDataUrl(blob      ) {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Could not read the pixel mask"));
+      else reject(new Error("Pixel mask unreadable"));
     };
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
@@ -354,7 +354,7 @@ export const shotQueries = Layer.suspend(() => {
             throw new Error(
               metadata.focus
                 ? "focus needs two decoded images"
-                : "could not load the capture pair",
+                : "capture pair not loaded",
             );
           });
           return inspectCapture(sources, metadata, images);

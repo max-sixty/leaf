@@ -13,9 +13,9 @@ import { VERB_WRITERS, WIDGET_NAME } from "./kernel-facts.js";
 export function stampedState(
   registry                 ,
   tag        ,
-  event                                  ,
+  event                                ,
 ) {
-  const state = registry.$states[tag]?.[event.action];
+  const state = registry.$states[tag]?.[event.verb];
   return state?.writer === VERB_WRITERS[event.kind] ? state : null;
 }
 

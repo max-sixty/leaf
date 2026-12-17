@@ -22,7 +22,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.log.event_log import read_events
 from leaf.source.package_lint import local_package_dirs
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev import ROOT
 from leaf_dev.browser import headless_shell, load, settle, tab
 from leaf_dev.serving import PageClient, ServedPage, live_copies

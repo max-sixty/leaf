@@ -168,7 +168,7 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
                 "author": "agent",
                 "revision": 1,
                 "widget": "t-parser",
-                "action": "status",
+                "verb": "status",
                 "detail": {"value": "done"},
             },
         )
@@ -397,7 +397,7 @@ def test_an_atlas_worker_shows_a_report_logged_before_the_page_opened(browser, s
             "author": "agent",
             "revision": 1,
             "widget": "w-1",
-            "action": "state",
+            "verb": "state",
             "detail": {"value": "working", "text": "Parsing entity declarations."},
         },
     )

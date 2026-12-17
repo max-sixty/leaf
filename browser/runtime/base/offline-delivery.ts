@@ -9,13 +9,13 @@
    import maps and declarative shadow trees; it creates no alternate renderer. */
 type Resource = { mime: string; base64: string };
 window.setTimeout(() => {
-  const packageScript = document.querySelector("script[data-lf-export]");
-  if (!packageScript) throw new Error("Offline delivery has no resource package");
+  const bundleScript = document.querySelector("script[data-lf-export]");
+  if (!bundleScript) throw new Error("Offline delivery has no resource bundle");
   const exported: {
     prefix: string;
     document: string;
     resources: Record<string, Resource>;
-  } = JSON.parse(packageScript.textContent);
+  } = JSON.parse(bundleScript.textContent);
   const addresses: Map<string, string> = new Map();
   const reference = new RegExp(`${exported.prefix}[a-f0-9]{64}`, "g");
   const rebase = (source: string): string =>

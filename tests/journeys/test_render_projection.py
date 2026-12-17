@@ -67,15 +67,15 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_gate import version as render_gate_model
-from leaf.pages.render_gate.preview import preview_server
-from leaf.pages.render_gate.readings import undeclared_attributes
+from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check.preview import preview_server
+from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.serving import http as http_model
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.storage import layer_record
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -85,7 +85,7 @@ from browser.threads import open_panel_thread
 from journeys import first_thread_head
 
 
-def test_the_render_gate_reports_a_server_that_stops_answering(
+def test_the_render_check_reports_a_server_that_stops_answering(
     browser, tmp_path, monkeypatch
 ):
     """A read that never comes back is a sentence, not a hang.
@@ -104,7 +104,7 @@ def test_the_render_gate_reports_a_server_that_stops_answering(
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
     monkeypatch.chdir(tmp_path)
-    bounded = render_gate_model.served
+    bounded = render_check_model.served
     shortened = []
 
     def served(page, url, path, timeout_ms=None):
@@ -113,7 +113,7 @@ def test_the_render_gate_reports_a_server_that_stops_answering(
             timeout_ms = 1500
         return bounded(page, url, path, timeout_ms)
 
-    monkeypatch.setattr(render_gate_model, "served", served)
+    monkeypatch.setattr(render_check_model, "served", served)
     d = tmp_path / "page"
     assert CliRunner().invoke(cli_model.cli, ["page", "init", str(d)]).exit_code == 0
     for _ in (1, 2):
@@ -144,7 +144,7 @@ def test_the_render_gate_reports_a_server_that_stops_answering(
     )
     with running_http_server(httpd):
         try:
-            failures = render_gate_model.render_version(
+            failures = render_check_model.render_revision(
                 browser,
                 f"http://127.0.0.1:{httpd.server_address[1]}/versions/v2.html?t={TOKEN}",
             ).findings
@@ -181,7 +181,7 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "widget": widget,
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 **word,
             },
@@ -202,14 +202,14 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        assert render_gate_model.render_version(browser, at).failures == []
+        assert render_check_model.render_revision(browser, at).failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
     expect(page.locator("#opt-stage")).not_to_have_attribute("selected", "")
 
 
-def test_the_render_gate_applies_every_action_in_force_a_second_time(
+def test_the_render_check_applies_every_action_in_force_a_second_time(
     browser, serve, tmp_path, monkeypatch
 ):
     """Absoluteness is what makes a fold a fold, and it is the one thing about a widget
@@ -284,7 +284,7 @@ def test_the_render_gate_applies_every_action_in_force_a_second_time(
                 "author": "user",
                 "revision": 1,
                 "widget": widget,
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 **word,
             },
@@ -345,7 +345,7 @@ def test_the_render_gate_applies_every_action_in_force_a_second_time(
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
     } == {("choose", "choose"), ("answer", "answer"), ("add", "add")}
-    failures = render_gate_model.render_version(browser, url).failures
+    failures = render_check_model.render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"
     ] == [
@@ -357,7 +357,7 @@ def test_the_render_gate_applies_every_action_in_force_a_second_time(
     assert all(names(f, "lf-tally") for f in failures), failures
 
 
-def test_the_render_gate_reads_a_page_that_has_finished_arriving(
+def test_the_render_check_reads_a_page_that_has_finished_arriving(
     browser, serve, tmp_path, monkeypatch
 ):
     """A page finishes twice, and the second ending arrives moving.
@@ -391,7 +391,7 @@ def test_the_render_gate_reads_a_page_that_has_finished_arriving(
         "author": "user",
         "revision": 1,
         "widget": "drift-note",
-        "action": "settle",
+        "verb": "settle",
         "detail": {"value": "0"},
     }
 
@@ -418,7 +418,7 @@ def test_the_render_gate_reads_a_page_that_has_finished_arriving(
             # Bounded, and inside the gate's own deadline for a served document: a
             # runtime that stopped reading state at startup is named by the assertion
             # below rather than by a gate whose server appeared to stop answering.
-            held_for = render_checks_model.SERVED_TIMEOUT_MS / 2000
+            held_for = render_probes_model.SERVED_TIMEOUT_MS / 2000
             if state_read and not page_read and not arrived.wait(held_for):
                 expired.append(self.path)
             answer = super()._get()
@@ -434,7 +434,7 @@ def test_the_render_gate_reads_a_page_that_has_finished_arriving(
     )
     with running_http_server(httpd):
         late = f"http://127.0.0.1:{httpd.server_address[1]}/versions/v1.html?t={TOKEN}"
-        failures = render_gate_model.render_version(browser, late).failures
+        failures = render_check_model.render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
     assert landed and "/versions/v1.html" in landed[0], (
@@ -580,7 +580,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
             "author": "user",
             "revision": 1,
             "widget": "th-cache",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "shelve"},
         },
     )
@@ -613,7 +613,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
             "author": "user",
             "revision": 1,
             "widget": "th-cache",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "pause"},
         },
     )
@@ -629,7 +629,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
     )
 
 
-def test_the_render_gate_holds_a_settled_slot_to_the_logs_decision(
+def test_the_render_check_holds_a_settled_slot_to_the_logs_decision(
     browser, serve, tmp_path, monkeypatch
 ):
     """Bug-back for the settlement reading, in both directions. The bare family first
@@ -655,11 +655,11 @@ def test_the_render_gate_holds_a_settled_slot_to_the_logs_decision(
             "author": "user",
             "revision": 1,
             "widget": "th-cache",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "shelve"},
         },
     )
-    assert render_gate_model.render_version(browser, url).failures == []
+    assert render_check_model.render_revision(browser, url).failures == []
 
     module = serve.page_dir / "page" / "widgets" / "lf-trial.js"
     module.parent.mkdir(parents=True, exist_ok=True)
@@ -723,7 +723,7 @@ export default defineWidget("lf-trial", Trial);
         ),
         "capture the visible settled slot and the false settlement mark",
     )
-    failures = render_gate_model.render_version(browser, live_url(url)).failures
+    failures = render_check_model.render_revision(browser, live_url(url)).failures
     assert any(
         failure.code == "retired-slot"
         and failure.at == "<lf-trial id=th-cache>"
@@ -839,7 +839,7 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     ), "the group's divider recolors the Done press's own frame"
 
     # And it butts that hairline, like every other cell of the control. This is the one
-    # place the reading is asked at all: the joined-cell readings in the render gate see
+    # place the reading is asked at all: the joined-cell readings in the render check see
     # a served version, and a thread group lives in the panel the runtime builds, so the
     # gate never reaches it. The group is a grid and stretches the press to the full
     # column, so an 8px margin of the press's own draws a hairline with dead ground
@@ -882,7 +882,7 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     actions = [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
-    assert actions[-1]["widget"] == "tq-set" and actions[-1]["action"] == "answer"
+    assert actions[-1]["widget"] == "tq-set" and actions[-1]["verb"] == "answer"
     assert actions[-1]["detail"] == {}
 
     # And a second tab reads it off the log, which is the only place it is written.
@@ -939,7 +939,7 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     sent = [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
-    assert sent[-1]["action"] == "answer", "the sequence's digit must not pick"
+    assert sent[-1]["verb"] == "answer", "the sequence's digit must not pick"
 
 
 def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):

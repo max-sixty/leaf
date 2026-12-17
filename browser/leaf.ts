@@ -34,9 +34,9 @@ import {
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
 import {
-  LayerClient,
-  type LayerClientService,
-} from "./runtime/transport/layer-client.js";
+  ServerClient,
+  type ServerClientService,
+} from "./runtime/transport/server-client.js";
 import { buildDocumentBaseLayer, getService } from "./runtime/base/document-context.js";
 import {
   prepareDocument,
@@ -117,14 +117,14 @@ import { holdSelection } from "./runtime/dom/native-selection.js";
 // (dom/dom-move.js), installed before the boot draws anything.
 installMoveSelection(holdSelection);
 
-function reportBootFailure(error: unknown, layerClient?: LayerClientService) {
+function reportBootFailure(error: unknown, serverClient?: ServerClientService) {
   const reason = `page failed to start: ${error instanceof Error ? error.message : String(error)}`;
   window.lfDocumentLifetime.whenActive(`start ${reason}`, () => {
     window.dispatchEvent(
       new CustomEvent("lf-startup-failed", { detail: { reason, error } }),
     );
     try {
-      if (layerClient) layerClient.reportPageError(error, "page failed to start");
+      if (serverClient) serverClient.reportPageError(error, "page failed to start");
       else if (typeof reportError === "function") reportError(error);
     } catch {
       if (typeof reportError === "function") reportError(error);
@@ -146,12 +146,12 @@ async function boot() {
     entryScope,
     memoMap,
   );
-  const layerClient = Context.get(coreContext, LayerClient);
+  const serverClient = Context.get(coreContext, ServerClient);
   try {
     const initialStateRead = beginRead(coreContext);
     const initialDocument = takeInitialDocument();
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
-    // starts `LayerClient`'s source probe to decide and run `location.reload()`.
+    // starts `ServerClient`'s source probe to decide and run `location.reload()`.
     if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
       return;
 
@@ -231,7 +231,7 @@ async function boot() {
             return withDevToolsFrame(document, loaded.devToolsLayer);
           }),
           (error) =>
-            layerClient.reportPageError(error, "Effect UI DevTools failed to start"),
+            serverClient.reportPageError(error, "Effect UI DevTools failed to start"),
         )
       : (Context.empty() as Context.Context<never>);
     if (!envContext) return;
@@ -546,7 +546,7 @@ async function boot() {
         offlineInteractive
           ? Promise.resolve()
           : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
-              layerClient.reportPageError(error, "tab icon failed to load"),
+              serverClient.reportPageError(error, "tab icon failed to load"),
             ),
       ]);
       if (!upgraded) return;
@@ -590,7 +590,7 @@ async function boot() {
 
     return await startPage(initialDocument);
   } catch (error) {
-    reportBootFailure(error, layerClient);
+    reportBootFailure(error, serverClient);
   }
 }
 

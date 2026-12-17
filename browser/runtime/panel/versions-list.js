@@ -5,9 +5,9 @@
    it after its name, cut to the row and whole on hover, or whole under the name for a
    pointer that can't hover (floating-panel.css). A column at the rows' end holds
    Compare, or Hide for the active comparison base, where the picker offers it, and
-   Showing for the version shown, so the two words line up. Showing stands outside the
+   Showing for the revision shown, so the two words line up. Showing stands outside the
    press, as Compare does, over the row's end; the press carries it as `aria-current`.
-   Versions opens at the version it offers to compare with, else at the version shown,
+   Versions opens at the version it offers to compare with, else at the revision shown,
    the row marked `data-lf-at`, which the panel's walk starts from.
 
    A stateless Effect UI view (`versionsListView`) rendered directly inside
@@ -46,9 +46,10 @@ export const VersionsListProps = Schema.Struct({
   // What the check found in the agent's latest save, where it failed.
   failed: Schema.NullOr(Schema.Struct({ label: Schema.String, error: Schema.String })),
   rows: Schema.Array(VersionRow),
-  // The version shown, as the menu's Versions row says it, for a page with none to list.
+  // The revision shown, as the menu's Versions row says it, for a page with none to
+  // list.
   token: Schema.String,
-  // Whether the live latest version is on offer from the version shown (`l`).
+  // Whether the live latest revision is on offer from the revision shown (`l`).
   latest: Schema.Boolean,
 });
 
@@ -63,7 +64,7 @@ const Compare = { version: Schema.NullOr(Schema.Number) };
 export const VersionsListEvents = UiSchema.TaggedEnum({
   RequestedShow: Show,
   RequestedCompare: Compare,
-  // The live latest version, from an older one: what Open latest does.
+  // The live latest revision, from an older one: what Open latest does.
   RequestedLatest: {},
 });
 

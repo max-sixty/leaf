@@ -30,7 +30,7 @@ from leaf.base.harnesses import pi as pi_model
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
 from leaf.log import event_log as events_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.serving import event_endpoint as endpoint_model
 
@@ -301,7 +301,7 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
                 if event["kind"] == "thread_title"
             ],
             bool,
-            failure=lambda: f"no title: {read_interactions(page_dir)}",
+            failure=lambda: f"no title: {read_observations(page_dir)}",
         )
         assert (title["thread"], title["title"], title["agent"], title["session"]) == (
             body["event"]["id"],
@@ -310,7 +310,7 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
             "pi-title",
         )
         [logged] = wait_for(
-            lambda: read_interactions(page_dir, types=("thread_title_generated",)),
+            lambda: read_observations(page_dir, types=("thread_title_generated",)),
             bool,
             failure="the title was never recorded",
         )

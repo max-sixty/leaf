@@ -1,6 +1,6 @@
 import type {
-  ServedDraftsAnswer,
-  ServedNewsAnswer,
+  ServedDraftsResponse,
+  ServedNewsResponse,
   ServedState,
 } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
@@ -52,7 +52,7 @@ async function snapshot(
   release = manifest,
 ): Promise<{
   records: Record<string, PagePublication["record"]>;
-  drafts: Record<string, ServedDraftsAnswer>;
+  drafts: Record<string, ServedDraftsResponse>;
 }> {
   const entries = await unpackTar(store.records(release).body!);
   return JSON.parse(new TextDecoder().decode(entries[0].data!));
@@ -376,7 +376,7 @@ describe("durable website page records", () => {
     try {
       const store = new PageStore(storage);
       const blobs = new Map<string, Uint8Array>();
-      const reading = (version: number, text: string): ServedDraftsAnswer => ({
+      const reading = (version: number, text: string): ServedDraftsResponse => ({
         store: "store-1",
         version,
         drafts: { general: { attempt: `a${version}`, text, version } },
@@ -418,7 +418,7 @@ describe("durable website page records", () => {
       expect(await drafts.json()).toEqual(latest);
       expect(drafts.headers.has("Content-Length")).toBe(false);
       expect(drafts.headers.get("Leaf-Release")).toBe("release");
-      expect(await (await get("api/news"))!.json<ServedNewsAnswer>()).toEqual({
+      expect(await (await get("api/news"))!.json<ServedNewsResponse>()).toEqual({
         reading: "r1",
         pages: null,
         drafts: { store: "store-1", version: 3 },
@@ -455,14 +455,14 @@ describe("durable website page records", () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
-      const reading = (version: number, text: string): ServedDraftsAnswer => ({
+      const reading = (version: number, text: string): ServedDraftsResponse => ({
         store: "store-1",
         version,
         drafts: { general: { attempt: text, text, version } },
       });
       const save = (
         replaces: { store: string; version: number } | null,
-        drafts: ServedDraftsAnswer,
+        drafts: ServedDraftsResponse,
       ) => store.saveDrafts({ root: "/", replaces, drafts }, manifest);
       const first = reading(1, "First words");
       expect(save(null, first)).toEqual(first);
@@ -487,7 +487,7 @@ describe("durable website page records", () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
-      const reading = (identity: string, text: string): ServedDraftsAnswer => ({
+      const reading = (identity: string, text: string): ServedDraftsResponse => ({
         store: identity,
         version: 1,
         drafts: { general: { attempt: text, text, version: 1 } },

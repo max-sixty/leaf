@@ -24,10 +24,9 @@
    editor-sessions.js), so a box drawn afresh for the same draft, as a thread's reply on
    the next surface is, takes up the caret, history, upload and dictation the last held.
    A box drawn where no session holds them, as a reply's once the user has pressed away
-   from its closed card, starts its caret where the user left it in the words (drafts.js,
-   writing place), as Resume writing does; and the Mount stands the box as the draft's
-   editor (records/draft-editors.js, `registerDraftEditor`), so Resume writing, history
-   and revisions find it.
+   from its closed card, starts its caret where the user left it in the words when the
+   Mount stands the box as the draft's editor (records/draft-editors.js,
+   `registerDraftEditor`), so Resume writing, history and revisions find it too.
 
    Return sends a box that holds one line from every keyboard, and a box of lines from a
    fine pointer's, where Shift+Return makes a line, which the box's hint and Send's
@@ -97,12 +96,7 @@ import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 import type { AtomRead } from "../base/state-atom.js";
-import {
-  draftAtom,
-  type DraftReading,
-  findWritingPlace,
-  widgetDraft,
-} from "./drafts.js";
+import { draftAtom, type DraftReading, widgetDraft } from "./drafts.js";
 import { StopPips, WalkStopsSchema } from "./walk-position.js";
 import {
   editorsForContext,
@@ -711,11 +705,6 @@ const AttachEditor = Mount.makeStream(
             const options = { signal };
             const reading = draftAtom(args.draft);
             editor.value = shownDraft(args, registry.get(reading)).text;
-            // The caret starts where the user left it in the draft's words (drafts.js,
-            // `findWritingPlace`), as Resume writing puts it, unless the session hands
-            // on what the field that last presented it held (`attach`, below).
-            const left = findWritingPlace(args.draft)?.selection;
-            if (left) editor.setSelectionRange(...left);
             editor.addEventListener(
               "input",
               () => {

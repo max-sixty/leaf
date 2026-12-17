@@ -649,6 +649,30 @@ CHECK_API = """import(new URL('runtime/check-api.js', new URL(
   document.querySelector('script[data-lf-entry]').dataset.lfEntry, location.href)).href)"""
 
 
+def contribute(page: Page, entries: dict[str, dict]) -> None:
+    """Register a contribution on each element `entries` names by id, holding the one
+    entry given for it under the id as its key, as a widget's `Contribute` registers
+    its own, and wait until the margin draws each one."""
+    page.evaluate(
+        f"""async (entries) => {{
+          const {{registerContribution}} = await {CHECK_API};
+          for (const [id, entry] of Object.entries(entries))
+            registerContribution({{
+              key: `entry-${{id}}`,
+              target: document.getElementById(id),
+              read: () => ({{entries: [{{key: id, ...entry}}]}}),
+              activate: () => {{}},
+            }});
+        }}""",
+        entries,
+    )
+    page.wait_for_function(
+        "(ids) => ids.every((id) => document.querySelector("
+        '`[data-lf-margin-for="${id}"] .lf-margin-entry`))',
+        arg=list(entries),
+    )
+
+
 def choose_threads_in_panel(page: Page, on: bool = True) -> None:
     """Have this tab open threads about a passage in the panel, or with `on` false
     beside their passages, as for a user who chose that on an earlier visit
@@ -715,8 +739,9 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
     unfolded first (`unfold`). From the row the leaf opens the view on the tab its marks
-    point at; another view, mode or search is closed first by its exit. `page` may be
-    a live sample's frame."""
+    point at; another view, mode or search is closed first by its exit. A press on the
+    leaf that folds a bare anchored row or closes a view the On view led to is followed by
+    a second press to open the On view. `page` may be a live sample's frame."""
     # A mode's exit goes in the repaint frame. Read the controls only after the
     # previous input has rendered, before choosing a pointer route.
     rendered(
@@ -728,7 +753,10 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
         exit_control = page.locator(".lf-fp-exit")
         if exit_control.count():
             press(exit_control)
-        press(page.locator(LEAF))
+        leaf = page.locator(LEAF)
+        press(leaf)
+        if host.get_attribute("data-lf-open") is None:
+            press(leaf)
     return panel_tab(page, name)
 
 

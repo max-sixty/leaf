@@ -3,7 +3,8 @@
 A page's claim names the session that receives its updates (`page_claim`). Whether
 that session still lives (`claim_is_active`), and who holds the page for a reader
 deciding whether it may act on it (`page_holder`), are read here. The page's
-transaction (`transaction.PageTransaction`) takes, restores and marks claims. Cold
+transaction (`transaction.PageTransaction`) takes, restores and marks claims, and
+`retire_dead_sessions` sweeps unclaimed sessions whose lifetime or owner ended. Cold
 harness hooks read claims, so this module stands below the event log and the page
 model.
 
@@ -34,6 +35,7 @@ from leaf.base.sessions import (
     SESSION,
     SESSION_SUFFIX,
     ensure_session,
+    retire_if_unchanged,
     session_live,
     session_record,
 )
@@ -44,6 +46,7 @@ from leaf.base.state import (
     fsync_parents,
     now_iso,
     session_file,
+    sessions_home,
 )
 
 
@@ -286,3 +289,24 @@ def is_preview(page_dir: Path) -> bool:
     the Stop hook's watcher guard, prompt reconnect and hook-driven protocol
     renewal."""
     return PREVIEW.file(page_dir / PREVIEW_FILE).exists()
+
+
+def retire_dead_sessions() -> None:
+    """Remove unlocked files of sessions of this `SESSION` shape that no claim
+    names and that ended, or whose declared owner ended without a SessionEnd.
+
+    Each page server runs this once as it starts (`hosting.cmd_serve`), matching
+    `delivery.retire_gone_deliveries`. Checks claims before `owner_lives` to skip
+    claimed sessions without external RPCs, and skips live sessions with no owner
+    yet, which `owner_lives` cannot tell from dead ones."""
+    for path in SESSION.glob(sessions_home(), f"*.{SESSION_SUFFIX}"):
+        record = SESSION.read(path)
+        if record is None:
+            continue
+        session_id = record["id"]
+        live = session_live(record)
+        if (live and not record["owner"]) or held_claims(session_id):
+            continue
+        if live and owner_lives({"id": session_id, **record["owner"]}, record):
+            continue
+        retire_if_unchanged(session_id, record)

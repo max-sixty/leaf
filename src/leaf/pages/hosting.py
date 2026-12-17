@@ -69,6 +69,7 @@ from leaf.base.service import (
     page_holder,
     prepare_claim,
     refuse_held,
+    retire_dead_sessions,
     same_claim,
 )
 from leaf.base.state import EVENTS_FILE, flocked
@@ -949,6 +950,7 @@ def cmd_serve(
         threading.Thread(target=publisher.run, daemon=True).start()
         threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
+        threading.Thread(target=retire_dead_sessions, daemon=True).start()
         threading.Thread(
             target=stop_when_service_ends,
             args=(page_dir,),

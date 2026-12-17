@@ -190,11 +190,16 @@ summary from before a compaction, doesn't carry its rules.
 
 - `references/page-authoring.md`: all of it, before writing a page or revising one.
 - `references/page-layout.md`: before giving a page a Layout other than the reading
-  column or adding a block to a page that has one, widening or bounding a block,
-  placing notes in the margin or a region beside the body, styling Leaf's controls, or
-  showing several contributors' activity.
-- `references/page-behavior.md`: before giving a page a script, a file under `page/`,
-  a `page/registry.json`, or anything loaded from another server.
+  column or adding a block to a page that has one, adding page views, widening or
+  bounding a block, or changing `data-rail`.
+- `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
+  page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
+  boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
+  modals or popovers, whole-page transforms/filters/opacity, or shifting text or
+  controls.
+- `references/page-behavior.md`: before giving a page a script, a file under `page/`
+  other than a linked stylesheet, a `page/registry.json`, or anything loaded from
+  another server.
 - `references/live-samples.md`: before letting the user operate a Leaf page inside a
   page or a thread message.
 - `references/authoring-on-me.md`: when the page or your reply leaves anything for
@@ -215,8 +220,9 @@ summary from before a compaction, doesn't carry its rules.
 - `references/conversation-loop.md`: when starting work that runs past the current turn
   (background work, external waits, or multi-step work that continues after the user
   answers), updating an existing task or plan, delegating work, asking the user to do
-  something no widget answers, processing a delivered event batch, or reading what the
-  user has seen and the browser tabs they have open.
+  something no widget answers, processing a delivered event batch, reading what the
+  user has seen and the browser tabs they have open, or showing several contributors'
+  activity.
 - `references/harnesses.md`: when a delivery arrives, when a sandbox blocks `leaf`, or
   when handing a thread message or page work to a subagent.
 - `references/threads.md`: before opening, naming, replying to, editing,

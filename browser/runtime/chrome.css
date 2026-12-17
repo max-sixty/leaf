@@ -174,7 +174,8 @@ html[data-lf-draw-mode] {
     width: 0;
     height: 0;
   }
-  /* Capture paint leaves page hit tests intact; the controller owns its input. */
+  /* Capture paint leaves page hit tests intact; the pointer claim owns its input
+     (pointer-claim.js). */
   .lf-capture-area {
     position: fixed;
     inset: 0;
@@ -349,7 +350,7 @@ html[data-lf-draw-mode] {
   /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js),
      anchored to it, so a stroke crosses content boundaries without becoming part of the
      document's scrollable overflow, scrolls with what it marks, and is cut where a pane
-     cuts that. */
+     cuts that. A mark turns with its frame about the corner it stands at. */
   .lf-drawings {
     pointer-events: none;
   }
@@ -359,6 +360,7 @@ html[data-lf-draw-mode] {
     overflow: visible;
     max-width: none;
     pointer-events: none;
+    transform-origin: 0 0;
   }
   .lf-drawing-mark path {
     fill: none;
@@ -1572,13 +1574,6 @@ html[data-lf-draw-mode] {
     color: var(--lf-accent);
     border: 1px solid color-mix(in srgb, var(--lf-accent) 55%, transparent);
     border-bottom: 0;
-  }
-  /* At the window's head there is no room above the box, so the tag sits inside its
-     corner instead. */
-  .lf-legend-box.lf-in .lf-legend-tag {
-    bottom: auto;
-    top: 0;
-    border: 0;
   }
   /* Select mode's keys name the legend's corners while it stands (aim.js,
      `armChanged`). */

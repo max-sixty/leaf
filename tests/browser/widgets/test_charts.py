@@ -2238,3 +2238,85 @@ def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_othe
     assert dark["series"] != light["series"], (light["series"], dark["series"])
     assert [b["computed"] for b in dark["cat"]] == dark["series"], dark
     assert dark["swatches"] == dark["series"], dark
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_horizontal_axis_labels_clear_ticks(engine, request, serve):
+    """Horizontal axes (`x` and `fx`, bottom and top) default to 40px of margin instead
+    of Plot's 30px so 10px `system-ui` tick and axis-label font boxes stay clear of each
+    other — in Firefox, where the font box is 13px tall against Plot's 10.9px baseline
+    spacing, 30px trips `coveredWords`. Checked once at the initial viewport width with
+    `shared >= 1` ensuring each axis title sits directly over or under a tick."""
+    source = leaf_page(
+        "Chart axis clearance",
+        """<h1>Chart axis clearance</h1>
+<lf-chart id="bar" data-height="200"><script type="text/plain">
+{
+  ariaLabel: "Share of runs passed by suite",
+  marginLeft: 150,
+  x: {domain: [0, 1], grid: true, label: "share of runs passed", tickFormat: "%"},
+  y: {label: null},
+  marks: [
+    Plot.barX([{suite: "Alpha", s: 1}, {suite: "Beta", s: 0.67}], {x: "s", y: "suite"}),
+  ],
+}
+</script></lf-chart>
+<lf-chart id="top" data-height="200"><script type="text/plain">
+{
+  ariaLabel: "Top axis score",
+  x: {axis: "top", domain: [0, 100], label: "Score (%)", grid: true},
+  y: {label: null},
+  marks: [Plot.line([{x: 0, y: 0}, {x: 100, y: 10}], {x: "x", y: "y"})],
+}
+</script></lf-chart>
+<lf-chart id="fx" data-height="220"><script type="text/plain">
+{
+  ariaLabel: "Faceted pass rate",
+  fx: {label: "Group"},
+  x: {domain: [0, 100], label: "Pass rate (%)"},
+  y: {label: null},
+  marks: [
+    Plot.frame(),
+    Plot.dot(
+      [{g: "Alpha", x: 50, y: 1}, {g: "Beta", x: 75, y: 1}, {g: "Gamma", x: 100, y: 1}],
+      {fx: "g", x: "x", y: "y"},
+    ),
+  ],
+}
+</script></lf-chart>""",
+        layout=None,
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    for chart_id in ("bar", "top", "fx"):
+        expect(page.locator(f"#{chart_id} svg[role=img]")).to_be_visible()
+
+    assert render_probes_model.evaluate_probe(page, "coveredWords") == [], engine
+    axes = page.evaluate("""() => {
+      const box = (text) => {
+        const range = document.createRange();
+        range.selectNodeContents(text.firstChild);
+        return range.getClientRects()[0];
+      };
+      const clearance = (id, scale, side) => {
+        const svg = document.querySelector(`#${id} svg[role=img]`);
+        const label = svg.querySelector(`[data-lf-plot="${scale}-axis label"] text`);
+        const ticks = [...svg.querySelectorAll(`[data-lf-plot="${scale}-axis tick label"] text`)];
+        const lb = box(label);
+        const overlappingX = ticks.map(box).filter(
+          (tb) => Math.min(tb.right, lb.right) - Math.max(tb.left, lb.left) > 2,
+        );
+        const gaps = overlappingX.map((tb) =>
+          side === "top" ? tb.top - lb.bottom : lb.top - tb.bottom,
+        );
+        return { shared: overlappingX.length, minGap: gaps.length ? Math.min(...gaps) : null };
+      };
+      return {
+        bar: clearance("bar", "x", "bottom"),
+        top: clearance("top", "x", "top"),
+        fx_x: clearance("fx", "x", "bottom"),
+        fx_fx: clearance("fx", "fx", "top"),
+      };
+    }""")
+    for name, axis in axes.items():
+        assert axis["shared"] >= 1, (engine, name, axis)
+        assert axis["minGap"] > 0, (engine, name, axis)

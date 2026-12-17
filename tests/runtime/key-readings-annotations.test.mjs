@@ -1,7 +1,7 @@
 /* The annotation modes' keys follow the state they read through `get`, with no paint of
    the page's keys: Draw mode's door, its keys and its Escape follow the mode and whether
-   anchoring is ready, the area selector's keys follow the area, Capture area's door and
-   scope follow the capture under way, Restore selection follows the first passage
+   anchoring is ready, Capture area's keys follow the capture under way and its area,
+   Restore selection follows the first passage
    remembered, and the annotations toggle's words follow the layer. Each reading here is
    an atom of the test's own that reads through `get`, as an element's reflection and a
    view do; the modes' keys are read as the keyboard the document's root hosts reads them
@@ -19,8 +19,7 @@ import {
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
-import { createRegionSelector } from "/runtime/annotations/composing/region-selector.js";
-import { createCaptureArea } from "/runtime/annotations/composing/capture-area.js";
+import { CaptureArea } from "/runtime/annotations/composing/capture-area.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
 import { createPassageSelection } from "/runtime/annotations/composing/capture.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -40,12 +39,16 @@ const read = (atom) => registry.get(atom);
 
 // The keyboard as the document's root hosts it, for the length of the test: what each key
 // runs and what Escape closes, read as the listener reads them, and a key heard by it.
-async function keyboard(t) {
-  const reading = await hostKeyboard(t);
+async function keyboard(t, view = null) {
+  const reading = await hostKeyboard(t, view);
   return {
     runs: (key) =>
       reading()?.bindings.find(({ binding }) => binding === key)?.to.command ?? null,
     closes: () => reading()?.closes?.command ?? null,
+    // Whether Capture area's row in the page's controls runs.
+    door: () =>
+      reading()?.touch.find(({ at }) => at.command === "capture.area.open")?.runs ??
+      null,
     press: async (key) => {
       const taken = handKey(new KeyboardEvent("keydown", { key, cancelable: true }));
       await settled();
@@ -67,11 +70,8 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     refreshAim() {},
     visibleTargets: () => [],
     anchoredDrawing: () => null,
-    heldDrawings: () => [],
     openAnchoredDrawing() {},
     replaceDrawing() {},
-    paintDrawings() {},
-    shiftDrawingPaint() {},
   });
   // The page's own undo, which the mode keeps `z` from.
   const withdraw = declareKeys(
@@ -87,7 +87,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   );
   t.after(() => {
     withdraw();
-    drawing.destroy();
+    drawing.setDrawMode(false, { spoken: false });
     setAnchoringReady(false);
   });
   await settled();
@@ -112,25 +112,6 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.enter", "probe.undo", null],
   );
-});
-
-test("the area selector's keys follow the area and its end", (t) => {
-  const selector = createRegionSelector({
-    visibleTargets: () => [],
-    openAnchoredCommentBoxWithMedia() {},
-  });
-  const atom = Atom.make((get) =>
-    ["capture.area.attach", "capture.area.move", "capture.area.cancel"].map(
-      (command) => selector.keys(get).find((row) => row.command === command)?.does,
-    ),
-  );
-  t.after(registry.mount(atom));
-  assert.deepEqual(read(atom), ["unavailable", "runs", "runs"]);
-  // An arrow key with no area asks for the preset one.
-  selector.press("capture.area.move", "ArrowLeft");
-  assert.deepEqual(read(atom), ["runs", "runs", "runs"]);
-  selector.cancel({ restore: false });
-  assert.deepEqual(read(atom), ["unavailable", "unavailable", "unavailable"]);
 });
 
 // The page's row an owner reports for `command`, as the keyboard takes it.
@@ -181,27 +162,30 @@ test("Restore selection follows the first passage remembered", () => {
   }
 });
 
-test("Capture area's door and scope follow the capture under way", async (t) => {
-  const keys = await keyboard(t);
-  createCaptureArea({
-    refreshCrosshair() {},
-    visibleTargets: () => [],
-    openAnchoredCommentBoxWithMedia() {},
-  });
+test("Capture area's door and keys follow the capture under way and its area", async (t) => {
   setAnchoringReady(true);
   t.after(() => setAnchoringReady(false));
-  const door = () =>
-    read(OutsideScopes.atom)
-      .flatMap(({ rows }) => rows)
-      .find(({ command }) => command === "capture.area.open")?.does;
-  assert.deepEqual([door(), reported("capture-area")], ["runs", undefined]);
+  const keys = await keyboard(t, CaptureArea);
+  assert.deepEqual(
+    [keys.door(), keys.runs("ArrowLeft"), keys.closes()],
+    [true, null, null],
+  );
   await keys.ask("page", "capture.area.open");
-  assert.equal(door(), "unavailable", "a capture under way closes the door");
-  // The selector loads, and its scope stands, until the capture ends.
-  for (let wait = 0; wait < 50 && !reported("capture-area"); wait++) await settled();
-  assert.equal(reported("capture-area")?.claims, "all");
-  assert.equal(keys.closes(), "capture.area.cancel");
+  for (let wait = 0; wait < 50 && !keys.closes(); wait++) await settled();
+  assert.equal(keys.door(), false, "a capture under way closes the door");
+  // Its scope claims the page's keys, and Enter attaches nothing until an arrow draws
+  // the preset area.
+  assert.deepEqual(
+    [keys.runs("ArrowLeft"), keys.runs("Enter"), keys.runs("w"), keys.closes()],
+    ["capture.area.move", null, null, "capture.area.cancel"],
+  );
+  await keys.press("ArrowLeft");
+  for (let wait = 0; wait < 50 && !keys.runs("Enter"); wait++) await settled();
+  assert.equal(keys.runs("Enter"), "capture.area.attach");
   await keys.press("Escape");
-  for (let wait = 0; wait < 50 && reported("capture-area"); wait++) await settled();
-  assert.deepEqual([door(), reported("capture-area")], ["runs", undefined]);
+  for (let wait = 0; wait < 50 && keys.closes(); wait++) await settled();
+  assert.deepEqual(
+    [keys.door(), keys.runs("ArrowLeft"), keys.closes()],
+    [true, null, null],
+  );
 });

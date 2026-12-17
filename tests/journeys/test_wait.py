@@ -192,15 +192,16 @@ import urllib.request
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
+    Prose,
     append_carried_log_record,
     available_loopback_port,
     claim_and_wait_command,
     claim_only_command,
+    heard_next,
     held_selection,
     page_state,
     printed,
     read_record,
-    said,
     serving,
     wait_for,
     woken,
@@ -244,19 +245,24 @@ def test_wait_restarts_a_server_that_died_under_it(
     assert (
         urllib.request.urlopen(state._replace(path="/api/state").geturl()).status == 200
     )
-    assert "server had died; restarted" in waited.stdout
+    # The wait prints its delivery, and the agent hears the recovery it notes
+    # beside it at its next step.
+    delivered = json.loads(waited.stdout)
+    assert "findings" not in delivered
+    notes = [
+        line.replace(f"({delivered['id']})", "(delivery-id)").replace(
+            info["url"], "<served-url>"
+        )
+        for line in heard_next()
+    ]
+    assert any("server had died; restarted" in note for note in notes), notes
     snapshot.check(
         yaml_document(
             "A wait revives its server, notes the recovery, and delivers input.\n"
             "The URL's dynamic port and access token are represented by <served-url>.",
             _interaction_prompt_evidence(
                 page_dir,
-                {
-                    "exit": 0,
-                    "findings": said(
-                        waited.stdout.replace(info["url"], "<served-url>")
-                    )["findings"],
-                },
+                {"exit": 0, "notes": [Prose(note) for note in notes]},
             ),
         )
     )

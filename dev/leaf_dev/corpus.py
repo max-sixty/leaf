@@ -43,10 +43,24 @@ from leaf_dev.example_data import (
 from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
 
 
+def whole_document(parsed: SourceDocument) -> bool:
+    """Whether a page's body holds more than its `<main>` and scripts."""
+    return any(
+        element.tag not in {"main", "script", "template"}
+        for element in parsed.tree.select("body > *")
+    )
+
+
 def sources(root: Path = ROOT) -> list[Path]:
-    """The pages the corpus composes, which are every authored page, in catalog
-    order first."""
-    return list(dict.fromkeys([*catalog_sources(root), *authored_sources(root)]))
+    """The pages the corpus composes: every authored page in catalog order first,
+    except a whole document, whose body holds more than its `<main>`. A corpus tab
+    carries a `<main>` alone, and what stands beside one, a rail or a panel seat,
+    belongs to its document."""
+    return [
+        source
+        for source in dict.fromkeys([*catalog_sources(root), *authored_sources(root)])
+        if not whole_document(SourceDocument(source.read_text(encoding="utf-8")))
+    ]
 
 
 def source_root(source: Path) -> Path | None:
@@ -163,16 +177,6 @@ def main_body(source: Path, parsed: SourceDocument) -> str:
     if len(mains) != 1:
         raise ValueError(f"{source.name}: expected exactly one <main>…</main>")
     [main] = mains
-    beside = [
-        f"<{element.tag}>"
-        for element in parsed.tree.select("body > *")
-        if element.tag not in {"main", "script", "template"}
-    ]
-    if beside:
-        raise ValueError(
-            f"{source.name}: a corpus tab carries only what <main> holds, not"
-            f" {', '.join(beside)} beside it"
-        )
     text = parsed.html
     assert main.source_location is not None
     _, start = parsed.offsets(main.source_location.start_tag)

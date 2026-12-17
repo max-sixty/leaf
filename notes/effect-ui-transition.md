@@ -418,16 +418,17 @@ Each document-pass stage goes in the PR that removes its last user.
     Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
     would take the first Escape that two test files expect to close Other responses;
     E settles which Escape closes what.
-    _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
-    zoomed-out review below; work continues unless it finds drift. It checks a map of the
-    `whenDocumentPresented` consumers that remain, which 2a takes apart. The map records:
-    whole-app waits include unrelated busy widgets and custom tasks (`base/presentation.ts`,
-    `host/pending-tasks.ts`); a revision's landing and the place restored after its data
-    stay separate (`host/state-application.ts`); undo needs the changed drawing even without
-    travel (`records/undo.ts`); settlement waits precede a route's start
-    (`records/thread/folding.ts`); a reply's scroll needs the sending box's committed
-    geometry (`records/thread/reply-landing.ts`); read tracking waits through reader
-    widgets (`base/presentation.ts`); and since-seen also runs on refocus (`since-seen.ts`).
+
+_Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
+zoomed-out review below; work continues unless it finds drift. It checks a map of the
+`whenDocumentPresented` consumers that remain, which 2a takes apart. The map records:
+whole-app waits include unrelated busy widgets and custom tasks (`base/presentation.ts`,
+`host/pending-tasks.ts`); a revision's landing and the place restored after its data
+stay separate (`host/state-application.ts`); undo needs the changed drawing even without
+travel (`records/undo.ts`); settlement waits precede a route's start
+(`records/thread/folding.ts`); a reply's scroll needs the sending box's committed
+geometry (`records/thread/reply-landing.ts`); read tracking waits through reader
+widgets (`base/presentation.ts`); and since-seen also runs on refocus (`since-seen.ts`).
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 

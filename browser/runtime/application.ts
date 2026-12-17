@@ -101,6 +101,7 @@ import {
 } from "./annotations/visual-actions.js";
 import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
 import { createDesignMode } from "./annotations/design.js";
+import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
 import {
@@ -969,6 +970,7 @@ function createApplication({
   });
   const layer = Layer.mergeAll(
     trafficWatchLayer,
+    revealOnShrink,
     dataProjectionLayer,
     repaintAsPageChanges,
     Layer.mergeAll(

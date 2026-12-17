@@ -251,9 +251,7 @@ const EFFECT_UI_METHODS = new Set([
   "style",
   "children",
 ]);
-const SELECTABLE_FACE = new Map([
-  ["selectableAttributes", 2],
-]);
+const SELECTABLE_FACE = new Map([["selectableAttributes", 2]]);
 
 const PRESS_MESSAGE =
   "Build every press by role with offerAction, offerActionElement, pressAttributes, actionPress, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";

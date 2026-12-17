@@ -214,14 +214,15 @@ their thread at "Your turn" until answered; opening a thread waits on the user o
 The user comes back to a thread to learn where its subject stands, so leave each of yours
 ending there, with no answer standing that you have since found wrong. Edit a message
 that was wrong when you wrote it, such as a miscount or a misquoted result, so the thread
-reads right from the top; Leaf labels it `edited`, marks it unread and keeps the old
-wording in the log. A correction posted as a reply leaves the wrong words above it for the
-user to reconcile. Reply instead with news: work that moved on after the message, which
-stays true of its time, or a correction that changes something the user has already
-answered. Fold settled exchanges under a summary ("Summarize a long discussion").
+reads right from the top. Write it as you would now; Leaf labels it `edited`, marks it
+unread and keeps the old wording in the log. A correction posted as a reply leaves the
+wrong words above it for the user to reconcile. Reply instead with news: work that moved
+on after the message, which stays true of its time, or a correction that changes something
+the user has already answered. Fold settled exchanges under a summary ("Summarize a long
+discussion").
 
 ```bash
-leaf thread edit <page> <message> --text "Corrected wording."
+leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
 ```
 
 Edits may update message HTML too (user answers stay attached to kept widget ids; later

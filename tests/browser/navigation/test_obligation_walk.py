@@ -460,6 +460,96 @@ def test_a_selected_tab_enters_the_obligation_it_controls(browser, serve):
     expect(page.locator("#first-decision")).to_be_focused()
 
 
+def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, serve):
+    """A focused selected tab activates digits for a sole live widget question in its panel
+    (grouped or bare, not for zero, two, or a panel behind an open popover drawer);
+    answering keeps focus on the tab so revision and `m` both work."""
+
+    def group(key, label, a, b):
+        return (
+            f'<lf-group id="g-{key}" label="{label}">'
+            f'<h2 id="g-{key}-h">{label}</h2>'
+            f'<lf-options id="q-{key}">'
+            f'<lf-option id="q-{key}-a">{a}</lf-option>'
+            f'<lf-option id="q-{key}-b">{b}</lf-option>'
+            "</lf-options></lf-group>"
+        )
+
+    source = leaf_page(
+        "Tab single-question shortcuts",
+        '<lf-tabs id="views" list="side">'
+        f'<lf-tab id="one" label="One">{group("one", "First", "Alpha", "Beta")}</lf-tab>'
+        f'<lf-tab id="two" label="Two">{group("two", "Second?", "Yes", "No")}</lf-tab>'
+        '<lf-tab id="bare" label="Bare">'
+        '<p id="bare-p">Use <lf-suggestion id="s-one"><lf-old>old</lf-old>'
+        "<lf-new>new</lf-new></lf-suggestion>.</p></lf-tab>"
+        '<lf-tab id="none" label="None"><p>No questions here.</p></lf-tab>'
+        f'<lf-tab id="pair" label="Pair">{group("three", "Third?", "X", "Y")}'
+        f"{group('four', 'Fourth?', 'P', 'Q')}</lf-tab>"
+        "</lf-tabs>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    strip = page.locator("#views > .lf-tabstrip")
+
+    def tab(panel_id):
+        return strip.locator(f'[role="tab"][aria-controls="{panel_id}"]')
+
+    one_badges = page.locator("#q-one lf-option .lf-key-badge")
+    two_badges = page.locator("#q-two lf-option .lf-key-badge")
+
+    expect(one_badges.first).to_be_hidden()
+
+    # Single grouped question: digits appear, answer and revise while focus stays on tab,
+    # and `m` then moves on to the next unanswered question.
+    tab("one").click()
+    expect(tab("one")).to_be_focused()
+    expect(one_badges).to_have_text(["1", "2"])
+    expect(one_badges.first).to_be_visible()
+    with sending(page, "first pick from tab"):
+        page.keyboard.press("1")
+    expect(page.locator("#q-one-a")).to_have_attribute("selected", "")
+    expect(tab("one")).to_be_focused()
+    expect(one_badges).to_have_text(["1", "2"])
+    with sending(page, "revised pick from tab"):
+        page.keyboard.press("2")
+    expect(page.locator("#q-one-b")).to_have_attribute("selected", "")
+    expect(tab("one")).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#g-two")).to_be_focused()
+
+    # Single bare widget question (no `<lf-group>`): digits activate from the tab.
+    tab("bare").click()
+    expect(page.locator('[data-lf-key-for="suggestion.accept"]').first).to_have_text(
+        "1"
+    )
+
+    # Zero or two questions: no digits activate.
+    tab("none").click()
+    expect(
+        page.locator('[data-lf-key-for="suggestion.accept"]:not(:empty)')
+    ).to_have_count(0)
+    expect(page.locator("#views lf-option .lf-key-badge:not(:empty)")).to_have_count(0)
+    tab("pair").click()
+    expect(page.locator("#pair lf-option .lf-key-badge")).to_have_text(["", "", "", ""])
+    page.keyboard.press("1")
+    round_trip(page)
+    expect(page.locator("#q-three-a")).not_to_have_attribute("selected", "")
+
+    # Narrow-screen popover drawer: tab sits in a popover layer above its panel, so digits
+    # for the obscured panel do not activate.
+    tab("two").click()
+    expect(two_badges).to_have_text(["1", "2"])
+    resized(page, 543, 996)
+    page.locator("#views > .lf-tabbar .lf-tabbar-toggle").click()
+    expect(tab("two")).to_be_focused()
+    assert strip.evaluate("el => el.matches(':popover-open')")
+    expect(two_badges).to_have_text(["", ""])
+    page.keyboard.press("1")
+    round_trip(page)
+    expect(page.locator("#q-two-a")).not_to_have_attribute("selected", "")
+
+
 def test_an_obligations_digits_are_drawn_whole(browser, serve):
     """A binding badge arrives into room its option already holds, and lands on nothing.
 

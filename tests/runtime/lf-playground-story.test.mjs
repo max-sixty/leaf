@@ -446,3 +446,186 @@ test("authored output drift and added fields relabel Submit to Update choice wit
     .toHaveText("Update choice");
   addedScene.expect(Locator.className("lf-playground-edited")).toHaveCount(0);
 });
+
+test("required submitted fields disable submission until filled, while dialog fields do not", () => {
+  const requiredChildren = parseChildren(`
+    <form method="dialog">
+      <input type="radio" name="scene" value="light" required>
+    </form>
+    <aside>
+      <label><input type="radio" name="timing" value="a" required> A</label>
+      <label><input type="radio" name="timing" value="b"> B</label>
+      <input type="number" name="limit" required>
+    </aside>
+    <lf-playground-output>Ship it.</lf-playground-output>
+  `);
+  const startScene = (state) => {
+    const s = HtmlScene.start(Playground, props(state, requiredChildren));
+    s.shared(ScopeBindings, {});
+    s.shared(AdvertisesKeys, false);
+    return s;
+  };
+
+  // Unset required radio keeps Submit disabled even when the other required field is filled.
+  startScene(verbs({ tune: { timing: null, limit: 0 } }))
+    .expect(Locator.className("lf-playground-submit"))
+    .toHaveAttribute("aria-disabled", "true");
+
+  // Filling submitted required fields (including 0) enables Submit while dialog radio stays unset.
+  startScene(verbs({ tune: { timing: "a", limit: 0 } }))
+    .expect(Locator.className("lf-playground-submit"))
+    .toHaveAttribute("aria-disabled", false);
+
+  // An unset required radio alone blocks Choose; picking it unblocks Choose; blanking limit blocks it again.
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, props(verbs(), requiredChildren));
+    const edit = (name, value) => {
+      s.send(Message.Edited({ name, value }));
+      for (const { command: c } of [...s.pending])
+        if (c.name.startsWith("leaf/Kept")) s.resolve(c, Component.noop);
+        else if (c.name === "PlaygroundPause") s.keepPending(c);
+    };
+
+    edit("limit", 0);
+    s.send(Message.Choose());
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+
+    edit("timing", "a");
+    s.send(Message.Choose());
+    assert.ok(
+      s.pending.some(
+        ({ command: c }) => c.name === "leaf/RecordAction" && c.args.verb === "choose",
+      ),
+    );
+    settle(s);
+
+    s.send(Message.Blanked({ name: "limit" }));
+    s.send(Message.Choose());
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+  }).pipe(Effect.scoped, Effect.runSync);
+
+  // Undoing an already-recorded choice stays allowed even if a required field is empty.
+  Effect.gen(function* () {
+    const s = yield* Story.make(
+      Playground,
+      props(
+        verbs({
+          choose: { values: { timing: null, limit: null }, instruction: "Ship it." },
+          undoable: true,
+        }),
+        requiredChildren,
+      ),
+    );
+    s.send(Message.Choose());
+    assert.equal(command(s, "leaf/TakeBack").args.verb, "choose");
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("revising authored field defaults refreshes untouched values while keeping edits, tunes, and slice defaults", () => {
+  const revisedChildren = parseChildren(`
+    <aside>
+      <input name="title" value="Updated note">
+      <input name="tone" value="bold">
+    </aside>
+    <lf-playground-output>Build it.</lf-playground-output>
+  `);
+  // Untouched fields adopt the new defaults on live revision.
+  story(verbs(), (s) => {
+    s.props((current) => ({ ...current, children: revisedChildren }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, { title: "Updated note", tone: "bold" });
+    assert.deepEqual(s.model.values, { title: "Updated note", tone: "bold" });
+  });
+  // An unsent local edit survives on its revised field while untouched fields refresh.
+  story(verbs(), (s) => {
+    s.send(Message.Edited({ name: "title", value: "Typing" }));
+    settleKept(s);
+    s.props((current) => ({ ...current, children: revisedChildren }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, { title: "Updated note", tone: "bold" });
+    assert.deepEqual(s.model.values, { title: "Typing", tone: "bold" });
+    assert.deepEqual(s.model.unsent, ["title"]);
+  });
+  // A recorded tune stays standing while defaults refresh for added fields, removed fields,
+  // slice preservation, and Reset.
+  story(verbs({ tune: { title: "Saved", tone: "quiet" } }), (s) => {
+    s.send(
+      Message.CollectedReports({
+        reports: [{ slices: { scale: { default: { size: 1 }, editor: "scale-ed" } } }],
+      }),
+    );
+    s.props((current) => ({
+      ...current,
+      children: parseChildren(`
+        <aside>
+          <input name="title" value="Updated note">
+          <input name="radius" value="8">
+        </aside>
+        <lf-playground-output>Build it.</lf-playground-output>
+      `),
+    }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, {
+      scale: { size: 1 },
+      title: "Updated note",
+      radius: "8",
+    });
+    assert.deepEqual(s.model.values, {
+      scale: { size: 1 },
+      title: "Saved",
+      radius: "8",
+    });
+    s.send(Message.Reset());
+    assert.deepEqual(s.model.values, {
+      scale: { size: 1 },
+      title: "Updated note",
+      radius: "8",
+    });
+  });
+});
+
+test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
+  Effect.gen(function* () {
+    const initial = parseChildren(`
+      <aside>
+        <input name="title" value="Field note">
+        <select name="tone">
+          <option value="quiet" selected>Quiet</option>
+          <option value="bold">Bold</option>
+        </select>
+        <input name="note" value="Keep me">
+      </aside>
+    `);
+    const s = yield* Story.make(Playground, {
+      ...props(undefined, initial),
+      attrs: { id: "settings", explore: "" },
+    });
+    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    s.send(Message.Edited({ name: "note", value: "My note" }));
+    s.props((current) => ({
+      ...current,
+      children: parseChildren(`
+        <aside>
+          <input name="title" value="Revised note">
+          <select name="tone">
+            <option value="quiet" selected>Quiet</option>
+            <option value="calm">Calm</option>
+          </select>
+          <input name="note" value="Changed default">
+        </aside>
+      `),
+    }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, {
+      title: "Revised note",
+      tone: "quiet",
+      note: "Changed default",
+    });
+    assert.deepEqual(s.model.values, {
+      title: "Revised note",
+      tone: "quiet",
+      note: "My note",
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

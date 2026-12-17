@@ -822,6 +822,44 @@ def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
     expect(panel_field(page)).to_have_js_property("value", "")
 
 
+def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
+    browser, serve
+):
+    """When a live revision changes an untouched field's authored text, an open tab shows
+    and submits the new wording rather than writing the initial default back over it."""
+    source = leaf_page(
+        "Revised draft",
+        """<h1>Approve reply</h1>
+<lf-group id="reply-q" label="Approve reply">
+  <lf-playground id="reply-pg" submit-label="Record approved reply">
+    <label for="reply-body">Reply wording</label>
+    <textarea id="reply-body" name="reply" rows="3">
+Affected 43 customer workspaces.</textarea>
+    <lf-playground-output>Record: <output for="reply"></output></lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    playground = page.locator("#reply-pg")
+    reply = page.get_by_label("Reply wording", exact=True)
+    expect(reply).to_have_value("Affected 43 customer workspaces.")
+
+    (serve.page_dir / "index.html").write_text(source.replace("43", "34"))
+    expect(reply).to_have_value("Affected 34 customer workspaces.")
+    expect(playground.locator("output")).to_have_text(
+        "Affected 34 customer workspaces."
+    )
+
+    with sending(page, "the revised playground wording"):
+        playground.get_by_role("button", name="Record approved reply").click()
+    action = events_model.read_events(serve.page_dir)[-1]
+    assert action["action"] == "choose"
+    assert action["detail"] == {
+        "values": {"reply": "Affected 34 customer workspaces."},
+        "instruction": "Record: Affected 34 customer workspaces.",
+    }
+
+
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
     label = "Recommended: 6 pages, 1 false, none missed"
     short_label = "Quiet"

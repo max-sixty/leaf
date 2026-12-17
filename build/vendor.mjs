@@ -1012,14 +1012,14 @@ const bundles = {
     adapt: [
       {
         file: /@pierre\/trees\/dist\/model\/FileTreeController\.js$/,
-        // beta.6 treats a nonempty query with no matches as unfiltered, exposing
+        // Trees treats a nonempty query with no matches as unfiltered, exposing
         // unrelated root rows. The controller must retain an empty filtered set;
         // its existing empty-query branch remains the route back to all files.
         edit: (source) =>
           seam(
             seam(
               source,
-              'this.#searchMode === "hide-non-matches" && matchingPaths.length > 0',
+              'this.#searchMode === "hide-non-matches" && matchingPathSet.size > 0',
               'this.#searchMode === "hide-non-matches"',
               "Trees empty search-result set",
             ),

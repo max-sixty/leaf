@@ -8,7 +8,7 @@ import re
 import pytest
 from interact_support import append_command
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, live_url
+from render_cases_interaction import PANEL_PAGE, SUGGESTION_PAGE, live_url
 from render_cases_layout import token_colour
 from render_cases_widgets import chart_markup
 from render_harness import (
@@ -267,10 +267,11 @@ def test_an_unchanged_repaint_cannot_cancel_a_margin_entry_press(browser, serve)
     expect(marker).to_have_attribute("data-test-clicks", "1")
 
 
-def test_lit_margin_projection_reorders_retained_controls_without_moving_the_user(
+def test_a_margin_control_reordered_into_another_list_keeps_the_user_on_it(
     browser, serve
 ):
-    """One keyed Lit owner moves native controls across direct, option, and inline seats."""
+    """A control that moves between a row's direct entries and its options keeps the user
+    on it, and its press, while the row and its options stand open."""
     fixture = leaf_page("Retained margin controls", '<p id="target">Review this.</p>')
     page = open_page(browser, serve(fixture))
     resized(page, 1440, 900)
@@ -313,7 +314,6 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
     option_b = host.get_by_role("button", name="Action B", exact=True)
     option_b.focus()
     host.evaluate("node => window.lfRetainedMarginHost = node")
-    option_b.evaluate("node => window.lfRetainedMarginB = node")
 
     reading = page.evaluate(
         """async () => {
@@ -323,7 +323,6 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
           const b = window.lfRetainedMargin.registration.control('b', 'margin', true);
           return {
             sameHost: host === window.lfRetainedMarginHost,
-            sameControl: b === window.lfRetainedMarginB,
             focused: document.activeElement === b,
             open: host.hasAttribute('data-lf-options-open'),
             direct: host.querySelector('[data-lf-margin-entry-primary]')
@@ -336,7 +335,6 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
     )
     assert reading == {
         "sameHost": True,
-        "sameControl": True,
         "focused": True,
         "open": True,
         "direct": "b",
@@ -477,6 +475,65 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
         "sameControl": True,
         "registered": True,
     }
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thread(
+    request, serve, engine
+):
+    """Each place draws its own control for an entry: the margin's rail beside a target
+    on the page, the inline seat beside one inside a thread. A user on the entry's
+    control follows the entry as its target moves from one to the other and back, and
+    stands on a control that presses the entry and answers its widget's question."""
+    page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
+    # Wide enough that the open panel covers none of the margin.
+    resized(page, 2400, 900)
+    open_threads(page)
+    page.evaluate(
+        """async () => {
+          const {registerContribution} = await window.__lfCheckApi();
+          const thread = document.createElement('span');
+          thread.id = 'mover-in-thread';
+          thread.textContent = 'In a thread';
+          document.querySelector('.lf-fp-view[data-lf-route="threads"] .lf-fp-list')
+            .prepend(thread);
+          const targets = {page: document.getElementById('h'), thread};
+          let target = targets.page;
+          const registration = registerContribution({
+            key: 'mover', target: () => target,
+            source: document.getElementById('sug-refill'),
+            read: () => ({entries: [{key: 'go', glyph: 'G', label: 'Go there'}]}),
+            activate: key => window.lfMoverPresses.push(key),
+          });
+          window.lfMoverPresses = [];
+          window.lfMover = (to) => {
+            target = targets[to];
+            registration.update();
+          };
+        }"""
+    )
+    on_page = page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]')
+    in_thread = page.locator(
+        '[data-lf-margin-for="mover-in-thread"] [data-lf-margin-entry-key="go"]'
+    )
+    question = re.compile(r"question:widget:sug-refill")
+
+    margins_laid_out(page)
+    on_page.focus()
+    expect(on_page).to_be_focused()
+    expect(on_page).to_have_attribute("data-lf-key-scope", question)
+    presses = 0
+    for to, control in (("thread", in_thread), ("page", on_page)):
+        page.evaluate("to => window.lfMover(to)", to)
+        expect(control).to_be_focused()
+        expect(control).to_have_attribute("data-lf-key-scope", question)
+        page.keyboard.press("Enter")
+        presses += 1
+        page.wait_for_function("n => window.lfMoverPresses.length === n", arg=presses)
+        assert page.evaluate("() => window.lfMoverPresses") == ["go"] * presses
+    # The question's keys answer it from the control, as on the widget.
+    page.keyboard.press("1")
+    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
 
 
 @pytest.mark.watch_shifts

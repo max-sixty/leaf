@@ -1,7 +1,19 @@
 /* Shared contribution controls. Records carry no browser capabilities; this owner
-   retains each entry's presented controls, independently of the renderer that seats
-   them. Every projection uses this directory for control, focus and containment, so a
-   producer updates one registration whichever surface shows it.
+   keeps the control each surface presents for each entry, so a producer updates one
+   registration whichever surface shows it.
+
+   Each surface draws its own control for an entry and registers it while it stands
+   (`trackContributionControl`): the margin's rail and the Page Map draw theirs as views,
+   and the inline seat beside a target inside a thread message keeps a native control
+   (`materializeContributionControls`). A lookup with no surface named takes the margin's,
+   then the Page Map's, then the inline seat's. A focus asked for an entry
+   (`requestControlFocus`) waits for the control a surface stands for it: the one standing
+   once the script that asked has run, or else the next one a surface draws, while the
+   user has done nothing since. A user standing on an entry's control when its target moves
+   to another surface follows the entry there: the control that goes hands them to the
+   one standing for the entry, and the one that comes takes a user the other dropped.
+   Each surface puts the user on its controls its own way (`placeOnSurface`), as the
+   margin reveals the pin a hidden annotation layer hides.
 
    A control a widget that asks the user contributes stands for the widget's question, so
    it carries the question's name among its key scopes (state/obligations/source.ts,
@@ -16,7 +28,11 @@ import { agentAtom } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
-import { currentLocationIn, focusDestination } from "../dom/focus.js";
+import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
+import { holdCurrentLocation, holdFocus } from "../dom/focus-holds.js";
+import { drawn } from "../dom/focus-targets.js";
+import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
+import { afterScript } from "../base/rendering.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
@@ -68,8 +84,8 @@ const askedBy = (source: Element | null) =>
     ? questionScope(`widget:${source.id}`)
     : null;
 
-// Primary annotation and inline Thread seats share each native entry. Page Map
-// keeps its own modal projection in the presented directory below.
+// The native controls the inline seats in Thread messages keep for each entry
+// (`materializeContributionControls`); the margin's rail and the Page Map draw their own.
 const contributionControls: WeakMap<
   ContributionSource,
   Map<string, HTMLElement>
@@ -82,18 +98,21 @@ const presented: WeakMap<
 const records = new WeakMap<Element, PresentedEntry>();
 const controlContributions = new WeakMap<Element, ContributionSource>();
 
+/** The element an entry's control is: a status, which nothing presses, a span, and every
+ *  other entry a button, whichever surface draws it. */
+export const contributionHostTag = (record: Pick<Entry, "behavior">) =>
+  record.behavior === "status" ? "span" : "button";
+
 /** Create the native host for one generated margin entry reading. */
 function createContributionControl(record: Entry) {
   return offerActionElement(
-    document.createElement(record.behavior === "status" ? "span" : "button"),
+    document.createElement(contributionHostTag(record)),
     "entry",
   );
 }
 
 const contributionControlMatches = (control: Element, record: Entry) =>
-  record.behavior === "status"
-    ? control instanceof HTMLSpanElement
-    : control instanceof HTMLButtonElement;
+  control.localName === contributionHostTag(record);
 
 export function contributionEntryRecord(control: Element) {
   const record = records.get(control);
@@ -491,15 +510,60 @@ export function presentContributionEntry(
 
 // How a surface puts the user on its controls where `focusDestination` alone would
 // not: the margin's way reveals the pin a hidden annotation layer hides
-// (margin-roving.ts, `focusForNavigation`).
+// (margin-projection.ts, `placeOnSurface`).
 type Cause = Parameters<typeof focusDestination>[1];
 type Place = (control: Element, cause: Cause) => unknown;
-const placements = new WeakMap<Element, Place>();
+const surfacePlaces = new Map<Surface, Place>();
+export const placeOnSurface = (surface: Surface, place: Place) => {
+  surfacePlaces.set(surface, place);
+};
+// The surface and entry each control stood for, kept after it goes, so the control a
+// surface draws next for that entry takes a user it dropped.
+const stoodFor = new WeakMap<
+  Element,
+  { surface: Surface; offered: ContributionSource; key: string }
+>();
 /** Put the user on a control a surface presents, as its surface does. */
-export function focusContributionControl(control: Element, cause: Cause) {
-  const place = placements.get(control);
+function focusContributionControl(control: Element, cause: Cause) {
+  const surface = stoodFor.get(control)?.surface;
+  const place = surface && surfacePlaces.get(surface);
   if (place) place(control, cause);
   else focusDestination(control, cause);
+}
+// A hold's stand-in that hands its user on to `control`, its surface's way, answering
+// whether they stand on it (dom/focus-holds.js, `holdFocus`).
+const handOn = (control: Element | null) => () => {
+  if (!control) return null;
+  focusContributionControl(control, "return");
+  return renderedUnder(focused(readAtom), control);
+};
+
+// A focus asked for an entry's control, held until a surface stands it (header).
+const requests = new WeakMap<
+  ContributionSource,
+  { key: string; cause: Cause; surface: Surface | null; intent: UserIntent }
+>();
+/** Put the user on `offered`'s control for `key`, on `surface` or any, once one stands. */
+export function requestControlFocus(
+  offered: ContributionSource,
+  key: string,
+  cause: Cause,
+  surface: Surface | null = null,
+) {
+  requests.set(offered, { key, cause, surface, intent: retainUserIntent() });
+  afterScript(() => landRequestedFocus(offered));
+}
+function landRequestedFocus(offered: ContributionSource) {
+  const request = requests.get(offered);
+  if (!request) return;
+  if (!request.intent()) {
+    requests.delete(offered);
+    return;
+  }
+  const control = contributionControl(offered, request.key, request.surface);
+  if (!control) return;
+  requests.delete(offered);
+  focusContributionControl(control, request.cause);
 }
 
 export function trackContributionControl(
@@ -507,13 +571,10 @@ export function trackContributionControl(
   surface: Surface,
   key: string,
   control: Element,
-  place?: Place,
 ) {
   controlContributions.set(control, offered);
   keeps(control, KEY_SCOPE, askedBy(offered.source()));
-  // A retained control a surface hands to another goes with the new surface's way.
-  if (place) placements.set(control, place);
-  else placements.delete(control);
+  stoodFor.set(control, { surface, offered, key });
   let surfaces = presented.get(offered);
   if (!surfaces) {
     surfaces = new Map();
@@ -524,7 +585,22 @@ export function trackContributionControl(
     controls = new Map();
     surfaces.set(surface, controls);
   }
+  if (controls.get(key) === control) return;
   controls.set(key, control);
+  // A user another control for this entry dropped lands here, once the surface that
+  // drew this one has placed it; so does a focus asked for the entry.
+  const held = holdCurrentLocation();
+  const was = held && stoodFor.get(held.node);
+  if (
+    held &&
+    held.node !== control &&
+    !drawn(held.node) &&
+    was?.offered === offered &&
+    was.key === key
+  )
+    afterScript(() => held.restore(handOn(control)));
+  if (requests.get(offered)?.key === key)
+    afterScript(() => landRequestedFocus(offered));
 }
 
 export function clearContributionControls(
@@ -553,6 +629,10 @@ export function untrackContributionControl(
     [...seats.values()].includes(control),
   );
   if (!retained) releaseContributionControl(control);
+  // A user on the control that goes follows its entry to the control standing for it.
+  const restore = holdFocus(control);
+  if (restore)
+    afterScript(() => restore(() => handOn(contributionControl(offered, key))()));
 }
 
 export function contributionControl(
@@ -593,6 +673,15 @@ export function forgetContributionControls(offered: ContributionSource) {
   presented.delete(offered);
 }
 
+/** Activate the entry a control presented, as a press on it does. */
+export function pressContributionControl(control: Element) {
+  const offered = controlContributions.get(control);
+  const record = records.get(control);
+  return Boolean(
+    offered && record && offered.registration.activate(record.key, { origin: control }),
+  );
+}
+
 /** Activate the current record from the control pressed. Where the user goes once the
  *  press retires that control is the contributor's to say, through the update its
  *  activation publishes (`registration.update({ focus })`). */
@@ -611,7 +700,6 @@ export function materializeContributionControls(
   offer: ContributionOffer,
   surface: Surface,
   activate: (activation: ControlActivation) => unknown,
-  place?: Place,
 ) {
   const source = offer.source();
   let controls = contributionControls.get(source);
@@ -633,7 +721,7 @@ export function materializeContributionControls(
     } else changed = contributionEntryRecord(control) !== entry;
     const native = control;
     native.onclick = () => activate({ offered: source, entry, control: native });
-    trackContributionControl(source, surface, entry.key, native, place);
+    trackContributionControl(source, surface, entry.key, native);
     return { entry, control: native, changed };
   };
   const drawn = entries.map(retain);

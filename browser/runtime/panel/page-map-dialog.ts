@@ -107,6 +107,7 @@ import {
   contributionControl,
   presentContributionHost,
   presentContributionReceipts,
+  contributionHostTag,
   trackContributionControl,
   untrackContributionControl,
 } from "../features/contribution-controls.js";
@@ -808,7 +809,7 @@ const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => 
   };
   const present = PresentRow({ action, related: relatedControlIds(action, actions) });
   const face = rowFace(h, action, undefined);
-  return action.record.behavior === "status"
+  return contributionHostTag(action.record) === "span"
     ? h.span
         .key(action.key)
         .class("lf-page-map-action lf-row-plain")

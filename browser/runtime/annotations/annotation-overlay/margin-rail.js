@@ -12,12 +12,12 @@
    keeps the row, its Model and its nodes, and the layout is done once the rail has drawn
    where the pass stood each row (`homesDrawn`).
 
-   The rail draws its own controls, faces included (`entryFace`): the marker, More, the
-   options group, each reading the options hold, and the spill. The contribution owner
-   writes their host attributes and receipts from one Mount on each (`PresentEntry`), as
-   the Page Map's rows take theirs. A contributed control is the contribution owner's
-   retained native node, which a slot adopts (`AdoptControl`), so the surface that
-   presents a shared node last holds it.
+   The rail draws every control in a row, faces included (`entryFace`): the marker, More,
+   the options group, each reading the options hold, the spill, and each contributed
+   control. The contribution owner writes their host attributes and receipts from one
+   Mount on each (`PresentEntry`, `PresentControl`), as the Page Map's rows take theirs,
+   and a contributed control stands as the margin's control for its entry while it is
+   drawn (features/contribution-controls.js, `trackContributionControl`).
 
    The view decides every landing in the rail, in the draw that shows its target:
    - A gesture that names where the user goes, and whose own draw puts that control up,
@@ -54,10 +54,12 @@ import {
   spokenSubject,
 } from "../../base/contribution-model.js";
 import {
+  contributionHostTag,
   entryFace,
-  materializeContributionControls,
   presentContributionHost,
   presentContributionReceipts,
+  trackContributionControl,
+  untrackContributionControl,
 } from "../../features/contribution-controls.js";
 import {
   awaitingUser,
@@ -82,14 +84,15 @@ import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
-import { renderedUnder } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
-import { move } from "../../dom/dom-move.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
+
+
+
 
 
 
@@ -184,7 +187,6 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 
-
 // The name a row's key scope carries, which a reading of where the user is reads
 // (dom/keyboard/key-location.ts); an entry's key may hold a space, which a scope's list
 // can't.
@@ -197,6 +199,10 @@ export const MARKER = "marker";
 const MORE = "more";
 const SPILL = "spill";
 export const readingId = (choice                     ) => `reading:${choice.key}`;
+// The id a contributed control's element wears, which a disclosure among its entries
+// names in `aria-controls`.
+const controlDomId = (row        , record                                ) =>
+  `lf-margin-control-${[row, record.owner, record.key].map(encodeURIComponent).join("-")}`;
 export const controlId = (record                                ) =>
   `control:${JSON.stringify([record.owner, record.key])}`;
 const noticeId = (offered                   ) => `notice:${offered.key}`;
@@ -352,6 +358,7 @@ const RowMessage = UiSchema.TaggedEnum({
   PressedReading: { reading: Schema.String },
   PressedMore: {},
   PressedSpill: {},
+  PressedControl: { id: Schema.String },
 });
 
 export function createMarginRail            (host                      ) {
@@ -366,7 +373,7 @@ export function createMarginRail            (host                      ) {
   const SpillRef = Html.ref("MarginRow.spill", "button");
   const OptionsRef = Html.ref("MarginRow.options", "div");
   const ReadingRef = Html.ref("MarginRow.reading", "span");
-  const SlotRef = Html.ref("MarginRow.slot", "span");
+  const ControlRef = Html.ref("MarginRow.control", "button");
 
   // The row's registrations: the projection's directory and the layout and roving it
   // hands the row to, as it moves the row from its seat into the rail's root lane; and,
@@ -444,49 +451,40 @@ export function createMarginRail            (host                      ) {
     },
   );
 
-  // A contributed control in this row: the contribution owner's retained native node,
-  // which the slot holds while it draws it, marked as this row's primary where it is,
-  // with the receipt the projection gives it here. The margin presents it for as long as
-  // its contribution offers it (`materializeContributionControls`), so a slot that goes
-  // leaves it presented, as the slot a moved control takes next presents it again.
-  const AdoptControl = Mount.make(
+  // A contributed control the row draws: the contribution owner's host attributes and
+  // receipt on it, before the draw commits so a landing in that draw finds them, and the
+  // control standing as the margin's for its entry while it is drawn.
+  const PresentControl = Mount.make(
     "MarginRow.control",
     {
       args: {
-        entry: Schema.String,
         // The contribution's offer as its latest reading publishes it, a new one for
         // each reading and each registration.
         offer: Declared,
         record: Declared,
         receipt: Schema.NullOr(Declared),
-        primary: Schema.Boolean,
+        related: Schema.Array(Schema.String),
       },
       beforeCommit: true,
     },
-    (slot             , _first, changes) => {
-      let held                     = null;
+    (control             , _first, changes) => {
+      let tracked                                                      = null;
+      const untrack = () => {
+        if (tracked)
+          untrackContributionControl(tracked.offered, "margin", tracked.key, control);
+        tracked = null;
+      };
       return Stream.runForEach(changes, (args) =>
         Effect.sync(() => {
+          const offered = (args.offer                     ).source();
           const record = args.record                                         ;
-          const node = materializeContributionControls(
-            args.offer                     ,
-            "margin",
-            host.activate,
-            host.place,
-          )(record);
-          // A registration replaced under the same key draws a node of its own, which
-          // takes the place of the one it replaces, and the user on it.
-          const replaced = held !== node && held?.parentNode === slot ? held : null;
-          const carried =
-            replaced !== null && renderedUnder(focused(readAtom), replaced);
-          replaced?.remove();
-          held = node;
-          move(slot, node);
-          if (carried) focusDestination(node, "return");
-          node.toggleAttribute("data-lf-margin-entry-primary", args.primary);
-          presentContributionReceipts(node, args.receipt                   , false);
+          if (tracked?.offered !== offered || tracked.key !== record.key) untrack();
+          presentContributionHost(control, record, { relatedControlIds: args.related });
+          presentContributionReceipts(control, args.receipt                   , false);
+          trackContributionControl(offered, "margin", record.key, control);
+          tracked = { offered, key: record.key };
         }),
-      ).pipe(Effect.as(Component.noop));
+      ).pipe(Effect.ensuring(Effect.sync(untrack)), Effect.as(Component.noop));
     },
   );
 
@@ -567,10 +565,7 @@ export function createMarginRail            (host                      ) {
       if (id === MORE) return yield* found(MoreRef);
       if (id === SPILL) return yield* found(SpillRef);
       if (id.startsWith("reading:")) return yield* found(ReadingRef.at(id));
-      const slot = yield* found(SlotRef.at(id));
-      return slot?.firstElementChild instanceof HTMLElement
-        ? slot.firstElementChild
-        : null;
+      return yield* found(ControlRef.at(id));
     });
 
   // Puts the user a draw dropped back on the first of `to` that stands: a control by its
@@ -610,11 +605,11 @@ export function createMarginRail            (host                      ) {
     {
       args: {
         entry: Schema.String,
-        on: Schema.Literals(["marker", "more", "spill", "reading"]),
-        reading: Schema.NullOr(Schema.String),
+        on: Schema.Literals(["marker", "more", "spill", "reading", "control"]),
+        id: Schema.NullOr(Schema.String),
       },
     },
-    ({ entry, on, reading }) =>
+    ({ entry, on, id }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const found =                    (ref                 ) =>
@@ -626,9 +621,12 @@ export function createMarginRail            (host                      ) {
         } else if (on === "spill") {
           const spill = yield* found(SpillRef);
           if (spill) host.pressSpill(entry, spill);
-        } else if (reading) {
-          const control = yield* found(ReadingRef.at(readingId({ key: reading })));
-          if (control) host.pressReading(entry, reading, control);
+        } else if (on === "control" && id) {
+          const control = yield* found(ControlRef.at(id));
+          if (control) host.pressControl(control);
+        } else if (id) {
+          const control = yield* found(ReadingRef.at(readingId({ key: id })));
+          if (control) host.pressReading(entry, id, control);
         }
         return Component.noop;
       }),
@@ -700,13 +698,15 @@ export function createMarginRail            (host                      ) {
           : $.model;
       },
       PressedMarker: ($) =>
-        $.run(Press.make({ entry: $.props.key, on: "marker", reading: null })),
+        $.run(Press.make({ entry: $.props.key, on: "marker", id: null })),
       PressedReading: ($, { reading }) =>
-        $.run(Press.make({ entry: $.props.key, on: "reading", reading })),
+        $.run(Press.make({ entry: $.props.key, on: "reading", id: reading })),
       PressedMore: ($) =>
-        $.run(Press.make({ entry: $.props.key, on: "more", reading: null })),
+        $.run(Press.make({ entry: $.props.key, on: "more", id: null })),
       PressedSpill: ($) =>
-        $.run(Press.make({ entry: $.props.key, on: "spill", reading: null })),
+        $.run(Press.make({ entry: $.props.key, on: "spill", id: null })),
+      PressedControl: ($, { id }) =>
+        $.run(Press.make({ entry: $.props.key, on: "control", id })),
     },
     view: (h) => {
       const reading = h.reads.row;
@@ -741,21 +741,43 @@ export function createMarginRail            (host                      ) {
         primary         ,
         where          ,
       ) => {
-        const id = controlId(item.record);
-        return h.span
-          .key(id)
-          .ref(SlotRef.at(id))
-          .style({ display: "contents" })
-          .on("focusin", entered(id, where))
-          .onMount(
-            AdoptControl({
-              entry: key,
-              offer: item.offered,
-              record: item.record,
-              receipt: item.receipt ?? null,
-              primary,
-            }),
-          );
+        const { record } = item;
+        const id = controlId(record);
+        const tag = contributionHostTag(record);
+        const attrs = {
+          id: controlDomId(key, record),
+          "data-lf-margin-entry-primary": primary ? "" : undefined,
+        };
+        const present = PresentControl({
+          offer: item.offered,
+          record,
+          receipt: item.receipt ?? null,
+          related:
+            record.relation?.kind === "entries"
+              ? record.relation.keys.map((related) =>
+                  controlDomId(key, { owner: record.owner, key: related }),
+                )
+              : [],
+        });
+        const face = entryFace(h, record);
+        // A status presses nothing, so nothing lands on it either.
+        return tag === "span"
+          ? h.span
+              .key(id)
+              .attrs(offerAttributes("span", actionClass("entry", "lf-margin-entry")))
+              .attrs(attrs)
+              .on("focusin", entered(id, where))
+              .onMount(present)
+              .children(face)
+          : h.button
+              .key(id)
+              .ref(ControlRef.at(id))
+              .attrs(pressAttributes("entry", "lf-margin-entry"))
+              .attrs(attrs)
+              .on("focusin", entered(id, where))
+              .on("click", RowMessage.PressedControl({ id }))
+              .onMount(present)
+              .children(face);
       };
       const notice = (item            ) =>
         h.span

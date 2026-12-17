@@ -115,7 +115,8 @@ import { foldedRowsAtom } from "./pin-seating.js";
 import {
   contributionEntryRecord,
   contributionEntrySource,
-  activateContributionControl as activateSharedContribution,
+  placeOnSurface,
+  pressContributionControl,
 } from "../../features/contribution-controls.js";
 import {
   entryEngaged,
@@ -1363,11 +1364,11 @@ export function createMarginProjection({
     act(item, entry, { travel: false });
   }
 
-  function activateContributionControl(
-    activation                                                  ,
-  ) {
-    const consumesFocusedOwner = openKey() && openOwner() === activation.offered.key;
-    const activated = activateSharedContribution(activation);
+  // A contributed control's press: its contribution's activation.
+  function pressControl(control         ) {
+    const consumesFocusedOwner =
+      openKey() && openOwner() === contributionEntryRecord(control).owner;
+    const activated = pressContributionControl(control);
     // A disclosed contributor is a route to an action, not a mode that survives that
     // action. Its next immutable reading decides whether the resulting controls remain
     // open.
@@ -1843,14 +1844,7 @@ export function createMarginProjection({
     pressReading,
     pressMore,
     pressSpill,
-    activate: activateContributionControl,
-    // A contribution's hand-off can land on a row its draw just made, which stays
-    // unpainted until layout gives it a place, so such a row is laid out first.
-    place: (control, cause) => {
-      if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
-        layoutMarginRows();
-      return roving.focusForNavigation(control, cause);
-    },
+    pressControl,
     landed: (asked) => {
       const pending = pendingLanding;
       if (
@@ -2072,6 +2066,14 @@ export function createMarginProjection({
   const chrome                      = card.chrome(drawnRail.MarginRail, follows);
 
   function mount() {
+    // The margin puts the user on a contributed control by revealing the pin a hidden
+    // annotation layer hides; a focus landing on a row its draw just made, which stays
+    // unpainted until layout gives it a place, lays that row out first.
+    placeOnSurface("margin", (control, cause) => {
+      if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
+        layoutMarginRows();
+      return roving.focusForNavigation(control, cause);
+    });
     onPageModeEnter(({ keepsView }) => {
       if (!keepsView && previewOpen()) closePreview();
     });

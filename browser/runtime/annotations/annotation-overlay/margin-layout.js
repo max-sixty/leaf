@@ -64,6 +64,7 @@
    `display: contents` while its rendered descendants remain usable, and a collapsed
    target has no rendered part to offer. */
 import { createStateAtom } from "../../base/state-atom.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
@@ -131,8 +132,6 @@ import {
   stoodAt,
   targetBox,
 } from "./margin-carriers.js";
-
-
 
 
 
@@ -1494,17 +1493,13 @@ function layoutMountedRows(layer       ) {
 // which the rail draws (margin-rail.js). A pass whose homes stand as the last one's were
 // is laid out once it ends; one that moves a row is laid out once the rail has drawn it
 // where it now stands (`homesDrawn`), so what reads a row's box after a pass finds it in
-// its home.
-const homesState = createStateAtom                     ([]);
+// its home. Homes compare by value (`Equal.equals`), their rows by identity.
+const homesState = createStateAtom                     ([], { equals: Equal.equals });
 export const marginHomesAtom = homesState.atom;
 let homesAwaited = false;
 function publishHomes(homes                     ) {
-  if (sameHomes(homesState.peek(), homes)) {
-    if (!homesAwaited) laidOut();
-    return;
-  }
-  homesAwaited = true;
-  homesState.set(homes);
+  if (homesState.set(homes)) homesAwaited = true;
+  else if (!homesAwaited) laidOut();
 }
 export function homesDrawn() {
   if (!homesAwaited) return;
@@ -1512,36 +1507,3 @@ export function homesDrawn() {
   laidOut();
 }
 const laidOut = () => document.dispatchEvent(new CustomEvent("lf-margin-layout"));
-const sameStyle = (a           , b           ) => {
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
-  );
-};
-const sameFrames = (a                      , b                      ) =>
-  a.length === b.length &&
-  a.every((frame, i) => frame.key === b[i] .key && sameStyle(frame.style, b[i] .style));
-
-const sameItem = (a      , b      )          =>
-  a.kind === "row"
-    ? b.kind === "row" && a.row === b.row
-    : a.kind === "carrier"
-      ? b.kind === "carrier" &&
-        a.key === b.key &&
-        sameStyle(a.style, b.style) &&
-        a.rows.length === b.rows.length &&
-        a.rows.every((row, i) => row === b.rows[i])
-      : b.kind === "cut" &&
-        a.key === b.key &&
-        sameFrames(a.frames, b.frames) &&
-        a.items.length === b.items.length &&
-        a.items.every((item, i) => sameItem(item, b.items[i] ));
-const sameHomes = (a                     , b                     ) =>
-  a.length === b.length &&
-  a.every(
-    (lane, i) =>
-      lane.key === b[i] .key &&
-      sameFrames(lane.frames, b[i] .frames) &&
-      lane.items.length === b[i] .items.length &&
-      lane.items.every((item, j) => sameItem(item, b[i] .items[j] )),
-  );

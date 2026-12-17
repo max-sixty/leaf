@@ -1,9 +1,10 @@
 /* Contributed controls inside Thread messages' markup.
 
    They belong to the Thread's local flow whichever annotation presentation the
-   page selects. The shared control owner retains each native entry when its dynamic
-   target moves between a page annotation and a Thread. This owner only seats those
-   controls beside the currently connected target, after conversation commits. */
+   page selects. This owner seats the native controls the shared control owner keeps
+   (features/contribution-controls.js) beside the currently connected target, after
+   conversation commits; a user on one follows its entry to the margin's control when
+   the target moves to the page, and back. */
 import { kindWord } from "../readings/addressable-names.js";
 import { setChildren } from "../dom/dom-children.js";
 import { contributionEntries } from "./contributions.js";

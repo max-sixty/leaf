@@ -741,8 +741,10 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
 ):
     """Clicking `lf-group`'s always-visible top-right Comment button or `lf-shot`'s
     toolbar Comment button each open the composer anchored to the widget; long
-    `lf-group` headings wrap clear of the corner button, and wide-reach groups keep it at
-    the reading-column edge."""
+    `lf-group` headings wrap clear of the corner button, compact headings expand so the
+    toolbar centers inside the heading and clears the next block (leaving tall headings,
+    `<hgroup>` margin collapse, and control-less groups untouched), and wide-reach groups
+    keep it at the reading-column edge."""
     before, after = SHOT_SRC["before"], SHOT_SRC["after"]
     page = open_page(
         browser,
@@ -760,7 +762,32 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
                   <h2>Available-width group</h2>
                   <div data-width="available">Full width strip.</div>
                 </lf-group>
+                <lf-group id="compact-q">
+                  <h2 class="compact">Compact heading</h2>
+                  <p class="compact-body">{"Long prose reaching past the toolbar. " * 4}</p>
+                </lf-group>
+                <lf-group id="padded-q">
+                  <h2 class="compact compact-padded">Padded compact heading</h2>
+                  <p class="compact-body">Body below a bordered compact heading.</p>
+                </lf-group>
+                <lf-group id="compact-hg">
+                  <hgroup><h4 class="compact">Compact hgroup</h4></hgroup>
+                  <p class="compact-body">{"Long prose reaching past the toolbar. " * 4}</p>
+                </lf-group>
+                <lf-group id="tall-hg">
+                  <hgroup><p>Eyebrow</p><h2>Multi-line hgroup</h2></hgroup>
+                  <p>Body with default top margin.</p>
+                </lf-group>
+                <lf-group id="empty-hg" label="Eyebrow only">
+                  <hgroup><p class="compact">Eyebrow without heading</p></hgroup>
+                  <p class="compact-body">No controls without a heading descendant.</p>
+                </lf-group>
                 <lf-shot id="shot-compare" before="{before}" after="{after}" alt="the rail"></lf-shot>""",
+                head="""<style>
+                  .compact { margin: 0; font-size: 0.84rem; line-height: 1.2; }
+                  .compact-padded { padding-block: 4px; border-bottom: 1px solid var(--lf-border); }
+                  .compact-body { margin: 0; font-size: 0.74rem; line-height: 1.32; }
+                </style>""",
             ),
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
         ),
@@ -871,6 +898,67 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
     assert "recordings" in (anchor.get("quote") or ""), anchor
     assert "regression" in (anchor.get("quote") or ""), anchor
     editor.press("Escape")
+
+    # 4. Compact opening headings keep `.lf-group-controls` inside the heading box,
+    #    centered on single-line headings, and clear of the following paragraph without
+    #    stretching tall headings, breaking `<hgroup>` margin collapse, or sizing
+    #    control-less groups.
+    clearance = page.evaluate("""() => {
+      const rect = (s) => document.querySelector(s).getBoundingClientRect();
+      const firstLine = (el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return [...r.getClientRects()].find((x) => x.width > 0 && x.height > 0);
+      };
+      const read = (id) => {
+        const h = document.getElementById(id).firstElementChild;
+        const p = h.nextElementSibling;
+        const hr = h.getBoundingClientRect();
+        const br = document.querySelector(`#${id} > .lf-group-controls`)?.getBoundingClientRect();
+        return {
+          hTop: hr.top,
+          hBottom: hr.bottom,
+          pTop: p.getBoundingClientRect().top,
+          pLineRight: firstLine(p).right,
+          bar: br ? { top: br.top, bottom: br.bottom, left: br.left } : null,
+        };
+      };
+      const hl = firstLine(document.querySelector("#compact-q > h2"));
+      return {
+        compact: read("compact-q"),
+        compactHg: read("compact-hg"),
+        compactLineMid: (hl.top + hl.bottom) / 2,
+        paddedHeight: rect("#padded-q > h2").height,
+        emptyHg: {
+          hasBar: document.querySelector("#empty-hg > .lf-group-controls") !== null,
+          height: rect("#empty-hg > hgroup").height,
+        },
+        tallH2Height: rect("#avail-q > h2").height,
+        tallHgGap: rect("#tall-hg > p").top - rect("#tall-hg hgroup > h2").bottom,
+      };
+    }""")
+    for key in ("compact", "compactHg"):
+        item = clearance[key]
+        assert item["bar"] is not None, (key, clearance)
+        # Prove the first line runs horizontally into the toolbar column so the vertical check bites.
+        assert item["pLineRight"] > item["bar"]["left"], (key, item)
+        assert item["bar"]["top"] >= item["hTop"] - 0.5, (key, item)
+        assert item["bar"]["bottom"] <= min(item["hBottom"], item["pTop"]) + 0.5, (
+            key,
+            item,
+        )
+    bar_mid = (
+        clearance["compact"]["bar"]["top"] + clearance["compact"]["bar"]["bottom"]
+    ) / 2
+    assert abs(bar_mid - clearance["compactLineMid"]) <= 1.5, clearance
+    # `box-sizing: border-box` keeps a padded/bordered compact heading at the same floor.
+    compact_h = clearance["compact"]["hBottom"] - clearance["compact"]["hTop"]
+    assert clearance["paddedHeight"] == pytest.approx(compact_h, abs=0.5), clearance
+    assert clearance["tallH2Height"] == pytest.approx(30, abs=0.5), clearance
+    # `hgroup > h2` bottom margin (12px) stays collapsed with following `p` top margin (13px).
+    assert clearance["tallHgGap"] == pytest.approx(13, abs=0.5), clearance
+    assert not clearance["emptyHg"]["hasBar"], clearance["emptyHg"]
+    assert clearance["emptyHg"]["height"] < 22, clearance["emptyHg"]
 
 
 def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):

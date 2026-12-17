@@ -100,8 +100,7 @@ test("two focuses asked in one script land where the later one asks", async () =
 });
 
 test("each contribution publication validates its current activation capability", async () => {
-  const { registerContribution } =
-    await import("/runtime/features/contributions.js");
+  const { registerContribution } = await import("/runtime/features/contributions.js");
   const target = document.createElement("section");
   document.body.append(target);
   let action = false;
@@ -130,8 +129,7 @@ test("each contribution publication validates its current activation capability"
 });
 
 test("a margin entry refuses what its grammar and its owner cannot state", async () => {
-  const { registerContribution } =
-    await import("/runtime/features/contributions.js");
+  const { registerContribution } = await import("/runtime/features/contributions.js");
   const { contributionEntry } =
     await import("../../browser/runtime/base/contribution-model.js");
   const entry = { key: "cancel", icon: "cross", label: "Cancel" };

@@ -560,7 +560,10 @@ function presentRow(control: HTMLElement, action: Action, related: readonly stri
       : null;
   if (action.kind === "control")
     presentContributionHost(control, action.record, {
-      accessibleLabel: [action.record.accessibleLabel, wordsText(action.record.context ?? "")]
+      accessibleLabel: [
+        action.record.accessibleLabel,
+        wordsText(action.record.context ?? ""),
+      ]
         .filter(Boolean)
         .join(", "),
       relatedControlIds: related,

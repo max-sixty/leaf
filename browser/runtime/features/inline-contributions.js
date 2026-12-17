@@ -72,7 +72,8 @@ const seatsAtom = Atom.make((get) => {
     const widget = offered.source();
     const node = widget && drawnFrom(widget);
     const drawing =
-      widget && closestAcross(widget, `[${MESSAGE_DRAWING}]`)?.getAttribute(MESSAGE_DRAWING);
+      widget &&
+      closestAcross(widget, `[${MESSAGE_DRAWING}]`)?.getAttribute(MESSAGE_DRAWING);
     if (
       !node ||
       !drawing ||
@@ -186,7 +187,7 @@ export const InlineContributions = Html.component({
     const drawn = seat.offers.flatMap((offer) =>
       offer.reading.entries
         .filter((entry) => entry.visible)
-        .map((record) => ({ offer, record: record               })),
+        .map((record) => ({ offer, record })),
     );
     const shown = new Set(drawn.map(({ record }) => controlId(record)));
     return h.div

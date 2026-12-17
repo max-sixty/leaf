@@ -242,4 +242,3 @@ interface DocumentOrShadowRoot {
   // Chromium exposes this on ShadowRoot; other engines use the owner document.
   getSelection?(): Selection | null;
 }
-

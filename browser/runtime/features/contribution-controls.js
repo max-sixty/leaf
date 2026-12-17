@@ -659,7 +659,8 @@ export const standContributionControl =    (
 ) => {
   let stands                                                      = null;
   const release = () => {
-    if (stands) untrackContributionControl(stands.offered, surface, stands.key, control);
+    if (stands)
+      untrackContributionControl(stands.offered, surface, stands.key, control);
     stands = null;
   };
   return Stream.runForEach(changes, (args) =>

@@ -853,7 +853,6 @@ lf-playground-output output {
 .lf-playground-instruction-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--lf-sp-2);
   padding: 8px 10px 8px 18px;
   border-bottom: 1px solid var(--lf-rule);
@@ -861,6 +860,7 @@ lf-playground-output output {
 
 .lf-playground-instruction-title {
   margin: 0;
+  margin-inline-end: auto;
 }
 
 .lf-playground-instruction-body {

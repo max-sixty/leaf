@@ -758,7 +758,9 @@ def test_the_ring_reading_names_every_way_a_box_can_draw_nothing_past_its_edge(
 
     plant = """(how) => {
       const el = document.activeElement;
-      const p = el.parentElement;
+      // The box holding the control, past any that draws no box of its own.
+      let p = el.parentElement;
+      while (getComputedStyle(p).display === 'contents') p = p.parentElement;
       p.style.overflow = p.style.contain = p.style.contentVisibility = '';
       // The ring past the parent's edge with the control still inside it. Moving the
       // control out instead takes its own edge out of the box too, and a box is held to

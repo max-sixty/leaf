@@ -107,6 +107,7 @@ import {
   contributionControl,
   presentContributionHost,
   presentContributionReceipts,
+  contributionHostTag,
   trackContributionControl,
   untrackContributionControl,
 } from "../features/contribution-controls.js";
@@ -127,6 +128,7 @@ import {
   type AnnotationItem as Item,
   type InventoryEntry as Entry,
   type RunItemAct,
+  type SpilledOption,
 } from "../features/annotation-inventory.js";
 import type { ContributionOffer as Offer } from "../features/contributions.js";
 
@@ -135,7 +137,6 @@ type Action = Group["actions"][number];
 type ControlAction = Extract<Action, { kind: "control" }>;
 type ItemAction = Extract<Action, { kind: "item" }>;
 type Heading = ReturnType<typeof threadHeadingWords>;
-type Spilled = NonNullable<Element["lfFirstSpilledOption"]>;
 
 // ---------------------------------------------------------------------------
 // What the map reads
@@ -218,20 +219,30 @@ export const PageMapFocusedRow = UiAtom.share(focusedRowAtom, {
 // ---------------------------------------------------------------------------
 
 const ElementRefSchema = elementRef();
-const SpilledSchema = strictRef<Spilled>(
-  (value): value is Spilled => typeof value === "object" && value !== null,
-);
+// The first option a cluster's spill holds: a contribution's entry by its key and owner,
+// or a reading by its items' keys (features/annotation-inventory.js, `SpilledOption`).
+const SpilledSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("contribution"),
+    key: Schema.String,
+    owner: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("reading"),
+    items: Schema.Array(Schema.String),
+  }),
+]);
 
 /** One opening of the map: the entry to bring into view and put the user on, by its
- *  key, the control that opened it (`invoker`), whether it opened for the first option
- *  of a cluster's spill (`focusSpill`), whether a finger opened it, the place it opened
- *  on, and the words its search starts on, with their selection. An opening a move
- *  ended (`ended`) keeps only the words typed into its search, for the next opening. */
+ *  key, the control that opened it (`invoker`), the first option of the cluster's spill
+ *  it opened for (`spilled`), whether a finger opened it, the place it opened on, and
+ *  the words its search starts on, with their selection. An opening a move ended
+ *  (`ended`) keeps only the words typed into its search, for the next opening. */
 const MapOpeningSchema = Schema.Struct({
   key: Schema.Number,
   entry: Schema.NullOr(Schema.String),
   invoker: Schema.NullOr(ElementRefSchema),
-  focusSpill: Schema.Boolean,
+  spilled: Schema.NullOr(SpilledSchema),
   coarse: Schema.Boolean,
   place: EntryPlaceSchema,
   query: Schema.String,
@@ -246,7 +257,7 @@ export type MapOpening = typeof MapOpeningSchema.Type;
 export const mapOpening = Atom.make<MapOpening | null>(null).pipe(Atom.keepAlive);
 
 /** Open the map: on `entry`'s group, putting the user on its first row, or, for a
- *  cluster's spill (`focusSpill`), on the first option the spill holds; dismissal hands
+ *  cluster's spill, on the first option the spill holds (`spilled`); dismissal hands
  *  the user back to `invoker`, else to where they stand. An opening that names no entry
  *  starts on the words a move took from the last one's search, which could hide the
  *  group another names. */
@@ -254,8 +265,8 @@ export function openPageMap(
   entry: Entry | null = null,
   {
     invoker = null,
-    focusSpill = false,
-  }: { invoker?: Element | null; focusSpill?: boolean } = {},
+    spilled = null,
+  }: { invoker?: Element | null; spilled?: SpilledOption | null } = {},
 ) {
   documentRuntime.registry.update(mapOpening, (current) => {
     const left = current?.ended && !entry ? current : null;
@@ -263,7 +274,7 @@ export function openPageMap(
       key: (current?.key ?? 0) + 1,
       entry: entry?.key ?? null,
       invoker,
-      focusSpill,
+      spilled,
       coarse: coarsePointer.matches,
       place: placeHere(),
       query: left?.query ?? "",
@@ -326,12 +337,8 @@ const PageMapModel = Schema.Struct({
 });
 
 const PageMapMessage = UiSchema.TaggedEnum({
-  // The map has read where the user stood, and the first option of the spill it opened
-  // for, and draws.
-  Captured: {
-    returnTo: Schema.NullOr(ElementRefSchema),
-    spilled: Schema.NullOr(SpilledSchema),
-  },
+  // The map has read where the user stood, and draws.
+  Captured: { returnTo: Schema.NullOr(ElementRefSchema) },
   Searched: { query: Schema.String },
   ClearedSearch: {},
   FocusedSearch: {},
@@ -381,7 +388,7 @@ const stopsOf = (groups: readonly Group[], query: string) =>
 const openingRow = (
   groups: readonly Group[],
   entry: string | null,
-  spilled: Spilled | null,
+  spilled: SpilledOption | null,
 ) => {
   const group = entry === null ? undefined : groups.find((one) => one.key === entry);
   const row = spilled
@@ -389,13 +396,11 @@ const openingRow = (
         (action) =>
           (action.kind === "control" &&
             spilled.kind === "contribution" &&
-            action.record.key === spilled.record.key &&
-            action.record.owner === spilled.record.owner) ||
+            action.record.key === spilled.key &&
+            action.record.owner === spilled.owner) ||
           (action.kind === "item" &&
             spilled.kind === "reading" &&
-            spilled.choice.items.some(
-              (item) => contributionItemKey(action.item) === contributionItemKey(item),
-            )),
+            spilled.items.includes(contributionItemKey(action.item))),
       )
     : group?.actions[0];
   return { group: group?.key ?? null, row: row?.key ?? null };
@@ -403,19 +408,16 @@ const openingRow = (
 
 /** Read where the user stands as the map opens, before the dialog takes focus: the
  *  control dismissal hands them back to, which a press names (`invoker`), else the node
- *  they stand on, and the first option of the spill the map opened for. A user working
- *  from the page stands on `body`, which is no place to hand back to: dismissal lands
- *  them where they read (dom/focus-layers.js, `handBack`). */
+ *  they stand on. A user working from the page stands on `body`, which is no place to
+ *  hand back to: dismissal lands them where they read (dom/focus-layers.js, `handBack`). */
 export const CaptureMap = UiCommand.make(
   "PageMap.capture",
-  { args: { invoker: Schema.NullOr(ElementRefSchema), focusSpill: Schema.Boolean } },
-  ({ invoker, focusSpill }) =>
+  { args: { invoker: Schema.NullOr(ElementRefSchema) } },
+  ({ invoker }) =>
     Effect.sync(() => {
       const at = focused(readAtom);
-      const opener = invoker ?? (at && at !== document.body ? at : null);
       return PageMapMessage.Captured({
-        returnTo: opener,
-        spilled: (focusSpill && opener?.lfFirstSpilledOption) || null,
+        returnTo: invoker ?? (at && at !== document.body ? at : null),
       });
     }),
 );
@@ -807,7 +809,7 @@ const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => 
   };
   const present = PresentRow({ action, related: relatedControlIds(action, actions) });
   const face = rowFace(h, action, undefined);
-  return action.record.behavior === "status"
+  return contributionHostTag(action.record) === "span"
     ? h.span
         .key(action.key)
         .class("lf-page-map-action lf-row-plain")
@@ -915,20 +917,15 @@ export const PageMap = Html.component({
       captured: false,
       returnTo: null,
       closing: false,
-    }).run(
-      CaptureMap.make({
-        invoker: $.props.opening.invoker,
-        focusSpill: $.props.opening.focusSpill,
-      }),
-    ),
+    }).run(CaptureMap.make({ invoker: $.props.opening.invoker })),
   update: {
     // Once read, the map draws, bringing the entry it opened on into view at once, so
     // focus lands on a row in view: on the row the opening names, else on the first
     // row for a finger, the search emptied, and in the search for anyone else.
-    Captured: ($, { returnTo, spilled }) => {
+    Captured: ($, { returnTo }) => {
       const { opening } = $.props;
       const { groups } = $.reads.sheet;
-      const { group, row } = openingRow(groups, opening.entry, spilled);
+      const { group, row } = openingRow(groups, opening.entry, opening.spilled);
       const to =
         row ??
         (opening.coarse

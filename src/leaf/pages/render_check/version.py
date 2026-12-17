@@ -26,7 +26,7 @@ from leaf.pages.render_check.scheme import (
     console_finding,
     rendered_revision,
     served,
-    stand_in_other_leaves,
+    stand_in_other_pages,
     unready_finding,
     window_finding,
 )
@@ -106,7 +106,7 @@ def _render_page(
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = open_render_page(browser, viewport=viewport, color_scheme=scheme)
-    stand_in_other_leaves(page)
+    stand_in_other_pages(page)
     opened_pages.append(page)
     page._leaf_probe_timeout_ms = served_timeout_ms
     errors = []

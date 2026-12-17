@@ -212,7 +212,7 @@ export function createWritingResume({
     const field = editor?.input;
     // Whether the box takes words now, as its subscription says (`closed`), not its
     // painted `readOnly`, which still reads shut until the next paint after the same
-    // task ends a stance, as `g i` ends Go-to's.
+    // task ends a mode, as `g i` ends Go-to's.
     if (
       field?.isConnected &&
       field.checkVisibility() &&

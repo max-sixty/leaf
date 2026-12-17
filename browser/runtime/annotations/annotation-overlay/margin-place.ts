@@ -37,7 +37,7 @@
    under a pointer resolving several threads in a row but takes a placement rule and a
    press hold of its own, and still moves ✓ on a card above its subject. */
 import { threadReading } from "../../features/margin-model.js";
-import type { InventoryEntry as Entry } from "../../features/annotation-inventory.js";
+import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type {
   ThreadChoice as Choice,
   ThreadItem as Item,

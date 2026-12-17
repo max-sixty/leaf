@@ -224,7 +224,7 @@ def test_the_root_names_the_layout_of_a_child_of_a_main_without_one():
 
 def test_the_root_names_the_layouts_of_page_views():
     """Which view opens is the browser's, so every view's child Layout goes across,
-    while a boxed tab set with no child Layouts, or a box at the same depth under a
+    while a boxed view holder with no child Layouts, or a box at the same depth under a
     non-views child or under a holder's child that is none of its views, names none."""
     registry = {
         "lf-tabs": {

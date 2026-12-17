@@ -507,14 +507,14 @@ def test_an_older_version_says_so_in_the_row_and_one_press_opens_the_latest(
 
 
 def test_all_pages_in_the_menu_counts_the_pages_it_lists(
-    browser, serve, other_leaf, live_leaf
+    browser, serve, other_leaf, live_page
 ):
     """The menu's All pages row says how many pages its view lists, this page
     included, and follows the page list while it stands open: a neighbour that stops leaves the count."""
-    _, closing_dir = live_leaf("closing", "The closing leaf")
+    _, closing_dir = live_page("closing", "The closing leaf")
     page = floating(browser, serve(LONG_PAGE))
     all_pages_offered(page)
-    row = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="leaves"]')
+    row = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="pages"]')
     expect(row.locator(".lf-fp-value")).to_have_text("3")
     hosting_model.cmd_stop(closing_dir)
     expect(row.locator(".lf-fp-value")).to_have_text("2")
@@ -632,8 +632,8 @@ def test_all_pages_is_a_view_of_the_panel(browser, serve, other_leaf):
     again."""
     page = floating(browser, serve(LONG_PAGE))
     all_pages_offered(page)
-    pages = page.locator(panel_view("leaves"))
-    panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="leaves"]').click()
+    pages = page.locator(panel_view("pages"))
+    panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="pages"]').click()
     expect(page.locator(".lf-fp-title")).to_have_text("All pages")
     expect(page.locator(".lf-fp-controls")).to_be_hidden()
     expect(page.locator(".lf-fp-head .lf-fp-close")).to_be_visible()
@@ -656,7 +656,7 @@ def test_all_pages_is_a_view_of_the_panel(browser, serve, other_leaf):
 
 
 def test_a_finger_reads_a_neighbouring_page_s_whole_account(
-    browser, serve, live_leaf, tmp_path
+    browser, serve, live_page, tmp_path
 ):
     """All pages cuts a row's words to the panel's width and says the whole account on
     hover, where a finger never is. Under one, each row's title and what its agent is
@@ -665,17 +665,17 @@ def test_a_finger_reads_a_neighbouring_page_s_whole_account(
     title = (
         "The other leaf, whose title runs well past what one line of the panel holds"
     )
-    live_leaf("other", title)
+    live_page("other", title)
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
     page = open_page(browser, serve(LONG_PAGE), context=context)
     all_pages_offered(page)
     panel_menu(page, "navigate", touch=True).locator(
-        '.lf-fp-item[data-lf-row="leaves"]'
+        '.lf-fp-item[data-lf-row="pages"]'
     ).tap()
-    panel_settled(page, view="leaves")
-    row = page.locator(f"{panel_view('leaves')} a.lf-fp-page")
+    panel_settled(page, view="pages")
+    row = page.locator(f"{panel_view('pages')} a.lf-fp-page")
     expect(row.locator(".lf-fp-label")).to_have_text(title)
     expect(row.locator(".lf-fp-page-rest")).to_have_text(str(tmp_path / "other-work"))
     expect(row.locator(".lf-fp-page-rest")).to_be_visible()

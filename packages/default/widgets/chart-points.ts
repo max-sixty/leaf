@@ -48,10 +48,11 @@
  * channels' values, so a resize that drops other data leaves the reader where they
  * were.
  *
- * Which marks say their values: every line, area, bar, cell, dot and rect, the marks
- * that draw data, but not the rules, ticks and text that annotate it; or, where the
- * author gives any mark Plot's `tip` option, exactly those marks, which is how an author
- * takes a tip off a mark or gives one to a rule.
+ * Which marks say their values: every mark with Plot's `tip` option or a `title` channel
+ * (whose SVG `<title>` `chart-drawing.ts` removes), plus every line, area, bar, cell,
+ * dot and rect when no mark sets `tip`. Plot collapses omitted `tip`, `tip: false` and
+ * `tip: null` to `null`, so a mark stays silent beside a `tip` mark by omitting `title`
+ * or setting `title: null`.
  *
  * What a point says: the rows Plot's tip says (`tipSources` and `tipRows`, Plot's
  * `getSourceChannels` and `formatChannels`), a line each, its label then its value as
@@ -178,6 +179,7 @@ type Render = (
 ) => Element | null;
 type Drawable = Mark & {
   data?: any;
+  channels?: { [key: string]: unknown };
   tip?: unknown;
   facet?: unknown;
   facetAnchor?: unknown;
@@ -239,7 +241,7 @@ function frameAnchored(
  * Plot draws no tip for them. */
 export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unknown) {
   const all = [...marksIn(Plot, marks)];
-  const asked = all.filter((mark) => mark.tip);
+  const optIn = all.some((mark) => mark.tip);
   const drawsData = [
     Plot.Area,
     Plot.BarX,
@@ -249,9 +251,12 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
     Plot.Line,
     Plot.Rect,
   ];
-  const tipped = asked.length
-    ? asked
-    : all.filter((mark) => drawsData.some((kind) => mark instanceof kind));
+  const tipped = all.filter(
+    (mark) =>
+      mark.tip ||
+      mark.channels?.title ||
+      (!optIn && drawsData.some((kind) => mark instanceof kind)),
+  );
   const number = Plot.formatNumber();
   const points: Point[] = [];
   const frames: Frame[] = [];
@@ -355,13 +360,18 @@ export function readPoints({ Plot, tipSources, tipRows }: PlotBundle, marks: unk
       const [dx, dy] = [Number(mark.dx) || 0, Number(mark.dy) || 0];
       const { px: PX, py: PY } = values;
       // The axis its author's tip names (`pointerX`, `pointerY`, or both where it names
-      // none), or without a tip, both for a dot and the axis its points stand at for any
-      // other mark.
+      // none); without a tip, each rule picks along its own axis (matching Plot's
+      // `withTip`), any other single-datum mark such as a dot reads both, and lines,
+      // areas and boxes pick along the axis their points stand at.
       const [kx, ky] = weights(
         given
           ? (options.pointer as string | undefined)
           : kind === "other"
-            ? "xy"
+            ? mark instanceof Plot.RuleY
+              ? "y"
+              : mark instanceof Plot.RuleX
+                ? "x"
+                : "xy"
             : markStandsAlong(values, scales),
       );
       const frame: Frame = { tx, ty, kx, ky, reach, frame: dimensions, points: [] };

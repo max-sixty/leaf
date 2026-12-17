@@ -376,7 +376,7 @@ def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser,
     """On a phone the workspace flows and the page scrolls, and its header sticks at the
     window's top, so a tally's Next On Me stays under the pointer that pressed it. The
     obligation it lands on stands below the header, which the landing clears, and a
-    tab set's sticky strip sticks under it."""
+    view holder's sticky strip sticks under it."""
 
     def item(key):
         return (
@@ -421,7 +421,7 @@ def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser,
         second.bounding_box(),
         header,
     )
-    # A tab set in the body sticks its strip under the header, not behind it.
+    # A view holder in the body sticks its strip under the header, not behind it.
     page.locator("#v-long").evaluate("el => el.scrollIntoView({block: 'center'})")
     scroll_settled(page)
     strip = page.locator("#views > .lf-tabstrip").bounding_box()

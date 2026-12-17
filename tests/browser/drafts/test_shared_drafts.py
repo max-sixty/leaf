@@ -972,7 +972,7 @@ def test_an_unsent_draft_outlives_the_tab_it_was_typed_in(browser, serve, one_us
 
 def _open_box(page, box):
     """Open the `box` the user writes in on the obligation page's one thread and its
-    page, with the caret in it, and return its field: the comment bar on a passage,
+    page, with the caret in it, and return its field: the comment box on a passage,
     the thread's reply, or a rewrite of the user's own message."""
     if box == "comment":
         compose(page, "#mounts-p")

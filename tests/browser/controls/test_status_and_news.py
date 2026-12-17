@@ -35,7 +35,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 # The panel's All pages view, which `g L` opens while other pages are live.
-LEAVES = panel_view("leaves")
+PAGES = panel_view("pages")
 
 
 def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, serve):

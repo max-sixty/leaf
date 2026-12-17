@@ -39,7 +39,7 @@ def test_check_advises_an_allocation_leaf_ignores_where_it_stands(page_dir):
     """An allocation means something only where the kernel's `$marks` say it does,
     and the runtime paints none elsewhere, so the page would show no sign of it: a width
     on `main`, which would size the page. `page check` names each so the author can
-    move it. A width on a table in the question's group means what it says. A tab set
+    move it. A width on a table in the question's group means what it says. A view holder
     draws no box of its own only where
     it is written `flow="page"`, so a width there means nothing and on a boxed set it
     holds."""

@@ -285,7 +285,7 @@ class PageStateService:
         concurrent writer invalidates this publication on its next look. Owed updates
         and reply bodies stay in the page's projection; the row carries their counts,
         never their copies.
-        The user's lists are the active view's, as the Leaf panel counts them:
+        The user's lists are the active view's, as the floating panel counts them:
         its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),
         and its open unread thread headers (`_unread_threads`), which neighbors
         and Leaf's Claude Code band show. A developer preview (`preview`) publishes

@@ -706,7 +706,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     )
 
     def rows():
-        return presence_model.other_leaves(page_dir)
+        return presence_model.other_pages(page_dir)
 
     def await_row(accepts):
         return wait_for(
@@ -840,7 +840,7 @@ def test_neighbours_follow_their_servers_and_ignore_deleted_pages(page_dir, tmp_
     shutil.rmtree(deleted)
 
     def titles():
-        return [entry["title"] for entry in presence_model.other_leaves(page_dir)]
+        return [entry["title"] for entry in presence_model.other_pages(page_dir)]
 
     assert titles() == ["Scratch"]
     assert claims_model.CLAIM.file(claims_model.claim_path(deleted)).exists()
@@ -940,7 +940,7 @@ def test_a_failed_row_producer_keeps_serving_and_recovers_after_repair(page_dir)
     record_claim(neighbor)
     declare_work(neighbor, "repaired", ts=cleanup_model.now_iso())
     [row] = wait_for(
-        lambda: presence_model.other_leaves(page_dir),
+        lambda: presence_model.other_pages(page_dir),
         lambda rows: len(rows) == 1 and rows[0]["activity"]["detail"] == "repaired",
         failure="the running server did not recover row publication after repair",
     )
@@ -1131,7 +1131,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_row(
     hosting_model.cmd_stop(neighbor)
     desired = {**read_record(neighbor / "service.json"), "enabled": True}
     write_record(neighbor / "service.json", desired)
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
     # The stopped incarnation's row is retired by that reading, so a row present
     # later is one the reservation published.
     assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
@@ -1163,12 +1163,12 @@ def test_private_revival_cannot_advertise_the_previous_serving_row(
             assert read_record(neighbor / "service.json") == desired
             assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
             assert server_model.running_server(neighbor) is None
-            assert presence_model.other_leaves(page_dir) == []
+            assert presence_model.other_pages(page_dir) == []
             if accepted:
                 caller.sendall(b"\n")
                 assert json.loads(announcements.readline())["url"] == previous["url"]
                 rows = wait_for(
-                    lambda: presence_model.other_leaves(page_dir),
+                    lambda: presence_model.other_pages(page_dir),
                     lambda rows: len(rows) == 1,
                     failure="the accepted revival did not publish its own row",
                 )
@@ -1187,7 +1187,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_row(
             assert child.wait(timeout=STATED_TIMEOUT) == 0
             assert read_record(neighbor / "service.json") == desired
             assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
-            assert presence_model.other_leaves(page_dir) == []
+            assert presence_model.other_pages(page_dir) == []
     finally:
         caller.close()
         hosting_model.cmd_stop(neighbor)
@@ -1451,7 +1451,7 @@ def test_a_reader_retires_rows_no_server_lease_holds(page_dir, tmp_path):
     deleted = tmp_path / "deleted"
     neighbour_page(deleted, title="Deleted", dead=True)
     shutil.rmtree(deleted)
-    assert [row["title"] for row in presence_model.other_leaves(page_dir)] == ["Live"]
+    assert [row["title"] for row in presence_model.other_pages(page_dir)] == ["Live"]
     assert rows_model.ROW.file(rows_model.row_path(live)).is_file()
     assert rows_model.ROW.file(rows_model.row_path(reserved)).is_file()
     assert not rows_model.ROW.file(rows_model.row_path(stopped)).exists()

@@ -257,7 +257,7 @@ const projectionEntry = (event, spec = CHOOSE_SPEC) => ({
   restated: [],
   rank: null,
   in_force: true,
-  scope: "document",
+  scope: "page",
   spec,
   value: event.detail.value ?? null,
 });

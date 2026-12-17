@@ -293,12 +293,12 @@ test("MenuView renders a group subview without a search footer", () =>
       rows: [
         {
           kind: "control",
-          key: "leaves",
-          row: "leaves",
+          key: "pages",
+          row: "pages",
           label: "All pages",
           value: "2",
           shortcut: ["g", "L"],
-          command: "navigation.panel.leaves",
+          command: "navigation.panel.pages",
           urgent: false,
           disabled: false,
           opens: false,
@@ -309,8 +309,8 @@ test("MenuView renders a group subview without a search footer", () =>
     },
     (s) => {
       s.expect(Locator.tag("hr")).toHaveCount(0);
-      s.click(Locator.attr("data-lf-row", "leaves"));
-      s.emitted({ _tag: "PressedControl", key: "leaves", binding: null });
+      s.click(Locator.attr("data-lf-row", "pages"));
+      s.emitted({ _tag: "PressedControl", key: "pages", binding: null });
     },
   ));
 

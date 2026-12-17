@@ -1587,7 +1587,7 @@ def test_c_comments_and_g_t_navigates_to_threads(browser, serve):
 def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
     """`g C` always focuses the panel's comment field — even where `c` is claimed by
     a focused obligation, selected text, an open panel view or thread, a folded panel, or
-    a stance (Draw or Design mode) — leaving views and stances without losing typed words."""
+    a mode (Draw or Design mode) — leaving views and modes without losing typed words."""
     html = leaf_page(
         "Direct page comment",
         '<h1 id="t">Direct page comment</h1>'

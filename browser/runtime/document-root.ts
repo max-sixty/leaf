@@ -119,7 +119,7 @@ import {
   type AuthoredRoot,
 } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
-import { LiveLeaves } from "./host/live-leaves.js";
+import { LivePages } from "./host/live-pages.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
@@ -612,7 +612,7 @@ const coreFoundationLayer = Layer.mergeAll(
 const coreTelemetryLayer = Layer.mergeAll(
   InteractionLog.layer,
   Notifications.layer,
-  LiveLeaves.layer,
+  LivePages.layer,
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));

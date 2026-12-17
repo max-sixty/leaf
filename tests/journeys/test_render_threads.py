@@ -121,7 +121,7 @@ def test_a_diff_outlet_keeps_the_shared_attachment_controls(browser, serve):
     expect(image_open).to_be_focused()
     expect(image_open).to_have_css("outline-style", "solid")
     page.keyboard.press("Enter")
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator("img")).to_have_attribute(
         "src", "/media/051bee487bfb5d13.png"
@@ -132,7 +132,7 @@ def test_a_diff_outlet_keeps_the_shared_attachment_controls(browser, serve):
     expect(image_open).to_be_focused()
     image_open.click()
     expect(viewer).to_be_visible()
-    viewer.get_by_role("button", name="Close image preview", exact=True).click()
+    viewer.get_by_role("button", name="Close image viewer", exact=True).click()
     expect(viewer).to_be_hidden()
     rendered(page)
     expect(image_open).to_be_focused()
@@ -194,7 +194,7 @@ def test_a_phone_editor_inside_a_marked_widget_keeps_pointer_entry(browser, serv
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     paste_image(field, pixels)
     page.get_by_role("button", name="View image", exact=True).click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
@@ -282,7 +282,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     )
     url_before = page.url
     media_open.click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     assert viewer.evaluate("dialog => dialog.matches(':modal')")
     expect(viewer.locator("img")).to_have_attribute(
@@ -293,7 +293,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     page.keyboard.press("w")
     expect(viewer).to_be_visible()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    close = viewer.get_by_role("button", name="Close image preview", exact=True)
+    close = viewer.get_by_role("button", name="Close image viewer", exact=True)
     expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
     close.click()
     expect(viewer).to_be_hidden()
@@ -324,7 +324,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     expect(viewer.locator("img.pswp__img")).to_have_attribute(
         "src", "/media/051bee487bfb5d13.png"
     )
-    expect(viewer.get_by_role("button", name="Close image preview")).to_be_focused()
+    expect(viewer.get_by_role("button", name="Close image viewer")).to_be_focused()
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(media_open).to_be_focused()

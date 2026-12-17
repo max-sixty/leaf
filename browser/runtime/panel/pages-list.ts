@@ -1,5 +1,5 @@
 /* All pages, a view of the floating panel (panel/floating-panel.js, `VIEWS`): each
-   page served on this machine now, this one first (`host/live-leaves.js`, `leavesRows`),
+   page served on this machine now, this one first (`host/live-pages.js`, `pagesRows`),
    with its leaf dot in its agent's tone, its title, and what its agent is doing. Its
    whole account reads on hover, or at rest for a pointer that can't hover
    (`floating-panel.css`, `.lf-fp-page-rest`). A neighbour's row is a link that opens

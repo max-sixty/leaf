@@ -94,7 +94,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     tmp_path, browser, serve
 ):
     """A package's widget that shows one member at a time, and says its members are
-    the page's views, gets what a root tab set gets from Leaf, by showing each member
+    the page's views, gets what a root view holder gets from Leaf, by showing each member
     with `viewsOf` and nothing more (extending-leaf.md, "Where a widget keeps its state"):
     the open member is named in the address, a press adds a history entry and a reveal
     adds none, a member reopens where the user last read it, Back returns to the

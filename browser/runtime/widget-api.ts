@@ -140,7 +140,7 @@ export function PresentCopy({
 }
 export { dressCode } from "./readings/code-dressing.js";
 export { readHistory } from "./state/semantic-state.js";
-export { readLivePages } from "./host/live-leaves.js";
+export { readLivePages } from "./host/live-pages.js";
 export { aimedAt } from "./dom/widget-elements.js";
 
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module

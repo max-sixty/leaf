@@ -125,7 +125,7 @@ have had the key, so a popup open on that control closes first.
   before the interaction began, and closing one with the pointer focuses the control
   that reopens it.
 
-A mode the user stands in, such as Draw mode or Go-to, says so (`stance`): the panel
+A mode the user stands in, such as Draw mode or Go-to, says so (`mode`): the panel
 names it beside a ✕ that runs its way out from any step inside it.
 
 ## Page grammar
@@ -146,7 +146,7 @@ gesture must appear as a menu row in the page controls (`base/page-controls.ts`)
 row is generated from the command's `touch` field (`panel/page-keys/touch-controls.ts`),
 and tapping it dispatches the command by its address just as pressing the shortcut does.
 Scoped actions already have controls beside the content they act on, so their command
-rows omit `touch`. For the innermost active mode (`stance`, such as Draw mode or page
+rows omit `touch`. For the innermost active mode (`mode`, such as Draw mode or page
 search), the floating panel shows its exit action as the `✕` button
 (`panel/floating-panel.ts`). Touch screens have no hover, so tooltips are unreachable by
 touch; information a task needs must appear on the page (`browser/AGENTS.md`, "Pointing

@@ -1,5 +1,5 @@
-/* The pages served on this machine now, as the floating panel's All pages lists them
-   (`leavesRows`), and its row among the page's controls (base/page-controls.js), offered
+/* Compiled from live-pages.ts by build/typescript.mjs; edit that file. */ /* The pages served on this machine now, as the floating panel's All pages lists them
+   (`pagesRows`), and its row among the page's controls (base/page-controls.js), offered
    while another page is served beside this one.
 
    The list is the machine's, not the page's, so it travels apart from the page's
@@ -17,55 +17,55 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
-import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { executeHttp } from "../transport/http.js";
 import { pagePresented } from "../base/page-paint.js";
 import { activityFacts, leafRow } from "../state/activity-words.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import type { ServedLivePage, ServedPagesResponse } from "../../types/contract.js";
 
-export type LiveLeavesService = Readonly<{
-  hearPages: (heard: string | null | undefined) => void;
-}>;
 
-type LivePage = ServedLivePage;
 
-class PagesReadError extends Schema.TaggedError<
-  PagesReadError,
-  { readonly brand: unique symbol }
->()("PagesReadError", {
+
+
+
+
+
+class PagesReadError extends Schema.TaggedError
+
+
+ ()("PagesReadError", {
   message: Schema.String,
 }) {}
 
-const NONE: readonly LivePage[] = Object.freeze([]);
+const NONE                      = Object.freeze([]);
 // The live neighbours, in title order (presence.py).
 const neighbours = createStateAtom(NONE);
 
 /** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`). */
-export const readLivePages = (get: AtomRead) => get(neighbours.atom);
+export const readLivePages = (get          ) => get(neighbours.atom);
 
-export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()(
-  "leaf/LiveLeaves",
+export class LivePages extends Context.Service                             ()(
+  "leaf/LivePages",
 ) {
-  static readonly layer = Layer.effect(
-    LiveLeaves,
+  static          layer = Layer.effect(
+    LivePages,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const httpClient = yield* HttpClient.HttpClient;
-      const runPages = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+      const runPages = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
       // The list's reading it was last asked for, null for none live, or undefined
       // before the first look, after a look that heard nothing and after a read that
       // failed, so the next look asks again.
-      let asked: string | null | undefined;
+      let asked                           ;
 
       // Interrupting the fiber aborts its fetch signal before or during JSON parsing
       // and skips the failure handler, so a read superseded by a newer reading neither
       // writes stale rows nor clears `asked`.
-      const readPages: Effect.Effect<void> = Effect.suspend(() =>
+      const readPages                      = Effect.suspend(() =>
         executeHttp(config.pageUrl("api/pages"), {}, (response) =>
           Effect.gen(function* () {
             if (!response.ok) {
@@ -75,7 +75,7 @@ export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()
             }
             return (yield* Effect.tryPromise(() =>
               response.json(),
-            )) as ServedPagesResponse;
+            ))                       ;
           }),
         ),
       ).pipe(
@@ -99,7 +99,7 @@ export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()
        *     look that heard nothing ends the read too, as the feed ends its state reads
        *     then (state-feed.js, `abandonReads`), and leaves the list as it stands for
        *     the next look to name. */
-      const hearPagesFn = (heard: string | null | undefined) => {
+      const hearPagesFn = (heard                           ) => {
         if (heard === asked) return;
         asked = heard;
         runPages(Effect.void);
@@ -121,7 +121,7 @@ export class LiveLeaves extends Context.Service<LiveLeaves, LiveLeavesService>()
 // Something to show: a list of one, the page the user is already on, is not worth a
 // door. It reads the list through `get`, so a reading that asks it follows neighbours
 // as they come and go.
-export const leavesOffered = (get: AtomRead) =>
+export const pagesOffered = (get          ) =>
   pagePresented() && get(neighbours.atom).length > 0;
 
 // The whole of what the list knows about one page, for its hover. Everything drawn
@@ -139,13 +139,13 @@ export const leavesOffered = (get: AtomRead) =>
 // overlap, so a title left on the line would answer the hover most likely to be asking
 // this question — a user pointing at the words that ran out of room — with the one
 // part of the account they can already read.
-const onLines = (facts: readonly (string | null)[]) => facts.filter(Boolean).join("\n");
+const onLines = (facts                            ) => facts.filter(Boolean).join("\n");
 
 // The pages the list holds: this page's own, by its own state reading, then each live
 // neighbour. A neighbour's row is its page, keyed by `page_key`, and its link is wherever
 // that page is served now. A server restarted on another port keeps the row, and the
 // focus on it, where they were; only the destination changes.
-const listedPages = (get: AtomRead) => {
+const listedPages = (get          ) => {
   const state = get(runtimeAtoms.state);
   return state === null
     ? []
@@ -162,7 +162,7 @@ const listedPages = (get: AtomRead) => {
 
 // Each page the list holds, as a row says it: its tone and line in the shape of the
 // page's own status, and the whole account its hover gives.
-export const leavesRows = (get: AtomRead) =>
+export const pagesRows = (get          ) =>
   Object.freeze(
     listedPages(get).map(({ key, href, title, entry }) => {
       const { tone, line, parts } = leafRow(get, entry);
@@ -188,11 +188,11 @@ export const leavesRows = (get: AtomRead) =>
 // The list's row among the page's controls counts the pages its press lists, this page
 // included, so one neighbour says two.
 registerPageControl({
-  key: "leaves",
-  rank: PAGE_CONTROL_RANK.leaves,
+  key: "pages",
+  rank: PAGE_CONTROL_RANK.pages,
   label: "All pages",
   value: (get) => String(listedPages(get).length),
-  command: "navigation.panel.leaves",
-  offered: leavesOffered,
+  command: "navigation.panel.pages",
+  offered: pagesOffered,
   group: "navigate",
 });

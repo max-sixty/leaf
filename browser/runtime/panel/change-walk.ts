@@ -1,6 +1,6 @@
 /* Comparison mode and the change walk: while comparing against an earlier version (a
    Compare in Versions, which `g V v` presses, or the return notice's Show changes),
-   the page stands in Comparison mode, a stance like Draw and Design modes with a
+   the page stands in Comparison mode, a mode like Draw and Design modes with a
    mode chip (`Changes`) and ✕ in the floating panel, and Escape's step at its place,
    after the panel's and the other modes' (dom/keyboard/key-reading.ts, `PLACES`).
 
@@ -188,8 +188,8 @@ const comparisonKeys = Atom.make((get): readonly KeyScope[] => {
     {
       scope: "comparison mode",
       stands: "page",
-      title: "In Comparison mode",
-      stance: { says: "Changes", exit: "comparison.mode.exit" },
+      title: "In Changes",
+      mode: { says: "Changes", exit: "comparison.mode.exit" },
       rows: [
         ...CHANGE_WALK.map(({ command, key, title }) => ({
           command,

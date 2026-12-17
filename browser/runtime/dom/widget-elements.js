@@ -75,7 +75,7 @@ import {                createStateAtom } from "../base/state-atom.js";
 // default: one taken here would be taken after whatever the caller awaited, which is
 // the late capture that lets stale work move a user who has since moved on.
 // Exposure is synchronous. A widget that sets `hidden` on a sibling of the element it
-// reveals before its listener returns, as a tab set hides the panel it leaves, replaced
+// reveals before its listener returns, as a view holder hides the panel it leaves, replaced
 // the view that stood there, so travel can place the target before waiting on ready,
 // which joins the `updateComplete` of each element holding what was revealed that has
 // one: a widget whose view switch finishes after its listener extends its own

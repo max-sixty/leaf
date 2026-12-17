@@ -485,7 +485,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     expect(shot).to_have_attribute("data-lf-shot-mode", "slider")
     comparison = shot.locator(".lf-shotcomparison")
     expect(comparison).to_have_attribute("data-lf-position", "50")
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     comparison.get_by_role("slider").press("End")
     expect(comparison).to_have_attribute("data-lf-position", "100")
     comparison.get_by_role("slider").press("Home")
@@ -722,7 +722,7 @@ def test_a_tall_shot_drags_where_it_was_grabbed_without_moving_the_page(browser,
         page.mouse.up()
         scroll_settled(page)
         assert 50 < float(comparison.get_attribute("data-lf-position")) < 100
-        expect(page.get_by_role("dialog", name="Image preview")).not_to_be_visible()
+        expect(page.get_by_role("dialog", name="Image viewer")).not_to_be_visible()
         assert (
             abs(page.evaluate("document.scrollingElement.scrollTop") - scroll_before)
             <= 1

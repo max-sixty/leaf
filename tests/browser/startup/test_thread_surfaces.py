@@ -488,7 +488,7 @@ export default defineWidget('lf-test-card', TestCard);
     )
     said = (
         "<lf-test-card> failed: a widget that shows threads needs an id on each"
-        " instance, and this one has none"
+        " element, and this one has none"
     )
     logged = wait_for(
         lambda: [

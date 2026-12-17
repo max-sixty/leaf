@@ -1,7 +1,7 @@
 /* Compiled from state-feed.ts by build/typescript.mjs; edit that file. */ /* The page's ear: the state reads, finite freshness reads that say when to ask, the heartbeat
    that re-applies what the page holds, and the phase the answers leave it in. A
    freshness read also names the reading of the machine's other pages, which it hands to
-   their list (live-leaves.js, `hearPages`) and never compares with the page's own; a
+   their list (live-pages.js, `hearPages`) and never compares with the page's own; a
    look that hears nothing tells the list so too. It names the store and version of
    the user's drafts as well, which records/drafts.js follows the same way (`hearDrafts`).
 
@@ -43,7 +43,7 @@ import { readAtom } from "../base/state-atom.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp } from "../transport/http.js";
-import { LiveLeaves } from "./live-leaves.js";
+import { LivePages } from "./live-pages.js";
 import { Drafts } from "../records/drafts.js";
 import {
   completeState,
@@ -309,7 +309,7 @@ export class StateFeed extends Context.Service                             ()(
         const serverClock = yield* ServerClock;
         const traffic = yield* Traffic;
         const serverClient = yield* ServerClient;
-        const liveLeaves = yield* LiveLeaves;
+        const livePages = yield* LivePages;
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
         const runReadHandle = yield* FiberHandle.makeRuntime                    ().pipe(
@@ -620,7 +620,7 @@ export class StateFeed extends Context.Service                             ()(
               ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
               const needsReturnPresentation = yield* Effect.try(() => {
                 // The machine's other pages, and the user's drafts, each followed on its own.
-                liveLeaves.hearPages(pages);
+                livePages.hearPages(pages);
                 drafts.hearDrafts(draftsNews);
                 const held = readingInHand();
                 const next = observeNews(state.freshness, observed, held);
@@ -646,7 +646,7 @@ export class StateFeed extends Context.Service                             ()(
                 Effect.sync(() => {
                   abandonReads();
                   // A look that heard nothing ends the list's read still out too.
-                  liveLeaves.hearPages(undefined);
+                  livePages.hearPages(undefined);
                   item();
                   return TICK_MS;
                 }),

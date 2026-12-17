@@ -1148,7 +1148,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
 
 
 def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
-    """The response bar a selection raises rides a scroll with its passage in the same
+    """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""
     page = open_page(browser, serve(OBLIGATION_PAGE, events=[QUOTED_ON_OBLIGATION]))
     resized(page, 1440, 600)

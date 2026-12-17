@@ -623,7 +623,7 @@ const widgetDrawn = (reports                               ) =>
   !failureIn(reports);
 
 const UNNAMED = new TypeError(
-  "a widget that shows threads needs an id on each instance, and this one has none",
+  "a widget that shows threads needs an id on each element, and this one has none",
 );
 
 // A failure that stands beside the widget's drawing, outside any try of it: one its view

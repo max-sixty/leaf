@@ -120,8 +120,8 @@ main > lf-tabs, #report-views { border-radius: 0; }
 .report-meta { color: var(--lf-muted); font-size: .875rem; }
 .visual-pairs { display: table; width: 100%; table-layout: fixed; }
 .visual-pairs thead th:first-child { width: 13rem; }
-.visual-pairs th, .visual-pairs td { vertical-align: top; min-width: 0; }
-.visual-pairs tbody th { font-weight: 400; overflow-wrap: break-word; position: static; }
+.visual-pairs th:first-child { position: static; }
+.visual-pairs tbody th { font-weight: 400; }
 .visual-pair-title { display: block; font-weight: 600; margin-block-end: .35rem; }
 .visual-pair-verdict { display: flex; flex-wrap: wrap; gap: .25rem; margin-block-start: .25rem; }
 .visual-pair-verdict > small { flex: 1 0 100%; }
@@ -1288,12 +1288,6 @@ def pair_records(runs: tuple[Path, ...]) -> list[tuple[Path, dict]]:
     return records
 
 
-def sample_condition(sample: dict) -> str | None:
-    return sample["diagnostics"].get("condition") or sample["execution_metadata"].get(
-        "condition"
-    )
-
-
 def pair_participants(
     pair: dict, found: dict
 ) -> dict[str, tuple[str | None, dict | None]]:
@@ -1305,7 +1299,7 @@ def pair_participants(
             for sample in found.get(pair["subject"], {}).get(provider, [])
             if sample["sample"] == identifier
         ]
-        conditions = {sample_condition(sample) for sample in matches}
+        conditions = {sample["diagnostics"].get("condition") for sample in matches}
         condition = next(iter(conditions)) if len(conditions) == 1 else None
         result[provider] = (condition, matches[0] if matches else None)
     return result
@@ -1438,19 +1432,16 @@ def visual_pair_rank(entry: dict) -> int:
     return 1 if winners else 3
 
 
-def primary_captures(page: Path, leaf_sample: dict, html_sample: dict) -> tuple:
+def primary_captures(
+    page: Path, comparison: dict, leaf_sample: dict, html_sample: dict
+) -> tuple[str | None, tuple[int, ...] | None, str, dict[str, str | None]]:
     """The first captured final-phase viewport (preferring desktop) for a pair."""
-    by_side: dict[str, dict[str, list[str]]] = {}
-    phases: dict[str, str | None] = {}
-    widths: dict[str, list[int]] = {}
-    for side, sample in (("leaf", leaf_sample), ("html", html_sample)):
-        comparison = sample["diagnostics"].get("comparison") or {}
-        phase_map = comparison.get("phases") or {}
-        phase = str(phase_map[""]) if "" in phase_map else None
-        phases[side] = phase
-        if not widths and comparison.get("widths"):
-            widths = comparison["widths"]
-        by_side[side] = screens(page, sample, phase) if phase is not None else {}
+    phase = str(comparison["phases"][""])
+    widths = comparison["widths"]
+    by_side = {
+        "leaf": screens(page, leaf_sample, phase),
+        "html": screens(page, html_sample, phase),
+    }
     ordered = sorted(widths, key=lambda name: name != "desktop")
     chosen = next(
         (
@@ -1465,7 +1456,7 @@ def primary_captures(page: Path, leaf_sample: dict, html_sample: dict) -> tuple:
         side: (by_side[side].get(chosen) or [None])[0] if chosen else None
         for side in ("leaf", "html")
     }
-    return chosen, size, phases, paths
+    return chosen, size, phase, paths
 
 
 def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> str:
@@ -1477,17 +1468,23 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
     entries: dict[tuple[str, str, str], dict] = {}
     compared: dict[str, set[str]] = defaultdict(set)
 
+    def by_cond(items) -> tuple[str, dict, str, dict] | None:
+        sides = {
+            cond: (col, sample)
+            for col, cond, sample in items
+            if cond in ("leaf", "html") and sample is not None
+        }
+        return (
+            (*sides["leaf"], *sides["html"]) if set(sides) == {"leaf", "html"} else None
+        )
+
     def add_entry(
         subject: str, leaf_col: str, leaf_sample: dict, html_col: str, html_sample: dict
     ) -> dict | None:
-        comps = [s["diagnostics"].get("comparison") for s in (leaf_sample, html_sample)]
-        if not any(comps):
+        try:
+            comparison = saved_comparison([leaf_sample, html_sample])
+        except (KeyError, ValueError):
             return None
-        if all(comps):
-            try:
-                saved_comparison([leaf_sample, html_sample])
-            except ValueError:
-                return None
         key = (subject, leaf_sample["identity"], html_sample["identity"])
         return entries.setdefault(
             key,
@@ -1497,6 +1494,7 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
                 "leaf": leaf_sample,
                 "html_col": html_col,
                 "html": html_sample,
+                "comparison": comparison,
                 "judgments": [],
             },
         )
@@ -1506,19 +1504,9 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
         if subject not in found:
             continue
         members = pair_participants(pair, found)
-        by_cond = {
-            cond: (col, sample)
-            for col, (cond, sample) in members.items()
-            if cond in ("leaf", "html") and sample is not None
-        }
-        if len(members) != 2 or set(by_cond) != {"leaf", "html"}:
-            continue
-        leaf_col, leaf_sample = by_cond["leaf"]
-        html_col, html_sample = by_cond["html"]
-        if entry := add_entry(subject, leaf_col, leaf_sample, html_col, html_sample):
-            compared[subject].update(
-                (sample_anchor(leaf_sample), sample_anchor(html_sample))
-            )
+        sides = by_cond((col, cond, sample) for col, (cond, sample) in members.items())
+        if sides and (entry := add_entry(subject, *sides)):
+            compared[subject].update((sample_anchor(sides[1]), sample_anchor(sides[3])))
             entry["judgments"].append((source, pair, members))
 
     for subject, columns in found.items():
@@ -1526,13 +1514,11 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
             continue
         (first_col, xs), (second_col, ys) = columns.items()
         for x, y in unjudged_pairs(xs, ys, compared[subject]):
-            by_cond = {
-                cond: (col, sample)
+            if sides := by_cond(
+                (col, sample["diagnostics"].get("condition"), sample)
                 for col, sample in ((first_col, x), (second_col, y))
-                if (cond := sample_condition(sample)) in ("leaf", "html")
-            }
-            if set(by_cond) == {"leaf", "html"}:
-                add_entry(subject, *by_cond["leaf"], *by_cond["html"])
+            ):
+                add_entry(subject, *sides)
 
     if not entries:
         return ""
@@ -1548,33 +1534,37 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
                 row["html"]["attempt"],
             )
         )
-    captures = [primary_captures(page, row["leaf"], row["html"]) for row in rows]
+    captures = [
+        primary_captures(page, row["comparison"], row["leaf"], row["html"])
+        for row in rows
+    ]
     viewports = {(name, size) for name, size, _, _ in captures if name is not None}
     show_viewport = len(viewports) > 1
     subject_counts = Counter(row["subject"] for row in rows)
+
+    def judge_label(source: Path, pair: dict) -> str:
+        return pair.get("judge") or source.parent.name
+
     judge_names = {
-        pair.get("judge") or source.parent.name
+        judge_label(source, pair)
         for row in rows
         for source, pair, _ in row["judgments"]
     }
     show_judge = len(judge_names) > 1
-    recorded_judges = {
-        pair["judge"]
-        for row in rows
-        for _, pair, _ in row["judgments"]
-        if pair.get("judge")
-    }
     meta_parts = [f"{len(rows)} pair{'s' if len(rows) != 1 else ''}"]
     if len(viewports) == 1:
         vname, vsize = next(iter(viewports))
+        assert vsize is not None
         meta_parts.append(f"{vname} ({vsize[0]} × {vsize[1]})")
-    if len(judge_names) == 1 and recorded_judges:
-        meta_parts.append(f"judge: {next(iter(recorded_judges))}")
+    if len(judge_names) == 1 and any(
+        pair.get("judge") for row in rows for _, pair, _ in row["judgments"]
+    ):
+        meta_parts.append(f"judge: {next(iter(judge_names))}")
     if has_judgments:
-        meta_parts.append("ordered: HTML, split or tie, Leaf, unjudged")
+        meta_parts.append("ordered: HTML, split or tie, Leaf, unscored, unjudged")
 
     body = []
-    for row, (vname, vsize, phases, paths) in zip(rows, captures, strict=True):
+    for row, (vname, vsize, phase, paths) in zip(rows, captures, strict=True):
         subject = row["subject"]
         title = task_title(found[subject])
         digest = hashlib.sha256(
@@ -1595,14 +1585,22 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
                 f'<small class="report-meta">{escape(vname)} · {vsize[0]} × {vsize[1]}</small>'
             )
         if row["judgments"]:
-            for source, pair, members in row["judgments"]:
+            ordered_judgments = sorted(
+                row["judgments"],
+                key=lambda item: (
+                    judge_label(item[0], item[1]),
+                    item[0].parent.name,
+                    item[1]["pair"],
+                ),
+            )
+            for source, pair, members in ordered_judgments:
                 chips = []
                 for order in pair["orders"]:
                     label, side = order_outcome(order, members, format_pair=True)
                     tone = {"leaf": " ok", "html": " danger"}.get(side, "")
                     chips.append(f'<span class="lf-tag{tone}">{escape(label)}</span>')
                 prefix = (
-                    f'<small class="report-meta">{escape(pair.get("judge") or source.parent.name)}</small> '
+                    f'<small class="report-meta">{escape(judge_label(source, pair))}</small> '
                     if show_judge
                     else ""
                 )
@@ -1613,7 +1611,7 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
             head.append(
                 '<div class="visual-pair-verdict"><span class="lf-tag">Unjudged</span></div>'
             )
-        cells, missing = [], []
+        cells = []
         for side, side_label in (("leaf", "Leaf"), ("html", "Plain HTML")):
             if path := paths[side]:
                 alt = (
@@ -1626,20 +1624,10 @@ def visual_pairs(page: Path, records: list[tuple[Path, dict]], found: dict) -> s
                     f"{shot(page, path, alt, lazy=True, anchor=f'{row_id}-{side}')}</td>"
                 )
             else:
-                missing.append(side_label)
-                errors = (
-                    capture_errors(row[side], phases[side])
-                    if phases[side] is not None
-                    else ""
-                )
+                errors = capture_errors(row[side], phase)
                 note = f"No {vname} capture." if vname else "No capture."
                 fallback = f'<p class="output-status">{escape(note)}</p>'
                 cells.append(f'<td data-label="{side_label}">{errors or fallback}</td>')
-        if missing:
-            what = f"Missing {vname} capture" if vname else "Missing capture"
-            head.append(
-                f'<p class="report-meta">{escape(what)}: {", ".join(missing)}.</p>'
-            )
         body.append(
             f'<tr id="{row_id}"><th scope="row">{" ".join(head)}</th>{"".join(cells)}</tr>'
         )

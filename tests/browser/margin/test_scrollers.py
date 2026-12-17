@@ -1841,4 +1841,10 @@ def test_a_quoted_passage_scrolled_out_of_its_pane_withholds_its_row(
     # frame or two rather than at some later pass.
     assert _scroll_passes(page, "#pane", [0]) == 0
     after = _row_in_scroller(page, '[data-lf-margin-for="long"]', "#pane")
-    assert after["below"] and not after["hit"] and after["tabIndex"] == -1, after
+    assert after["below"] and not after["hit"], after
+    # The rail's tab stop leaves the row once the near-band observer reports the
+    # scroll and the next render reads it (margin-roving.ts, `watchNear`), which a
+    # slow runner can land after the two frames above.
+    expect(
+        page.locator('[data-lf-margin-for="long"] .lf-margin-marker')
+    ).to_have_attribute("tabindex", "-1")

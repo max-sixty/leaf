@@ -57,7 +57,9 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 
 ## Author the page
 
-Record the work you take on as `references/conversation-loop.md`, "When to write", says.
+For work that runs past the current turn (background work, external waits, or multi-step
+work that continues after the user answers), record it with to-dos or a plan
+(`references/conversation-loop.md`, "When to write").
 
 Packages add themes and widgets. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
@@ -110,14 +112,13 @@ After each review of a record, run
 `leaf page stamp <page> --text "<version note>"`.
 `references/page-checkpoints.md`, "Stamp checkpoints", owns its checkpoints.
 
-Read `references/harnesses.md` and follow it with
-`references/conversation-loop.md`, "Page availability and handoff", to serve and
-hand over the page.
+Read `references/handoff.md` to serve and hand over the page.
 
 ## Respond to input
 
 Read `references/conversation-loop.md` ("Delivered event batches"),
-`references/harnesses.md` and, for user messages, `references/threads.md`. Answer every
+`references/harnesses.md`, `references/handoff.md` (for the final chat reply if it is no
+longer in context), and, for user messages, `references/threads.md`. Answer every
 event as they say. Say what you are doing before you do it
 (`references/conversation-loop.md`, "When to write").
 Continue the existing page; it needs no new initialization or handoff.
@@ -204,16 +205,20 @@ summary from before a compaction, doesn't carry its rules.
   a figure, or using measured facts, diagrams, charts, source files or text edits,
   images, recordings, or before/after captures.
 
-### First handoff
+### Serving and handoff
 
-- `references/conversation-loop.md`: before a page handoff, starting work on the page,
-  work long enough to delegate, asking the user to do something no widget answers,
-  processing a delivered event batch, or reading what the user has seen and the
-  windows they have the page open in.
-- `references/harnesses.md`: before the first handoff and when a delivery arrives.
+- `references/handoff.md`: before serving or claiming a page, or before writing a final
+  chat reply on a held page.
 
 ### Continue after input
 
+- `references/conversation-loop.md`: when starting work that runs past the current turn
+  (background work, external waits, or multi-step work that continues after the user
+  answers), updating an existing to-do or plan, delegating work, asking the user to do
+  something no widget answers, processing a delivered event batch, or reading what the
+  user has seen and the browser tabs they have open.
+- `references/harnesses.md`: when a delivery arrives, when a sandbox blocks `leaf`, or
+  when handing a thread message or page work to a subagent.
 - `references/threads.md`: before opening, naming, replying to, editing,
   summarizing or resolving a thread.
 - `references/page-checkpoints.md`: before a pre-handover review, stamping,

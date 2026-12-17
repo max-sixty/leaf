@@ -36,7 +36,15 @@ import { move } from "../dom/dom-move.js";
 import { objectIds } from "../base/ids.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { keeps, layoutPx } from "../lib/keeps.js";
-import { Equal } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Equal,
+  Mount,
+  Schema,
+
+} from "/vendor/effect-ui.js";
+
 
 
 
@@ -63,6 +71,7 @@ import { Equal } from "/vendor/effect-ui.js";
  *  takes a width or a height of the set's measuring rather than its own. */
 
 /** A box of a set over its target (`paintSet`, `paintHomes`), named by `node`. */
+
 
 
 
@@ -589,17 +598,19 @@ export function paintSet(
  *  `div.lf-paint-stand` (fixed, its plane in `data-lf-paint-plane`), holding its frames
  *  as nested `div.lf-paint-frame`s, outermost first, the innermost holding a
  *  `div.lf-paint-carrier` with the stand's boxes, from where the last pass stood each box
- *  (`atom`, `PaintHome`). The view binds each box once and places it in its home, as the
- *  margin's rail places its rows (margin-rail.js), so a box moving between stands keeps
- *  its node. The set only measures and positions: it writes the style the last pass
- *  measured on each frame and box the view drew, by its key, as the view draws it
- *  (`stand`) and as each pass measures it, and never inserts, moves or removes a node.
+ *  (`atom`, `PaintHome`, drawn by `drawStands`). The view binds each box once and places
+ *  it in its home, as the margin's rail places its rows (margin-rail.js), so a box moving
+ *  between stands keeps its node. The set only measures and positions: it writes the
+ *  style the last pass measured on each frame and box the view drew, by its key, as the
+ *  view draws it (`Stand`, a Mount named after `name`, on each) and as each pass measures
+ *  it, and never inserts, moves or removes a node.
  *
  *  `place(root, items)` takes the set's boxes as `paintSet`'s `place` does, each named
  *  by its key, `root` being the element the view draws the stands in, and answers each
- *  box's placement. Only a box whose target is near stands in a home, and a stand
- *  holding none is left out. */
-export function paintHomes() {
+ *  box's placement. An item's `style` is the rest of what the pass read for its box,
+ *  written with where it stands, as a mark's turn or the corners it rounds. Only a box
+ *  whose target is near stands in a home, and a stand holding none is left out. */
+export function paintHomes(name        ) {
   const homes = createStateAtom                      ([], { equals: Equal.equals });
   // The style of each frame and box, as the last pass measured it, by its key, and the
   // node the view drew for each, which takes it as the view draws it and as each pass
@@ -611,6 +622,7 @@ export function paintHomes() {
     const style = styles.get(key);
     if (node && style) Object.assign(node.style, style);
   };
+
 
 
 
@@ -635,8 +647,8 @@ export function paintHomes() {
       anchor ? [anchorReading(anchor)] : [],
     );
     for (const reading of readings) nameAnchor(reading);
-    for (const { key, rect, stood, anchor, at } of coming) {
-      styles.set(key, boxStyle(rect, stood, anchor, at));
+    for (const { key, rect, stood, anchor, at, style } of coming) {
+      styles.set(key, { ...boxStyle(rect, stood, anchor, at), ...style });
       write(key);
     }
     const held = Map.groupBy(shown, ({ stand }) => stand);
@@ -658,7 +670,7 @@ export function paintHomes() {
     const stood = new Map               ();
     stands = [];
     boxes = [];
-    for (const item of read) {
+    for (const [index, item] of read.entries()) {
       if (!item.placed) continue;
       const { key, anchor, plane, framed } = item;
       let how = stood.get(key);
@@ -682,25 +694,67 @@ export function paintHomes() {
         stood: how,
         anchor,
         at: item.at,
+        style: items[index]?.style,
       });
     }
     publish();
     return read.map(({ placed }) => placed);
   }
 
+  // Stands `node` as the frame or box `key` names, until the release it returns.
+  const stand = (key        , node           ) => {
+    drawn.set(key, node);
+    write(key);
+    return () => {
+      if (drawn.get(key) === node) drawn.delete(key);
+    };
+  };
   return {
     atom: homes.atom,
     place,
-    /** Stands `node` as the frame or box `key` names, until the release it returns. */
-    stand(key        , node           ) {
-      drawn.set(key, node);
-      write(key);
-      return () => {
-        if (drawn.get(key) === node) drawn.delete(key);
-      };
-    },
+    /** A frame or box the view draws, standing as its key's, whose style the set writes
+     *  before the draw commits. */
+    Stand: Mount.make(
+      `${name}.stand`,
+      { args: { key: Schema.String }, beforeCommit: true },
+      (node           , { key }) =>
+        Effect.never.pipe(
+          Effect.ensuring(Effect.sync(stand(key, node))),
+          Effect.as(Component.noop),
+        ),
+    ),
   };
 }
+
+/** The stands a view draws for a set's `homes` (`paintHomes`): each stand, its frames,
+ *  outermost first, each standing as its key's through the set's `Stand`, and its
+ *  carrier holding the boxes `box` draws by their keys. */
+export const drawStands =      (
+  h             ,
+  homes                      ,
+  box                                         ,
+  Stand                                        ,
+) =>
+  homes.map((home) => {
+    let inner = h.div
+      .key("carrier")
+      .class("lf-paint-carrier")
+      .children(home.boxes.map(box));
+    for (const frame of home.frames.toReversed())
+      inner = h.div
+        .key(frame)
+        .class("lf-paint-frame")
+        .onMount(Stand({ key: frame }))
+        .children(inner);
+    return h.div
+      .key(home.key)
+      .attrs({
+        class: "lf-ui lf-target-paint lf-paint-stand",
+        "data-lf-paint-plane": home.plane,
+      })
+      .style({ position: "fixed" })
+      .children(inner);
+  });
 
 // A stand whose box is put away keeps no frames, which would hold the scrollers they are
 // anchored to after a revision removed them.

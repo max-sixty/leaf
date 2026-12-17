@@ -366,7 +366,7 @@ export function heldScrollers(tags) {
 // elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
 // no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
 // which names the command it shows a key of, effect-widget.ts), or a margin entry
-// answering it (features/contribution-controls.ts, `paintFace`). A key the page never
+// answering it (features/contribution-controls.ts, `entryFace`). A key the page never
 // shows works only for a user who already knows it (extending-leaf.md, "Commands and
 // keyboard routes"). The widget offers its question's answers whatever the user is on
 // (records/questions/offered.ts), and the question's name stands on the asking widget

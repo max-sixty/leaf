@@ -3773,14 +3773,15 @@ def code_reader_feedback(page: Page) -> None:
 
 
 def margin_gallery(page: Page) -> None:
-    """The margin gallery's real controls and labels in a finger-sized column."""
+    """The margin gallery's live entry, Inspect projection, beside the words that say
+    what to try, in a finger-sized column."""
     page.locator('#bg-gallery-tabs [role="tab"]').get_by_text(
         "Page & layout", exact=True
     ).click()
     settle(page)
     page.locator(
-        "#bg-margin-controls-samples .margin-entry-gallery-group"
-    ).first.evaluate("group => group.scrollIntoView({block: 'start'})")
+        "#bg-margin-controls-samples .margin-entry-gallery-projection"
+    ).evaluate("projection => projection.scrollIntoView({block: 'start'})")
 
 
 def trace_controls(page: Page) -> None:

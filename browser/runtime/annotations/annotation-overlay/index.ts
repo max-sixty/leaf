@@ -1,5 +1,4 @@
-/* The physical annotation renderer: pins, contextual floating placement, posted
- * drawing paint.
+/* The physical annotation renderer: pins and contextual floating placement.
  * Boot imports this entry only for overlay presentation, so a page that presents its
  * own annotations (`data-annotations=page`) loads none of this closure; no other
  * runtime owner reaches it (`.config/dependency-cruiser.mjs`, `core-independent-of-overlay`).
@@ -13,6 +12,5 @@
  * keeps a page-owned presentation from loading it. */
 export { createMarginProjection } from "./margin-projection.js";
 export { createFloatingResponsePlacement } from "./composing/floating-response.js";
-export { postedDrawings } from "./composing/drawing-paint.js";
 export { syncMarginContentLayout } from "./margin-layout.js";
 export { floatingSelections } from "./floating.js";

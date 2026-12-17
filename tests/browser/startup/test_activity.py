@@ -52,7 +52,7 @@ def expect_status_says(page, words):
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
     page.keyboard.press(".")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Page menu"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Menu"))
 
 
 def workflow_of(scope, message):
@@ -140,7 +140,7 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
     declare(d)
     told(page)
     with live_watcher(d, page):
-        awaits = tone("listening", "awaits")
+        awaits = tone("ready", "awaits")
     # The distinctness is the half agreement alone can't prove: a tab painted once and
     # never again agrees with a dot that never moved either, and the two states a user
     # is choosing between — this page wants me, that one is busy — are exactly the pair

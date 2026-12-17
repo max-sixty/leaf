@@ -13,7 +13,7 @@ from leaf.base.leases import adapter_is_live
 from leaf.base.machine import ancestry, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
-from leaf.base.sessions import chat_exists, session_record
+from leaf.base.sessions import session_record
 
 # One phrase, because the two remedies below name the same recovery: a `leaf
 # wait` already running in the task's shell tool, which the model reads by
@@ -36,7 +36,7 @@ class CodexHarness(EnvironmentHarness):
     default_agent = "Codex"
     session_variables = ("LEAF_SESSION_ID", "CODEX_THREAD_ID")
     identity_variables = session_variables
-    delivery_receipt = "record"
+    delivery_ack = "record"
     # Codex 0.160.0 spills hook context above 2,500 approximate tokens, counted as
     # ceil(UTF-8 bytes / 4), Stop continuations included, and the preview it
     # shows instead is incomplete JSON.
@@ -47,7 +47,7 @@ class CodexHarness(EnvironmentHarness):
 
     @classmethod
     def process_pid(cls) -> int | None:
-        """The nearest ancestor running the `codex` program (`lifetime`)."""
+        """The nearest ancestor running the `codex` program (`owner`)."""
         return next((pid for pid, program in ancestry() if program == "codex"), None)
 
     @classmethod
@@ -63,12 +63,12 @@ class CodexHarness(EnvironmentHarness):
         """The thread's name in Codex's session index (`codex_thread_names`)."""
         return codex_thread_names().get(self.session)
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         """CLI sessions live with their nearest Codex ancestor, not the shell
         running a tool command, which can exit before the session does.
 
         Desktop chats share an App Server process and its writer locks, so neither
-        identifies one chat's lifetime. Its validated native transcript survives
+        identifies one chat's owner. Its validated native transcript survives
         idle instance unloading. Archive moves that file and delete removes it.
         A claim can discover the live transcript before the first Leaf hook runs."""
         if (pid := self.process_pid()) is not None:
@@ -80,7 +80,7 @@ class CodexHarness(EnvironmentHarness):
                     record = sync_transcript_turn(self.session, source)
                 if not chat_exists(record):
                     raise Refused(
-                        "Leaf cannot establish this desktop Codex chat's lifetime: "
+                        "Leaf cannot establish this desktop Codex chat's owner: "
                         "its validated native transcript is unavailable. Run a new "
                         "prompt with Leaf's Codex hooks enabled, then retry."
                     )
@@ -93,7 +93,7 @@ class CodexHarness(EnvironmentHarness):
         chain = " → ".join(program for _, program in ancestry())
         raise Refused(
             "LEAF_SESSION_ID names a Codex session but no codex process runs "
-            f"above this one ({chain}); leaf takes the session's lifetime from it"
+            f"above this one ({chain}); leaf takes the session's owner from it"
         )
 
     def watcher_live(self, *, listening: bool) -> bool:
@@ -139,6 +139,17 @@ class CodexHarness(EnvironmentHarness):
             "turn can finish and later updates start new turns; or run `leaf "
             "page close <page>` if the page is done."
         )
+
+
+def chat_exists(record: dict | None) -> bool:
+    """Whether the validated native chat source still exists.
+
+    The canonical session record owns the source path; `owner` stores only the
+    kind of owner. Codex preserves that source across instance unloads, moves it
+    on archive and removes it on delete. Missing source evidence owns nothing.
+    """
+    source = record.get("transcript_path") if record else None
+    return source is not None and Path(source).is_file()
 
 
 def codex_home() -> Path:

@@ -115,9 +115,6 @@
 .lf-margin-more {
   letter-spacing: 0.04em;
 }
-.lf-margin-options [data-lf-margin-entry-overflow] {
-  display: none;
-}
 /* Seating measures the whole tap target. A pin's marker draws a smaller paper
    face within it; its margin reserves the reach in the row, including among pins. */
 .lf-margin-cluster[data-lf-place="pin"] {

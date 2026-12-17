@@ -64,6 +64,7 @@ from render_harness import (
     gesture_writes,
     judge_watches,
     leaf_page,
+    mode_exit,
     open_page,
     open_threads,
     pane_scroll_behavior,
@@ -79,7 +80,6 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
-    stance_exit,
     stored_draft,
     stored_draft_text,
     told,
@@ -1138,7 +1138,7 @@ ROWS_ON = """([target]) => {
   const at = document.getElementById(target).getBoundingClientRect().top;
   window.__rows ??= new Map();
   return [...document.querySelectorAll('[data-lf-margin-for]')]
-    .filter((row) => row.lfTarget?.id === target)
+    .filter((row) => row.dataset.lfMarginFor === target)
     .map((row) => {
       if (!window.__rows.has(row)) window.__rows.set(row, window.__rows.size);
       return [window.__rows.get(row), Math.round(row.getBoundingClientRect().top - at)];
@@ -1331,7 +1331,7 @@ def test_a_pointed_row_is_announced_where_it_stands_and_by_its_words(browser, se
     point_a_comment(page, "Why this line?")
     row_for = page.evaluate(
         """() => [...document.querySelectorAll('[data-lf-margin-for]')]
-          .find((host) => host.lfTarget?.id === 'whole').dataset.lfMarginFor"""
+          .find((host) => host.dataset.lfMarginFor === 'whole').dataset.lfMarginFor"""
     )
     marker = page.locator(f'[data-lf-margin-for="{row_for}"] > .lf-margin-marker')
     marker.focus()
@@ -1461,7 +1461,7 @@ def test_comments_pointed_within_one_line_share_its_row(browser, serve, case):
         # Named by the row's words as the page reads them, one cell apart from the next.
         name = page.evaluate(
             """() => [...document.querySelectorAll('[data-lf-margin-for]')]
-              .find((host) => host.lfTarget?.id === 'within')
+              .find((host) => host.dataset.lfMarginFor === 'within')
               .querySelector('.lf-margin-marker').getAttribute('aria-label')"""
         )
         assert "“Row 30 first cell Row 30" in name, name
@@ -3036,7 +3036,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     page.keyboard.press("Escape")
     expect(composer).to_be_hidden()
 
-    exit_mode = stance_exit(page)
+    exit_mode = mode_exit(page)
     exit_mode.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
     page.locator(".lf-fp-leaf").click()
@@ -3073,7 +3073,7 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
     """Leaf's own surfaces stay Leaf's where a widget seats them.
 
     A diff seats a thread beside its line, inside page content, where the page's presses
-    are the mode's; so does the response bar it seats in its own outlet. The thread's
+    are the mode's; so does the comment box it seats in its own outlet. The thread's
     reply box still takes the caret and sends a reply. It stands in the diff's shadow
     tree, so the press is read where it lands rather than at the host it is retargeted
     to."""

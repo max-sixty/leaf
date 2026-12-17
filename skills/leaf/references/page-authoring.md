@@ -74,9 +74,11 @@ vocabulary describe the layer as a whole.
 
 ## Style the page
 
-Write a complete HTML document with a title, a meta description for link
-previews, an explicit `<head>` and an explicit `<body>`. Leaf supplies the
-viewport, runtime and selected themes. Close custom tags explicitly.
+Write a complete HTML document with a `<title>`, a meta description for link
+previews, an explicit `<head>` and an explicit `<body>`. Keep the `<title>` to a few
+words, about 24 characters, so a browser tab shows it whole, and put the full headline
+or question in `<h1>`. Leaf supplies the viewport, runtime and selected themes. Close
+custom tags explicitly.
 
 Write CSS in `<style>`. A theme gives ordinary HTML a coordinated
 look that page styles can override. Without one, start from browser defaults.

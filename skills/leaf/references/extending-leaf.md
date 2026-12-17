@@ -290,11 +290,11 @@ verbs.
 ## Reading the page and content helpers
 
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
-`readObligations(get, regionId)`, `readThreads(get, regionId)`, `sourceText`, and
-`sourceInline` inside atoms/queries, and use `says`, `named`, `data-body.js`, or
-`phrasing` inside `Mount`s and `Command`s so generated `data-lf-gen` chrome is excluded;
-`drawnFrom(element)` gives the `Source` an element was drawn from. `nameOf`,
-`anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
+`readObligations(get, regionId)`, `readThreads(get, regionId)`, `readUndo(get, regionId)`
+(undo label or null; `TakeBack.make({})` undoes it), `sourceText`, and `sourceInline` in
+atoms/queries; use `says`, `named`, `data-body.js`, or `phrasing` in `Mount`s/`Command`s to
+exclude `data-lf-gen` chrome. `drawnFrom(element)` gives an element's `Source`.
+`nameOf`, `anchorLabel`, `named`, `answerWords`, `sourceInline`, and `work.*.detail` return
 `Inline` (see `/runtime/lib/inline.js`). Mark generated page words with `data-lf-said`.
 On a generated view holder (`data-lf-gen` on `[data-lf-views]`/`[data-lf-view-members]`),
 search reads its active view; quotes without `datum` resolve only in its first view,
@@ -341,7 +341,7 @@ key listeners, and add margin entries with `Contribute({ margin })`:
   editor or third-party tree), apply `keys.field` attributes to it whenever they change
   to attach the scope (taking priority over typing keys) and set `aria-keyshortcuts`.
 - **Save**: bind `Mod+s` to Save in editors modifying existing content; leave `Mod+s` to
-  the browser in composers for new comments or replies.
+  the browser in comment boxes for new comments or replies.
 
 Asking widgets (`awaits`) mark answer rows `decision: true` with `recommended`, `chosen`,
 and `commits` from Model: On Me offers them as buttons, and their `contextKeys` (such as
@@ -471,26 +471,24 @@ schemes (such as `reading`), check both in the screenshots `page check --render`
 
 ### Leaf's chrome
 
-Chrome inherits the tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`), colour
-scheme, and text direction set on `:root` or `body`. It ignores other page rules, except
-rules heavier than a single class (`body.dark button`) or inside a cascade layer — which
-also style chrome unless their selectors target the page's own elements. To restyle one
-chrome surface, target its public `part`:
+Chrome inherits role tokens, colour scheme, and text direction from `:root` or `body`. It
+ignores other page rules unless heavier than one class (`body.dark button`) or in a
+cascade layer — scope those to page elements. Target a chrome surface by its `part`:
 
-| Part       | Surface                                             |
-| ---------- | --------------------------------------------------- |
-| `panel`    | the floating panel at the window's foot             |
-| `card`     | a thread card                                       |
-| `composer` | the comment box, and the choices a selection offers |
+| Part          | Surface                                             |
+| ------------- | --------------------------------------------------- |
+| `panel`       | the floating panel at the window's foot             |
+| `card`        | a thread card                                       |
+| `comment-box` | the comment box, and the choices a selection offers |
 
-Set tokens on `[part~="panel"|"card"|"composer"]` from any sheet (redeclare `--lf-card`
-beside `--lf-paper`, and `--lf-focus-ring` beside `--lf-ok`). Put non-token rules in
-`chrome.css`: Leaf nests them inside `.lf-chrome` above its own rules (use `&` for outer
-selectors such as `html.dark & [part~="panel"]`). `ThreadCards` threads sit outside
-chrome.
+Set role tokens (`--lf-paper`, `--lf-ink`, `--lf-accent`, `--lf-ok`, `--lf-r`,
+`--lf-sans`) on those parts from any sheet; Leaf derives each part's surfaces, neutrals,
+tints, focus ring, corners, and fonts locally, so derived tokens like `--lf-card` set
+only on `:root` do not reach them (set those on the parts too). Put non-token rules in
+`chrome.css` (nested in `.lf-chrome`; use `&` for outer selectors like
+`html.dark & [part~="panel"]`). `ThreadCards` sit outside chrome.
 
 ## Pages without Leaf
 
-Widget modules run only with Leaf's runtime (served pages or exports including it). For
-a standalone copy without Leaf (to attach or host elsewhere), run `leaf page export`
+Widgets need Leaf's runtime. For a standalone HTML copy, run `leaf page export`
 (`serving-pages.md`, "Exported files"); it preserves what each widget drew.

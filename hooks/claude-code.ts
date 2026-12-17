@@ -2,14 +2,14 @@
  * Leaf's Claude Code hooks module: the runner of Leaf's hooks (`hook`), the band above
  * the prompt that shows the session's pages, the drawing of Leaf's own rows in the
  * conversation, the limit on how long a foreground command holds the turn while the
- * session holds a page (`limitSteps`), and the carrier of the model calls Leaf asks
+ * session holds a page (`limitSteps`), and the runner of the model calls Leaf asks
  * of the session (`carry`): forks of the conversation, both light ones, such as the
  * turn-end check's
- * and the one that writes the agent's working line on a thread's waiting messages,
+ * and the one that writes the agent's progress message on a thread's waiting messages,
  * and spawn forks, such as the one that repairs a page's stale passages, and
  * completions on the session's model, such as a thread's title. Leaf's Python decides
  * each one and what its result means, as instructions the module runs and reports on
- * (`src/leaf/agents/carrier.py`, whose header holds that contract), so a change to
+ * (`src/leaf/agents/instructions.py`, whose header holds that contract), so a change to
  * Leaf's forks needs no change here. The module adds what only it sees: the tool calls
  * the main thread is running (`running`), the main thread's last request
  * (`lastStep`), and the end of a main-loop turn (`turnEnded`) and of a spawn fork
@@ -37,7 +37,7 @@
  * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
  * or the session ends: its diagnostic goes to the transcript (`pause`) and the
  * band says Leaf paused. A report of an instruction that fails is that
- * instruction's own failure (`carrier.py`) and pauses nothing, and a manual `leaf`
+ * instruction's own failure (`instructions.py`) and pauses nothing, and a manual `leaf`
  * command still runs. The background watch registered beneath runs only on a
  * payload a running module marked (`leaf_module`), since without one nothing would
  * deliver what it wakes for (`background-watch.py`).
@@ -60,7 +60,7 @@
  * (measured at 2.1.335). Claude Code neither tells the main thread of an agent a
  * plugin spawned nor wakes it as the agent ends, in an interactive session as under
  * `claude -p` (measured at 2.1.334, and for a spawn fork at 2.1.335), so Leaf tells
- * the agent what its fork did (`carrier.py`). A reload of the module while a spawn fork runs
+ * the agent what its fork did (`instructions.py`). A reload of the module while a spawn fork runs
  * forgets it: the fork runs on, and its answer reaches no one, as a light fork's in
  * flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
@@ -115,7 +115,7 @@
  * The band has a line for each live page the session works on with the user, which
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
- * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's Leaf panel
+ * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
  * gives its leaf, a link to the page, how much is On the user with the name of the
  * first of it, the agent's status, and how many threads hold words the user hasn't
  * read. These are the marks the panel makes, its count over the leaf and its dot
@@ -233,7 +233,7 @@ type Leaf = {
   };
 };
 
-// An instruction Leaf gives the module (`src/leaf/agents/carrier.py`, whose header holds the
+// An instruction Leaf gives the module (`src/leaf/agents/instructions.py`, whose header holds the
 // contract): its id, unique among the session's; what to run (`do`); the basis the
 // module hands back untouched with each report of it; and the `request` the module
 // passes as it stands to the call `do` names.
@@ -254,7 +254,7 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 type Listing = { pages: Leaf[]; do: Instruction[]; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
-// (`activity.py`), in Claude Code's theme: the tone the page's Leaf panel paints its
+// (`activity.py`), in Claude Code's theme: the tone the page's floating panel paints its
 // leaf (`.lf-dot` in chrome.css, `toneOf` in state/activity-words.js), muted where no
 // session holds the page or the agent closed it.
 function toneOf({ presence, state }: Leaf["activity"]) {
@@ -370,7 +370,7 @@ const SESSION_END_TIMEOUT_MS = 3_000;
  * the module's launches. One that runs out of `timeoutMs`, as on a loaded machine, or
  * that the event's hooks were cancelled under (`signal`), as Escape cancels a
  * prompt's, misses its event alone, and the next event's hook tries again; Leaf's
- * receipt finds that its context never entered (`delivery.confirm_entered`). */
+ * ack finds that its context never entered (`delivery.confirm_entered`). */
 async function hook(
   $: EngineInterface,
   args: string[],
@@ -666,7 +666,7 @@ async function carry(
 /** Run `instruction`, report what it came to, and carry what Leaf answers with, whose
  * line goes to the debug log, since the user meets none of this but as the agent's.
  * Where Leaf's step fails, the module reports the instruction once more as failed,
- * marked as Leaf's own failure (`carrier.py`). */
+ * marked as Leaf's own failure (`instructions.py`). */
 async function runInstruction(
   $: EngineInterface,
   session: string,
@@ -699,7 +699,7 @@ async function runInstruction(
   await carry($, session, answer?.do);
 }
 
-/** What running `instruction` came to, as its report gives it (`carrier.py`). */
+/** What running `instruction` came to, as its report gives it (`instructions.py`). */
 async function perform(
   $: EngineInterface,
   instruction: Instruction,
@@ -811,7 +811,7 @@ async function resends($: EngineInterface) {
 }
 
 /** Fork the conversation lightly with Leaf's `request`, as Leaf wrote it
- * (`carrier.light_fork`), and
+ * (`instructions.light_fork`), and
  * what Leaf notes of the fork: its `answer`, or why it gave none (`failed`, a thrown
  * error included), with its time, its usage, and what it resent of the main thread's
  * conversation (`resent`, `resends`). `$.model.fork` resends it with the main thread's
@@ -890,7 +890,7 @@ const spawned = new Map<string, (ran: Record<string, unknown>) => void>();
 
 /** Start a spawn fork, a fork of the conversation that runs in the background with
  * the session's tools and permissions, on Leaf's `request`, as Leaf wrote it
- * (`carrier.spawn_fork`), and what Leaf notes of it once it ends, at its own
+ * (`instructions.spawn_fork`), and what Leaf notes of it once it ends, at its own
  * `turn.complete`: its `answer`, or why there is none (`failed`), with its usage and
  * time. In a permission mode outside `UNASKED_MODES` it starts none and says so. */
 async function spawnFork(

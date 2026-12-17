@@ -9,7 +9,7 @@ incarnation cannot inherit it; the server lease decides whether any row exists.
 Deleting every row only hides neighbors until their next maintenance look. No
 server removes its own row, since a server can die without a last word; the reader
 that finds a readable row's server lease unheld deletes it
-(`presence.other_leaves`).
+(`presence.other_pages`).
 
 A per-page producer checks this page's inputs and live harness, process and waiter
 facts every presence-cache interval, at the fold's next transition, or immediately
@@ -22,9 +22,8 @@ A change in those facts is also how the server learns that the claimant's turn w
 interrupted, which runs no hook, so the producer then messages a claimant whose
 interrupted turn left input nothing will carry (`wake.wake_interrupted`). Each refresh
 also dispatches model title inference (`thread_titles.title_untitled_threads`) for open
-untitled threads once the claimant's inference carrier is ready, so a session's first
-page whose follower starts after `leaf server start` or `leaf page claim` still gets
-model titles.
+untitled threads once the claimant can answer, so a session's first page whose
+follower starts after `leaf server start` or `leaf page claim` still gets model titles.
 The lifetime supervisor runs independently: a page writer holding the transaction
 must never prevent a stop. A failure in row publication is recorded in
 `observations.jsonl` (`row_publication_failed`), once while its traceback repeats

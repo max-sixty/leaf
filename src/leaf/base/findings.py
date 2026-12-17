@@ -14,9 +14,10 @@ note a command gives beside its result, such as why a `leaf wait` ended. Each is
 produced where it is detected, the browser probes and sensors included, which return
 records rather than sentences, and its words are written here and nowhere else. A
 command prints `finding.json()`, its words as `text`, in its result's `findings`
-(`note`), as the event door's refusal answer carries it, and a failing test prints
-the words; every
-other reader, the gate's retry policy and the suite among them, reads the fields.
+(`note`), as the event door's refusal answer carries it, unless it ran in a session
+whose agent hears its notes at its next step (`agent_queue.tell`), and a failing
+test prints the words; every other reader, the gate's retry policy and the suite
+among them, reads the fields.
 
 - `code` names what was found, and decides the words and whether it refuses
   (`_TEXT`).
@@ -171,29 +172,39 @@ class Finding:
 # What the running command has noted for the record it prints (`hold`), or None
 # where no record will carry a note.
 _held: list[Finding] | None = None
+# What may take those notes from a record that succeeds (`hold`), or None.
+_told: Callable[[dict, list[Finding]], bool] | None = None
 
 
-def hold() -> None:
+def hold(told: Callable[[dict, list[Finding]], bool] | None = None) -> None:
     """Keep what the running command notes for the record it prints on stdout
-    (`with_held`), from now until that record is printed."""
-    global _held
-    _held = []
+    (`with_held`), from now until that record is printed. `told` may take the notes
+    from a record that succeeds, given the record and the notes, and says whether it
+    took them, as the agent queue does for a command run in a session
+    (`agent_queue.tell`)."""
+    global _held, _told
+    _held, _told = [], told
 
 
 def release() -> list[Finding]:
     """Stop keeping notes, so each later one prints on stderr, and return those
     kept so far."""
-    global _held
-    held, _held = _held or [], None
+    global _held, _told
+    held, _held, _told = _held or [], None, None
     return held
 
 
-def with_held(record: dict) -> dict:
+def with_held(record: dict, *, failed: bool = False) -> dict:
     """`record` with what the command has noted added to its `findings`, as the
-    command prints it on stdout (`cli`). A note after this prints on stderr, since no
-    record is left to carry it, as one noted by a process that prints no record,
-    such as a hook, a stream or a server, does."""
+    command prints it on stdout (`cli`), unless `hold`'s `told` takes the notes. It
+    is offered them only where the command has not `failed`: a failing command's
+    notes say why it failed, so they stay with its answer. A note after this prints
+    on stderr, since no record is left to carry it, as one noted by a process that
+    prints no record, such as a hook, a stream or a server, does."""
+    told = _told
     if not (held := release()):
+        return record
+    if not failed and told is not None and told(record, held):
         return record
     return record | {
         "findings": [*record.get("findings", []), *(f.json() for f in held)]
@@ -201,9 +212,9 @@ def with_held(record: dict) -> dict:
 
 
 def note(*found: Finding) -> None:
-    """Say each finding beside a command's result: in the `findings` of the record
-    it prints (`with_held`), or as a JSON line on stderr where none will print. A
-    finding the record already holds, as from a check run twice, is said once."""
+    """Say each finding beside a command's result: with the record it prints
+    (`with_held`), or as a JSON line on stderr where none will print. A finding
+    the command already noted, as from a check run twice, is said once."""
     if _held is not None:
         _held.extend(f for f in dict.fromkeys(found) if f not in _held)
         return
@@ -323,38 +334,6 @@ def _explained(console: list[dict]) -> str:
 
 def _visual_problem(problem: dict) -> str:
     return f"named parts its prefixes do not admit {', '.join(problem['parts'])}"
-
-
-def _squeezed(at: str, v: dict) -> str:
-    # A column is named by its heading, or by its place where it has none.
-    columns = [
-        c
-        | {
-            "name": f'"{c["heading"]}"'
-            if c["heading"] is not None
-            else f"column {i + 1}"
-        }
-        for i, c in enumerate(v["columns"])
-    ]
-    wraps = [c for c in columns if c["wraps"]]
-    top = max(c["width"] for c in columns)
-    widest = next(
-        (c for c in columns if c["width"] == top and c["wraps"]),
-        next(c for c in columns if c["width"] == top),
-    )
-    return (
-        f"{at} scrolls {v['scrolls']}px sideways: "
-        + ", ".join(f"{c['name']} wraps at {c['width']}px" for c in wraps)
-        + (
-            ""
-            if widest["wraps"]
-            else f" beside {widest['name']} at {widest['width']}px"
-        )
-        + " — every column stays in reach, so what this costs the reader is the"
-        " wrapped cells' words a few to a line; an identifier in <code> breaks inside"
-        " its cell, and a shorter word in the widest column gives the rest the measure,"
-        " while hiding a column at this width takes its facts from the reader"
-    )
 
 
 def _preview_shift(at: str, v: dict) -> str:
@@ -937,7 +916,6 @@ _TEXT = {
         " the page's room; to set an aside beside it in the margin, keep it on the"
         ' column (page-layout.md, "Document flow")'
     ),
-    "squeezed-table": _squeezed,
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
         f"{at} draws labels below {v['threshold']}px, {v['labels']} at"
@@ -2427,15 +2405,15 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
-    # `page release` over a readable page that still has unread input, owed answers,
-    # or open to-dos (`hosting.cmd_release`):
+    # `page release` over a readable page that still has unacknowledged input, owed
+    # answers, or open to-dos (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (
         f"released {v['page']} with "
         + ", ".join(
             part
             for part in (
-                f"{v['pending']} unread update{'s' if v['pending'] != 1 else ''}"
-                if v["pending"]
+                f"{v['unacknowledged']} unacknowledged event{'s' if v['unacknowledged'] != 1 else ''}"
+                if v["unacknowledged"]
                 else "",
                 f"{v['owed']} owed answer{'s' if v['owed'] != 1 else ''}"
                 if v["owed"]
@@ -2448,12 +2426,10 @@ _TEXT = {
         )
         + f" still on it; run `leaf page claim {v['page']}` to take it back"
     ),
-    # `delivery read` (single/final part without `--no-ack`) or `delivery ack`
-    # confirming receipt of a delivery (`delivery_ack.confirm_delivery`):
+    # `delivery read` acknowledging a delivery's single or final part
+    # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
-        if v.get("auto")
-        else f"delivery {v['delivery']} acknowledged"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
@@ -2709,31 +2685,12 @@ _TEXT = {
             " its anchor cannot be moved or detached"
         ),
     ),
-    "undeclared-answer": _refuses(
-        _OWED,
-        lambda at, v: (
-            "say what the answer leaves: --done when it delivers what was asked, --todo"
-            " TITLE when it promises work it doesn't deliver, or --obligation when it needs"
-            " the user's next move"
-            + (
-                f"; or let the <{v['tag']} id={v['id']!r}> in the text ask in its place,"
-                f" which it does with {v['needs']}"
-                if v
-                else " (a widget in the text may also ask)"
-            )
-        ),
-    ),
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
             "--resolve closes the thread and cannot be combined with --obligation,"
             " --todo, --ephemeral, or a widget that asks"
         ),
-    ),
-    "obligation-omitted-for-widget": lambda at, v: (
-        "omitted bare `--obligation` because "
-        + (f"<{v['tag']} id={v['id']!r}>" if v.get("id") else f"<{v['tag']}>")
-        + " in the message already puts this ask on On Me"
     ),
     "detail-field": _refuses(
         _PLAIN, lambda at, v: f"detail fields are name=value, got {v['field']!r}"

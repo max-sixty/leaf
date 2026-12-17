@@ -501,7 +501,7 @@ def test_a_margin_message_copy_keeps_its_edge_when_send_motion_ends(browser, ser
 
 
 def test_every_message_says_when_it_was_said(browser, serve):
-    """Every message in a thread says when it was said (state/presence.js, `Said`): replies
+    """Every message in a thread says when it was said (state/clock.js, `Said`): replies
     hours apart three days ago each read their own time of day and day, as the reader's
     locale writes them, where an age would read "3d ago" over all of them, and a reply
     written now reads "just now", where its time of day would read like any other."""
@@ -1079,7 +1079,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
     (package / "chrome.css").write_text(
         '[part~="panel"] { font-family: cursive; --lf-r: 0px; }'
         'html & [part~="card"] { --lf-r: 5px; }'
-        '@media screen { [part~="composer"] { letter-spacing: 3px; } }'
+        '@media screen { [part~="comment-box"] { letter-spacing: 3px; } }'
         "p { color: rgb(255, 0, 0); }"
         "body:has(&) { border-top: 9px solid rgb(255, 0, 0); }"
     )
@@ -1092,7 +1092,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
                     "<h1>t</h1><p>Words.</p>",
                     head='<style>[part~="panel"] { font-family: fantasy;'
                     " color: rgb(0, 128, 0); --lf-ink: rgb(1, 2, 3); }"
-                    '[part~="composer"] { --lf-sans: monospace; }</style>',
+                    '[part~="comment-box"] { --lf-sans: monospace; }</style>',
                 ),
                 packages=(package,),
             )
@@ -1105,8 +1105,8 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
             family: cs(panel).fontFamily,
             color: cs(panel).color,
             corner: cs(panel.querySelector('.lf-fp-card')).borderTopLeftRadius,
-            composer: cs(document.querySelector('[part~="composer"]')).letterSpacing,
-            font: cs(document.querySelector('[part~="composer"]'))
+            composer: cs(document.querySelector('[part~="comment-box"]')).letterSpacing,
+            font: cs(document.querySelector('[part~="comment-box"]'))
                 .getPropertyValue('--lf-font-message').trim().split(' ').at(-1),
             card: cs(document.querySelector('.lf-chrome [part~="card"]'))
                 .getPropertyValue('--lf-r').trim(),
@@ -1130,6 +1130,113 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
         "body": "0px",
     }, faces
     assert faces["prose"] != "rgb(255, 0, 0)", faces
+
+
+def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
+    """Setting only `--lf-paper` and `--lf-accent` on `[part~="panel"]` derives the
+    panel's colour and surface palette in both schemes (`styles/tokens.css`): "Me"
+    message strips (`--lf-card`) stay strictly lighter than agent strips (`--lf-paper`),
+    `--lf-accent-tint` follows the part's purple accent rather than `:root`'s blue `ui`
+    theme, `--lf-ok-wash` mixes against achromatic lightness so picked controls stay
+    green, `ui`'s `--lf-code-inline-bg: none` still reaches the panel, and role tokens
+    on `[part~="comment-box"]` also derive `--lf-font-message` and `--lf-r-s` on the
+    inline composer seated inside the panel while keeping the panel's tinted surface."""
+    url = serve(
+        leaf_page(
+            "Tinted panel",
+            "<h1>Tinted panel</h1><p id='lede'>A page with tinted chrome.</p>",
+            head=(
+                '<style>[part~="panel"] {'
+                " --lf-paper: light-dark(#f2effc, #1d1931);"
+                " --lf-accent: light-dark(#5b3fd6, #a994ff);"
+                " }"
+                '[part~="comment-box"] { --lf-sans: monospace; --lf-r: 20px; }</style>'
+            ),
+        ).replace("<body>", '<body data-annotations="page">', 1),
+        packages=("ui",),
+        reading=False,
+    )
+    root = panel_comment(serve.page_dir, "A user note on the tinted panel.")
+    append_agent_reply(serve.page_dir, root, "An agent reply on the tinted panel.")
+    page = open_page(browser, url)
+    card = open_panel_thread(page, root)
+    expect(card.locator('.lf-msg[data-lf-author="user"]')).to_be_visible()
+    expect(card.locator('.lf-msg[data-lf-author="agent"]')).to_be_visible()
+
+    luma = lambda rgb: 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        rendered(page)
+        colours = card.evaluate("""card => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext('2d', {willReadFrequently: true});
+            const rgb = value => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = value;
+                ctx.fillRect(0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+            };
+            const tokenOn = (host, name) => {
+                const probe = host.appendChild(document.createElement('span'));
+                probe.style.color = `var(${name})`;
+                const colour = getComputedStyle(probe).color;
+                probe.remove();
+                return rgb(colour);
+            };
+            const panel = document.querySelector('[part~="panel"].lf-floating-panel');
+            const userStrip = card.querySelector('.lf-msg[data-lf-author="user"]');
+            const agentStrip = card.querySelector('.lf-msg[data-lf-author="agent"]');
+            return {
+                userStrip: rgb(getComputedStyle(userStrip).backgroundColor),
+                agentStrip: rgb(getComputedStyle(agentStrip).backgroundColor),
+                panelOkWash: tokenOn(panel, '--lf-ok-wash'),
+                panelAccentTint: tokenOn(panel, '--lf-accent-tint'),
+                inlineCodeBg: getComputedStyle(panel)
+                    .getPropertyValue('--lf-code-inline-bg')
+                    .trim(),
+            };
+        }""")
+        user_rgb = colours["userStrip"]
+        agent_rgb = colours["agentStrip"]
+        assert luma(user_rgb) > luma(agent_rgb), (scheme, colours)
+        assert user_rgb[2] > user_rgb[0] > user_rgb[1], (scheme, colours)
+
+        ok_r, ok_g, ok_b = colours["panelOkWash"]
+        assert ok_g > ok_r and ok_g > ok_b, (scheme, colours)
+
+        p_acc_r, p_acc_g, p_acc_b = colours["panelAccentTint"]
+        assert p_acc_b > p_acc_r > p_acc_g, (scheme, colours)
+
+        assert colours["inlineCodeBg"] == "none", (scheme, colours)
+
+    select_words(page, "#lede")
+    page.keyboard.press("c")
+    inline_composer = page.locator(
+        '.lf-fp-response [part~="comment-box"][data-lf-presentation="inline"]'
+    )
+    expect(inline_composer).to_be_visible()
+    composer_tokens = inline_composer.evaluate("""el => {
+        const cs = getComputedStyle(el);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d', {willReadFrequently: true});
+        const probe = el.appendChild(document.createElement('span'));
+        probe.style.color = 'var(--lf-card)';
+        ctx.fillStyle = getComputedStyle(probe).color;
+        ctx.fillRect(0, 0, 1, 1);
+        probe.remove();
+        return {
+            font: cs.getPropertyValue('--lf-font-message').trim().split(' ').at(-1),
+            rSmall: cs.getPropertyValue('--lf-r-s').trim(),
+            cardRgb: [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)],
+        };
+    }""")
+    assert composer_tokens["font"] == "monospace", composer_tokens
+    assert composer_tokens["rSmall"] == "calc(20px / 2)", composer_tokens
+    c_r, c_g, c_b = composer_tokens["cardRgb"]
+    assert c_b > c_r > c_g, composer_tokens
 
 
 def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):

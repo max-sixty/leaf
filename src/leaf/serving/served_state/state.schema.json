@@ -147,7 +147,7 @@
             {
               "type": "object",
               "properties": {
-                "state": { "enum": ["busy", "waiting", "idle"] },
+                "state": { "enum": ["busy", "terminal", "idle"] },
                 "since": { "type": "string" }
               },
               "required": ["state", "since"],
@@ -157,11 +157,11 @@
           ]
         },
         "cursor": {
-          "description": "The acknowledgement cursor, the greatest `through` a `receipt` in the log holds: the updates through it reached their durable consumer.",
+          "description": "The acknowledgement cursor, the greatest `through` an `ack` in the log holds: the updates through it reached their durable consumer.",
           "type": "integer"
         },
-        "pending": {
-          "description": "How many of the user's events past the cursor the agent hasn't taken in.",
+        "user_unacknowledged": {
+          "description": "How many of the user's events past the cursor the agent hasn't acknowledged.",
           "type": "integer"
         },
         "agent": {
@@ -205,7 +205,7 @@
           "type": ["string", "null"]
         },
         "activity": {
-          "description": "Where the agent's work on the whole page stands (`activity.py`), which the Leaf panel reads.",
+          "description": "Where the agent's work on the whole page stands (`activity.py`), which the floating panel reads.",
           "$ref": "#/$defs/Activity"
         },
         "workflows": {
@@ -284,7 +284,7 @@
         "session_alive",
         "live_turn",
         "cursor",
-        "pending",
+        "user_unacknowledged",
         "agent",
         "claim_session",
         "session_name",
@@ -436,15 +436,15 @@
           "anyOf": [{ "$ref": "#/$defs/WorkKind" }, { "type": "null" }]
         },
         "counts": {
-          "description": "The answers the agent owes, each counted once: as `unseen` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
+          "description": "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
           "type": "object",
           "properties": {
             "running": { "type": "integer" },
             "waiting": { "type": "integer" },
             "stalled": { "type": "integer" },
-            "unseen": { "type": "integer" }
+            "undelivered": { "type": "integer" }
           },
-          "required": ["running", "waiting", "stalled", "unseen"],
+          "required": ["running", "waiting", "stalled", "undelivered"],
           "additionalProperties": false
         },
         "ts": { "type": ["string", "null"] },
@@ -472,8 +472,8 @@
       "additionalProperties": false
     },
     "WorkKind": {
-      "description": "The step a harness observed the agent taking: working, or waiting on the user in its own window in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
-      "enum": ["working", "awaiting_user"]
+      "description": "The step a harness observed the agent taking: `working`, or `terminal`, waiting on the user in its own terminal in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
+      "enum": ["working", "terminal"]
     },
     "WorkflowLine": {
       "description": "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.workflow`); a failed delivery has neither.",
@@ -515,8 +515,8 @@
         },
         "state": { "$ref": "#/$defs/WorkflowState" },
         "reason": { "$ref": "#/$defs/WorkReason" },
-        "seen": {
-          "description": "Whether a turn of the agent's has taken it in: a harness opened it into one, or the agent started or began answering it.",
+        "taken_in": {
+          "description": "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
           "type": "boolean"
         },
         "ts": { "type": ["string", "null"] },
@@ -582,7 +582,7 @@
         "obligation",
         "state",
         "reason",
-        "seen",
+        "taken_in",
         "ts",
         "delivery_seq",
         "delivery_session",
@@ -995,7 +995,7 @@
               "value": {
                 "description": "The record of the action as it stands, which the browser folds rather than the event's own detail: a version that rewrote a member of the set an `attribute` record holds leaves the set without that member."
               },
-              "scope": { "enum": ["document", "thread"] },
+              "scope": { "enum": ["page", "thread"] },
               "restated": { "type": "array", "items": { "type": "string" } },
               "rank": {
                 "description": "The rank a revision since this move's own translated it to (`projection.translated_ranks`), which places its unit in place of its detail's rank; null where none did.",
@@ -1142,7 +1142,7 @@
           "description": "Whether the answer its source takes stands on it (`standing.answered`): the user's own answer to a question, or the reply to an update, and not an end the agent recorded.",
           "type": "boolean"
         },
-        "seen": {
+        "taken_in": {
           "description": "On an update: whether a turn of the agent's has taken it in.",
           "type": "boolean"
         },
@@ -1232,7 +1232,7 @@
               ]
             }
           },
-          "required": ["seen", "workflow"]
+          "required": ["taken_in", "workflow"]
         },
         {
           "properties": {
@@ -1687,7 +1687,7 @@
       "additionalProperties": false
     },
     "LivePage": {
-      "description": "One of the machine's other live pages, as its own server publishes its compact row (`server_rows.py`), named by `page_key` and linked by `url` (`presence.other_leaves`). A row is open: a neighbor's Leaf may publish fields this one ignores.",
+      "description": "One of the machine's other live pages, as its own server publishes its compact row (`server_rows.py`), named by `page_key` and linked by `url` (`presence.other_pages`). A row is open: a neighbor's Leaf may publish fields this one ignores.",
       "type": "object",
       "properties": {
         "page_key": { "type": "string" },

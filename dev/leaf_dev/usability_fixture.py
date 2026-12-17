@@ -2,7 +2,7 @@
 
 The evaluator installs this developer module beside the selected arm and invokes
 it in that arm's isolated state home. Fixtures cross real admission, response and
-receipt boundaries; they do not write a synthetic event log.
+ack boundaries; they do not write a synthetic event log.
 """
 
 import json

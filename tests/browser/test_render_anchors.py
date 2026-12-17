@@ -783,7 +783,7 @@ def test_the_comment_button_stands_on_no_control(browser, serve):
     than the floating response UI, handles it."""
     page = open_page(browser, serve(CLEAR_BELOW_PAGE))
     # Wide enough that the suggestion's row stands in the rail, beside the column the
-    # comment bar opens over: the room beside a column holds the rail from about 960px.
+    # comment box opens over: the room beside a column holds the rail from about 960px.
     resized(page, 1000, 900)
     box = page.locator("#replace").bounding_box()
     select(
@@ -1021,7 +1021,7 @@ def test_the_floating_response_bar_has_one_compact_face(browser, serve):
         )
     )
     assert "system-ui" in raised["font"], (
-        f"the response bar is set in the document's font: {raised['font']}"
+        f"the comment box is set in the document's font: {raised['font']}"
     )
     assert (
         page.locator(".lf-fab-bar .lf-compose-field").evaluate(
@@ -1125,7 +1125,7 @@ def test_escape_then_s_on_a_panel_thread_opens_the_target_picker(browser, serve)
     test sends `s` in the task after Escape.
 
     The write watch would report a second paint of the panel's row, as when the picker
-    painted its stance after `enterPageMode` had already drawn the row without it. That
+    painted its mode chip after `enterPageMode` had already drawn the row without it. That
     order no longer fails this test, so the test doesn't guard it."""
     url = serve(ADDRESSED_PAGE)
     for event in THREAD_OBLIGATIONS:
@@ -1373,7 +1373,7 @@ def test_a_click_on_a_mark_decides_once(browser, serve):
     """Opening a thread surface rewrites page-attached chrome, so anything that hit-tests
     the page afterward is testing geometry that may already have moved. Were two handlers
     each to ask where the pointer was, the second would miss the mark the first had just
-    opened and raise the response bar on top of it — and the element anchor that leaves
+    opened and raise the comment box on top of it — and the element anchor that leaves
     behind reads as composition in progress, which is what stops a page following new
     versions. The panel starts shut here because a panel already open is the case with
     no reflow."""
@@ -5324,6 +5324,15 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
+    # The marker stands where it can be pressed, not under the deck's sticky bar.
+    assert active_marker.evaluate(
+        """(marker) => {
+          const r = marker.getBoundingClientRect();
+          const hit = marker.getRootNode().elementFromPoint(
+            r.left + r.width / 2, r.top + r.height / 2);
+          return marker.contains(hit);
+        }"""
+    )
 
     # Opening card one's thread from the Threads panel reveals card one with both its
     # thread and On Me entries, and withholds card three.

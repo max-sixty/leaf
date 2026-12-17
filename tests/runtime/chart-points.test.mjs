@@ -165,6 +165,46 @@ test("a chart's data marks say their values unless the author picks others", () 
   assert.deepEqual(picked.points.map(said), [{ name: "y 0", detail: [] }]);
 });
 
+test("a mark's title channel keeps it tipped beside a tipped mark and without one", () => {
+  const rows = [
+    { x: 1, y: 2, label: "Day 1" },
+    { x: 2, y: 3, label: "Day 2" },
+  ];
+  const both = read({
+    marks: [
+      Plot.lineY(rows, { x: "x", y: "y", title: "label" }),
+      Plot.dot([{ x: 1.5, y: 3 }], { x: "x", y: "y", tip: true, title: () => "Peak" }),
+      Plot.dot([{ x: 3, y: 4 }], { x: "x", y: "y", title: null }),
+    ],
+  });
+  assert.deepEqual(both.points.map(said), [
+    { name: "Day 1", detail: [] },
+    { name: "Day 2", detail: [] },
+    { name: "Peak", detail: [] },
+  ]);
+  // Without its own `tip`, the titled line still picks along x while the dot reads both.
+  assert.deepEqual(
+    both.frames.map(({ kx, ky }) => [kx, ky]),
+    [
+      [1, 0.01],
+      [1, 1],
+    ],
+  );
+  // Setting title alone does not turn the chart opt-in, and a titled rule picks along y.
+  const open = read({
+    marks: [
+      Plot.lineY(rows, { x: "x", y: "y", title: "label" }),
+      Plot.dot([{ x: 3, y: 4 }], { x: "x", y: "y" }),
+      Plot.ruleY([0], { title: () => "Target" }),
+    ],
+  });
+  assert.deepEqual(
+    open.points.map((point) => said(point)?.name),
+    ["Day 1", "Day 2", "x 3", "Target"],
+  );
+  assert.deepEqual([open.frames[2]?.kx, open.frames[2]?.ky], [0.01, 1]);
+});
+
 // Where Plot drew each circle of `svg`, its facet's offset included, and whether a
 // reading's points stand there: within the half pixel Plot shifts a mark by for crisp
 // edges, which its pointer doesn't count either.

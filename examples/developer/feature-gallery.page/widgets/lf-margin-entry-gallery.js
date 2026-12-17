@@ -315,7 +315,7 @@ function sampleView(h, id, open, { sample, at }) {
               // in, or the agent is at work on it.
               state: sample.workflowState,
               reason: null,
-              seen: true,
+              taken_in: true,
               detail: "",
             }
           : null,

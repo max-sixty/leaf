@@ -1,17 +1,16 @@
 /* Contributed controls inside Thread messages' markup.
 
    They belong to the Thread's local flow whichever annotation presentation the
-   page selects. The shared control owner retains each native entry when its dynamic
-   target moves between a page annotation and a Thread. This owner only seats those
-   controls beside the currently connected target, after conversation commits. */
+   page selects. This owner seats the native controls the shared control owner keeps
+   (features/contribution-controls.js) beside the currently connected target, after
+   conversation commits; a user on one follows its entry to the margin's control when
+   the target moves to the page, and back. */
 import { kindWord } from "../readings/addressable-names.js";
 import { setChildren } from "../dom/dom-children.js";
 import { contributionEntries } from "./contributions.js";
 import {
-  activateContributionControl,
   clearContributionControls,
   materializeContributionControls,
-  presentContributionReceipts,
 } from "./contribution-controls.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
 import { holdFocus } from "../dom/focus-holds.js";
@@ -75,22 +74,8 @@ export function createInlineContributions({
         offers
           .filter((offered) => offered.reading.side === side)
           .sort((left, right) => compareContributions(left.model, right.model))
-          .flatMap((offered) => {
-            const materialized = materializeContributionControls(
-              offered.model,
-              "inline",
-              activateContributionControl,
-            );
-            return offered.reading.entries
-              .filter((entry) => entry.visible)
-              .map((entry) => {
-                const control = materialized(entry);
-                presentContributionReceipts(control, entry.workflowReceipt, false);
-                return control;
-              });
-          });
+          .flatMap((offered) => materializeContributionControls(offered.model));
       const nodes = [...controls("before"), ...controls("after")];
-      for (const node of nodes) node.removeAttribute("data-lf-margin-entry-primary");
       const restoreFocus = holdFocus(host);
       setChildren(host, nodes);
       restoreFocus?.();

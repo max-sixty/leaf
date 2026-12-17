@@ -24,7 +24,7 @@ kbd:where(:not(.lf-key-badge)) {
 code:where(:not([data-lf-formula])),
 samp,
 kbd {
-  background: var(--lf-code-inline-bg);
+  background: var(--lf-code-inline-bg, var(--lf-chip));
   border-radius: var(--lf-r-s);
   padding: var(--lf-code-inline-pad);
   font-size: var(--lf-code-inline-size);

@@ -6,7 +6,7 @@
  *
  * What is marked is a reading (`markReadingAtom`) of where placement stands each thread
  * and the comment box's anchor (records/thread/anchor-placement.js, `placedThread`,
- * `pendingPlacement`), the comment bar's target, and whether the annotations are hidden,
+ * `pendingPlacement`), the comment box's target, and whether the annotations are hidden,
  * all through `get`, so a thread placed again repaints as it is placed, with no pass of
  * the document behind it. `CommentMarks`, which the chrome draws (document-root.js),
  * paints it: each painting is a Subscription that stands while what it paints does,
@@ -119,7 +119,7 @@ type Passage = Readonly<{
  *  element parts each thread on an element stands on, which wear a contour only for a
  *  moment (the pointer on its row in Threads, the user in it); the surface each such
  *  element draws its contour on; the comment box's draft, as words or as an element,
- *  unless it draws; the comment bar's target; and whether the annotations are hidden. */
+ *  unless it draws; the comment box's target; and whether the annotations are hidden. */
 type MarkReading = Readonly<{
   passages: ReadonlyMap<string, Passage>;
   parts: ReadonlyMap<string, readonly Element[]>;
@@ -192,7 +192,7 @@ const markReadingAtom = Atom.make((get): MarkReading => {
           parts: targetElement(resolved) ? shownTargetParts(get, resolved) : [],
         }
       : null;
-  // The comment bar's target, while no box is open on it: an element it names, which
+  // The comment box's target, while no box is open on it: an element it names, which
   // takes a press.
   const active = draft.open ? null : get(barAnchor.atom);
   if (active?.section) followId(get, active.section);

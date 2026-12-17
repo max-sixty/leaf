@@ -24,6 +24,7 @@ from interact_support import (
     declared,
     delivered,
     entered_wait,
+    heard_next,
     inlined,
     last_deliverable_seq,
     serving,
@@ -427,14 +428,14 @@ def test_advice_alone_wakes_nobody_and_goes_with_what_next_reaches_the_agent(
     _, batch, shown = delivered(capsys)
     assert [e["id"] for e in shown] == [event["id"], comment["id"]]
     assert batch["handling"][shown[0]["handling"][0]].startswith("Leaf's render check")
-    # The receipt moved the cursor past it, so it reaches the agent once.
+    # The ack moved the cursor past it, so it reaches the agent once.
     assert event["id"] not in [e["id"] for e in deliverable(claimed)]
 
 
 def test_advice_wakes_nobody_once_what_came_with_it_is_answered(
     claimed, interactive, told, monkeypatch
 ):
-    """A comment the agent answered before its receipt still rides in the receipt
+    """A comment the agent answered before its ack still rides in the delivery
     batch, and the advice told beside it goes with it (`delivery.deliverable`). With
     the comment answered, advice is all that is left for the agent, and it wakes the
     session by none of the three routes: a watch between turns, the nudge a watch
@@ -646,7 +647,7 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
     """Targeted `leaf page state <page> <visual-id>` draws single-pass visual parts on
     demand and caches them in `render_reading.VISUALS` without overwriting the full
     render reading or launching a browser on whole-page `page state`. When saved source
-    is invalid, `page state` notes `source-not-activated` beside its JSON output."""
+    is invalid, `page state` notes `source-not-activated` for the agent's next step."""
     from click.testing import CliRunner
 
     from leaf.commands import cli as cli_model
@@ -692,7 +693,7 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
     assert json.loads(third.output)["widget"]["parts"] == DRAWN["flow"]["parts"]
     assert len(calls) == 2
 
-    # Invalid saved source notes `source-not-activated` (advice) beside `page state` output.
+    # Invalid saved source notes `source-not-activated` for the agent's next step.
     (claimed / "index.html").write_text("<lf-unknown>broken</lf-unknown>")
     for args in (
         ["page", "state", str(claimed)],
@@ -703,6 +704,7 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
         payload = json.loads(broken.output)
         if args[-1] != "flow":
             assert payload["source"]["error"] is not None
-        assert [(f["code"], f["severity"]) for f in payload.get("findings", [])] == [
-            ("source-not-activated", "advice")
-        ]
+        [noted] = heard_next()
+        assert noted.startswith(
+            "Leaf's note on `leaf page state`: saved index.html failed activation"
+        )

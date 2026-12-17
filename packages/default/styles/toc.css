@@ -247,7 +247,7 @@ lf-toc .lf-toc-start-says {
  * (`width >= 55rem`, giving at least 80px beside the 720px column: 56px start margin
  * plus 24px column padding) on a screen at least 30rem tall under a mouse, the map
  * fixes itself `--lf-sp-4 + --lf-focus-region-room` (32px) from the viewport's start
- * edge. Inside any tab set except a `flow="page"` one, whose panel starts at the prose,
+ * edge. Inside any view holder except a `flow="page"` one, whose panel starts at the prose,
  * `anchor(--lf-tab-panel self-start, 0px)` measures the same 32px inset from the open
  * panel's start edge (`tabs.css`), so placement never depends on how the column
  * positions itself. Being fixed, it holds still through scroll and rubber-band

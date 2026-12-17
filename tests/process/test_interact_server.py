@@ -146,7 +146,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
 ):
     tab = "1" * 32
     payload = {
-        "session": tab,
+        "tab": tab,
         "entries": [
             browser_observation(
                 "click", target="#approve", source="forged", ts="forged"
@@ -161,7 +161,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/interaction",
-            data=json.dumps({"session": tab, "entries": []}).encode(),
+            data=json.dumps({"tab": tab, "entries": []}).encode(),
         )[0]
         == 400
     )
@@ -176,7 +176,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
         assert (
             fetch(
                 f"{server}/api/interaction",
-                data=json.dumps({"session": tab, "entries": [entry]}).encode(),
+                data=json.dumps({"tab": tab, "entries": [entry]}).encode(),
             )[0]
             == 400
         )
@@ -185,13 +185,13 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/interaction",
-            data=json.dumps({"session": tab, "entries": [missing_time]}).encode(),
+            data=json.dumps({"tab": tab, "entries": [missing_time]}).encode(),
         )[0]
         == 400
     )
     # A clock past a double's range, which the browser and the Worker read as infinity.
     overflowing = json.dumps(
-        {"session": tab, "entries": [browser_observation("x")]}
+        {"tab": tab, "entries": [browser_observation("x")]}
     ).replace('"monotonic_ms": 10', '"monotonic_ms": 1e400')
     assert "1e400" in overflowing
     assert fetch(f"{server}/api/interaction", data=overflowing.encode())[0] == 400
@@ -207,7 +207,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/user-view",
-            data=json.dumps(user_view_report(session=tab, revision=1)).encode(),
+            data=json.dumps(user_view_report(tab=tab, revision=1)).encode(),
         )[0]
         == 204
     )
@@ -221,7 +221,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     ]
     client = [row for row in rows if row["source"] == "client"]
     assert len(client) == 2
-    assert [(row["session"], row["type"]) for row in client] == [
+    assert [(row["tab"], row["type"]) for row in client] == [
         (tab, "click"),
         (tab, "input"),
     ]
@@ -277,14 +277,14 @@ def test_interaction_trace_is_writable_from_a_read_only_page_preview(page_dir):
         status, body = fetch(
             f"{preview.origin}/api/interaction",
             data=json.dumps(
-                {"session": "2" * 32, "entries": [browser_observation("click")]}
+                {"tab": "2" * 32, "entries": [browser_observation("click")]}
             ).encode(),
         )
         assert (status, body) == (204, b"")
         assert fetch(f"{preview.origin}/api/event", data=b"{}")[0] == 403
     assert event_model.read_events(page_dir) == before
     assert any(
-        row["source"] == "client" and row["session"] == "2" * 32
+        row["source"] == "client" and row["tab"] == "2" * 32
         for row in map(
             json.loads,
             (page_dir / interaction_model.INTERACTIONS_FILE).read_text().splitlines(),
@@ -424,7 +424,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert fetch(
         child + "/api/interaction",
         data=json.dumps(
-            {"session": "c" * 32, "entries": [browser_observation("click")]}
+            {"tab": "c" * 32, "entries": [browser_observation("click")]}
         ).encode(),
     ) == (204, b"")
     # The parent's log as the child's comment finds it: recording the interaction in the
@@ -484,7 +484,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert fetch(child + "/api/state")[0] == 404
     assert any(
         row["source"] == "client"
-        and row["session"] == "c" * 32
+        and row["tab"] == "c" * 32
         and row["page"] == allocated["page"]
         for row in map(
             json.loads,
@@ -2842,7 +2842,7 @@ def test_the_page_reports_its_own_errors_to_the_watcher(server, page_dir, sessio
     error = events[-1]
     assert error["kind"] == "error" and error["author"] == "page"
     assert error in transaction_model.unacknowledged(events, 0)
-    assert presence_model.presence(page_dir, events)["pending"] == 0
+    assert presence_model.presence(page_dir, events)["user_unacknowledged"] == 0
     delivered = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
     assert delivered.exit_code == 0, delivered.output
     delivery = json.loads(delivered.output)
@@ -3036,15 +3036,15 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     monkeypatch.setattr(artifact_model, "read_revision", no_fold)
     monkeypatch.setattr(vocabulary_model, "read_revision", no_fold)
     monkeypatch.setattr(event_model, "read_events", no_fold)
-    [row] = presence_model.other_leaves(page_dir)
+    [row] = presence_model.other_pages(page_dir)
     assert row["activity"] == expected
     assert "detail_source" not in row["activity"]
     assert "obligations" not in row["activity"]
-    assert row["activity"]["counts"]["unseen"] == 1
+    assert row["activity"]["counts"]["undelivered"] == 1
     assert row["session_cwd"] == "/work/neighbor"
     assert reads == [neighbor / "service.json"]
     declare(neighbor)
-    assert presence_model.other_leaves(page_dir) == [row]
+    assert presence_model.other_pages(page_dir) == [row]
     # A row of another shape in place of the producer's reads as none, and stays
     # as its Leaf left it.
     row = rows_model.ROW.file(publisher.path)
@@ -3053,13 +3053,13 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     row.unlink()
     cleanup_model.write_json(other, {**record, "format": "leaf-row/0"})
     held = other.read_bytes()
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
     assert other.read_bytes() == held
     other.unlink()
     cleanup_model.write_json(row, record)
     service = read_record(neighbor / "service.json")
     write_record(neighbor / "service.json", {**service, "server_id": "replacement"})
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
 
 
 def test_a_pages_own_row_publications_do_not_rescan_its_neighbors(
@@ -3079,13 +3079,13 @@ def test_a_pages_own_row_publications_do_not_rescan_its_neighbors(
     # isn't the subject here.
     monkeypatch.setattr(presence_model, "PRESENCE_CACHE_S", STATED_TIMEOUT)
     calls = []
-    read = presence_model.other_leaves
+    read = presence_model.other_pages
 
     def observe(page):
         calls.append(page)
         return read(page)
 
-    monkeypatch.setattr(presence_model, "other_leaves", observe)
+    monkeypatch.setattr(presence_model, "other_pages", observe)
     presence_model.neighbor_reading(page_dir)
     for n in range(20):
         declare(page_dir)
@@ -3575,7 +3575,27 @@ def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
 
     assert fetch(f"{server}/versions/v1.html", token=None)[0] == 401
     assert fetch(f"{server}/api/state", token=None)[0] == 401
-    assert fetch(f"{server}/", token=None)[0] == 401
+    # Browser document navigations get readable HTML naming `NO_KEY`, while API and
+    # non-HTML requests keep the JSON error shape.
+    bare_status, bare_body = fetch(f"{server}/", token=None)
+    assert (bare_status, json.loads(bare_body)) == (401, {"error": schema_model.NO_KEY})
+    html_status, html_body = fetch(
+        f"{server}/",
+        token=None,
+        headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
+    )
+    assert html_status == 401
+    assert b"<!doctype html>" in html_body
+    assert schema_model.NO_KEY.encode() in html_body
+    api_html_status, api_html_body = fetch(
+        f"{server}/api/state",
+        token=None,
+        headers={"Accept": "text/html,*/*;q=0.8"},
+    )
+    assert (api_html_status, json.loads(api_html_body)) == (
+        401,
+        {"error": schema_model.NO_KEY},
+    )
     status, body = fetch(
         f"{server}/api/event",
         data=json.dumps(
@@ -4312,6 +4332,7 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         [identity] = cookie.values()
         assert identity["httponly"] and identity["samesite"] == "Strict"
         assert identity["path"] == "/"
+        assert int(identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
     # Persistent rather than a session cookie: the tab holds only the bare address,
     # which has to open again after the browser restarts.
     assert [(c.value, c.discard) for c in jar] == [(TOKEN, False)]
@@ -4324,9 +4345,16 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         == 401
     )
 
-    # No query this time: the runtime's own fetches never carry one.
+    # No query this time: API polls carry the cookie without re-emitting Set-Cookie,
+    # while a bare document load renews it so active browsers stay authorized.
     with opener.open(f"{server}/api/state") as polled:
         assert polled.status == 200
+        assert "Set-Cookie" not in polled.headers
+    with opener.open(f"{server}/") as reloaded:
+        assert reloaded.status == 200
+        refreshed = http.cookies.SimpleCookie(reloaded.headers["Set-Cookie"])
+        [refreshed_identity] = refreshed.values()
+        assert int(refreshed_identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
 
 
 def test_non_ascii_handover_key_refuses_with_401(server):
@@ -4727,7 +4755,10 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     async def send(message):
         sent.append(message)
 
-    anyio.run(app, remote_scope, receive, send)
+    # A thread of its own runs the app's loop: the session's sync Playwright loop
+    # can be current on this worker's main thread, where asyncio refuses a second.
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(anyio.run, app, remote_scope, receive, send).result()
     start = next(msg for msg in sent if msg["type"] == "http.response.start")
     response_headers = {k.decode().lower(): v.decode() for k, v in start["headers"]}
     remote_html = b"".join(

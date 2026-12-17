@@ -11,14 +11,16 @@ when the root text changes, to score the changed text beside the text it replace
 
 ```sh
 pnpm run eval:root-guidance --repeat 3
+EVAL_HARNESS=antigravity pnpm run eval:root-guidance --repeat 3
 pnpm run eval:view
 ```
 
 Each arm is a version of the root text. `head` is the text in this working tree,
 uncommitted edits included, and `base` is the text at the merge base with the local
 `main`. Where the two are the same text, only `head` runs. Three samples of each
-situation is the usual run. Each sample makes two calls on the host's Claude login:
-the subject's, which carries the root text, and the judge's.
+situation is the usual run. Each sample makes two calls on the host's signed-in login:
+the subject's, which carries the root text, and the judge's. Set `EVAL_HARNESS` and
+`EVAL_JUDGE_HARNESS` to select their harnesses (`dev/leaf_dev/ask.mjs`).
 
 Promptfoo's options select part of a run, such as one situation on one arm, or the
 situations of one kind:
@@ -73,11 +75,10 @@ jq -r '.results.results[] | select(.success | not)
   `AGENTS.md` that states the rule.
 - `promptfooconfig.mjs` composes each arm's text, `AGENTS.md` with its import of
   `SOUL.md` replaced by that file's text, and declares an arm per distinct text.
-- `provider.mjs` is the subject, whose system prompt is the arm's text, and
+- `provider.mjs` is the subject, carrying the arm's text as its instructions, and
   `grade.mjs` is the judge, which reads the situation, the answer and the rubric.
-  Both ask through `dev/leaf_dev/claude_ask.mjs`, which gives the model no tools and
-  nothing of the host's settings. `MODELS` and `JUDGE_MODELS` in
-  `dev/leaf_dev/arms.py` pin their models.
+  Both ask through `dev/leaf_dev/ask.mjs` (`MODELS` and `JUDGE_MODELS` in
+  `dev/leaf_dev/arms.py` pin their models).
 
 ## Scoring a change, and keeping a situation
 
@@ -109,8 +110,8 @@ the root text states for it.
 - Three samples a cell is a coarse instrument. For a cell that passed two of its
   three samples, Promptfoo's 95% interval (`passRateConfidenceInterval`) is 21% to
   94%, so a cell that differs by one sample between arms may not differ.
-- The subject and the judge are the same model family, so a misreading of a rubric
-  that both share passes unseen.
+- By default, the subject and the judge are the same model family, so a misreading of
+  a rubric that both share passes unseen.
 - A `call` situation was written by someone who knew the call. Its text may lead
   toward the call, or away from it, more than the case it came from did.
 - The subject sees only the root text. A pass says the text decides the call when the

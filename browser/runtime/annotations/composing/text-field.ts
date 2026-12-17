@@ -249,7 +249,7 @@ sheet.replaceSync(`
      end: Firefox paints the caret from its offset onward and pulls it inside only a
      scroll container, so a caret after a full line would otherwise be clipped away. */
   .lf-field { overflow: clip; overflow-clip-margin: 2px; }
-  /* The placeholder is one line that never widens the box — a response bar sizes to the
+  /* The placeholder is one line that never widens the box — a comment box sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
@@ -283,7 +283,7 @@ sheet.replaceSync(`
   .lf-md-mark { color: var(--lf-muted); }
   .lf-md-unseen { -webkit-text-fill-color: transparent; }
   code { font-family: var(--lf-mono); font-size: var(--lf-code-inline-size);
-    background: var(--lf-code-inline-bg); border-radius: var(--lf-r-s);
+    background: var(--lf-code-inline-bg, var(--lf-chip)); border-radius: var(--lf-r-s);
     padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
   /* A file field's heading stands at its level's size and a table at the table's, as

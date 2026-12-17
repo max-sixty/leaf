@@ -66,6 +66,8 @@ that module's header:
   thread Leaf placed in the panel returns once the page can draw it, carrying reply and
   focus without moving the user, retiring `returnToPage` and `yieldPreview`.
 - Single-tree document rendering (`<template id="lf-source">`) stays.
+- 16 Dec: Effect places the margin's rows: the rail binds each row once and places it
+  in its home (bound children), not a seat per row the layout moves rows out of.
 - `dom/css-anchors.ts`'s `keepParts` retires with floating placement.
 
 ## Pre-settled contracts and sequencing
@@ -119,7 +121,12 @@ Do not add milestones, items, or census classes without maintainer approval.
 
 ### Milestone 1 — Retire the four mutable `mountChrome` roots (serial proof, then surface PRs)
 
-Build in dependency order so no PR introduces temporary adapters or dual owners:
+Build in dependency order so no PR introduces temporary adapters or dual owners. The
+zoomed-out review of 16 Dec set the order from 1b's rail on, which the maintainer let
+stand: the rail (1b, F2); then contributions in messages and the Page Map as views
+(1b, F3); the panel's arrival without the document pass, with Threads' search landing
+from the view (#9916, done); then 1d.
+Each document-pass stage goes in the PR that removes its last user.
 
 - **1a. Item 6 (Comment box component): done.** Every comment box draws one
   `CommentField` (`records/comment-field.ts`, the contract's home), keyed
@@ -172,6 +179,37 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
   it (`endGoneReplies`, `records/thread/replies.ts`). It deleted `holdReplies`,
   `holdThreadPlace`, `carryingThreadPlace` and the pass's wait for the margin's commit.
   The thread stage keeps placement and the primary reader's paint.
+  The rail is drawn (F2): `MarginRail` binds one `MarginRow` per inventory entry
+  (`annotations/annotation-overlay/margin-rail.ts`, the contract's home) and places each
+  in its home, the root lane, a pane's lane, a header's cut frames or a carrier, which
+  it draws from the homes the margin's layout publishes after each pass
+  (`marginHomesAtom`, `margin-carriers.ts`'s `LaneHome`); measurements, offsets and
+  native scrolling stay in the layout, which writes where each frame and carrier stands
+  on the box the rail draws for it (`standHome`), and a pass is laid out
+  (`lf-margin-layout`) once the rail has drawn any homes it published. A row draws every control it holds, a
+  contributed one included (`PresentControl`), and one Mount per row registers it with
+  layout and roving. Which options stand open is a reading (`openOptions`); the card
+  follows its thread from a host service in the chrome's layer (`followCard`); a gesture
+  whose own draw puts its target up posts a landing that only its row reads and runs
+  after its commit, and a row puts a user its draw dropped back on what stands in its
+  place. Contributed controls follow one contract (`features/contribution-controls.ts`,
+  header): each surface registers the control it draws; a focus asked for an entry lands
+  on the control a surface stands for it; a user on an entry's control follows the
+  entry as its target moves, between the page and a thread or within the page. It
+  deleted `renderNow`'s
+  drawing, `presentCluster`, `paintMarker`, `presentReading`, `materializeReadingItem`,
+  `readingMarginEntries`, `hosts`, `drawnFrom`, `walkPlace`, `margin-cluster-view.ts`,
+  the `lfEntry`, `lfChoice`, `lfTakeFocus` and `lfFirstSpilledOption` expandos and the
+  rail's `lfTarget`, the property `onclick` handlers, `overlay.paint` in the annotations
+  stage, `renderAnnotations`, `refreshAfterFold` and `Fold.changed`, `marginDrawn`, both
+  rail `holdFocus` sites, `presentContributionReading`, the entry identity and overflow
+  attributes, the rail's adoption of shared native controls and the contributions'
+  commit promise (`watchContributions`' returned draw).
+  - _Next (F3):_ the inline seats in thread messages and the Page Map draw their
+    contributed controls as views as the rail does, and the retained-node directory
+    (`contributionControls`, `materializeContributionControls`,
+    `createContributionControl`) goes with `paintFace`, leaving `entryFace` the one
+    face.
   - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
@@ -244,15 +282,35 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     from its props atom (`drawPanel`); the keep and the work after a draw of new props
     run around each flush of the root (`PanelFlush`), so `mountChrome` lost `keep`,
     `latest` and `keepAcross`. What waited on the panel's draw (`whenCommitted`) waits
-    on the mount of what the draw puts up: the view's (`Opening.shown`) for the reader's
-    pass, the sample command and history's put-away, the page's box for Resume
-    writing; a release with no view arriving presents in the act. Design mode reads
-    its first aim from its legend's mount, and a rewrite ↑ opens is entered as the draw
-    that shows it commits. A move to nowhere counts once the script that made it ends
+    on the mount of what the draw puts up: the view's (`Opening.shown`) for a view's
+    arrival, the page's box for Resume writing. Design mode reads its first aim from
+    its legend's mount, and a rewrite ↑ opens is entered as the draw that shows it
+    commits. A move to nowhere counts once the script that made it ends
     (`dom/focus.ts`, `blurred`, the maintainer's pick), so Chromium's blur of a node a
     draw removes tells no reader the user was nowhere when the draw lands them on
     another, and the write watch credits no flip: `panelBodyKeyFlip` is retired.
-- **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Move reactions and
+  - **Done: the panel asks the document pass for nothing, and Threads' search lands
+    from the view (#9916).** A view's arrival completes once the view stands, unless a newer
+    opening has replaced it (`panel/floating-panel.ts`, `arrival`), and a thread
+    opening there shows what the panel's card holds back (`showOpened`); a list takes
+    its room as the draw that shows it commits. A route asking the panel's reader for a
+    thread, the panel's own opening of one, a list it opens and history's put-away wait
+    on the one arrival they start, and the sample command on the arrival of what it
+    shows. Threads' search opening where Threads stood lands in its field as the view
+    draws it open (`panel/panel-view.ts`, `onPropsChange`); the page's search, asked
+    for from outside the view, keeps its act (`PageSearchAsked`). It deleted the
+    panel's `present` with its `present({ release: true })` calls and second
+    `holdRoom`, the sample command's second wait and its own hand-off to a package's
+    reader, the pass a sent reply asked for, `focusSearch` and `SearchOpened`, the
+    reply landing no opening of the panel's own asked for, and `MeasureParts`' first
+    `follow`, which `changes` already starts with.
+- **1d. Item 11 & Item 2's rest (Popovers and remaining chrome):** Each of these has a
+  named owner in 1d: margin bars (`features/margin-bars.ts`), reactions
+  (`annotations/reactions.ts`), the code that mutes focus events (`dom/focus.ts`'s
+  `withoutFocusIn`, `withoutFocusEvents`), focus return across nested closes
+  (`dom/focus-layers.ts`'s `closing`, `landingLayer`, `deferredLanding`), and the
+  print-to-screen redraw (`application.ts`'s `onPaper` presenter, the rail's print hold
+  in `margin-projection.ts`). Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
   `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
   provider), and retire focus suppression counters (`dom/focus-layers.ts`, `dom/focus.ts`:
@@ -274,13 +332,13 @@ Build in dependency order so no PR introduces temporary adapters or dual owners:
     panel's cover stops moving, which `box-motion-controller.ts` reports (`watchCovers`).
 
 _Gate 1:_ Once the serial proof lands, and again when Milestone 1 finishes, run the
-zoomed-out review below; work continues unless it finds drift.
+zoomed-out review below; work continues unless it finds drift. It checks a map of the
+`whenDocumentPresented` consumers that remain.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue
 
 - **2a. Item 12 (Stage scheduler & orphaned glue):** Once Milestone 1 removes the last
-  imperative callers of `documentStage` / `documentPass` (`application.ts:562`,
-  `records/thread/presentation.ts:208`), retire the stage scheduler
+  imperative callers of `documentStage` / `documentPass`, retire the stage scheduler
   (`base/presentation.ts:222+`), `state/semantic-state.ts`'s stages and whole-page waits
   (keeping region attachment at `semantic-state.ts:88–89`),
   `readings/anchor-resolution.ts`'s `anchoringReady`,
@@ -293,6 +351,14 @@ zoomed-out review below; work continues unless it finds drift.
   run. The `data-version` mark and `shift_watch` take the `Busy` report directly rather
   than reading `aria-busy` back off the DOM. Do not run a blanket `getService` sweep
   across runtime modules unrelated to these surfaces.
+  - _Callers left:_ the annotations stage (`application.ts`, `mountAnnotations`), and
+    the thread stage (`records/thread/presentation.ts`, `present`), which a route asks
+    before it lands in a primary reader (`destination.ts`, `taken`), a package's reader
+    asks as it draws (`threads.ts`, `PrimaryReader`), the primary reader asks as its
+    parts' news or reply change (`primary-reader.ts`), placement after a script and an
+    `lf-layout` ask (`asksForPass`), a reader's registering and leaving ask, and
+    version continuity, anchor travel and the comment box ask through `refreshThread`
+    (`application.ts`). The floating panel asks for none.
   - _Failure modes:_ Ordering races between revision arrival, lazy widget loading,
     anchor resolution, and `leaf page check --render` readiness (`pageReadiness`,
     `rendered`), or `shift_watch` regressions when a stage collapses.
@@ -309,6 +375,9 @@ zoomed-out review below; work continues unless it finds drift.
   - _Test first:_ Views in holders without an `id`; each part of `lfCheckpoint` (line,
     open thread, reply at caret, focus, selection); words drawn from data name the
     snapshot they show across a keyed revision.
+  - _Known defect:_ a revision that replaces the document (not one installed in place)
+    drops a user on a margin entry, such as Accept, Reject or a thread option, to
+    `body`, on main as well (6f4bf2e707).
 - **2c. Replace `records/views.ts`'s regex CSS selector matcher with native
   `Element.matches`: done (#9755).** The authored tree matches each holder's declared
   `views.members` on the authored element as it walks it and carries the answer on
@@ -327,7 +396,12 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Item 15 widget Mount rewrites (`packages/`).** Bundled widgets already run as
   `defineWidget` Effect UI components; leave working widget `Mount`s, refs, and local
-  state alone unless a concrete user bug requires changing them.
+  state alone unless a concrete user bug requires changing them. One such bug stands:
+  `lf-suggestion` builds its word emphasis (`lf-sug-ins`, `lf-sug-del`) as
+  `StaticRange`s over its slots' text when its children or outcome change
+  (`syncEmphasis`), so a nested widget that redraws its own markup afterwards, as
+  `lf-options` does, leaves the ranges on detached text; main shows the insertion tint
+  on those option labels only until something repaints them.
 - **Item 18 (`Query.StreamService` / `Command.Service` transport rewrite).** The
   idiomatic Effect UI guide form is `Query.StreamService` + `Command.Service`, but in
   Effect 4.2.1 an `Atom` cannot read a `Query`. `StateFeed` (`host/state-feed.ts:303`)
@@ -429,9 +503,10 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   thread's continuity out of the document pass (#9856).
 - **9 (Partial — inventory, marks & anchor controls):** `annotationInventory` (#9605),
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
-  and message links drawn by views (#9671).
+  and message links drawn by views (#9671), the margin rail drawn by views (F2).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
-  (#9666); the panel's view draws the reading's thread, with one settlement (#9797).
+  (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
+  the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).

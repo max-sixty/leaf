@@ -414,7 +414,7 @@ test("another page's change reads the list of pages, never this page's state", a
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { pagesRows } = await import("/runtime/host/live-pages.js");
   const { readLivePages } = await import("/runtime/widget-api.js");
   const neighbour = (title) => ({
     page_key: "other",
@@ -441,7 +441,7 @@ test("another page's change reads the list of pages, never this page's state", a
     globalThis.fetch.mock.calls.filter(
       (call) => new URL(call.arguments[0]).pathname === route,
     ).length;
-  const titles = () => leavesRows(readAtom).map((row) => row.title);
+  const titles = () => pagesRows(readAtom).map((row) => row.title);
   startFeed(
     t,
     {
@@ -507,7 +507,7 @@ test("a read of the list still out ends when the news names another or hears not
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { pagesRows } = await import("/runtime/host/live-pages.js");
   const neighbour = (title) => ({
     page_key: "other",
     url: "http://127.0.0.1:9/",
@@ -539,7 +539,7 @@ test("a read of the list still out ends when the news names another or hears not
     return Response.json(state("initial"));
   });
   const titles = () =>
-    leavesRows(readAtom)
+    pagesRows(readAtom)
       .map((row) => row.title)
       .slice(1);
   const look = async () => {
@@ -952,7 +952,7 @@ test("stalled /api/pages response body aborts when superseded or closed", async 
     return Response.json(state("initial"));
   });
 
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { pagesRows } = await import("/runtime/host/live-pages.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   const { looks } = (() => {
     const callbacks = [];
@@ -994,7 +994,7 @@ test("stalled /api/pages response body aborts when superseded or closed", async 
     "superseded pages read aborted body signal",
   );
   assert.deepEqual(
-    leavesRows(readAtom)
+    pagesRows(readAtom)
       .map((row) => row.title)
       .slice(1),
     ["Recovered"],

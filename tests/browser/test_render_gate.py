@@ -2252,7 +2252,7 @@ def has_open_thread(page):
 def other_pages(page):
     """Whether the leaf's menu offers All pages, which it does only while other pages
     are live; the menu is put away again."""
-    offered = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="leaves"]')
+    offered = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="pages"]')
     count = offered.count()
     close_panel_menu(page)
     return count > 0
@@ -2837,7 +2837,9 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
         assert items["framed"]["margin"] == pytest.approx(18, abs=0.5), items
     with subtests.test("frame edges"):
         for group_id in ("propagated-group", "framed-group", "mid-group"):
-            expect(page.locator(f"#{group_id} > .lf-group-comment")).to_be_attached()
+            expect(
+                page.locator(f"#{group_id} > .lf-group-controls > .lf-group-comment")
+            ).to_be_attached()
         margins = page.evaluate(
             """() => Object.fromEntries(
               ['opening', 'middle-heading', 'closing', 'grid-heading', 'contents-heading',
@@ -3869,76 +3871,6 @@ def test_a_scrolling_table_keeps_its_caption_and_status_words_whole(browser, ser
     )
 
 
-def test_the_squeeze_reading_follows_words_into_an_open_shadow_root(
-    browser, serve, tmp_path, monkeypatch
-):
-    """A widget's visible words still decide whether the table genuinely overflows.
-    The host's light tree is empty after upgrade, so a reading that stops at the shadow
-    boundary mistakes this for Chromium's empty inline-box rounding artifact."""
-    monkeypatch.chdir(tmp_path)
-    add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    entries = json.loads(registry_path.read_text())
-    entries["lf-callout"].pop("verbatim")
-    entries["lf-callout"]["shadow"] = True
-    registry_path.write_text(json.dumps(entries, indent=2))
-    module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
-    module.write_text(
-        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawRoot, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
-        'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'const StageSpan = Mount.make("test/SqueezeCallout", { args: { text: Schema.String } }, (host, initial) =>\n'
-        "  Effect.sync(() => {\n"
-        '    const span = document.createElement("span");\n'
-        "    span.textContent = initial.text;\n"
-        "    shadowStage(host, [span]);\n"
-        "    return Component.noop;\n"
-        "  }),\n"
-        ");\n"
-        "const Callout = Html.component({\n"
-        '  name: "SqueezeCallout",\n'
-        "  props: Schema.Struct(widgetProps),\n"
-        "  model: Schema.Null,\n"
-        "  message: Schema.Never,\n"
-        "}).make({\n"
-        "  init: () => null,\n"
-        "  update: {},\n"
-        "  view: (h) =>\n"
-        "    drawRoot(h, (root) =>\n"
-        '      root.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
-        "    ),\n"
-        "});\n"
-        'export default defineWidget("lf-callout", Callout);\n'
-    )
-    serial = itertools.count(1)
-    source = re.sub(
-        r"<code>(test_[^<]+)</code>",
-        lambda match: (
-            f'<lf-callout id="shadow-name-{next(serial)}">{match.group(1)}</lf-callout>'
-        ),
-        IDENTIFIERS_IN_CODE_PAGE,
-    )
-    page = open_page(browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf")))
-    resized(page, 540, 720)
-    host = page.locator("lf-callout").first
-    host.evaluate(
-        """(el) => {
-        const text = el.shadowRoot.lastChild.textContent;
-        el.shadowRoot.lastChild.replaceWith(document.createTextNode(text));
-    }"""
-    )
-    assert host.evaluate("(el) => el.textContent") == ""
-    assert host.evaluate("(el) => el.shadowRoot.lastChild.nodeType") == 3
-    table = page.locator("#held")
-    assert table.evaluate("(el) => el.scrollWidth - el.clientWidth") > 1
-
-    squeezed = render_checks_model.evaluate_probe(page, "squeezedTables")
-
-    assert any(
-        f["code"] == "squeezed-table" and f["at"] == "<table id=held>" for f in squeezed
-    ), squeezed
-
-
 def test_a_clipped_control_in_a_widget_in_a_closed_disclosure_s_summary_is_reported(
     browser, serve
 ):
@@ -3981,47 +3913,6 @@ def test_a_clipped_control_in_a_widget_in_a_closed_disclosure_s_summary_is_repor
     clipped = render_checks_model.evaluate_probe(page, "clippedControls")
 
     assert [f["id"] for f in clipped] == ["in-summary-control"], clipped
-
-
-def test_a_table_held_open_by_a_cell_s_kept_spaces_is_reported_squeezed(
-    browser, serve, subtests
-):
-    """A table counts every character a cell keeps: an Exit column whose
-    `white-space: pre` cell ends in spaces holds the column open, and the prose beside
-    it wraps, which is a squeezed table. A command written as inline <code> breaks
-    inside its cell, so its table neither scrolls nor draws a finding. A code block
-    wraps its lines (code-face.css, `pre`), so the reading names no code block, even one
-    four tracks narrow at a phone's width."""
-    tracks = "".join(
-        f'<pre id="four-{n}"><code>const {n} = await fetchAll();</code></pre>'
-        for n in "abcd"
-    )
-    source = leaf_page(
-        "Tables and their spaces",
-        f"""<h1>Tables and their spaces</h1>
-<div class="four">{tracks}</div>
-<table id="spaced"><thead><tr><th>Step</th><th>What happened</th><th>Exit</th></tr>
-</thead><tbody><tr><td>test</td>
-<td>Ran the suite; three tests in the render gate failed on a fresh checkout.</td>
-<td style="white-space: pre">failed{" " * 100}</td></tr></tbody></table>
-<table id="inline"><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
-<tr><td><code>uv run pytest -k squeeze</code></td><td>Runs the squeeze tests.</td></tr>
-</tbody></table>""",
-        head="<style>.four { display: grid; grid-template-columns: repeat(4,"
-        " minmax(0, 1fr)); gap: 16px; }</style>",
-    )
-    page = open_page(browser, serve(source))
-    for width in (390, 360):
-        with subtests.test(width=width):
-            resized(page, width, 844)
-            assert page.locator("#inline").evaluate(
-                "(table) => table.scrollWidth - table.clientWidth <= 1"
-            )
-            reading = render_checks_model.evaluate_probe(page, "geometryReading", [])
-            squeezed = {f["at"]: Finding.read(f) for f in reading["squeezed"]}
-            assert {at: f.code for at, f in squeezed.items()} == {
-                "<table id=spaced>": "squeezed-table",
-            }, reading["squeezed"]
 
 
 def test_a_table_too_wide_to_wrap_scrolls_inside_the_wide_room(

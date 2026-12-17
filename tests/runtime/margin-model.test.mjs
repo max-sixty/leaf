@@ -12,7 +12,7 @@ import {
 import {
   canFold,
   clusterProjection,
-  marginEntry,
+  marginRow,
   readingChoices,
   readingContext,
   secondaryCount,
@@ -46,7 +46,7 @@ const group = (options = {}) => ({
   workflowReceipt: null,
   ...options,
 });
-const inventory = (options) => marginEntry(group(options));
+const inventory = (options) => marginRow(group(options));
 const marker = (id, kind, options = {}) => ({
   id,
   kind,
@@ -243,7 +243,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "w",
     state: "running",
     reason: null,
-    seen: true,
+    taken_in: true,
   });
   const thread = (attention, { workflows = [], unread = 0 } = {}) => ({
     resolved: null,
@@ -295,7 +295,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "s",
     state: "stalled",
     reason: "stopped",
-    seen: true,
+    taken_in: true,
   });
   assert.deepEqual(
     said(
@@ -324,7 +324,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     subject: { kind: "thread", id: "th" },
     state: "waiting",
     reason: "handed_back",
-    seen: true,
+    taken_in: true,
   });
   const handedBack = thread(
     record("update", "user", {
@@ -501,7 +501,7 @@ test("Page Map uses opaque coordinates without delimiter collisions", () => {
       key: "a",
       offers: [offer("b:c", [control("d")]), offer("b", [control("c:d")])],
     }),
-  ].map(marginEntry);
+  ].map(marginRow);
   const groups = map(entries);
   const actions = groups.flatMap((group) => group.actions);
   assert.equal(new Set(actions.map((action) => action.key)).size, 3);

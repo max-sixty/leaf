@@ -1,6 +1,6 @@
 """The Codex adapter and the delivery records it shares with Codex's hooks and the
 website's App Server turns: capturing a page's input, offering it through `codex
-queue`, the desktop app, or a tool or Stop hook, receipting it on each page,
+queue`, the desktop app, or a tool or Stop hook, acknowledging it on each page,
 recovering after a restart, and the adapter process's lifetime."""
 
 import itertools
@@ -39,6 +39,7 @@ from interact_support import (
     fresh_imports,
     inlined,
     last_deliverable_seq,
+    leaf,
     page_state,
     publish,
     receive_through,
@@ -204,6 +205,36 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
     assert [event["id"] for event in envelope["batches"][0]["events"]] == [later["id"]]
 
 
+def test_a_codex_tool_step_hears_a_command_s_note(page_dir, codex_loop, capsys):
+    """What a command a Codex agent ran noted beside its result reaches it at its
+    next tool step (`agent_queue.tell`), as at Claude Code's tool batch, and only
+    once, rather than in the JSON its pipe may cut."""
+    codex_loop(page_dir)
+    sessions_model.record_hook_seen("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "turn-1")
+    (page_dir / "index.html").write_text("<lf-unknown>broken</lf-unknown>")
+    state = leaf("page", "state", page_dir)
+    assert state.exit_code == 0, state.output
+    assert "findings" not in json.loads(state.stdout)
+    tool_step = {
+        "hook_event_name": "PostToolUse",
+        "session_id": "codex-thread",
+        "turn_id": "turn-1",
+    }
+
+    hooks_model.cmd_hook("codex", tool_step)
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert any(
+        line.startswith(
+            "Leaf's note on `leaf page state`: saved index.html failed activation"
+        )
+        for line in context["additionalContext"].splitlines()
+    )
+
+    hooks_model.cmd_hook("codex", tool_step)
+    assert capsys.readouterr().out == ""
+
+
 def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     page_dir, capsys
 ):
@@ -299,7 +330,7 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
     with cleanup_model.flocked(sessions_model.session_lock_path("hosted-thread")):
         record = sessions_model.session_record("hosted-thread")
         assert record is not None
-        sessions_model.write_session({**record, "lifetime": {"app_server": dead_pid}})
+        sessions_model.write_session({**record, "owner": {"app_server": dead_pid}})
     newest = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
     )
@@ -401,9 +432,14 @@ def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir)
     assert claim["turn"] == first_turn
     # Both are in the claimant's one running turn, which takes them in.
     assert activity["state"] == "running"
-    assert activity["counts"] == {"running": 0, "waiting": 2, "stalled": 0, "unseen": 0}
+    assert activity["counts"] == {
+        "running": 0,
+        "waiting": 2,
+        "stalled": 0,
+        "undelivered": 0,
+    }
     assert all(
-        (item["state"], item["reason"], item["seen"]) == ("waiting", None, True)
+        (item["state"], item["reason"], item["taken_in"]) == ("waiting", None, True)
         for item in interactions.values()
     )
 
@@ -433,7 +469,7 @@ def test_a_repeated_embedded_start_offers_the_same_input_afresh(
                 )
             )
             successor = page.active_claim
-        with pytest.raises(delivery_model.ReceiptRefused, match="no longer owns"):
+        with pytest.raises(delivery_model.DeliveryRefused, match="no longer owns"):
             codex_model.prepare_codex_delivery(page_dir, harness)
         assert service_model.same_claim(service_model.page_claim(page_dir), successor)
         assert delivery_model.read_delivery(first.payload["id"]) == first.payload
@@ -725,7 +761,7 @@ def test_codex_drops_a_record_whose_delivery_it_cannot_read(page_dir):
     assert codex_model.delivery_records("handling-test") == []
 
 
-def test_codex_receipt_leaves_input_for_the_new_page_owner(page_dir):
+def test_codex_ack_leaves_input_for_the_new_page_owner(page_dir):
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "accepted", "author": "user", "text": "hi"},
@@ -764,11 +800,11 @@ def test_codex_receipt_leaves_input_for_the_new_page_owner(page_dir):
     ("leaving", "confirmed"),
     [("restart", True), ("transfer", False), ("end", False)],
 )
-def test_a_codex_receipt_holds_while_the_claim_still_names_its_session(
+def test_a_codex_ack_holds_while_the_claim_still_names_its_session(
     page_dir, codex_loop, leaving, confirmed
 ):
     """A restart's new generation leaves the claim naming an older one of the same
-    session, and the receipt still lands. Another session's claim or the session's
+    session, and the ack still lands. Another session's claim or the session's
     end lets the page go, and the batch retires without advancing the cursor."""
     codex_loop(page_dir)
     event = append_carried_log_record(
@@ -805,7 +841,7 @@ def test_a_codex_receipt_holds_while_the_claim_still_names_its_session(
     with transaction_model.PageTransaction(page_dir) as page:
         assert page.active_claim is None or leaving == "transfer"
 
-    assert codex_model.recover_codex_receipt("codex-thread")
+    assert codex_model.recover_codex_acks("codex-thread")
     assert not codex_records("codex-thread")
     assert acknowledged_through(page_dir) == (event["seq"] if confirmed else 0)
     assert [
@@ -815,7 +851,7 @@ def test_a_codex_receipt_holds_while_the_claim_still_names_its_session(
     ] == ([[event["id"]]] if confirmed else [])
 
 
-def test_a_reinitialized_page_does_not_starve_later_codex_receipts(tmp_path):
+def test_a_reinitialized_page_does_not_starve_later_codex_acks(tmp_path):
     replaced = tmp_path / "a-replaced-page"
     kept = tmp_path / "z-kept-page"
     for page, event_id in ((replaced, "old"), (kept, "kept")):
@@ -857,9 +893,9 @@ def test_a_reinitialized_page_does_not_starve_later_codex_receipts(tmp_path):
         },
     )
 
-    assert codex_model.recover_codex_receipt("codex-thread")
+    assert codex_model.recover_codex_acks("codex-thread")
     assert files_model.read_json(codex_model.RECORD.file(epoch_path))["pending"] == [1]
-    assert codex_model.recover_codex_receipt("codex-thread")
+    assert codex_model.recover_codex_acks("codex-thread")
 
     history = codex_model.RECORD.file(epoch_path.parent / "history" / epoch_path.name)
     assert files_model.read_json(history)["pending"] == []
@@ -884,7 +920,7 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
     for name in CLAUDE_IDENTITY:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
-    monkeypatch.setattr(codex_run_model, "owned_pages", lambda _session: [])
+    monkeypatch.setattr(codex_run_model, "held_pages", lambda _session: [])
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     persistent = tmp_path / "persistent"
     persistent.mkdir()
@@ -985,7 +1021,7 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     installed_copy(root)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(
-        codex_run_model, "owned_pages", lambda _session: [tmp_path / "page"]
+        codex_run_model, "held_pages", lambda _session: [tmp_path / "page"]
     )
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
     passes = itertools.count()
@@ -1000,7 +1036,7 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
             (root / ".git").mkdir(parents=True)
         return True
 
-    monkeypatch.setattr(codex_model, "recover_codex_receipt", maybe_replace)
+    monkeypatch.setattr(codex_model, "recover_codex_acks", maybe_replace)
     refusals = iter([Refused("the new copy's adapter could not reach Codex")])
     started = []
 
@@ -1033,7 +1069,7 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
     """Hook completion offers input; its actual read proves same-turn pickup.
 
     The idle queue never takes an already-read pointer, and parallel tool hooks
-    cannot recapture its unreceipted events or emit it twice.
+    cannot recapture its unacknowledged events or emit it twice.
     """
     codex_loop(page_dir)
     sessions_model.prompt_turn("codex-thread", "user-turn")
@@ -1078,7 +1114,7 @@ def test_codex_tool_hook_delivers_into_the_running_turn_once(
     else:
         assert after == ""
     assert envelope == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-    assert envelope["receipt"] == "required"
+    assert envelope["ack"] == "required"
     assert envelope["acknowledge"] == delivery_model.pointer_acknowledgement(path.stem)
     assert envelope["batches"][0]["events"][0]["id"] == comment["id"]
     assert (record["state"], record["turn"]) == ("hook", "user-turn")
@@ -1215,7 +1251,7 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
         )
         assert acknowledged_through(page_dir) == 0
         reading = delivery_ack_model.cmd_delivery_read(path.stem)
-        assert reading["receipt"] == "confirmed"
+        assert reading["ack"] == "confirmed"
         assert reading["batches"][0]["events"][0]["text"] == text
         assert not codex_records("codex-thread")
     finally:
@@ -1254,7 +1290,7 @@ def test_codex_hooks_leave_collected_input_after_ownership_transfers(
 def test_codex_hook_pointer_read_cannot_move_its_offer_to_a_newer_turn(
     page_dir, codex_loop, capsys
 ):
-    """Receipt proves the reserved turn, rather than whichever turn reads later."""
+    """The ack proves the reserved turn, rather than whichever turn reads later."""
     codex_loop(page_dir)
     sessions_model.prompt_turn("codex-thread", "offered")
     append_carried_log_record(
@@ -1270,7 +1306,7 @@ def test_codex_hook_pointer_read_cannot_move_its_offer_to_a_newer_turn(
     delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
     with pytest.raises(Refused, match="receiving turn"):
         delivery_ack_model.cmd_delivery_read(path.stem)
-    with pytest.raises(delivery_model.ReceiptRefused, match="receiving turn"):
+    with pytest.raises(delivery_model.DeliveryRefused, match="receiving turn"):
         delivery_ack_model.cmd_delivery_ack(path.stem)
     assert codex_records("codex-thread")[0][1]["state"] == "hook"
     assert not any(e["kind"] == "pickup" for e in events_model.read_events(page_dir))
@@ -1474,7 +1510,7 @@ cmd_hook(
 def test_codex_tool_hook_offers_only_what_the_cursor_has_not_passed(
     page_dir, codex_loop, capsys
 ):
-    """A comment the adapter queued as the task's next message, which its receipt
+    """A comment the adapter queued as the task's next message, which its ack
     passed, is the queue's: the running turn's tool hook offers the newer comment
     alone, never the queued one again beside it."""
     codex_loop(page_dir)
@@ -1487,7 +1523,7 @@ def test_codex_tool_hook_offers_only_what_the_cursor_has_not_passed(
         delivery_model.record_pickup(
             page, [event], phase="queued", session="codex-thread", turn=None
         )
-        delivery_model.record_receipt(page, event["seq"])
+        delivery_model.record_ack(page, event["seq"])
     newer = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Second, new"}
     )
@@ -1513,7 +1549,7 @@ def test_codex_tool_hook_reminds_the_task_of_a_status_line_left_standing(
     page_dir, codex_loop, capsys
 ):
     """Codex's tool hook carries the same reminder Claude Code's tool batches do
-    (`hook_transport.status_reminders`) when the task's working line has stood a
+    (`hook_transport.status_reminders`) when the task's status line has stood a
     renewal interval."""
     codex_loop(page_dir)
     sessions_model.prompt_turn("codex-thread", "user-turn")
@@ -1744,7 +1780,7 @@ def test_a_codex_ending_closes_a_page_claimed_before_its_first_tool_hook(
         },
     )
     monkeypatch.setattr(
-        codex_harness_model.CodexHarness, "lifetime", lambda self: {"pid": os.getpid()}
+        codex_harness_model.CodexHarness, "owner", lambda self: {"pid": os.getpid()}
     )
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(harness_model.session_harness())
@@ -1856,7 +1892,7 @@ def test_a_codex_tool_step_wins_a_queue_offer_based_on_stale_activity(
 def test_a_codex_hook_read_survives_page_loss_after_offer(
     page_dir, codex_loop, tmp_path, loss
 ):
-    """A lost batch page cannot prevent receipt of the envelope's healthy sibling."""
+    """A lost batch page cannot prevent the ack of the envelope's healthy sibling."""
     sibling = tmp_path / "sibling"
     shutil.copytree(page_dir, sibling)
     codex_loop(page_dir)
@@ -1886,7 +1922,7 @@ def test_a_codex_hook_read_survives_page_loss_after_offer(
     else:
         shutil.rmtree(page_dir)
     envelope = delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
-    with pytest.raises(delivery_model.ReceiptRefused, match="no longer owns"):
+    with pytest.raises(delivery_model.DeliveryRefused, match="no longer owns"):
         delivery_ack_model.cmd_delivery_ack(path.stem)
     assert {
         event["id"] for batch in envelope["batches"] for event in batch["events"]
@@ -1962,7 +1998,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
         assert [args[2] for args in queued] == [
             delivery_model.delivery_pointer_xml(offered.payload["id"])
         ]
-        assert not codex_model.recover_codex_receipt("codex-thread")
+        assert not codex_model.recover_codex_acks("codex-thread")
         pickups = [
             event
             for event in events_model.read_events(page_dir)
@@ -2502,13 +2538,13 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
 
     [first_ack] = _read_in("first-queued-turn", path.stem, capsys)
     assert first_ack["code"] == "delivery-acknowledged"
-    assert first_ack["values"] == {"delivery": path.stem, "auto": True}
+    assert first_ack["values"] == {"delivery": path.stem}
     owed = f"`leaf thread reply {delivered_ref(page_dir, comment['id'])}`"
     if answered:
         thread_model.post_reply(
             page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Named it."
         )
-    [second_ack, repeat] = _read_in("second-queued-turn", path.stem, capsys)
+    [repeat, second_ack] = _read_in("second-queued-turn", path.stem, capsys)
     assert second_ack["code"] == "delivery-acknowledged"
     assert repeat["code"] == "delivery-repeated"
     assert repeat["values"]["turns"] == ["first-queued-turn"]
@@ -2540,10 +2576,10 @@ def test_a_queued_turn_that_acks_before_the_retry_takes_the_delivery_once(
 
 
 @pytest.mark.parametrize("transport", ["hook", "queue"])
-def test_codex_acceptance_survives_interruption_before_page_receipt(
+def test_codex_acceptance_survives_interruption_before_page_ack(
     page_dir, codex_loop, monkeypatch, transport
 ):
-    """Every transport commits acceptance before page IO, and recovery receipts it once."""
+    """Every transport commits acceptance before page IO, and recovery acks it once."""
     codex_loop(page_dir)
     sessions_model.prompt_turn("codex-thread", "user-turn")
     comment = append_carried_log_record(
@@ -2563,11 +2599,11 @@ def test_codex_acceptance_survives_interruption_before_page_receipt(
     )
 
     def failed_pickup(*args, **kwargs):
-        raise OSError("receipt storage unavailable")
+        raise OSError("ack storage unavailable")
 
     with monkeypatch.context() as interrupted:
         interrupted.setattr(codex_model, "record_pickup", failed_pickup)
-        with pytest.raises(OSError, match="receipt storage unavailable"):
+        with pytest.raises(OSError, match="ack storage unavailable"):
             if transport == "hook":
                 delivery_ack_model.cmd_delivery_read(path.stem)
             else:
@@ -2578,9 +2614,9 @@ def test_codex_acceptance_survives_interruption_before_page_receipt(
     assert acknowledged_through(page_dir) == 0
     assert bool(queued) == (transport == "queue")
     with monkeypatch.context() as interrupted:
-        interrupted.setattr(codex_model, "_receipt_completed", failed_pickup)
-        with pytest.raises(OSError, match="receipt storage unavailable"):
-            codex_model.recover_codex_receipt("codex-thread")
+        interrupted.setattr(codex_model, "_ack_completed", failed_pickup)
+        with pytest.raises(OSError, match="ack storage unavailable"):
+            codex_model.recover_codex_acks("codex-thread")
     assert acknowledged_through(page_dir) == comment["seq"]
     assert files_model.read_json(codex_model.RECORD.file(path))["pending"] == [0]
     rename = Path.replace
@@ -2593,9 +2629,9 @@ def test_codex_acceptance_survives_interruption_before_page_receipt(
     with monkeypatch.context() as interrupted:
         interrupted.setattr(Path, "replace", failed_archive)
         with pytest.raises(OSError, match="archive storage unavailable"):
-            codex_model.recover_codex_receipt("codex-thread")
+            codex_model.recover_codex_acks("codex-thread")
     assert files_model.read_json(codex_model.RECORD.file(path))["pending"] == []
-    assert not codex_model.recover_codex_receipt("codex-thread")
+    assert not codex_model.recover_codex_acks("codex-thread")
     assert codex_model.RECORD.file(path.parent / "history" / path.name).is_file()
     assert not codex_records("codex-thread")
     [pickup] = [
@@ -2609,9 +2645,7 @@ def test_codex_acceptance_survives_interruption_before_page_receipt(
     )
 
 
-def test_embedded_codex_acceptance_retries_its_unfinished_receipt(
-    page_dir, monkeypatch
-):
+def test_embedded_codex_acceptance_retries_its_unfinished_ack(page_dir, monkeypatch):
     """The hosted provider opening itself recovers acceptance without an adapter."""
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Recover this reply"}
@@ -2623,11 +2657,11 @@ def test_embedded_codex_acceptance_retries_its_unfinished_receipt(
     sessions_model.prompt_turn("hosted-thread", "provider-turn")
 
     def failed_pickup(*args, **kwargs):
-        raise OSError("receipt storage unavailable")
+        raise OSError("ack storage unavailable")
 
     with monkeypatch.context() as interrupted:
         interrupted.setattr(codex_model, "record_pickup", failed_pickup)
-        with pytest.raises(OSError, match="receipt storage unavailable"):
+        with pytest.raises(OSError, match="ack storage unavailable"):
             codex_model.open_app_server_delivery(
                 page_dir,
                 "hosted-thread",

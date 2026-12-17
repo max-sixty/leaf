@@ -4,7 +4,9 @@
    upstream's derived tokens resolve against them, and on each of the chrome's parts so
    local Leaf palettes still apply (tokens.css, at --lf-r-s). */
 :where(:root),
-.lf-chrome [part] {
+:where(.lf-chrome [part~="panel"]),
+:where(.lf-chrome [part~="card"]),
+:where(.lf-chrome [part~="comment-box"]) {
   --wa-font-family-body: var(--lf-sans);
   --wa-color-surface-raised: var(--lf-card);
   --wa-color-surface-default: var(--lf-field);

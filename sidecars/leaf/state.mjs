@@ -115,23 +115,13 @@ export function partitionPages(rawPages, conversationId = "") {
 }
 
 function execPageList(launcher, env, timeout) {
-  const childEnv = { ...env };
-  for (const key of Object.keys(childEnv)) {
-    if (
-      key.startsWith("ANTIGRAVITY_") ||
-      key.startsWith("CLAUDE_") ||
-      key.startsWith("CODEX_")
-    ) {
-      delete childEnv[key];
-    }
-  }
   return new Promise((resolve, reject) => {
     execFile(
       launcher,
       ["page", "list"],
       {
         cwd: homedir(),
-        env: childEnv,
+        env,
         encoding: "utf-8",
         timeout,
         maxBuffer: 2 * 1024 * 1024,
@@ -240,10 +230,9 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
 
 /**
  * Query Leaf's canonical `bin/leaf page list` and partition results for
- * `conversationId`. Strips Antigravity session identity variables so the read
- * runs neutral to any session, coalesces concurrent polls across panes, and
- * watches `rows/` and `claims/` so idle periods reuse one snapshot until state
- * changes or the quiet liveness sweep expires.
+ * `conversationId`. Coalesces concurrent polls across panes, and watches
+ * `rows/` and `claims/` so idle periods reuse one snapshot until state changes
+ * or the quiet liveness sweep expires.
  */
 export async function readSessionPages(
   conversationId = "",

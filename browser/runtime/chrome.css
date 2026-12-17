@@ -27,7 +27,7 @@
    A page's bounded block pads nothing at its sides, so it cuts a ring there
    (tokens.css, "Where it stands").
 
-   The response bar (`.lf-fab-bar`): its field (`.lf-response-control`) and every
+   The comment box (`.lf-fab-bar`): its field (`.lf-response-control`) and every
    choice (the response face, controls.css) stand on one baseline with one type,
    border, corner and elevation; the bar keeps its DOM owner and accessible name while
    its contents change. */
@@ -238,9 +238,9 @@ html[data-lf-draw-mode] {
     text-transform: none;
   }
   /* Page paint belongs under the chrome. Paint whose target is inside the chrome belongs
-     above it, including when the same aim or response bar moves between the two. The
+     above it, including when the same aim or comment box moves between the two. The
      target owner states the plane; document order keeps the aim, with the design name
-     standing in its stand, under the response bar within it. Over a page target the bar
+     standing in its stand, under the comment box within it. Over a page target the bar
      floats higher, just under the thread card (annotation-chrome.css). */
   :is(.lf-page-paint, .lf-target-paint) {
     z-index: var(--lf-z-page-paint);
@@ -294,8 +294,8 @@ html[data-lf-draw-mode] {
     color: var(--lf-accent);
   }
   :is(
-    .lf-dot[data-lf-tone="listening"],
-    [data-lf-tone="listening"] > svg[data-lf-icon="leaf"]
+    .lf-dot[data-lf-tone="ready"],
+    [data-lf-tone="ready"] > svg[data-lf-icon="leaf"]
   ) {
     color: var(--lf-ok);
   }

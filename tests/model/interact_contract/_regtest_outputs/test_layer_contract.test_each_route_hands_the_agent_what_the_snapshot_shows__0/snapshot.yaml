@@ -30,9 +30,10 @@
 #                      with a pointer to it as the task's next user message. The
 #                      agent reads the delivery with `leaf delivery read <id>` and
 #                      follows every `next` command; the single or final part
-#                      confirms receipt automatically (`receipt: "confirmed"`, with
-#                      a `delivery-acknowledged` finding on CLI stdout), and the
-#                      agent answers with `leaf thread reply <answer.ref>`.
+#                      acknowledges it automatically (`ack: "confirmed"`,
+#                      with a `delivery-acknowledged` note at the agent's next
+#                      step), and the agent answers with
+#                      `leaf thread reply <answer.ref>`.
 #   Codex App Server   Leaf starts a turn with `turn/start`, carrying the
 #                      delivery as a `leaf_delivery` tool output. Leaf
 #                      acknowledges the delivery once it enters that turn, and
@@ -40,12 +41,12 @@
 #                      leaf.page's hosted agent uses this route.
 #
 # CLI readings print bounded JSON, paging large deliveries into numbered parts
-# (`receipt: "pending_parts"`) with a `next` command; this comment fits in one
+# (`ack: "pending_parts"`) with a `next` command; this comment fits in one
 # reading on every route.
 #
 # Each route freezes a delivery of its own. The envelope's shape is the same on
-# all four, and `receipt` (`confirmed`, `pending_parts`, or `required`) states
-# whether Leaf records receipt itself (`acknowledge: null`) or the reader runs
+# all four, and `ack` (`confirmed`, `pending_parts`, or `required`) states
+# whether Leaf records the ack itself (`acknowledge: null`) or the reader runs
 # `acknowledge`.
 # The agent's lasting instructions (its harness contract, and on leaf.page the
 # developer instructions) are not part of a delivery; test_website_server records
@@ -62,8 +63,8 @@
 #                      delivery's JSON block after it, and what Leaf asks of the
 #                      turn after that.
 #   Codex queue:       the `--message` given to `codex queue`, and the envelope
-#                      `leaf delivery read` prints (the live CLI also attaches its
-#                      `delivery-acknowledged` finding beside the envelope).
+#                      `leaf delivery read` prints (its `delivery-acknowledged`
+#                      note reaches the agent at its next step).
 #   Codex App Server:  the `turn/start` params. `toolOutput.output` is the
 #                      instruction line, a blank line and the delivery as a JSON
 #                      block; it shows here as that line and the decoded delivery.
@@ -80,11 +81,11 @@ leaf wait:
     format: leaf-delivery/78
     id: '11111111'
     created_at: 1790046750.29
-    receipt: required
+    ack: required
     acknowledge: >-
       If the output was cut off, reread it with `leaf delivery read 11111111` and
       follow any `next` commands. Then, before any other work, run `leaf delivery
-      ack 11111111` to confirm receipt. Once the batch is handled, start `leaf wait
+      ack 11111111` to acknowledge it. Once the batch is handled, start `leaf wait
       /path/to/page` as the next background task.
     batches:
       - page: /path/to/page
@@ -115,14 +116,13 @@ leaf wait:
             move your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
-            on On Me even where the decision itself is already there. When your
-            answer asks a question with listable choices, put them in your reply
-            in a widget that asks, such as `<lf-options id="…">` holding an `<lf-option
-            id="…">` per choice: the user answers with a press, and the choice waits
-            on them by itself (`references/threads.md`, "Ask for a pick"). `--todo
-            "<what you owe>"` when it is yours beyond this turn, with `--running
-            "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-            if blocked externally. `--done` when nobody has a next move, or `--no-reply`
+            on On Me even where the decision itself is already there. When choices
+            are listable, put them in an asking widget such as `<lf-options id="…">`
+            holding an `<lf-option id="…">` per choice so the user answers with
+            a press (`references/threads.md`, "Ask for a pick"). `--todo "<what
+            you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+            to start now, `--later` for deferred work, or `--on-hold "<what>"` if
+            blocked externally. `--done` when nobody has a next move, or `--no-reply`
             (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
             either to close the thread.
           h2: >-
@@ -165,7 +165,7 @@ Claude Code hook:
       format: leaf-delivery/78
       id: '44444444'
       created_at: 1790046750.29
-      receipt: confirmed
+      ack: confirmed
       acknowledge: null
       batches:
         - page: /path/to/page
@@ -197,15 +197,14 @@ Claude Code hook:
               settle. `--obligation` when it is the user's (a decision, something
               to try or review before deciding, or an answer or permission) — puts
               the reply on On Me even where the decision itself is already there.
-              When your answer asks a question with listable choices, put them in
-              your reply in a widget that asks, such as `<lf-options id="…">` holding
-              an `<lf-option id="…">` per choice: the user answers with a press,
-              and the choice waits on them by itself (`references/threads.md`, "Ask
-              for a pick"). `--todo "<what you owe>"` when it is yours beyond this
-              turn, with `--running "<line>"` to start now, `--later` for deferred
-              work, or `--on-hold "<what>"` if blocked externally. `--done` when
-              nobody has a next move, or `--no-reply` (no text) to settle quietly
-              as for 👍 or "thanks!"; add `--resolve` with either to close the thread.
+              When choices are listable, put them in an asking widget such as `<lf-options
+              id="…">` holding an `<lf-option id="…">` per choice so the user answers
+              with a press (`references/threads.md`, "Ask for a pick"). `--todo
+              "<what you owe>"` when it is yours beyond this turn, with `--running
+              "<line>"` to start now, `--later` for deferred work, or `--on-hold
+              "<what>"` if blocked externally. `--done` when nobody has a next move,
+              or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!";
+              add `--resolve` with either to close the thread.
             h2: >-
               Replies render as Markdown in a narrow card; keep points in short
               paragraphs or list items and fence code or markup. The thread already
@@ -246,7 +245,7 @@ Codex queue:
     format: leaf-delivery/78
     id: '22222222'
     created_at: 1790046750.29
-    receipt: confirmed
+    ack: confirmed
     acknowledge: null
     batches:
       - page: /path/to/page
@@ -277,14 +276,13 @@ Codex queue:
             move your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
-            on On Me even where the decision itself is already there. When your
-            answer asks a question with listable choices, put them in your reply
-            in a widget that asks, such as `<lf-options id="…">` holding an `<lf-option
-            id="…">` per choice: the user answers with a press, and the choice waits
-            on them by itself (`references/threads.md`, "Ask for a pick"). `--todo
-            "<what you owe>"` when it is yours beyond this turn, with `--running
-            "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-            if blocked externally. `--done` when nobody has a next move, or `--no-reply`
+            on On Me even where the decision itself is already there. When choices
+            are listable, put them in an asking widget such as `<lf-options id="…">`
+            holding an `<lf-option id="…">` per choice so the user answers with
+            a press (`references/threads.md`, "Ask for a pick"). `--todo "<what
+            you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+            to start now, `--later` for deferred work, or `--on-hold "<what>"` if
+            blocked externally. `--done` when nobody has a next move, or `--no-reply`
             (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
             either to close the thread.
           h2: >-
@@ -331,7 +329,7 @@ Codex App Server:
           format: leaf-delivery/78
           id: '33333333'
           created_at: 1790046750.29
-          receipt: confirmed
+          ack: confirmed
           acknowledge: null
           batches:
             - page: /path/to/page
@@ -364,16 +362,14 @@ Codex App Server:
                   when it is the user's (a decision, something to try or review
                   before deciding, or an answer or permission) — puts the reply
                   on On Me even where the decision itself is already there. When
-                  your answer asks a question with listable choices, put them in
-                  your reply in a widget that asks, such as `<lf-options id="…">`
-                  holding an `<lf-option id="…">` per choice: the user answers with
-                  a press, and the choice waits on them by itself (`references/threads.md`,
-                  "Ask for a pick"). `--todo "<what you owe>"` when it is yours
-                  beyond this turn, with `--running "<line>"` to start now, `--later`
-                  for deferred work, or `--on-hold "<what>"` if blocked externally.
-                  `--done` when nobody has a next move, or `--no-reply` (no text)
-                  to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-                  either to close the thread.
+                  choices are listable, put them in an asking widget such as `<lf-options
+                  id="…">` holding an `<lf-option id="…">` per choice so the user
+                  answers with a press (`references/threads.md`, "Ask for a pick").
+                  `--todo "<what you owe>"` when it is yours beyond this turn, with
+                  `--running "<line>"` to start now, `--later` for deferred work,
+                  or `--on-hold "<what>"` if blocked externally. `--done` when nobody
+                  has a next move, or `--no-reply` (no text) to settle quietly as
+                  for 👍 or "thanks!"; add `--resolve` with either to close the thread.
                 h2: >-
                   Replies render as Markdown in a narrow card; keep points in short
                   paragraphs or list items and fence code or markup. The thread

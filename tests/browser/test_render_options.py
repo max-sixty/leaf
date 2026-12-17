@@ -3424,6 +3424,199 @@ def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, se
         assert width == pytest.approx(narrow_open["innerWidth"], abs=2), narrow_open
 
 
+def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
+    browser, serve
+):
+    """Bare-label `recommended` options render their chip via `::after` on screen so
+    sibling labels align on their first word and `inline-flex` rich spans stay on the
+    first line; titled cards keep `::before`, and `@media print` keeps both
+    `recommended` (`::before`) and the plain `✓` check (`::after`) without collision."""
+    source = leaf_page(
+        "Bare-label recommended placement",
+        """<h1>Decision</h1>
+<lf-group id="g-plain" label="Plain">
+  <lf-options id="plain" closed>
+    <lf-option id="p-rec" recommended>Roll back to 4.11</lf-option>
+    <lf-option id="p-other">Drain eu-west traffic</lf-option>
+    <lf-option id="p-both" recommended selected>Keep 4.12 with cap</lf-option>
+  </lf-options>
+</lf-group>
+<lf-group id="g-rich" label="Rich">
+  <lf-options id="rich" closed>
+    <lf-option id="r-rec" recommended><span class="opt-line"><strong>Plan Config A · 4 workers</strong> <span>1,240 req/s · 180 ms · 0.04%</span> <small class="lf-tag ok">top feasible</small></span></lf-option>
+    <lf-option id="r-other"><span class="opt-line"><strong>Plan Config B · 2 workers</strong> <span>780 req/s · 240 ms · 0.12%</span> <small class="lf-tag">baseline</small></span></lf-option>
+  </lf-options>
+</lf-group>
+<div id="tight-wrap">
+  <lf-group id="g-tight" label="Tight rich">
+    <lf-options id="tight" closed>
+      <lf-option id="t-rec" recommended><span class="opt-line"><strong>Plan Config A · 4 workers</strong> <span>1,240 req/s · 180 ms · 0.04%</span> <small class="lf-tag ok">top feasible</small></span></lf-option>
+      <lf-option id="t-other"><span class="opt-line"><strong>Plan Config B · 2 workers</strong> <span>780 req/s · 240 ms · 0.12%</span> <small class="lf-tag">baseline</small></span></lf-option>
+    </lf-options>
+  </lf-group>
+</div>
+<lf-group id="g-refs" label="Refs">
+  <lf-options id="refs" closed>
+    <lf-option id="ref-rec" for="sec-a" recommended>Ship with the resend.</lf-option>
+    <lf-option id="ref-other" for="sec-b">Hold for the vendor.</lf-option>
+  </lf-options>
+</lf-group>
+<lf-group id="g-cards" label="Cards">
+  <lf-options id="cards" closed>
+    <lf-option id="c-rec" label="Canary clients" recommended selected><small class="lf-tag">effort: low</small> <strong>Canary clients</strong> Roll out to 5% first.</lf-option>
+    <lf-option id="c-other" label="Full cutover"><strong>Full cutover</strong> Switch all traffic.</lf-option>
+  </lf-options>
+</lf-group>
+<section id="sec-a"><h3>Stall</h3><p>Details.</p></section>
+<section id="sec-b"><h3>Plan</h3><p>Details.</p></section>""",
+        head="""<style>
+.opt-line { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#tight-wrap { width: 580px; }
+</style>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 900)
+
+    read = """() => {
+      const firstWord = (id) => {
+        const el = document.getElementById(id);
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+          acceptNode: (n) => n.parentElement.closest('[data-lf-gen]')
+            ? NodeFilter.FILTER_REJECT
+            : (n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+        });
+        const node = walk.nextNode();
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const r = range.getClientRects()[0];
+        const b = getComputedStyle(el, '::before');
+        const a = getComputedStyle(el, '::after');
+        return {
+          x: r.x,
+          before: { content: b.content },
+          after: { content: a.content, bg: a.backgroundColor },
+        };
+      };
+      const richLine = (id) => {
+        const el = document.getElementById(id);
+        const opt = el.getBoundingClientRect();
+        const line = el.querySelector('.opt-line').getBoundingClientRect();
+        return { lineTopOffset: line.top - opt.top, lineHeight: line.height, optHeight: opt.height };
+      };
+      const refOverlap = (id) => {
+        const el = document.getElementById(id);
+        const ref = el.querySelector('[part~="ref"]').getBoundingClientRect();
+        const text = el.querySelector('[data-lf-authored="text"]').firstChild;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const words = range.getBoundingClientRect();
+        const after = getComputedStyle(el, '::after');
+        const chipRight = words.right + parseFloat(after.marginLeft) + parseFloat(after.width);
+        return { chipRight, refLeft: ref.left, sameLine: Math.abs(words.top - ref.top) < 6 };
+      };
+      const cardBefore = () => {
+        const el = document.getElementById('c-rec');
+        const tag = el.querySelector('small.lf-tag').getBoundingClientRect();
+        const title = el.querySelector('strong').getBoundingClientRect();
+        return { tagAboveTitle: tag.bottom <= title.top + 1 };
+      };
+      return {
+        plain: Object.fromEntries(['p-rec', 'p-other', 'p-both'].map((id) => [id, firstWord(id)])),
+        rich: Object.fromEntries(['r-rec', 'r-other'].map((id) => [id, { ...firstWord(id), ...richLine(id) }])),
+        tight: Object.fromEntries(['t-rec', 't-other'].map((id) => [id, { ...firstWord(id), ...richLine(id) }])),
+        refs: { ...Object.fromEntries(['ref-rec', 'ref-other'].map((id) => [id, firstWord(id)])), overlap: refOverlap('ref-rec') },
+        card: { ...firstWord('c-rec'), ...cardBefore() },
+      };
+    }"""
+
+    screen = page.evaluate(read)
+
+    # Stacked plain bare-label options align on their first word and use ::after.
+    assert screen["plain"]["p-rec"]["x"] == pytest.approx(
+        screen["plain"]["p-other"]["x"], abs=1
+    ), screen["plain"]
+    assert screen["plain"]["p-both"]["x"] == pytest.approx(
+        screen["plain"]["p-other"]["x"], abs=1
+    ), screen["plain"]
+    for opt_id in ("p-rec", "p-both"):
+        opt = screen["plain"][opt_id]
+        assert opt["before"]["content"] == "none", (opt_id, opt)
+        assert opt["after"]["content"] == '"recommended"', (opt_id, opt)
+        assert opt["after"]["bg"] != "rgba(0, 0, 0, 0)", (opt_id, opt)
+
+    # Rich inline-flex bare-label options align on x, stay on line 1, and fit beside ::after.
+    r_rec, r_other = screen["rich"]["r-rec"], screen["rich"]["r-other"]
+    assert r_rec["x"] == pytest.approx(r_other["x"], abs=1), screen["rich"]
+    assert r_rec["lineTopOffset"] == pytest.approx(r_other["lineTopOffset"], abs=1.5), (
+        screen["rich"]
+    )
+    assert r_rec["optHeight"] == pytest.approx(r_other["optHeight"], abs=1.5), screen[
+        "rich"
+    ]
+    assert r_rec["before"]["content"] == "none", r_rec
+    assert r_rec["after"]["content"] == '"recommended"', r_rec
+
+    # When the container holds the inline-flex span on one line but not the chip beside
+    # it, the inline-flex span stays on one line aligned with its sibling while only the
+    # trailing chip wraps.
+    t_rec, t_other = screen["tight"]["t-rec"], screen["tight"]["t-other"]
+    assert t_rec["x"] == pytest.approx(t_other["x"], abs=1), screen["tight"]
+    assert t_rec["lineTopOffset"] == pytest.approx(t_other["lineTopOffset"], abs=1.5), (
+        screen["tight"]
+    )
+    assert t_rec["lineHeight"] == pytest.approx(t_other["lineHeight"], abs=1.5), screen[
+        "tight"
+    ]
+    assert t_rec["optHeight"] > t_other["optHeight"] + 10, screen["tight"]
+
+    # Bare-label rows with `for="..."` align on x and keep the trailing chip clear of the floated ref.
+    assert screen["refs"]["ref-rec"]["x"] == pytest.approx(
+        screen["refs"]["ref-other"]["x"], abs=1
+    ), screen["refs"]
+    assert screen["refs"]["ref-rec"]["before"]["content"] == "none", screen["refs"]
+    assert screen["refs"]["ref-rec"]["after"]["content"] == '"recommended"', screen[
+        "refs"
+    ]
+    assert screen["refs"]["overlap"]["sameLine"], screen["refs"]["overlap"]
+    assert (
+        screen["refs"]["overlap"]["chipRight"] < screen["refs"]["overlap"]["refLeft"]
+    ), screen["refs"]["overlap"]
+
+    # Titled cards keep `recommended` on `::before` in the chip band above `<strong>`.
+    assert screen["card"]["before"]["content"] == '"recommended"', screen["card"]
+    assert screen["card"]["after"]["content"] == "none", screen["card"]
+    assert screen["card"]["tagAboveTitle"], screen["card"]
+
+    # `@media print` keeps `recommended` on `::before` and the plain `✓` on `::after`
+    # with no chip background or padding leaking onto the check.
+    page.emulate_media(media="print")
+    printed = page.evaluate("""() => Object.fromEntries(
+      ['p-rec', 'p-other', 'p-both', 'c-rec'].map((id) => {
+        const el = document.getElementById(id);
+        const b = getComputedStyle(el, '::before');
+        const a = getComputedStyle(el, '::after');
+        return [id, {
+          before: { content: b.content, bg: b.backgroundColor },
+          after: { content: a.content, bg: a.backgroundColor, pad: a.padding, display: a.display, weight: a.fontWeight },
+        }];
+      })
+    )""")
+    assert printed["p-rec"]["before"]["content"] == '"recommended"', printed["p-rec"]
+    assert printed["p-rec"]["before"]["bg"] != "rgba(0, 0, 0, 0)", printed["p-rec"]
+    assert printed["p-rec"]["after"]["content"] == "none", printed["p-rec"]
+    assert printed["p-rec"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["p-rec"]
+    assert printed["p-other"]["before"]["content"] == "none", printed["p-other"]
+    assert printed["p-other"]["after"]["content"] == "none", printed["p-other"]
+    assert printed["p-both"]["before"]["content"] == '"recommended"', printed["p-both"]
+    assert printed["p-both"]["after"]["content"] == '"✓"', printed["p-both"]
+    assert printed["p-both"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["p-both"]
+    assert printed["p-both"]["after"]["pad"] == "0px", printed["p-both"]
+    assert printed["p-both"]["after"]["display"] == "inline", printed["p-both"]
+    assert printed["p-both"]["after"]["weight"] == "600", printed["p-both"]
+    assert printed["c-rec"]["before"]["content"] == '"recommended"', printed["c-rec"]
+    assert printed["c-rec"]["after"]["content"] == '"✓"', printed["c-rec"]
+
+
 @pytest.mark.watch_shifts
 def test_picking_an_option_pops_its_check_only_on_live_picks(browser, serve):
     """A picked option's check (`::before`) pops in on transform and opacity alone,

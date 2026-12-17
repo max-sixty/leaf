@@ -5,7 +5,6 @@ import {
   pageDocument,
   pageScroller,
   inPage,
-  readAtom,
   readingRegions,
   regionScrollBehavior,
   servedElements,
@@ -16,10 +15,9 @@ import {
 } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { skipped } from "/runtime/lib/shadow-tree.js";
-import { says } from "/runtime/widget-api.js";
 import { laidOutItems } from "./framing.js";
 import { at as element, place } from "./locate.js";
-import { drawnPage, openRoots } from "./open-roots.js";
+import { drawnPage } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
@@ -34,11 +32,11 @@ const breaksOut = (el) =>
 
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
-// (render_gate/version.py), each field read by its own consumer in readings.py. These readers are synchronous: taking them in one browser turn
-// preserves their findings while removing the protocol round trips between fields. All
-// but `squeezedTables` are read-only; it adds and removes a wrapping rule, so it reads
-// last and the others read the page as laid out. Resize and rendering completion belong
-// to the caller, so a sample neither advances the page nor waits for a different layout.
+// (render_gate/version.py), each field read by its own consumer in readings.py. These
+// readers are synchronous and read-only: taking them in one browser turn preserves
+// their findings while removing the protocol round trips between fields. Resize and
+// rendering completion belong to the caller, so a sample neither advances the page nor
+// waits for a different layout.
 /** @param {string[]} open */
 export function geometryReading(open) {
   const drawn = drawnPage();
@@ -50,7 +48,6 @@ export function geometryReading(open) {
     labels: shrunkLabelReading(drawn),
     clipped: clippedControls(),
     covered: coveredWords(),
-    squeezed: squeezedTables(),
   };
 }
 
@@ -751,185 +748,4 @@ export function misplacedBoxes() {
     const key = JSON.stringify(finding);
     return !seen.has(key) && seen.add(key);
   });
-}
-
-// A table scrolling sideways with a cell in it wrapped, which costs the reader its words. The theme's three cases for a
-// table — take the measure only when asked, wrap the cells past that, scroll when even
-// wrapping can't fit — are in order, and the third is reached through the second: a
-// table scrolls once every column is at its minimum, and a column's minimum is its
-// longest unbreakable run. So whatever wraps in a scrolling table wraps at a word a
-// line, and the user gets both costs at once: prose a few words to the line down a
-// 3174px table, and a scroller for the rest. What scrolls with nothing left to wrap
-// (eight columns of single tokens) is the honest third case and passes.
-//
-// The finding states the widths and leaves the diagnosis to the author, because the
-// widths carry it and a cause asserted here would be wrong: a column of test names
-// written outside <code> holds a table open beside squeezed prose, and twelve columns
-// of ordinary prose hold one open with every column narrow, and "squeezed by what
-// cannot break" would be said of both. So every column is listed with its width, and
-// both remedies are offered.
-//
-// A column wraps when it stands wider with wrapping turned off, and that is the whole
-// reading: every column of a scrolling table is at its longest unbreakable run, so a
-// sheet turning wrapping off lets each column out to the width its content asked for,
-// and the ones that move are the ones whose content had wrapped. The sheet says
-// `text-wrap: nowrap` and not `white-space: nowrap`, because the shorthand also
-// collapses white space and would have taken an author's newlines under a page rule
-// setting cells `pre-wrap`; `flex-wrap: nowrap` beside it, because a milestone's chips
-// can stack deep in a narrow cell with no text wrapping at all; `!important` on the
-// descendants too, because a widget's own rule beats an inherited value — a draft's
-// body is `pre-wrap` by the default package's sheet; and not on a text box, whose value
-// wraps inside a box the table never sized. The gate reads its own page, so the probe
-// changes nothing a user sees, and readings with and without it measure the same.
-//
-// The column and not a row or a cell's glyphs: a reading of line boxes, of which glyphs
-// are on the page, or of row height each falls to a counterexample: an inline <code> is
-// set at 84% and starts 3px lower on the same line; two lines' glyph boxes overlap at
-// line-height 1; a closed details' body, an unselected tab and anything under
-// content-visibility: hidden are laid out on demand and hand back real rects, so every
-// reading of rects lets some hidden line in or some painted line out; and a row is held
-// tall by its tallest cell, so prose squeezed to a word a line beside a <br> list of
-// names — the ordinary walkthrough table — reads clean, and an image at width: 100%
-// grows under the probe and hides the wrap beside it. None of that reaches a column's
-// width: hidden content is size-contained and asks for nothing, a neighbour's height is
-// not a width, a fixed-width block or a widget with a scroller of its own asks for
-// exactly what it had, and a <br> line or a <pre> line is its own longest run. The
-// remaining reach the probe lacks is stated so nobody looks for it here: a rule more
-// specific than a tag name that says `!important` outranks it; a widget's shadow tree
-// takes it by inheritance only, and a rule inside the tree beats that; a grid that
-// flows its items onto more rows is a third kind of wrapping the sheet does not turn
-// off; a cell an author caps with a max-width under its longest word, or fills with
-// absolutely positioned words, asks for nothing more and wraps unreported. Each is a
-// table cell holding something a leaf page has not yet put in one. A widget's own
-// chrome in a cell never binds: a group's reply box sits inside the width its labels
-// already ask for, measured.
-//
-// A column is where its cells stand rather than where they come in the row — a rowspan
-// shifts the next row's cells over, a two-row header names a column twice — and a
-// scrolling table's columns have edges that hold still, so cells are grouped by their
-// left edge, in the table's reading direction, and named by the first column heading
-// standing on it, a head's outranking a foot's; a heading's name is what it says, so
-// a comment badge the mark pass put in it stays out, through the runtime's own
-// `says`. A cell that says `colspan`, whatever the number, belongs to no column,
-// and the sheet leaves it wrapping — one predicate for both, since a `colspan="1"`
-// read as a column by one and left wrapping by the other would go unreported: a note
-// across the whole table wraps because it is long, says nothing about a squeeze, and
-// unwrapped would push every column it spans out and name them all.
-// A cell in a hidden or collapsed row has no height. Read from the page, where
-// geometry is real.
-//
-// `squeezedTables` reads a table whose visible words stand outside its inner box.
-// `scrollWidth` is the first reading, then the words decide it: Chromium can count a
-// broken inline box a few pixels past a table even while every glyph fits, and that
-// rounding artifact moves with the viewport and font metrics. In a genuinely scrolling
-// table the columns are all at their longest unbreakable run, so a cell wrapping there
-// wraps at a word a line — beside a name that could not break (an identifier written
-// outside `<code>`, a bare URL), or because the table has more columns than the measure
-// holds. A column wraps when it stands wider with wrapping turned off — its content
-// asked for more than its longest run — which hidden content, laid out on demand but
-// size-contained, cannot change. The finding carries every column's name and width and
-// whether it wraps, and leaves the diagnosis to the author. A table that scrolls with
-// nothing left to wrap is the theme's honest third case.
-//
-// Whether a table scrolls depends on the window, so the gate reads this at every width
-// of its sweep, and reports it as advice: the table still scrolls with every word in
-// reach, and the remedy is the author's choice of composition. Each finding carries its
-// table's place (locate.js) beside its code, so the sweep tells one table's run of
-// widths from another's. A page with no scrolling table never adds the wrapping rule.
-export function squeezedTables() {
-  const page = pageDocument();
-  if (!page) return [];
-  // The element whose visible words stand outside the table's inner box, or null. Every
-  // character counts: spaces a cell keeps hold its column open and wrap the prose beside
-  // it, which is the squeeze this reports.
-  /** @param {Element} scroller */
-  const wordsOutside = (scroller) => {
-    const box = scroller.getBoundingClientRect();
-    const left = box.left + scroller.clientLeft;
-    const right = left + scroller.clientWidth;
-    const range = document.createRange();
-    for (const root of openRoots(scroller)) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      for (let node; (node = walker.nextNode());) {
-        const parent = node.parentNode;
-        const el =
-          node.parentElement ?? (parent instanceof ShadowRoot ? parent.host : null);
-        if (!el || !node.textContent?.trim() || uiInside(el, scroller)) continue;
-        if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
-          continue;
-        range.selectNodeContents(node);
-        for (const drawn of range.getClientRects())
-          if (drawn.width > 1 && (drawn.left < left - 1 || drawn.right > right + 1))
-            return el;
-      }
-    }
-    return null;
-  };
-  /** @param {Element} box */
-  const scrolls = (box) =>
-    inPage(box) && box.checkVisibility() && box.scrollWidth - box.clientWidth > 1
-      ? wordsOutside(box)
-      : null;
-  const tables = [...page.querySelectorAll("table")].filter(scrolls);
-  if (!tables.length) return [];
-  // Each table's columns by left edge, each with its cells, before the probe.
-  /** @typedef {{heading: string | null, head: boolean, width: number, first: Element, wraps: boolean}} TableColumn */
-  /** @type {Map<HTMLTableElement, TableColumn[]>} */
-  const read = new Map();
-  for (const table of tables) {
-    /** @type {Map<number, TableColumn>} */
-    const columns = new Map();
-    for (const cell of table.querySelectorAll("th, td")) {
-      if (cell.closest("table") !== table || cell.hasAttribute("colspan")) continue;
-      const box = cell.getBoundingClientRect();
-      if (!box.height) continue;
-      const left = Math.round(box.left);
-      let column = columns.get(left);
-      if (!column) {
-        column = {
-          heading: null,
-          head: false,
-          width: Math.round(box.width),
-          first: cell,
-          wraps: false,
-        };
-        columns.set(left, column);
-      }
-      const head = cell.closest("thead") !== null;
-      if (
-        cell.matches('th:not([scope="row"])') &&
-        (column.heading === null || (head && !column.head))
-      ) {
-        column.heading = says(readAtom, cell);
-        column.head = head;
-      }
-    }
-    const rtl = getComputedStyle(table).direction === "rtl";
-    read.set(
-      table,
-      [...columns].sort((a, b) => (rtl ? b[0] - a[0] : a[0] - b[0])).map(([, c]) => c),
-    );
-  }
-  const probe = document.createElement("style");
-  probe.textContent =
-    "th:not([colspan]), td:not([colspan])," +
-    ` th:not([colspan]) *:not(${TEXT_BOX}), td:not([colspan]) *:not(${TEXT_BOX})` +
-    " { text-wrap: nowrap !important; flex-wrap: nowrap !important }";
-  document.head.append(probe);
-  for (const columns of read.values())
-    for (const column of columns)
-      column.wraps = column.first.getBoundingClientRect().width > column.width + 1;
-  probe.remove();
-  const found = [];
-  for (const [table, columns] of read) {
-    if (!columns.some((c) => c.wraps)) continue;
-    found.push({
-      code: "squeezed-table",
-      at: at(table),
-      place: place(table),
-      scrolls: table.scrollWidth - table.clientWidth,
-      columns: columns.map(({ heading, width, wraps }) => ({ heading, width, wraps })),
-    });
-  }
-  return found;
 }

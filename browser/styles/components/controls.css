@@ -56,7 +56,7 @@
 }
 /* The reaction face (control-faces.js, `ACTION_FACES`): a reaction's emoji in a
    message's strip, at the chip's compact metrics. A reaction elsewhere wears its
-   seat's role: the margin's entry (below) and the response bar's choice, whose
+   seat's role: the margin's entry (below) and the comment box's choice, whose
    reactions are its toggles (`aria-pressed`). What every reaction shares wherever it
    stands, its emoji laid out, keys on the reaction's own class (`.lf-react`, below),
    and draws no face. A strip's reactions stand 4px
@@ -83,7 +83,7 @@
   min-width: max(26px, var(--lf-aim-floor));
 }
 /* A reaction's states, wherever one shows them: a strip's emoji, and a reaction among
-   the response bar's choices, whose role keeps only its own resting ground (the
+   the comment box's choices, whose role keeps only its own resting ground (the
    response face, below). The margin draws a reaction as an entry (below). A reaction
    is named first at no weight, and the list after it keeps the rule's weight
    (`css-selector-subject-key`).
@@ -1643,7 +1643,7 @@ input[data-lf-voice="leaf"]::placeholder {
   border-color: var(--lf-ok);
   --lf-entry-tint: var(--lf-ok-wash);
 }
-/* Comment boxes, the response bar's field (`.lf-response-control`, response.css) and its
+/* A thread's comment boxes, the anchored comment box's field (`.lf-response-control`, response.css) and its
    choices share their frame and focus paint. Other uses of the editor plumbing, such
    as option entry, supply their own face. Containers place comment boxes; they do not
    supply a second frame. A field shows its words' focus, and not its buttons': it
@@ -1687,7 +1687,7 @@ input[data-lf-voice="leaf"]::placeholder {
   line-height: inherit;
   padding-block: var(--lf-compose-pad-block);
 }
-/* The response face (control-faces.js, `ACTION_FACES`): a choice of the response bar,
+/* The response face (control-faces.js, `ACTION_FACES`): a choice of the comment box,
    which wears the frame, height and lift the bar's field wears too (above) and lays
    out its symbol or glyph with its word (annotations/composing/comment-bar.js,
    `responsePress`). A reaction among them, a toggle (`aria-pressed`), wears a

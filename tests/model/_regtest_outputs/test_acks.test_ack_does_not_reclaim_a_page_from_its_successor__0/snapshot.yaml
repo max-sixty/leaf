@@ -1,4 +1,4 @@
-# Full CLI output when receipt is refused after page ownership transfers.
+# Full CLI output when an ack is refused after page ownership transfers.
 
 exit: 1
 

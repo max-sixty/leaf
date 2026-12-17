@@ -98,6 +98,10 @@ export { onPress, onPressAway } from "./dom/press.js";
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readObligations } from "./records/obligations/place.js";
+// `readUndo(get, region)`: the undo label for the latest undoable user widget action
+// standing inside `region` (excluding nested named groups, thread gestures, retired
+// asking widgets, exhibits and offline pages), or null when none stands.
+export { readUndo } from "./records/undo.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
@@ -136,7 +140,7 @@ export function PresentCopy({
 }
 export { dressCode } from "./readings/code-dressing.js";
 export { readHistory } from "./state/semantic-state.js";
-export { readLivePages } from "./host/live-leaves.js";
+export { readLivePages } from "./host/live-pages.js";
 export { aimedAt } from "./dom/widget-elements.js";
 
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module

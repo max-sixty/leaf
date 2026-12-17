@@ -42,7 +42,7 @@ import {
 } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
-import { marginEntry, threadMarks } from "./margin-model.js";
+import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -183,6 +183,12 @@ const inProgressAtom = selectPart(
 // The groups a collection makes, and what it calls each target's kind, which it reads
 // once for each target through the collection's `get`.
 
+
+
+
+/** The first option a margin cluster's spill holds, which the Page Map opens on: a
+ *  contribution's entry by its key and owner, or a reading by its items' keys
+ *  (base/contribution-model.js, `contributionItemKey`). */
 
 
 
@@ -477,7 +483,7 @@ export function createAnnotationInventory({
           ? "waiting"
           : receipt.state === "running"
             ? "activity"
-            : receipt.seen
+            : receipt.taken_in
               ? "pickup"
               : "sent",
       word,
@@ -488,14 +494,14 @@ export function createAnnotationInventory({
   const marginThreadItem = (thread              )         =>
     `comment:${threadKey(thread)}`;
 
-  // An entry is a function of its group (`marginEntry`). Array fields hold items
+  // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while
   // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
   // A group holding what the last collection's entry under its key was made from keeps
   // that entry.
-  function keptEntry(group            , previous      )                 {
+  function keptEntry(group            , previous      )               {
     const last = previous.get(group.key);
-    if (!last) return marginEntry(group);
+    if (!last) return marginRow(group);
     const held = (field                  ) => {
       const [was, now] = [last.group[field], group[field]];
       if (field === "title")
@@ -506,7 +512,7 @@ export function createAnnotationInventory({
     };
     return (Object.keys(group)                        ).every(held)
       ? last.entry
-      : marginEntry(group);
+      : marginRow(group);
   }
 
   // A command's subject does not depend on whether an overlay or exact widget seat
@@ -778,7 +784,7 @@ export function createAnnotationInventory({
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
         // What the receipt is about, which its marker names after the receipt's word
-        // (margin-projection.js, `markerName`).
+        // (margin-rail.js, `markerName`).
         subject: labelWords(account),
         workflowFace: Object.freeze({
           ...KINDS[face.kind],
@@ -948,7 +954,7 @@ export function createAnnotationInventory({
     const points = new Map                 ();
     const parts = new Map                 ();
     const passages = new Map                   ();
-    const made = new Map                                                      ();
+    const made = new Map                                                    ();
     const contextOf = perTarget(outlineContexts(subjects));
     // Each group's place read once for the sort, and each node's climb once in it.
     const places = new Map(collected.map((group) => [group, placeIn(group)]));
@@ -1085,7 +1091,7 @@ export function createItemActs({
 
 
  ) {
-  function reveal(entry                , account        ) {
+  function reveal(entry              , account        ) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
     scrollToElement(target, scrollBehavior(), "nearest");
@@ -1097,7 +1103,7 @@ export function createItemActs({
   }
   return (
     item                ,
-    entry                ,
+    entry              ,
     route                       = {},
   )          => {
     const { act } = item;

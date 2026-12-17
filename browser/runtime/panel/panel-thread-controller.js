@@ -6,8 +6,9 @@
      which the view draws (records/thread/card.js); the panel draws the messages On Me
      shows itself (queue-view.ts), so its reader draws no parts.
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
-     `declareSide` registration, what the view does once the card has drawn (`drawn`),
-     and the head line's settlement (`settle`).
+     `declareSide` registration, what opening a thread in the view shows
+     (`showOpened`), what the view does once the card has drawn (`drawn`), and the head
+     line's settlement (`settle`).
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
@@ -37,7 +38,7 @@ import { ON_CARD } from "../records/obligations/view-elements.js";
 import { openingPart } from "../records/thread/focus.js";
 import {                readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
-import { showHeld } from "../records/thread/held-news.js";
+import { PANEL, showHeld } from "../records/thread/held-news.js";
 import {
   readingIn,
   showReading,
@@ -119,7 +120,6 @@ export function createPanelThreadController({
   replyInput,
   fieldInput,
   holdThread,
-  holdRoom,
   refit,
   observeThreadView,
   getTrail,
@@ -298,17 +298,13 @@ export function createPanelThreadController({
     };
   }
 
-  // The primary reader's pass over the panel, letting go of a thread the view no longer
-  // shows (`release`), then the room the view holds. What it reads of the view is drawn
-  // once the view stands, so a pass over a view arriving waits on its opening's
-  // (`Opening.shown`).
-  function present({ release = false } = {}) {
-    if (!presentation) return Promise.resolve();
-    return Promise.resolve(presentation.update({ release }))
-      .then(() => {
-        holdRoom();
-      })
-      .catch(() => {});
+  // Opening a thread in the view shows what the card the view draws holds back, as
+  // opening a thread does (records/thread/held-news.ts, `showHeld`), while the panel is
+  // the page's primary reader; a seat drawing the same thread keeps what it holds back.
+  // The view's arrival does this once it stands (floating-panel.js, `arrival`).
+  function showOpened() {
+    const id = presentation?.primary ? drawnThreadId(openView()) : null;
+    if (id) showHeld(id, [PANEL]);
   }
 
   // A thread's reply and Resolve stand outside its view, in the field and on the view's
@@ -392,7 +388,7 @@ export function createPanelThreadController({
   );
 
   // Where the page's package draws its conversations, a thread opens in its reader, in
-  // its reply as a row's opening does (`focusView`), or on the thread a send starts
+  // its reply as a row's opening does (floating-panel.js, `focusThread`), or on the thread a send starts
   // (`part`), and the view it was chosen from goes, uncovering the page.
   function openInPackage(
     key        ,
@@ -443,7 +439,8 @@ export function createPanelThreadController({
   // editor in the field (a thread's reply for the page's comment, or back) is declined
   // while the caret stands in the field or its editor holds words, since the caret never
   // passes between editors and the words would leave the screen under no key or press
-  // of the user's.
+  // of the user's. It answers once what it shows has arrived (floating-panel.js,
+  // `arrival`): the thread's view, or Threads.
   const isPackageReader = () => Boolean(presentation && !presentation.primary);
   function showForSample({ thread }                            ) {
     const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;
@@ -456,26 +453,14 @@ export function createPanelThreadController({
         loadDraft(draftAt(fieldInput()) ?? "")?.text.trim())
     )
       return Promise.resolve(false);
-    // A package's reader shows the thread itself, and says when it has; the panel draws
-    // no view for it to wait on.
-    if (wanted && isPackageReader())
-      return openInPackage(wanted.key, {
-        part: "thread",
-        focus: false,
-        travel: false,
-      }).then(() => true);
-    if (wanted) {
-      showThread(wanted.key, { part: "thread", focus: false });
-    } else {
-      Atom.batch(() => {
-        clearQuery();
-        refit();
-        open({ view: "threads" }, { reopen: true, focus: false });
-      });
-    }
-    return getOpening()
-      .shown.then(() => present({ release: true }))
-      .then(() => true);
+    if (wanted) return showThread(wanted.key, { focus: false });
+    let opened                       = Promise.resolve(false);
+    Atom.batch(() => {
+      clearQuery();
+      refit();
+      opened = open({ view: "threads" }, { reopen: true, focus: false });
+    });
+    return opened;
   }
 
   // A margin card's Open in panel hands its thread here, where a long thread reads
@@ -639,13 +624,12 @@ export function createPanelThreadController({
 
   return {
     openView,
-    viewParts,
     mountView,
     mountReplyOutlet,
     drawn,
     showNews,
     settling,
-    present,
+    showOpened,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader,
     setReplyLanding,

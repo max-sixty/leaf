@@ -296,9 +296,9 @@ const pickerScopes = Atom.make((get)                      => {
       {
         scope: "target picker",
         stands: "over",
-        title: "In the target picker",
+        title: "In Select mode",
         claims: "all",
-        stance: { says: "Select", exit: "targeting.back" },
+        mode: { says: "Select", exit: "targeting.back" },
         rows: [
           {
             command: "target.picker.hint.type",
@@ -341,7 +341,7 @@ const pickerScopes = Atom.make((get)                      => {
         stands: "over",
         title: "In page search",
         claims: "all",
-        stance: { says: "In page search", exit: "targeting.back" },
+        mode: { says: "In page search", exit: "targeting.back" },
         rows: [
           {
             command: "page.search.match.select",
@@ -541,7 +541,7 @@ export function createTargetPicker({
   // `openLayer`); a close that restores hands them back to it as it closes.
   // The picker stands after the modes it replaces exit and before the page yields to it
   // (`enterPageMode`, `stand`). A panel view the yield puts away is drawn away in a paint
-  // that already shows the picker's stance, rather than in one that draws the row
+  // that already shows the picker's mode, rather than in one that draws the row
   // without it for the picker's own paint to put back; and the picker's paint reads the
   // aim with Draw mode already gone, rather than painting Draw mode's crosshair for its
   // exit to take off again.
@@ -1031,7 +1031,7 @@ export function createTargetPicker({
       return;
     }
     closeTargetPicker(true);
-    getService(Notifications).announce("Target picker closed.");
+    getService(Notifications).announce("Select mode closed.");
   }
 
   // Page search hides the picker's hints while open.

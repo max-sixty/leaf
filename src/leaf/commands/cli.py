@@ -1,14 +1,15 @@
 """Click declarations and production command wiring.
 
 Every command speaks JSON, since agents are its only readers: one JSON object on
-stdout. That is its result, with whatever it said beside the result, such as why a
-`leaf wait` ended, as findings in its `findings` (`findings.note`), or the refusal
-ending the command, `{"error", "findings"}` (`LeafGroup`), which its exit status
-marks. stdout is the one stream only Leaf writes. stderr also carries whatever the
+stdout. That is its result, or the refusal ending the command, `{"error",
+"findings"}` (`LeafGroup`), which its exit status marks. What a command says beside
+its result, such as a server it restarted, goes to the agent's next step where the
+command runs in a session whose hooks print the agent queue (`agent_queue.tell`), and
+otherwise, as with a failing command's notes, in the record's `findings`
+(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries whatever the
 launcher, the interpreter and Leaf's dependencies print, such as a warning, a
 traceback or a library's log record, so Leaf puts nothing a reader parses there.
-Findings stay off stderr, where a library's log line breaks a parse of them; a
-reader piping stdout alone meets them in the pipe rather than beside it.
+Findings stay off stderr, where a library's log line breaks a parse of them.
 `--help`, `--version` and `--root` print text.
 
 A command returns its result and never prints it: `LeafGroup.main` prints what it
@@ -255,9 +256,11 @@ class LeafGroup(click.Group):
             record_command(invocation.get("leaf_command", ""), outcome)
 
     def _run_standalone(self, args, prog_name, complete_var, **extra) -> None:
+        from leaf.agents.agent_queue import tell
         from leaf.base.findings import hold, note, release
 
-        hold()
+        invocation = extra["obj"]
+        hold(lambda record, held: tell(invocation["leaf_command"], record, held))
         try:
             self._run_held(args, prog_name, complete_var, **extra)
         finally:
@@ -300,7 +303,7 @@ class LeafGroup(click.Group):
                 result, status = None, result
         if findings:
             outcome["findingCodes"] = list(dict.fromkeys(f["code"] for f in findings))
-        record = with_held(result or {})
+        record = with_held(result or {}, failed=status != 0)
         if refused and invocation.get("prints_itself"):
             print(json.dumps(record, ensure_ascii=False), file=sys.stderr)
         elif result is not None or record:
@@ -761,7 +764,7 @@ def page_list() -> dict:
     "--all",
     "include_settled",
     is_flag=True,
-    help="include finished obligations, resolved threads, and stale browser sessions",
+    help="include finished obligations, resolved threads, and stale browser tabs",
 )
 def state(
     page_dir: Path,
@@ -774,7 +777,7 @@ def state(
     file, the current widget actions and workers' reports, the user's On Me list and
     yours, open thread summaries, versions, presence, and bound data. By default,
     whole-page state omits finished obligations, resolved threads, and stale browser
-    sessions (listing omitted counts under `omitted`); pass --all for the complete
+    tabs (listing omitted counts under `omitted`); pass --all for the complete
     history. Read the active revision's HTML beside it for the document.
 
     MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget
@@ -947,7 +950,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
 )
 @page_argument(renew=False)
 @click.option(
-    "--session", help="one browser tab's records, without unassociated server requests"
+    "--tab", help="one browser tab's records, without unassociated server requests"
 )
 @click.option(
     "--since",
@@ -967,7 +970,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
 )
 def interactions(
     page_dir: Path,
-    session: str | None,
+    tab: str | None,
     since: str | None,
     until: str | None,
     types: tuple[str, ...],
@@ -989,7 +992,7 @@ def interactions(
     if start is not None and stop is not None and start >= stop:
         raise click.ClickException("--since must precede --until")
     for record in read_interactions(
-        page_dir, session=session, since=start, until=stop, types=types
+        page_dir, tab=tab, since=start, until=stop, types=types
     ):
         write(record)
 
@@ -997,12 +1000,12 @@ def interactions(
 _ALONGSIDE_HELP = "claim PAGE while this session holds other pages"
 
 
-@page.command(short_help="Connect a page to this session.")
+@page.command(short_help="Claim a page for this session.")
 # Renew after claiming so taking over an older-protocol page renews it too.
 @page_argument(renew=False)
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
 def claim(page_dir: Path, alongside: bool) -> dict:
-    """Connect PAGE's updates to this session without starting or stopping its server.
+    """Claim PAGE for this session without starting or stopping its server.
 
     Delivery is ready before ownership moves; renewing an older page protocol
     still restarts a running server under this Leaf. Also activates saved source
@@ -1027,7 +1030,7 @@ def release(page_dir: Path) -> dict:
     """Drop this session's claim on PAGE, leaving the page's files in place.
 
     Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
-    readable page, notes any unread updates, owed answers, or open to-dos left
+    readable page, notes any unacknowledged events, owed answers, or open to-dos left
     behind. A session server stops once no session holds its page; a persistent
     one keeps running. Refuses while another session holds PAGE.
     """
@@ -1039,11 +1042,11 @@ def release(page_dir: Path) -> dict:
 @cli.group(short_help="Read a delivery by its id, or confirm one explicitly.")
 def delivery() -> None:
     """Read a delivery that Leaf names by its id instead of printing it, as a
-    `<leaf-delivery>` pointer, or confirm one whose `receipt` is `required`.
+    `<leaf-delivery>` pointer, or acknowledge one whose `ack` is `required`.
 
     Run `leaf delivery read <id>` and follow each part's `next` command; reading
-    the single or final part confirms receipt automatically (`receipt: "confirmed"`).
-    Pass `--no-ack` for read-only inspection. Confirming a delivery marks its
+    the single or final part acknowledges it automatically (`ack: "confirmed"`).
+    Pass `--no-ack` for read-only inspection. Acknowledging a delivery marks its
     updates Delivered for the user."""
 
 
@@ -1058,12 +1061,12 @@ def delivery() -> None:
 @click.option(
     "--no-ack",
     is_flag=True,
-    help="print without confirming receipt (for read-only inspection)",
+    help="print without acknowledging it (for read-only inspection)",
 )
 def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
     """Print DELIVERY_ID, or one part of a large one.
 
-    Follow each part's `next` command. Reading the last part confirms receipt,
+    Follow each part's `next` command. Reading the last part acknowledges it,
     unless `--no-ack` is given or the delivery's `acknowledge` names its own
     command, as `leaf wait`'s does."""
     from leaf.commands.delivery_ack import cmd_delivery_read
@@ -1071,14 +1074,14 @@ def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
     return cmd_delivery_read(delivery_id, part=part, no_ack=no_ack)
 
 
-@delivery.command("ack", short_help="Confirm receipt of a delivery explicitly.")
+@delivery.command("ack", short_help="Acknowledge a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
-def delivery_ack(delivery_id: str) -> None:
+def delivery_ack(delivery_id: str) -> dict:
     """Confirm that every part of DELIVERY_ID is in your context, so its updates
     read Delivered. Run it where a delivery's `acknowledge` names it."""
     from leaf.commands.delivery_ack import cmd_delivery_ack
 
-    cmd_delivery_ack(delivery_id)
+    return cmd_delivery_ack(delivery_id)
 
 
 @cli.group(short_help="Create, answer, edit, summarize, or resolve a thread.")
@@ -1600,7 +1603,7 @@ def _with_drawn_visuals(call):
 @click.option(
     "--obligation",
     is_flag=True,
-    help="put this message on On Me until the user replies",
+    help="put this message on On Me until the user answers",
 )
 def thread_create(
     page_dir: Path,
@@ -1616,10 +1619,9 @@ def thread_create(
     --section points at a passage, general where neither does — a question about
     the work as a whole. The text is Markdown, and HTML in it draws, checked here.
 
-    Use --obligation when the next move is the user's: the message waits on
-    On Me until their next message in the thread. A question whose answers you
-    can list takes a widget that asks in the text instead, such as an
-    `lf-options` choice, which waits on the user until they pick. The browser
+    Use --obligation when the next move is the user's: an asking widget in the
+    text (such as an `lf-options` choice) waits until they answer it, and plain
+    text waits until their next message in the thread. The browser
     marks a --quote's words where it can tell which copy is meant. Otherwise the
     thread stands on its section: the --section named, or else the element around
     the one copy Leaf's reading of the files finds. Without either, it stands in
@@ -1679,7 +1681,7 @@ def thread_create(
 @click.option(
     "--running",
     metavar="LINE",
-    help="with --todo: also start the to-do immediately with LINE as its working status",
+    help="with --todo: also start the to-do immediately with LINE as its status line",
 )
 @click.option(
     "--later",
@@ -1708,7 +1710,8 @@ def thread_create(
     flag_value="",
     callback=_asked_questions,
     help=(
-        "put this message on On Me until the user replies; with the ID "
+        "the next move is the user's — an asking widget in the text carries the "
+        "On Me ask, otherwise the message waits until they reply; with the ID "
         "of a question their reply left standing, ask that question again, once per "
         "question"
     ),
@@ -1735,14 +1738,12 @@ def thread_reply(
     one emoji in its place, and --no-reply settles the update with no visible
     message.
 
-    An answer declares what it leaves with --done, --no-reply, --todo or
-    --obligation, or carries a widget in its text that asks, as an `lf-options`
-    choice asks a question whose answers you can list; --ephemeral progress
-    declares nothing, and --done and --no-reply need a reference. Add --resolve
-    with --done, --no-reply, or PAGE MESSAGE to close the thread atomically.
-    The reply publishes your saved page edits, checked as `page check` checks
-    them without a browser. The Leaf skill's references/threads.md says which
-    to use and what each leaves.
+    An answer declares what it leaves with --done, --no-reply, --todo, or
+    --obligation; --ephemeral progress declares nothing, and --done and
+    --no-reply need a reference. Add --resolve with --done, --no-reply, or
+    PAGE MESSAGE to close the thread atomically. The reply publishes your saved
+    page edits, checked as `page check` checks them without a browser. The Leaf
+    skill's references/threads.md says which to use and what each leaves.
     """
     from leaf.agents.thread import post_reply, post_response
     from leaf.pages.render_gate.messages import message_check
@@ -1827,6 +1828,10 @@ def thread_reply(
             )
         )
 
+    # TODO: do a full review of Leaf's `obligation` / `todo` / `task` terminology and
+    # ontology across the CLI, event log, and served state (`Obligation` supertype vs
+    # bare `--obligation` and `obligation: true`, and `--todo` / `todo` vs `leaf task` /
+    # `task_status`).
     declared = [
         flag
         for flag, given in (
@@ -1848,9 +1853,10 @@ def thread_reply(
         raise click.UsageError(
             "--resolve with an answer reference requires --done or --no-reply"
         )
-    # An answer that declares nothing must carry a widget that asks; `post_reply`
-    # refuses it otherwise (`undeclared-answer`).
-    options["asks_back"] = not declared and answers
+    if answers and not declared:
+        raise click.UsageError(
+            "declare what the answer leaves with --done, --no-reply, --todo TITLE, or --obligation"
+        )
     options["no_reply"] = no_reply
     return _with_drawn_visuals(
         lambda drawn: post_response(

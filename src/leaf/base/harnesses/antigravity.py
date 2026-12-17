@@ -1,27 +1,23 @@
 """Antigravity (`agy` CLI and Antigravity App) harness implementation,
-summary-index polling, sidecar status, and `agentapi` wake helpers.
-
-The local Language Server endpoint record and `ConversationService` reader live
-in `leaf.base.antigravity_conversation`."""
+local Language Server endpoint record (`ANTIGRAVITY_ENDPOINT`),
+`ConversationService/GetConversation` polling and session liveness,
+summary-index polling, sidecar status, and `agentapi` wake helpers."""
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.base.antigravity_conversation import (
-    ANTIGRAVITY_ENDPOINT,
-    antigravity_conversation,
-    antigravity_endpoint,
-)
 from leaf.base.harnesses.base import EnvironmentHarness
 from leaf.base.machine import ancestry, pid_alive, sandbox_remedy
 from leaf.base.page_memory import REGISTRY_READ_S, Slot, once
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
 from leaf.base.state import (
+    STRING,
     Record,
     aware_instant,
     described,
@@ -29,6 +25,42 @@ from leaf.base.state import (
     object_schema,
     session_file,
     state_home,
+)
+
+_ANTIGRAVITY_ENDPOINT_SCHEMA = object_schema(
+    {
+        "address": described("The language server host:port.", STRING),
+        "token": described(
+            "The CSRF token authenticating local calls (empty string on agy CLI).",
+            STRING,
+        ),
+        "pid": described(
+            "The Antigravity language server or CLI process.",
+            {"type": "integer"},
+        ),
+    },
+    {
+        "exe": described(
+            "The binary carrying `agentapi` (ANTIGRAVITY_AGENTAPI_EXE).",
+            STRING,
+        ),
+        "app_data": described(
+            "Antigravity's product data directory (ANTIGRAVITY_APP_DATA_DIR).",
+            STRING,
+        ),
+    },
+)
+
+ANTIGRAVITY_ENDPOINT = Record(
+    "antigravity",
+    described(
+        "The Antigravity language server endpoint a session's environment named "
+        "(`ANTIGRAVITY_LS_ADDRESS`), in the state home's `sessions/<digest>.antigravity` "
+        "(mode 0600), used to query live status and wake an idle conversation through "
+        "`agentapi`.",
+        _ANTIGRAVITY_ENDPOINT_SCHEMA,
+    ),
+    since=66,
 )
 
 ANTIGRAVITY_APP = Record(
@@ -67,7 +99,7 @@ class AntigravityHarness(EnvironmentHarness):
     `<app_data>/conversation_summaries.db` tracks active background work after
     `GetConversation` returns `RUN_STATE_IDLE`: `not_fully_idle = 1` with an active
     child conversation (`parent_conversation_id = session`, `not_fully_idle = 1`)
-    reports `busy` for background subagents, and anything else `idle`. In `agy` CLI,
+    reports `busy` for workers, and anything else `idle`. In `agy` CLI,
     `GetConversation` returns 404, so `live_turn` and `session_name` fall back to
     `<app_data>/conversation_summaries.db` when the endpoint records `app_data`,
     while `agentapi` wakes still work."""
@@ -83,7 +115,7 @@ class AntigravityHarness(EnvironmentHarness):
         "ANTIGRAVITY_AGENTAPI_EXE",
         "ANTIGRAVITY_APP_DATA_DIR",
     )
-    delivery_receipt = "on_return"
+    delivery_ack = "on_return"
     # Measured at agy 1.5.11: a 50,000-byte PreInvocation systemMessage was
     # truncated by 1,160 bytes at Antigravity's 48 KiB step cap (wrapper included).
     hook_context_bytes = 48_000
@@ -140,20 +172,20 @@ class AntigravityHarness(EnvironmentHarness):
         ANTIGRAVITY_ENDPOINT.write(path, record)
         hold_mode(ANTIGRAVITY_ENDPOINT.file(path), 0o600)
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         if remedy := sandbox_remedy():
             raise Refused(remedy)
         pid = self.process_pid()
         if pid is None:
             endpoint = antigravity_endpoint(self.session)
-            if endpoint is not None and pid_alive(endpoint["pid"]):
+            if endpoint is not None:
                 pid = endpoint["pid"]
         if pid is None:
             chain = " → ".join(program for _, program in ancestry())
             raise Refused(
                 "ANTIGRAVITY_CONVERSATION_ID names an Antigravity session but no "
                 f"antigravity or language_server process runs above this one ({chain}); "
-                "leaf takes the session's lifetime from it"
+                "leaf takes the session's owner from it"
             )
         self.record_endpoint(pid)
         return {"antigravity": pid}
@@ -248,11 +280,11 @@ class AntigravityHarness(EnvironmentHarness):
 
         `GetConversation` reports only the parent conversation's own turn
         (`runState` drops to `RUN_STATE_IDLE` once the parent turn stops, even
-        while a background subagent, non-daemon command, or timer still runs)
+        while a worker, non-daemon command, or timer still runs)
         and advances `state.updateTime` on every step rather than keeping a
         state-transition timestamp. Antigravity's `conversation_summaries.db`
         keeps `not_fully_idle = 1` across those background waits (and `0` once
-        only idle subagents or `IsDaemon` commands remain) and rolls nested
+        only idle workers or `IsDaemon` commands remain) and rolls nested
         descendant activity up to direct child rows (`parent_conversation_id`),
         so an idle parent with `not_fully_idle = 1` maps to `busy` when a child
         conversation is active, and to `idle` otherwise — matching
@@ -313,8 +345,119 @@ class AntigravityHarness(EnvironmentHarness):
         return None
 
 
+_NOT_FOUND = object()
+
+# Antigravity ConversationService polling cache (`REGISTRY_READ_S` cadence) and
+# bounded negative cache for CLI `(address, pid)` pairs where ConversationService
+# returns 404 UNIMPLEMENTED.
+_antigravity_conversations = Slot()
+_antigravity_no_conversation_service: set[tuple[str, int]] = set()
 # Antigravity summary-index polling cache (`REGISTRY_READ_S` cadence).
 _antigravity_summaries = Slot()
+
+
+def antigravity_endpoint(session_id: str) -> dict | None:
+    """The live Antigravity Language Server endpoint recorded for `session_id`,
+    or None if absent or its process has exited."""
+    record = ANTIGRAVITY_ENDPOINT.read(session_file(session_id, "antigravity"))
+    if record is not None and pid_alive(record["pid"]):
+        return record
+    return None
+
+
+def _conversation_lookup(session_id: str) -> dict | object | None:
+    endpoint = antigravity_endpoint(session_id)
+    if endpoint is None:
+        return None
+    key = (endpoint["address"], endpoint["pid"])
+    if key in _antigravity_no_conversation_service:
+        return None
+    bucket = time.monotonic() // REGISTRY_READ_S
+    entries = _antigravity_conversations.get(bucket, dict)
+    return once(
+        entries,
+        (session_id, key, endpoint["token"]),
+        lambda: _fetch_antigravity_conversation(session_id, endpoint),
+    )
+
+
+def antigravity_conversation(session_id: str) -> dict | None:
+    """Read `session_id` from `product.v1.ConversationService/GetConversation`,
+    cached per `REGISTRY_READ_S` bucket across all sessions in the process.
+    Returns None on `agy` CLI (unimplemented 404), missing conversation, or
+    network error."""
+    result = _conversation_lookup(session_id)
+    return result if isinstance(result, dict) else None
+
+
+def antigravity_session_lives(session_id: str, pid: int) -> bool:
+    """Whether an Antigravity session still lives: its language server or CLI
+    process (`pid`) is alive, and, where `ConversationService/GetConversation`
+    answers for it, the conversation is neither archived nor deleted (`not_found`).
+
+    In Antigravity Desktop App one shared `language_server` process hosts every
+    conversation, so process liveness alone keeps archived or deleted
+    conversations alive until the app restarts. In `agy` CLI (404 UNIMPLEMENTED),
+    without a recorded endpoint, or on a transient loopback failure, process
+    liveness decides so a live session is never retired on an unreachable RPC."""
+    if not pid_alive(pid):
+        return False
+    result = _conversation_lookup(session_id)
+    if result is _NOT_FOUND:
+        return False
+    if (
+        isinstance(result, dict)
+        and (result.get("annotations") or {}).get("archived") is True
+    ):
+        return False
+    return True
+
+
+def _fetch_antigravity_conversation(
+    session_id: str, endpoint: dict
+) -> dict | object | None:
+    import urllib.error
+    import urllib.request
+
+    address = endpoint["address"]
+    headers = {
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+    }
+    if endpoint["token"]:
+        headers["x-antigravity-csrf-token"] = endpoint["token"]
+    request = urllib.request.Request(
+        f"http://{address}/product.v1.ConversationService/GetConversation",
+        data=json.dumps({"conversationId": session_id}).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    # Bypass HTTP_PROXY/http_proxy so local CSRF tokens never leave loopback.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=1.5) as response:
+            parsed = json.loads(response.read().decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else None
+    except urllib.error.HTTPError as error:
+        with error:
+            if error.code == 404:
+                # Connect maps both UNIMPLEMENTED (`agy` CLI) and per-conversation
+                # NOT_FOUND (`{"code": "not_found", ...}` on Desktop App) to HTTP 404.
+                # Only cache the LS address as lacking ConversationService when the
+                # procedure itself is missing; return `_NOT_FOUND` when this
+                # conversation is gone.
+                try:
+                    body = json.loads(error.read().decode("utf-8", errors="replace"))
+                except (OSError, ValueError):
+                    body = None
+                if isinstance(body, dict) and body.get("code") == "not_found":
+                    return _NOT_FOUND
+                if len(_antigravity_no_conversation_service) >= 64:
+                    _antigravity_no_conversation_service.clear()
+                _antigravity_no_conversation_service.add((address, endpoint["pid"]))
+        return None
+    except (OSError, ValueError):
+        return None
 
 
 def antigravity_app() -> dict | None:

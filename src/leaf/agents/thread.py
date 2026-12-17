@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple, Never
 
 from leaf.agents.delivery import (
-    ReceiptRefused,
+    DeliveryRefused,
     current_responses,
     record_pickup,
     response_address,
@@ -101,38 +101,6 @@ def asking_widget(fragment, registry: dict) -> dict | None:
         ),
         None,
     )
-
-
-def unasked_widget(fragment, registry: dict) -> dict:
-    """The first widget in the markup that could wait on the user but whose
-    attributes keep it from asking, with the attributes it would ask with, so an
-    undeclared answer's refusal names what to add rather than only the flags."""
-    for rec in fragment.lf_elements:
-        entry = registry.get(rec["tag"]) or {}
-        if not local_obligation_entry(entry) or shown_in(rec, registry):
-            continue
-        when = entry["awaits"].get("when") or {}
-        needs = [
-            _attribute_written(attr, values)
-            for attr, values in when.items()
-            if not matches_when(rec["attrs"], {attr: values})
-        ]
-        return {
-            "tag": rec["tag"],
-            "id": rec["attrs"].get("id"),
-            "needs": " and ".join(needs),
-        }
-    return {}
-
-
-def _attribute_written(attr: str, values: list) -> str:
-    """How markup meets one `when` condition: a flag's presence or absence, or
-    the first value it allows."""
-    if True in values:
-        return f"`{attr}`"
-    if values == [False]:
-        return f"no `{attr}`"
-    return f'`{attr}="{values[0]}"`'
 
 
 def _unknown_message(page_dir: Path, events: list, name: str) -> Never:
@@ -434,16 +402,7 @@ def open_thread(
         "revision": revision,
         "text": body,
     }
-    # When an asking widget is present in the message, let it own the On Me
-    # obligation so bare `--obligation` does not leave a duplicate message obligation,
-    # and tell the caller what happened.
-    omitted = None
-    if obligation and asking is not None:
-        omitted = Finding(
-            "obligation-omitted-for-widget",
-            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
-        )
-    elif obligation:
+    if obligation and asking is None:
         event["obligation"] = True
     if anchor:
         event["anchor"] = anchor
@@ -452,7 +411,7 @@ def open_thread(
     record = append_admitted(page, event)[0]
     # The caller says them once the message stands, which a later gate could still
     # refuse.
-    return record, [found for found in (placed, quoted, omitted) if found]
+    return record, [found for found in (placed, quoted) if found]
 
 
 class OwedAnswer(Exception):
@@ -498,7 +457,6 @@ def ask_again(
         failure=None,
         validate_source=False,
         promise=None,
-        asks_back=False,
         explicit_obligation=False if widget else ([name] if asked[name] else True),
         ephemeral=False,
         quote="",
@@ -545,7 +503,7 @@ def thread_questions(events: list, thread: str, registry: dict) -> dict[str, boo
 def settling_answer(page_dir: Path, events: list[dict], responds: str) -> dict | None:
     """The agent's latest answer since the input `responds` names that names it or an
     input after it in its thread, which leaves that input answered (`events.settle`);
-    else None. A failure receipt is no answer, so the first answer after one at the
+    else None. A failure answer is no answer, so the first answer after one at the
     same input carries `responds`, and every later one finds it here."""
     for thread in build_threads(events, active_enclosing(page_dir)).values():
         places = settle(thread).places
@@ -579,20 +537,20 @@ class Refuse:
 
 
 @dataclass(frozen=True)
-class Receipt:
-    """A writer that answers only what is still owed: a harness's failure receipt,
-    or the working line a line fork of the agent's conversation posts (`forks`). An
-    update that no longer owes an answer takes none. With `fence`, the receipt
-    writes only while `fence` holds of the page under the lock its append takes, as a
-    line goes in only while its round still awaits it. A
-    receipt's progress, such as a line fork's working line, takes nothing in hand: its
+class OwedOnly:
+    """A writer that answers only what is still owed: a harness's failure answer,
+    or the progress message a line fork of the agent's conversation posts (`forks`).
+    An update that no longer owes an answer takes none. With `fence`, the writer
+    writes only while `fence` holds of the page under the lock its append takes, as
+    a line goes in only while its round still awaits it. An `OwedOnly` writer's
+    progress, such as a line fork's progress message, takes nothing in hand: its
     writer is not the turn that will answer, and a start would read as that turn's,
     renewing it and holding the update at Working before the session has it."""
 
     fence: Callable[[PageTransaction], bool] | None = None
 
 
-Settlement = Refuse | Receipt
+Settlement = Refuse | OwedOnly
 REFUSE = Refuse()
 
 
@@ -602,7 +560,7 @@ class _Obligation(NamedTuple):
     parent: str
     thread: str
     responds: str | None
-    # The update a progress reply takes in hand, if it owes one.
+    # The update a progress message takes in hand, if it owes one.
     in_hand: str | None
     # What the command notes beside the reply once it is in.
     advice: tuple[Finding, ...] = ()
@@ -644,7 +602,6 @@ def post_reply(
     gates: Sequence[str] | None = None,
     running: str | None = None,
     resolve: bool = False,
-    asks_back: bool = False,
     obligation: bool | list[str] = False,
     ephemeral: bool = False,
     quote: str = "",
@@ -677,7 +634,7 @@ def post_reply(
     reference both go in.
 
     A repeated ``attempt`` returns the reply it appended, matched by kind,
-    progress, failure receipt or answer, and response address rather than by the
+    progress, failure answer or answer, and response address rather than by the
     append door's payload identity; a CLI answer's key covers its whole write
     (`post_response`).
 
@@ -693,7 +650,7 @@ def post_reply(
     ordinary agent answers omit it.
 
     ``claimed_session`` names the session Leaf writes for, as a line fork's working
-    message or a harness's failure receipt: Leaf's own write, which goes in as the
+    message or a harness's failure answer: Leaf's own write, which goes in as the
     claimant's and says nothing beside it.
 
     ``check`` runs the reply's HTML before the page lease is taken
@@ -705,14 +662,14 @@ def post_reply(
     ``waiting_on`` names what that work waits on (`todos`).
     ``gates`` names widget obligation ids (`widget:<id>`) gated off On Me
     until the to-do ends. ``running`` starts the newly opened to-do atomically
-    in the same transaction with that working line.
+    in the same transaction with that status line.
 
     ``resolve`` appends a `resolve` event in the same transaction (refused with
     `--obligation`, `--todo`, `--ephemeral`, or an asking widget).
 
     ``choices_owed`` makes the agent's own command owe the choices only the agent can
     make about the thread it writes in (`_compose_and_append`): Leaf's own writes,
-    such as a line fork's working line, owe none.
+    such as a line fork's progress message, owe none.
 
     ``drawn`` is what the page drew of the revision the command's first attempt read,
     where the files couldn't settle a `--part` (`render_gate.drawn_anchor`).
@@ -724,9 +681,9 @@ def post_reply(
     why that text is one line: the update it addresses while that is owed, or else the
     to-do an answer opened, addressed by the update the answer answered or by the
     to-do's own message. The work reads Working beside its thread and in the page's
-    status, so the user's message gets the agent's first words and its Working line
+    status, so the user's message gets the agent's first words and its status line
     from one write, and a promise's thread and On <agent> row show the line its work
-    runs under. A `Receipt`'s progress takes nothing in hand.
+    runs under. An `OwedOnly` writer's progress takes nothing in hand.
     """
     if running is not None and todo is None:
         raise ValueError("running requires todo")
@@ -741,21 +698,21 @@ def post_reply(
         if claimed_session is not None:
             claim = page.claim_of(claimed_session)
             if claim is None:
-                raise ReceiptRefused(
+                raise DeliveryRefused(
                     f"page is no longer claimed by session {claimed_session!r}"
                 )
             posting_identity = {"agent": claim["agent"], "session": claim["id"]}
         captured = address.get("input")
         if captured is not None:
             if address["claim"] != page.delivery_owner:
-                raise ReceiptRefused(
+                raise DeliveryRefused(
                     "response page claim no longer matches its delivery"
                 )
             if not any(
                 event["id"] == captured["id"] and event["seq"] == captured["seq"]
                 for event in page.events
             ):
-                raise ReceiptRefused("response no longer matches its page log")
+                raise DeliveryRefused("response no longer matches its page log")
         if attempt is not None and (
             repeated := _repeated_reply(
                 page.events,
@@ -772,9 +729,7 @@ def post_reply(
             address,
             settlement,
             ephemeral,
-            done=not (
-                ephemeral or promise or obligation or asks_back or failure is not None
-            ),
+            done=not (ephemeral or promise or obligation or failure is not None),
         )
         if addressed is None:
             return None
@@ -793,7 +748,6 @@ def post_reply(
             failure=failure,
             validate_source=validate_source,
             promise=promise,
-            asks_back=asks_back,
             explicit_obligation=obligation,
             ephemeral=ephemeral,
             quote=quote,
@@ -903,7 +857,7 @@ def _repeated_reply(
     no_reply: bool = False,
 ) -> dict | None:
     """The reply an earlier write with this `attempt` appended, or None; refuses an
-    attempt that named another kind of write, progress, a failure receipt, a quiet
+    attempt that named another kind of write, progress, a failure answer, a quiet
     settlement and an answer each being their own, or a write that answered another
     update."""
     existing = next(
@@ -940,8 +894,8 @@ def _resolve_obligation(
     newest standing input, answered or not (`workflows.Handover`), and an answer then
     settles every input up to there (`events.settle`). Any other is refused
     (`superseded-reply`): the user has added to the thread or taken that input back
-    since, and the agent writes again once it has read the thread as it stands. A
-    receipt writes nothing instead. That is the one check on what a reply answers: a
+    since, and the agent writes again once it has read the thread as it stands. An
+    `OwedOnly` writer writes nothing instead. That is the one check on what a reply answers: a
     second reply at the newest reference goes in like the first, answering nothing
     new."""
     from leaf.agents.presence import read_work
@@ -954,9 +908,9 @@ def _resolve_obligation(
     owed = expected is not None and expected["kind"] == "reply"
     if responds is not None and parent is None:
         if not owed:
-            # Only a receipt addresses an update by `responds` alone; every other
+            # Only an `OwedOnly` writer addresses an update by `responds` alone; every other
             # writer names the reply's parent (`obligations.response_address`).
-            assert isinstance(settlement, Receipt)
+            assert isinstance(settlement, OwedOnly)
             return None
         assert expected is not None
         parent = expected["parent"]
@@ -967,7 +921,7 @@ def _resolve_obligation(
         address["parent"]
         if responds is None
         and ephemeral
-        and not isinstance(settlement, Receipt)
+        and not isinstance(settlement, OwedOnly)
         and any(todo["id"] == address["parent"] for todo in TodoReading(events).owed)
         else None
     )
@@ -980,7 +934,7 @@ def _resolve_obligation(
         place = settle(thread).places.get(responds) if thread else None
         newest = work.durable.newest_inputs.get(thread_id)
         stale = place is None or place != newest
-        if stale and isinstance(settlement, Receipt):
+        if stale and isinstance(settlement, OwedOnly):
             return None
         if stale:
             owed_here = thread_obligation(events, responses, thread_id)
@@ -992,7 +946,7 @@ def _resolve_obligation(
             )
             found = {"event": responds, "held": held}
             raise Rejected([Finding("superseded-reply", values=found)])
-        if isinstance(settlement, Receipt) and not owed:
+        if isinstance(settlement, OwedOnly) and not owed:
             return None
         elif answered:
             # The to-dos earlier answers at this reference opened that are still
@@ -1017,7 +971,7 @@ def _resolve_obligation(
                 for todo in open_todos
                 if done
             ]
-        elif ephemeral and owed and not isinstance(settlement, Receipt):
+        elif ephemeral and owed and not isinstance(settlement, OwedOnly):
             in_hand = responds
     if answers is None and not (ephemeral and responds):
         # A message that answers nothing, other than progress on an update, leaves
@@ -1034,7 +988,7 @@ def _resolve_obligation(
                 )
             )
     if (
-        isinstance(settlement, Receipt)
+        isinstance(settlement, OwedOnly)
         and settlement.fence is not None
         and not settlement.fence(page)
     ):
@@ -1063,7 +1017,6 @@ def _compose_and_append(
     failure: str | None,
     validate_source: bool,
     promise: dict | None,
-    asks_back: bool,
     explicit_obligation: bool | list[str],
     ephemeral: bool,
     quote: str,
@@ -1100,7 +1053,7 @@ def _compose_and_append(
       it stands. Nor does progress, a reaction or a quiet settlement, none of
       which can move a thread.
 
-    Any non-ephemeral reply (including `--no-reply`, excluding failure receipts) into a
+    Any non-ephemeral reply (including `--no-reply`, excluding failure answers) into a
     thread that still has no title stamps a deterministic fallback title
     (`thread_titles.fallback_title`) atomically on the reply event."""
     page_dir, events = page.page_dir, page.events
@@ -1245,24 +1198,14 @@ def _compose_and_append(
     asking = asking_widget(fragment, publication.registry) if markup else None
     if resolve and asking is not None:
         raise Rejected([Finding("resolve-with-open-work")])
-    # When an asking widget is present, bare `--obligation` (`True`) lets the widget
-    # own the On Me obligation rather than leaving a duplicate message obligation,
-    # and tells the caller what happened; re-asking explicit prior question IDs
-    # (`list[str]`) still stands.
-    omitted = None
-    if asking is not None and explicit_obligation is True:
-        effective_obligation: bool | list[str] = False
-        omitted = Finding(
-            "obligation-omitted-for-widget",
-            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
-        )
-    else:
-        effective_obligation = explicit_obligation
-    # An answer that declares nothing must ask with a widget in its text. Explicit
-    # obligations need no widget: the message is their source.
-    if asks_back and not effective_obligation and asking is None:
-        unasked = unasked_widget(fragment, publication.registry) if markup else {}
-        raise Rejected([Finding("undeclared-answer", values=unasked)])
+    # Bare `--obligation` (`True`) hands the turn to the user: an asking widget in the
+    # message owns the On Me item when present, and `obligation: true` does when absent.
+    # Explicit prior question IDs (`list[str]`) always stand alongside any widget.
+    effective_obligation: bool | list[str] = (
+        False
+        if (asking is not None and explicit_obligation is True)
+        else explicit_obligation
+    )
     unannounced = (
         not quiet
         and before is not None
@@ -1333,7 +1276,7 @@ def _compose_and_append(
     else:
         record, _ = append_admitted(page, event)
     # Said once the message stands, which a later gate could still refuse.
-    note(*(found for found in (placed, quoted, omitted) if found))
+    note(*(found for found in (placed, quoted) if found))
     return record, published
 
 
@@ -1382,7 +1325,7 @@ def post_response(
 
     Each write's retry key (`post_reply`'s `attempt`) is derived here, never given:
     the whole write, its reference, words and options, in disjoint namespaces for
-    answers and failure receipts so a receipt's key never stands in for a later
+    answers and failure answers so a failure answer's key never stands in for a later
     answer's. So only a retry identical to an earlier answer returns it, and an
     answer that differs from it goes in as its own write (`post_reply`). Progress
     takes no key, so each line posts.
@@ -1445,13 +1388,13 @@ def fail_answer(
     - a `task` answer takes a failed pickup: the user's answer to the obligation
       stands in the log, and answering again sends a new answer.
 
-    An update with no answer outstanding writes nothing, except that a repeated reply
-    receipt is found by its `attempt` and returned. With `fence`, either writes only
-    while `fence` holds of the page under the lock the write takes (`Receipt`).
+    An update with no answer outstanding writes nothing, except that a repeated failure
+    answer is found by its `attempt` and returned. With `fence`, either writes only
+    while `fence` holds of the page under the lock the write takes (`OwedOnly`).
     """
     with PageTransaction(page_dir) as page:
         if claimed_session is not None and page.claim_of(claimed_session) is None:
-            raise ReceiptRefused(
+            raise DeliveryRefused(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
         answer = current_responses(page_dir, page.events).get(responds)
@@ -1463,7 +1406,7 @@ def fail_answer(
         page_dir,
         {"responds": responds},
         text,
-        settlement=Receipt(fence=fence),
+        settlement=OwedOnly(fence=fence),
         attempt=attempt,
         failure=failure,
         identity=identity,
@@ -1483,7 +1426,7 @@ def _fail_page_action_answer(
     under the lock."""
     with PageTransaction(page_dir) as page:
         if claimed_session is not None and page.claim_of(claimed_session) is None:
-            raise ReceiptRefused(
+            raise DeliveryRefused(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
         events = page.events

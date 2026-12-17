@@ -28,7 +28,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
 ):
     """The extension keeps the watch running from the session's start. A
     comment arriving while Pi is idle wakes the watch, and the extension starts a
-    run with an unreceipted notification. The accepted incoming message takes
+    run with an unacknowledged notification. The accepted incoming message takes
     the whole delivery into context, using the same envelope as Claude Code. Ending the
     session ends the claim's lifetime."""
     claim = service_model.page_claim(page_dir)
@@ -36,7 +36,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     assert (claim["harness"], claim["id"], claim["agent"]) == ("pi", "pi-s1", "Pi")
     turn_record = sessions_model.session_record("pi-s1")
     assert turn_record is not None
-    assert turn_record["lifetime"] == {"pid": pi.pid}
+    assert turn_record["owner"] == {"pid": pi.pid}
 
     # A run with nothing pending: no context at its prompt, nothing that keeps it
     # going as it settles.
@@ -54,17 +54,17 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     sent = pi.message()
     # Pi starts a run when none is going, and steers the running one.
     assert sent["options"] == {"triggerTurn": True, "deliverAs": "steer"}
-    assert page_state(page_dir)["pending"] == 1
+    assert page_state(page_dir)["user_unacknowledged"] == 1
     assert not any(
         event["kind"] == "pickup" for event in events_model.read_events(page_dir)
     )
     assert pi.emit("before_agent_start") is None
-    assert page_state(page_dir)["pending"] == 1
+    assert page_state(page_dir)["user_unacknowledged"] == 1
     pi.emit("agent_start")
     active = sessions_model.session_record("pi-s1")
     assert active is not None
     assert active["turn"] != closed_turn and active["turn_closed"] is None
-    assert page_state(page_dir)["pending"] == 1
+    assert page_state(page_dir)["user_unacknowledged"] == 1
     if cancelled:
         # An idle notification may become a queued steer when a user run
         # starts beside it. Clearing that notification has received no input.
@@ -81,10 +81,10 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
             is None
         )
         assert pi.emit("turn_end", aborted=True) is None
-        assert page_state(page_dir)["pending"] == 1
+        assert page_state(page_dir)["user_unacknowledged"] == 1
         pi.emit("agent_settled", idle=True)
         pi.message()
-        assert page_state(page_dir)["pending"] == 1
+        assert page_state(page_dir)["user_unacknowledged"] == 1
         pi.emit("agent_start")
     assert pi.emit("message_end", message={"role": "assistant", "content": []}) is None
     assert (
@@ -94,7 +94,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
         )
         is None
     )
-    assert page_state(page_dir)["pending"] == 1
+    assert page_state(page_dir)["user_unacknowledged"] == 1
     incoming = (
         {
             "role": "custom",
@@ -125,9 +125,9 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     assert delivery["acknowledge"] is None
     [batch] = delivery["batches"]
     assert [event["id"] for event in batch["events"]] == [comment["id"]]
-    assert page_state(page_dir)["pending"] == 0
+    assert page_state(page_dir)["user_unacknowledged"] == 0
     [workflow] = page_state(page_dir)["workflows"]
-    assert (workflow["state"], workflow["seen"]) == ("waiting", True)
+    assert (workflow["state"], workflow["taken_in"]) == ("waiting", True)
 
     pi.quit()
     turn_record_3 = sessions_model.session_record("pi-s1")
@@ -160,7 +160,7 @@ def test_input_during_a_run_is_picked_up_only_once_pi_takes_it(page_dir, pi):
 
     def seen() -> bool:
         [workflow] = page_state(page_dir)["workflows"]
-        return workflow["seen"]
+        return workflow["taken_in"]
 
     turn_record_4 = sessions_model.session_record("pi-s1")
     assert turn_record_4 is not None

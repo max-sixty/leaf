@@ -19,6 +19,7 @@ from interact_support import (
     declare_work,
     delivered,
     end_work,
+    heard_next,
     inlined,
     owed,
     page_state,
@@ -57,9 +58,9 @@ from leaf.serving.served_state import context as read_context
 from leaf.serving.served_state import page as served_page
 
 
-def test_a_claimant_inside_a_turn_is_listening_between_two_waits(claimed):
+def test_a_claimant_inside_a_turn_is_here_between_two_waits(claimed):
     """A wait that ends to wake the session leaves no lease behind, but the turn it
-    reaches, or opens, takes the input, so the status keeps reading listening rather
+    reaches, or opens, takes the input, so the status keeps reading ready rather
     than telling the user the agent is away. Once the turn has closed, it is away."""
     serving(claimed, 1)
     claim = service_model.page_claim(claimed)
@@ -72,7 +73,7 @@ def test_a_claimant_inside_a_turn_is_listening_between_two_waits(claimed):
     assert activity_reading(claimed)["presence"] == "away"
 
 
-def test_a_session_the_next_input_wakes_reads_listening(page_dir, tmp_path):
+def test_a_session_the_next_input_wakes_reads_here(page_dir, tmp_path):
     """With no watch after its turn ended, a session is away only if the nudge the
     next input gets (`ClaudeCodeHarness.nudge`) might not start a turn. A background
     job whose daemon retired its idle worker, and the watch with it, is resumed with
@@ -135,7 +136,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     delivered(capsys)
     activity = activity_reading(claimed)
     assert activity["state"] == "running"
-    assert [(item["state"], item["seen"]) for item in activity["obligations"]] == [
+    assert [(item["state"], item["taken_in"]) for item in activity["obligations"]] == [
         ("waiting", True)
     ]
     agent_state = state_json(claimed)
@@ -282,7 +283,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         waiting["reason"],
         waiting["next_actor"],
         waiting["observed_kind"],
-    ) == ("running", "terminal", "user", "awaiting_user")
+    ) == ("running", "terminal", "user", "terminal")
 
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.
@@ -305,7 +306,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     capsys.readouterr()
     renewed = _activity_at(claimed)
     assert renewed["state"] == "running"
-    assert [(item["state"], item["seen"]) for item in renewed["obligations"]] == [
+    assert [(item["state"], item["taken_in"]) for item in renewed["obligations"]] == [
         ("waiting", True)
     ]
 
@@ -572,7 +573,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         "status": {"ts": old},
         "listening": True,
         "session_alive": True,
-        "live_turn": {"state": "waiting", "since": old},
+        "live_turn": {"state": "terminal", "since": old},
         "claim_session": "session-1",
         "turn": "turn-1",
         "cursor": 0,
@@ -612,7 +613,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     assert (waiting["state"], waiting["reason"], waiting["observed_kind"]) == (
         "running",
         "terminal",
-        activity_model.AWAITING_USER,
+        activity_model.TERMINAL,
     )
 
 
@@ -632,9 +633,14 @@ def test_queued_input_does_not_hide_fresh_work(claimed):
     )
     # An owed answer counts once: no turn has taken this one in, so it is no second
     # answer among those waiting.
-    assert activity["counts"] == {"running": 0, "waiting": 0, "stalled": 0, "unseen": 1}
+    assert activity["counts"] == {
+        "running": 0,
+        "waiting": 0,
+        "stalled": 0,
+        "undelivered": 1,
+    }
     [owed_move] = activity["obligations"]
-    assert (owed_move["state"], owed_move["seen"], owed_move["queued"]) == (
+    assert (owed_move["state"], owed_move["taken_in"], owed_move["queued"]) == (
         "waiting",
         False,
         True,
@@ -654,9 +660,9 @@ def test_newer_pending_input_does_not_reclassify_page_work(claimed):
         "running",
         "Revising the heading",
     )
-    assert activity["counts"]["unseen"] == 1
+    assert activity["counts"]["undelivered"] == 1
     [owed_move] = activity["obligations"]
-    assert (owed_move["state"], owed_move["seen"], owed_move["queued"]) == (
+    assert (owed_move["state"], owed_move["taken_in"], owed_move["queued"]) == (
         "waiting",
         False,
         False,
@@ -700,7 +706,7 @@ def test_unheld_activity_drops_interaction_claims_from_the_same_reading(
     # Nothing in hand, each update reads from its delivery alone: unpicked past
     # the pickup grace.
     assert {
-        item["input"]: (item["state"], item["reason"], item["seen"])
+        item["input"]: (item["state"], item["reason"], item["taken_in"])
         for item in state["workflows"]
     } == {
         comment["id"]: ("stalled", "undelivered", False),
@@ -712,7 +718,7 @@ def test_unheld_activity_drops_interaction_claims_from_the_same_reading(
         "running": 0,
         "waiting": 0,
         "stalled": 0,
-        "unseen": 1,
+        "undelivered": 1,
     }
     assert all(
         (workflow["agent"], workflow["detail"]) == (None, None)
@@ -764,13 +770,13 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         1,
         None,
     )
-    [owed] = early_body["findings"]
-    assert owed["code"] == "page-open-owes"
-    assert owed["text"] == (
-        "1 user update with no answer (`leaf thread reply <answer.ref>` with "
-        f"the `answer.ref` that `leaf wait {claimed}` delivers for {comment}); "
-        "serving or claiming the page does not answer them"
-    )
+    assert "findings" not in early_body
+    assert heard_next() == [
+        "Leaf's note on `leaf page claim`: 1 user update with no answer (`leaf "
+        "thread reply <answer.ref>` with the `answer.ref` that `leaf wait "
+        f"{claimed}` delivers for {comment}); serving or claiming the page does not "
+        "answer them"
+    ]
 
     replied = CliRunner().invoke(
         cli_model.cli,
@@ -788,6 +794,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert settled.stderr == ""
     settled_body = said(settled.stdout)
     assert "findings" not in settled_body
+    assert heard_next() == []
     assert (
         settled_body["on_user"],
         settled_body["on_agent"],
@@ -884,6 +891,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     )
     assert events_model.read_events(claimed) == events_before
     assert page_state(claimed)["activity"]["detail"] == "Going"
+    assert heard_next() == []
 
     # A persistent server skips handoff notes, both for `--lifetime persistent`
     # and for a bare-shell serve with no session.
@@ -896,6 +904,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert persistent.exit_code == 0, persistent.output
     persistent_body = json.loads(persistent.stdout)
     assert "on_user" not in persistent_body and "findings" not in persistent_body
+    assert heard_next() == []
 
     for name in harness_model.IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
@@ -932,7 +941,7 @@ def test_a_process_free_publication_keeps_input_without_claimant_facts(claimed):
         assert live["claim_session"] == claim["id"]
         captured = presence_model.presence(claimed, [comment], process=False)
         assert captured["cursor"] == live["cursor"]
-        assert captured["pending"] == live["pending"] == 1
+        assert captured["user_unacknowledged"] == live["user_unacknowledged"] == 1
         assert captured["status"] == {}
         assert captured["agent"] == schema_model.UNNAMED_AGENT
         assert not captured["listening"]
@@ -1028,7 +1037,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         "running",
         "revising the plan",
     )
-    assert activity["counts"]["unseen"] == 1
+    assert activity["counts"]["undelivered"] == 1
     assert owed_moves() == [(False, False)]
     # A claim still believed but minutes old is dated by its own word.
     _, activity = declare("working", "revising the plan", quiet_for=5 * 60)
@@ -1041,7 +1050,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         delivery_model.record_pickup(transaction, [first_comment], phase="queued")
     _, activity = declare("working", "revising the plan")
     assert activity["state"] == "running"
-    assert activity["counts"]["unseen"] == 1
+    assert activity["counts"]["undelivered"] == 1
     assert owed_moves() == [(True, False)]
 
     # Picked up into the claimant's open turn before the agent has said anything: the
@@ -1053,7 +1062,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
     # Fresh page work keeps its own sentence beside the comment the turn picked up.
     _, activity = declare("working", "revising the plan")
     assert (activity["state"], activity["detail"]) == ("running", "revising the plan")
-    assert activity["counts"]["unseen"] == 0
+    assert activity["counts"]["undelivered"] == 0
     assert owed_moves() == [(False, True)]
     _, activity = declare("open")
     assert (activity["state"], activity["detail"]) == ("running", "")
@@ -1085,7 +1094,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
             "running",
             "revising the plan",
         )
-        assert activity["counts"]["unseen"] == 1
+        assert activity["counts"]["undelivered"] == 1
 
         # The claimant's own start stands however long ago it was said, dated by its
         # word: it goes neither quiet in its turn nor stops as the turn ends, and a
@@ -1116,7 +1125,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
             "waiting",
             "",
         )
-        assert activity["counts"]["unseen"] == 1
+        assert activity["counts"]["undelivered"] == 1
     finally:
         leases_model.release_lease(lease)
 
@@ -1214,7 +1223,7 @@ def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):
         "waiting",
         "",
     )
-    assert activity["counts"]["unseen"] == 0
+    assert activity["counts"]["undelivered"] == 0
     [view] = state["browser"]["views"].values()
     assert [item["kind"] for item in view["queues"]["on_agent"]] == ["update"]
 

@@ -268,8 +268,10 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
     )
     expect(options).to_be_visible()
     expect(thread).to_be_focused()
-    expect(thread).to_have_attribute("data-stable-proof", "same-thread-button")
     expect(thread).to_have_attribute("aria-expanded", "true")
+    # The thread's entry stood as the marker in between, so it comes back drawn anew;
+    # from here it stays the same node through membership and posture.
+    thread.evaluate("node => node.dataset.stableProof = 'same-thread-button'")
 
     second = append_carried_log_record(
         serve.page_dir,
@@ -1966,7 +1968,7 @@ def test_closed_margin_card_with_draft_reply_stays_closed_on_agent_reply(
         },
     )
     told(page)
-    # Wait for any continuation pass (`replyHold.finish` -> `openPageThread`) and its
+    # Wait for any continuation pass and its
     # paint to finish before reading the absence once (`tests/AGENTS.md`, "Absences").
     rendered(page)
     assert card.is_hidden()

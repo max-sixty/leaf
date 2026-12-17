@@ -243,125 +243,59 @@ WIDE_TABLE_PAGE = leaf_page(
 )
 
 
-# Prose beside identifiers, which is the table a plan or a PR walkthrough writes: a row's
-# name, its mechanism in words, and the test that holds it. A test name is one word to
-# the line breaker and most of the measure long, so whether it can break is the whole
-# difference between the theme's second case and a squeezed table — `held` says how
-# each name is written, and nothing else differs between the two pages below. The
-# names run past ninety characters so that bare they hold the table open on any font:
-# at seventy-nine the bare table scrolled by ten pixels on a Mac and fitted on CI's
-# fonts, where the gate, rightly silent, read as broken.
-def prose_beside_identifiers(held):
-    rows = [
-        (
-            "Log shape",
-            (
-                "<code>emoji</code> in place of <code>text</code> on <code>comment</code>"
-                " and <code>reply</code>; a record is one or the other, and an emoji rides"
-                " no suggestion, hold, or markup."
-            ),
-            [
-                "test_the_door_admits_a_reaction_only_as_an_emoji_the_layer_declares_and_refuses_one_it_does_not"
-            ],
-        ),
-        (
-            "In threads",
-            (
-                "A strip under each agent message; <code>settles</code> on the latest"
-                " agent message ends the wait as a reading of the log, undo restores it."
-            ),
-            [
-                "test_an_ok_on_the_agents_latest_reply_takes_the_thread_out_of_waiting_until_the_next_question",
-                "test_a_reply_to_a_reaction_opens_a_thread_and_resolve_is_its_floor_whatever_the_version",
-            ],
-        ),
-        (
-            "Keyboard",
-            (
-                "<kbd>r</kbd> arms the bar with binding badges, 1–n in declared"
-                " order; a stray key disarms and keeps its meaning."
-            ),
-            [
-                "test_the_keyboard_arms_the_bar_with_digits_and_the_line_names_what_z_takes_back_when_pressed"
-            ],
-        ),
-    ]
-    body = "".join(
-        f'<tr><th scope="row">{name}</th><td>{how}</td>'
-        f"<td>{', '.join(held(t) for t in tests)}</td></tr>"
-        for name, how, tests in rows
-    )
-    return leaf_page(
-        "held",
-        f"""
+# Prose beside long identifiers in `<code>`, which is the table a plan or PR walkthrough
+# writes. The names run past ninety characters so they exceed any share of the measure
+# and must break inside their cells rather than scrolling the table.
+IDENTIFIERS_IN_CODE_PAGE = leaf_page(
+    "held",
+    """
 <h1 id="t">The plan</h1>
 <p id="p">Each item, the mechanism that carries it, and the test that holds it.</p>
 <table id="held">
 <thead><tr><th>Plan item</th><th>Mechanism</th><th>Held by</th></tr></thead>
-<tbody>{body}</tbody>
+<tbody>"""
+    + "".join(
+        f'<tr><th scope="row">{name}</th><td>{how}</td>'
+        f"<td>{', '.join(f'<code>{t}</code>' for t in tests)}</td></tr>"
+        for name, how, tests in (
+            (
+                "Log shape",
+                (
+                    "<code>emoji</code> in place of <code>text</code> on <code>comment</code>"
+                    " and <code>reply</code>; a record is one or the other, and an emoji rides"
+                    " no suggestion, hold, or markup."
+                ),
+                [
+                    "test_the_door_admits_a_reaction_only_as_an_emoji_the_layer_declares_and_refuses_one_it_does_not"
+                ],
+            ),
+            (
+                "In threads",
+                (
+                    "A strip under each agent message; <code>settles</code> on the latest"
+                    " agent message ends the wait as a reading of the log, undo restores it."
+                ),
+                [
+                    "test_an_ok_on_the_agents_latest_reply_takes_the_thread_out_of_waiting_until_the_next_question",
+                    "test_a_reply_to_a_reaction_opens_a_thread_and_resolve_is_its_floor_whatever_the_version",
+                ],
+            ),
+            (
+                "Keyboard",
+                (
+                    "<kbd>r</kbd> arms the bar with binding badges, 1–n in declared"
+                    " order; a stray key disarms and keeps its meaning."
+                ),
+                [
+                    "test_the_keyboard_arms_the_bar_with_digits_and_the_line_names_what_z_takes_back_when_pressed"
+                ],
+            ),
+        )
+    )
+    + """</tbody>
 </table>
 """,
-    )
-
-
-IDENTIFIERS_IN_CODE_PAGE = prose_beside_identifiers(lambda name: f"<code>{name}</code>")
-BARE_IDENTIFIERS_PAGE = prose_beside_identifiers(lambda name: name)
-
-# The honest third case with every line an author can write and no wrap: a token split
-# around an inline <code>, which is set smaller and stands 3px lower on the same line
-# (a reading of rect tops called it a wrap and told the author to write <code>); a
-# <br>; a newline under a <pre> that keeps its lines (the reading face wraps a <pre>
-# otherwise, and the squeezed cell would wrap its longer line on fonts as wide as
-# macOS's); loose words either side of a nested table. Each is a line the author
-# drew, and none stands shorter with soft wrapping off.
-AUTHORED_LINES_PAGE = (
-    WIDE_TABLE_PAGE.replace("<td>value_number_7</td>", "<td>value <code>7</code></td>")
-    .replace("<td>value_number_6</td>", "<td>value<br>six</td>")
-    .replace(
-        "<td>value_number_5</td>",
-        '<td><pre style="white-space: pre">def go():\n    return 5</pre></td>',
-    )
-    .replace(
-        "<td>value_number_4</td>",
-        "<td>before <table><tr><td>four</td></tr></table> after</td>",
-    )
 )
-
-# The squeeze written entirely in inline elements: eight single-token columns hold the
-# table open, and the ninth is a run of owners as links, one word each, so every wrap
-# in it falls between two nodes and never inside one — set at line-height 1, where the
-# glyph boxes of two lines overlap and a reading of line boxes lost the second line.
-# WIDE_TABLE_PAGE with the column added, so the two differ in nothing but the run.
-LINKED_CELLS_PAGE = WIDE_TABLE_PAGE.replace(
-    "</th></tr></thead>", "</th><th>Owners</th></tr></thead>"
-).replace(
-    "</td></tr></tbody>",
-    '</td><td style="line-height: 1">'
-    + ", ".join(
-        f'<a href="#t">{w}</a>' for w in ["alpha", "bravo", "charlie", "delta", "echo"]
-    )
-    + "</td></tr></tbody>",
-)
-
-# A comparison of options in two-word cells, which a phone squeezes and neither fixed
-# viewport does: at its longest words it stands about 414px wide, so it fits the 540px
-# viewport with some 80px to spare, and at 360px it scrolls about 100px with every
-# option's cells wrapped, which a gate reading only the fixed viewports would pass. Both
-# margins are wide enough that CI's fonts land on the same side of them.
-PHONE_SQUEEZED_TABLE = """
-<table id="options">
-<thead><tr><th></th><th>Stay put</th><th>Move rows</th><th>Drop state</th>
-<th>Split reads</th><th>Cache more</th></tr></thead>
-<tbody>
-<tr><th scope="row">Read time</th><td>fast reads</td><td>slower reads</td>
-<td>no reads</td><td>mixed reads</td><td>warm reads</td></tr>
-<tr><th scope="row">Logout</th><td>lags behind</td><td>at once</td>
-<td>after expiry</td><td>at once</td><td>lags behind</td></tr>
-<tr><th scope="row">Cost</th><td>contract renewal</td><td>near zero</td>
-<td>near zero</td><td>some hosts</td><td>more memory</td></tr>
-</tbody>
-</table>
-"""
 
 # A block wider than the column and narrower than the window: 65% of 1280px is
 # 832px against a 720px column, so it stands 112px out in the margin with

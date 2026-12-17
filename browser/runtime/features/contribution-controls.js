@@ -1,13 +1,27 @@
 /* Compiled from contribution-controls.ts by build/typescript.mjs; edit that file. */ /* Shared contribution controls. Records carry no browser capabilities; this owner
-   retains each entry's presented controls, independently of the renderer that seats
-   them. Every projection uses this directory for control, focus and containment, so a
-   producer updates one registration whichever surface shows it.
+   keeps the control each surface presents for each entry, so a producer updates one
+   registration whichever surface shows it.
+
+   Each surface draws its own control for an entry and registers it while it stands
+   (`trackContributionControl`): the margin's rail and the Page Map draw theirs as views,
+   and the inline seat beside a target inside a thread message keeps a native control
+   (`materializeContributionControls`). A lookup with no surface named takes the margin's,
+   then the Page Map's, then the inline seat's. A focus asked for an entry
+   (`requestControlFocus`) waits for the control a surface stands for it: the one standing
+   once the script that asked has run, or else the next one a surface draws, while the
+   user has done nothing since. A user standing on an entry's control when its target moves,
+   between the page and a Thread or to another place on the page, follows the entry there:
+   the control that goes hands them to the one standing for the entry, and the one that
+   comes takes a user the other dropped. Where the target stays, the surface puts a user
+   its draw dropped back itself, as a margin row does.
+   Each surface puts the user on its controls its own way (`placeOnSurface`), as the
+   margin reveals the pin a hidden annotation layer hides.
 
    A control a widget that asks the user contributes stands for the widget's question, so
    it carries the question's name among its key scopes (state/obligations/source.ts,
    `questionScope`), and the question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { iconElement, setIcon } from "../lib/icon-paths.js";
+import { iconElement, iconSvg, setIcon } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
 import { move } from "../dom/dom-move.js";
 import { setChildren } from "../dom/dom-children.js";
@@ -16,7 +30,12 @@ import { agentAtom } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
-import { currentLocationIn, focusDestination } from "../dom/focus.js";
+import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
+import { holdCurrentLocation, holdFocus } from "../dom/focus-holds.js";
+import { drawn } from "../dom/focus-targets.js";
+import { retainUserIntent,                 } from "../dom/user-intent.js";
+import { afterScript } from "../base/rendering.js";
+import { inChrome } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
@@ -60,6 +79,7 @@ import { wordsText } from "../base/voice.js";
 
 
 
+
 // The question a contribution's source asks, where it is a widget that declares it asks
 // (`awaits`): the scope of that widget's obligation, `widget:<id>`.
 const askedBy = (source                ) =>
@@ -67,8 +87,8 @@ const askedBy = (source                ) =>
     ? questionScope(`widget:${source.id}`)
     : null;
 
-// Primary annotation and inline Thread seats share each native entry. Page Map
-// keeps its own modal projection in the presented directory below.
+// The native controls the inline seats in Thread messages keep for each entry
+// (`materializeContributionControls`); the margin's rail and the Page Map draw their own.
 const contributionControls
 
 
@@ -81,18 +101,21 @@ const presented
 const records = new WeakMap                         ();
 const controlContributions = new WeakMap                             ();
 
+/** The element an entry's control is: a status, which nothing presses, a span, and every
+ *  other entry a button, whichever surface draws it. */
+export const contributionHostTag = (record                         ) =>
+  record.behavior === "status" ? "span" : "button";
+
 /** Create the native host for one generated margin entry reading. */
 function createContributionControl(record       ) {
   return offerActionElement(
-    document.createElement(record.behavior === "status" ? "span" : "button"),
+    document.createElement(contributionHostTag(record)),
     "entry",
   );
 }
 
 const contributionControlMatches = (control         , record       ) =>
-  record.behavior === "status"
-    ? control instanceof HTMLSpanElement
-    : control instanceof HTMLButtonElement;
+  control.localName === contributionHostTag(record);
 
 export function contributionEntryRecord(control         ) {
   const record = records.get(control);
@@ -220,10 +243,7 @@ function syncContributionAgentWorkflow(
   paintAgentDescription(control);
 }
 
-export function syncContributionSelection(
-  control         ,
-  selected                     ,
-) {
+function syncContributionSelection(control         , selected                     ) {
   control.toggleAttribute("data-lf-target-selected", Boolean(selected));
 }
 
@@ -256,12 +276,6 @@ export function presentContributionHost(
   records.set(control, record);
   keeps(control, "data-lf-margin-entry-key", record.key);
   keeps(control, "data-lf-margin-entry-owner", record.owner || null);
-  // The entry's whole identity, which a hold across a projection keys on.
-  keeps(
-    control,
-    "data-lf-margin-entry-identity",
-    JSON.stringify([record.owner, record.key]),
-  );
   keeps(control, "data-lf-behavior", record.behavior);
   keeps(control, "data-lf-tone", record.tone);
   keeps(control, "data-lf-rank", record.rank);
@@ -349,7 +363,6 @@ function paintFace(
   record       ,
   unread         ,
   unreadOnUser         ,
-  draft         ,
 ) {
   let face = faces.get(control);
   if (!face) {
@@ -400,24 +413,69 @@ function paintFace(
     keepsText(key, binding === undefined ? "" : spell(binding));
     keeps(key, "data-lf-key-for", command);
   }
-  // Unread news outranks a put-away draft on the dot, matching the leaf (controls.css).
-  const dotted = unread || draft;
   keeps(dot, "data-lf-turn", unread && unreadOnUser ? "user" : null);
-  keeps(dot, "data-lf-drafts", !unread && draft ? "" : null);
   setChildren(badges, [
     ...(command ? [key] : []),
-    ...(dotted ? [dot] : []),
+    ...(unread ? [dot] : []),
     ...(counted ? [count] : []),
   ]);
-  if (command || dotted || counted) move(control, badges, mark.nextSibling);
+  if (command || unread || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
 }
+
+/** An entry's face as a view draws it, the nodes `paintFace` writes by hand into a
+ *  retained control: its icon, or its glyph where it has none, then its badges where it
+ *  has any (`presentContributionEntry` says what each badge says). The dot also stands
+ *  for a draft the user put away when nothing is unread, which unread news outranks,
+ *  matching the leaf (controls.css). The margin rail draws its own entries' faces so
+ *  (annotations/annotation-overlay/margin-rail.js). */
+export const entryFace =      (
+  h             ,
+  record       ,
+  {
+    unread = false,
+    unreadOnUser = false,
+    draft = false,
+  }                                                                = {},
+) => {
+  const { icon, glyph, command, count } = record;
+  const counted = count > 1;
+  const dotted = unread || draft;
+  const [binding] = record.showsKeys ? record.keys : [];
+  return [
+    icon
+      ? iconSvg(h, icon, "lf-margin-entry-icon")
+      : h.span
+          .class("lf-margin-entry-glyph")
+          .attr("aria-hidden", "true")
+          .children(glyph ?? ""),
+    command || dotted || counted
+      ? h.span
+          .class("lf-badges")
+          .attr("aria-hidden", "true")
+          .children(
+            command
+              ? h.kbd
+                  .class("lf-key-badge")
+                  .attr("data-lf-key-for", command)
+                  .children(binding === undefined ? "" : spell(binding))
+              : null,
+            dotted
+              ? h.span
+                  .class("lf-unread-dot")
+                  .attr("data-lf-turn", unread && unreadOnUser ? "user" : undefined)
+                  .attr("data-lf-drafts", !unread && draft ? "" : undefined)
+              : null,
+            counted ? h.span.class("lf-badge-count").children(String(count)) : null,
+          )
+      : null,
+  ];
+};
 
 // An entry's face is its icon, or its glyph where it has none, and its badges in one
 // row on its top edge (`.lf-badges`, controls.css): the key that answers its question
 // with it where the user is now, the dot, for unread agent content (the same Thread
-// `unread` the panel paints) or a draft the user put away when nothing is unread, and
-// its count where it stands for more than one. The face is written by hand in the control
+// `unread` the panel paints), and its count where it stands for more than one. The face is written by hand in the control
 // (`paintFace`), since the control is a retained node that each of the margin's owners
 // keeps and retires in its own way, and moves to Effect UI with the margin's controls,
 // as a view function of the view that draws them. Each pass presents every entry, so a
@@ -426,12 +484,10 @@ function paintFace(
 // control retires, a widget through a public call. Like `selected`,
 // each receipt (`presentContributionReceipts`), `receipt` and `awaitsUser`, is painted
 // where the options carry it, and otherwise left as the seat last painted it.
-function presentFace(
+export function presentContributionEntry(
   control             ,
   offered                             ,
   options
-
-
 
 
 
@@ -449,54 +505,90 @@ function presentFace(
     control,
     record,
     Boolean(options.unread),
-    options.unreadOnUser ?? control.getAttribute("data-lf-turn") === "user",
-    Boolean(options.draft),
+    control.getAttribute("data-lf-turn") === "user",
   );
   paintAgentDescription(control);
   return control;
 }
 
-export function presentContributionEntry(
-  control             ,
-  offered                             ,
-  options
-
-
-
-    = {},
-) {
-  return presentFace(control, offered, options);
-}
-
-// Runtime-internal reading presenter: lets a thread margin entry state whether its
-// unread dot represents an On Me thread independently of whether another, already-read
-// thread on the same target waits on the user, and whether any of its threads holds an
-// unsent draft.
-export function presentContributionReading(
-  control             ,
-  offered                             ,
-  options
-
-
-
-
-
-    = {},
-) {
-  return presentFace(control, offered, options);
-}
-
 // How a surface puts the user on its controls where `focusDestination` alone would
 // not: the margin's way reveals the pin a hidden annotation layer hides
-// (margin-roving.ts, `focusForNavigation`).
+// (margin-projection.ts, `placeOnSurface`).
 
 
-const placements = new WeakMap                ();
+const surfacePlaces = new Map                ();
+export const placeOnSurface = (surface         , place       ) => {
+  surfacePlaces.set(surface, place);
+};
+// The surface and entry each control stood for, and where the entry's target stood as it
+// was drawn, kept after it goes, so the control a surface draws next for that entry takes
+// a user it dropped.
+
+
+
+
+
+
+const stoodFor = new WeakMap                ();
+// Where an entry's target stands: its element, on the page or in a Thread. The same
+// element moved into a Thread stands somewhere else.
+const targetPlace = (offered                    ) => {
+  const target = offered.target();
+  return { target, inThread: inChrome(target) };
+};
+const targetMoved = ({ offered, at }       ) => {
+  const now = targetPlace(offered);
+  return now.target !== at.target || now.inThread !== at.inThread;
+};
 /** Put the user on a control a surface presents, as its surface does. */
-export function focusContributionControl(control         , cause       ) {
-  const place = placements.get(control);
+function focusContributionControl(control         , cause       ) {
+  const surface = stoodFor.get(control)?.surface;
+  const place = surface && surfacePlaces.get(surface);
   if (place) place(control, cause);
   else focusDestination(control, cause);
+}
+// A hold's stand-in that hands its user on to `control`, its surface's way, answering
+// whether they stand on it (dom/focus-holds.js, `holdFocus`).
+const handOn = (control                ) => () => {
+  if (!control) return null;
+  focusContributionControl(control, "return");
+  return renderedUnder(focused(readAtom), control);
+};
+
+// A focus asked for an entry's control, held until a surface stands it (header).
+const requests = new WeakMap
+
+
+ ();
+// The focus asked for `offered`'s entry, while the user has done nothing since it was
+// asked; one the user has moved on from is dropped.
+function pendingRequest(offered                    ) {
+  if (requests.get(offered)?.intent() === false) requests.delete(offered);
+  return requests.get(offered) ?? null;
+}
+/** Put the user on `offered`'s control for `key`, on `surface` or any, once one stands. */
+export function requestControlFocus(
+  offered                    ,
+  key        ,
+  cause       ,
+  surface                 = null,
+) {
+  requests.set(offered, { key, cause, surface, intent: retainUserIntent() });
+  afterScript(() => landRequestedFocus(offered));
+}
+function landRequestedFocus(offered                    ) {
+  const request = pendingRequest(offered);
+  if (!request) return;
+  // A shown control first; else one its surface has yet to place, which the surface's
+  // own way puts up (`placeOnSurface`).
+  const control =
+    contributionControl(offered, request.key, request.surface, true) ??
+    contributionControl(offered, request.key, request.surface);
+  if (!control) return;
+  // A control focus can't reach yet, as an option behind More, keeps the request for
+  // the draw that shows it.
+  focusContributionControl(control, request.cause);
+  if (renderedUnder(focused(readAtom), control)) requests.delete(offered);
 }
 
 export function trackContributionControl(
@@ -504,13 +596,10 @@ export function trackContributionControl(
   surface         ,
   key        ,
   control         ,
-  place        ,
 ) {
   controlContributions.set(control, offered);
   keeps(control, KEY_SCOPE, askedBy(offered.source()));
-  // A retained control a surface hands to another goes with the new surface's way.
-  if (place) placements.set(control, place);
-  else placements.delete(control);
+  stoodFor.set(control, { surface, offered, key, at: targetPlace(offered) });
   let surfaces = presented.get(offered);
   if (!surfaces) {
     surfaces = new Map();
@@ -521,7 +610,24 @@ export function trackContributionControl(
     controls = new Map();
     surfaces.set(surface, controls);
   }
+  // A focus asked for the entry tries again each time a surface draws its control.
+  if (pendingRequest(offered)?.key === key)
+    afterScript(() => landRequestedFocus(offered));
+  if (controls.get(key) === control) return;
   controls.set(key, control);
+  // A user another control for this entry dropped lands here, once the surface that
+  // drew this one has placed it.
+  const held = holdCurrentLocation();
+  const was = held && stoodFor.get(held.node);
+  if (
+    held &&
+    held.node !== control &&
+    !drawn(held.node) &&
+    was?.offered === offered &&
+    was.key === key &&
+    targetMoved(was)
+  )
+    afterScript(() => held.restore(handOn(control)));
 }
 
 export function clearContributionControls(
@@ -542,14 +648,32 @@ export function untrackContributionControl(
   key        ,
   control         ,
 ) {
-  const surfaces = presented.get(offered);
-  const controls = surfaces?.get(surface);
-  if (!surfaces || controls?.get(key) !== control) return;
+  const controls = presented.get(offered)?.get(surface);
+  if (controls?.get(key) !== control) return;
+  // A user on the control that goes because its entry's target moved follows the entry
+  // to the control standing for it where the target now is.
+  const stood = stoodFor.get(control);
   controls.delete(key);
-  const retained = [...surfaces.values()].some((seats) =>
-    [...seats.values()].includes(control),
-  );
-  if (!retained) releaseContributionControl(control);
+  releaseContributionControl(control);
+  if (!stood || !targetMoved(stood)) return;
+  const restore = holdFocus(control);
+  if (!restore) return;
+  handing.add(offered);
+  afterScript(() => {
+    handing.delete(offered);
+    restore(() => handOn(contributionControl(offered, key))());
+  });
+}
+
+// The sources whose user a control that went is handing on (`untrackContributionControl`).
+const handing = new WeakSet                    ();
+/** Whether the user the change dropped from `node`, a contributed control, is owed a
+ *  place by its contribution: a focus asked for it, or the control standing for its entry
+ *  elsewhere. A surface that would put such a user on something of its own leaves them
+ *  to it. */
+export function contributionTakesUserFrom(node                ) {
+  const offered = node && stoodFor.get(node)?.offered;
+  return Boolean(offered && (pendingRequest(offered) || handing.has(offered)));
 }
 
 export function contributionControl(
@@ -590,55 +714,55 @@ export function forgetContributionControls(offered                    ) {
   presented.delete(offered);
 }
 
+/** Activate the entry a control presented, as a press on it does. */
+export function pressContributionControl(control         ) {
+  const offered = controlContributions.get(control);
+  const record = records.get(control);
+  return Boolean(
+    offered && record && offered.registration.activate(record.key, { origin: control }),
+  );
+}
+
 /** Activate the current record from the control pressed. Where the user goes once the
  *  press retires that control is the contributor's to say, through the update its
  *  activation publishes (`registration.update({ focus })`). */
-export function activateContributionControl({
-  offered,
-  entry,
-  control,
-}                   ) {
+function activateContributionControl({ offered, entry, control }                   ) {
   return offered.registration.activate(entry.key, { origin: control });
 }
 
-/** Materialize the chosen immutable reading while retaining its source's native controls.
- * The returned capability draws an exact owned record, so a selected snapshot never
- * has to recover its control from the source's later reading by a string key. */
-export function materializeContributionControls(
-  offer                   ,
-  surface         ,
-  activate                                            ,
-  place        ,
-) {
+/** The native controls the inline seat beside a target inside a Thread message shows for
+ *  `offer`'s visible entries, in order: each kept for its source from draw to draw,
+ *  presented with the entry and its receipt, and pressing the entry it shows. */
+export function materializeContributionControls(offer                   ) {
   const source = offer.source();
-  let controls = contributionControls.get(source);
-  if (!controls) {
-    controls = new Map();
-    contributionControls.set(source, controls);
+  let directory = contributionControls.get(source);
+  if (!directory) {
+    directory = new Map();
+    contributionControls.set(source, directory);
   }
-  const directory = controls;
+  const controls = directory;
   const entries = offer.reading.entries.filter((entry) => entry.visible);
   const liveKeys = new Set(entries.map((entry) => entry.key));
-  for (const key of directory.keys()) if (!liveKeys.has(key)) directory.delete(key);
-  const retain = (entry            ) => {
-    let control = directory.get(entry.key);
+  for (const key of controls.keys()) if (!liveKeys.has(key)) controls.delete(key);
+  const drawn = entries.map((entry) => {
+    let control = controls.get(entry.key);
     let changed;
     if (!control || !contributionControlMatches(control, entry)) {
       control = createContributionControl(entry);
-      directory.set(entry.key, control);
+      controls.set(entry.key, control);
       changed = true;
     } else changed = contributionEntryRecord(control) !== entry;
     const native = control;
-    native.onclick = () => activate({ offered: source, entry, control: native });
-    trackContributionControl(source, surface, entry.key, native, place);
+    native.onclick = () =>
+      activateContributionControl({ offered: source, entry, control: native });
+    trackContributionControl(source, "inline", entry.key, native);
     return { entry, control: native, changed };
-  };
-  const drawn = entries.map(retain);
-  clearContributionControls(source, surface, liveKeys);
-  const paint = ({ entry, control, changed }                           ) => {
+  });
+  clearContributionControls(source, "inline", liveKeys);
+  for (const { entry, control, changed } of drawn) {
     const related =
       entry.relation?.kind === "entries"
-        ? entry.relation.keys.flatMap((key) => directory.get(key) ?? [])
+        ? entry.relation.keys.flatMap((key) => controls.get(key) ?? [])
         : [];
     related.forEach((node, index) => {
       if (!node.id) node.id = `lf-margin-related-${++relationOrdinal}-${index + 1}`;
@@ -647,11 +771,7 @@ export function materializeContributionControls(
       presentContributionEntry(control, entry, {
         relatedControlIds: related.map((node) => node.id),
       });
-  };
-  drawn.forEach(paint);
-  return (entry            ) => {
-    const view = retain(entry);
-    paint(view);
-    return view.control;
-  };
+    presentContributionReceipts(control, entry.workflowReceipt, false);
+  }
+  return drawn.map(({ control }) => control);
 }

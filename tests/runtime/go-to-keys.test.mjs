@@ -121,7 +121,7 @@ declareKeys(
   },
 );
 const goTo = createGoToSequence({
-  heldByStance: () => false,
+  heldByMode: () => false,
   openPageMap: () => {},
   marginEntries: null,
   commentBox: () => null,
@@ -143,7 +143,7 @@ const now = () => {
   const reading = keyReading(readAtom)?.reading;
   return {
     escape: reading?.closes?.command ?? null,
-    says: reading?.stance?.says ?? null,
+    says: reading?.mode?.says ?? null,
   };
 };
 
@@ -262,7 +262,7 @@ test("a modified key or one that prints nothing closes Go-to and keeps the brows
   assert.match(now().says ?? "", /^Go to/);
 });
 
-test("a filter moves Escape's step and the stance's words", async () => {
+test("a filter moves Escape's step and the mode's words", async () => {
   const link = document.createElement("a");
   link.href = "#top";
   link.textContent = "Top";

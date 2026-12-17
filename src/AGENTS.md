@@ -22,8 +22,10 @@ something anywhere in the package:
 - every event is appended through `event_contracts.append_admitted`;
 - every finding a check reports or note a command prints is a `findings` record;
 - every JSON record Leaf keeps outside a page's log and document is a `state.Record`;
-- whether a session is live, and whether its turn is open or closed, is asked of
-  `sessions.session_live`, `sessions.turn_open` and `sessions.turn_closed`;
+- whether a session's lifecycle record has ended, and whether its turn is open or
+  closed, is asked of `sessions.session_live`, `sessions.turn_open` and
+  `sessions.turn_closed`; whether its lifetime owner still lives is asked of
+  `harness.owner_lives` (or `service.claim_is_active` for a page claim);
 - a setting the user states once for every Leaf on the machine, such as the host new
   pages are served on, is a key of the config file `machine.settings` reads, since each
   harness starts Leaf from an environment of its own. A setting only one harness's

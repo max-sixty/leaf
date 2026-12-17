@@ -177,7 +177,7 @@ def response_times(
         f"Unlinked agent replies: {sum(len(reading['unlinked_agent_replies']) for reading in readings)}; missing means no exact-linked observation."
     )
     click.echo(
-        "delivered runs from opened to the session's start or answer; forked is first_reply over the inputs whose line fork posted its working line."
+        "delivered runs from opened to the session's start or answer; forked is first_reply over the inputs whose line fork posted its progress message."
     )
     click.echo(f"Line forks: {dict(fork_counts) or 'none'}")
     click.echo(

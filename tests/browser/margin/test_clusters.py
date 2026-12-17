@@ -581,6 +581,23 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     ).not_to_have_attribute("aria-expanded", re.compile(".+"))
     expect(more).to_have_attribute("data-lf-behavior", "disclosure")
     expect(more).to_have_attribute("aria-expanded", "false")
+    # More names the group it opens, in its own row, and the group says what it holds,
+    # closed as well as open.
+    controlled = """more => {
+      const group = document.getElementById(more.getAttribute('aria-controls'));
+      return group && {
+        role: group.getAttribute('role'),
+        label: group.getAttribute('aria-label'),
+        own: group.parentElement === more.parentElement,
+      };
+    }"""
+    names_its_group = {
+        "role": "group",
+        "label": "More options for rewrite · Refill every feeder each morning. → "
+        "Refill a feeder when its camera shows it half-empty.",
+        "own": True,
+    }
+    assert more.evaluate(controlled) == names_its_group
 
     more.click()
     preview = page.locator(".lf-margin-preview")
@@ -589,6 +606,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     expect(preview).to_be_hidden()
     expect(more).to_have_attribute("aria-expanded", "true")
     expect(more).to_be_hidden()
+    assert more.evaluate(controlled) == names_its_group
     reject = options.get_by_role("button", name=re.compile(r"Reject"))
     expect(reject).to_be_focused()
     page.keyboard.press("?")
@@ -759,7 +777,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     stands = suggestion_item.evaluate(
         """item => {
           const row = item.getBoundingClientRect();
-          const target = item.lfTarget;
+          const target = document.getElementById(item.dataset.lfMarginFor);
           const box = target.getBoundingClientRect();
           const block = getComputedStyle(target).display.startsWith('inline')
             ? target.parentElement : target;
@@ -779,6 +797,83 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
         reactions.get_by_role("button", name="👍", exact=True).click()
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["emoji"] == "👍" and sent["anchor"] == {"section": "sug-refill"}
+
+
+def test_escape_from_reactions_raised_over_open_options_returns_to_the_option(
+    browser, serve
+):
+    """`e` raised from an option of a cluster the user opened stands the reactions in
+    place of its options; Escape puts the options back and the user on the option they
+    pressed from, once the rail draws it again."""
+    page = open_page(browser, serve(ACTION_PAGE, events=[COMMENT_ON_SUGGESTION]))
+    resized(page, 1440, 900)
+    row = page.locator('[data-lf-margin-for="sug-refill"]')
+    row.locator(":scope > .lf-margin-more").click()
+    reject = row.locator(":scope > .lf-margin-options").get_by_role(
+        "button", name=re.compile(r"Reject")
+    )
+    expect(reject).to_be_focused()
+    page.keyboard.press("e")
+    reactions = row.locator('[data-lf-margin-entry-owner="responses"]')
+    expect(reactions.first).to_be_visible()
+    expect(reject).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(reactions).to_have_count(0)
+    expect(reject).to_be_focused()
+    expect(row.locator(":scope > .lf-margin-options")).to_be_visible()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("start", ["accept", "reject"])
+def test_reactions_raised_from_a_suggestion_s_action_take_its_enter(
+    request, serve, engine, start
+):
+    """`e` on a suggestion's Accept, or on Reject behind More, raises the reactions over
+    the row and stands the user on the first; Enter reacts with it, and decides nothing."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(ACTION_PAGE, events=[COMMENT_ON_SUGGESTION]),
+    )
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    row = page.locator('[data-lf-margin-for="sug-refill"]')
+    if start == "accept":
+        row.locator("[data-lf-margin-entry-key=accept]").focus()
+    else:
+        row.locator(":scope > .lf-margin-more").click()
+    page.keyboard.press("e")
+    expect(page.locator(":focus")).to_have_accessible_name("👍")
+    page.keyboard.press("Enter")
+    expect(row.locator('[data-lf-margin-entry-owner="responses"]')).to_have_count(0)
+    expect(page.locator("#sug-refill")).not_to_have_attribute(
+        "data-lf-state", re.compile(".")
+    )
+
+
+def test_a_contribution_registered_again_keeps_its_user_on_its_one_control(
+    browser, serve
+):
+    """A contribution unregistered and registered again in one task draws one control
+    for its entry, and a user on the control it replaced stays on the new one."""
+    fixture = leaf_page("Registered again", '<p id="spot">A target paragraph.</p>')
+    page = open_page(browser, serve(fixture))
+    resized(page, 1440, 900)
+    register = """async () => {
+      const {registerContribution} = await window.__lfCheckApi();
+      window.__again?.unregister();
+      window.__again = registerContribution({key: 'again',
+        target: document.getElementById('spot'),
+        read: () => ({entries: [{key: 'act', icon: 'check', label: 'Act on it',
+          rank: 'primary'}]}),
+        activate: () => {}});
+    }"""
+    page.evaluate(register)
+    control = page.locator('[data-lf-margin-for="spot"] [data-lf-margin-entry-key=act]')
+    control.focus()
+    expect(control).to_be_focused()
+    page.evaluate(register)
+    expect(control).to_have_count(1)
+    expect(control).to_be_focused()
 
 
 def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(

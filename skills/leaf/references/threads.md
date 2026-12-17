@@ -128,9 +128,10 @@ reopened.
 Every answer declares whose move it leaves:
 
 - `--obligation`: the user's (a decision, something to try/review, or an answer/permission),
-  adding `message:<id>` to On Me until they reply, react, or resolve (use a choice widget
-  when answers are listable). Repeat `--obligation <id>` for each prior question their
-  reply left standing (since any reply clears On Me); ask new questions with bare
+  putting the reply on On Me. Include a choice widget when answers are listable ("Ask for a
+  pick" below) so the widget owns the On Me ask; plain text puts `message:<id>` on On Me
+  until they reply, react, or resolve. Repeat `--obligation <id>` for each prior question
+  their reply left standing (since any reply clears On Me); ask new questions with bare
   `--obligation`.
 - `--todo "<what you owe>"`: yours beyond this turn, opening a to-do under the reply's id
   until `leaf task status <page> <reply-id> done` ([Long-running work](conversation-loop.md#long-running-work)).
@@ -174,7 +175,7 @@ a question holds"), and write in your own voice (“I” = you, “you” = user
 you've read it”):
 
 ```bash
-leaf thread reply <answer.ref> <<'EOF'
+leaf thread reply <answer.ref> --obligation <<'EOF'
 Which store should own sessions?
 
 I'd keep the account store, which already expires them.
@@ -204,7 +205,7 @@ leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
 Progress displays as one dim working message (not unread), replaced by your next message
 (unless the user wrote after it) and cleared once its linked start or session generation
 ends if nothing before it owes an answer. Progress carries text only — questions, to-dos,
-HTML, anchor moves, and failure receipts require ordinary replies. Asking widgets keep
+HTML, anchor moves, and failure answers require ordinary replies. Asking widgets keep
 their thread at "Your turn" until answered; opening a thread waits on the user only with
 `--obligation` or an asking widget.
 

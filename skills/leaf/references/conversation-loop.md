@@ -12,8 +12,8 @@ Status lines have no read receipt.
 
 ## The user's view
 
-`user_views` in `leaf page state <page>` lists the user's fresh browser loads (or the
-single newest load if all are stale; pass `--all` for the last day), giving viewport,
+`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs (or the
+single newest tab if all are stale; pass `--all` for the last day), giving viewport,
 usable area after Leaf chrome, color scheme, pointer, scroll position, visible regions,
 and `checks` (browser-measured layout issues — context, not a substitute for
 `leaf page check --render` per `page-checkpoints.md`, "Pre-handover review"). `visible`
@@ -23,14 +23,14 @@ means no browser reported; a region on screen doesn't mean the user read it.
 
 ## Delivered event batches
 
-Each delivery carries a `receipt` state:
+Each delivery carries an `ack` state:
 
-- `confirmed` — nothing to run; Leaf records receipt itself (`acknowledge` is `null`),
+- `confirmed` — nothing to run; Leaf records the ack itself (`acknowledge` is `null`),
   including the single or final part of a pointer's `leaf delivery read`.
 - `pending_parts` — follow `next` until the final part (`acknowledge` is `null`).
 - `required` — run `acknowledge` once every part is in context.
 
-Confirming marks updates **Delivered**, not answered.
+Acknowledging marks updates **Delivered**, not answered.
 
 Process every event in order following its `handling` clauses (clause ids are per batch),
 rereading current state when later input could change the work, and avoiding repeated
@@ -60,15 +60,15 @@ persistent or foreign page"), exiting `0` with input or `2` with a diagnostic.
 
 ## When to write
 
-When a comment asks for work, post a one-line progress note in its thread before any other
-command (even a read):
+When a comment asks for work, post a one-line progress message in its thread before any
+other command (even a read):
 
 ```bash
 leaf thread reply <answer.ref> --ephemeral --text "<what you will do, in a line>"
 ```
 
-That sets the thread's working line and panel status and starts the update. Start any
-other item (to-do or page widget action) chained before its command:
+That sets the thread's working message and the panel's status line and starts the update.
+Start any other item (to-do or page widget action) chained before its command:
 
 ```bash
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
@@ -107,7 +107,7 @@ changes, keeping existing steps by `item`.
 
 When input arrives:
 
-1. Post the progress line for each update asking for work; answer already-settled
+1. Post the progress message for each update asking for work; answer already-settled
    questions immediately and make any related page revision after replying.
 2. If it interrupted other work, restart that item so panel status reflects what resumes.
 
@@ -140,10 +140,10 @@ question holds").
 Start every active item (including workers') so its line appears in its thread, On
 <your name>, and panel status. A start stands, with its age beside it, until you answer
 or settle the item, across turns, so start an update before ending a turn if a
-background worker is answering it, and settle each item when the work behind it ends.
+worker is answering it, and settle each item when the work behind it ends.
 
 For work outlasting the turn, reply with `--todo` rather than `--done`. Say it is
-`--running` where work of yours carries it, such as a background agent, a build or a
+`--running` where work of yours carries it, such as a worker, a build or a
 watch on CI, and `--on-hold` where it waits on anything else, such as another session,
 a review or a person:
 
@@ -225,9 +225,9 @@ co-located `also` obligations; each `obligations` entry carries `prompt`, `answe
 `reason` (e.g. `stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted`
 finished items). `activity.obligations` lists owed answers with usable `ref` or page
 `action` id (`authoring-revisions.md`, "Honor user state") for recovery when no delivery
-is at hand; unsent drafts and tabs on older revisions are omitted. `leaf page state` emits a
-`source-not-activated` finding beside `source.error` whenever `index.html` is invalid or
-missing; check `source` before treating an empty queue as clean.
+is at hand; unsent drafts and tabs on older revisions are omitted. `leaf page state` sets
+`source.error` whenever `index.html` is invalid or missing; check `source` before treating
+an empty queue as clean.
 
 Before handing over a review, verify each proposal has its own scope choice
 (`authoring-on-me.md`, "Asking and retiring") rather than only a priority pick; assessing,

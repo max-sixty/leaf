@@ -1,11 +1,11 @@
 """Page claims, and the page-directory records the claimant's watch reads.
 
 A page's claim names the session that receives its updates (`page_claim`). Whether
-that session still lives (`claim_is_active`, `session_lives`), and who holds the
-page for a reader deciding whether it may act on it (`page_holder`), are read here.
-The page's transaction (`transaction.PageTransaction`) takes, restores and marks
-claims. Cold harness hooks and the sandbox bridge read claims, so this module stands
-below the event log and the page model.
+that session still lives (`claim_is_active`), and who holds the page for a reader
+deciding whether it may act on it (`page_holder`), are read here. The page's
+transaction (`transaction.PageTransaction`) takes, restores and marks claims. Cold
+harness hooks read claims, so this module stands below the event log and the page
+model.
 
 A developer preview's identity, `preview.json` (`PREVIEW`), stands here too, since a
 page that carries one owes no watcher, which the hooks ask beside the claim."""
@@ -15,9 +15,7 @@ from __future__ import annotations
 import os
 import secrets
 from pathlib import Path
-from typing import Protocol
 
-from leaf.base.antigravity_conversation import antigravity_session_lives
 from leaf.base.claims import (
     CLAIM,
     claim_path,
@@ -27,13 +25,14 @@ from leaf.base.claims import (
     session_claims,
 )
 from leaf.base.files import read_json
+from leaf.base.harness import owner_lives
+from leaf.base.harnesses.base import Harness
 from leaf.base.machine import pid_alive, sandbox_remedy
 from leaf.base.refusals import Refused
 from leaf.base.schema import PREVIEW_FILE
 from leaf.base.sessions import (
     SESSION,
     SESSION_SUFFIX,
-    chat_exists,
     ensure_session,
     session_live,
     session_record,
@@ -46,20 +45,6 @@ from leaf.base.state import (
     now_iso,
     session_file,
 )
-
-
-class Claimant(Protocol):
-    """The harness of a session that claims a page or asks who holds one
-    (`harnesses/base.py`, `Harness`)."""
-
-    @property
-    def name(self) -> str: ...
-    @property
-    def session(self) -> str: ...
-    @property
-    def agent(self) -> str: ...
-
-    def lifetime(self) -> dict: ...
 
 
 def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
@@ -117,7 +102,7 @@ def claim_reading(claim: dict | None) -> dict | None:
         }
     return {
         **claim,
-        **record["lifetime"],
+        **record["owner"],
         "turn": record["turn"],
         "turn_opened": record["turn_opened"],
         "turn_closed": record["turn_closed"],
@@ -132,55 +117,14 @@ def page_claim(page_dir: Path) -> dict | None:
 
 def claim_is_active(claim: dict | None) -> bool:
     """Whether a claim still names a live owner: its session's generation, not
-    ended, with a lifetime that still lives (`session_lives`). Cold hooks and the
-    CLI both call it."""
+    ended, with a lifetime that still lives (`harness.owner_lives`). Cold hooks
+    and the CLI both call it."""
     if not claim:
         return False
     record = session_record(claim["id"])
     if record is None or record["generation"] != claim["generation"]:
         return False
-    return session_lives({"id": claim["id"], **record["lifetime"]}, record)
-
-
-def session_lives(lifetime: dict, record: dict | None) -> bool:
-    """Whether a session lives: its lifecycle `record`, where it has one, hasn't
-    recorded its end, and the owner its `lifetime` (`Harness.lifetime`) names still
-    lives: the job record a background job's lifetime points at, the Claude desktop
-    app's record an `app` lifetime points at while it is unarchived and still names
-    the session, the native source a persisted `chat` stands on (`record`'s), the
-    Antigravity process an `antigravity` lifetime names while its conversation has
-    not been archived or deleted (`antigravity_session_lives`), the App Server
-    process an `app_server` lifetime names, which outlives each unload of the
-    session's thread, or the process every other lifetime's pid names. The only
-    reading of whether a session lives: a claim and the sandbox bridge's
-    registrations both carry a lifetime beside the session's `id`.
-
-    A lifetime that names nothing yet has no owner, so nothing lives by it. A kind
-    this Leaf doesn't know reads as live until the record says the session ended,
-    since this Leaf can't check it: the sandbox bridge's registrations don't declare
-    their lifetime's keys, so a later Leaf's kind reaches an older bridge that shares
-    their shape. So a harness that states its lifetime a new way adds its form to the
-    session record's `lifetime` and its reading here."""
-    if record is not None and record["ended"] is not None:
-        return False
-    if "job" in lifetime:
-        return (Path(lifetime["job"]) / "state.json").is_file()
-    if "app" in lifetime:
-        app = read_json(Path(lifetime["app"]))
-        return (
-            app is not None
-            and not app["isArchived"]
-            and app["cliSessionId"] == lifetime["id"]
-        )
-    if lifetime.get("chat") is True:
-        return chat_exists(record)
-    if "antigravity" in lifetime:
-        return antigravity_session_lives(lifetime["id"], lifetime["antigravity"])
-    if "app_server" in lifetime:
-        return pid_alive(lifetime["app_server"])
-    if "pid" in lifetime:
-        return pid_alive(lifetime["pid"])
-    return bool(lifetime.keys() - {"id"})
+    return owner_lives({"id": claim["id"], **record["owner"]}, record)
 
 
 def dead_session(claim: dict) -> str:
@@ -210,7 +154,7 @@ def claim_names_session(claim: dict | None, session_id: str) -> bool:
 
 
 def may_receive(page_dir: Path, claim: dict | None, session_id: str | None) -> bool:
-    """Whether `session_id` may take receipt of `page_dir`'s input under `claim`
+    """Whether `session_id` may ack `page_dir`'s input under `claim`
     (`delivery.receive_batch`): the claim names it, or, for a reader with no
     session, no one holds the page (`page_holder`)."""
     if session_id is None:
@@ -246,7 +190,7 @@ def page_holder(
     return None
 
 
-def claimant_matches(claim: dict | None, harness: Claimant | None) -> bool:
+def claimant_matches(claim: dict | None, harness: Harness | None) -> bool:
     """Whether the record names this harness, or neither names a claimant.
 
     Harness identity is independent of liveness: readers pass the active claim
@@ -260,7 +204,7 @@ def claimant_matches(claim: dict | None, harness: Claimant | None) -> bool:
     )
 
 
-def held_elsewhere(page_dir: Path, harness: Claimant | None) -> str | None:
+def held_elsewhere(page_dir: Path, harness: Harness | None) -> str | None:
     """Who holds `page_dir`, where a session other than `harness`'s does, or None
     (`page_holder`), whatever harness the holder names."""
     holder = page_holder(
@@ -271,7 +215,7 @@ def held_elsewhere(page_dir: Path, harness: Claimant | None) -> str | None:
     return holder
 
 
-def refuse_held(page_dir: Path, harness: Claimant | None) -> None:
+def refuse_held(page_dir: Path, harness: Harness | None) -> None:
     """Refuse to serve `page_dir` or change its layer record for anyone but the
     session holding it (`held_elsewhere`). Another session takes the page over first
     by claiming it (`leaf page claim`)."""
@@ -301,7 +245,7 @@ def claim_records(session_id: str | None = None) -> list:
 
 
 def prepare_claim(
-    harness: Claimant, page_dir: Path, directory: str | None = None
+    harness: Harness, page_dir: Path, directory: str | None = None
 ) -> dict:
     """Capture an unpublished acquisition in the claimant's process.
 
@@ -310,7 +254,7 @@ def prepare_claim(
     claiming command runs in. Preparing the canonical session is independent of any
     page ownership publication.
     """
-    session = ensure_session(harness.session, harness.lifetime())
+    session = ensure_session(harness.session, harness.owner())
     return {
         "page": str(page_dir),
         "ts": now_iso(),

@@ -33,7 +33,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     """Claude Code: a Stop hook that watches between turns and wakes the session,
     hooks that carry input into the turn, and a socket to reach it with.
 
-    `job` is the background job directory a claim rests on (`lifetime`), which
+    `job` is the background job directory a claim rests on (`owner`), which
     `nudge` resumes when no worker hosts the job; None for a session the user sits
     at, and for the harness the environment implies.
 
@@ -59,15 +59,16 @@ class ClaudeCodeHarness(EnvironmentHarness):
     # Leaf's context with it (measured at 2.1.304 with a second prompt hook
     # sleeping 6 s). No hook says the output was taken; the transcript does
     # (`entered_context`).
-    delivery_receipt = "transcript"
+    delivery_ack = "transcript"
     # It writes a larger hook context to a file and hands the turn a 2 KB preview
     # and the path instead: measured at 2.1.283 with ASCII, 9,990 characters
     # arrived whole and 10,010 did not. Which unit it counts is unmeasured, so the
     # limit counts UTF-8 bytes, the strictest reading.
     hook_context_bytes = 9_990
     inference = "claude-completion"
+    sandbox_bridge = True
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         """A session the user sits at is a process, and Claude Code states it
         outright as CLAUDE_PID.
 
@@ -77,7 +78,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         the job goes idle and claims a fresh one at the next wake — measured at
         Claude Code 2.1.241 from its daemon log, `bg settled … (done)` then `bg
         claimed-spare …` — while the job, the session every wake resumes, stands
-        until it is deleted. So a job's lifetime is `job`, the directory
+        until it is deleted. So a job's owner is `job`, the directory
         CLAUDE_JOB_DIR names, and a page held by one stays served until the job
         is deleted or `leaf server stop` ends it. The fact read there is the job
         record, `state.json`, which the daemon writes as it creates the job and
@@ -93,8 +94,8 @@ class ClaudeCodeHarness(EnvironmentHarness):
         process, only when the user next opens it (measured at app 3.6556.1
         from its `main.log`). The session the user sees is the app's record of
         it, which CLAUDE_CODE_HOST_SESSION_ID names (`desktop_session_record`),
-        so its lifetime is `app`, that record's path, for as long as the record
-        names this session (`service.session_lives`). The variable is
+        so its owner is `app`, that record's path, for as long as the record
+        names this session (`harness.owner_lives`). The variable is
         inherited too, so the record's `cliSessionId` has to be this session's.
         Where the app keeps no such record, the session lives as its process."""
         if job := os.environ.get("CLAUDE_JOB_DIR"):
@@ -102,20 +103,21 @@ class ClaudeCodeHarness(EnvironmentHarness):
             if record is None:
                 raise Refused(
                     f"CLAUDE_JOB_DIR names no job record ({job}/state.json); "
-                    "leaf takes a background job's lifetime from it"
+                    "leaf takes a background job's owner from it"
                 )
             if record["sessionId"] == self.session:
                 return {"job": str(Path(job).resolve())}
         if (
             (host := os.environ.get("CLAUDE_CODE_HOST_SESSION_ID"))
             and (path := desktop_session_record(host))
-            and read_json(path)["cliSessionId"] == self.session
+            and (app := read_json(path)) is not None
+            and app["cliSessionId"] == self.session
         ):
             return {"app": str(path)}
         if (pid := self.process_pid()) is None:
             raise Refused(
                 "CLAUDE_CODE_SESSION_ID names a Claude Code session but CLAUDE_PID is "
-                "unset, and leaf takes the session's lifetime from it; run the command "
+                "unset, and leaf takes the session's owner from it; run the command "
                 "from the session's shell, or unset CLAUDE_CODE_SESSION_ID"
             )
         return {"pid": pid}
@@ -137,12 +139,12 @@ class ClaudeCodeHarness(EnvironmentHarness):
         dropped prompt belongs to a turn that never ran. A typed prompt Escape drops
         goes back to the composer instead (2.1.316). Releases before 2.1.196 send no
         `prompt_id` (found in each npm release's hook input), so their turns are
-        Leaf's, and a resubmitted prompt renews the dropped one's; receipt then stops
+        Leaf's, and a resubmitted prompt renews the dropped one's; the ack then stops
         short of its handover (`delivery.confirm_entered`), which is input again once
         the turn ends.
 
         Claude Code can also run a new turn under the previous turn's prompt. When
-        another session's message, such as a background agent's hand-back, opens a
+        another session's message, such as a worker's hand-back, opens a
         turn as a Stop ends, that turn's tool boundaries name the previous turn's
         `prompt_id`, and so does the prompt hook of each wake that joins it (read
         from a 2.1.330 transcript's `promptId`s). Claude Code runs a session's hooks
@@ -170,7 +172,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         the user types while a turn runs gets its prompt hook at once, under the
         running turn's `prompt_id`, and when Escape then ends that turn Claude Code
         submits the typed prompt as a turn of its own under a new one (measured at
-        2.1.310). Nor does a claim's new lifetime know Claude Code's turn. Claude
+        2.1.310). Nor does a claim's new generation know Claude Code's turn. Claude
         Code runs a session's hooks in order, so a step naming a prompt the record
         does not hold is that turn starting, never a late callback, and it opens
         it."""
@@ -201,12 +203,6 @@ class ClaudeCodeHarness(EnvironmentHarness):
         return bool(path) and claude_code_prompt_dropped(
             Path(path), claude_code_prompt(turn)
         )
-
-    def escape_sandbox(self) -> None:
-        """Leaf's bridge (`bridge.py`), which Claude Code's network proxy reaches."""
-        from leaf.base.bridge import ensure
-
-        ensure(self.session, self.lifetime())
 
     @classmethod
     def from_claim(cls, claim: dict) -> ClaudeCodeHarness:
@@ -508,11 +504,12 @@ def claude_code_retitle(session_id: str, on_me: int) -> str | None:
 
 def claude_code_live_turn(records: list[dict]) -> dict | None:
     """A session's live status from its current registry record
-    (`claude_code_current_record`): `waiting` while a turn holds a dialog open (a
-    permission prompt, a question), `busy` while a turn runs or an agent the
-    session started works in the background, and `idle` otherwise, `shell` included:
-    Claude Code says that where it would say `idle` while a command of the session's
-    runs, a background command or a Monitor among them (read in 2.1.331's source).
+    (`claude_code_current_record`): `terminal` where Claude Code says `waiting`, while
+    a turn holds a dialog open in its terminal (a permission prompt, a question),
+    `busy` while a turn runs or an agent the session started works in the background,
+    and `idle` otherwise, `shell` included: Claude Code says that where it would say
+    `idle` while a command of the session's runs, a background command or a Monitor
+    among them (read in 2.1.331's source).
 
     Its `idle` is the one reading of a turn's end that an interrupt moves: Escape
     ends a turn without running the Stop hook, and the record turns `idle` at that
@@ -523,7 +520,7 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
     worker hosting the session's current sitting, so a background job whose worker has
     retired has none."""
     record = claude_code_current_record(records)
-    state = {"busy": "busy", "waiting": "waiting", "idle": "idle", "shell": "idle"}
+    state = {"busy": "busy", "waiting": "terminal", "idle": "idle", "shell": "idle"}
     if record.get("status") not in state:
         return None
     return {
@@ -594,6 +591,21 @@ def desktop_session_record(host_session: str) -> Path | None:
     the record stays (measured at app 3.6556.1)."""
     sessions = Path.home() / "Library/Application Support/Claude/claude-code-sessions"
     return next(sessions.glob(f"*/*/{host_session}.json"), None)
+
+
+def claude_code_job_lives(job_dir: str) -> bool:
+    """Whether a Claude Code background job still exists: its `state.json`
+    record stands in `job_dir`."""
+    return (Path(job_dir) / "state.json").is_file()
+
+
+def claude_code_app_lives(session_id: str, record_path: str) -> bool:
+    """Whether a Claude desktop app session still lives: its record at
+    `record_path` stands, is not archived, and still names `session_id`."""
+    app = read_json(Path(record_path))
+    return (
+        app is not None and not app["isArchived"] and app["cliSessionId"] == session_id
+    )
 
 
 def resume_claude_code_job(session_id: str, text: str) -> bool:

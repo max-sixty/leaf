@@ -415,7 +415,7 @@ How this text reaches the agent, by example
    thread's `about`. These fields are added: @ADDED@.
    The batch's `handling` maps clause ids to their text, each distinct text
    appearing once. The event's `handling` names its applicable clauses in order.
-   The envelope's `acknowledge` tells the agent to confirm receipt before work;
+   The envelope's `acknowledge` tells the agent to acknowledge it before work;
    printing alone does not mark the comment Picked up. Large readings expose
    numbered parts and a `next` command; read all parts before acknowledging.
    This comment fits in one reading, shown here as the wait prints it:
@@ -847,9 +847,10 @@ A route is how new user input reaches the agent's task:
                      with a pointer to it as the task's next user message. The
                      agent reads the delivery with `leaf delivery read <id>` and
                      follows every `next` command; the single or final part
-                     confirms receipt automatically (`receipt: "confirmed"`, with
-                     a `delivery-acknowledged` finding on CLI stdout), and the
-                     agent answers with `leaf thread reply <answer.ref>`.
+                     acknowledges it automatically (`ack: "confirmed"`,
+                     with a `delivery-acknowledged` note at the agent's next
+                     step), and the agent answers with
+                     `leaf thread reply <answer.ref>`.
   Codex App Server   Leaf starts a turn with `turn/start`, carrying the
                      delivery as a `leaf_delivery` tool output. Leaf
                      acknowledges the delivery once it enters that turn, and
@@ -857,12 +858,12 @@ A route is how new user input reaches the agent's task:
                      leaf.page's hosted agent uses this route.
 
 CLI readings print bounded JSON, paging large deliveries into numbered parts
-(`receipt: "pending_parts"`) with a `next` command; this comment fits in one
+(`ack: "pending_parts"`) with a `next` command; this comment fits in one
 reading on every route.
 
 Each route freezes a delivery of its own. The envelope's shape is the same on
-all four, and `receipt` (`confirmed`, `pending_parts`, or `required`) states
-whether Leaf records receipt itself (`acknowledge: null`) or the reader runs
+all four, and `ack` (`confirmed`, `pending_parts`, or `required`) states
+whether Leaf records the ack itself (`acknowledge: null`) or the reader runs
 `acknowledge`.
 The agent's lasting instructions (its harness contract, and on leaf.page the
 developer instructions) are not part of a delivery; test_website_server records
@@ -879,8 +880,8 @@ One top-level key per route, holding exactly what reaches the agent's task:
                      delivery's JSON block after it, and what Leaf asks of the
                      turn after that.
   Codex queue:       the `--message` given to `codex queue`, and the envelope
-                     `leaf delivery read` prints (the live CLI also attaches its
-                     `delivery-acknowledged` finding beside the envelope).
+                     `leaf delivery read` prints (its `delivery-acknowledged`
+                     note reaches the agent at its next step).
   Codex App Server:  the `turn/start` params. `toolOutput.output` is the
                      instruction line, a blank line and the delivery as a JSON
                      block; it shows here as that line and the decoded delivery.
@@ -959,7 +960,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         "",
     )
     assert reader["batches"] == prepared.payload["batches"]
-    assert reader["receipt"] == "required"
+    assert reader["ack"] == "required"
     assert f"leaf delivery ack {prepared.payload['id']}" in reader["acknowledge"]
 
     # Claude Code: the native watcher wakes the session after its turn closes,

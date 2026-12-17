@@ -110,7 +110,7 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
     replying = [c["text"] for c in declared["answering"]["reply"] if "when" not in c]
     # The envelope says once how this explicit wait is acknowledged; individual
     # events carry only their own handling and reply clauses.
-    assert envelope["receipt"] == "required"
+    assert envelope["ack"] == "required"
     assert f"leaf delivery ack {envelope['id']}" in envelope["acknowledge"]
     assert "`leaf wait`" in envelope["acknowledge"]
     assert not any("delivery ack" in text for text in handling.values())
@@ -369,7 +369,7 @@ def test_recordless_requests_wake_without_user_obligations(
     assert [event["id"] for event in events] == [first["id"]]
     assert "answer" not in events[0]
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
-    assert page_state(page_dir)["pending"] == 0
+    assert page_state(page_dir)["user_unacknowledged"] == 0
 
     repeated = action("archive")
     assert repeated["attention"]
@@ -475,7 +475,7 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
         error,
     ]
     assert all(event["attention"] for event in (done, undo, report, error))
-    assert page_state(page_dir)["pending"] == 2
+    assert page_state(page_dir)["user_unacknowledged"] == 2
 
 
 def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir):
@@ -1861,7 +1861,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     page_dir, monkeypatch
 ):
     """Bare `leaf page state <page>` omits finished obligations, resolved threads,
-    and stale browser sessions (recording counts under `omitted`); `--all` restores
+    and stale browser tabs (recording counts under `omitted`); `--all` restores
     the complete history and is refused when naming a thread or widget."""
     from datetime import UTC, datetime, timedelta
 
@@ -1911,18 +1911,18 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         {"kind": "resolve", "author": "user", "parent": resolved_thread["id"]},
     )
 
-    # Three browser sessions: two stale, one fresh.
+    # Three browser tabs: two stale, one fresh.
     now = datetime(2026, 10, 2, tzinfo=UTC)
     monkeypatch.setattr(user_views, "_now", lambda: now)
 
-    def _view(session_hex: str) -> dict:
+    def _view(tab: str) -> dict:
         vp = {"width": 1000, "height": 700}
         identity = {
             "browser": {"user_agent": "Chrome/146.0", "webdriver": False},
         }
         return {
             "identity": identity,
-            "session": session_hex,
+            "tab": tab,
             "sequence": 1,
             "visible": True,
             "revision": 1,
@@ -1968,7 +1968,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         open_thread["id"],
         resolved_owed["id"],
     ]
-    assert [s["session"] for s in compact["user_views"]["sessions"]] == ["c" * 32]
+    assert [s["tab"] for s in compact["user_views"]["tabs"]] == ["c" * 32]
     assert compact["omitted"] == {
         "done_obligations": 2,
         "resolved_threads": 1,
@@ -1978,7 +1978,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     # Once every browser view is stale, default keeps the single newest load.
     now += timedelta(seconds=60)
     all_stale = state_json(page_dir)
-    assert [s["session"] for s in all_stale["user_views"]["sessions"]] == ["c" * 32]
+    assert [s["tab"] for s in all_stale["user_views"]["tabs"]] == ["c" * 32]
     assert all_stale["omitted"]["stale_user_views"] == 2
 
     # `--all` restores everything and drops `omitted`.
@@ -1990,7 +1990,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         resolved_owed["id"],
         resolved_thread["id"],
     }
-    assert len(full["user_views"]["sessions"]) == 3
+    assert len(full["user_views"]["tabs"]) == 3
 
     # `--all` with a thread or widget target is refused.
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")

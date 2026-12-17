@@ -10,10 +10,10 @@ from playwright.sync_api import expect
 from render_harness import (
     holding,
     leaf_page,
+    mode_exit,
     open_page,
     press_visible,
     resized,
-    stance_exit,
 )
 
 from leaf.log import event_log as events_model
@@ -50,7 +50,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
         url = out.as_uri()
     page = open_page(browser, url)
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     if not offline:
         # Until PhotoSwipe arrives the viewer shows no image, so the image's first
         # box is PhotoSwipe's, here where the viewport's height binds the fit.
@@ -168,7 +168,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         assert page.evaluate("({url:location.href,scroll:scrollY})") == before
         image_link.click()
         expect(viewer).to_be_visible()
-        viewer.get_by_role("button", name="Close image preview", exact=True).click()
+        viewer.get_by_role("button", name="Close image viewer", exact=True).click()
         expect(viewer).to_be_hidden()
         expect(image_link).to_be_focused()
     # Even an image that initially fits at 100% can be enlarged by a wheel gesture.
@@ -234,7 +234,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     rendered(page)
     expect(surface).to_be_visible()
     expect(selection).to_be_hidden()
-    stance_exit(page).tap()
+    mode_exit(page).tap()
     expect(surface).to_be_hidden()
     assert page.evaluate("captureTouchStarts.at(-2).defaultPrevented"), (
         "a selection must consume its native touch gesture, including fling generation"

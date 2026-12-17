@@ -112,14 +112,14 @@ import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
 import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
-import { Presence } from "./state/presence.js";
+import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
   pageSourceAtom,
 
 } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
-import { LiveLeaves } from "./host/live-leaves.js";
+import { LivePages } from "./host/live-pages.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
@@ -604,14 +604,14 @@ const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,
   DocumentConfig.layer,
   leafHttpLayer,
-  Presence.layer,
+  ServerClock.layer,
   Traffic.layer,
   UserInputs.layer,
 );
 const coreTelemetryLayer = Layer.mergeAll(
   InteractionLog.layer,
   Notifications.layer,
-  LiveLeaves.layer,
+  LivePages.layer,
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));

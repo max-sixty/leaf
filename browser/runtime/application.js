@@ -11,7 +11,7 @@
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `documentStage`, `dom/focus.ts` and `dom/keyboard/`. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
@@ -104,7 +104,7 @@ import {
   createTargetPicker,
   pickerLayer,
 } from "./annotations/composing/target-picker.js";
-import { createCurrentTarget } from "./annotations/composing/current-target.js";
+import { createCommentTarget } from "./annotations/composing/comment-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import {
   visualActionAnchor,
@@ -543,34 +543,23 @@ function createApplication({
   // Print hides contributed controls and cannot supply their visibility reading.
   // Refuse the annotation pass whole until the document returns to screen media.
   const onPaper = matchMedia("print");
-  // The margin's annotations, which the margin's own geometry also redraws directly,
-  // at once, from the reading as it stands, since what it puts the user on next must
-  // stand when the call returns. `refresh()` redraws them once they have been drawn. A
-  // contribution's change draws through the presenter instead (below). The pass paints
-  // with or without the overlay, since the bars, inline contributions and the reaction
-  // offer follow it on a page that draws its own annotations too.
-  let annotationsDrawn = false;
+  // What follows the annotations beside the margin's rail, which the margin's chrome
+  // draws itself (annotations/annotation-overlay/margin-rail.js): the bars, inline
+  // contributions and the reaction offer, which follow it on a page that draws its own
+  // annotations too. A contribution's change draws through the presenter (below).
   const paintAnnotations = ({ inventory }                   ) => {
-    annotationsDrawn = true;
     if (onPaper.matches) return;
     presentingContributions();
     inlineContributions.present();
     marginBars.work(inventory);
     reactions.marginPainted();
-    overlay?.paint(inventory.entries);
   };
-  const renderAnnotations = () => paintAnnotations(annotationReading(readAtom));
-  renderAnnotations.refresh = () => {
-    if (annotationsDrawn) renderAnnotations();
-  };
-  let marginPresentation                                          = null;
   const mountAnnotations = () => {
     const presentation = documentStage({
       region: "annotations",
       reading: annotationReading,
       paint: paintAnnotations,
     });
-    marginPresentation = presentation;
     void presentation.present();
     // A pass on paper draws nothing, so the return to screen draws through the
     // presenter.
@@ -578,20 +567,12 @@ function createApplication({
       if (!onPaper.matches) void presentation.present();
     });
     // A contribution's change draws through the annotations presenter, so a press
-    // paints the margin once, on its presentation pass in the press's task. A landing
-    // waits for the margin's own commit, not the whole pass, which a slow region's
-    // paint, such as a package's thread reader, can hold past the frame.
-    watchContributions(() => {
-      const presentation = marginPresentation;
-      if (!presentation) return;
-      void presentation.present();
-      return presentation.committed();
-    });
+    // paints the inline seats once, on its presentation pass in the press's task.
+    watchContributions(() => void presentation.present());
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
     act: actOn,
-    renderAnnotations,
     openPageThread,
     designModeActive: designMode.active,
     pointerModeActive: () =>
@@ -861,7 +842,7 @@ function createApplication({
       commentBadge: (get) =>
         responseSurface?.commentBadge(get) ?? { box: null, seat: null },
     });
-    const currentTarget = createCurrentTarget({
+    const commentTarget = createCommentTarget({
       currentLocationIn: items.currentLocationIn,
     });
 
@@ -895,7 +876,7 @@ function createApplication({
       threadHere: (get) => threadDestinations.threadHere(get),
       threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
-      currentTarget,
+      commentTarget,
       visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
@@ -920,7 +901,7 @@ function createApplication({
       openMarginEntryOptions: overlay?.openMarginEntryOptions,
       designModeActive: designMode.active,
       response: responseSurface,
-      currentTarget,
+      commentTarget,
     });
     targets = createTargetPicker({
       commentOnTarget: responseSurface.commentOnTarget,
@@ -950,7 +931,7 @@ function createApplication({
       arriveEditor: anchorTravel.arriveEditor,
     });
     goToSequence = createGoToSequence({
-      heldByStance: floatingPanel.heldByStance,
+      heldByMode: floatingPanel.heldByMode,
       openPageMap,
       marginEntries: overlay ?? null,
       commentBox: (get) => responseSurface.commentBadge(get).box,
@@ -1022,11 +1003,19 @@ function createApplication({
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     visualActionsLayer((target) => responseSurface.commentOnTarget(target)),
-    Layer.succeed(CommandDispatch, {
-      dispatchWidget: commandDispatch.dispatchWidget,
-      recordWidgetAction: commandDispatch.recordWidgetAction,
-      takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
-    }),
+    Layer.effect(
+      CommandDispatch,
+      Effect.gen(function* () {
+        const atoms = yield* AtomRegistry.AtomRegistry;
+        const read           = (atom) => atoms.get(atom);
+        return {
+          dispatchWidget: commandDispatch.dispatchWidget,
+          recordWidgetAction: commandDispatch.recordWidgetAction,
+          takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
+          takeBackInRegion: (region) => undo.takeBackInRegion(read, region),
+        };
+      }),
+    ),
     undo.layer,
     navigation.layer,
     changeWalkLayer,

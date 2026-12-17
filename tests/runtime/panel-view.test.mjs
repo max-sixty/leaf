@@ -25,7 +25,7 @@ import {
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { timeOfDay } from "/runtime/state/presence.js";
+import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
@@ -37,6 +37,7 @@ const baseProps = (overrides = {}) => ({
   offers: false,
   asks: false,
   corner: false,
+  unfocused: false,
   resolved: false,
   head: null,
   joinedNotice: null,
@@ -51,7 +52,7 @@ const baseProps = (overrides = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Page menu · Idle", tone: "", expanded: false },
+  leaf: { name: "Menu · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   callbacks: null,
@@ -129,11 +130,11 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(panel.attrs["data-lf-rest"], "row");
     s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
-    const leaf = s.get(HtmlLocator.role("button", { name: "Page menu · Idle" }));
+    const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, and corner", () =>
+test("panel host declaratively reflects rest, open, search, expanded, long, offers, tone, asks, corner, and unfocused", () =>
   scene(
     baseProps({
       rest: "mark",
@@ -141,6 +142,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       offers: true,
       asks: true,
       corner: true,
+      unfocused: true,
       expanded: true,
       searchMode: "threads",
       leaf: { name: "Unfold Leaf", tone: "working", expanded: null },
@@ -155,6 +157,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       assert.equal(panel.attrs["data-lf-tone"], "working");
       assert.equal(panel.attrs["data-lf-asks"], "");
       assert.equal(panel.attrs["data-lf-corner"], "");
+      assert.equal(panel.attrs["data-lf-unfocused"], "");
     },
   ));
 
@@ -411,7 +414,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
-      s.click(HtmlLocator.role("button", { name: "Page menu · Idle" }));
+      s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
       s.emitted({ _tag: "PressedLeaf" });
       s.click(HtmlLocator.role("button", { name: "Fold to the leaf" }));
       s.emitted({ _tag: "PressedMinimize" });
@@ -690,11 +693,11 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       joinedNotice: { text: "1 new", label: "1 new thread" },
       stage: {
         openingKey: "4",
-        route: "leaves",
+        route: "pages",
         threadId: null,
         rises: false,
         body: {
-          kind: "leaves",
+          kind: "pages",
           props: {
             rows: [
               {
@@ -702,7 +705,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
                 self: true,
                 href: null,
                 title: "Current page",
-                tone: "listening",
+                tone: "ready",
                 parts: [{ text: "Ready", voice: "leaf" }],
                 account: "Current page",
                 rest: "",
@@ -1057,11 +1060,11 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
   // All pages: skips this page (`self: true`) and unlinked rows (`href: null`).
   const leavesStage = {
     openingKey: "l-1",
-    route: "leaves",
+    route: "pages",
     threadId: null,
     rises: false,
     body: {
-      kind: "leaves",
+      kind: "pages",
       props: {
         rows: [
           {
@@ -1361,6 +1364,36 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
   }
 });
 
+// Threads' search opened where Threads stands, by `/` or its press, lands the user in
+// its field as the view draws it open; Threads arriving with its search already open,
+// as a live sample's host shows it, lands no one there (panel-view.js,
+// `threadsSearching`).
+test("story: Threads' search lands in its field as it opens where Threads stands", () => {
+  const find = (pressed) => ({
+    tabs: [],
+    aux: { kind: "find", pressed },
+    closeUnoffered: false,
+  });
+  const threads = threadsStage("t-find", [["t-first", "First"]]);
+  story(baseProps({ stage: threads, controls: find(false) }), (s) => {
+    s.props((props) => ({ ...props, searchMode: "threads", controls: find(true) }));
+    assert.deepEqual(settleHtmlCommands(s), [
+      ["HtmlCommand.focus", "FloatingPanel.search"],
+    ]);
+    s.props((props) => ({ ...props, query: "fir", queryEdit: 1 }));
+    assert.deepEqual(settleHtmlCommands(s), []);
+  });
+  story(baseProps(), (s) => {
+    s.props((props) => ({
+      ...props,
+      stage: threads,
+      searchMode: "threads",
+      controls: find(true),
+    }));
+    assert.deepEqual(settleHtmlCommands(s), []);
+  });
+});
+
 test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaActiveDescendantElement", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -1655,11 +1688,11 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     },
     {
       openingKey: "c-leaves",
-      route: "leaves",
+      route: "pages",
       threadId: null,
       rises: false,
       body: {
-        kind: "leaves",
+        kind: "pages",
         props: {
           rows: [
             {
@@ -1760,7 +1793,7 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
   try {
     await settle();
     const search = () => host.querySelector("input.lf-fp-search");
-    tell(PanelAct.SearchOpened());
+    tell(PanelAct.PageSearchAsked());
     await settle();
     assert.equal(document.activeElement, search());
     search()?.blur();
@@ -1769,7 +1802,7 @@ test("an act told to the panel's view lands once, and a view drawn again lands n
     await settle();
     assert.notEqual(document.activeElement, search());
     // Told as one view goes and another draws, it reaches neither.
-    tell(PanelAct.SearchOpened());
+    tell(PanelAct.PageSearchAsked());
     root.close();
     root = mountChrome(view, host, props.atom);
     await settle();

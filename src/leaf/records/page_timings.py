@@ -4,11 +4,11 @@ input's milestones (`page_timings`) and their spread over many inputs
 `leaf-dev journey run` and the delivery eval time their inputs by it.
 
 Each attention-bearing user message version is an input. Pickup, work starts and
-failure receipts are separate milestones; a `queued` or `opened` pickup logged
+failure answers are separate milestones; a `queued` or `opened` pickup logged
 after an input has already been started, answered, or failed is ignored rather
 than recorded as a post-action pickup. Progress and answers count as first
 replies; answer time does not claim the task is finished. Answer and failure
-settlement follow `events.settle` — one agent reply or failure receipt settles
+settlement follow `events.settle` — one agent reply or failure answer settles
 every waiting input at or before its `responds` in the same thread — and each
 sample's `owed` reflects `events.owed_turns` at the cutoff.
 `titled` is when the input's thread got its first title, for an input admitted while
@@ -25,7 +25,7 @@ zero or proof of failure. Semantic milestones use the server's clock. The separa
 send_to_visible milestone joins diagnostic event_submit and reply_visible records
 on the originating document's monotonic clock. It measures agent-authored message
 or working words in the viewport, not generic delivery indicators. Both observations
-must be present in the same diagnostic session; no clocks are subtracted across tabs
+must come from the same tab; no clocks are subtracted across tabs
 or hosts. Diagnostics are best effort, so absent evidence is retained as missing.
 
 Run context comes from explicit producer declarations before each input, not from
@@ -33,7 +33,7 @@ text or current preview files. Purpose describes the declared run, never proof t
 a gesture is human. --exclude-purpose selects out known runs and keeps unknowns.
 Each sample retains every recorded agent session and turn associated with its
 exact input through pickup, start, progress, title or answer evidence. Missing turns remain
-unknown; browser diagnostic sessions are separate identities. Captured context
+unknown; browser tabs are separate identities. Captured context
 identifies the harness and the provider of an explicitly recorded matching turn;
 no current claim or timestamp proximity supplies this identity.
 
@@ -116,7 +116,7 @@ def visible_feedback(
             for row in diagnostics
             if row["source"] == "client" and row["page"] == "/"
         ),
-        key=lambda row: (row["session"], row["sequence"]),
+        key=lambda row: (row["tab"], row["sequence"]),
     )
     origins = {}
     submitted = set()
@@ -124,7 +124,7 @@ def visible_feedback(
         identity = input_attempts.get(row.get("attempt"))
         if row["type"] != "event_submit" or identity is None:
             continue
-        key = (row["session"], identity)
+        key = (row["tab"], identity)
         if key in submitted:
             continue
         submitted.add(key)
@@ -146,7 +146,7 @@ def visible_feedback(
         )
         for identity in targets:
             origin = origins.get(identity)
-            if origin is None or row["session"] != origin["session"]:
+            if origin is None or row["tab"] != origin["tab"]:
                 continue
             result.setdefault(
                 identity,
@@ -154,7 +154,7 @@ def visible_feedback(
                     "event_id": row.get("reply_id"),
                     "at": row["observed_at"],
                     "elapsed_s": (row["monotonic_ms"] - origin["monotonic_ms"]) / 1000,
-                    "session": row["session"],
+                    "tab": row["tab"],
                     "clock": "browser_monotonic",
                     "submit_sequence": origin["sequence"],
                     "submit_monotonic_ms": origin["monotonic_ms"],
@@ -243,7 +243,7 @@ def page_timings(
     input_attempts = {}
     reply_inputs: dict[str, tuple[str, ...]] = {}
     unlinked = []
-    # The working line each line fork posted, by the line's id: progress on its
+    # The progress message each line fork posted, by the line's id: progress on its
     # round's newest message, which takes nothing in hand and so names no input of
     # its own (`leaf.agents.forks`).
     fork_lines = {
@@ -257,7 +257,7 @@ def page_timings(
     withdrawn = taken_back(events)
     folded = build_threads(events, {}, withdrawn=withdrawn)
     # Canonical thread settlement (`events.settle`): each agent answer or failure
-    # receipt settles every waiting input at or before its `responds` in the thread,
+    # answer settles every waiting input at or before its `responds` in the thread,
     # and `events.owed_turns` gives the inputs still owed an answer at `until`.
     settled_by: dict[str, list[str]] = {}
     owed: set[str] = set()

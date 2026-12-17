@@ -31,8 +31,8 @@ One bridge serves every copy of Leaf that ships this file (`KEY`), and runs each
 command on the interpreter of the copy whose client sent it. Claude Code installs a
 plugin update as a new copy beside the one a running session loaded, and both
 copies reach the same bridge. The bridge serves while any session a hook
-registered with it lives (`service.session_lives`), by the lifetime its claims would
-record (`Harness.lifetime`), until its record says it ended. A registration is one of
+registered with it lives (`harness.owner_lives`), by the owner its claims would
+record (`Harness.owner`), until its record says it ended. A registration is one of
 its session's files, so it goes when they do (`sessions._retire`, once no claim keeps the
 session's records); until then the session's ended record stops it counting, and the
 sweep forgets it (`live_sessions`). A background job outlives the worker hosting its
@@ -116,8 +116,8 @@ REGISTRATION = Record(
     "bridge-session",
     described(
         "A session the bridge serves, one of the session's own files in the state "
-        "home's `sessions/` (`registrations`), with the fields of the lifetime it "
-        "lives by (`Harness.lifetime`) beside its id.",
+        "home's `sessions/` (`registrations`), with the fields of the owner it "
+        "lives by (`Harness.owner`) beside its id.",
         object_schema({"id": described("The harness's session id.", STRING)}),
     ),
     since=13,
@@ -179,13 +179,13 @@ def bridge_path(suffix: str) -> Path:
     return state_home() / "bridge" / f"{KEY}.{suffix}"
 
 
-def ensure(session: str, lifetime: dict) -> None:
-    """Register `session`, which lives as `lifetime` says, with this file's
+def ensure(session: str, owner: dict) -> None:
+    """Register `session`, which lives as `owner` says, with this file's
     bridge, and start the bridge if none holds its lease. The started bridge
     inherits the lease."""
     # Only the user reads the bridge's directory, and with it the token.
     bridge_path("lock").parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    registration = {"id": session, **lifetime}
+    registration = {"id": session, **owner}
     named = json.dumps(registration, sort_keys=True).encode()
     digest = hashlib.sha256(named).hexdigest()[:32]
     # Under the lock a retiring bridge releases its lease under (`retire`).
@@ -222,18 +222,18 @@ def ensure(session: str, lifetime: dict) -> None:
 
 def registrations() -> list[Path]:
     """The sessions registered with this file's bridge (`ensure`): one file for each
-    lifetime a session registered, among the session's own files
+    owner a session registered, among the session's own files
     (`state.session_file`)."""
     return REGISTRATION.glob(sessions_home(), f"*.{KEY}-*.bridge")
 
 
 def live_sessions() -> bool:
     """Whether a registered session still lives; forgets the rest."""
-    from leaf.base.service import session_lives
+    from leaf.base.harness import owner_lives
 
     alive = False
     for entry in registrations():
-        if (record := REGISTRATION.read(entry)) and session_lives(
+        if (record := REGISTRATION.read(entry)) and owner_lives(
             record, session_record(record["id"])
         ):
             alive = True
@@ -243,10 +243,10 @@ def live_sessions() -> bool:
 
 
 def serve(lease_fd: int) -> None:
-    # The sweep's lifetime rule, loaded while the copy that started this bridge
+    # The sweep's owner rule, loaded while the copy that started this bridge
     # stands: the bridge serves other copies and may outlive its own, and a sweep
     # that failed to import would end it while sessions it serves live.
-    from leaf.base import service  # noqa: F401
+    from leaf.base import harness  # noqa: F401
 
     lease = open(lease_fd, "rb")
     token = secrets.token_urlsafe(32)

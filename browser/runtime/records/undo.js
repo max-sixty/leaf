@@ -145,10 +145,17 @@ import { Notifications } from "../transport/notifications.js";
 import {
   applicationState,
   readApplication,
+  selectPart,
   stateApplying,
   whenDocumentPresented,
 } from "../state/semantic-state.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
+import {
+  pageSourceIndexAtom,
+  sourceParentsOf,
+
+} from "../state/page-source.js";
+import { holdsForAttrs, registry } from "../state/registry.js";
 import {
   Atom,
   Command,
@@ -174,9 +181,9 @@ import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js
 import { savedReadingSettled, spell } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
-import { addressableLabel, kindWord } from "../readings/addressable-names.js";
+import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
-import { elementById } from "../readings/passages.js";
+import { elementById, elementByIdWith } from "../readings/passages.js";
 import { placeBox, placeHolder } from "../dom/geometry.js";
 import { seenLanded } from "../readings/scroll-containers.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
@@ -189,7 +196,7 @@ import {
   messageWithId,
   THREAD,
 } from "./thread/selectors.js";
-import { ago, Presence } from "../state/presence.js";
+import { ago, ServerClock } from "../state/clock.js";
 import { inlineWords } from "../base/voice.js";
 import {
   inlineText,
@@ -288,21 +295,23 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 const WAIT = "Wait for the current change to finish before undoing";
 
 // A widget as the chrome names it on this page, else the word for its kind.
-function widgetNamed(id                           )         {
-  const element = elementById(id);
-  if (!element) return "a widget";
-  const label = addressableLabel(element);
-  return label ? quoted(label) : `the ${kindWord(element)}`;
+function widgetNamed(get          , id                           )         {
+  if (!id) return "a widget";
+  const node = get(pageSourceIndexAtom).get(id) ?? elementByIdWith(get, id);
+  if (!node) return "a widget";
+  const label = addressableLabelWith(get, node);
+  return label ? quoted(label) : `the ${kindWordWith(get, node)}`;
 }
 
 // What an action did, from the server's reading of it in its own document. The verbs
 // are core's: a widget's own verb, such as `move` or `edit`, may read as a noun, so a
 // verb with no record form core knows is quoted as what was recorded.
 function actionWords(
+  get          ,
   event                                 ,
   gesture                     ,
 )         {
-  const widget = widgetNamed(event.widget);
+  const widget = widgetNamed(get, event.widget);
   switch (gesture?.form) {
     case "choice":
       return joinInline(
@@ -382,7 +391,7 @@ function gestureWords(
     case "reply":
       return `${event.kind === "comment" ? "commented" : "replied"} ${event.text ? quoted(event.text, 48) : "with a drawing"}`;
     default:
-      return actionWords(event, gesture);
+      return actionWords(get, event, gesture);
   }
 }
 
@@ -519,24 +528,32 @@ function retainGesture(attempt        , facts              ) {
 // rewrite back says it, else the element its box stood in, as an action's undo names
 // its widget.
 const editOf = (get          , { message: id, widget }         )         => {
-  if (id === null) return widgetNamed(widget);
+  if (id === null) return widgetNamed(get, widget);
   const message = threadNamed(id, get(threadStateAtom))?.msgs.find(
     (one) => one.id === id,
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
+const LOOKUP_GESTURE = Symbol();
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
-const said = (get          , event                     )         => {
+const said = (
+  get          ,
+  event                     ,
+  knownGesture                                              = LOOKUP_GESTURE,
+)         => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
   // By attempt as well, since an action still in the ledger goes by its pending id.
-  const gesture = get(runtimeAtoms.undo).find(
-    (entry) =>
-      entry.event.id === event.id ||
-      (event.attempt !== undefined && entry.event.attempt === event.attempt),
-  )?.gesture;
+  const gesture =
+    knownGesture !== LOOKUP_GESTURE
+      ? knownGesture
+      : get(runtimeAtoms.undo).find(
+          (entry) =>
+            entry.event.id === event.id ||
+            (event.attempt !== undefined && entry.event.attempt === event.attempt),
+        )?.gesture;
   return (
     (event.attempt ? get(gestures.atom).get(event.attempt)?.says : undefined) ??
     gestureWords(get, event, gesture)
@@ -595,6 +612,109 @@ const newestDiscard = (get          ) => {
 const local = (get          ) => newestDiscard(get) ?? travelling(get);
 // The gesture the next press takes.
 const next = (get          ) => local(get) ?? head(get);
+
+// TODO(2026-12-16): This whole region-undo / group-corner-controls area needs a review
+// and rationalization — reconciling region-scoped `readUndo` / `TakeBack`, per-widget
+// undo controls, `lf-group`'s corner toolbar, and the projection/obligation retirement
+// checks below into one simpler model.
+const hostAvailablePart = selectPart((root) => root.effective.hostAvailable);
+const projectionPart = selectPart((root) => root.effective.projection);
+const obligationsByIdPart = selectPart((root) => root.effective.obligations.byId);
+
+
+
+
+const NO_REGION_UNDO                                       = new Map();
+
+const declarationForTag = (
+  docRegistry                                                            ,
+  tag        ,
+) => docRegistry[tag] ?? registry[tag];
+
+// A widget that previously registered an obligation (`widget:<id>` in the server
+// inventory) and whose `awaits.when` no longer matches (such as `<lf-options settled>`)
+// has been retired. Optional interactive widgets whose `awaits.when` never matched (such
+// as optional `<lf-draft>` or `<lf-playground explore>`) register no obligation and stay
+// active for region undo.
+const activeWidgetForRegionUndo = (
+  widget                           ,
+  doc                                                ,
+  obligationsById                              ,
+)          => {
+  if (!widget || widget.inExhibit) return false;
+  const awaits = declarationForTag(doc.registry, widget.tag)?.awaits
+
+               ;
+  return !(
+    awaits?.when &&
+    obligationsById.has(`widget:${widget.attrs.id}`) &&
+    !holdsForAttrs(widget.attrs, { when: awaits.when })
+  );
+};
+
+// File each undoable user widget action under the named elements above it, newest
+// first, stopping at the innermost named group (`reading-role: group`) so a nested
+// group owns its own Undo control and never duplicates it onto an enclosing group.
+// Only `action` events belong here: comments, replies, edits, resolves and reactions
+// already carry their own thread cards, margin pins or reaction chips.
+const regionUndoIndexAtom                                                  = Atom.make(
+  (get)                                       => {
+    if (offlineInteractive || !get(hostAvailablePart.atom)) return NO_REGION_UNDO;
+    const sourceIndex = get(pageSourceIndexAtom);
+    if (!sourceIndex.size) return NO_REGION_UNDO;
+    const parents = sourceParentsOf(sourceIndex);
+    const doc = get(runtimeAtoms.document);
+    const projection = get(projectionPart.atom);
+    const obligationsById = get(obligationsByIdPart.atom);
+    const byRegion = new Map                         ();
+    const file = (event           , gesture                     ) => {
+      if (event.kind !== "action" || !event.widget) return;
+      if (projection.pendingWithdrawals.has(event.id)) return;
+      const widget = sourceIndex.get(event.widget);
+      if (!activeWidgetForRegionUndo(widget, doc, obligationsById)) return;
+      for (let cur                            = widget; cur; cur = parents.get(cur)) {
+        const id = cur.attrs.id;
+        if (id && !byRegion.has(id)) byRegion.set(id, { event, gesture });
+        if (
+          id &&
+          declarationForTag(doc.registry, cur.tag)?.["reading-role"] === "group"
+        )
+          break;
+      }
+    };
+    const unresolved = get(runtimeAtoms.unresolved);
+    for (let i = unresolved.length - 1; i >= 0; i--) {
+      const entry = unresolved[i] ;
+      if (entry.event.kind !== "action" || !applicationState.drawnLocally(entry))
+        continue;
+      if (!entry.projection || entry.projection.kind === "undo") continue;
+      if (projection.actions.get(entry.projection.coordinate)?.e.id !== entry.localId)
+        continue;
+      file(
+        {
+          ...entry.event,
+          id: entry.localId,
+          ts: entry.timestamp,
+          meaning: { state: entry.projection.e.meaning.state },
+        },
+        undefined,
+      );
+    }
+    for (const { event, gesture } of get(runtimeAtoms.undo)) file(event, gesture);
+    return byRegion;
+  },
+).pipe(Atom.keepAlive);
+
+const regionUndoEntry = (get          , region        )                         =>
+  region ? (get(regionUndoIndexAtom).get(region) ?? null) : null;
+
+/** The undo label for the latest undoable user widget action standing inside `region`
+ *  (excluding actions inside a nested named group, non-widget thread gestures, retired
+ *  asking widgets, exhibits, and offline pages), or null when none stands. */
+export const readUndo = (get          , region        )                => {
+  const entry = regionUndoEntry(get, region);
+  return entry ? `Undo: ${inlineText(said(get, entry.event, entry.gesture))}` : null;
+};
 // Whether taking back this exact gesture now takes back what the user sees. The
 // ordered ledger sends the undo behind everything already queued, the target's own
 // unanswered send included, and the server remains final admission. Two things it
@@ -949,7 +1069,7 @@ export function createUndo({
         ...discarded,
         kind: "discard",
         attempt,
-        ts: getService(Presence).saidNow(),
+        ts: getService(ServerClock).saidNow(),
         before,
         message,
         widget,
@@ -985,12 +1105,18 @@ export function createUndo({
     press: () => askKey(UNDO),
   });
 
+  const takeBackInRegion = (get          , region        ) => {
+    const entry = regionUndoEntry(get, region);
+    return entry ? withdraw(entry.event) : null;
+  };
+
   return {
     // ⌘Z's Command, which the application provides.
     layer: UndoLast.toLayer(() => Effect.sync(undoLast)),
     offerUndo,
     returnToThread,
     retainGesture,
+    takeBackInRegion,
     undoLast,
     withdraw,
   };

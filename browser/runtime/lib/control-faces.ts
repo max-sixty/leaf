@@ -38,7 +38,7 @@
      line's size with no frame. One that announces news waiting says so with
      `data-lf-news` and keeps the accent ink, and one whose words say
      a warning with `data-lf-tone="warn"` takes the warning's ink. One standing among
-     quieter words (`data-lf-hint`) wears their face: a duplicate stance exit like
+     quieter words (`data-lf-hint`) wears their face: a duplicate mode exit like
      `Close [esc]` at the field's end (records/comment-field.js, `restPress`), a summary's
      count at its head, set as a message's time is (records/thread/transcript.js), and a
      quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:
@@ -72,7 +72,7 @@
    - `reaction`: a reaction's emoji in a message's strip, its own mark rather than
      an action's symbol, quiet until hovered and marked in the ok tone while in force
      (`aria-pressed="true"`), as a chosen answer is.
-   - `response`: a choice of the response bar, which Leaf builds: Comment, Suggest or
+   - `response`: a choice of the comment box, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
      (annotations/composing/comment-bar.js, `responsePress`); a reaction among them is a toggle
      (`aria-pressed`) and wears a reaction's states. The comment box's face while the

@@ -228,16 +228,6 @@ interface Navigation {
   ): Required<NavigationResult>;
 }
 
-// Overlay controls retain the immutable reading they currently present.
-interface Element {
-  lfEntry?:
-    | import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").MarginEntry
-    | undefined;
-  lfFirstSpilledOption?:
-    | import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").Item
-    | undefined;
-}
-
 interface DocumentEventMap {
   "lf-page-interface": Event;
 }
@@ -254,8 +244,8 @@ interface DocumentOrShadowRoot {
   getSelection?(): Selection | null;
 }
 
+// An inline group of contributed controls in a thread message names the element it acts
+// on (features/inline-contributions.js).
 interface Element {
   lfTarget?: Element | null | undefined;
-  lfChoice?: import("../runtime/features/margin-model.js").ReadingChoice | undefined;
-  lfTakeFocus?: boolean;
 }

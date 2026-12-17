@@ -179,7 +179,7 @@ def test_the_agent_response_clock_waits_until_the_reply_is_on_screen(browser):
     assert before <= shown["at"] <= page.evaluate("Date.now()")
 
 
-def test_the_agent_response_clock_ignores_an_earlier_failure_receipt(browser):
+def test_the_agent_response_clock_ignores_an_earlier_failure_answer(browser):
     page = browser.new_page()
     website.observe_startup(page)
     url = "https://site-verifier.test/retried-response"

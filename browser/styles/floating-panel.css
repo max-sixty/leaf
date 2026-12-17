@@ -201,6 +201,27 @@
     padding: var(--lf-thread-pad);
     box-sizing: border-box;
     position: relative;
+    transition: opacity var(--lf-motion-disclosure);
+  }
+  /* While another window or a child frame holds focus (`dom/focus-targets.js`,
+     `documentHoldsKeys`), dim the resting panel's row and soften its shadow; the
+     card stays opaque so underlying page text never bleeds through, open views stay
+     at full strength, and hovering restores the row. Uses `opacity` rather than
+     `filter` so `position: fixed` descendants stay viewport-anchored (above). */
+  .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
+    .lf-fp-card {
+      box-shadow:
+        0 0 0 1px var(--lf-fp-ring),
+        var(--lf-raise-1);
+    }
+    .lf-fp-row {
+      opacity: 0.55;
+    }
+  }
+  @media (hover: hover) {
+    .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]):hover .lf-fp-row {
+      opacity: 1;
+    }
   }
   /* While a view stands open, one hairline, inset as far as the words, sets the row off
      from it, the view's controls included: its way back or its tabs belong to the view
@@ -689,7 +710,7 @@
      agent's words, the one box whose word was inked. */
   /* The word naming what entering the field does, after the agent's or Leaf's words
      (records/comment-field.js, `enters`), and a quiet hint press at the field's end
-     (such as Close in a stance) stay in Leaf's italic whatever voice the words before
+     (such as Close in a mode) stay in Leaf's italic whatever voice the words before
      them wear. */
   .lf-fp-field
     :is(.lf-compose-placeholder-enters, [data-lf-hint] .lf-compose-press-word) {
@@ -939,7 +960,7 @@
   .lf-floating-panel[data-lf-asks][data-lf-tone="working"] {
     --lf-fp-asks: var(--lf-accent);
   }
-  .lf-floating-panel[data-lf-asks][data-lf-tone="listening"] {
+  .lf-floating-panel[data-lf-asks][data-lf-tone="ready"] {
     --lf-fp-asks: var(--lf-ok-ink);
   }
   .lf-floating-panel[data-lf-asks][data-lf-tone="away"] {
@@ -1009,7 +1030,7 @@
     }
   }
 
-  /* The way out of a search or a stance, between the field and the leaf
+  /* The way out of a search or a mode, between the field and the leaf
      (panel/floating-panel.js, `fieldExit`), a symbol (controls.css) a line tall and the
      leaf's width, so its ✕ stands as close to the field's end as the leaf does. */
   .lf-fp-row > .lf-fp-exit {
@@ -1424,7 +1445,7 @@
      ("A region that must scroll behaves like the document"). A list holding rows wears
      none on its view either: a key lands on its first row, which wears the ring, or,
      where its only row is a fold's heading, on the view with nothing in it chosen
-     (panel/floating-panel.js, `focusView`). Its bands also run past the ring's box to the
+     (panel/panel-view.js, `entered`). Its bands also run past the ring's box to the
      panel's edges and cut the ring where they cross it. */
   .lf-fp-view:focus {
     outline: none;
@@ -2094,7 +2115,7 @@
     color: var(--lf-muted);
     font-variant-numeric: tabular-nums;
   }
-  /* A plan step has no second view. Its working line and the result of a
+  /* A plan step has no second view. Its status line and the result of a
      finished task must be readable here, including long paths and URLs. */
   .lf-fp-running,
   .lf-fp-plan-detail,

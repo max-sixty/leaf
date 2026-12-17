@@ -6,8 +6,8 @@ idle before pickup:
   exit: 1
   stdout:
     error: >-
-      1 event nobody has picked up, so the page cannot close yet. Leaf's hook puts
-      them in your context at your next turn.
+      1 event not acknowledged, so the page cannot close yet. Leaf's hook puts them
+      in your context at your next turn.
     findings: []
 
 the watch wakes the session: >-
@@ -21,7 +21,7 @@ delivered at prompt:
     format: leaf-delivery/78
     id: <delivery>
     created_at: <time>
-    receipt: confirmed
+    ack: confirmed
     acknowledge: null
     batches:
       - page: <page>
@@ -50,14 +50,13 @@ delivered at prompt:
             move your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
-            on On Me even where the decision itself is already there. When your
-            answer asks a question with listable choices, put them in your reply
-            in a widget that asks, such as `<lf-options id="…">` holding an `<lf-option
-            id="…">` per choice: the user answers with a press, and the choice waits
-            on them by itself (`references/threads.md`, "Ask for a pick"). `--todo
-            "<what you owe>"` when it is yours beyond this turn, with `--running
-            "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-            if blocked externally. `--done` when nobody has a next move, or `--no-reply`
+            on On Me even where the decision itself is already there. When choices
+            are listable, put them in an asking widget such as `<lf-options id="…">`
+            holding an `<lf-option id="…">` per choice so the user answers with
+            a press (`references/threads.md`, "Ask for a pick"). `--todo "<what
+            you owe>"` when it is yours beyond this turn, with `--running "<line>"`
+            to start now, `--later` for deferred work, or `--on-hold "<what>"` if
+            blocked externally. `--done` when nobody has a next move, or `--no-reply`
             (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
             either to close the thread.
           h2: >-

@@ -37,7 +37,7 @@ import {
   versionsOffered,
   type VersionsReading,
 } from "../features/version-picker.js";
-import { leavesOffered } from "../host/live-leaves.js";
+import { pagesOffered } from "../host/live-pages.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
@@ -268,10 +268,10 @@ export function createPanelKeyboardController({
     // On Me's door turned the other way: A for the agent, whatever its name.
     { command: "navigation.panel.agent", binding: "Shift+a", opens: "agent" },
     {
-      command: "navigation.panel.leaves",
+      command: "navigation.panel.pages",
       binding: "Shift+l",
-      opens: "leaves",
-      offered: leavesOffered,
+      opens: "pages",
+      offered: pagesOffered,
     },
     {
       command: "version.open",

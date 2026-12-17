@@ -5,7 +5,7 @@
  * for first.
  */
 import { MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask } from "../../dev/leaf_dev/claude_ask.mjs";
+import { ask, evalHarness } from "../../dev/leaf_dev/ask.mjs";
 
 const frame = (text) =>
   `You are an agent working in the Leaf repository for its maintainer. The text between the markers is every instruction you have about Leaf.\n\n=== INSTRUCTIONS ===\n${text}\n=== END INSTRUCTIONS ===\n`;
@@ -18,25 +18,15 @@ export default class RootGuidanceSubject {
     this.config = config;
   }
   id() {
-    return `root-guidance:${MODELS["claude-code"]}:${this.config.arm}`;
+    return `root-guidance:${MODELS[evalHarness()]}:${this.config.arm}`;
   }
   async callApi(prompt) {
-    const { text, usage, cost } = await ask({
-      model: MODELS["claude-code"],
+    const harness = evalHarness();
+    return ask({
+      harness,
+      model: MODELS[harness],
       system: frame(this.config.text),
-      content: [{ type: "text", text: `${prompt}\n\n${FORM}` }],
+      prompt: `${prompt}\n\n${FORM}`,
     });
-    return {
-      output: text,
-      cost,
-      tokenUsage: {
-        prompt:
-          usage.input_tokens +
-          usage.cache_read_input_tokens +
-          usage.cache_creation_input_tokens,
-        completion: usage.output_tokens,
-        cached: usage.cache_read_input_tokens,
-      },
-    };
   }
 }

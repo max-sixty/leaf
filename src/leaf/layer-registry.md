@@ -109,12 +109,12 @@ protocol just like changing or dropping one, so every Leaf at a given protocol k
 same event kinds.
 
 `build/browser/protocol-baseline.json` records the schemas for `$events`, each
-`state.Record`, and the composer draft as they last stood. The build (`build/browser/protocol.mjs`)
+`state.Record`, and the comment box's draft as they last stood. The build (`build/browser/protocol.mjs`)
 rejects any change to an event record beyond annotations, or any added or removed kind,
 until `$events.protocol` increments.
 
 Every persisted record outside a page's log and document — each `state.Record` in a page
-directory or the state home, plus the composer draft (`$events.draft`) — stores
+directory or the state home, plus the comment box's draft (`$events.draft`) — stores
 `format: "leaf-<kind>/<since>"`. The `since` integer versions that record's schema
 independently of `$events.protocol`:
 

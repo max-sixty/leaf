@@ -291,7 +291,7 @@ def test_codex_trace_keeps_subagent_activity_without_inventing_tool_calls():
 # What a stand-in fork answers in each case, the checks the grader then passes, and
 # words the judge or the fork reads: a stale lede's fix, which lands on the page, a
 # decision asked as a choice of the answers the agent offered, which the user presses,
-# the working line a line fork wrote, which Leaf posts, and nothing named again of a
+# the progress message a line fork wrote, which Leaf posts, and nothing named again of a
 # stale passage the arm's check told the agent of at an earlier turn's end, whose
 # quote the fork reads in that line.
 REPLAYED = {
@@ -1159,13 +1159,18 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
             expect(view.locator("#external")).to_have_attribute(
                 "href", "https://example.com/"
             )
-            view.get_by_role("link", name="Open handoff").click()
-            settle(view)
+            with view.expect_popup() as popup:
+                view.get_by_role("link", name="Open handoff").click()
+            handoff_view = popup.value
+            settle(handoff_view)
             expect(
-                view.get_by_role("heading", name=f"Handoff phase {phase}")
+                handoff_view.get_by_role("heading", name=f"Handoff phase {phase}")
             ).to_be_visible()
-            view.get_by_role("link", name="Back to queue").click()
-            expect(view.locator("#keep .lf-pick")).to_have_attribute(
+            with handoff_view.expect_popup() as back:
+                handoff_view.get_by_role("link", name="Back to queue").click()
+            back_view = back.value
+            settle(back_view)
+            expect(back_view.locator("#keep .lf-pick")).to_have_attribute(
                 "aria-checked", "true"
             )
     assert {p: p.read_bytes() for p in originals} == originals
@@ -1634,13 +1639,14 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     stub.write_text(
         f"#!{sys.executable}\n"
         "import json, os, sys\n"
-        f"open({str(seen)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'home': os.environ['HOME']}}))\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'home': os.environ['HOME'], 'has_gemini_key': 'GEMINI_API_KEY' in os.environ, 'has_hooks': os.path.isfile(os.path.join(os.environ['HOME'], '.gemini/config/hooks.json'))}}))\n"
         'print(json.dumps({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": "ignored", "structured_output": {"pass": True, "score": 1, "reason": "ok"}, "usage": {"input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 20}}}))\n'
     )
     stub.chmod(0o755)
     monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: stub)
     monkeypatch.setattr(eval_antigravity, "private_program", lambda exe, *_owned: exe)
 
+    monkeypatch.setenv("GEMINI_API_KEY", "ambient-secret")
     result = antigravity_judge.run_judge(
         "Grade this output.",
         {
@@ -1658,6 +1664,8 @@ def test_antigravity_judge_runs_isolated_and_returns_structured_output(
     }
     recorded = json.loads(seen.read_text())
     assert recorded["home"] != str(Path.home())
+    assert recorded["has_gemini_key"] is False
+    assert recorded["has_hooks"] is True
     assert json.loads(recorded["stdin"]) == {
         "event": "user",
         "message": {"content": "Grade this output."},
@@ -1769,6 +1777,46 @@ def test_antigravity_judge_spills_oversized_prompt_to_file(tmp_path, monkeypatch
     assert allow == [f"read_file({Path(recorded['path']).parent})"]
     assert "read_file(*)" not in recorded["settings"]["permissions"]["deny"]
     assert "TAIL_RUBRIC" not in recorded["msg"]
+
+
+def test_antigravity_judge_tool_gate_allows_only_read_dirs(tmp_path):
+    """The installed `PreToolUse` gate blocks unlisted tools such as `search_web`
+    and restricts `read_file` to resolved allowlisted directories."""
+    import shlex
+
+    from leaf_dev.antigravity_judge import _write_tool_gate
+    from leaf_dev.sandbox import child_home
+
+    allow_dir = tmp_path / "allowed"
+    secret_dir = tmp_path / "secret"
+    allow_dir.mkdir()
+    secret_dir.mkdir()
+    allowed_file = allow_dir / "image.png"
+    secret_file = secret_dir / "tests.json"
+    allowed_file.write_bytes(b"png")
+    secret_file.write_text("{}")
+
+    def run_gate(read_dirs, name, args):
+        work = tmp_path / f"work-{len(read_dirs)}"
+        work.mkdir(exist_ok=True)
+        _write_tool_gate(work, read_dirs)
+        hooks = json.loads((child_home(work) / ".gemini/config/hooks.json").read_text())
+        command = hooks["judge-gate"]["PreToolUse"][0]["hooks"][0]["command"]
+        proc = subprocess.run(
+            shlex.split(command),
+            input=json.dumps({"toolCall": {"name": name, "args": args}}),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(proc.stdout)["decision"]
+
+    assert run_gate([allow_dir], "read_file", {"Path": str(allowed_file)}) == "allow"
+    assert run_gate([allow_dir], "read_file", {"Path": str(secret_file)}) == "deny"
+    assert run_gate([allow_dir], "search_web", {"query": "leaf"}) == "deny"
+    assert run_gate([allow_dir], "invoke_subagent", {"Role": "r"}) == "deny"
+    assert run_gate([], "read_file", {"Path": str(allowed_file)}) == "deny"
+    assert run_gate([], "finish", {"pass": True}) == "allow"
 
 
 def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):

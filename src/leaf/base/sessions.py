@@ -1,7 +1,7 @@
 """Session lifecycle authority (`SESSION`) and per-session runtime observations
 (`SESSION_RUNTIME`).
 
-One atomic lifecycle record owns harness lifetime, generation, turn identity and
+One atomic lifecycle record owns the session's owner, generation, turn identity and
 dated opening/ending evidence. Claims reference its generation; ending the generation
 invalidates them without page discovery, page locks or claim rewrites. Desktop
 instance unloading closes observations while retaining chat ownership. A session's
@@ -26,8 +26,9 @@ the current lifecycle record under that shared lock.
 
 The session lock also serializes Codex transport reservation, making its
 revision a compare-and-swap token for observations. Lock order is page then
-session. Session transitions never acquire page locks or call an external harness;
-only short state publications and reservations run under the session lock.
+session. Session transitions never acquire page locks; only short state
+publications, reservations, and the commit's `claim_is_active` check
+(`transaction.PageTransaction.publishing_claim`) run under the session lock.
 """
 
 from __future__ import annotations
@@ -73,7 +74,7 @@ SESSION = Record(
     "session",
     described(
         "One harness session's lifecycle, in the state home's "
-        "`sessions/<digest>.lifecycle` (`session_file`): the lifetime it lives by, "
+        "`sessions/<digest>.lifecycle` (`session_file`): the owner it lives by, "
         "whether it has ended, and its current turn.",
         object_schema(
             {
@@ -110,9 +111,9 @@ SESSION = Record(
                     "Whether the harness, rather than Leaf, names the turn.",
                     {"type": "boolean"},
                 ),
-                "lifetime": described(
-                    "What keeps the session alive (`Harness.lifetime`), as "
-                    "`service.session_lives` reads it: nothing yet, the process, a "
+                "owner": described(
+                    "What keeps the session alive (`Harness.owner`), as "
+                    "`harness.owner_lives` reads it: nothing yet, the process, a "
                     "background job's record, the Claude desktop app's record of the "
                     "session, a desktop Codex chat's native source "
                     "(`transcript_path`), an Antigravity language server or CLI "
@@ -139,14 +140,14 @@ SESSION = Record(
             },
             {
                 "transcript_path": described(
-                    "The native chat a desktop Codex lifetime stands on "
-                    "(`chat_exists`).",
+                    "The native chat a desktop Codex session's owner stands on "
+                    "(`codex.chat_exists`).",
                     STRING,
                 ),
             },
         ),
     ),
-    since=68,
+    since=69,
 )
 
 
@@ -413,18 +414,7 @@ def turn_closed(record: dict | None, turn_id: str | None = None) -> TypeGuard[di
     )
 
 
-def chat_exists(record: dict | None) -> bool:
-    """Whether the validated native chat source still exists.
-
-    The canonical session record owns the source path; lifetime stores only the
-    kind of owner. Codex preserves that source across instance unloads, moves it
-    on archive and removes it on delete. Missing source evidence owns nothing.
-    """
-    source = record.get("transcript_path") if record else None
-    return source is not None and Path(source).is_file()
-
-
-def new_session(session_id: str, lifetime: dict) -> dict:
+def new_session(session_id: str, owner: dict) -> dict:
     return {
         "id": session_id,
         "generation": secrets.token_hex(16),
@@ -435,12 +425,12 @@ def new_session(session_id: str, lifetime: dict) -> dict:
         "began": now_iso(),
         "revision": 0,
         "provider": False,
-        "lifetime": lifetime,
+        "owner": owner,
     }
 
 
-def ensure_session(session_id: str, lifetime: dict) -> dict:
-    """Claim into the active generation, or create a new lifetime after ending.
+def ensure_session(session_id: str, owner: dict) -> dict:
+    """Claim into the active generation, or create a new generation after ending.
 
     A desktop Codex chat keeps its validated transcript when a new generation
     takes over. The new generation starts a new turn.
@@ -448,12 +438,12 @@ def ensure_session(session_id: str, lifetime: dict) -> dict:
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
         if session_live(record):
-            if record["lifetime"] == lifetime:
+            if record["owner"] == owner:
                 return record
-            if not record["lifetime"]:
-                return write_session({**record, "lifetime": lifetime})
-        next_record = new_session(session_id, lifetime)
-        if lifetime.get("chat") and record and "transcript_path" in record:
+            if not record["owner"]:
+                return write_session({**record, "owner": owner})
+        next_record = new_session(session_id, owner)
+        if owner.get("chat") and record and "transcript_path" in record:
             next_record["transcript_path"] = record["transcript_path"]
         opened = now_iso()
         next_record.update(turn=secrets.token_hex(8), turn_opened=opened)
@@ -681,16 +671,15 @@ def end_harness_instance(session_id: str) -> None:
     next input. A Claude Code background job's daemon retires the job's worker
     between sittings and resumes the job on its next prompt, and the Claude
     desktop app stops a session's process to update and resumes it when the user
-    opens the session. Each lifetime but a pid names
-    such an owner, so its claims keep their generation while that owner lives
-    (`service.session_lives`); the instance's end closes only turn and hook
-    observations.
+    opens the session. Each owner but a pid outlives such an instance, so its
+    claims keep their generation while that owner lives (`harness.owner_lives`);
+    the instance's end closes only turn and hook observations.
     """
     if not session_id or not _session_paths(session_id):
         return
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
-        if record and record["lifetime"] and "pid" not in record["lifetime"]:
+        if record and record["owner"] and "pid" not in record["owner"]:
             if not turn_closed(record):
                 advance_turn(session_id, record["turn"], running=False)
             _retire_runtime_locked(session_id)

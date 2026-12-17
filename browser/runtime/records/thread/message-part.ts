@@ -317,7 +317,7 @@ export const MeasureParts = Mount.make(
       ),
     },
   },
-  (view: HTMLElement, args, changes) =>
+  (view: HTMLElement, _args, changes) =>
     Effect.gen(function* () {
       const { registry } = documentRuntime;
       // The view's name among the drawings of each thread (held-news.ts, `decide`).
@@ -407,7 +407,6 @@ export const MeasureParts = Mount.make(
           }
         }),
       );
-      follow(args.threads);
       yield* Stream.runForEach(changes, ({ threads }) =>
         Effect.sync(() => follow(threads)),
       );

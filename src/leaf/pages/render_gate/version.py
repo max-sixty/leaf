@@ -16,7 +16,6 @@ from leaf.pages.render_gate.readings import (
     preview_shift_advice,
     settle_at,
     shrunk_label_advice,
-    squeezed_advice,
     sweep,
     swept_faults,
     thread_findings,
@@ -27,7 +26,7 @@ from leaf.pages.render_gate.scheme import (
     console_finding,
     rendered_revision,
     served,
-    stand_in_other_leaves,
+    stand_in_other_pages,
     unready_finding,
     window_finding,
 )
@@ -107,7 +106,7 @@ def _render_page(
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = open_render_page(browser, viewport=viewport, color_scheme=scheme)
-    stand_in_other_leaves(page)
+    stand_in_other_pages(page)
     opened_pages.append(page)
     page._leaf_probe_timeout_ms = served_timeout_ms
     errors = []
@@ -375,7 +374,6 @@ def _render_version_attempt(
         widths = sweep(page, steps, open_tags)
         samples.extend(widths)
         advice.extend(shrunk_label_advice(widths))
-        advice.extend(squeezed_advice(widths))
         arrangement.extend(arrangement_changes(widths))
         # Back to the desktop viewport for the readings `_render_page` takes last,
         # and run preview-shift toggles last here since they mutate page-local state.

@@ -995,7 +995,7 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
 def test_a_playground_in_a_short_page_tab_keeps_its_actions_in_reach(browser, serve):
     """A page tab that is one block, a playground's question group, passes the window's
     height to the playground, and where the window is shorter than the playground's
-    stage and bar the tab keeps the playground's height, so the tab set scrolls to the
+    stage and bar the tab keeps the playground's height, so the view holder scrolls to the
     bar, and Tab brings each action into the window. Were the tab to shrink to the
     window, the group would run past it and the set would never bring Reset in."""
     source = leaf_page(
@@ -3312,3 +3312,65 @@ def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
         )
         assert measured["floor"] == 44
         assert measured["short"] == [], measured["short"]
+
+
+def test_narrow_rail_column_flex_aside_scrolls_vertically_without_wrapping(
+    browser, serve
+):
+    """In a narrow `controls="rail"` workspace (`900x600`), an author `<aside>` styled
+    with `display: flex; flex-direction: column;` stays flush to the rail's start edge
+    and scrolls vertically when overflowing rather than wrapping into a second clipped
+    column or right-aligning controls."""
+    source = leaf_page(
+        "Narrow rail column flex",
+        """<style>
+  #controls-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  #rail-summary {
+    min-block-size: 24rem;
+  }
+</style>
+<lf-group id="rail-flex-ask" label="Tune notification">
+  <h1>Tune notification</h1>
+  <lf-playground id="rail-flex-pg" controls="rail" submit-label="Use these settings">
+    <aside id="controls-rail">
+      <label id="rf-title">Heading
+        <input type="text" name="title" value="Release 4.2" />
+      </label>
+      <label id="rf-compact"><input type="checkbox" name="compact" /> Compact</label>
+      <div id="rail-summary">Summary</div>
+    </aside>
+    <div id="rf-stage"><p>Live notification preview.</p></div>
+    <lf-playground-output>Title <output for="title"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+        layout="workspace",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 900, 600)
+
+    reading = page.locator("#rail-flex-pg").evaluate("""pg => {
+      const aside = pg.querySelector(':scope > .lf-playground-controls > aside');
+      const asideRect = aside.getBoundingClientRect();
+      const contentLeft = asideRect.left + parseFloat(getComputedStyle(aside).paddingLeft);
+      return {
+        scrollWidth: aside.scrollWidth,
+        clientWidth: aside.clientWidth,
+        scrollHeight: aside.scrollHeight,
+        clientHeight: aside.clientHeight,
+        contentLeft,
+        asideRight: asideRect.right,
+        children: [...aside.children].map(child => {
+          const rect = child.getBoundingClientRect();
+          return {id: child.id, left: rect.left, right: rect.right};
+        }),
+      };
+    }""")
+    assert reading["scrollHeight"] > reading["clientHeight"], reading
+    assert reading["scrollWidth"] <= reading["clientWidth"] + 1, reading
+    for child in reading["children"]:
+        assert abs(child["left"] - reading["contentLeft"]) <= 1, (child, reading)
+        assert child["right"] <= reading["asideRight"] + 1, (child, reading)

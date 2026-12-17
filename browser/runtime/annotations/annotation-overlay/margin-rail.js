@@ -689,12 +689,18 @@ export function createMarginRail            (host                      ) {
     update: {
       Entered: ($, { at }) => $.evolve({ at }),
       Left: ($) => ($.model.at ? $.evolve({ at: null }) : $.model),
+      // The user leaves the row with the control the draw took, whether Restore puts
+      // them back on one of its controls or leaves them to another owner: Firefox fires
+      // no focusout for a removed node, so a user kept here would be pulled back by a
+      // later draw from wherever they had gone.
       Redrawn: ($) => {
         const reading = $.reads.row;
         const at = $.model.at;
         if (!reading || !at) return $.model;
         const to = restoreTo(at, rowFaces(reading));
-        return to?.length ? $.run(Restore.make({ entry: $.props.key, to })) : $.model;
+        return to?.length
+          ? $.evolve({ at: null }).run(Restore.make({ entry: $.props.key, to }))
+          : $.model;
       },
       Asked: ($) => {
         const landing = $.reads.landing;

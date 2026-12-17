@@ -560,6 +560,12 @@ const requests = new WeakMap<
   ContributionSource,
   { key: string; cause: Cause; surface: Surface | null; intent: UserIntent }
 >();
+// The focus asked for `offered`'s entry, while the user has done nothing since it was
+// asked; one the user has moved on from is dropped.
+function pendingRequest(offered: ContributionSource) {
+  if (requests.get(offered)?.intent() === false) requests.delete(offered);
+  return requests.get(offered) ?? null;
+}
 /** Put the user on `offered`'s control for `key`, on `surface` or any, once one stands. */
 export function requestControlFocus(
   offered: ContributionSource,
@@ -571,12 +577,8 @@ export function requestControlFocus(
   afterScript(() => landRequestedFocus(offered));
 }
 function landRequestedFocus(offered: ContributionSource) {
-  const request = requests.get(offered);
+  const request = pendingRequest(offered);
   if (!request) return;
-  if (!request.intent()) {
-    requests.delete(offered);
-    return;
-  }
   // A shown control first; else one its surface has yet to place, which the surface's
   // own way puts up (`placeOnSurface`).
   const control =
@@ -609,7 +611,7 @@ export function trackContributionControl(
     surfaces.set(surface, controls);
   }
   // A focus asked for the entry tries again each time a surface draws its control.
-  if (requests.get(offered)?.key === key)
+  if (pendingRequest(offered)?.key === key)
     afterScript(() => landRequestedFocus(offered));
   if (controls.get(key) === control) return;
   controls.set(key, control);
@@ -671,7 +673,7 @@ const handing = new WeakSet<ContributionSource>();
  *  to it. */
 export function contributionTakesUserFrom(node: Element | null) {
   const offered = node && stoodFor.get(node)?.offered;
-  return Boolean(offered && (requests.has(offered) || handing.has(offered)));
+  return Boolean(offered && (pendingRequest(offered) || handing.has(offered)));
 }
 
 export function contributionControl(

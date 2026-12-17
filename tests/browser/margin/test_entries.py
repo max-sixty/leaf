@@ -7,7 +7,7 @@ import re
 
 import pytest
 from interact_support import append_command
-from playwright.sync_api import expect
+from playwright.sync_api import Page, expect
 from render_cases_interaction import PANEL_PAGE, SUGGESTION_PAGE, live_url
 from render_cases_layout import token_colour
 from render_cases_widgets import chart_markup
@@ -477,6 +477,62 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
     }
 
 
+# A page whose `mover` contribution's target moves (`lfMover`, `lfCarry`) between the
+# page and a thread message, beside a `stayer` contribution on the page target.
+MOVER_SETUP = """async () => {
+      const {registerContribution} = await window.__lfCheckApi();
+      const thread = document.createElement('span');
+      thread.id = 'mover-in-thread';
+      thread.textContent = 'In a thread';
+      document.querySelector('.lf-fp-view[data-lf-route="threads"] .lf-fp-list')
+        .prepend(thread);
+      const carried = document.createElement('p');
+      carried.id = 'carried';
+      carried.textContent = 'A carried target';
+      const home = document.getElementById('h');
+      home.after(carried);
+      const targets = {
+        page: home,
+        thread,
+        elsewhere: document.getElementById('insert'),
+        carried,
+      };
+      let target = targets.page;
+      const registration = registerContribution({
+        key: 'mover', target: () => target,
+        source: document.getElementById('sug-refill'),
+        read: () => ({entries: [{key: 'go', glyph: 'G', label: 'Go there'}]}),
+        activate: key => window.lfMoverPresses.push(key),
+      });
+      // Another contribution's action stays beside the page target, which the row
+      // the mover leaves would otherwise put its user on.
+      window.lfStayKeys = ['stay'];
+      window.lfStayer = registerContribution({
+        key: 'stayer', target: targets.page,
+        read: () => ({entries: window.lfStayKeys.map(key =>
+          ({key, glyph: key[0].toUpperCase(), label: `Act ${key}`}))}),
+        activate: () => {},
+      });
+      window.lfMoverPresses = [];
+      window.lfMover = (to) => {
+        target = targets[to];
+        registration.update();
+      };
+      window.lfCarry = (into) => {
+        if (into) thread.after(carried);
+        else home.after(carried);
+        registration.update();
+      };
+    }"""
+
+
+def open_movers(page: Page) -> None:
+    # Wide enough that the open panel covers none of the margin.
+    resized(page, 2400, 900)
+    open_threads(page)
+    page.evaluate(MOVER_SETUP)
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thread(
     request, serve, engine
@@ -488,54 +544,7 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
     and back, and stands on a control that presses the entry and answers its widget's
     question."""
     page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
-    # Wide enough that the open panel covers none of the margin.
-    resized(page, 2400, 900)
-    open_threads(page)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} = await window.__lfCheckApi();
-          const thread = document.createElement('span');
-          thread.id = 'mover-in-thread';
-          thread.textContent = 'In a thread';
-          document.querySelector('.lf-fp-view[data-lf-route="threads"] .lf-fp-list')
-            .prepend(thread);
-          const carried = document.createElement('p');
-          carried.id = 'carried';
-          carried.textContent = 'A carried target';
-          const home = document.getElementById('h');
-          home.after(carried);
-          const targets = {
-            page: home,
-            thread,
-            elsewhere: document.getElementById('insert'),
-            carried,
-          };
-          let target = targets.page;
-          const registration = registerContribution({
-            key: 'mover', target: () => target,
-            source: document.getElementById('sug-refill'),
-            read: () => ({entries: [{key: 'go', glyph: 'G', label: 'Go there'}]}),
-            activate: key => window.lfMoverPresses.push(key),
-          });
-          // Another contribution's action stays beside the page target, which the row
-          // the mover leaves would otherwise put its user on.
-          registerContribution({
-            key: 'stayer', target: targets.page,
-            read: () => ({entries: [{key: 'stay', glyph: 'S', label: 'Stay here'}]}),
-            activate: () => {},
-          });
-          window.lfMoverPresses = [];
-          window.lfMover = (to) => {
-            target = targets[to];
-            registration.update();
-          };
-          window.lfCarry = (into) => {
-            if (into) thread.after(carried);
-            else home.after(carried);
-            registration.update();
-          };
-        }"""
-    )
+    open_movers(page)
     on_page = page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]')
     in_thread = page.locator(
         '[data-lf-margin-for="mover-in-thread"] [data-lf-margin-entry-key="go"]'
@@ -572,6 +581,66 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
     # The question's keys answer it from the control, as on the widget.
     page.keyboard.press("1")
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_user_handed_to_a_thread_and_gone_is_left_where_they_went(
+    request, serve, engine
+):
+    """A user the mover's control hands to the thread, who then leaves it, stays where
+    they went when the row the control left draws again."""
+    page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
+    open_movers(page)
+    margins_laid_out(page)
+    page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]').focus()
+    page.evaluate("() => window.lfMover('thread')")
+    expect(
+        page.locator(
+            '[data-lf-margin-for="mover-in-thread"] [data-lf-margin-entry-key="go"]'
+        )
+    ).to_be_focused()
+    page.evaluate("() => document.activeElement.blur()")
+    page.evaluate(
+        "() => { window.lfStayKeys = ['stay', 'more']; window.lfStayer.update(); }"
+    )
+    expect(
+        page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="more"]')
+    ).to_have_count(1)
+    assert page.evaluate("() => document.activeElement === document.body")
+
+
+def test_a_focus_asked_for_an_unshown_entry_lapses_once_the_user_moves_on(
+    browser, serve
+):
+    """A focus asked for an entry no surface shows doesn't keep the user the row would
+    put back once they have acted since."""
+    fixture = leaf_page("Lapsed focus", '<p id="target">Review this.</p>')
+    page = open_page(browser, serve(fixture))
+    resized(page, 1440, 900)
+    page.evaluate(
+        """async () => {
+          const {registerContribution} = await window.__lfCheckApi();
+          let keys = ['go', 'stay'];
+          const registration = registerContribution({
+            key: 'asker', target: document.getElementById('target'),
+            read: () => ({entries: keys.map(key =>
+              ({key, glyph: key[0].toUpperCase(), label: `Act ${key}`}))}),
+            activate: () => {},
+          });
+          window.lfAskMissing = () => registration.focus('missing', 'move');
+          window.lfKeep = (next) => {
+            keys = next;
+            registration.update();
+          };
+        }"""
+    )
+    margins_laid_out(page)
+    row = page.locator('[data-lf-margin-for="target"]')
+    page.evaluate("() => window.lfAskMissing()")
+    row.locator('[data-lf-margin-entry-key="go"]').click()
+    row.locator('[data-lf-margin-entry-key="go"]').focus()
+    page.evaluate("() => window.lfKeep(['stay'])")
+    expect(row.locator('[data-lf-margin-entry-key="stay"]')).to_be_focused()
 
 
 def test_a_focus_asked_with_an_update_lands_where_it_asks(browser, serve):

@@ -143,8 +143,9 @@ header lists what it credits.
 - **Room is held only for what will be drawn.** A state that may never come, such as a
   failed save, shows in a slot already on screen, and the user's gesture makes the room
   it needs. Feedback may repaint a control or change its label, never its size
-  (`data-lf-room` sizes a label to its widest words). Adjacent actions keep their hit
-  areas apart.
+  (`data-lf-room` sizes a label to its widest words). A control that seats its own
+  shortcut badge inside its frame may hold that badge's inline room on screen so revealing
+  the key on focus or `m` shifts nothing. Adjacent actions keep their hit areas apart.
 - **Shared containers determine control dimensions.** Where several modes share a
   container, as the floating panel's field does, the container sets its size from a
   theme token and each mode fills it; it grows only for content or an explicit action
@@ -217,7 +218,8 @@ and takes no more room or emphasis than its task needs.
   and symbols are no licence for more controls.
 - **A control takes only its own room.** Leaf never reserves a strip, a row or
   full-width padding to seat one small control; the control joins a line already there,
-  or a corner its content leaves free.
+  or a corner its content leaves free (inline shortcut-badge room inside a control's own
+  frame follows "Room is held only for what will be drawn" above).
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A standard symbol is one readers already know, such as ✕ or ✓; a
   symbol only related to the action leaves the reader guessing, and a tooltip doesn't

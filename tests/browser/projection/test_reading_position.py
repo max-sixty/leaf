@@ -571,7 +571,7 @@ export default defineWidget("lf-shadow-reading", ShadowReading);
         }"""
     )
     assert view["quote"].startswith(reading), view
-    assert view["section"] == "shadow-reading", view
+    assert view["element"] == "shadow-reading", view
 
     revised = first.replace(
         '<lf-shadow-reading id="shadow-reading">',
@@ -1053,7 +1053,7 @@ def test_the_reading_position_restores_onto_a_section_that_draws_no_box(browser,
       for (const k of Object.keys(sessionStorage))
         if (k.endsWith('lf-view')) return JSON.parse(sessionStorage[k]).page;
       return null; }""")
-    assert view and view["section"] == "wrap", (
+    assert view and view["element"] == "wrap", (
         f"the landmark was not the boxless wrapper: {view}"
     )
     assert view["quote"].startswith("Held"), (

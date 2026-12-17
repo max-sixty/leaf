@@ -589,69 +589,9 @@ test("what the card shows follows it as it opens, hangs from another control and
   assert.deepEqual(controls, [null, first, second, null]);
 });
 
-// The entry's Tab into the card follows the card shown and the entry it hangs from
-// (`openerRows`): a card opened on the entry the user is on, focus staying there, offers
-// the step into it at once.
-test("the entry under an opening card offers the step into it", async (t) => {
-  const { createMarginCard } =
-    await import("/runtime/annotations/annotation-overlay/margin-card.js");
-  const { createStateAtom } = await import("/runtime/base/state-atom.js");
-  const { focusDestination } = await import("/runtime/dom/focus.js");
-  const control = document.createElement("button");
-  document.body.append(control);
-  const item = {
-    id: "comment:k",
-    kind: "comment",
-    thread: previewThread("t"),
-  };
-  const entry = {
-    key: "e",
-    targetId: "",
-    title: "e",
-    choices: [{ key: "comment", kind: "comment", items: [item], text: "" }],
-  };
-  const inventoryAtom = createStateAtom([entry]);
-  const preview = createMarginCard({
-    inventory: {
-      targetFor: () => null,
-      entryPoint: () => null,
-      entryPlace: () => null,
-    },
-    inventoryAtom: inventoryAtom.atom,
-    controlFor: () => control,
-    threadCommands: previewCommands,
-    placedAt: () => undefined,
-    openPageThread() {},
-    openInPanel() {},
-    onClose() {},
-    dismiss() {},
-    ...(await cardOpening()),
-  });
-  const unmount = await mountPreview(preview);
-  const offered = [];
-  const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
-    (offers) => offered.push(offers),
-    { immediate: true },
-  );
-  t.after(() => {
-    stop();
-    preview.close();
-    unmount();
-    control.remove();
-  });
-  focusDestination(control, "move");
-  preview.show({ entry, choice: entry.choices[0], reader: "card" });
-  await drawn();
-  assert.equal(offered.at(-1), true);
-  preview.close();
-  await drawn();
-  assert.equal(offered.at(-1), false);
-});
-
 // A card opened again while the last one fades out stands inert until it is shown, and
-// the step into it is offered from the entry it now hangs from.
-test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
+// the user goes on to the entry it now hangs from.
+test("a card opened again as the last one fades stands live once shown, beside its entry", async (t) => {
   const { createMarginCard } =
     await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
@@ -688,12 +628,6 @@ test("a card opened again as the last one fades offers the step into it once sho
     ...(await cardOpening()),
   });
   const unmount = await mountPreview(preview);
-  const offered = [];
-  const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
-    (offers) => offered.push(offers),
-    { immediate: true },
-  );
   // The card's fade out, which holds it shown and inert until it ends.
   const Transition = (globalThis.CSSTransition ??= class CSSTransition {});
   let faded = () => {};
@@ -703,7 +637,6 @@ test("a card opened again as the last one fades offers the step into it once sho
   });
   t.after(() => {
     faded();
-    stop();
     preview.close();
     unmount();
     control.remove();
@@ -732,7 +665,6 @@ test("a card opened again as the last one fades offers the step into it once sho
   await drawn();
   assert.equal(document.activeElement, next);
   assert.equal(preview.element.inert, false);
-  assert.equal(offered.at(-1), true);
 });
 
 test("pressing a slotted notice press or row chrome begins no reply, and a press on its editor or beginReplyAt does", async (t) => {

@@ -613,8 +613,12 @@ def test_resume_writing_beside_the_window_s_side_leaves_the_page_still(browser, 
     page.keyboard.up("Alt")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
-    # A line long enough to widen the box until its placement stands it at the side.
-    page.keyboard.type("These work, so keep them and cut the options further from them")
+    # A line wider than the room beside the paragraph in any font, so the box widens
+    # until its placement stands it at the side and wraps the rest.
+    page.keyboard.type(
+        "These work, so keep them and cut the options further from them, "
+        "and the ones beside them too"
+    )
     page.keyboard.press("Shift+Enter")
     page.keyboard.type("but riff a bit more from here")
     page.keyboard.press("Escape")

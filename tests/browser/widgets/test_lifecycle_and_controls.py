@@ -672,8 +672,8 @@ def test_a_widget_whose_input_fails_before_it_draws_draws_once_the_input_recover
 
 
 def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
-    """One rule, read off the marker `offer` already writes, rather than each widget
-    deciding for itself whether the user can press what it drew.
+    """One rule, read off the marker `offerAttributes` already writes, rather than each
+    widget deciding for itself whether the user can press what it drew.
 
     The fault is that they cannot tell: a chip that opens a section and a badge that
     counts something can compute the same ground, the same ink, the same corner and the
@@ -682,12 +682,12 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     every widget that draws a small filled shape has to remember to say it again.
 
     So the layer says it once, against `data-lf-offer`, and the value is what it reads:
-    `offer` writes the tag, input type, or role for a thing to press and the empty string
-    for the rest of the chrome it builds — a controls row, a history disclosure, an edit
-    box. A badge
-    the page wrote carries no marker at all and needs no exclusion, which is the half
-    worth pinning: the rule stays off it because the marker means what it says, not
-    because a list of static classes is kept beside the rule.
+    the marker holds the tag, input type, or role of a thing to press and the empty
+    string for the rest of the chrome Leaf builds — a controls row, a history
+    disclosure, an edit box. A badge the page wrote carries no marker at all and needs
+    no exclusion, which is the half worth pinning: the rule stays off it because the
+    marker means what it says, not because a list of static classes is kept beside the
+    rule.
 
     Three registers, because a pointer, a hand and a keyboard arrive by different routes
     and only one of them is on screen at rest. The hand is the resting answer, and a

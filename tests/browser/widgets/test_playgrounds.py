@@ -853,7 +853,7 @@ Affected 43 customer workspaces.</textarea>
     with sending(page, "the revised playground wording"):
         playground.get_by_role("button", name="Record approved reply").click()
     action = events_model.read_events(serve.page_dir)[-1]
-    assert action["action"] == "choose"
+    assert action["verb"] == "choose"
     assert action["detail"] == {
         "values": {"reply": "Affected 34 customer workspaces."},
         "instruction": "Record: Affected 34 customer workspaces.",
@@ -1354,8 +1354,9 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
 def test_a_playground_opens_its_instruction_over_the_page(browser, serve):
     """The instruction pane is a bar of Reset, the instruction's reveal and the
     submission. The reveal opens the instruction in a popover over the page, so reading
-    it moves nothing the user set or pressed; a second press, or Escape, closes it and
-    leaves the user on the reveal. Tab goes on from the reveal to the copy."""
+    it moves nothing the user set or pressed; a second press, its Close button, or
+    Escape closes it and leaves the user on the reveal. Tab goes on from the reveal to
+    the copy and then Close."""
     source = leaf_page(
         "Instruction popover",
         '<button id="outside">Before playground</button>'
@@ -1391,6 +1392,13 @@ def test_a_playground_opens_its_instruction_over_the_page(browser, serve):
     expect(instruction).to_be_hidden()
     expect(reveal).to_have_attribute("aria-expanded", "false")
 
+    reveal.click()
+    close = playground.get_by_role("button", name="Close instruction")
+    close.click()
+    expect(instruction).to_be_hidden()
+    expect(reveal).to_have_attribute("aria-expanded", "false")
+    expect(reveal).to_be_focused()
+
     reveal.press("Enter")
     expect(instruction).to_be_visible()
     page.keyboard.press("Tab")
@@ -1398,6 +1406,14 @@ def test_a_playground_opens_its_instruction_over_the_page(browser, serve):
     # The Tab showed Copy's preview, which the first Escape puts away.
     put_preview_away(page)
     page.keyboard.press("Escape")
+    expect(instruction).to_be_hidden()
+    expect(reveal).to_be_focused()
+
+    reveal.press("Enter")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(close).to_be_focused()
+    page.keyboard.press("Enter")
     expect(instruction).to_be_hidden()
     expect(reveal).to_be_focused()
 
@@ -2370,7 +2386,9 @@ def test_default_top_bar_playground_sticks_keeps_local_out_and_explains_names(
           return [s.color, s.boxShadow, pill.backgroundColor, pill.borderTopColor];
         })"""
     )
-    assert case_on == btn_on
+    # A chosen Preview radio sits on the radio group's raised thumb and a pressed toggle
+    # keeps its own chip fill, but both take the same neutral ink.
+    assert case_on[:2] == btn_on[:2]
     assert case_off == btn_off
     assert case_on != case_off
     assert cutoff_on != cutoff_off
@@ -3203,12 +3221,77 @@ def test_narrow_rail_keeps_flex_items_compact_and_seats_submit_above_actions(
           badge.left > s.left + 1 && badge.right < s.right - 1
           && badge.top > s.top + 1 && badge.bottom < s.bottom - 1,
         labelClearsBadge: label.getBoundingClientRect().right <= badge.left - 1,
+        labelFits: label.scrollWidth <= label.clientWidth + 1,
       };
     }""")
     assert reading["summaryH"] < 80 and reading["asideOverflow"] <= 1, reading
     assert reading["submitWidthDelta"] <= 1.5, reading
     assert reading["submitAboveIcons"] and reading["iconsRowOrder"], reading
-    assert reading["badgeInsideSubmit"] and reading["labelClearsBadge"], reading
+    assert (
+        reading["badgeInsideSubmit"]
+        and reading["labelClearsBadge"]
+        and reading["labelFits"]
+    ), reading
+
+
+def test_playground_submit_seats_key_badge_inside_without_shifting(browser, serve):
+    """Outside a narrow rail, both a wide top-bar deck and a no-aside inline footer seat
+    Submit's `[1]` key badge inside Submit's trailing edge without moving Submit or
+    adjacent Reset when `m` reveals the badge."""
+    source = leaf_page(
+        "Submit key badge",
+        """
+<lf-group id="deck-q" label="Deck">
+  <lf-playground id="deck-pg" data-width="wide" submit-label="Apply these settings">
+    <aside><label id="deck-n">Limit <input type="number" name="limit" value="10" /></label></aside>
+    <p>Stage</p>
+    <lf-playground-output>Use <output for="limit"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>
+<lf-group id="inline-q" label="Inline">
+  <lf-playground id="inline-pg" submit-label="Use this timing">
+    <label id="inline-n"><input type="checkbox" name="fast" /> Fast</label>
+    <lf-playground-output>Fast: <output for="fast"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    measure = """pg => {
+      const box = (sel) => {
+        const r = pg.querySelector(sel).getBoundingClientRect();
+        return {x: r.left, top: r.top + scrollY, w: r.width, h: r.height};
+      };
+      return {submit: box('.lf-playground-submit'), reset: box('.lf-playground-reset')};
+    }"""
+    for pg_id in ("deck-pg", "inline-pg"):
+        pg = page.locator(f"#{pg_id}")
+        badge = pg.locator('[data-lf-key-for="playground.choose"]')
+        expect(badge).to_be_hidden()
+        before = pg.evaluate(measure)
+        page.keyboard.press("m")
+        expect(badge).to_have_text("1")
+        after = pg.evaluate(measure)
+        assert after["submit"] == pytest.approx(before["submit"], abs=0.5), (
+            pg_id,
+            before,
+            after,
+        )
+        assert after["reset"] == pytest.approx(before["reset"], abs=0.5), (
+            pg_id,
+            before,
+            after,
+        )
+        fit = pg.evaluate("""pg => {
+          const s = pg.querySelector('.lf-playground-submit').getBoundingClientRect();
+          const b = pg.querySelector('[data-lf-key-for="playground.choose"]').getBoundingClientRect();
+          const l = pg.querySelector('.lf-playground-submit > :first-child').getBoundingClientRect();
+          return {
+            inside: b.left > s.left + 1 && b.right < s.right - 1 && b.top > s.top + 1 && b.bottom < s.bottom - 1,
+            gap: b.left - l.right,
+          };
+        }""")
+        assert fit["inside"] and fit["gap"] >= 3.5, (pg_id, fit)
 
 
 def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(

@@ -2217,8 +2217,11 @@ input[data-lf-voice="leaf"]::placeholder {
     background-color: color-mix(in srgb, var(--lf-ok) 18%, transparent);
     border-color: var(--lf-ok);
   }
+  /* The Threads tone's words wear the page's accent, which a fill stronger than the
+     tint can leave under 4.5:1. Under the pointer the press keeps the tint, and the
+     hover shows in its border turning to the accent. */
   .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover {
-    background-color: color-mix(in srgb, var(--lf-accent) 16%, transparent);
+    background-color: var(--lf-accent-tint);
     border-color: var(--lf-accent);
   }
 }

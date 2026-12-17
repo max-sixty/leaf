@@ -314,7 +314,9 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
 
     Nothing reads a follow's output, so what it notes, such as what holds a renewal
     back or a restart that leaves the server stopped, and why it refused a page, is
-    queued for the live session holding the page, and wakes it (`agent_queue.queue`)."""
+    queued for the live session holding the page (`agent_queue.queue`, `wake=True`),
+    which wakes an idle session where its harness watches between turns and otherwise
+    waits for the next step."""
     hold()
     try:
         _follow_copy(page_dir, server_id)

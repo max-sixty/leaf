@@ -1825,6 +1825,10 @@ def thread_reply(
             )
         )
 
+    # TODO: do a full review of Leaf's `obligation` / `todo` / `task` terminology and
+    # ontology across the CLI, event log, and served state (`Obligation` supertype vs
+    # bare `--obligation` and `obligation: true`, and `--todo` / `todo` vs `leaf task` /
+    # `task_status`).
     declared = [
         flag
         for flag, given in (

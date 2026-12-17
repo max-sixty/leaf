@@ -215,7 +215,11 @@ def test_an_obligation_marker_names_its_question_once_the_user_points_at_it(
         ("short-ask", "Where should sessions live?"),
         ("long-ask", question),
     ):
-        assert words in on_me_marker(item).get_attribute("title")
+        marker = on_me_marker(item)
+        expect(marker.locator(".lf-margin-entry-icon")).to_have_attribute(
+            "data-lf-icon", "inbox"
+        )
+        assert words in marker.get_attribute("title")
     # The accessible route includes the question's distinguishing alternative.
     expect(on_me_marker("long-ask")).to_have_accessible_name(
         re.compile("roll every tenant")

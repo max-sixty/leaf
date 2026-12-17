@@ -108,7 +108,6 @@ const NO_PARTS                   = Object.freeze([]);
 
 
 
-
 export function createPanelThreadController({
   host,
   head,
@@ -132,7 +131,6 @@ export function createPanelThreadController({
   back,
   close,
   clearQuery,
-  whenCommitted,
 }                              ) {
   // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
   // panel registers as the page's primary thread presentation
@@ -300,12 +298,13 @@ export function createPanelThreadController({
     };
   }
 
-  // A deliberate view change shows the reader the whole current thread once the view
-  // that draws it has committed.
+  // The primary reader's pass over the panel, letting go of a thread the view no longer
+  // shows (`release`), then the room the view holds. What it reads of the view is drawn
+  // once the view stands, so a pass over a view arriving waits on its opening's
+  // (`Opening.shown`).
   function present({ release = false } = {}) {
     if (!presentation) return Promise.resolve();
-    return whenCommitted()
-      .then(() => presentation?.update({ release }))
+    return Promise.resolve(presentation.update({ release }))
       .then(() => {
         holdRoom();
       })
@@ -348,7 +347,9 @@ export function createPanelThreadController({
   // this over the view keeping its scroll and giving way at its foot, which lets a long
   // reply cover the agent's last line.
   function mountView(view             ) {
-    getOpening().drawn = true;
+    const opening = getOpening();
+    opening.drawn = true;
+    opening.markShown();
     declareView(view);
     const isThread = view.dataset.lfRoute === "thread";
     const stopFoot = isThread ? keepFoot(view) : null;
@@ -409,7 +410,7 @@ export function createPanelThreadController({
   ) {
     leavePageModes();
     if (getTrail().length) close();
-    void threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
+    return threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
       focus,
       message,
@@ -443,6 +444,7 @@ export function createPanelThreadController({
   // while the caret stands in the field or its editor holds words, since the caret never
   // passes between editors and the words would leave the screen under no key or press
   // of the user's.
+  const isPackageReader = () => Boolean(presentation && !presentation.primary);
   function showForSample({ thread }                            ) {
     const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;
     if (thread && !wanted) return Promise.resolve(false);
@@ -454,6 +456,14 @@ export function createPanelThreadController({
         loadDraft(draftAt(fieldInput()) ?? "")?.text.trim())
     )
       return Promise.resolve(false);
+    // A package's reader shows the thread itself, and says when it has; the panel draws
+    // no view for it to wait on.
+    if (wanted && isPackageReader())
+      return openInPackage(wanted.key, {
+        part: "thread",
+        focus: false,
+        travel: false,
+      }).then(() => true);
     if (wanted) {
       showThread(wanted.key, { part: "thread", focus: false });
     } else {
@@ -463,7 +473,9 @@ export function createPanelThreadController({
         open({ view: "threads" }, { reopen: true, focus: false });
       });
     }
-    return present({ release: true }).then(() => true);
+    return getOpening()
+      .shown.then(() => present({ release: true }))
+      .then(() => true);
   }
 
   // A margin card's Open in panel hands its thread here, where a long thread reads
@@ -635,7 +647,7 @@ export function createPanelThreadController({
     settling,
     present,
     hasPrimaryReader: () => presentation?.primary !== false,
-    isPackageReader: () => Boolean(presentation && !presentation.primary),
+    isPackageReader,
     setReplyLanding,
     openInPackage,
     openRow,

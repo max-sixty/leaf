@@ -1,13 +1,13 @@
 """Cross-port embed primitives: zero-reload `#thread=<id>` hash routing without stealing
-parent focus, host `hello` opt-in, Escape-at-floor `postMessage` return, and `m`/`Shift+m`
-On Me empty and boundary `postMessage` handoff across two distinct localhost ports."""
+parent focus, host `hello` opt-in, and Escape-at-floor `postMessage` return across two
+distinct localhost ports."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from interact_support import append_carried_log_record, running_http_server
 from playwright.sync_api import expect
-from render_harness import expect_panel_says, leaf_page
+from render_harness import leaf_page
 
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import wait_until_ready
@@ -18,7 +18,7 @@ def _origin(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def _parent_host_server(leaf_url: str, *, auto_hello: bool = False):
+def _parent_host_server(leaf_url: str):
     """Serve a cross-port parent dashboard framing `leaf_url`.
 
     `bootstrap.ts` strips the one-shot `?t=` handover key on first load after the server
@@ -55,7 +55,6 @@ def _parent_host_server(leaf_url: str, *, auto_hello: bool = False):
     }};
     frame.addEventListener("load", () => {{
       window.__loads += 1;
-      if ({str(auto_hello).lower()}) window.sayHello();
     }});
     window.addEventListener("message", (event) => {{
       if (event.data && event.data.type === "leaf-embed")
@@ -196,118 +195,3 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
             {"origin": leaf_origin, "data": {"type": "leaf-embed", "kind": "return"}}
         ]
         assert page.evaluate("() => window.__loads") == 1
-
-
-def test_cross_port_embed_on_me_boundary_and_empty_handoff(browser, serve):
-    """In a connected cross-port iframe, `m` and `Shift+m` post boundary messages when
-    wrapping past either end of On Me (still letting local wrap proceed) and empty
-    messages when On Me has zero waiting items."""
-    leaf_url = serve(
-        leaf_page(
-            "Embedded obligations",
-            "<h1>Embedded obligations</h1>"
-            '<lf-group id="ask-1" label="First choice">'
-            "<h2>First choice</h2>"
-            '<lf-options id="opt-1">'
-            '<lf-option id="opt-1-a">Alpha</lf-option>'
-            '<lf-option id="opt-1-b">Beta</lf-option>'
-            "</lf-options></lf-group>"
-            '<lf-group id="ask-2" label="Second choice">'
-            "<h2>Second choice</h2>"
-            '<lf-options id="opt-2">'
-            '<lf-option id="opt-2-a">Gamma</lf-option>'
-            '<lf-option id="opt-2-b">Delta</lf-option>'
-            "</lf-options></lf-group>",
-        )
-    )
-    leaf_origin = _origin(leaf_url)
-
-    with running_http_server(_parent_host_server(leaf_url, auto_hello=True)) as host:
-        parent_url = f"http://127.0.0.1:{host.server_port}/"
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
-        page.goto(parent_url)
-        page.wait_for_function("() => window.__loads === 1")
-        frame_locator = page.frame_locator("#leaf")
-        child = page.locator("#leaf").element_handle().content_frame()
-        wait_until_ready(child)
-
-        # Enter the iframe and land on the first obligation (not a boundary).
-        frame_locator.locator("h1").click()
-        child.wait_for_function("() => document.hasFocus()")
-        page.keyboard.press("m")
-        expect(frame_locator.locator("#ask-1")).to_be_focused()
-        assert page.evaluate("() => window.__messages") == []
-
-        # Backward from first obligation posts `boundary` dir -1 and still wraps locally.
-        page.keyboard.press("Shift+m")
-        expect(frame_locator.locator("#ask-2")).to_be_focused()
-        page.wait_for_function("() => window.__messages.length === 1")
-        assert page.evaluate("() => window.__messages.at(-1)") == {
-            "origin": leaf_origin,
-            "data": {
-                "type": "leaf-embed",
-                "kind": "on-me",
-                "reason": "boundary",
-                "dir": -1,
-            },
-        }
-
-        # Forward from last obligation posts `boundary` dir 1 and still wraps locally.
-        page.keyboard.press("m")
-        expect(frame_locator.locator("#ask-1")).to_be_focused()
-        page.wait_for_function("() => window.__messages.length === 2")
-        assert page.evaluate("() => window.__messages.at(-1)") == {
-            "origin": leaf_origin,
-            "data": {
-                "type": "leaf-embed",
-                "kind": "on-me",
-                "reason": "boundary",
-                "dir": 1,
-            },
-        }
-
-        # Stepping from first to second (within bounds) posts nothing.
-        page.keyboard.press("m")
-        expect(frame_locator.locator("#ask-2")).to_be_focused()
-        assert page.evaluate("() => window.__messages.length") == 2
-
-        # Answer both obligations so On Me reaches zero while `phase === "ready"`.
-        for expected_next in ("#ask-1", None):
-            applied = child.evaluate(
-                "() => Number(document.body.dataset.lfApplied || 0)"
-            )
-            page.keyboard.press("1")
-            child.wait_for_function(
-                "prev => Number(document.body.dataset.lfApplied || 0) > prev",
-                arg=applied,
-            )
-            if expected_next is not None:
-                page.keyboard.press("m")
-                expect(frame_locator.locator(expected_next)).to_be_focused()
-
-        # Now On Me is empty: `m` and `Shift+m` show local notice and post `empty`.
-        page.evaluate("() => { window.__messages.length = 0; }")
-        page.keyboard.press("m")
-        expect_panel_says(child, "Nothing waiting on me")
-        page.wait_for_function("() => window.__messages.length === 1")
-        assert page.evaluate("() => window.__messages.at(-1)") == {
-            "origin": leaf_origin,
-            "data": {
-                "type": "leaf-embed",
-                "kind": "on-me",
-                "reason": "empty",
-                "dir": 1,
-            },
-        }
-
-        page.keyboard.press("Shift+m")
-        page.wait_for_function("() => window.__messages.length === 2")
-        assert page.evaluate("() => window.__messages.at(-1)") == {
-            "origin": leaf_origin,
-            "data": {
-                "type": "leaf-embed",
-                "kind": "on-me",
-                "reason": "empty",
-                "dir": -1,
-            },
-        }

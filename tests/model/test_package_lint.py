@@ -322,15 +322,11 @@ def test_js_migrated_runtime_and_package_rules():
     assert [f.code for f in _js("h.div.children(...rows);")] == ["js-children-spread"]
     assert _js("h.div.children(rows);") == []
 
-    # Layout isolation, controls-by-role, spelled keys (including unicode escape), focus listeners
+    # Layout isolation, controls-by-role, focus listeners
     assert [f.code for f in _js('el.closest(".layout-workspace");')] == [
         "js-layout-isolation"
     ]
     assert [f.code for f in _js('btn.className = "lf-btn";')] == ["js-controls-by-role"]
-    assert [f.code for f in _js('const tip = "— x closes";')] == ["js-spelled-key"]
-    assert [f.code for f in _js('const tip = "\\u2014 x closes";')] == [
-        "js-spelled-key"
-    ]
 
     # A listener on the document or window that hears an element's focus reads where the
     # user is on the page; a component hears focus on its own elements, and the window's
@@ -411,22 +407,6 @@ def test_js_high_precision_package_widget_rules():
     ] == ["js-widget-keyboard"]
     assert _js('input.addEventListener("keydown", fn);', is_package=True) == []
 
-    # Time, Web Animations API keyframes, viewport-width matchMedia
-    assert [
-        f.code for f in _js('new Intl.RelativeTimeFormat("en");', is_package=True)
-    ] == ["js-widget-time"]
-    assert [
-        f.code
-        for f in _js(
-            "el.animate([{ opacity: 0 }, { opacity: 1 }], 150);", is_package=True
-        )
-    ] == ["js-widget-motion"]
-    assert _js("chart.animate(dt);", is_package=True) == []
-    assert [
-        f.code for f in _js('matchMedia("(min-width: 600px)");', is_package=True)
-    ] == ["js-widget-viewport-width"]
-    assert _js('matchMedia("(prefers-reduced-motion: reduce)");', is_package=True) == []
-
 
 def test_package_check_and_copy_parity(tmp_path: Path):
     # 1. Starter package passes with zero lint findings.
@@ -452,7 +432,6 @@ def test_package_check_and_copy_parity(tmp_path: Path):
         "class Choice extends LeafElement {}\n"
         'localStorage.setItem("x", "1");\n'
         'window.addEventListener("keydown", () => {});\n'
-        'new Intl.RelativeTimeFormat("en");\n'
     )
     dirty = cmd_package_check(starter, render=False)
     assert dirty["status"] == 0
@@ -463,7 +442,6 @@ def test_package_check_and_copy_parity(tmp_path: Path):
         "js-widget-component",
         "js-widget-state",
         "js-widget-keyboard",
-        "js-widget-time",
     } <= codes
     for finding in dirty["findings"]:
         assert "message" not in finding["values"], finding
@@ -480,9 +458,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     for pkg in sorted(p for p in fixtures.iterdir() if p.is_dir()):
         findings = lint_package(pkg)
         false_positives = [
-            f
-            for f in findings
-            if f.code in {"js-widget-keyboard", "js-widget-state", "js-widget-time"}
+            f for f in findings if f.code in {"js-widget-keyboard", "js-widget-state"}
         ]
         assert false_positives == [], (pkg.name, false_positives)
         # Note: `controls/widgets/lf-select.js` intentionally simulates a third-party
@@ -566,12 +542,12 @@ def test_page_check_lints_local_packages_and_page_widgets(tmp_path: Path, monkey
         )
     )
     (page / "page" / "widgets" / "lf-local.js").write_text(
-        "export const fmt = new Intl.RelativeTimeFormat('en');\n"
+        'window.addEventListener("keydown", () => {});\n'
     )
     (page / "page" / "helper.js").write_text(
         "export const saved = localStorage.getItem('demo');\n"
     )
 
     codes = {f["code"] for f in cmd_check(page, render=False)["findings"]}
-    assert {"css-responsive-query", "js-children-spread", "js-widget-time"} <= codes
-    assert "js-browser-storage" not in codes
+    assert {"css-responsive-query", "js-children-spread", "js-widget-keyboard"} <= codes
+    assert "js-widget-state" not in codes

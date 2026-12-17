@@ -182,7 +182,7 @@ def start_holds(start: dict, present: dict) -> bool:
     one naming the current turn belongs to this generation regardless of its timestamp."""
     began = _moment(present.get("session_began"))
     return present["session_alive"] is True and (
-        start.get("turn") == present["turn"]
+        (present.get("turn") is not None and start.get("turn") == present["turn"])
         or (began is not None and began <= datetime.fromisoformat(start["ts"]))
     )
 
@@ -445,25 +445,6 @@ def nudge_due(present: dict, turn: Turn) -> bool:
     A turn Leaf only stopped believing in may still be running a long step, whose
     Stop hook refuses to end with the input unpicked."""
     return turn.ended is not None and not takes_input(present, turn)
-
-
-def turn_runs(written: dict, present: dict, turn: Turn) -> bool:
-    """Whether the turn that wrote `written`, a logged event naming its session and
-    turn, still runs: while it is the claimant's current `turn` and no ending of it
-    has been seen, or after one while the harness says the session still works in the
-    background (`Turn.busy`). A turn nothing has renewed lately still runs, since a
-    long step renews nothing, and a later one never runs for it. Unlike a start
-    (`_start_age`), a step ends with its turn, and another session's step never
-    runs."""
-    session = written.get("session")
-    if not session or session != present.get("claim_session"):
-        return False
-    if (
-        written.get("turn") != present.get("turn")
-        or present["session_alive"] is not True
-    ):
-        return False
-    return turn.busy or turn.ended is None
 
 
 def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:

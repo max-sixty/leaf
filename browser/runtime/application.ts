@@ -188,9 +188,8 @@ function createApplication({
   let floatingPanel: ReturnType<typeof createFloatingPanel>;
   let responseSurface: ReturnType<typeof createResponseSurface>;
   let reactions: ReturnType<typeof createReactionController>;
-  // What the comment box's bars act by, on whichever surface draws them
-  // (annotations/composing/comment-bar.js): the document's roots and the floating
-  // panel's, which composes its own.
+  // What the comment box's bars act by, on whichever surface of the document's root draws
+  // them (annotations/composing/comment-bar.js), the floating panel's among them.
   const commentBox = Layer.succeed(CommentBox, {
     admits: (bar) => responseSurface.bar.admits(bar),
     refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
@@ -817,8 +816,9 @@ function createApplication({
 
   let goToSequence: ReturnType<typeof createGoToSequence>;
 
-  // Defer eager chrome view creation (notably `mountChrome(FloatingPanelView, ...)`) until
-  // `mountDocument` has published the document's complete service context once.
+  // Defer the chrome's controllers until `mountDocument` has published the document's
+  // complete service context once and its root has drawn the chrome, the floating
+  // panel among it, which the panel's controller binds to (panel/panel-host.js).
   function mountChrome() {
     // The control the user sees for `control`: the margin's copy of one it presents.
     const presentedControl = (control: Element) =>
@@ -871,7 +871,6 @@ function createApplication({
       threadOpening: threadDestinations,
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
-      commentBox,
       messageCommands: inlineView,
       commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     });

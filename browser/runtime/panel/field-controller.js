@@ -22,7 +22,6 @@ import {
   leafSays,
   REOPEN_HINT,
   REPLY_HINT,
-  runOf,
   saidBy,
   voiceOf,
   voicedNodes,
@@ -65,12 +64,7 @@ import { parkPageDraft,                          } from "../records/draft-resume
 import { threadStateAtom } from "../records/thread/state.js";
 
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
-import {
-  walkPosition,
-  walkStops,
-  walkWords,
-
-} from "../records/walk-position.js";
+import { walkStops, walkWords,                } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
@@ -159,6 +153,15 @@ const endShown = (end                          )                            =>
 
 const NO_STANDING                      = new Set();
 
+// The live walk that applies in the current stance, or null where a stance other than
+// the one the walk began in holds the page.
+function activeWalk(get          ) {
+  const { walk } = get(statusContextAtom);
+  if (!walk) return null;
+  const stance = keyReading(get)?.reading.stance?.exit.command ?? null;
+  return !stance || walk.stance === stance ? walk : null;
+}
+
 // What may pass in the panel's one seat, as a surface hears it: a notice while one
 // shows, the Go-to filter's word while its sequence waits for a key, and a walk's
 // position for a notice's moment after each step (transport/notifications.js,
@@ -170,7 +173,8 @@ const NO_STANDING                      = new Set();
 // folded leaf's peek and a thread's field say none.
 function passingFacts(says                     , get          ) {
   const notice = get(noticeReadingAtom);
-  const { goTo, walk } = get(statusContextAtom);
+  const { goTo } = get(statusContextAtom);
+  const walk = activeWalk(get);
   const offers = notice.press !== null && canRun(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
@@ -233,7 +237,6 @@ const whereTo = (thread                              ) =>
 
 
 
-
 export function createFieldController({
   host,
   field,
@@ -249,7 +252,6 @@ export function createFieldController({
   showThread,
   openPageField,
   writeOnPage,
-  whenCommitted,
   focusPageField,
   resumeDraft,
 }                        ) {
@@ -418,11 +420,9 @@ export function createFieldController({
   // A live multi-stop page walk's forward press (records/walk-position.js, `beginWalk`).
   // Inside a stance it stands only for a walk begun in that stance.
   function walkPress(get          )                  {
-    const { walk } = get(statusContextAtom);
-    const stance = keyReading(get)?.reading.stance?.exit.command ?? null;
-    const activeWalk = walk && (!stance || walk.stance === stance) ? walk : null;
-    if (activeWalk?.press && activeWalk.total > 1 && canRun(activeWalk.press, get))
-      return pressReading(activeWalk.press, get);
+    const walk = activeWalk(get);
+    if (walk?.press && walk.total > 1 && canRun(walk.press, get))
+      return pressReading(walk.press, get);
     return null;
   }
 
@@ -500,17 +500,17 @@ export function createFieldController({
     if (key && !thread) return ABSENT;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
-    // The walk's pips lead the page's field for as long as a walk whose stops have marks
-    // stands (records/walk-position.js, `walkStops`), before whatever it says at rest, so
-    // they keep their place at the field's start while the user steps and while a notice
-    // or selected words pass. They stand in for the walk's position in words, which the
-    // user found they made redundant, so the field goes on saying what it would without
-    // the walk. An open thread's field draws them in its lead (`replyTurn`). A stop that
-    // joins or leaves on its own slides the words after them a pip's width, which the
-    // user chose over pips after the words, where they would jump at each step as the
+    // The walk's pips lead both fields (the page's and an open thread's reply) for as
+    // long as a walk applies in the current stance (records/walk-position.js,
+    // `walkStops`), before whatever the field says at rest, so they keep their place at
+    // the field's start while the user steps and while notices, errors, or selected words
+    // pass. They stand in for the walk's position in words, which the user found they
+    // made redundant, so the field goes on saying what it would without the walk. A stop
+    // that joins or leaves on its own slides the words after them a pip's width, which
+    // the user chose over pips after the words, where they would jump at each step as the
     // words before them changed length (`BoxHint`, records/field-frame.js).
-    const { walk } = get(statusContextAtom);
-    const pips = !page ? null : walk ? walkStops(walk) : null;
+    const walk = activeWalk(get);
+    const pips = walk ? walkStops(walk) : null;
     const fault = fieldError(get);
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
@@ -558,54 +558,29 @@ export function createFieldController({
     return { ...reading, pips };
   }
 
-  // What stands before an open thread's reply while the field says it, beside the leaf
-  // (records/comment-field.js, `hintLead`): a walk's pips where it has them
-  // (`fieldReading`), which stand in for its position's words, the thread's word, as
-  // Threads says it, then a walk's position where it has no pips. The thread walk
-  // standing on this thread says only its place, "11 of 11", since the view names the
-  // thread; any other walk says what the screen lacks with no words standing before it
-  // (records/walk-position.js, `walkWords`), so a comparison's changes are named here,
-  // "Change 1 of 5 since v2".
-  // The agent's own line, a to-do's title or a start's, stays in the thread, where the
-  // working message says it. A notice or the Go-to word, which pass in a moment, take
-  // its place. The thread's word is the one its view draws (`drawn`), held news
-  // included, as its Resolve says it. The stance the user is in stands in the mode
-  // chip, beside its ✕ (`panelProps`, drawn by `FloatingPanelView`).
-  // The editor draws the lead words via `voicedNodes` and any walk strip in
-  // `slot="start"` via `pips`.
+  // What stands before an open thread's reply while the field says its turn, beside the
+  // leaf (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
+  // Walk pips stand in `slot="start"` via `fieldReading`'s `pips`, including while a
+  // notice or error passes. The agent's own line, a to-do's title or a start's, stays in
+  // the thread, where the working message says it. A notice or the Go-to word, which pass
+  // in a moment, take the turn's place. The thread's word is the one its view draws
+  // (`drawn`), held news included, as its Resolve says it. The stance the user is in
+  // stands in the mode chip, beside its ✕ (`panelProps`, drawn by `FloatingPanelView`).
   function replyTurn(
-    key        ,
     drawn             ,
     reading              ,
     get          ,
-  )                                                    {
-    if (reading.says !== "turn") return { hintLead: null, pips: null };
-    const thread = threadByKey(key, get(threadStateAtom));
-    const { walk } = get(statusContextAtom);
-    const position = !walk
-      ? ""
-      : walk.kind === "thread" && walk.target === thread?.id
-        ? walk.place
-        : walkWords(walk, NO_STANDING);
+  )              {
+    if (reading.says !== "turn") return null;
     // A walk gone on to the page, leaving the thread's view open above the stop it
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
-    const away = Boolean(position) && !currentLocationIn(get, host);
+    if (reading.pips && !currentLocationIn(get, host)) return null;
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
-    const word = away
-      ? null
-      : drawn.resolved
-        ? settled
-        : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
-    const pips = walk && position ? walkStops(walk) : null;
-    const said = pips ? "" : position;
-    const lead = !word
-      ? said && leafSays(said)
-      : [...runOf(word), ...(said ? [leafSays(` · ${said}`)] : [])];
-    return {
-      hintLead: lead ? hint(voicedNodes, lead) : null,
-      pips,
-    };
+    const word = drawn.resolved
+      ? settled
+      : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
+    return word ? hint(voicedNodes, word) : null;
   }
 
   // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
@@ -697,17 +672,16 @@ export function createFieldController({
   function replyFieldProps(key        , drawn             , get          ) {
     const reading = fieldReading(key, drawn, get);
     const { words, marks } = saying(reading);
-    const { hintLead, pips } = replyTurn(key, drawn, reading, get);
     return {
       thread: key,
       label: `Reply to ${threadTitle(key, get(threadStateAtom))}`,
       hint: words,
       hintParts: fieldHint(reading),
-      hintLead,
+      hintLead: replyTurn(drawn, reading, get),
       // A notice passing over the thread's field offers its press at the field's end,
       // as over the page's (field-readings.js, `end`).
       enters: endShown(reading.end),
-      pips,
+      pips: reading.pips,
       closed: stanceHolds(get),
       marks,
     };
@@ -719,9 +693,7 @@ export function createFieldController({
   }
   // Jump directly to a stop clicked in `slot="start"`'s interactive walk pips.
   function jumpWalkStop(index        ) {
-    const active = walkPosition();
-    const stance = keyReading(readAtom)?.reading.stance?.exit.command ?? null;
-    if (active?.jump && (!stance || active.stance === stance)) active.jump(index);
+    activeWalk(readAtom)?.jump?.(index);
   }
 
   // The words the page's box holds go to the page's draft.
@@ -788,15 +760,23 @@ export function createFieldController({
   const keepPageSession = () => getService(EditorSessions).keep(PAGE_DRAFT);
 
   // Resume writing (`g i`) comes back to the page's words here, in the panel, whose box
-  // the panel's view stands once it opens for the page. Words a refusal gives back
-  // while a thread's view holds the field wait there unshown, so only the box drawn
-  // holds them (records/draft-delivery.js, `boxed`).
+  // the panel's view stands once it opens for the page, and waits for the box to stand
+  // (`mountPageBox`). Words a refusal gives back while a thread's view holds the field
+  // wait there unshown, so only the box drawn holds them (records/draft-delivery.js,
+  // `boxed`).
+  let pageBox = Promise.withResolvers      ();
+  const mountPageBox = () => {
+    pageBox.resolve();
+    return () => {
+      pageBox = Promise.withResolvers      ();
+    };
+  };
   registerDraftHost(PAGE_DRAFT, {
     destination: () => ({
       where: pageField() ?? host,
       input: pageField,
       open: openPageField,
-      present: whenCommitted,
+      present: () => pageBox.promise,
     }),
   });
 
@@ -909,5 +889,6 @@ export function createFieldController({
     standingInput,
     pageComment,
     keepPageSession,
+    mountPageBox,
   };
 }

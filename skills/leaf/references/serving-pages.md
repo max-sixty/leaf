@@ -34,7 +34,13 @@ Leaf opens no public tunnel; binding beyond loopback exposes the port to that ne
 
 A page keeps its host and port in its directory's service record, so restarting,
 changing packages, and reviving keep the same URL. `--host` changes the hostname and
-keeps the port; serving refuses if another listener holds that port.
+keeps the port. `--port` chooses a specific port, restarting a running server in place
+when changed, and serving refuses if another listener already holds that port. Behind a
+reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
+`X-Forwarded-Host`, and `X-Forwarded-Prefix`; for path-mounted pages, the proxy must
+strip the mount prefix and send `X-Forwarded-Prefix` (proxies that strip the prefix
+without sending that header, such as `tailscale serve --set-path`, need one port per
+page instead).
 
 ## Unreachable URLs and `--host`
 

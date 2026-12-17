@@ -924,7 +924,7 @@ def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, se
 
 
 def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser, serve):
-    """At 390px under a finger, an On-Me `?` pin draws the same 26px paper face inside
+    """At 390px under a finger, an On Me pin draws the same 26px paper face inside
     a 44px tap target as a thread pin, so it clears copy directly below a decision
     heading rather than covering it with a 44px opaque box."""
     source = leaf_page(
@@ -956,6 +956,9 @@ def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser,
     expect(pin).to_have_attribute("data-lf-place", "pin")
     marker = pin.locator('.lf-margin-marker[data-lf-kinds="on-me"]')
     expect(marker).to_be_visible()
+    expect(marker.locator(".lf-margin-entry-icon")).to_have_attribute(
+        "data-lf-icon", "inbox"
+    )
     reading = pin_reading(page, "eu-west-ask")
     (entry,) = reading["entries"]
     covered = [word for word in reading["words"] if _meets(word, entry)]

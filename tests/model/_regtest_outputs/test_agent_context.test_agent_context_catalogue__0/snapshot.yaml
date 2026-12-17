@@ -22,8 +22,8 @@ budget_summary:
       handling_bytes: 355
       threads_bytes: 2
       events_bytes: 668
-  delivery_clauses_distinct_count: 32
-  delivery_clauses_distinct_total_chars: 11081
+  delivery_clauses_distinct_count: 33
+  delivery_clauses_distinct_total_chars: 11544
   typical_event_clause_chars:
     comment_untitled: 1782
     reply_titled: 1890
@@ -78,7 +78,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2484
-    turn_end_check_static_without_page_text: 7415
+    turn_end_check_static_without_page_text: 7412
 
 delivery_clauses_index:
   c01:
@@ -241,23 +241,29 @@ delivery_clauses_index:
     when: [always]
     opening: If the event asks for work, first post one line in its
   c29:
+    chars: 463
+    applies_to: [answering.reply]
+    when:
+      - {"required": ["discussed"]}
+    opening: The user's decisions in `discussed` are what their
+  c30:
     chars: 398
     applies_to: [answering.reply]
     when: [always]
     opening: Replies render as Markdown in a narrow card; keep points
-  c30:
+  c31:
     chars: 118
     applies_to: [answering.reply]
     when:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
-  c31:
+  c32:
     chars: 549
     applies_to: [answering.reply, answering.task]
     when:
       - {"required": ["on_hold"]}
     opening: Your to-dos in the batch's `on_hold` are on hold for
-  c32:
+  c33:
     chars: 573
     applies_to: [answering.task]
     when: [always]
@@ -534,16 +540,16 @@ fork_prompts:
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 667
-    answer_form: 576
+    answer_form: 573
     writer_system: 8507
-    total_static_chars: 7415
+    total_static_chars: 7412
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled
     unshown: work no page shows
     overtaken: a thread of yours the user would misread
   turn_end_check_answer_form: |-
-    Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title under 80 characters:
+    Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title short plain text:
     {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
   turn_end_check_page_block_sample: |-
     Page "Rollout plan" (<page>)

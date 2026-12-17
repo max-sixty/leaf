@@ -176,6 +176,12 @@ lf-playground > .lf-playground-controls {
       grid-row: 2;
     }
 
+    &:has(> aside) > footer.lf-playground-actions > .lf-playground-edited {
+      grid-column: 1 / -1;
+      inline-size: 0;
+      min-inline-size: 100%;
+    }
+
     &:has(> aside) > footer.lf-playground-actions > .lf-playground-unavailable {
       grid-column: 1 / -1;
       max-inline-size: 16rem;
@@ -713,6 +719,14 @@ lf-playground[controls="rail"] {
       }
     }
 
+    & > .lf-playground-edited {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: start;
+    }
+
     & > .lf-playground-unavailable {
       grid-column: 1 / -1;
       text-align: start;
@@ -729,7 +743,9 @@ lf-playground[controls="rail"] {
 .lf-playground-presets-list {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--lf-sp-1) var(--lf-sp-2);
+  /* Wrapped rows keep each preset's reach, which stands past its face under a
+     finger, clear of the row above it. */
+  gap: max(var(--lf-sp-1), 2 * var(--lf-reach-room)) var(--lf-sp-2);
 }
 
 lf-playground-preset {
@@ -772,6 +788,19 @@ lf-playground-output output {
       calc(var(--lf-key-badge-size) / 2 + 2px)
     )
     var(--lf-sp-2);
+}
+
+.lf-playground-edited {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--lf-sp-1) var(--lf-sp-2);
+  padding-block: calc(2 * var(--lf-reach-room));
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+  text-align: end;
 }
 
 .lf-playground-unavailable {

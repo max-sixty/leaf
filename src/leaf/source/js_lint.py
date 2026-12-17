@@ -17,9 +17,7 @@ from leaf.base.schema import ASSETS
 from leaf.source.css_lint import layout_class_re
 from leaf.source.resource_urls import javascript_language, javascript_nodes
 
-_SPELLED_KEY_RE = re.compile(r"(?:—|;)\s+(?:g\s+)?[^\s\daAI]\s+[a-z]+s\b")
 _VENDOR_IMPORT_RE = re.compile(r"(?:^|/)vendor/[^/]+\.js$")
-_WIDTH_MEDIA_RE = re.compile(r"(?:min-|max-)?(?:width|inline-size)\b", re.IGNORECASE)
 _RENDERING_GLOBALS = frozenset(
     {"requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"}
 )
@@ -98,15 +96,6 @@ def _string_value(node) -> str | None:
         raw = _text(node)
         return _decode_js_escapes(raw[1:-1]) if len(raw) >= 2 else ""
     return None
-
-
-def _template_text(node) -> str:
-    parts = [
-        _decode_js_escapes(_text(child))
-        for child in node.named_children
-        if child.type == "string_fragment"
-    ]
-    return "".join(parts)
 
 
 def _call_args(call_node) -> list:
@@ -396,19 +385,13 @@ def lint_js(
                 if any(c.type == "await" for c in node.children):
                     add("js-top-level-await", line)
 
-        # --- String and template checks (`js-layout-isolation`, `js-spelled-key`) ---
-        # `js-spelled-key`: a notice's or error's words name no key; the step they point
-        # to is a press the panel's field offers (`panel/field-readings.js`, `press`). The
-        # rule matches a dash or semicolon followed by a shortcut doing something ("— v
-        # shows them", "; g i resumes it"), past counts and articles ("— 3 changes").
+        # --- String and template checks (`js-layout-isolation`) ---
         if ntype == "string":
             val = _string_value(node)
             if val is not None:
                 if want("js-layout-isolation") and not opts.allow_layout_classes:
                     if m := layout_re.search(val):
                         add("js-layout-isolation", line, name=m.group(1))
-                if want("js-spelled-key") and _SPELLED_KEY_RE.search(val):
-                    add("js-spelled-key", line)
 
         elif ntype == "template_string":
             for child in node.named_children:
@@ -419,8 +402,6 @@ def lint_js(
                 if want("js-layout-isolation") and not opts.allow_layout_classes:
                     if m := layout_re.search(chunk):
                         add("js-layout-isolation", cline, name=m.group(1))
-                if want("js-spelled-key") and _SPELLED_KEY_RE.search(chunk):
-                    add("js-spelled-key", cline)
 
         # --- js-scroll-write (assignments) ---
         # A script moves a box through the scroll owners (`readings/landing-scroll.js`
@@ -468,12 +449,6 @@ def lint_js(
                     and want("js-widget-state")
                 ):
                     add("js-widget-state", line, name=prop_name)
-                if (
-                    obj_name == "Intl"
-                    and prop_name == "RelativeTimeFormat"
-                    and want("js-widget-time")
-                ):
-                    add("js-widget-time", line)
 
         # --- Bare identifier references ---
         elif ntype == "identifier" and _is_bare_identifier_ref(node):
@@ -619,29 +594,5 @@ def lint_js(
                         kind="attach-shadow",
                         name="attachShadow",
                     )
-                # Web Animations API `.animate([...], ...)` with array keyframes
-                if (
-                    prop_name == "animate"
-                    and args
-                    and args[0].type == "array"
-                    and want("js-widget-motion")
-                ):
-                    add("js-widget-motion", line)
-                # `matchMedia(...)` querying viewport width
-                if want("js-widget-viewport-width"):
-                    if (
-                        fn_ident == "matchMedia" and "matchMedia" not in declared_locals
-                    ) or (
-                        obj_name in ("window", "globalThis")
-                        and prop_name == "matchMedia"
-                    ):
-                        if args:
-                            q = _string_value(args[0]) or (
-                                _template_text(args[0])
-                                if args[0].type == "template_string"
-                                else ""
-                            )
-                            if _WIDTH_MEDIA_RE.search(q):
-                                add("js-widget-viewport-width", line, query=q)
 
     return findings

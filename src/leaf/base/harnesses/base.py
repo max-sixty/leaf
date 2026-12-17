@@ -35,8 +35,6 @@ HOOK_TIMEOUT_S = 20
 # What opens every nudge Leaf sends a session (`wake.wake_page`); the hooks module
 # draws the nudge's row by it.
 NUDGE_OPENING = "leaf wake: "
-# Cadence bounding in-place session-registry / RPC polling staleness.
-REGISTRY_READ_S = 1.0
 
 
 @dataclass(frozen=True)

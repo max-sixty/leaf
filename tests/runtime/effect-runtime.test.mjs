@@ -34,6 +34,7 @@ import {
   registerPageControl,
 } from "/runtime/base/page-controls.js";
 import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
+import { FloatingPanel } from "/runtime/panel/panel-host.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import {
@@ -49,10 +50,9 @@ import {
 import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { Presence } from "/runtime/state/presence.js";
-import { tabValue } from "/runtime/state/storage.js";
+import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState } from "../served.mjs";
 import "./boot.mjs";
-import { preference } from "/runtime/state/storage.js";
 import {
   documentStage,
   applicationRegionsPresented,
@@ -295,14 +295,22 @@ test("presentDocument claims every presenter at once and each paints once the sc
   assert.equal(painted, 1);
 });
 
-test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
-  const originalChrome = window.lfChrome;
-  window.lfChrome = {
-    rest: "row",
-    setRest(next) {
-      this.rest = next;
-    },
+const withLayoutRest = (t, layout) => {
+  const prior = document.documentElement.getAttribute("data-lf-layout");
+  const set = (next) => {
+    localStorage.removeItem("lf-chrome-rest");
+    if (next === null) document.documentElement.removeAttribute("data-lf-layout");
+    else document.documentElement.setAttribute("data-lf-layout", next);
+    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
+    return readAtom(chromeRest);
   };
+  t.after(() => void set(prior));
+  if (layout !== undefined) set(layout);
+  return set;
+};
+
+test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
+  withLayoutRest(t, "column");
   const liveCount = createStateAtom("initial-row-value");
   registerPageControl({
     key: "test:dynamic-atom-row",
@@ -313,6 +321,10 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     press: () => {},
   });
 
+  // The document's root draws the panel (panel-host.js); a chrome root stands for it here.
+  const container = document.createElement("div");
+  document.body.append(container);
+  const view = mountChrome(FloatingPanel, container, Atom.make({}));
   const panel = createFloatingPanel({
     pageSearchOpen: () => false,
     searchPageText: () => {},
@@ -341,21 +353,16 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
       leave: () => {},
     },
     resumeDraft: () => Promise.resolve(),
-    // No comment box stands in the panel's row here (comment-bar.js).
-    commentBox: Layer.empty,
     commentOnTarget: () => {},
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });
-  const container = document.createElement("div");
-  document.body.append(container);
   t.after(() => {
-    panel.host.remove();
+    view.close();
     container.remove();
-    window.lfChrome = originalChrome;
   });
 
-  panel.mount(container);
+  panel.mount();
   await new Promise((resolve) => setTimeout(resolve));
   panel.host.querySelector(".lf-fp-leaf")?.click();
   await new Promise((resolve) => setTimeout(resolve));
@@ -485,6 +492,15 @@ test("a write shows at once to a reader in the same batch", (t) => {
     assert.equal(readAtom(choice), "summary");
   });
   assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
+});
+
+test("chromeRest defaults to row only for column-only layouts and mark otherwise", (t) => {
+  const readDefault = withLayoutRest(t);
+  assert.equal(readDefault("column"), "row");
+  assert.equal(readDefault("workspace"), "mark");
+  assert.equal(readDefault("column workspace"), "mark");
+  assert.equal(readDefault("workspace column"), "mark");
+  assert.equal(readDefault(null), "mark");
 });
 
 test("background service layers use MixedScheduler('async') while mountRoot keeps MixedScheduler('sync')", async (t) => {

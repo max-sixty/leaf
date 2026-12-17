@@ -87,8 +87,7 @@ from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, is_open, on
 from leaf.log.events import taken_back, unshown
 from leaf.log.thread_context import thread_ids, thread_names
-from leaf.source.passages import fitted
-from leaf.source.registry.kernel import wait_limit
+from leaf.source.passages import collapse
 
 # What `task create` takes for the page as a whole; any other id names a widget or an
 # element of the page.
@@ -107,7 +106,7 @@ def task_fields(
         fields["state"] = state
     if text is not None:
         if state == "on_hold":
-            fields["waiting_on"] = fitted(text, wait_limit())
+            fields["waiting_on"] = collapse(text)
         else:
             fields["detail"] = text
     if gates:

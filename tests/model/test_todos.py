@@ -427,13 +427,23 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     assert (skipped.code, skipped.severity) == ("plan-depth", "advice")
     [step] = state_json(page_dir)["plan"]["steps"]
     assert (step["title"], step["steps"]) == ("Tidy up", [])
+    # An empty heading (with no steps under it yet) is accepted and stands as waiting (0 of 0).
+    written(plan([{"depth": 0, "title": "Later phase"}]))
+    [empty_goal] = state_json(page_dir)["plan"]["steps"]
+    assert (
+        empty_goal["title"],
+        empty_goal["next_actor"],
+        empty_goal["state"],
+        empty_goal["reason"],
+        empty_goal["outcome"],
+        empty_goal["done"],
+        empty_goal["total"],
+        empty_goal["steps"],
+    ) == ("Later phase", "agent", "waiting", None, None, 0, 0, [])
+
     todos_before = len(titles(page_dir))
     for steps, code in (
         ([{"depth": 0, "item": "no-such-item"}], "unknown-plan-item"),
-        (
-            [{"depth": 0, "todo": "Opens nothing"}, {"depth": 0, "title": "Alone"}],
-            "plan-empty-heading",
-        ),
         (
             [{"depth": depth, "title": "Deep"} for depth in range(9)]
             + [{"depth": 9, "item": left["id"]}],
@@ -496,6 +506,71 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     assert (goal["outcome"], goal["done"], goal["total"]) == ("failed", 1, 1)
 
 
+def test_a_heading_over_dropped_records_reads_dropped_while_an_empty_heading_waits(
+    task_log,
+):
+    """A heading with no steps stands waiting on the agent, while a heading whose
+    steps all name records no longer in the inventory reads dropped."""
+    append, log = task_log
+    gone = append("todo", subject={"kind": "page"}, title="Removed step")["id"]
+
+    def standing(steps, records=()):
+        append("plan", steps=steps)
+        reading = plans_model.plan_reading(log, set(), list(records))
+        assert reading is not None
+        [goal] = reading["steps"]
+        return (
+            goal["state"],
+            goal["outcome"],
+            goal["next_actor"],
+            goal["done"],
+            goal["total"],
+        )
+
+    assert standing([{"depth": 0, "title": "Later phase"}]) == (
+        "waiting",
+        None,
+        "agent",
+        0,
+        0,
+    )
+    assert standing([{"depth": 0, "title": "Ship it"}, {"depth": 1, "item": gone}]) == (
+        "done",
+        "dropped",
+        None,
+        0,
+        0,
+    )
+    assert standing(
+        [
+            {"depth": 0, "title": "Outer"},
+            {"depth": 1, "title": "Inner"},
+            {"depth": 2, "item": gone},
+        ]
+    ) == ("done", "dropped", None, 0, 0)
+    assert standing(
+        [
+            {"depth": 0, "title": "Mixed"},
+            {"depth": 1, "title": "Later"},
+            {"depth": 1, "item": gone},
+        ]
+    ) == ("waiting", None, "agent", 0, 1)
+    done_todo = append("todo", subject={"kind": "page"}, title="Done step")
+    append("task_status", item=done_todo["id"], state="done", detail="Finished")
+    assert standing(
+        [
+            {"depth": 0, "title": "Mixed"},
+            {"depth": 1, "item": done_todo["id"]},
+            {"depth": 1, "title": "Later"},
+        ],
+        [
+            record
+            for record in todos_model.TodoReading(log).todos
+            if record["id"] == done_todo["id"]
+        ],
+    ) == ("waiting", None, "agent", 1, 2)
+
+
 def test_a_plan_step_may_name_an_update_the_agent_owes(page_dir):
     """An update the user handed over is an obligation on the agent's list, so a step
     naming its id is admitted and reads where that update stands."""
@@ -542,27 +617,20 @@ def test_a_plan_step_stands_where_its_todo_does_past_the_turn_that_started_it(
     assert step["start"]["text"] == "Cutting it"
 
 
-def test_a_long_todo_or_plan_step_title_is_fitted_rather_than_refused(page_dir):
-    """A long title breaks nothing, so a to-do's or a plan step's is fitted as a
-    thread's is, and the command says what it was cut to, rather than refusing the
-    reply or plan it rides on."""
+def test_a_long_todo_or_plan_step_title_is_preserved_without_truncation(page_dir):
+    """A long title is collapsed onto one line and stored whole without truncation or
+    advice on `task create`, `thread reply --todo`, and `task plan`."""
     publish(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Hm."},
     )
     words = "Check the snapshot diffs " * 5
-    fitted = thread_model.fit_title(words)
-    assert len(" ".join(words.split())) > len(fitted)
+    expected = " ".join(words.split())
 
-    def cut(result) -> dict:
-        record = written(result)
-        assert "title-fitted" in {finding["code"] for finding in record.pop("findings")}
-        return record
-
-    created = cut(leaf("task", "create", page_dir, "page", "--title", words))
-    assert created["title"] == fitted
-    answered = cut(
+    created = written(leaf("task", "create", page_dir, "page", "--title", words))
+    assert created["title"] == expected
+    answered = written(
         leaf(
             "thread",
             "reply",
@@ -574,15 +642,15 @@ def test_a_long_todo_or_plan_step_title_is_fitted_rather_than_refused(page_dir):
             words,
         )
     )
-    assert answered["todo"] == {"title": fitted}
+    assert answered["todo"] == {"title": expected}
     outline = page_dir.parent / "plan.json"
     outline.write_text(
         json.dumps([{"depth": 0, "title": words}, {"depth": 1, "todo": words}])
     )
-    planned = cut(leaf("task", "plan", page_dir, "--file", outline))
+    planned = written(leaf("task", "plan", page_dir, "--file", outline))
     heading, step = planned["steps"]
-    assert heading["title"] == fitted
-    assert titles(page_dir)[step["item"]] == fitted
+    assert heading["title"] == expected
+    assert titles(page_dir)[step["item"]] == expected
 
 
 def test_the_door_refuses_a_todo_off_the_page_and_an_outcome_twice(page_dir):
@@ -614,7 +682,6 @@ def test_the_door_refuses_a_todo_off_the_page_and_an_outcome_twice(page_dir):
     for invalid in (
         {"author": "user"},
         {"title": "Two\nlines"},
-        {"title": "x" * 81},
         {"subject": {"kind": "thread", "id": "missing-thread"}},
         {"subject": {"kind": "widget", "id": "s-1"}},
     ):
@@ -1064,9 +1131,10 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
             for record in open_todos(state_json(page_dir))
         }
 
+    full_wait = "its review by the release team and then CI"
     assert waits() == {
         held["id"]: "Whose Words",
-        created["id"]: "its review by the release…",
+        created["id"]: full_wait,
     }
 
     # Every delivery from the page lists what is on hold, whatever its input, and an
@@ -1081,7 +1149,7 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         {
             "id": created["id"],
             "text": "Merge the change",
-            "waiting_on": "its review by the release…",
+            "waiting_on": full_wait,
         },
     ]
     [event] = batch["events"]
@@ -1113,11 +1181,11 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     [heading] = state_json(page_dir)["plan"]["steps"]
     assert (heading["state"], heading["waiting_on"]) == (
         "on_hold",
-        "its review by the release…",
+        full_wait,
     )
     assert steps() == {
         held["id"]: ("on_hold", "Whose Words"),
-        created["id"]: ("on_hold", "its review by the release…"),
+        created["id"]: ("on_hold", full_wait),
     }
 
     written(
@@ -1126,7 +1194,7 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     declare_open(page_dir)
     assert waits() == {
         held["id"]: None,
-        created["id"]: "its review by the release…",
+        created["id"]: full_wait,
     }
     assert [item["id"] for item in comment_batch(page_dir)["on_hold"]] == [
         created["id"]
@@ -1815,6 +1883,8 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     [waiting] = delivered_words["waiting"]
     assert waiting["id"] == "widget:store"
     assert waiting["text"].startswith("Which store should own sessions?")
+    # Their words hold the choice off On Me until the agent answers, which returns it.
+    assert delivered_words["discussed"] == [waiting]
     written(
         leaf(
             "thread",

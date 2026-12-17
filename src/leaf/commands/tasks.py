@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from leaf.agents.presence import read_work
-from leaf.agents.thread import agent_title
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
@@ -23,6 +22,7 @@ from leaf.records.revisioning import activate_source
 from leaf.records.todos import PAGE_SUBJECT, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
+from leaf.source.passages import collapse
 
 
 def _state(status: str) -> str:
@@ -45,11 +45,10 @@ def cmd_create(
     `cmd_status`); the `todo` record.
 
     `text` is required for `running` (the working status line; appends `todo` and
-    `start` atomically in the same transaction) and `on-hold` (`waiting_on`, fitted to
-    `wait_limit`), and forbidden for `active` and `later`. `gates`, when non-empty,
-    names widget obligations (`widget:<id>`) gated off On Me until this to-do ends.
-    A thread attachment supplies discussion context without making a reply complete
-    the task. A long title or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
+    `start` atomically in the same transaction) and `on-hold` (`waiting_on`), and
+    forbidden for `active` and `later`. `gates`, when non-empty, names widget
+    obligations (`widget:<id>`) gated off On Me until this to-do ends. A thread
+    attachment supplies discussion context without making a reply complete the task."""
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         named = (
@@ -72,7 +71,7 @@ def cmd_create(
             "kind": "todo",
             "author": "agent",
             "subject": named,
-            "title": agent_title(title),
+            "title": collapse(title),
             **task_fields(state, None if status == "running" else text, gates),
         }
         if status == "running":
@@ -162,8 +161,8 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
     """Write `steps` as the page's plan; the record. Each step written as `todo` opens
     a to-do with that title on the page in state `later`, which the plan
     names by its id; the to-dos and the plan land together or not at all
-    (`append_all_admitted`). A long title is fitted (`thread.agent_title`), and a step
-    that skips a level is noted (`plans.skipped_levels`)."""
+    (`append_all_admitted`). A step that skips a level is noted
+    (`plans.skipped_levels`)."""
 
     # A step naming an item too says two things, so it goes to the door as written,
     # as does a plan that isn't a list, and the door says what is wrong.
@@ -179,7 +178,7 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
             kept = {key: value for key, value in step.items() if key != "todo"}
             return {**kept, "item": next(ids)}
         if isinstance(step, dict) and isinstance(step.get("title"), str):
-            return {**step, "title": agent_title(step["title"])}
+            return {**step, "title": collapse(step["title"])}
         return step
 
     with PageTransaction(page_dir) as page:
@@ -193,7 +192,7 @@ def cmd_plan(page_dir: Path, steps: list) -> dict:
                     "author": "agent",
                     "id": new_event_id([*page.events, *todos]),
                     "subject": {"kind": "page"},
-                    "title": agent_title(step["todo"]),
+                    "title": collapse(step["todo"]),
                     "state": "later",
                 }
             )

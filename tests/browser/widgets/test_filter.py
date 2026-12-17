@@ -19,7 +19,8 @@ def test_filter_combines_fields_and_search_without_closing_rows(browser, serve):
     reply = page.get_by_text("Check the formatting before posting.")
     expect(reply).to_be_visible()
 
-    page.get_by_role("radio", name="Merged").click()
+    page.get_by_role("button", name="Filter by Status").click()
+    page.get_by_role("checkbox", name=re.compile(r"Merged")).click()
     expect(page.get_by_text("2 of 4")).to_be_visible()
     expect(reply).to_be_hidden()
     branches = page.get_by_role("heading", name="Worktrunk branches")
@@ -65,7 +66,7 @@ def test_following_a_link_reveals_a_row_without_losing_the_search(browser, serve
     expect(notes).to_be_hidden()
 
 
-def test_filter_caps_first_field_pills_and_supports_multiselect_menus_without_shift(
+def test_filter_renders_every_field_as_a_multiselect_menu_in_authored_order(
     browser, serve
 ):
     four_values = "".join(
@@ -87,8 +88,8 @@ def test_filter_caps_first_field_pills_and_supports_multiselect_menus_without_sh
     )
 
     four = page.locator("#four")
-    expect(four.get_by_role("radiogroup", name="Status")).to_be_visible()
-    expect(four.get_by_role("radio")).to_have_count(5)
+    expect(four.get_by_role("radiogroup")).to_have_count(0)
+    expect(four.get_by_role("button", name="Filter by Status")).to_be_visible()
     expect(four.get_by_role("button", name="Filter by Kind")).to_be_visible()
 
     five = page.locator("#five")
@@ -107,6 +108,13 @@ def test_filter_caps_first_field_pills_and_supports_multiselect_menus_without_sh
     reason_btn.click()
     menu = five.get_by_role("group", name="Filter by Reason")
     expect(menu).to_be_visible()
+    assert menu.locator(".lf-filter-menu-val").all_inner_texts() == [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5",
+    ]
     menu.get_by_role("checkbox", name=re.compile(r"R1")).click()
     menu.get_by_role("checkbox", name=re.compile(r"R2")).click()
     expect(five.get_by_text("2 of 5")).to_be_visible()
@@ -143,11 +151,10 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
     page = open_page(browser, serve(leaf_page("Selectable filter", options_html)))
     flt = page.locator("#pick-filter")
 
-    # Direct <lf-options> is filtered via FilterShare (sibling header stays visible and uncounted),
-    # and Selected/Unselected toggles avoid placing a second "All" beside the first-field pills.
+    # Direct <lf-options> is filtered via FilterShare (sibling header stays visible and uncounted).
     expect(flt.get_by_text("4 of 4 · 2 selected")).to_be_visible()
     expect(flt.locator("header.cols")).to_be_visible()
-    expect(flt.get_by_role("radio", name="All", exact=True)).to_have_count(1)
+    expect(flt.get_by_role("button", name="Filter by Reason")).to_be_visible()
     unselected = flt.get_by_role("button", name="Unselected")
     expect(unselected).to_be_visible()
 
@@ -181,7 +188,8 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
 
     # Toggle Unselected back off, filter to unused, and reveal #opt-4 via anchor link.
     unselected.click()
-    flt.get_by_role("radio", name="unused").click()
+    flt.get_by_role("button", name="Filter by Reason").click()
+    flt.get_by_role("checkbox", name=re.compile(r"unused")).click()
     expect(flt.get_by_text("2 of 4 · 3 selected")).to_be_visible()
     expect(page.locator("#opt-4")).to_be_hidden()
     page.get_by_role("link", name="Jump to Delta").click()
@@ -225,8 +233,7 @@ def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
 
     fd = page.locator("#f-details")
     expect(fd.get_by_role("status")).to_have_text("2 of 2")
-    expect(fd.get_by_role("radio", name="Open")).to_be_visible()
-    expect(fd.get_by_role("radio", name="Done")).to_be_visible()
+    expect(fd.get_by_role("button", name="Filter by Status")).to_be_visible()
     expect(fd.get_by_role("button", name="Selected")).to_have_count(0)
     fd.get_by_role("searchbox", name="Search").fill("second")
     expect(fd.get_by_role("status")).to_have_text("1 of 2")
@@ -235,9 +242,10 @@ def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
 
     fg = page.locator("#f-groups")
     expect(fg.get_by_role("status")).to_have_text("2 of 2")
-    expect(fg.get_by_role("radio", name="Open")).to_be_visible()
+    expect(fg.get_by_role("button", name="Filter by Status")).to_be_visible()
     expect(fg.get_by_role("button", name="Selected")).to_have_count(0)
-    fg.get_by_role("radio", name="Done").click()
+    fg.get_by_role("button", name="Filter by Status").click()
+    fg.get_by_role("checkbox", name=re.compile(r"Done")).click()
     expect(fg.get_by_role("status")).to_have_text("1 of 2")
     expect(page.locator("#g2")).to_be_hidden()
     expect(page.locator("#g3")).to_be_visible()
@@ -436,9 +444,11 @@ def test_a_row_revealed_in_a_nested_filter_leaves_the_outer_filter_alone(
     )
     outer = page.locator("#outer")
     inner = page.locator("#inner")
-    outer.get_by_role("radio", name="Open").click()
+    outer.get_by_role("button", name="Filter by Status").click()
+    outer.get_by_role("checkbox", name=re.compile(r"Open")).click()
     expect(outer.get_by_role("status").first).to_have_text("1 of 2")
-    inner.get_by_role("radio", name="b").click()
+    inner.get_by_role("button", name="Filter by Kind").click()
+    inner.get_by_role("checkbox", name=re.compile(r"\bb\b")).click()
     hidden = inner.locator("[data-lf-filter-hidden]")
     expect(hidden).to_have_count(1)
     page.get_by_role("link", name="Go to inner a").click()

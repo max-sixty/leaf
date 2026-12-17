@@ -4566,6 +4566,178 @@ def test_a_stated_host_is_a_hostname_or_ip_and_nothing_else(page_dir):
     assert server_model.page_access(page_dir, host="fd7a:115c:a1e0::1")["bind"] == "::"
 
 
+def test_a_stated_port_preserves_recorded_access_and_refuses_occupied_port(
+    page_dir, monkeypatch
+):
+    """`--port` updates only the port when a service record already exists
+    (preserving recorded loopback or SSH bindings and lifetime), while `--host`
+    preserves a recorded port; temporary serves also refuse an occupied port."""
+    monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
+    recorded = {
+        "host": "127.0.0.1",
+        "bind": "127.0.0.1",
+        "port": 41234,
+        "enabled": True,
+        "lifetime": "persistent",
+    }
+    write_record(page_dir / "service.json", recorded)
+    re_ported = server_model.page_access(page_dir, port=41235)
+    assert re_ported.items() >= {**recorded, "port": 41235}.items()
+
+    re_hosted = server_model.page_access(page_dir, host="devbox.corp.example")
+    assert re_hosted["port"] == 41234
+    assert (re_hosted["host"], re_hosted["bind"]) == ("devbox.corp.example", "::")
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied:
+        occupied.bind(("127.0.0.1", 0))
+        occupied.listen()
+        busy_port = occupied.getsockname()[1]
+        with pytest.raises(Refused, match=r"can't serve"):
+            hosting_model.cmd_serve_temporary(page_dir, port=busy_port)
+
+
+def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(page_dir):
+    """A reverse proxy on loopback (including IPv4-mapped `::ffff:127.0.0.1` over a
+    dual-stack `::` listener) may supply `X-Forwarded-Proto`, `X-Forwarded-Host`,
+    and `X-Forwarded-Prefix` so one page server answers both direct `:port` traffic
+    and proxied HTTPS path-mounted URLs; HTTPS issues a distinct `__Secure-` cookie
+    so direct `http://host:port` pages on the same host keep working, and
+    non-loopback peers are ignored."""
+    publish(page_dir, PAGE)
+
+    bind = "::" if socket.has_dualstack_ipv6() else "127.0.0.1"
+    endpoint = http_model.page_endpoint(page_dir, TOKEN)
+    with running_http_server(
+        hosting_model.LeafHTTPServer((bind, 0), endpoint)
+    ) as httpd:
+        port = httpd.server_address[1]
+
+        def request(method, path, headers=None, body=b""):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=STATED_TIMEOUT)
+            try:
+                conn.request(method, path, body=body, headers=headers or {})
+                resp = conn.getresponse()
+                return (
+                    resp.status,
+                    {k.lower(): v for k, v in resp.getheaders()},
+                    resp.read(),
+                )
+            finally:
+                conn.close()
+
+        proxied = {
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": "leaf.maxroos.com",
+            "X-Forwarded-Prefix": "/triage/",
+        }
+        status, headers, body = request("GET", f"/?t={TOKEN}", headers=proxied)
+        assert status == 200
+        text = body.decode("utf-8")
+        assert '<link rel="canonical" href="/triage/" data-lf-runtime>' in text
+        assert f'data-lf-share-url="https://leaf.maxroos.com/triage/?t={TOKEN}"' in text
+        https_cookie = headers.get("set-cookie", "")
+        base_name = http_security_model.key_cookie_name(TOKEN)
+        secure_name = f"__Secure-{base_name}"
+        assert https_cookie.startswith(f"{secure_name}={TOKEN};")
+        assert "HttpOnly; SameSite=Strict; Secure" in https_cookie
+        assert "SameSite=None" not in https_cookie
+
+        # The `__Secure-` cookie authorizes proxied requests without `?t=`, and
+        # state responses scope version URLs under the forwarded prefix.
+        status, _, state_body = request(
+            "GET",
+            "/api/state",
+            headers={**proxied, "Cookie": f"{secure_name}={TOKEN}"},
+        )
+        assert status == 200
+        assert (
+            json.loads(state_body)["versions"][0]["url"] == "/triage/versions/v1.html"
+        )
+
+        # Direct `:port` traffic on the same server stays unprefixed and uses the
+        # non-Secure base cookie name so direct HTTP tabs on the same host keep working.
+        status, direct_headers, direct_body = request("GET", f"/?t={TOKEN}")
+        assert status == 200
+        assert '<link rel="canonical" href="/" data-lf-runtime>' in direct_body.decode(
+            "utf-8"
+        )
+        http_cookie = direct_headers.get("set-cookie", "")
+        assert http_cookie.startswith(f"{base_name}={TOKEN};")
+        assert "Secure" not in http_cookie
+        status, _, _ = request(
+            "GET", "/api/state", headers={"Cookie": f"{base_name}={TOKEN}"}
+        )
+        assert status == 200
+
+        # Same-origin gate compares against the forwarded scheme + host.
+        status_ok, _, _ = request(
+            "POST",
+            f"/api/llm?t={TOKEN}",
+            headers={**proxied, "Origin": "https://leaf.maxroos.com"},
+            body=b"not-json",
+        )
+        assert status_ok == 400
+        status_bad, _, bad_origin_body = request(
+            "POST",
+            f"/api/llm?t={TOKEN}",
+            headers={**proxied, "Origin": f"http://127.0.0.1:{port}"},
+            body=b"not-json",
+        )
+        assert status_bad == 403
+        assert b"this page's origin" in bad_origin_body
+
+        # Protocol-relative prefix is ignored rather than emitting `href="//evil.com/"`.
+        status, _, proto_rel_body = request(
+            "GET",
+            f"/?t={TOKEN}",
+            headers={"X-Forwarded-Prefix": "//evil.com"},
+        )
+        assert status == 200
+        assert '<link rel="canonical" href="/" data-lf-runtime>' in (
+            proto_rel_body.decode("utf-8")
+        )
+
+    # Non-loopback TCP peers cannot spoof forwarded scheme, host, or prefix.
+    app = http_model.page_app(
+        endpoint, SimpleNamespace(server_id="s1", on_admitted=None)
+    )
+    remote_scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/",
+        "raw_path": b"/",
+        "query_string": f"t={TOKEN}".encode(),
+        "headers": [
+            (b"host", b"127.0.0.1:8000"),
+            (b"x-forwarded-proto", b"https"),
+            (b"x-forwarded-host", b"spoof.example"),
+            (b"x-forwarded-prefix", b"/spoof"),
+        ],
+        "client": ("10.0.0.5", 44444),
+        "server": ("127.0.0.1", 8000),
+    }
+    sent: list[dict] = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    anyio.run(app, remote_scope, receive, send)
+    start = next(msg for msg in sent if msg["type"] == "http.response.start")
+    response_headers = {k.decode().lower(): v.decode() for k, v in start["headers"]}
+    remote_html = b"".join(
+        msg.get("body", b"") for msg in sent if msg["type"] == "http.response.body"
+    ).decode("utf-8")
+    assert '<link rel="canonical" href="/" data-lf-runtime>' in remote_html
+    assert f'data-lf-share-url="http://127.0.0.1:8000/?t={TOKEN}"' in remote_html
+    assert "Secure" not in response_headers.get("set-cookie", "")
+
+
 @pytest.mark.parametrize("bind", ["127.0.0.1", "::"])
 def test_server_bind_failure_preserves_the_real_socket_error(
     page_dir, monkeypatch, bind

@@ -202,7 +202,6 @@ def _page_findings(context: _PageContext) -> list[Finding]:
     found += context.devtools.findings()
     found += map(Finding.read, retired)
     found += context.unsettled
-    found += (Finding.read(block) for block in evaluate_probe(page, "uncolouredCode"))
     found += _unreduced_motion(page)
     return found
 
@@ -461,9 +460,8 @@ def swept_faults(samples) -> list[Finding]:
     """Sideways overflow, misplaced boxes and clipped content, clipped controls and
     covered words across the gate's geometry samples, with the widths each run spans
     and what it reads at the narrowest. Whether each fails the check is its code's
-    (`findings._TEXT`): a control cut off at 400px is as far out of reach as one cut
-    off at 540px, while a page that scrolls sideways or a box set past the column or
-    its frame leaves every word in reach, so the author decides them.
+    (`findings._TEXT`): a clipped control refuses the version at every width, while
+    the geometry and overlap readings report as advice for the author to judge.
 
     `samples` are (width, `geometryReading`) pairs, two at the desktop's width, read as
     the page loaded and again in the sweep (`version._render_version_attempt`). A fault any
@@ -497,8 +495,7 @@ def swept_faults(samples) -> list[Finding]:
 
 
 def squeezed_advice(readings) -> list[Finding]:
-    """Advice naming each table that scrolls sideways with a cell wrapped, and each table
-    that breaks a short name inside itself (`brokenNames`).
+    """Advice naming each table that scrolls sideways with a cell wrapped.
 
     The sweep is the reading's only home, and it takes in the desktop's width.
     Advice rather than a failure because the box still scrolls and every word in it
@@ -510,7 +507,7 @@ def squeezed_advice(readings) -> list[Finding]:
     columns at phone widths, which a phone reader then missed."""
     return _swept(
         readings,
-        lambda reading: _keyed([*reading["squeezed"], *reading["broken"]]),
+        lambda reading: _keyed(reading["squeezed"]),
     )
 
 

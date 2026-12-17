@@ -665,8 +665,12 @@ export function misplacedBoxes() {
   const boxKind = (el) => {
     if (isSVG(el)) return el.ownerSVGElement ? { kind: "svg-child" } : {};
     if (!isInlineFlow(el)) return {};
-    let holder = el.parentElement;
-    while (holder && isInlineFlow(holder)) holder = holder.parentElement;
+    let holder = renderedParent(el);
+    while (
+      holder &&
+      (isInlineFlow(holder) || getComputedStyle(holder).display === "contents")
+    )
+      holder = renderedParent(holder);
     const hs = holder && getComputedStyle(holder);
     const room =
       holder && hs

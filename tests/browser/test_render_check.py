@@ -4406,6 +4406,7 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
   https://example.com/a-very-long-unwrapped-link-segment-past-the-column-edge</a></p>
 <p><a id="nowrap-child" href="#"><code style="white-space: nowrap">unbroken-token-inside-inline-code-past-the-column-edge-here</code></a></p>
 <p><a id="link-with-icon" href="#" style="white-space: nowrap">https://example.com/unwrapped-link-with-a-trailing-icon-past-column <svg width="14" height="14"></svg></a></p>
+<div style="display: contents"><a id="contents-link" href="#" style="white-space: nowrap">https://example.com/unwrapped-link-inside-display-contents-past-col <svg width="14" height="14"></svg></a></div>
 <p><a id="img-link" href="#"><img style="width: 900px; height: 20px; max-width: none"></a></p>
 <p><span id="inline-block-wrap"><span style="display: inline-block; width: 900px">x</span></span></p>
 <p><a id="nested-atomic" href="#"><span style="display: inline"><canvas width="900" height="20" style="max-width: none; width: 900px"></canvas></span></a></p>
@@ -4434,6 +4435,7 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
         "<a id=long-link>": (None, "inline", None),
         "<a id=nowrap-child>": (None, "inline", None),
         "<a id=link-with-icon>": (None, "inline", None),
+        "<a id=contents-link>": (None, "inline", None),
         "<a id=img-link>": (None, "inline-child", "<img> in <a id=img-link>"),
         "<span id=inline-block-wrap>": (
             None,

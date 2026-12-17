@@ -153,7 +153,7 @@ def test_a_turn_whose_stream_drops_is_stopped_and_its_move_given_a_failure_answe
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
     assert activity["state"] != "running"
-    assert activity["owed_answers"] == []
+    assert activity["obligations"] == []
 
 
 def test_closing_the_harness_waits_for_each_turn_to_fail_its_move(
@@ -563,7 +563,7 @@ def test_a_follower_fault_of_any_shape_still_releases_its_website_turn(
     assert claim_record_3["turn_closed"] is not None
     activity = activity_reading(page_dir)
     assert activity["state"] != "running"
-    assert activity["owed_answers"] == []
+    assert activity["obligations"] == []
     assert socket.closed
     logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     [completed] = [

@@ -449,7 +449,7 @@
         },
         "ts": { "type": ["string", "null"] },
         "next_transition_at": { "type": ["string", "null"] },
-        "owed_answers": {
+        "obligations": {
           "description": "The ids of the update records whose next actor is the agent: the answers it owes (`activity.canonical_activity`).",
           "type": "array",
           "items": { "type": "string" }
@@ -467,7 +467,7 @@
         "counts",
         "ts",
         "next_transition_at",
-        "owed_answers"
+        "obligations"
       ],
       "additionalProperties": false
     },
@@ -653,12 +653,12 @@
         "reason": { "$ref": "#/$defs/WorkReason" },
         "outcome": { "$ref": "#/$defs/Outcome" },
         "item": {
-          "description": "The obligation the step names, by its id and its source's kind; for one gone from the inventory, the kind its id spells, an update's where it spells none. Null on a heading.",
+          "description": "The obligation the step names, by its id and its side: a `question` the user answers or a `task` the agent owes. Null on a heading.",
           "anyOf": [
             {
               "type": "object",
               "properties": {
-                "kind": { "enum": ["widget", "message", "update", "todo"] },
+                "kind": { "enum": ["question", "task"] },
                 "id": { "type": "string" }
               },
               "required": ["kind", "id"],
@@ -1152,7 +1152,7 @@
           "type": ["string", "null"]
         },
         "following": {
-          "description": "The page directory and id of the to-do this one waits for.",
+          "description": "The page directory and task id of the to-do this one waits for.",
           "$ref": "leaf:event/task_status#/properties/following"
         },
         "waiting_on": {

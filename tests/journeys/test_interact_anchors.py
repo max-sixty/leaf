@@ -216,7 +216,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
             "emoji": "✂️",
         },
     )
-    before = state_json(page_dir)["activity"]["owed_answers"]
+    before = state_json(page_dir)["activity"]["obligations"]
     assert before
     messages = [
         e
@@ -242,7 +242,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         assert threads[roots[quote]["id"]]["anchor"] == {"section": "labels"}
     assert threads[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
     assert threads[closed["id"]]["anchor"] == closed["anchor"]
-    assert state["activity"]["owed_answers"] == before
+    assert state["activity"]["obligations"] == before
     events = events_model.read_events(page_dir)
     moves = [e for e in events if e["kind"] == "reanchor"]
     assert {e["thread"] for e in moves} == {

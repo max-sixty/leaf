@@ -62,7 +62,7 @@ def with_state(answer: dict, state: dict, sent: dict) -> dict:
     if answer["ok"]:
         answer = {
             **answer,
-            "needs_reply": answer["event"]["id"] in state["activity"]["owed_answers"],
+            "needs_reply": answer["event"]["id"] in state["activity"]["obligations"],
         }
     return {**answer, "state": sent}
 

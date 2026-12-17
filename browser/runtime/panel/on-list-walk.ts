@@ -272,9 +272,7 @@ const namedIn = (step: PlanStep): string[] => [
   ...step.steps.flatMap(namedIn),
 ];
 const givesUser = (step: PlanStep): boolean =>
-  step.item?.kind === "widget" ||
-  step.item?.kind === "message" ||
-  step.steps.some(givesUser);
+  step.item?.kind === "question" || step.steps.some(givesUser);
 
 // The whole page's list, which a tally's Next On Me, walking one region, is not. The
 // same shape as the thread walk: it moves the user from item to item rather than down

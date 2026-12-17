@@ -1324,7 +1324,7 @@ def owed(state):
     """The answers one agent-facing state still owes, each the workflow of the input
     its record names, with the record's id as `obligation` and the owed `answer`.
 
-    `activity.owed_answers` names each by its record's id beside its answer, so this
+    `activity.obligations` names each by its record's id beside its answer, so this
     is the join an agent makes to reach where a move stands or its subject.
     """
     records = {item["id"]: item for item in state["obligations"]}
@@ -1335,13 +1335,13 @@ def owed(state):
             "obligation": entry["id"],
             "answer": entry["answer"],
         }
-        for entry in state["activity"]["owed_answers"]
+        for entry in state["activity"]["obligations"]
     ]
 
 
 def activity_reading(page_dir, now: str | None = None) -> dict:
     """The page's activity as the server folds it (`activity.canonical_activity`), each
-    owed answer (`owed_answers`) whole: the workflow of its update with the record's id
+    owed answer (`obligations`) whole: the workflow of its update with the record's id
     and the answer, where the served state lists the record ids alone and `page state`
     prints each id beside its answer."""
     events = events_model.read_events(page_dir)
@@ -1349,12 +1349,12 @@ def activity_reading(page_dir, now: str | None = None) -> dict:
 
 
 def owed_answers(page_dir):
-    """The answers the page's agent owes (`activity.owed_answers`), as the hooks and
+    """The answers the page's agent owes (`activity.obligations`), as the hooks and
     `leaf page close` read them: each the workflow of the input its record names, with
     the record's id as `obligation` and the owed `answer`."""
     from leaf.agents.presence import read_work
 
-    return read_work(page_dir, events_model.read_events(page_dir)).owed_answers
+    return read_work(page_dir, events_model.read_events(page_dir)).obligations
 
 
 # A question and the accept that answers it, written as a stored log holds them:

@@ -224,7 +224,7 @@ to-dos) as given rather than rebuilding from events. Each row names its `id` and
 co-located `also` obligations; each `obligations` entry carries `prompt`, `answer`,
 `next_actor`, `state` (`waiting`, `running`, `stalled`, `later`, `on_hold`, `ended`),
 `reason` (e.g. `stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted`
-finished items). `activity.owed_answers` lists owed answers with usable `ref` or page
+finished items). `activity.obligations` lists owed answers with usable `ref` or page
 `action` id (`authoring-revisions.md`, "Honor user state") for recovery when no delivery
 is at hand; unsent drafts and tabs on older revisions are omitted. `leaf page state` sets
 `source.error` whenever `index.html` is invalid or missing; check `source` before treating

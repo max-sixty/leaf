@@ -28,7 +28,7 @@ from leaf.records import transaction as transaction_model
 
 
 def _owed_answers(page_dir, reading):
-    """The answers `reading` (`blocking_answers` or `turn_answers`) holds the
+    """The answers `reading` (`blocking_obligations` or `turn_obligations`) holds the
     agent to, by input and operation, with the delivery's reference left off."""
     work = read_work(page_dir, events_model.read_events(page_dir))
     state = work.activity_state()
@@ -69,7 +69,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
         (item["input"], item["obligation"]) for item in state["workflows"]
     ) == sorted([(first["id"], record["id"]), (second["id"], record["id"])])
     assert [row["id"] for row in state["on_lists"]["on_agent"]] == [record["id"]]
-    assert [item["id"] for item in state["activity"]["owed_answers"]] == [record["id"]]
+    assert [item["id"] for item in state["activity"]["obligations"]] == [record["id"]]
 
     thread_model.post_reply(
         page_dir,
@@ -264,8 +264,8 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
         ),
         (picked["id"], {"kind": "task", "action": picked["id"]}),
     ]
-    assert _owed_answers(claimed, activity_model.blocking_answers) == expected
-    assert _owed_answers(claimed, activity_model.turn_answers) == expected
+    assert _owed_answers(claimed, activity_model.blocking_obligations) == expected
+    assert _owed_answers(claimed, activity_model.turn_obligations) == expected
 
 
 def test_a_queued_update_holds_the_agent_once_it_starts_it(claimed):
@@ -281,10 +281,10 @@ def test_a_queued_update_holds_the_agent_once_it_starts_it(claimed):
     with transaction_model.PageTransaction(claimed) as transaction:
         delivery_model.record_pickup(transaction, [started, waiting], phase="queued")
     acknowledge_through(claimed, waiting["seq"])
-    assert _owed_answers(claimed, activity_model.blocking_answers) == []
+    assert _owed_answers(claimed, activity_model.blocking_obligations) == []
 
     assert _start(claimed, started["id"], "Cutting the lede").exit_code == 0
-    assert _owed_answers(claimed, activity_model.blocking_answers) == [
+    assert _owed_answers(claimed, activity_model.blocking_obligations) == [
         (
             started["id"],
             {"kind": "reply", "parent": started["id"], "responds": started["id"]},

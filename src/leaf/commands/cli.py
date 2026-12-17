@@ -1978,7 +1978,7 @@ def task_create(
 
     SUBJECT is a thread id, an element's id, or `page` for the whole page.
     A thread attachment provides discussion context; replying does not complete
-    the to-do. New to-dos start in `waiting` unless `--status` sets `running`
+    the task. New to-dos start in `waiting` unless `--status` sets `running`
     (with `--text "<line>"`), `later`, or `on_hold` (with `--text "<what>"`),
     mirroring `leaf task status`. To leave the user something to do or answer,
     send a message with --obligation instead."""
@@ -2049,12 +2049,12 @@ def task_status(
                               any start and any on-hold wait
     on_hold --text "<what>"   park an open to-do waiting on WHAT (no reminder);
                               clears any start and keeps it in `on_hold` on deliveries;
-                              add --follow PAGE ID to save the to-do it waits for
-    done                      end an open to-do or settle an owed page action
+                              add --follow PAGE ID to save a task reference
+    done                      end an open to-do or settle an owed page update
                               (optional --text "<detail>")
     failed|dropped            end an open to-do (optional --text "<detail>")
 
-    --follow saves the directory and to-do id without checking either. The directory
+    --follow saves the directory and task id without checking either. The directory
     may be unavailable until handoff. When accessible, `leaf task show PAGE ID`
     checks the address.
 
@@ -2072,10 +2072,10 @@ def task_status(
         # A pasted browser URL could persist its access key in the log and deliveries.
         if any("://" in part for part in follow):
             raise click.UsageError(
-                "--follow takes a directory from `leaf page list` and a to-do id, not a URL"
+                "--follow takes a directory from `leaf page list` and a task id, not a URL"
             )
-        page, todo_id = follow
-        following = {"page": str(page_path(page)), "todo": todo_id}
+        page, task_id = follow
+        following = {"page": str(page_path(page)), "task": task_id}
     if gates and status not in {"waiting", "later", "on_hold"}:
         raise click.UsageError(
             f"--gates is only used with waiting, later, or on_hold, not {status}"

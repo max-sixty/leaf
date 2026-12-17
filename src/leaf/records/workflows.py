@@ -19,7 +19,7 @@ settled, and emits two readings of them, each the one home of its facts:
 
   Every consumer that holds the agent to something — delivery, `page state`, activity
   counts, the Stop hook, `leaf page close`, the On lists and thread attention — reads
-  these records rather than deciding again. `activity.turn_answers` decides how long
+  these records rather than deciding again. `activity.turn_obligations` decides how long
   an owed update holds the agent's turn.
 
 - A **workflow** for each unsettled update: its delivery, the evidence of how far it

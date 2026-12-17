@@ -11,7 +11,7 @@ such as `turn_end_facts`. Whole-page CLI reads (`cmd_page_state`) compact that
 projection by default unless `include_settled=True` (`--all`), omitting finished
 obligations, settled resolved threads, and older stale browser views while reporting
 their counts under `omitted`.
-`activity.owed_answers` names each answer the agent owes: its update's record `id` and,
+`activity.obligations` names each answer the agent owes: its update's record `id` and,
 as `answer`, the operation that answers it with the reference its delivery gave, so an
 agent recovers what it owes without the delivery. `source` states whether a document
 is live and whether an invalid source save leaves the last valid version active. Its
@@ -395,9 +395,9 @@ def _widget_state(state: dict, page_dir: Path, widget: str, enclosing: dict) -> 
             if report["target"]["kind"] == "widget" and inside(report["target"]["id"])
         ],
         "activity": {
-            "owed_answers": [
+            "obligations": [
                 item
-                for item in state["activity"]["owed_answers"]
+                for item in state["activity"]["obligations"]
                 if item["id"] in {workflow["obligation"] for workflow in workflows}
             ],
         },
@@ -539,9 +539,9 @@ def page_state(
     folded = context.work.activity
     state["activity"] = {
         **activity,
-        "owed_answers": [
+        "obligations": [
             {"id": item["obligation"], "answer": item["answer"]}
-            for item in folded["owed_answers"]
+            for item in folded["obligations"]
         ],
     }
     # Each answer owed names its update's record, in `obligations`; the workflows that
@@ -728,9 +728,9 @@ def page_state(
             "state": in_force,
             "reports": reports,
             "activity": {
-                "owed_answers": [
+                "obligations": [
                     item
-                    for item in state["activity"]["owed_answers"]
+                    for item in state["activity"]["obligations"]
                     if item["id"] in {workflow["obligation"] for workflow in workflows}
                 ],
             },

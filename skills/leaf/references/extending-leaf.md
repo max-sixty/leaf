@@ -311,7 +311,8 @@ for `phase === "ready"` before showing counts. In `work`:
   result). An open update's `question` is the obligation it answers (first, if several),
   or null.
 - `plan`: nullable; nested `steps` give order and goals across both lists (match
-  `step.item?.id` to an obligation, whose kind `step.item.kind` names; not every to-do
+  `step.item?.id` to an obligation, whose side `step.item.kind` names, `question` or
+  `task`; not every to-do
   belongs to a plan).
 
 Use `Navigate` with `to: { obligation: id }` for a destination (page-wide to-dos have none).

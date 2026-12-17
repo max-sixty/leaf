@@ -2321,7 +2321,7 @@ def test_a_prompt_reopens_the_acknowledged_move_it_carries_into_the_new_turn(
     claim = service_model.page_claim(claimed)
     activity = activity_reading(claimed)
     assert activity["state"] == "running"
-    [owed_move] = activity["owed_answers"]
+    [owed_move] = activity["obligations"]
     assert claim is not None
     assert owed_move["delivery_turn"] == claim["turn"]
     assert (owed_move["state"], owed_move["reason"], owed_move["taken_in"]) == (
@@ -2602,7 +2602,7 @@ def test_hook_snapshot_serializes_ack_and_reply(claimed, monkeypatch):
     assert not plans[0].owed
     assert [event["id"] for event in plans[0].pending] == [asked["id"]]
     with transaction_model.PageTransaction(claimed) as page:
-        assert not projected(claimed, page.events).owed_answers
+        assert not projected(claimed, page.events).obligations
         assert page.cursor >= asked["seq"]
 
 

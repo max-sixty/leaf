@@ -40,7 +40,7 @@ step below the root reads as a goal (`_depths`), so `leaf task plan` says so bes
 plan it wrote (`skipped_levels`) rather than refusing an outline that draws whole.
 Every reader takes the plan from `plan_reading`: each step with its standing
 (`next_actor`, `state`, `reason`, `outcome`), the `item` it names (none for a
-heading) by its id and its source's kind (`_item_kind`), the `start` in force on a
+heading) by its id and its side (`_item_kind`), the `start` in force on a
 named to-do, `detail`, the words a finished to-do's end gave, `waiting_on`, its
 `steps`, and `done` of `total`, its steps that ended done of those not dropped. A step
 naming an obligation a later version removed reads as dropped.
@@ -68,15 +68,13 @@ def _item_standing(item: dict) -> dict:
     return {key: item[key] for key in _STANDING}
 
 
-def _item_kind(identity: str, record: dict | None) -> str:
-    """The kind of obligation a step names: its record's `source.kind`, or for one gone
-    from the inventory, the kind its id spells. A question's id names its kind
-    (`widget:<id>`, `message:<id>`); any other id is an event's, an update's or a
-    to-do's, and a to-do never leaves the inventory, so a gone one is an update."""
-    if record is not None:
-        return record["source"]["kind"]
+def _item_kind(identity: str) -> str:
+    """Which side a step's item is on: a `question` the user answers, whose id names
+    its widget or message (`widget:<id>`, `message:<id>`), or a `task` the agent owes,
+    whose id is an event's. The id says so whether or not the record is still in the
+    inventory."""
     kind, colon, _ = identity.partition(":")
-    return kind if colon and kind in {"widget", "message"} else "update"
+    return "question" if colon and kind in {"widget", "message"} else "task"
 
 
 def latest_plan(events: list, withdrawn: set) -> dict | None:
@@ -147,7 +145,7 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
         return {
             "title": item["prompt"]["text"] if item else None,
             **(_item_standing(item) if item else ended("dropped")),
-            "item": {"kind": _item_kind(step["item"], item), "id": step["item"]},
+            "item": {"kind": _item_kind(step["item"]), "id": step["item"]},
             "start": item["start"] if todo else None,
             "detail": item["end"]["detail"] if item and item["end"] else None,
             "waiting_on": item["waiting_on"] if todo else None,

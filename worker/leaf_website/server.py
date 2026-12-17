@@ -417,7 +417,7 @@ def fail_unanswered(
     while recover_codex_acks(session_id):
         pass
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).owed_answers
+        owed = read_work(page_dir, page.events).obligations
     named = {target["responds"] for target in started_with}
     targets = [
         *started_with,
@@ -465,7 +465,7 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
         # The owed answers already carry their update's workflow, including its
         # delivery session (`activity.canonical_activity`). Joining a second workflow
         # list would repeat the owner’s reading.
-        owed = read_work(page_dir, page.events).owed_answers
+        owed = read_work(page_dir, page.events).obligations
         return {item["input"]: item["delivery_session"] for item in owed}
 
 
@@ -488,7 +488,7 @@ def next_unaccepted_agent_event(
     asking who to tell.
     """
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).owed_answers
+        owed = read_work(page_dir, page.events).obligations
         return next(
             (
                 item["input"]

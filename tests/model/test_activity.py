@@ -136,7 +136,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     delivered(capsys)
     activity = activity_reading(claimed)
     assert activity["state"] == "running"
-    assert [(item["state"], item["taken_in"]) for item in activity["owed_answers"]] == [
+    assert [(item["state"], item["taken_in"]) for item in activity["obligations"]] == [
         ("waiting", True)
     ]
     agent_state = state_json(claimed)
@@ -148,7 +148,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     # The agent reading names each owed answer by its record's id beside the answer;
     # the move itself is listed once.
     [move] = owed(agent_state)
-    assert [item["id"] for item in agent_activity["owed_answers"]] == [
+    assert [item["id"] for item in agent_activity["obligations"]] == [
         move["obligation"]
     ]
     assert move["subject"] == {"kind": "thread", "id": comment["id"]}
@@ -168,7 +168,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     sessions_model.close_session_turn(claim["id"])
     ended = activity_reading(claimed)
     assert ended["presence"] == "away"
-    assert (ended["owed_answers"][0]["state"], ended["owed_answers"][0]["reason"]) == (
+    assert (ended["obligations"][0]["state"], ended["obligations"][0]["reason"]) == (
         "stalled",
         "stopped",
     )
@@ -189,7 +189,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     )
     settled = activity_reading(claimed)
     assert (settled["presence"], settled["state"]) == ("here", "done")
-    assert settled["owed_answers"] == []
+    assert settled["obligations"] == []
     leases_model.release_lease(lease)
 
 
@@ -222,7 +222,7 @@ def _overdue(activity: dict) -> int:
     user's nudge moves (`standing.STRANDED`)."""
     return sum(
         item["state"] == "stalled" and item["reason"] in standing_model.STRANDED
-        for item in activity["owed_answers"]
+        for item in activity["obligations"]
     )
 
 
@@ -272,7 +272,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     harness_says("waiting", pid=dead_pid)
     assert _activity_at(claimed)["state"] == "running"
     unrenewed = _activity_at(claimed, 16)
-    assert _standing(unrenewed["owed_answers"][0]) == ("stalled", "quiet")
+    assert _standing(unrenewed["obligations"][0]) == ("stalled", "quiet")
 
     # A dialog in the terminal is observed work the page announces, and holds the
     # turn on the user's answer there.
@@ -292,7 +292,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         claim_record = service_model.page_claim(claimed)
         assert claim_record is not None
         assert claim_record["turn_closed"] is None
-        assert _standing(_activity_at(claimed)["owed_answers"][0]) == (
+        assert _standing(_activity_at(claimed)["obligations"][0]) == (
             "stalled",
             "stopped",
         )
@@ -306,7 +306,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     capsys.readouterr()
     renewed = _activity_at(claimed)
     assert renewed["state"] == "running"
-    assert [(item["state"], item["taken_in"]) for item in renewed["owed_answers"]] == [
+    assert [(item["state"], item["taken_in"]) for item in renewed["obligations"]] == [
         ("waiting", True)
     ]
 
@@ -320,7 +320,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     # A dialog over work the turn has started holds that work, too, on the user's
     # answer in the terminal.
     harness_says("waiting")
-    assert _standing(_activity_at(claimed)["owed_answers"][0]) == (
+    assert _standing(_activity_at(claimed)["obligations"][0]) == (
         "running",
         "terminal",
     )
@@ -332,7 +332,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         ended["reason"],
         ended["next_actor"],
     ) == ("away", "running", None, "agent")
-    assert _standing(ended["owed_answers"][0]) == ("running", None)
+    assert _standing(ended["obligations"][0]) == ("running", None)
 
     # A status the harness has no word on is no reading at all.
     harness_says("compacting")
@@ -447,7 +447,7 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     said = capsys.readouterr().out
     assert "user update with no answer" in said and follow_up["id"] in said
     harness_says("busy")
-    [owed] = _activity_at(claimed, 10)["owed_answers"]
+    [owed] = _activity_at(claimed, 10)["obligations"]
     assert (owed["state"], owed["reason"]) == ("waiting", None)
 
 
@@ -642,7 +642,7 @@ def test_queued_input_does_not_hide_fresh_work(claimed):
         "stalled": 0,
         "undelivered": 1,
     }
-    [owed_move] = activity["owed_answers"]
+    [owed_move] = activity["obligations"]
     assert (owed_move["state"], owed_move["taken_in"], owed_move["queued"]) == (
         "waiting",
         False,
@@ -664,7 +664,7 @@ def test_newer_pending_input_does_not_reclassify_page_work(claimed):
         "Revising the heading",
     )
     assert activity["counts"]["undelivered"] == 1
-    [owed_move] = activity["owed_answers"]
+    [owed_move] = activity["obligations"]
     assert (owed_move["state"], owed_move["taken_in"], owed_move["queued"]) == (
         "waiting",
         False,
@@ -1031,7 +1031,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         took it in."""
         return [
             (item["queued"], item["handling"])
-            for item in activity_reading(d)["owed_answers"]
+            for item in activity_reading(d)["obligations"]
         ]
 
     agent, activity = declare("working", "revising the plan")
@@ -1317,7 +1317,7 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "started_by": [],
     }
     state = {
-        "activity": {"owed_answers": [obligation]},
+        "activity": {"obligations": [obligation]},
         "cursor": 1,
         "claim_session": "s1",
         "session_alive": True,

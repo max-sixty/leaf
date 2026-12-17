@@ -579,7 +579,7 @@ def current_responses(
     from leaf.agents.presence import read_work
 
     work = work if work is not None else read_work(page_dir, events)
-    return {item["input"]: item["answer"] for item in work.owed_answers}
+    return {item["input"]: item["answer"] for item in work.obligations}
 
 
 def _users_reply_in_a_thread(event: dict) -> bool:
@@ -1078,7 +1078,7 @@ def earlier_pickup(payload: dict, session_id: str):
             turns |= earlier
             answers += [
                 answer_command(item["answer"], page_dir)
-                for item in read_work(page_dir, page.events).owed_answers
+                for item in read_work(page_dir, page.events).obligations
                 if item["input"] in inputs
             ]
     if not turns:
@@ -1312,7 +1312,7 @@ def deliverable(
             from leaf.agents.presence import read_work
 
             work = read_work(page.page_dir, page.events)
-        owed = unreferenced(page, work.owed_answers)
+        owed = unreferenced(page, work.obligations)
     if not pending and not owed:
         return []
     from leaf.records.event_contracts import write_refusal

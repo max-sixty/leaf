@@ -210,7 +210,7 @@ def still_answering(state: dict, event_id: str) -> bool:
     a wall clock cannot tell."""
     activity = state.get("activity") or {}
     return activity.get("state") == "running" and event_id in (
-        activity.get("owed_answers") or ()
+        activity.get("obligations") or ()
     )
 
 

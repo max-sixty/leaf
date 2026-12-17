@@ -21,7 +21,7 @@ from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.state import now_iso, state_home
 from leaf.records.activity import (
     Turn,
-    blocking_answers,
+    blocking_obligations,
     claimant_turn,
     declared_at,
     handover,
@@ -536,7 +536,7 @@ def page_debt(page_dir: Path, events: list) -> PageDebt:
     state: dict = work.activity_state()
     return PageDebt(
         unacknowledged=len(unacknowledged(events, acknowledged(events))),
-        owed=blocking_answers(state),
+        owed=blocking_obligations(state),
         todos=work.durable.log.owed,
         state=state,
     )

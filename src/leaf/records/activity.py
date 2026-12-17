@@ -125,30 +125,33 @@ def reply_command(answer: dict, page_dir: Path) -> str:
     )
 
 
-def unanswered(answers: list[dict], page_dir: Path, of: str = "") -> str:
+def unanswered(obligations: list[dict], page_dir: Path, of: str = "") -> str:
     """Say how many user updates on the page at `page_dir` have no answer and name
     what answers each. `of` narrows which updates these are, such as the
     acknowledged ones."""
-    commands = "; ".join(answer_command(item["answer"], page_dir) for item in answers)
-    updates = f"user update{'s' if len(answers) != 1 else ''}"
+    commands = "; ".join(
+        answer_command(item["answer"], page_dir) for item in obligations
+    )
+    updates = f"user update{'s' if len(obligations) != 1 else ''}"
     return (
-        f"{len(answers)} {of + ' ' if of else ''}{updates} with no answer ({commands})"
+        f"{len(obligations)} {of + ' ' if of else ''}{updates} with no answer "
+        f"({commands})"
     )
 
 
-def acknowledged_answers(state: dict) -> list[dict]:
+def acknowledged_obligations(state: dict) -> list[dict]:
     """The owed answers whose updates the page cursor has passed. A delivery brings
     one back only to an owner holding no usable ref for it (`delivery.unreferenced`)."""
     return [
         obligation
-        for obligation in state["activity"]["owed_answers"]
+        for obligation in state["activity"]["obligations"]
         if obligation["seq"] <= state["cursor"]
     ]
 
 
-def blocking_answers(state: dict) -> list[dict]:
+def blocking_obligations(state: dict) -> list[dict]:
     """The owed answers that keep the agent from idling the page, and from which
-    the Stop hook takes the ones that hold its turn (`turn_answers`).
+    the Stop hook takes the ones that hold its turn (`turn_obligations`).
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
@@ -157,7 +160,7 @@ def blocking_answers(state: dict) -> list[dict]:
     blocks from then on."""
     return [
         obligation
-        for obligation in acknowledged_answers(state)
+        for obligation in acknowledged_obligations(state)
         if not obligation["queued"]
     ]
 
@@ -214,12 +217,12 @@ def item_ids(item: dict) -> set[str]:
 
 
 def left_owed(state: dict) -> list[dict]:
-    """The owed answers the claimant's closed turn left (`turn_answers`) with a
+    """The owed answers the claimant's closed turn left (`turn_obligations`) with a
     ref the owner can use. An update with no usable ref is input again, which wakes a
     turn as input does (`delivery.deliverable`)."""
     return [
         obligation
-        for obligation in turn_answers(state)
+        for obligation in turn_obligations(state)
         if "ref" in obligation["answer"]
     ]
 
@@ -249,7 +252,7 @@ def marked_running(state: dict) -> list[dict]:
     (`wake.left_owed`)."""
     session = state["claim_session"]
     items: dict[str, dict] = {}
-    for obligation in state["activity"]["owed_answers"]:
+    for obligation in state["activity"]["obligations"]:
         if start := holding_start(obligation, state):
             items[start["item"]] = {
                 "id": start["item"],
@@ -332,12 +335,12 @@ def todo_choices(todos: list[dict], page_dir: Path) -> str:
     )
 
 
-def turn_answers(state: dict) -> list[dict]:
-    """The blocking answers that hold the claimant's turn open: those with no active
+def turn_obligations(state: dict) -> list[dict]:
+    """The blocking obligations that hold the claimant's turn open: those with no active
     start (`in_hand`). See `src/leaf/session-lifetime.md` ("Workflows and obligations")."""
     return [
         obligation
-        for obligation in blocking_answers(state)
+        for obligation in blocking_obligations(state)
         if not in_hand(obligation, state)
     ]
 
@@ -641,7 +644,7 @@ def canonical_activity(
     (`todos.TodoReading`). Each comes back saying where it stands (`standing`):
     `workflows`, `records` for the updates, and `todos` for the open to-dos.
 
-    `owed_answers` are the answers the agent owes: for each update record whose next
+    `obligations` are the answers the agent owes: for each update record whose next
     actor is the agent, the workflow of the input it names, carrying the record's id as
     `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
     operation that answers it (`obligations.response_address`) with what its workflow
@@ -755,10 +758,10 @@ def canonical_activity(
     # nothing, an input a newer one in its thread answers through, and a failed
     # answer the user must resend are no work the status may promise the agent
     # picks up.
-    owed_answers = [item for item in workflows if item["input"] in owing]
+    obligations = [item for item in workflows if item["input"] in owing]
     in_hand_now = [(start, age) for start, age in in_hand if not age[0]]
     # The updates the claimant's running turn took in and has not started.
-    handling = [item for item in owed_answers if item["handling"]]
+    handling = [item for item in obligations if item["handling"]]
     # Owed updates that stalled with the agent to act: left by a turn seen to end
     # or be interrupted before answering, or still unpicked past the pickup grace.
     # With nothing taking input, these are what only a nudge will move. Work merely
@@ -768,7 +771,7 @@ def canonical_activity(
     # to see an interrupt the user's nudge is its only remedy.
     stranded = [
         item
-        for item in owed_answers
+        for item in obligations
         if item["state"] == "stalled" and item["reason"] in STRANDED
     ]
 
@@ -781,7 +784,7 @@ def canonical_activity(
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    state = "waiting" if owed_answers or todos else "done"
+    state = "waiting" if obligations or todos else "done"
     reason = None
     detail = ""
     detail_source = None
@@ -850,19 +853,19 @@ def canonical_activity(
         else "agent"
     )
 
-    served_answers = [
+    served_obligations = [
         {
             **item,
             "obligation": owing[item["input"]]["id"],
             "answer": owed_answer(item),
         }
-        for item in owed_answers
+        for item in obligations
     ]
     counts = Counter(
         "undelivered"
         if not item["taken_in"] and item["state"] != "running"
         else item["state"]
-        for item in owed_answers
+        for item in obligations
     )
     for item in workflows:
         del item["queued"], item["handling"]
@@ -889,5 +892,5 @@ def canonical_activity(
         "workflows": workflows,
         "todos": todos,
         "records": _stand_records(updates["all"], workflows),
-        "owed_answers": served_answers,
+        "obligations": served_obligations,
     }

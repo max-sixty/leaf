@@ -1221,7 +1221,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
         receipt["taken_in"],
         receipt["obligation"],
     ) == (edit["id"], "waiting", False, None)
-    assert edited["activity"]["owed_answers"] == []
+    assert edited["activity"]["obligations"] == []
     assert edited["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,

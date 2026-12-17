@@ -45,7 +45,7 @@ def cmd_create(
     `start` atomically in the same transaction) and `on_hold` (`waiting_on`), and
     forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
     questions (`widget:<id>`) gated off On Me until this to-do ends. A thread
-    attachment supplies discussion context without making a reply complete the to-do."""
+    attachment supplies discussion context without making a reply complete the task."""
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         named = (

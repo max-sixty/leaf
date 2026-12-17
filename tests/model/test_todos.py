@@ -382,7 +382,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     )
     assert goal["steps"][0]["detail"] == "In PR #12"
     cut = goal["steps"][1]["steps"][0]
-    assert cut["item"] == {"kind": "todo", "id": todo["id"]}
+    assert cut["item"] == {"kind": "task", "id": todo["id"]}
     assert cut["start"]["text"] == "Cutting the example"
     assert cut["start"]["ts"]
 
@@ -509,10 +509,10 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     assert (goal["outcome"], goal["done"], goal["total"]) == ("failed", 1, 1)
 
 
-def test_a_step_names_the_kind_of_what_it_arranges_even_once_it_is_gone(task_log):
-    """A step's `item.kind` is its record's source kind, so a reader can tell a step
-    asked of the user from one the agent owes; a record gone from the inventory keeps
-    the kind its id spells, and a bare id, which only an update leaves, reads one."""
+def test_a_step_names_the_side_of_what_it_arranges_even_once_it_is_gone(task_log):
+    """A step's `item.kind` says whether it names a question asked of the user or a
+    task the agent owes, read from the item's id, so a record gone from the inventory
+    keeps its side."""
     append, log = task_log
     todo = append("todo", subject={"kind": "page"}, title="Kept step")
     gone = ["widget:removed", "message:asked", "a1b2c3d4"]
@@ -532,10 +532,10 @@ def test_a_step_names_the_kind_of_what_it_arranges_even_once_it_is_gone(task_log
     reading = plans_model.plan_reading(log, set(), [record])
     assert reading is not None
     assert [step["item"] for step in reading["steps"]] == [
-        {"kind": "todo", "id": todo["id"]},
-        {"kind": "widget", "id": "widget:removed"},
-        {"kind": "message", "id": "message:asked"},
-        {"kind": "update", "id": "a1b2c3d4"},
+        {"kind": "task", "id": todo["id"]},
+        {"kind": "question", "id": "widget:removed"},
+        {"kind": "question", "id": "message:asked"},
+        {"kind": "task", "id": "a1b2c3d4"},
     ]
 
 
@@ -617,7 +617,7 @@ def test_a_plan_step_may_name_an_update_the_agent_owes(page_dir):
         leaf("task", "plan", page_dir, input=json.dumps([{"depth": 0, "item": owed}]))
     )
     [step] = state_json(page_dir)["plan"]["steps"]
-    assert step["item"] == {"kind": "update", "id": owed}
+    assert step["item"] == {"kind": "task", "id": owed}
     assert (step["next_actor"], step["state"]) == ("agent", "waiting")
 
 
@@ -1254,7 +1254,7 @@ def test_following_a_task_preserves_its_address_only_while_waiting(page_dir):
     peer = "other pages/review-the-release-candidate-for-production"
     hold = (*status, "on_hold", "--text", "Release review")
     follow = ("--follow", peer, "abc123de")
-    address = {"page": str(page_dir.parent / peer), "todo": "abc123de"}
+    address = {"page": str(page_dir.parent / peer), "task": "abc123de"}
 
     def task():
         return next(
@@ -2217,7 +2217,7 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
         )
     after_pickup = activity_reading(page_dir)
     assert after_pickup["state"] == "running"
-    assert [item["handling"] for item in after_pickup["owed_answers"]] == [True]
+    assert [item["handling"] for item in after_pickup["obligations"]] == [True]
     assert [item["input"] for item in owed_answers(page_dir)] == [answer["id"]]
 
     claimed = _start(page_dir, answer["id"], "checking the completed choice")

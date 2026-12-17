@@ -886,7 +886,7 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
     )
 
     stopped = page_state(page_dir)
-    assert stopped["activity"]["owed_answers"] == [comment["id"]]
+    assert stopped["activity"]["obligations"] == [comment["id"]]
     assert not journey.still_answering(stopped, comment["id"])
 
 

@@ -36,12 +36,12 @@ class WorkState(NamedTuple):
     turn: Turn
 
     @property
-    def owed_answers(self) -> list[dict]:
-        return self.activity["owed_answers"]
+    def obligations(self) -> list[dict]:
+        return self.activity["obligations"]
 
     def activity_state(self) -> dict:
         """The combined presence and activity reading that `activity`'s obligation
-        queries (`blocking_answers`, `turn_answers`, `left_owed`,
+        queries (`blocking_obligations`, `turn_obligations`, `left_owed`,
         `due_todos`, `in_hand`, `marked_running`) take."""
         return {**self.presence, "activity": self.activity}
 

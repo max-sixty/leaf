@@ -89,11 +89,11 @@ def read_served_page(
             **{
                 key: value
                 for key, value in work.activity.items()
-                if key not in {"workflows", "todos", "records", "owed_answers"}
+                if key not in {"workflows", "todos", "records", "obligations"}
             },
             # The records of the updates the agent owes an answer, by id; their
             # workflows are `workflows`, and the records each view's `obligations`.
-            "owed_answers": [item["obligation"] for item in work.owed_answers],
+            "obligations": [item["obligation"] for item in work.obligations],
         },
         "workflows": work.workflows,
         "browser": browser,

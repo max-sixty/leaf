@@ -17,7 +17,7 @@ output continues the turn (`Harness.hook_context`). Leaf's Pi extension
 The Stop hook continues the turn for a page with no running watcher that has
 input pending or a status other than idle, and, where no watch follows the turn
 (`stop_continues`), for each owed answer no start holds
-(`activity.turn_answers`) and for the running check: the first time a turn
+(`activity.turn_obligations`) and for the running check: the first time a turn
 closes on an item the agent marked running, it asks what carries the item past the
 turn, or to settle it (`activity.marked_running`, `delivery.reminded`). A repeated
 Stop (`stop_hook_active`) continues only for a newly delivered update that owes an
@@ -199,7 +199,7 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
                 f'`leaf task status {plan.page} {source["item"]} running --text "<what you '
                 'are doing now>"`, in new words if your work has moved on.'
             )
-        elif activity["owed_answers"]:
+        elif activity["obligations"]:
             lines.append(
                 f"Leaf: {plan.page} has shown no status line from you for {minutes} "
                 f"min while you work on its updates. Say what you are doing with "
@@ -283,7 +283,7 @@ def read_plans(
         due_todos,
         item_ids,
         marked_running,
-        turn_answers,
+        turn_obligations,
     )
     from leaf.records.event_contracts import write_refusal
 
@@ -338,7 +338,7 @@ def read_plans(
                     if "ref" in item["answer"]
                     and not reads_reference(item["answer"]["ref"])
                     else item
-                    for item in turn_answers(state)
+                    for item in turn_obligations(state)
                     if item["input"] not in redelivered
                 ]
                 plans.append(
@@ -495,7 +495,7 @@ def pick_up_acknowledged(
     (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import due_todos, marked_running, turn_answers
+    from leaf.records.activity import due_todos, marked_running, turn_obligations
 
     for plan in plans:
         if (
@@ -520,7 +520,7 @@ def pick_up_acknowledged(
                     continue
                 work = read_work(plan.page, page.events)
                 current = work.activity_state()
-                still_owed = {item["input"] for item in turn_answers(current)}
+                still_owed = {item["input"] for item in turn_obligations(current)}
                 still_due = {todo["id"] for todo in due_todos(current)}
                 still_running = {item["id"] for item in marked_running(current)}
                 by_id = {event["id"]: event for event in page.events}

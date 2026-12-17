@@ -262,7 +262,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     second = nodes.nth(1)
     target = second.get_attribute("data-lf-datum")
     second.click(modifiers=["Alt"])
-    editor = user.locator(".lf-fab-input")
+    editor = user.locator(".lf-response-control")
     expect(editor).to_be_visible()
     user.keyboard.insert_text("The API review button needs explanation.")
     widget.get_by_role("button", name="Next capture", exact=True).click()
@@ -2665,7 +2665,7 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     before_view = image_view()
     before_id = raster.get_attribute("data-lf-datum")
     raster.click(modifiers=["Alt"])
-    expect(user.locator(".lf-fab-input")).to_be_visible()
+    expect(user.locator(".lf-response-control")).to_be_visible()
     user.keyboard.insert_text("Keep this original captured image.")
     with sending(user, "a comment on the original captured image"):
         user.keyboard.press("Enter")

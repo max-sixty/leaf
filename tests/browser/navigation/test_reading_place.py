@@ -259,7 +259,7 @@ def test_history_returns_the_working_place_as_well_as_the_viewport(browser, serv
     page.go_back()
     expect(page.locator("#reference")).to_be_focused()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_have_attribute(
+    expect(page.locator(".lf-response-control")).to_have_attribute(
         "aria-label", "Comment on a · Read the destination"
     )
 
@@ -2693,7 +2693,7 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     rendered(page)
     page.keyboard.press("Escape")
     page.locator("#other").click(modifiers=["Alt"])
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     write(editor, "Words about the violet subject")
     page.keyboard.press("Escape")
     page.locator("#away").scroll_into_view_if_needed()

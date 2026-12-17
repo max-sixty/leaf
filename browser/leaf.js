@@ -536,10 +536,10 @@ async function boot() {
       const [upgraded] = await Promise.all([
         upgradeWidgets({
           initialDocument: captured,
-          buildReactionBar: () =>
+          buildReactBox: () =>
             offlineInteractive
               ? undefined
-              : reactions.buildReactBar({
+              : reactions.buildReactBox({
                   withdrawReaction: app.withdraw,
                   postReaction: app.post,
                 }),
@@ -584,9 +584,9 @@ async function boot() {
       );
       if (draftOpened) {
         await app.presentThread();
-        await responseSurface.fabPositioned();
+        await responseSurface.boxPositioned();
       }
-      responseSurface.updateFab();
+      responseSurface.updateBox();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }
 

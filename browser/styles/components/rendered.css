@@ -46,7 +46,7 @@ leaf-text:not([file]) {
   --lf-quote-inset: 10px;
   --lf-pre-inset: 10px;
 }
-leaf-text.lf-fab-input,
+leaf-text.lf-response-control,
 .lf-msg-body {
   font: var(--lf-font-message);
   color: var(--lf-ink);

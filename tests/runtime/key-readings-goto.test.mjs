@@ -37,7 +37,7 @@ test("Select mode's way out says where it goes as search opens over the hints", 
   const control = () => document.createElement("button");
   picker = createSelectMode({
     commentOnTarget: () => {},
-    updateFab: () => {},
+    updateBox: () => {},
     readTargets: () => [],
     armChanged: () => {},
     searchPanel: { previous: control(), next: control(), present: () => {} },

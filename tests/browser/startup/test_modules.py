@@ -107,8 +107,8 @@ Two classic models.</pre></lf-code>
         (words["x"] + 2, y),
         (words["x"] + words["width"] - 2, y),
     )
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Still anchored?")
     page.keyboard.press("ControlOrMeta+Enter")
 
@@ -235,7 +235,7 @@ def test_comment_focus_waits_for_the_lazy_placement_module(browser, serve):
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
         page = open_page(browser, serve(LONG_PAGE), context=context, upgraded=False)
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
         wait_until_ready(page, through="presented")
         holding(page, held, 1, "the response placement module")
         assert (

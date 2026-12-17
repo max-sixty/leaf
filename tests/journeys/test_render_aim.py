@@ -506,7 +506,7 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
     contents = "#bg-contents a[href='#first']"
     for target in ("#ordinary", contents):
         page, words = _open_attachment_draft(browser, url, target)
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
         if reply:
             with sending(page, "the responsive-target comment"):
                 page.keyboard.press("ControlOrMeta+Enter")
@@ -586,11 +586,11 @@ def test_resume_reveals_an_open_draft_when_its_existing_subject_hides(browser, s
         page, words = _open_attachment_draft(browser, url, target)
         page.evaluate(hide)
         rendered(page)
-        expect(page.locator(".lf-fab-input")).to_have_js_property("value", words)
+        expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
         page.keyboard.press("Escape")
         page.keyboard.press("g")
         page.keyboard.press("i")
-        expect(page.locator(".lf-fab-input")).to_be_focused()
+        expect(page.locator(".lf-response-control")).to_be_focused()
         results.append((name, "resumed", _draft_in_view(page, words)))
         wait_for(
             lambda page=page, words=words: _draft_in_view(page, words),

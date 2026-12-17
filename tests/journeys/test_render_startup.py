@@ -660,7 +660,7 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
     select_words(page, "#passage")
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "Keep these words.")
     field.evaluate("field => field.setSelectionRange(7, 7)")

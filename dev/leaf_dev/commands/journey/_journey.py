@@ -491,7 +491,7 @@ def write_comment(session: Session, text: str, passage: str | None = None) -> Lo
         box.click()
     else:
         select_passage(page, f"#{passage}")
-        page.locator(".lf-fab-input").click()
+        page.locator(".lf-response-control").click()
         box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     box.focus()
     page.keyboard.insert_text(text)

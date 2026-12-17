@@ -204,16 +204,16 @@ def test_a_drag_across_an_obligation_in_a_reply_is_not_a_passage_of_the_page(
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "signed-cookie"
     )
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     # Put it down again, so what follows is a rise and not a leftover.
     page.locator("#h").click()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
     open_panel_thread(page, "c-store")
     assert "Which store" in drag(page.locator("#ps-decision-region > h3"))
     # The release raises the button from the rendering it queues (`nextRender`).
     rendered(page)
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 @pytest.mark.parametrize("reader", ["panel", "card", "on-me"])

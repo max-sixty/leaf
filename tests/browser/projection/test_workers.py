@@ -417,7 +417,7 @@ def test_command_goal_can_pause_after_an_ordinary_thread_started(browser, serve)
     goal = page.locator("#goal-parser")
     comment = goal.locator(".atlas-task-comment")
     seat = goal.locator(".atlas-task-threads")
-    box = seat.locator(".lf-fab-input")
+    box = seat.locator(".lf-response-control")
     comment.click()
     write(box, "Keep parsing; this is only a note.")
     with sending(page, "the note"):

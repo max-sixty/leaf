@@ -100,7 +100,7 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
     ).to_have_count(1)
 
     buttons.nth(2).click()
-    editor = diff.locator(".lf-fab-input")
+    editor = diff.locator(".lf-response-control")
     expect(editor).to_be_visible()
     expect(editor).to_be_focused()
     reader = diff.locator("code[data-code]")
@@ -243,7 +243,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
         }""")
 
     page.locator("#subject").click(modifiers=["Alt"])
-    floating = page.locator(".lf-fab-input:visible").first
+    floating = page.locator(".lf-response-control:visible").first
     expect(floating).to_be_focused()
     # The floating box is the frame of the card it becomes, and a seated box stands
     # where its card will, so across the card each box's words stand where its card's
@@ -281,7 +281,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     diff = page.locator("#patch")
     # The page's own inputs dress the field the diff seats, which stands in the page.
     diff.locator(".lf-diff-line-comment").last.click()
-    inline = diff.locator(".lf-fab-input")
+    inline = diff.locator(".lf-response-control")
     expect(inline).to_be_focused()
     assert face(inline) == physical_face
     seated_insets = insets(inline, ".lf-anchored-comment-box")

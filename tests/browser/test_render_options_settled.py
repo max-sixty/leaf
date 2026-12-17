@@ -164,7 +164,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "“Settled: Lax cookie”"
     )
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
     expect(page.locator("#opt-strict")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
@@ -185,7 +185,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     box = lede.bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),

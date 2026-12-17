@@ -88,7 +88,7 @@ import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import {
-  barAnchor,
+  boxAnchor,
   anchoredCommentBoxDraft,
 } from "./composing/anchored-comment-box.js";
 import {
@@ -197,7 +197,7 @@ const markReadingAtom = Atom.make((get)              => {
       : null;
   // The comment box's target, while no box is open on it: an element it names, which
   // takes a press.
-  const active = draft.open ? null : get(barAnchor.atom);
+  const active = draft.open ? null : get(boxAnchor.atom);
   if (active?.element) followId(get, active.element);
   const action = active && !active.quote ? resolveAnchor(active) : null;
   if (action) remember(action);

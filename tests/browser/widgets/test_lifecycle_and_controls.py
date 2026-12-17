@@ -746,7 +746,7 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
       // face, its text cursor included (annotation-chrome.css). A press its owner hid,
       // such as the panel field's Dictate at rest, draws no face to tell apart.
       const presses = [...document.querySelectorAll('[data-lf-offer]')]
-        .filter((el) => el.dataset.lfOffer !== '' && !el.matches('.lf-fab-rest')
+        .filter((el) => el.dataset.lfOffer !== '' && !el.matches('.lf-anchored-comment-box-rest')
                         && !el.hidden);
       const said = [document.querySelector('#intro > .lf-tag'),
                     document.querySelector('#owner-fact > .lf-tag')];

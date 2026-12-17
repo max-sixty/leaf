@@ -770,7 +770,7 @@ def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
     current = page.locator("#later-control")
     if new_anchored_comment_box:
         page.keyboard.press("c")
-        current = page.locator(".lf-fab-input")
+        current = page.locator(".lf-response-control")
         write(current, "Keep this newer draft")
     expect(current).to_be_focused()
     before = page.evaluate("scrollY")
@@ -831,7 +831,7 @@ def test_a_reference_command_finishes_its_gesture_before_a_newer_control(
     if newer_control:
         expect(page.locator("#later")).to_be_focused()
     else:
-        expect(page.locator(".lf-fab-input")).to_be_focused()
+        expect(page.locator(".lf-response-control")).to_be_focused()
         expect(page.locator("#origin")).to_have_attribute("data-lf-projected-mark", "")
     assert page.evaluate("scrollY") == before
 

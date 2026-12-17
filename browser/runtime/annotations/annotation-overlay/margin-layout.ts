@@ -88,7 +88,11 @@ import {
   closestAcross,
 } from "../../lib/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
-import { readingRegionOfBody } from "../../readings/reading-regions.js";
+import {
+  readingRegionFor,
+  readingRegionOfBody,
+  regionScrollBehavior,
+} from "../../readings/reading-regions.js";
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
@@ -364,16 +368,38 @@ const ownPlace = (scroller: Element) => {
   );
 };
 
+// The innermost bounded `ownPlace` host around `context` (before `stop`) when `context`
+// sits outside that region's scrolling `body`, such as a pane's `header` or `footer`.
+// `enclosingScroller` skips that region because its `body` does not scroll `context`.
+const hostBounding = (
+  context: Node | null | undefined,
+  stop: Element,
+): Element | null => {
+  let region = context ? readingRegionFor(renderedParent(context)) : undefined;
+  while (region && !renderedUnder(stop, region.host)) {
+    if (
+      region.host !== region.body &&
+      !renderedUnder(context, region.body) &&
+      regionScrollBehavior(region) === "bounded" &&
+      ownPlace(region.body)
+    )
+      return region.host;
+    region = readingRegionFor(renderedParent(region.host));
+  }
+  return null;
+};
+
 // Where the rows `scroller` scrolls stand: the scrolling boxes around them that belong
-// to their enclosing flow, innermost first (`blocks`), and the flow holding them
-// (`flow`): the page, or a place of its own (`ownPlace`).
-export const flowOf = (scroller: Element) => {
+// to their enclosing flow, innermost first (`blocks`), the flow holding them (`flow`:
+// the page, or a place of its own, `ownPlace`), and the bounding `frame` (the enclosing
+// bounded region's host when `context` sits in its chrome outside its body, else `flow`).
+export const flowOf = (scroller: Element, context: Node | null = null) => {
   const blocks: Element[] = [];
   while (scroller !== pageScroller && !ownPlace(scroller)) {
     blocks.push(scroller);
     scroller = enclosingScroller(scroller);
   }
-  return { blocks, flow: scroller };
+  return { blocks, flow: scroller, frame: hostBounding(context, scroller) ?? scroller };
 };
 // The rail lies beside the column, so it stands beside the rows of what flows in the
 // column: the document's own, and any scrolling box inside that flow. A place of its

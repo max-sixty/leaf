@@ -3575,7 +3575,27 @@ def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
 
     assert fetch(f"{server}/versions/v1.html", token=None)[0] == 401
     assert fetch(f"{server}/api/state", token=None)[0] == 401
-    assert fetch(f"{server}/", token=None)[0] == 401
+    # Browser document navigations get readable HTML naming `NO_KEY`, while API and
+    # non-HTML requests keep the JSON error shape.
+    bare_status, bare_body = fetch(f"{server}/", token=None)
+    assert (bare_status, json.loads(bare_body)) == (401, {"error": schema_model.NO_KEY})
+    html_status, html_body = fetch(
+        f"{server}/",
+        token=None,
+        headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
+    )
+    assert html_status == 401
+    assert b"<!doctype html>" in html_body
+    assert schema_model.NO_KEY.encode() in html_body
+    api_html_status, api_html_body = fetch(
+        f"{server}/api/state",
+        token=None,
+        headers={"Accept": "text/html,*/*;q=0.8"},
+    )
+    assert (api_html_status, json.loads(api_html_body)) == (
+        401,
+        {"error": schema_model.NO_KEY},
+    )
     status, body = fetch(
         f"{server}/api/event",
         data=json.dumps(
@@ -4312,6 +4332,7 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         [identity] = cookie.values()
         assert identity["httponly"] and identity["samesite"] == "Strict"
         assert identity["path"] == "/"
+        assert int(identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
     # Persistent rather than a session cookie: the tab holds only the bare address,
     # which has to open again after the browser restarts.
     assert [(c.value, c.discard) for c in jar] == [(TOKEN, False)]
@@ -4324,9 +4345,16 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         == 401
     )
 
-    # No query this time: the runtime's own fetches never carry one.
+    # No query this time: API polls carry the cookie without re-emitting Set-Cookie,
+    # while a bare document load renews it so active browsers stay authorized.
     with opener.open(f"{server}/api/state") as polled:
         assert polled.status == 200
+        assert "Set-Cookie" not in polled.headers
+    with opener.open(f"{server}/") as reloaded:
+        assert reloaded.status == 200
+        refreshed = http.cookies.SimpleCookie(reloaded.headers["Set-Cookie"])
+        [refreshed_identity] = refreshed.values()
+        assert int(refreshed_identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
 
 
 def test_non_ascii_handover_key_refuses_with_401(server):

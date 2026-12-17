@@ -1237,7 +1237,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
         "Field, Comment on the page",
     } <= set(routes), routes
     assert routes["Field, Comment on the page"] == "C", routes
-    assert any(route.startswith("Control, Page menu") for route in routes), routes
+    assert any(route.startswith("Control, Menu") for route in routes), routes
     assert not [route for route in routes if "Go to" in route or "esc" in route], routes
     for name, heard in (
         ("Menu", "Menu"),

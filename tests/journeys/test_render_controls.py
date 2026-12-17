@@ -216,7 +216,7 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 )
 
 
-LEAVES = panel_view("leaves")
+PAGES = panel_view("pages")
 
 
 # The rendered control mechanisms whose rows must keep their geometry across a press.
@@ -535,7 +535,7 @@ RING_SCOPE_SURFACE = {
     "target hints": ".lf-target-picker-hint.lf-current",
     "the response bar": ".lf-fab-bar .lf-composer[data-lf-open]",
     "On Me": '.lf-floating-panel[data-lf-open="queue"]',
-    "All pages": '.lf-floating-panel[data-lf-open="leaves"]',
+    "All pages": '.lf-floating-panel[data-lf-open="pages"]',
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
@@ -1078,23 +1078,23 @@ def test_share_copies_access_after_a_bare_reload(browser, serve):
 
 
 def test_leaves_keep_focus_through_reordering_and_stay_in_the_list_on_removal(
-    browser, serve, live_leaf, one_user
+    browser, serve, live_page, one_user
 ):
     """Keyed rows preserve a surviving link, and a removed link leaves the user in All
     pages, where the walk goes on from the list."""
-    second_url, _ = live_leaf("second", "Middle leaf")
-    _, other_dir = live_leaf("other", "The other leaf")
+    second_url, _ = live_page("second", "Middle leaf")
+    _, other_dir = live_page("other", "The other leaf")
     page = open_page(browser, serve(LONG_PAGE), context=one_user)
     all_pages_offered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    panel_settled(page, view="leaves")
-    rows = page.locator(f"{LEAVES} a.lf-fp-page")
+    panel_settled(page, view="pages")
+    rows = page.locator(f"{PAGES} a.lf-fp-page")
     expect(rows).to_have_count(2)
     rows.nth(1).focus()
     page.evaluate("window.focusedLeaf = document.activeElement")
 
-    live_leaf("first", "A first leaf")
+    live_page("first", "A first leaf")
     expect(rows).to_have_count(3)
     expect(rows.nth(2).locator(".lf-fp-label")).to_have_text("The other leaf")
     assert page.evaluate(
@@ -1104,7 +1104,7 @@ def test_leaves_keep_focus_through_reordering_and_stay_in_the_list_on_removal(
     hosting_model.cmd_stop(other_dir)
     expect(rows).to_have_count(2)
     expect(rows.nth(1).locator(".lf-fp-label")).to_have_text("Middle leaf")
-    assert page.locator(LEAVES).evaluate(
+    assert page.locator(PAGES).evaluate(
         "view => view.contains(document.activeElement)"
     ), "the leaving row dropped the user out of All pages"
     page.keyboard.press("Home")
@@ -1215,7 +1215,7 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     # still leaving behind it.
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    panel_settled(page, view="leaves")
+    panel_settled(page, view="pages")
     sweep("focused in All pages")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -1388,7 +1388,7 @@ def test_every_ring_scope_samples_an_example_the_walk_visits():
 
 @pytest.mark.parametrize("name", RING_EXAMPLE_FILES)
 def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
-    name, browser, serve, live_leaf
+    name, browser, serve, live_page
 ):
     """Where the keyboard stands in each surface a key opens, the user sees its ring
     whole: not cut by a box that clips it, and not under a neighbour. And every stop
@@ -1406,7 +1406,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
     examples cannot carry themselves.
     """
 
-    live_leaf("other", "The other leaf")
+    live_page("other", "The other leaf")
     # No ring moves under the default motion setting, so a settled sample reads the
     # value its rule declares. The reduced-motion case has a focused test above.
     faults, seen_faults = [], set()
@@ -1748,19 +1748,19 @@ from leaf_dev.browser import PANEL_THREAD
 
 
 @pytest.mark.shifts_unsurveyed
-def test_all_pages_takes_the_keyboard(browser, serve, live_leaf, one_user):
+def test_all_pages_takes_the_keyboard(browser, serve, live_page, one_user):
     """All pages is a list, and a user walks it without reaching for the mouse: g L
     opens it, up and down step between its links and clamp at the ends, Home and End
     reach the ends, Enter opens the focused one in its own tab, and Esc gives that press
     back — the user is returned to the reading place they pressed `g L` from."""
-    live_leaf("second", "A second leaf")
-    other_url, _ = live_leaf("other", "The other leaf")
+    live_page("second", "A second leaf")
+    other_url, _ = live_page("other", "The other leaf")
     page = open_page(browser, serve(LONG_PAGE), context=one_user)
     all_pages_offered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    panel_settled(page, view="leaves")
-    rows = page.locator(f"{LEAVES} a.lf-fp-page")
+    panel_settled(page, view="pages")
+    rows = page.locator(f"{PAGES} a.lf-fp-page")
     # Titles order the list, so the walk has a stated first row to start from.
     expect(rows.first.locator(".lf-fp-label")).to_have_text("A second leaf")
     expect(rows.first).to_be_focused()
@@ -1783,7 +1783,7 @@ def test_all_pages_takes_the_keyboard(browser, serve, live_leaf, one_user):
     tab = opened_tab(page, destination, lambda: page.keyboard.press("Enter"))
     expect(tab).to_have_url(f"{other_url}/")
     tab.close()
-    panel_settled(page, view="leaves")
+    panel_settled(page, view="pages")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     # What the Escape that closes the panel gives back is exactly what the press took:
@@ -2622,8 +2622,8 @@ def test_all_pages_opens_a_neighbour_in_a_tab_of_its_own(
     all_pages_offered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    panel_settled(page, view="leaves")
-    pages = page.locator(LEAVES)
+    panel_settled(page, view="pages")
+    pages = page.locator(PAGES)
     self_row = pages.locator(".lf-fp-page:not([href])")
     expect_preview_words(
         self_row, re.compile(rf"^long\n{re.escape(str(tmp_path / 'self-work'))}\n")
@@ -2655,8 +2655,8 @@ def test_a_leaf_served_at_a_new_address_keeps_its_row_and_focus(
     all_pages_offered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    panel_settled(page, view="leaves")
-    row = page.locator(f"{LEAVES} a.lf-fp-page")
+    panel_settled(page, view="pages")
+    row = page.locator(f"{PAGES} a.lf-fp-page")
     expect(row).to_have_count(1)
     row.focus()
     page.evaluate("window.focusedLeaf = document.activeElement")
@@ -2677,7 +2677,7 @@ def test_a_leaf_served_at_a_new_address_keeps_its_row_and_focus(
         ).url.split("?")[0]
     assert urlsplit(new_url).port != urlsplit(old_url).port
     wait_for(
-        lambda: [entry["url"] for entry in presence_model.other_leaves(serve.page_dir)],
+        lambda: [entry["url"] for entry in presence_model.other_pages(serve.page_dir)],
         lambda urls: [url.split("?")[0] for url in urls] == [new_url],
         failure="the restarted neighbour never published its row",
     )

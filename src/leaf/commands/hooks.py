@@ -334,7 +334,7 @@ SHOWN_FIELDS = (
 
 
 def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
-    """Print the live pages the payload's session holds (`presence.live_leaves`)
+    """Print the live pages the payload's session holds (`presence.live_pages`)
     and the instructions Leaf has for its hooks module or extension
     (`carrier.py`), as one JSON object, `{"pages": [...], "do": [...]}`, then
     again each time either changes, until the session holds no page.
@@ -387,7 +387,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     from leaf.agents.completions import watch
     from leaf.agents.presence import (
         PRESENCE_CACHE_S,
-        live_leaves,
+        live_pages,
         unrowed_page_status,
     )
     from leaf.log.file_changes import FileChanges, page_changes, wait
@@ -419,10 +419,10 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
             if claude:
                 record_follower(sorted(held - noted), sid)
                 noted |= held
-            leaves = live_leaves(held) if claude and held else []
+            live = live_pages(held) if claude and held else []
             # Whether this pass read a row for every held page that a server runs
             # or is restarting, which `unrowed_page_status` gives a URL (`_listing`).
-            unrowed = held - {page for page, _ in leaves}
+            unrowed = held - {page for page, _ in live}
             counted = not (claude and any(unrowed_page_status(p)[2] for p in unrowed))
             # Each page's subscription lives in its memory, which the process
             # keeps only for its most recent pages unless held.
@@ -450,7 +450,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                     _listing(
                         sid,
                         claude,
-                        leaves,
+                        live,
                         [
                             *completions_listed(sid),
                             *(item for items in lines.values() for item in items),
@@ -475,9 +475,9 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 
 
 def _listing(
-    sid: str, claude: bool, leaves: list, do: list, counted: bool = True
+    sid: str, claude: bool, live: list, do: list, counted: bool = True
 ) -> dict:
-    """What the follower prints: the pages `leaves` holds, each marked where it is a
+    """What the follower prints: the pages `live` holds, each marked where it is a
     developer preview (`preview`), the instructions `do`,
     and under Claude Code the name the session takes to show how much On Me holds
     on those pages, where its name doesn't show that yet
@@ -489,21 +489,21 @@ def _listing(
     listed: dict = {
         "pages": [
             {
-                **{field: leaf[field] for field in SHOWN_FIELDS},
-                "on_user": len(leaf["on_user_items"]),
+                **{field: row[field] for field in SHOWN_FIELDS},
+                "on_user": len(row["on_user_items"]),
                 "on_user_names": [
-                    item["title"] for item in leaf["on_user_items"] if item["title"]
+                    item["title"] for item in row["on_user_items"] if item["title"]
                 ],
                 "preview": is_preview(page),
             }
-            for page, leaf in leaves
+            for page, row in live
         ],
         "do": do,
     }
     if claude:
         from leaf.base.harnesses.claude_code import claude_code_retitle
 
-        on_me = sum(len(leaf["on_user_items"]) for _, leaf in leaves)
+        on_me = sum(len(row["on_user_items"]) for _, row in live)
         if counted and (title := claude_code_retitle(sid, on_me)):
             listed["title"] = title
     return listed

@@ -1334,9 +1334,9 @@ def told(page):
 def all_pages_offered(page):
     """Wait until the page offers All pages: another page is live, and this one has
     read the list of them. It reads that list apart from its own state, once a news
-    look names it (host/live-leaves.js, `hearPages`), so a page that has taken in all its
+    look names it (host/live-pages.js, `hearPages`), so a page that has taken in all its
     own state may not hold it yet."""
-    wait_for_check_api(page, "(api) => api.leavesOffered(api.readAtom)")
+    wait_for_check_api(page, "(api) => api.pagesOffered(api.readAtom)")
 
 
 def nudge(page_dir):
@@ -3307,7 +3307,7 @@ def one_user(browser):
 
 
 @pytest.fixture
-def live_leaf(tmp_path, monkeypatch):
+def live_page(tmp_path, monkeypatch):
     """Stands up a live leaf for All pages to find: published, served by
     a real handler, and written down under the state home the way `server run` writes
     it — which is the whole of how one page learns another exists. Each claims to be
@@ -3349,8 +3349,8 @@ def live_leaf(tmp_path, monkeypatch):
         # The address is announced before the row producer starts. All pages can
         # discover this neighbour only after that producer publishes its first row.
         wait_for(
-            lambda: presence_model.live_leaves({d.resolve()}),
-            lambda leaves: len(leaves) == 1,
+            lambda: presence_model.live_pages({d.resolve()}),
+            lambda rows: len(rows) == 1,
             failure=f"{name} never published its live neighbour row",
         )
         return url.split("?")[0].rstrip("/"), d
@@ -3363,8 +3363,8 @@ def live_leaf(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def other_leaf(live_leaf):
-    return live_leaf("other", "The other leaf")
+def other_leaf(live_page):
+    return live_page("other", "The other leaf")
 
 
 def margins_laid_out(page):

@@ -1607,7 +1607,7 @@ def test_native_controls_need_no_generic_space_binding(browser, serve):
 
 
 def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
-    browser, serve, live_leaf
+    browser, serve, live_page
 ):
     """A held key repeats keydown where a real button fires once. A walk wants that — t
     down threads, q down obligations, arrows down a panel view — and a press that toggles or
@@ -1620,7 +1620,7 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     and the handler under test is the one the page installed; the tap below it,
     dispatched the same way and answered, is what says so rather than leaving the held
     press to pass for want of reaching anything."""
-    live_leaf("second", "A second leaf")
+    live_page("second", "A second leaf")
     page = open_page(browser, serve_obligations(serve, comments=3))
     press = """([key, repeat, shiftKey = false]) =>
       (document.activeElement ?? document.body).dispatchEvent(
@@ -1640,13 +1640,13 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     page.evaluate(press, ["m", True])  # the same grammar repeats for obligations
     expect(page.locator("#sug-refill[data-lf-obligation]")).to_have_count(1)
 
-    leaves = page.locator(panel_view("leaves"))
+    pages = page.locator(panel_view("pages"))
     all_pages_offered(page)
     page.keyboard.press("g")
     page.evaluate(press, ["l", True, True])  # a panel destination does not repeat
-    expect(leaves).to_be_hidden()
+    expect(pages).to_be_hidden()
     page.evaluate(press, ["l", False, True])  # the same event, answered
-    expect(leaves).to_be_visible()
+    expect(pages).to_be_visible()
 
 
 def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):

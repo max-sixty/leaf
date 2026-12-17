@@ -1,7 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.controls.test_status_and_news import LEAVES
+from browser.controls.test_status_and_news import PAGES
 from interact_support import declare, declare_work, end_work
 from playwright.sync_api import expect
 from render_harness import (
@@ -29,8 +29,8 @@ def test_a_panel_row_follows_its_pages_status_live(
     all_pages_offered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    panel_settled(page, view="leaves")
-    row = page.locator(f"{LEAVES} a.lf-fp-page")
+    panel_settled(page, view="pages")
+    row = page.locator(f"{PAGES} a.lf-fp-page")
     expect(row).to_contain_text("running the suite")
     declare_work(other_dir, "recording the demo")
     expect(row).to_contain_text("recording the demo")
@@ -58,8 +58,8 @@ def test_a_stopped_leaf_clears_itself_off_all_pages(browser, serve, other_leaf):
     all_pages_offered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    panel_settled(page, view="leaves")
-    view = page.locator(LEAVES)
+    panel_settled(page, view="pages")
+    view = page.locator(PAGES)
     rows = view.locator("a.lf-fp-page")
     expect(rows).to_have_count(1)
     rows.first.focus()

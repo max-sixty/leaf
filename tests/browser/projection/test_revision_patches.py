@@ -1404,7 +1404,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     second = first.replace(reading, questions + reading)
     page = open_page(browser, live_url(serve(first, packages=("diff",))))
     door = page.locator(".lf-fp-leaf")
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Page menu · "))
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
     target = (
         page.locator("#reading")
         if subject != "diff"
@@ -1441,7 +1441,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     expect(page.locator("lf-options")).to_have_count(0)
     # With nothing on the user, the door opens the menu again: the comment they are
     # writing stands open in its box, so the door counts no draft put away.
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Page menu · "))
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property(
         "value", "Keep this comment while questions change."
@@ -1472,7 +1472,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     told(page)
     expect(page.locator("#subject p")).to_have_count(1)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "This occurrence matters.")

@@ -243,7 +243,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   fit: { name: "Fit", icon: "fit" },
   minimize: { name: "Minimize", icon: "subtract" },
   // The leaf: the page's menu, under Leaf's own mark in the page's status tone.
-  menu: { name: "Page menu", icon: "leaf" },
+  menu: { name: "Menu", icon: "leaf" },
   more: { name: "More options", icon: "more" },
   move: { name: "Move", icon: "grip" },
   next: { name: "Next", icon: "next" },

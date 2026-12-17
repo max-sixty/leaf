@@ -9,7 +9,7 @@ incarnation cannot inherit it; the server lease decides whether any row exists.
 Deleting every row only hides neighbors until their next maintenance look. No
 server removes its own row, since a server can die without a last word; the reader
 that finds a readable row's server lease unheld deletes it
-(`presence.other_leaves`).
+(`presence.other_pages`).
 
 A per-page producer checks this page's inputs and live harness, process and waiter
 facts every presence-cache interval, at the fold's next transition, or immediately

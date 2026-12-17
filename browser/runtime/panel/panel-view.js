@@ -225,7 +225,7 @@ const PanelStageBody = Schema.Union([
     props: VersionsListProps,
   }),
   Schema.Struct({
-    kind: Schema.Literal("leaves"),
+    kind: Schema.Literal("pages"),
     props: PagesListProps,
   }),
   Schema.Struct({
@@ -602,7 +602,7 @@ export function panelWalkModel(stage                        , searchMode = "") {
     }
     case "versions":
       return versionsWalkModel(body.props);
-    case "leaves": {
+    case "pages": {
       const stops = pagesWalkStops(body.props);
       return { ...empty, stops, rovingKeys: stops };
     }
@@ -1481,7 +1481,7 @@ const stageView = (
     return base.children(errorsListView(h, body.props, onErrorsEvent));
   if (body.kind === "versions")
     return base.children(versionsListView(h, body.props, onVersionsEvent));
-  if (body.kind === "leaves") return base.children(pagesListView(h, body.props));
+  if (body.kind === "pages") return base.children(pagesListView(h, body.props));
   if (body.kind === "menu")
     return base.children(
       menuView(h, body.props, onMenuEvent, {

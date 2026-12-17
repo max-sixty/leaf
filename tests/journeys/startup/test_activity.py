@@ -302,7 +302,7 @@ def test_the_leaf_and_all_pages_say_the_served_activity(browser, serve, other_le
     declare_work(serve.page_dir, "Writing the page")
     told(page)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Page menu · Writing the page"
+        "aria-label", "Menu · Writing the page"
     )
     expect_status_says(
         page,
@@ -328,7 +328,7 @@ def test_the_leaf_and_all_pages_say_the_served_activity(browser, serve, other_le
     all_pages_offered(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    this_page = page.locator(f"{panel_view('leaves')} .lf-fp-page").first
+    this_page = page.locator(f"{panel_view('pages')} .lf-fp-page").first
     expect(this_page).to_contain_text("This page")
     # The row names the page; what its agent is doing is said whole on hover.
     expect_preview_words(this_page, re.compile("\nWaiting on the shard$"))

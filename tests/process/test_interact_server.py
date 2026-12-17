@@ -3036,7 +3036,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     monkeypatch.setattr(artifact_model, "read_revision", no_fold)
     monkeypatch.setattr(vocabulary_model, "read_revision", no_fold)
     monkeypatch.setattr(event_model, "read_events", no_fold)
-    [row] = presence_model.other_leaves(page_dir)
+    [row] = presence_model.other_pages(page_dir)
     assert row["activity"] == expected
     assert "detail_source" not in row["activity"]
     assert "obligations" not in row["activity"]
@@ -3044,7 +3044,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     assert row["session_cwd"] == "/work/neighbor"
     assert reads == [neighbor / "service.json"]
     declare(neighbor)
-    assert presence_model.other_leaves(page_dir) == [row]
+    assert presence_model.other_pages(page_dir) == [row]
     # A row of another shape in place of the producer's reads as none, and stays
     # as its Leaf left it.
     row = rows_model.ROW.file(publisher.path)
@@ -3053,13 +3053,13 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     row.unlink()
     cleanup_model.write_json(other, {**record, "format": "leaf-row/0"})
     held = other.read_bytes()
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
     assert other.read_bytes() == held
     other.unlink()
     cleanup_model.write_json(row, record)
     service = read_record(neighbor / "service.json")
     write_record(neighbor / "service.json", {**service, "server_id": "replacement"})
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
 
 
 def test_a_pages_own_row_publications_do_not_rescan_its_neighbors(
@@ -3079,13 +3079,13 @@ def test_a_pages_own_row_publications_do_not_rescan_its_neighbors(
     # isn't the subject here.
     monkeypatch.setattr(presence_model, "PRESENCE_CACHE_S", STATED_TIMEOUT)
     calls = []
-    read = presence_model.other_leaves
+    read = presence_model.other_pages
 
     def observe(page):
         calls.append(page)
         return read(page)
 
-    monkeypatch.setattr(presence_model, "other_leaves", observe)
+    monkeypatch.setattr(presence_model, "other_pages", observe)
     presence_model.neighbor_reading(page_dir)
     for n in range(20):
         declare(page_dir)

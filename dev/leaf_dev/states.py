@@ -3543,12 +3543,12 @@ def all_pages(page: Page) -> None:
     # A predicate's promise reads as a truthy answer, so the check API is imported first.
     page.evaluate(f"""async () => {{
         const api = await {CHECK_API};
-        window.__lfLeavesOffered = () => api.leavesOffered(api.readAtom);
+        window.__lfPagesOffered = () => api.pagesOffered(api.readAtom);
     }}""")
-    page.wait_for_function("() => window.__lfLeavesOffered()")
+    page.wait_for_function("() => window.__lfPagesOffered()")
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    page.locator(panel_view("leaves")).wait_for()
+    page.locator(panel_view("pages")).wait_for()
 
 
 def obligation_marker_by_keyboard(page: Page) -> None:

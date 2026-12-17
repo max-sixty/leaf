@@ -286,7 +286,7 @@ import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
 
 
 import { statusEntryAtom } from "./page-status.js";
-import { leavesRows } from "../host/live-leaves.js";
+import { pagesRows } from "../host/live-pages.js";
 
 
 
@@ -984,9 +984,9 @@ export function createFloatingPanel({
       quiet: () => true,
       listed: (get) => get(queuesAtom).phase === "ready",
     },
-    leaves: {
+    pages: {
       title: () => "All pages",
-      row: { view: "leaves" },
+      row: { view: "pages" },
     },
     versions: {
       title: () => "Versions",
@@ -1035,8 +1035,8 @@ export function createFloatingPanel({
         return { kind: "errors", props: errorsProps(route, get) };
       case "versions":
         return { kind: "versions", props: versionsProps(get) };
-      case "leaves":
-        return { kind: "leaves", props: pagesProps(get) };
+      case "pages":
+        return { kind: "pages", props: pagesProps(get) };
       case "menu":
         return { kind: "menu", props: menuProps(get) };
       case "group":
@@ -1512,10 +1512,10 @@ export function createFloatingPanel({
   });
 
   // ---------- All pages: the pages live on this machine ----------
-  // Each page served on this machine now, this one first (`host/live-leaves.js`,
-  // `leavesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
+  // Each page served on this machine now, this one first (`host/live-pages.js`,
+  // `pagesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
   function pagesProps(get           = readAtom)                 {
-    return { rows: leavesRows(get) };
+    return { rows: pagesRows(get) };
   }
 
   // ---------- the head and the controls: the view's name, and its presses ----------

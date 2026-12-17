@@ -58,7 +58,7 @@ class _Neighbors:
 
 
 def neighbor_reading(page_dir: Path) -> list:
-    """The page's reading of its neighbours (`other_leaves`), which `/api/pages`
+    """The page's reading of its neighbours (`other_pages`), which `/api/pages`
     answers and the news names by its `pages_reading`. Nothing the page's own state
     or reading holds takes it, so a neighbour's change moves only this list, and a
     tab reads this page's state again for its own changes alone.
@@ -74,7 +74,7 @@ def neighbor_reading(page_dir: Path) -> list:
     kept = memo(page_dir, _Neighbors)
     with kept.lock:
         if kept.token is None or kept.token[0] != stamp or now >= kept.token[1]:
-            kept.token = (stamp, now + PRESENCE_CACHE_S, other_leaves(page_dir))
+            kept.token = (stamp, now + PRESENCE_CACHE_S, other_pages(page_dir))
         return kept.token[2]
 
 
@@ -147,7 +147,7 @@ def _row_reading(path: Path, kind) -> tuple:
     return (Path(record["page"]), record) if record else (None, None)
 
 
-def other_leaves(page_dir: Path) -> list:
+def other_pages(page_dir: Path) -> list:
     """Live neighboring pages, from their own compact canonical publications.
 
     A page stays listed while its server runs; a persistent server keeps a page
@@ -166,7 +166,7 @@ def other_leaves(page_dir: Path) -> list:
     changes where the row leads and not which page it is.
     """
     own = page_dir.resolve()
-    return [entry for candidate, entry in live_leaves() if candidate != own]
+    return [entry for candidate, entry in live_pages() if candidate != own]
 
 
 def _restarting_service(page_dir: Path):
@@ -178,7 +178,7 @@ def _restarting_service(page_dir: Path):
 
 
 def unrowed_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]:
-    """`(row, restarting, url)` for a page that had no live row when `live_leaves`
+    """`(row, restarting, url)` for a page that had no live row when `live_pages`
     ran. Its server may have published its first row since, as a restarted one does
     while `page_list` scans."""
     server = running_server(page_dir)
@@ -198,7 +198,7 @@ def live_servers(among: set[Path] | None = None):
     `among` resolved page directories, where given, whose leases alone it then
     checks. Every such server serves with this state home's key
     (`server.host_key`). The row of a page whose lease no process holds is deleted
-    here (`other_leaves`), except while a change to its server holds the page's
+    here (`other_pages`), except while a change to its server holds the page's
     serving lock (`_restarting_service`)."""
     for candidate, record in neighbor_candidates():
         if among is not None and candidate not in among:
@@ -221,9 +221,9 @@ def live_servers(among: set[Path] | None = None):
             yield candidate, record, info
 
 
-def live_leaves(among: set[Path] | None = None) -> list:
+def live_pages(among: set[Path] | None = None) -> list:
     """Each live page, by its directory, with its row entry, in title order
-    (`other_leaves` says what each costs and holds); only those `among` resolved
+    (`other_pages` says what each costs and holds); only those `among` resolved
     page directories, where given, whose leases alone it then checks."""
     leaves = []
     for candidate, record, info in live_servers(among):
@@ -247,7 +247,7 @@ def live_leaves(among: set[Path] | None = None) -> list:
 
 def page_list() -> list[dict]:
     """The machine's pages and the sessions holding them, in title order, for `leaf
-    page list`: each live page (`live_leaves`), each page a claim names
+    page list`: each live page (`live_pages`), each page a claim names
     (`claim_records`), whether or not it is served, since which session holds a
     page matters most when its server is down, and any unclaimed page whose server
     is actively restarting. A page nothing claimed is otherwise found only while it
@@ -256,7 +256,7 @@ def page_list() -> list[dict]:
     The counts a row carries (`on_user`, `threads`) are a serving page's; a page
     with no live row, stopped or restarting, has none here, and `page state`
     reads it whole. Its title is its latest revision's."""
-    rows = {page.resolve(): row for page, row in live_leaves()}
+    rows = {page.resolve(): row for page, row in live_pages()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
     unrowed: dict[Path, tuple[bool, str | None]] = {}
     for page in {c.resolve() for c, _ in neighbor_candidates()} | claims.keys():

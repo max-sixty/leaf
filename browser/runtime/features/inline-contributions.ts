@@ -9,10 +9,8 @@ import { kindWord } from "../readings/addressable-names.js";
 import { setChildren } from "../dom/dom-children.js";
 import { contributionEntries } from "./contributions.js";
 import {
-  activateContributionControl,
   clearContributionControls,
   materializeContributionControls,
-  presentContributionReceipts,
 } from "./contribution-controls.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
 import { holdFocus } from "../dom/focus-holds.js";
@@ -76,22 +74,8 @@ export function createInlineContributions({
         offers
           .filter((offered) => offered.reading.side === side)
           .sort((left, right) => compareContributions(left.model, right.model))
-          .flatMap((offered) => {
-            const materialized = materializeContributionControls(
-              offered.model,
-              "inline",
-              activateContributionControl,
-            );
-            return offered.reading.entries
-              .filter((entry) => entry.visible)
-              .map((entry) => {
-                const control = materialized(entry);
-                presentContributionReceipts(control, entry.workflowReceipt, false);
-                return control;
-              });
-          });
+          .flatMap((offered) => materializeContributionControls(offered.model));
       const nodes = [...controls("before"), ...controls("after")];
-      for (const node of nodes) node.removeAttribute("data-lf-margin-entry-primary");
       const restoreFocus = holdFocus(host);
       setChildren(host, nodes);
       restoreFocus?.();

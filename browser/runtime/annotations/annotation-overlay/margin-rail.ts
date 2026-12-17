@@ -55,6 +55,7 @@ import {
 } from "../../base/contribution-model.js";
 import {
   contributionHostTag,
+  contributionTakesUserFrom,
   entryFace,
   presentContributionHost,
   presentContributionReceipts,
@@ -85,7 +86,7 @@ import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { focusDestination, focused } from "../../dom/focus.js";
+import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -202,7 +203,7 @@ export const readingId = (choice: Pick<Choice, "key">) => `reading:${choice.key}
 // The id a contributed control's element wears, which a disclosure among its entries
 // names in `aria-controls`.
 const controlDomId = (row: string, record: { owner: string; key: string }) =>
-  `lf-margin-control-${[row, record.owner, record.key].map(encodeURIComponent).join("-")}`;
+  `lf-margin-control-${encodeURIComponent(JSON.stringify([row, record.owner, record.key]))}`;
 export const controlId = (record: { owner: string; key: string }) =>
   `control:${JSON.stringify([record.owner, record.key])}`;
 const noticeId = (offered: ContributionOffer) => `notice:${offered.key}`;
@@ -582,7 +583,15 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const at = focused(readAtom);
         const dropped =
           !at || at === document.body || !at.isConnected || !at.checkVisibility();
-        if (!row || !dropped || host.landing$(entry)) return Component.noop;
+        // A contributed control's own contribution places a user it owes a place
+        // (features/contribution-controls.js, `contributionTakesUserFrom`).
+        if (
+          !row ||
+          !dropped ||
+          host.landing$(entry) ||
+          contributionTakesUserFrom(getLastLocation())
+        )
+          return Component.noop;
         for (const id of to) {
           const control =
             id === "first-option"
@@ -736,6 +745,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         };
       };
 
+      const drawnIds = new Set([...faces.direct, ...faces.options]);
       const contribution = (
         item: ContributionItem,
         primary: boolean,
@@ -752,11 +762,13 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           offer: item.offered,
           record,
           receipt: item.receipt ?? null,
+          // The entries it relates to that this row draws, not one spilled to the Page Map.
           related:
             record.relation?.kind === "entries"
-              ? record.relation.keys.map((related) =>
-                  controlDomId(key, { owner: record.owner, key: related }),
-                )
+              ? record.relation.keys
+                  .map((related) => ({ owner: record.owner, key: related }))
+                  .filter((related) => drawnIds.has(controlId(related)))
+                  .map((related) => controlDomId(key, related))
               : [],
         });
         const face = entryFace(h, record);

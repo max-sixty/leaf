@@ -128,8 +128,6 @@ export const ROOT_LANE = "root";
 
 
 
-
-
 export const targetBox = (target         ) => shownParts(target)[0] ?? target;
 
 // A row whose target scrolls inside a box short of the document stands in a carrier: a
@@ -378,9 +376,9 @@ export function readCarriersAndRegions(
   return regions;
 }
 
-// Where each row stands this pass (`LaneHome`): each lane's frames, and its rows, carriers
-// and runs of header frames in document order. Carriers, runs and lanes no row stands in
-// any more are forgotten.
+// Where each row stands this pass (`LaneHome`), from `reads` in the rows' order: each
+// lane's frames, and its rows, carriers and runs of header frames in document order.
+// Carriers, runs and lanes no row stands in any more are forgotten.
 export function arrangeLanesAndCarriers(
   layer       ,
   reads                        ,
@@ -388,7 +386,6 @@ export function arrangeLanesAndCarriers(
 )             {
   for (const read of reads)
     if (read.target) read.lane ??= laneFor(read.scroller, layer);
-  const orderedReads = [...reads].sort((a, b) => a.options.order - b.options.order);
   // Each region's lane frames, which a withheld lane keeps from the pass that drew them.
   for (const [scroller, lane] of layer.lanes) {
     const levels = regions.get(scroller);
@@ -401,7 +398,7 @@ export function arrangeLanesAndCarriers(
   }
   // The root lane, then each region's lane in the order of its first row.
   const lanes = new Map                       ([[ROOT_LANE, []]]);
-  for (const read of orderedReads) {
+  for (const read of reads) {
     if (!read.lane || (read.lane !== ROOT_LANE && !chains.has(read.lane))) continue;
     let members = lanes.get(read.lane);
     if (!members) lanes.set(read.lane, (members = []));

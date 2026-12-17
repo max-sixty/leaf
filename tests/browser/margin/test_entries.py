@@ -505,6 +505,13 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
             read: () => ({entries: [{key: 'go', glyph: 'G', label: 'Go there'}]}),
             activate: key => window.lfMoverPresses.push(key),
           });
+          // Another contribution's action stays beside the page target, which the row
+          // the mover leaves would otherwise put its user on.
+          registerContribution({
+            key: 'stayer', target: targets.page,
+            read: () => ({entries: [{key: 'stay', glyph: 'S', label: 'Stay here'}]}),
+            activate: () => {},
+          });
           window.lfMoverPresses = [];
           window.lfMover = (to) => {
             target = targets[to];
@@ -534,6 +541,35 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
     # The question's keys answer it from the control, as on the widget.
     page.keyboard.press("1")
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
+
+
+def test_a_focus_asked_with_an_update_lands_where_it_asks(browser, serve):
+    """A contribution that replaces the entries under the user and asks for one of the
+    new ones puts the user there, not where the row would put a user it dropped."""
+    fixture = leaf_page("Asked focus", '<p id="target">Review this.</p>')
+    page = open_page(browser, serve(fixture))
+    resized(page, 1440, 900)
+    page.evaluate(
+        """async () => {
+          const {registerContribution} = await window.__lfCheckApi();
+          let keys = ['go'];
+          const registration = registerContribution({
+            key: 'asker', target: document.getElementById('target'),
+            read: () => ({entries: keys.map(key =>
+              ({key, glyph: key[0].toUpperCase(), label: `Act ${key}`}))}),
+            activate: () => {},
+          });
+          window.lfAsk = (next, focus) => {
+            keys = next;
+            registration.update({focus});
+          };
+        }"""
+    )
+    margins_laid_out(page)
+    row = page.locator('[data-lf-margin-for="target"]')
+    row.locator('[data-lf-margin-entry-key="go"]').focus()
+    page.evaluate("() => window.lfAsk(['a', 'b'], 'b')")
+    expect(row.locator('[data-lf-margin-entry-key="b"]')).to_be_focused()
 
 
 @pytest.mark.watch_shifts

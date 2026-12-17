@@ -566,8 +566,10 @@ function landRequestedFocus(offered: ContributionSource) {
     contributionControl(offered, request.key, request.surface, true) ??
     contributionControl(offered, request.key, request.surface);
   if (!control) return;
-  requests.delete(offered);
+  // A control focus can't reach yet, as an option behind More, keeps the request for
+  // the draw that shows it.
   focusContributionControl(control, request.cause);
+  if (renderedUnder(focused(readAtom), control)) requests.delete(offered);
 }
 
 export function trackContributionControl(
@@ -589,10 +591,13 @@ export function trackContributionControl(
     controls = new Map();
     surfaces.set(surface, controls);
   }
+  // A focus asked for the entry tries again each time a surface draws its control.
+  if (requests.get(offered)?.key === key)
+    afterScript(() => landRequestedFocus(offered));
   if (controls.get(key) === control) return;
   controls.set(key, control);
   // A user another control for this entry dropped lands here, once the surface that
-  // drew this one has placed it; so does a focus asked for the entry.
+  // drew this one has placed it.
   const held = holdCurrentLocation();
   const was = held && stoodFor.get(held.node);
   if (
@@ -603,8 +608,6 @@ export function trackContributionControl(
     was.key === key
   )
     afterScript(() => held.restore(handOn(control)));
-  if (requests.get(offered)?.key === key)
-    afterScript(() => landRequestedFocus(offered));
 }
 
 export function clearContributionControls(
@@ -625,18 +628,29 @@ export function untrackContributionControl(
   key: string,
   control: Element,
 ) {
-  const surfaces = presented.get(offered);
-  const controls = surfaces?.get(surface);
-  if (!surfaces || controls?.get(key) !== control) return;
+  const controls = presented.get(offered)?.get(surface);
+  if (controls?.get(key) !== control) return;
   controls.delete(key);
-  const retained = [...surfaces.values()].some((seats) =>
-    [...seats.values()].includes(control),
-  );
-  if (!retained) releaseContributionControl(control);
+  releaseContributionControl(control);
   // A user on the control that goes follows its entry to the control standing for it.
   const restore = holdFocus(control);
-  if (restore)
-    afterScript(() => restore(() => handOn(contributionControl(offered, key))()));
+  if (!restore) return;
+  handing.add(offered);
+  afterScript(() => {
+    handing.delete(offered);
+    restore(() => handOn(contributionControl(offered, key))());
+  });
+}
+
+// The sources whose user a control that went is handing on (`untrackContributionControl`).
+const handing = new WeakSet<ContributionSource>();
+/** Whether the user the change dropped from `node`, a contributed control, is owed a
+ *  place by its contribution: a focus asked for it, or the control standing for its entry
+ *  elsewhere. A surface that would put such a user on something of its own leaves them
+ *  to it. */
+export function contributionTakesUserFrom(node: Element | null) {
+  const offered = node && stoodFor.get(node)?.offered;
+  return Boolean(offered && (requests.has(offered) || handing.has(offered)));
 }
 
 export function contributionControl(
@@ -689,51 +703,43 @@ export function pressContributionControl(control: Element) {
 /** Activate the current record from the control pressed. Where the user goes once the
  *  press retires that control is the contributor's to say, through the update its
  *  activation publishes (`registration.update({ focus })`). */
-export function activateContributionControl({
-  offered,
-  entry,
-  control,
-}: ControlActivation) {
+function activateContributionControl({ offered, entry, control }: ControlActivation) {
   return offered.registration.activate(entry.key, { origin: control });
 }
 
-/** Materialize the chosen immutable reading while retaining its source's native controls.
- * The returned capability draws an exact owned record, so a selected snapshot never
- * has to recover its control from the source's later reading by a string key. */
-export function materializeContributionControls(
-  offer: ContributionOffer,
-  surface: Surface,
-  activate: (activation: ControlActivation) => unknown,
-) {
+/** The native controls the inline seat beside a target inside a Thread message shows for
+ *  `offer`'s visible entries, in order: each kept for its source from draw to draw,
+ *  presented with the entry and its receipt, and pressing the entry it shows. */
+export function materializeContributionControls(offer: ContributionOffer) {
   const source = offer.source();
-  let controls = contributionControls.get(source);
-  if (!controls) {
-    controls = new Map();
-    contributionControls.set(source, controls);
+  let directory = contributionControls.get(source);
+  if (!directory) {
+    directory = new Map();
+    contributionControls.set(source, directory);
   }
-  const directory = controls;
+  const controls = directory;
   const entries = offer.reading.entries.filter((entry) => entry.visible);
   const liveKeys = new Set(entries.map((entry) => entry.key));
-  for (const key of directory.keys()) if (!liveKeys.has(key)) directory.delete(key);
-  const retain = (entry: OwnedEntry) => {
-    let control = directory.get(entry.key);
+  for (const key of controls.keys()) if (!liveKeys.has(key)) controls.delete(key);
+  const drawn = entries.map((entry) => {
+    let control = controls.get(entry.key);
     let changed;
     if (!control || !contributionControlMatches(control, entry)) {
       control = createContributionControl(entry);
-      directory.set(entry.key, control);
+      controls.set(entry.key, control);
       changed = true;
     } else changed = contributionEntryRecord(control) !== entry;
     const native = control;
-    native.onclick = () => activate({ offered: source, entry, control: native });
-    trackContributionControl(source, surface, entry.key, native);
+    native.onclick = () =>
+      activateContributionControl({ offered: source, entry, control: native });
+    trackContributionControl(source, "inline", entry.key, native);
     return { entry, control: native, changed };
-  };
-  const drawn = entries.map(retain);
-  clearContributionControls(source, surface, liveKeys);
-  const paint = ({ entry, control, changed }: ReturnType<typeof retain>) => {
+  });
+  clearContributionControls(source, "inline", liveKeys);
+  for (const { entry, control, changed } of drawn) {
     const related =
       entry.relation?.kind === "entries"
-        ? entry.relation.keys.flatMap((key) => directory.get(key) ?? [])
+        ? entry.relation.keys.flatMap((key) => controls.get(key) ?? [])
         : [];
     related.forEach((node, index) => {
       if (!node.id) node.id = `lf-margin-related-${++relationOrdinal}-${index + 1}`;
@@ -742,11 +748,7 @@ export function materializeContributionControls(
       presentContributionEntry(control, entry, {
         relatedControlIds: related.map((node) => node.id),
       });
-  };
-  drawn.forEach(paint);
-  return (entry: OwnedEntry) => {
-    const view = retain(entry);
-    paint(view);
-    return view.control;
-  };
+    presentContributionReceipts(control, entry.workflowReceipt, false);
+  }
+  return drawn.map(({ control }) => control);
 }

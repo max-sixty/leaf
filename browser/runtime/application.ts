@@ -554,14 +554,12 @@ function createApplication({
     marginBars.work(inventory);
     reactions.marginPainted();
   };
-  let marginPresentation: ReturnType<typeof documentStage> | null = null;
   const mountAnnotations = () => {
     const presentation = documentStage({
       region: "annotations",
       reading: annotationReading,
       paint: paintAnnotations,
     });
-    marginPresentation = presentation;
     void presentation.present();
     // A pass on paper draws nothing, so the return to screen draws through the
     // presenter.
@@ -570,7 +568,7 @@ function createApplication({
     });
     // A contribution's change draws through the annotations presenter, so a press
     // paints the inline seats once, on its presentation pass in the press's task.
-    watchContributions(() => void marginPresentation?.present());
+    watchContributions(() => void presentation.present());
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,

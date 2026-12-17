@@ -106,13 +106,13 @@ names the refusal and records no pickup there.
 
 While the agent works, the page's status shows the line it last started. Each
 `STATUS_RENEWAL`, a tool boundary (Claude Code's `PostToolBatch` or Codex's
-`PostToolUse`) checks the session's pages and reminds the agent of any working
+`PostToolUse`) checks the session's pages and reminds the agent of any status
 line that has stood that long to restate it, in new words where its work has
 moved on (`status_reminders`). A restatement renews the line even where its
-words stay, so while the agent runs tools a working status is never much more
+words stay, so while the agent runs tools a status line is never much more
 than two intervals old. Checking on a clock rather than at each boundary keeps
 Codex's tool hook, which runs after every call, from reading its pages each time
-(`sessions.take_status_check`). Only a working status, at a tool boundary, is
+(`sessions.take_status_check`). Only a status line, at a tool boundary, is
 reminded: a turn waiting
 on the user or between turns runs none, and a closed or ready page shows no
 line to renew. Whether the work has moved on is the agent's judgement; the hook only
@@ -176,7 +176,7 @@ from leaf.records.transaction import PageTransaction, held_pages
 
 
 def status_reminders(plans: list["PagePlan"]) -> list[str]:
-    """A line for each page whose working status has stood `STATUS_RENEWAL`. A
+    """A line for each page whose status line has stood `STATUS_RENEWAL`. A
     page working with no line from the agent is reminded only while the agent
     owes it an update: the harness's word that the session is busy reaches every
     page the session holds, and an open to-do may be one the agent left for

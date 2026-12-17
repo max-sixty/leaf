@@ -238,7 +238,7 @@ flowchart TD
                 </tr>
               </thead>
               <tbody>
-                <tr id="architecture-carrier">
+                <tr id="architecture-agent">
                   <th scope="row">Agent and harness</th>
                   <td>
                     The agent writes content and answers updates. Its harness—Claude
@@ -1753,7 +1753,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="harness-row-line-fork">
-                    <th scope="row">Line fork (fast working line)</th>
+                    <th scope="row">Line fork (fast progress message)</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
@@ -2144,8 +2144,8 @@ flowchart TD
                   <tr id="ontology-message">
                     <th scope="row">Message</th>
                     <td>
-                      Comment, reply, progress line, or reaction; edits revise the same
-                      record.
+                      Comment, reply, progress message, or reaction; edits revise the
+                      same record.
                     </td>
                     <td>event id</td>
                   </tr>
@@ -3284,7 +3284,7 @@ flowchart TD
                   Until the agent names its work, the panel says <em>Working</em> beside
                   its leaf.
                 </li>
-                <li id="progress-reply">
+                <li id="progress-status-line">
                   <time>5s</time> <small>intervention</small> <strong>On it</strong> The
                   agent says what it is doing:
                   <em>Cutting the lede to two sentences.</em> The comment reads On it,
@@ -3568,7 +3568,7 @@ flowchart TD
               <p id="progress-lists-meaning">
                 The panel's On view gathers outstanding work across the page, using the
                 <a href="#ontology-relations">obligations, to-dos and workflows</a>
-                defined under State. A status sentence alone creates no obligation.
+                defined under State. A status line alone creates no obligation.
               </p>
               <table id="progress-list-members">
                 <thead>
@@ -3633,8 +3633,8 @@ flowchart TD
             <section id="progress-map">
               <h2>Where the agent's messages appear</h2>
               <p id="progress-map-lede" class="gist">
-                Progress lines, statuses, replies, and version notes each land on a
-                specific surface; starting work updates both the panel and the item’s
+                Progress messages, status lines, replies, and version notes each land on
+                a specific surface; starting work updates both the panel and the item’s
                 own label.
               </p>
               <table id="progress-surface-map" class="site-compact gist">
@@ -3647,7 +3647,7 @@ flowchart TD
                 </thead>
                 <tbody>
                   <tr>
-                    <th scope="row">Working line</th>
+                    <th scope="row">Status line</th>
                     <td>Dim thread line + panel status + item label</td>
                     <td>
                       <code>leaf thread reply --ephemeral</code> /
@@ -4524,8 +4524,8 @@ EOF</code></pre>
                   summaries while leaving the newest exchange outside; the agent decides
                   whether to summarize. If a folded message is edited, Leaf notifies the
                   agent so it can re-summarize when needed. Separately, a thread keeps
-                  only the latest progress line (and the one above each newer user
-                  message), replacing older progress lines as the agent writes or
+                  only the latest progress message (and the one above each newer user
+                  message), replacing older progress messages as the agent writes or
                   finishes its turn.
                 </p>
               </details>
@@ -4580,13 +4580,13 @@ EOF</code></pre>
                 <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
   line ~~~ main
   sum --&gt; fold["Leaf posts its summary&lt;br/&gt;of the earlier messages"]
-  line --&gt; wl["Leaf posts its working line,&lt;br/&gt;unless the agent spoke first"]
+  line --&gt; wl["Leaf posts its progress message,&lt;br/&gt;unless the agent spoke first"]
   main -- "work beside its own:&lt;br/&gt;starts it, spawns a fork" --&gt; work["Fork subagent&lt;br/&gt;the session's tools"]
   work --&gt; ans["It answers&lt;br/&gt;in the thread"]
   work -. "Claude Code's notice as its run ends" .-&gt; main
@@ -4608,11 +4608,11 @@ flowchart TD
                 is a model call that reads no conversation, not a fork.
               </figcaption>
             </figure>
-            <details id="forks-carrier-details">
+            <details id="forks-instructions-details">
               <summary>
                 Why Python decides every fork and the hooks module only executes
               </summary>
-              <p id="forks-carrier">
+              <p id="forks-instructions">
                 Leaf's Python decides when to fork, what to ask, and how to act on the
                 answer; the TypeScript hooks module only runs
                 <code>$.model.fork</code> and <code>$.model.complete</code> and reports
@@ -4630,7 +4630,7 @@ flowchart TD
               <p id="path-delivered" class="gist">
                 Every thread message reaches the main thread as ordinary input; in
                 parallel, a tool-less <dfn>line fork</dfn> resends the main thread’s
-                last request and returns a <dfn>working line</dfn> within seconds,
+                last request and returns a <dfn>progress message</dfn> within seconds,
                 moving the message to <a href="#stages-working">On it</a>.
               </p>
               <figure id="states-figure" class="diagram-figure gist">
@@ -4638,11 +4638,11 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: What a waiting thread message reads until it is answered
-  accDescr: A new message reads as its delivery stands: Queued for Claude, then Delivered once the main thread takes it in. Once the working line, or another progress message of the agent's, stands after it, it reads On it. The reply of the main thread, or of a fork subagent it spawned, answers it from either state.
+  accDescr: A new message reads as its delivery stands: Queued for Claude, then Delivered once the main thread takes it in. Once a progress message of the agent's, such as the line fork's, stands after it, it reads On it. The reply of the main thread, or of a fork subagent it spawned, answers it from either state.
   sent["Queued for Claude, then Delivered"]
   onit["On it"]
   done["Answered"]
-  sent -- "the working line, or another&lt;br/&gt;progress message of the agent's" --&gt; onit
+  sent -- "a progress message of the agent's,&lt;br/&gt;such as the line fork's" --&gt; onit
   sent -- "the main thread or its&lt;br/&gt;fork subagent replies" --&gt; done
   onit -- "the main thread or its&lt;br/&gt;fork subagent replies" --&gt; done
 </pre>
@@ -4677,7 +4677,7 @@ flowchart TD
               <p id="path-beside">
                 On long threads eligible to <a href="#summaries">summarize</a>, a second
                 <dfn>summary fork</dfn> runs beside the line fork and folds earlier
-                discussion independently, so the working line never waits on it.
+                discussion independently, so the progress message never waits on it.
               </p>
               <details id="summary-fork-prompt">
                 <summary>Summary fork fallback and prompt</summary>
@@ -4764,7 +4764,7 @@ flowchart TD
                       <pre>
 sequenceDiagram
   accTitle: The main thread gives a message to a fork, which answers it
-  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the working line, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
+  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
   participant U as User
   box Leaf's Python
     participant S as Page server
@@ -4785,7 +4785,7 @@ sequenceDiagram
     K-&gt;&gt;L: $.model.fork
     L-&gt;&gt;K: the line
     K-&gt;&gt;H: the answer
-    H-&gt;&gt;U: working line
+    H-&gt;&gt;U: progress message
   and the delivery
     H-&gt;&gt;M: the message
   end
@@ -5081,7 +5081,7 @@ flowchart TD
               </figure>
 
               <details id="anatomy-line">
-                <summary>1. Line fork writes the working line (0–1.6 s)</summary>
+                <summary>1. Line fork writes the progress message (0–1.6 s)</summary>
                 <p id="anatomy-line-ask">
                   The user writes in a thread:
                   <q class="said from-user"
@@ -5132,7 +5132,8 @@ flowchart TD
                   running a 25 s shell command, so the message waits for that command's
                   end, and by then the line is in the thread. 25.0 s after the message,
                   the PostToolBatch hook hands in the message's delivery, which carries
-                  the thread with the working line among its messages and the message's
+                  the thread with the progress message among its messages and the
+                  message's
                   <code>answer.ref</code>:
                 </p>
                 <details id="anatomy-delivery-context" class="from from-leaf">
@@ -5554,7 +5555,7 @@ sequenceDiagram
                       href="https://github.com/max-sixty/leaf/blob/main/src/leaf/records/work_state.py"
                       ><code>src/leaf/records/work_state.py</code></a
                     >: the waiting messages a progress message of the agent's, such as
-                    the working line, came after, which read On it (<code>lined</code>).
+                    the line fork's, came after, which read On it (<code>lined</code>).
                   </li>
                   <li id="source-lifetime">
                     <a
@@ -5606,10 +5607,10 @@ sequenceDiagram
                       ><code>src/leaf/agents/turn-end-check.md</code></a
                     >: what the turn-end check asks the fork.
                   </li>
-                  <li id="source-carrier">
+                  <li id="source-instructions">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/carrier.py"
-                      ><code>src/leaf/agents/carrier.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/instructions.py"
+                      ><code>src/leaf/agents/instructions.py</code></a
                     >: the instructions Leaf's Python gives the hooks module and what
                     the module reports back for each, which <code>cmd_fork</code> in
                     <a

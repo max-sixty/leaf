@@ -1549,7 +1549,7 @@ def test_codex_tool_hook_reminds_the_task_of_a_status_line_left_standing(
     page_dir, codex_loop, capsys
 ):
     """Codex's tool hook carries the same reminder Claude Code's tool batches do
-    (`hook_transport.status_reminders`) when the task's working line has stood a
+    (`hook_transport.status_reminders`) when the task's status line has stood a
     renewal interval."""
     codex_loop(page_dir)
     sessions_model.prompt_turn("codex-thread", "user-turn")

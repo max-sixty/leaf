@@ -1366,7 +1366,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
 
 
 def test_no_reply_clears_ephemeral_progress_in_browser_thread(page_dir):
-    """Quiet `--no-reply` settlement supersedes an earlier `--ephemeral` progress line
+    """Quiet `--no-reply` settlement supersedes an earlier `--ephemeral` progress message
     in the served browser thread (`completed_by: None`), even though `browser_thread`
     strips `turns` from its serialized output."""
     assert revisioning_model.activate_source(page_dir).error is None

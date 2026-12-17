@@ -11,7 +11,7 @@ lasts only as long as the model takes.
 
 The session's pages follower (`hooks.cmd_pages`) waits on the session's records
 (`watch`), and lists each request as soon as it is written, as an instruction to
-the module or extension (`listed`, `carrier.py`). The module or extension makes
+the module or extension (`listed`, `instructions.py`). The module or extension makes
 the completion and reports the reply to Leaf with `leaf hook --fork`, which
 writes it into the record (`replied`). Python writes the request and reads the
 reply; the module or extension only carries both.
@@ -34,8 +34,8 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from leaf.agents.carrier import complete
-from leaf.base.leases import carrier_path, release_lease, take_wait_lease
+from leaf.agents.instructions import complete
+from leaf.base.leases import follower_path, release_lease, take_wait_lease
 from leaf.base.state import Record, described, flocked, object_schema, session_file
 
 if TYPE_CHECKING:
@@ -114,7 +114,7 @@ def ask(session_id: str, request: dict, *, timeout: float) -> dict:
 
 def watch(session_id: str) -> "FileChanges":
     """A subscription that hears each of `session_id`'s requests written, answered
-    or removed, holding the session's completion-carrier lease until closed."""
+    or removed, holding the session's follower lease until closed."""
     # Here, so the step that hands a reply over (`replied`) never imports it.
     from leaf.log.file_changes import FileChanges
 
@@ -134,7 +134,7 @@ def watch(session_id: str) -> "FileChanges":
     pattern = COMPLETION.file(_path(session_id, "*"))
     # Resolved, as notifications name it.
     directory = pattern.parent.resolve()
-    lease = take_wait_lease(carrier_path(session_id), supersede=True)
+    lease = take_wait_lease(follower_path(session_id), supersede=True)
     try:
         return _CompletionWatch(
             {directory: False},

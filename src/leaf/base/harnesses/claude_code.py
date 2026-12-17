@@ -144,7 +144,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         the turn ends.
 
         Claude Code can also run a new turn under the previous turn's prompt. When
-        another session's message, such as a background agent's hand-back, opens a
+        another session's message, such as a worker's hand-back, opens a
         turn as a Stop ends, that turn's tool boundaries name the previous turn's
         `prompt_id`, and so does the prompt hook of each wake that joins it (read
         from a 2.1.330 transcript's `promptId`s). Claude Code runs a session's hooks

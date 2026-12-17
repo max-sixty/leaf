@@ -219,7 +219,7 @@ Options:
                      do on the thread, updated by `leaf task status` with the
                      reply's id
   --running LINE     with --todo: also start the to-do immediately with LINE as
-                     its working status
+                     its status line
   --later            with --todo: defer the to-do to Later (no idle wake until
                      started or promoted)
   --on-hold WHAT     with --todo: park the to-do on hold waiting on WHAT

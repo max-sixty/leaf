@@ -20,7 +20,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Carries**: An inline delivery envelope (events, thread digests, and
   handling clauses indexed from `browser/runtime/kernel-registry.json`) or a
   pointer to `leaf delivery read`; multi-line `turn_end_check` and `summary_fork`
-  notices queued in `.agent_queue`; working-status reminders at tool boundaries; and, on
+  notices queued in `.agent_queue`; status-line reminders at tool boundaries; and, on
   prompt hooks, continuation remedies, reconnect failures, and pointer reminders
   for already-acknowledged owed updates.
 - **Bounds and unbounded edges**: When a delivery batch is present,
@@ -109,8 +109,8 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 ### Background forks (Claude Code only)
 
 - **Triggers**: Claude Code hooks module (`hooks/claude-code.ts`) running
-  `turn_end_check` at each turn's end, working-line `line_fork`, `summary_fork`, and
-  the repair fork a `turn_end_check` starts for a stale passage Leaf didn't fix.
+  `turn_end_check` at each turn's end, `line_fork` for a progress message, `summary_fork`,
+  and the repair fork a `turn_end_check` starts for a stale passage Leaf didn't fix.
 - **Carries**: `turn_end_check` sends `src/leaf/agents/turn-end-check.md`,
   guidance excerpts, the answer schema, page facts, and rendered `page_text` for
   every page the session owns. `line_fork` sends
@@ -129,7 +129,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   with `whole=True`.
 - **Owners**: `src/leaf/agents/turn_end_check.py`, `src/leaf/agents/page_repair.py`,
   `src/leaf/agents/forks.py`, `src/leaf/agents/summary_fork.py`,
-  `src/leaf/agents/carrier.py`, `hooks/claude-code.ts`.
+  `src/leaf/agents/instructions.py`, `hooks/claude-code.ts`.
 
 ### CLI pull commands and explicit waits
 
@@ -201,7 +201,7 @@ or reminder cadence:
 | `leaf.agents.delivery.READ_CHARS`                         | `3500`  | Characters per part when `leaf delivery read` or `leaf wait` splits a delivery                                                                                      |
 | `leaf.commands.agent_state.HISTORY_LIMIT`                 | `50`    | Default messages per call on `leaf page state <page> <thread>`                                                                                                      |
 | `leaf.commands.hook_transport.CONFIRM_WITHIN`             | `10s`   | Deadline inside the hook timeout after which inline delivery falls back to a pointer                                                                                |
-| `leaf.base.sessions.STATUS_RENEWAL`                       | `2m`    | Minimum interval between tool-boundary working-status reminders                                                                                                     |
+| `leaf.base.sessions.STATUS_RENEWAL`                       | `2m`    | Minimum interval between tool-boundary status-line reminders                                                                                                        |
 | `leaf.agents.wake.MAX_WAKE_ATTEMPTS`                      | `6`     | Maximum failed unwatched wake attempts per turn ending before terminal `failed`                                                                                     |
 | `leaf.pages.render_gate.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk obligation pass in `leaf page check --render`                                                     |
 | `leaf.pages.render_gate.screens.MOST_ARRANGEMENT_SCREENS` | `3`     | Maximum arrangement breakpoint screens captured per `leaf page check --render` run                                                                                  |

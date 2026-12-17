@@ -243,7 +243,7 @@ def page_timings(
     input_attempts = {}
     reply_inputs: dict[str, tuple[str, ...]] = {}
     unlinked = []
-    # The working line each line fork posted, by the line's id: progress on its
+    # The progress message each line fork posted, by the line's id: progress on its
     # round's newest message, which takes nothing in hand and so names no input of
     # its own (`leaf.agents.forks`).
     fork_lines = {

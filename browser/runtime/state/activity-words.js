@@ -1,5 +1,5 @@
-/* Compiled from activity-words.ts by build/typescript.mjs; edit that file. */ /* What each seat says about a page's served activity: the page's status sentence and
-   what its explanation adds, and a row of All pages. Both are worded here from the one
+/* Compiled from activity-words.ts by build/typescript.mjs; edit that file. */ /* What each seat says about a page's served activity: the page's status and what
+   its explanation adds, and a row of All pages. Both are worded here from the one
    `activity` reading the server sends, and from the page's queues, so a fact the seats
    share changes in one place. Nothing here reads or writes the document; panel/page-status.js
    and host/live-leaves.js read what these return, the floating panel draws it, and
@@ -114,7 +114,7 @@ export function activityFacts(
 
 // ---------- the page's status ----------
 
-// Words following a status sentence: a step the transport watched after a middle dot,
+// Words following the status so far: a step the transport watched after a middle dot,
 // anything else as a sentence of its own. With nothing before them they stand alone.
 const after = (head        , words        , step = false) =>
   !head
@@ -123,7 +123,7 @@ const after = (head        , words        , step = false) =>
       ? `${head} · ${words}`
       : `${head}${head.endsWith(".") ? "" : "."} ${words}`;
 
-// Status sentences for an unreachable server or a state the page cannot apply, in
+// The page's status for an unreachable server or a state the page cannot apply, in
 // Leaf's voice like every sentence the agent didn't write (glossary.md,
 // "Reader-facing words").
 const OFFLINE_LINE =
@@ -138,7 +138,7 @@ const KEY_REFUSED_LINE =
 const BROKEN_LINE = "Couldn't show the latest — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
-// position from a combined status sentence. The agent's sentence carries its `source`;
+// position from the combined status. The agent's status line carries its `source`;
 // a to-do's title is the agent's too. The wordings below write Leaf's own words as
 // strings, which become Leaf's parts here.
 const agentLine = (text        , source                           ) =>
@@ -152,7 +152,7 @@ const appendWords = (parts        , words        , step = false) => {
   const head = wordsText(parts);
   parts.push(leafSays(after(head, words, step).slice(head.length)));
 };
-// Parts following a status sentence as `after` joins words, each keeping its voice.
+// Parts following the status so far, as `after` joins words, each keeping its voice.
 const appendParts = (parts        , more                 ) => {
   const head = wordsText(parts);
   const joined = wordsText(more);

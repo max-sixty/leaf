@@ -1,6 +1,6 @@
 """The line fork: a fork of a Claude Code session's conversation that posts the
-agent's working line on a thread's waiting messages as the user writes them. It runs
-in every Claude Code session, and only there, from Leaf's hooks module
+agent's progress message on a thread's waiting messages as the user writes them. It
+runs in every Claude Code session, and only there, from Leaf's hooks module
 (`hooks/claude-code.ts`). How it works' Forks tab (`docs/how-it-works.html`) explains
 the design, diagrams included; this header holds the rules this module keeps and the
 choices behind them.
@@ -10,7 +10,7 @@ when it is busy, and the thread shows nothing from the agent after a message unt
 session's first model call ends (`notes/fork-replies.md`, "Forks on real pages").
 `$.model.fork` resends the session's last request with one more message, at any moment,
 mid-command too, and a fork answers in seconds. The user had the fork post only
-the agent's working line, rather than answer the thread: a line fork can't call tools
+a progress message, rather than answer the thread: a line fork can't call tools
 (`$.model.fork` denies every one), and answering is left to an agent that can act. The
 main session gets every thread message as it gets any input, and routes it: it answers
 the message itself, gives it to a new fork of its conversation, a subagent that
@@ -75,12 +75,12 @@ The session's pages follower (`hooks.cmd_pages`) lists a report for each round t
 awaited a line as its newest turn arrived (`look`, `listed`) while it holds the
 session's lane, a lease each new follower takes from the last (`leases.take_lane`), so one
 follower lists for a session at a time. It lists only rounds whose newest turn came after it first read the page, and
-the module runs each listed id once (`carrier.py`), so each round, named by its newest
+the module runs each listed id once (`instructions.py`), so each round, named by its newest
 turn, gets at most one line fork, even where a module reload starts a follower again.
 A round whose newest turn came before any follower read the page gets no line; its
 messages reach the session all the same. The report's answer is the line fork's question (`ask`), and the line
 fork's answer is posted (`route`), each a step of the instructions the module carries
-(`step`, `carrier.py`). Python writes the prompt (`line_prompt`) and decides each step;
+(`step`, `instructions.py`). Python writes the prompt (`line_prompt`) and decides each step;
 the module makes the fork and names the tool calls the session is running, which the
 line fork can't see: its last request predates them.
 
@@ -121,8 +121,8 @@ import json
 from pathlib import Path
 
 from leaf.agents import summary_fork
-from leaf.agents.carrier import WORDS, light_fork, read_answer, run_facts
 from leaf.agents.delivery import DeliveryRefused, batch_data, current_responses
+from leaf.agents.instructions import WORDS, light_fork, read_answer, run_facts
 from leaf.agents.thread import OwedOnly, post_reply
 from leaf.base.findings import Rejected
 from leaf.base.json_block import json_block
@@ -136,7 +136,7 @@ from leaf.source.revision_artifact import active_enclosing
 # The words that open the line fork's question, which the transcript carries.
 LINE_OPENING = "<leaf-line-fork>"
 
-# What a line fork answers (`line_prompt`): the agent's working line, which Leaf posts
+# What a line fork answers (`line_prompt`): the agent's progress message, which Leaf posts
 # (`route`).
 ANSWER = {
     "type": "object",
@@ -240,7 +240,7 @@ def step(session_id: str, payload: dict) -> dict | None:
 
 
 def ask(session_id: str, basis: dict, running: list[dict]) -> list[dict]:
-    """The forks to make for the round `basis` names (`carrier.light_fork`): the line
+    """The forks to make for the round `basis` names (`instructions.light_fork`): the line
     fork while the round still awaits its line (`_awaits_line`), and beside it each
     fork due at its moment, as the summary fork may be. A fork beside the line fork is
     due whether or not the agent has spoken in the thread since, as by its own
@@ -361,7 +361,7 @@ def line_prompt(thread: str, running: list[dict]) -> str:
     deliver it (`delivery.batch_data`) but whole, as `thread_json` renders it
     (`thread`), and what the session is running."""
     return f"""{LINE_OPENING}
-This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the working line it posts in the thread at once, saying what the agent will do about the message.
+This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
 
 Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
@@ -384,10 +384,10 @@ def route(
     running: list[dict] | None = None,
     run: dict | None = None,
 ) -> dict:
-    """Post the line fork's answer as the agent's working line on the round `basis`
-    names (`_line`), or say why there is none: the line fork failed (`failed`, its
-    reason), or its answer doesn't fit `ANSWER`. What came of it is recorded in the
-    page's diagnostics, with what `carrier.run_facts` read of the fork's run
+    """Post the line fork's answer as the agent's progress message on the round
+    `basis` names (`_line`), or say why there is none: the line fork failed (`failed`,
+    its reason), or its answer doesn't fit `ANSWER`. What came of it is recorded in the
+    page's diagnostics, with what `instructions.run_facts` read of the fork's run
     (`run`)."""
     read = None
     if answer is not None:
@@ -427,10 +427,10 @@ def _record(session_id: str, basis: dict, outcome: dict) -> None:
 
 
 def _line(session_id: str, basis: dict, text: str) -> dict:
-    """Post `text` as the agent's working line on the round `basis` names, while it
-    still awaits one (`_awaits_line`, asked as the line is appended): `{"outcome":
-    "posted", "text", "line"}` with the posted message's id, or why Leaf posted
-    nothing."""
+    """Post `text` as the agent's progress message on the round `basis` names, while
+    it still awaits one (`_awaits_line`, asked as the line is appended):
+    `{"outcome": "posted", "text", "line"}` with the posted message's id, or why Leaf
+    posted nothing."""
     try:
         with PageTransaction(Path(basis["page"])) as page:
             owed = _owed(

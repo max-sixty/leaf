@@ -60,15 +60,15 @@ persistent or foreign page"), exiting `0` with input or `2` with a diagnostic.
 
 ## When to write
 
-When a comment asks for work, post a one-line progress note in its thread before any other
-command (even a read):
+When a comment asks for work, post a one-line progress message in its thread before any
+other command (even a read):
 
 ```bash
 leaf thread reply <answer.ref> --ephemeral --text "<what you will do, in a line>"
 ```
 
-That sets the thread's working line and panel status and starts the update. Start any
-other item (to-do or page widget action) chained before its command:
+That sets the thread's working message and the panel's status line and starts the update.
+Start any other item (to-do or page widget action) chained before its command:
 
 ```bash
 leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
@@ -107,7 +107,7 @@ changes, keeping existing steps by `item`.
 
 When input arrives:
 
-1. Post the progress line for each update asking for work; answer already-settled
+1. Post the progress message for each update asking for work; answer already-settled
    questions immediately and make any related page revision after replying.
 2. If it interrupted other work, restart that item so panel status reflects what resumes.
 
@@ -140,10 +140,10 @@ question holds").
 Start every active item (including workers') so its line appears in its thread, On
 <your name>, and panel status. A start stands, with its age beside it, until you answer
 or settle the item, across turns, so start an update before ending a turn if a
-background worker is answering it, and settle each item when the work behind it ends.
+worker is answering it, and settle each item when the work behind it ends.
 
 For work outlasting the turn, reply with `--todo` rather than `--done`. Say it is
-`--running` where work of yours carries it, such as a background agent, a build or a
+`--running` where work of yours carries it, such as a worker, a build or a
 watch on CI, and `--on-hold` where it waits on anything else, such as another session,
 a review or a person:
 

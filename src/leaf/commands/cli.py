@@ -1681,7 +1681,7 @@ def thread_create(
 @click.option(
     "--running",
     metavar="LINE",
-    help="with --todo: also start the to-do immediately with LINE as its working status",
+    help="with --todo: also start the to-do immediately with LINE as its status line",
 )
 @click.option(
     "--later",

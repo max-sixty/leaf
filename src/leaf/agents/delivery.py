@@ -135,14 +135,14 @@ _THREAD_DIGEST = object_schema(
             {"type": ["string", "null"]},
         ),
         "elided": described(
-            "How many earlier messages (apart from progress lines) and gestures "
+            "How many earlier messages (apart from progress messages) and gestures "
             "the digest leaves out of `messages` and `actions`.",
             object_schema({"messages": _INTEGER, "actions": _INTEGER}),
         ),
         "messages": described(
             "Its earlier messages (`thread_context.MESSAGE_FIELDS`) as the panel "
             "draws the thread — with summaries in place of what they fold and only "
-            "the newest progress line, less the batch's own events — bounded to the "
+            "the newest progress message, less the batch's own events — bounded to the "
             "earliest and latest remaining when long.",
             {
                 "type": "array",
@@ -165,7 +165,7 @@ _THREAD_DIGEST = object_schema(
                             _ANCHOR,
                         ),
                         "ephemeral": described(
-                            "Marks a one-line progress reply, which answers nothing.",
+                            "Marks a one-line progress message, which answers nothing.",
                             {"const": True},
                         ),
                         "emoji": described(

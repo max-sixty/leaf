@@ -61,7 +61,7 @@ budget_summary:
     owed_update: 88
     due_todo: 324
     running_list: 126
-    running_check: 388
+    running_check: 378
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -73,10 +73,10 @@ budget_summary:
     wake_input: 93
     wake_owed_update: 177
     wake_due_todo: 324
-    wake_running_check: 388
+    wake_running_check: 378
   fork_prompts_static_chars:
-    line_fork_idle: 985
-    line_fork_running: 1046
+    line_fork_idle: 998
+    line_fork_running: 1059
     summary_fork: 2484
     turn_end_check_static_without_page_text: 7412
 
@@ -400,10 +400,10 @@ remedies:
     u1 (“A worker is checking the diff”, for 40 min).
   running_check: >-
     <page>: your turn left 1 item marked running: u1 (“A worker is checking the
-    diff”, for 40 min). If work of yours carries one past this turn, such as a background
-    agent, a command or a wait on CI, say what with `leaf task status <page> <id>
-    running --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread
-    reply <delivery>:0:u1`. Leaf asks this once while each stays running.
+    diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
+    a command or a wait on CI, say what with `leaf task status <page> <id> running
+    --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
+    <delivery>:0:u1`. Leaf asks this once while each stays running.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -444,15 +444,15 @@ wakes:
     to end it.
   wake_running_check: >-
     <page>: your turn left 1 item marked running: u1 (“A worker is checking the
-    diff”, for 40 min). If work of yours carries one past this turn, such as a background
-    agent, a command or a wait on CI, say what with `leaf task status <page> <id>
-    running --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread
-    reply <delivery>:0:u1`. Leaf asks this once while each stays running.
+    diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
+    a command or a wait on CI, say what with `leaf task status <page> <id> running
+    --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
+    <delivery>:0:u1`. Leaf asks this once while each stays running.
 
 fork_prompts:
   line_fork_idle: |-
     <leaf-line-fork>
-    This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the working line it posts in the thread at once, saying what the agent will do about the message.
+    This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
 
     Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 
@@ -466,7 +466,7 @@ fork_prompts:
     </leaf-line-fork>
   line_fork_running: |-
     <leaf-line-fork>
-    This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the working line it posts in the thread at once, saying what the agent will do about the message.
+    This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
 
     Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
 

@@ -474,9 +474,9 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     agy_claimed, monkeypatch, tmp_path
 ):
     """Desktop App `GetConversation` drops to `RUN_STATE_IDLE` once the parent
-    turn stops even while a background subagent, non-daemon command, or timer
-    runs. `<app_data>/conversation_summaries.db` maps `not_fully_idle = 1` with
-    an active child conversation to `busy` (subagent) and anything else to `idle`,
+    turn stops even while a worker, non-daemon command, or timer runs.
+    `<app_data>/conversation_summaries.db` maps `not_fully_idle = 1` with an active
+    child conversation, a worker, to `busy` and anything else to `idle`,
     so a bare background command doesn't read as `Turn.busy`. None of it moves the
     closed turn's start, and the server's poll of an `idle` record nudges for no
     running check, which only the harness's Stop gives. It never overrides
@@ -584,7 +584,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
 
     harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
 
-    # 1. Parent turn closed (`RUN_STATE_IDLE`), background subagent still running
+    # 1. Parent turn closed (`RUN_STATE_IDLE`), worker still running
     #    (`not_fully_idle=1` + active child): `busy` dated `turn_opened`, which the
     #    server's poll doesn't wake for.
     write_row(

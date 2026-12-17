@@ -1442,9 +1442,9 @@ def test_a_claude_code_turn_run_under_a_closed_prompt_hears_its_input(claimed, c
 def test_a_tool_boundary_reminds_the_agent_of_a_status_line_left_standing(
     claimed, capsys
 ):
-    """Each renewal interval, a tool boundary tells the agent how long its working
-    status line has stood once that reaches the interval, naming the command that
-    restates it. A page put down to wait for the user shows no working line, so it
+    """Each renewal interval, a tool boundary tells the agent how long its status
+    line has stood once that reaches the interval, naming the command that
+    restates it. A page put down to wait for the user shows no status line, so it
     is never reminded however long it waits."""
 
     def hook(event: str) -> str:

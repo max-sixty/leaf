@@ -26,9 +26,9 @@ from interact_support import (
     yaml_document,
 )
 
-from leaf.agents import carrier as carrier_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import forks as forks_model
+from leaf.agents import instructions as instructions_model
 from leaf.agents import page_repair as page_repair_model
 from leaf.agents import summary_fork as summary_fork_model
 from leaf.agents import thread as thread_model
@@ -229,7 +229,7 @@ def _measure_envelope(
 
 def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     """Measure real built delivery envelopes for three common turns, including
-    a thread with superseded progress lines and a summary so digest pruning
+    a thread with superseded progress messages and a summary so digest pruning
     shows directly in the budget ledger."""
     publish(page)
     # Admitted, so the comment records the element its anchor names (`about`).
@@ -819,7 +819,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         }
 
     # 6. Background fork prompts (static overhead + prompt templates).
-    guidance_blocks = carrier_model.guidance(turn_end_check_model.GUIDANCE)
+    guidance_blocks = instructions_model.guidance(turn_end_check_model.GUIDANCE)
     sample_page_block = turn_end_check_model._block(
         {
             "title": "Rollout plan",

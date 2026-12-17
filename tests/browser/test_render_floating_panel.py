@@ -2456,7 +2456,7 @@ def test_a_thread_s_view_hides_completed_progress_as_its_card_does(browser, serv
     """A thread's view draws its messages as the thread's card on the page does
     (records/thread/transcript.js): steps the answer ended stay hidden, and the step on the
     user's follow-up stands as one dim working message at the transcript's foot rather
-    than as a reply. What anyone wrote, messages and the working line alike, reads in
+    than as a reply. What anyone wrote, messages and the working message alike, reads in
     Leaf's sans rather than the page's serif."""
     url = serve(LONG_PAGE)
     root = panel_comment(
@@ -3616,12 +3616,10 @@ def assert_sheen_moves_words_only(page, words, *still_locators):
     words_zero = page.screenshot(clip=words_box)
     still_zero = [page.screenshot(clip=box) for box in boxes]
     animations.evaluate("list => list.forEach(a => { a.currentTime = 1000; })")
-    assert page.screenshot(clip=words_box) != words_zero, (
-        "the working status stands still"
-    )
+    assert page.screenshot(clip=words_box) != words_zero, "the status stands still"
     for loc, before, box in zip(still_locators, still_zero, boxes, strict=True):
         assert page.screenshot(clip=box) == before, (
-            f"{loc} animated alongside the working status"
+            f"{loc} animated alongside the status"
         )
     animations.evaluate("list => list.forEach(a => a.play())")
     animations.dispose()

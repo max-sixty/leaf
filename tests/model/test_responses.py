@@ -100,7 +100,7 @@ def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
 def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     """Every thread gets a title without asking the agent for `--title` on `thread
     reply`. Where nothing titled a user's thread earlier (as on an unclaimed page),
-    an `--ephemeral` progress reply leaves it untitled, while a substantive answer
+    an `--ephemeral` progress message leaves it untitled, while a substantive answer
     stamps a deterministic fallback title from the opening comment or anchored quote.
     Passing `--title` on `thread reply` is rejected, and
     failure answers leave an untitled thread untitled."""
@@ -783,7 +783,7 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
 
 
 def test_progress_draws_formatting_and_holds_no_widget(page_dir):
-    """A progress line reads as any agent message does, so the HTML formatting its
+    """A progress message reads as any agent message does, so the HTML formatting its
     words carry draws, but the answer replaces the line, so it holds no widget."""
     publish(page_dir)
     asked = append_carried_log_record(
@@ -814,7 +814,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
         page_dir, {"kind": "comment", "author": "user", "text": "Answer this"}
     )
     reference = response_reference(page_dir, comment)
-    # Progress is the Working line, so the kernel schema holds it to one line.
+    # Progress is the status line, so the kernel schema holds it to one line.
     with pytest.raises(Refused) as refused:
         thread_model.post_response(reference, "Checking\nthe store.", ephemeral=True)
     assert refused_on(refused.value).values["field"] == "/text"

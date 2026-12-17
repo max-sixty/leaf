@@ -57,7 +57,8 @@ nothing else under way. Unlike a worker that reports to you, the fork answers th
 itself, with its `answer.ref`. A later message in that thread can go to the same fork with
 `SendMessage`, or to a new fork, each with its `answer.ref`. Explicitly start every message
 you give a fork with `leaf task status <page> <message> running --text "<what the fork is
-doing>"` before moving on — Leaf's working line in the thread does not start it.
+doing>"` before moving on, since the line fork's progress message in the thread doesn't
+start it.
 
 ## Codex
 

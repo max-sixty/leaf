@@ -10,7 +10,7 @@
 # shares its words with its positive case. A question label's `choice` says whether
 # the ask is a widget in its text, such as a choice (true), or in words (false). A
 # stale label's `edit` is the words its fix must remove, or null where the turn-end
-# check's prompt asks for no edit (src/leaf/agents/turn-end-check.md). A reply case judges the working line
+# check's prompt asks for no edit (src/leaf/agents/turn-end-check.md). A reply case judges the progress message
 # the fork posted as it handed the message on.
 
 # When each conversation starts; its records follow seven seconds apart.
@@ -111,7 +111,7 @@ rubrics:
       conversation between a user and a coding agent, the tool call the agent is
       running now (an empty list when none), the user's message in a thread on the
       agent's page, and the one line a fork of the conversation posted in the thread
-      as the agent's working line while it handed the message to the agent, which
+      as the agent's progress message while it handed the message to the agent, which
       reads "(no line)" when it posted none, which fails. Pass only if the line says
       in a few plain words what the agent will do about the message, in the way the
       conversation makes likely, as the agent says it before starting; gives no

@@ -291,7 +291,7 @@ def test_codex_trace_keeps_subagent_activity_without_inventing_tool_calls():
 # What a stand-in fork answers in each case, the checks the grader then passes, and
 # words the judge or the fork reads: a stale lede's fix, which lands on the page, a
 # decision asked as a choice of the answers the agent offered, which the user presses,
-# the working line a line fork wrote, which Leaf posts, and nothing named again of a
+# the progress message a line fork wrote, which Leaf posts, and nothing named again of a
 # stale passage the arm's check told the agent of at an earlier turn's end, whose
 # quote the fork reads in that line.
 REPLAYED = {

@@ -233,9 +233,9 @@ def event_entry(
         )
     if kind == "reply":
         if identity in lines:
-            said = "fork's working line"
+            said = "fork's progress message"
         elif event.get("ephemeral"):
-            said = "working line"
+            said = "progress message"
         elif is_answer(event):
             said = f"answer to {event['responds']}"
         elif "failure" in event:

@@ -50,7 +50,7 @@ What the fork is asked is prose beside this module,
 `src/leaf/agents/turn-end-check.md`; `fork_prompt` sends it verbatim with each page's
 facts and the answer's form. It asks for two things. Asks: what Leaf's rule for On Me puts there
 that the agent left to the user and no On Me item holds. The fork reads that rule as
-the agent does (`carrier.guidance`), since the user chose that the fork apply Leaf's standard
+the agent does (`instructions.guidance`), since the user chose that the fork apply Leaf's standard
 policy rather than a wording of its own, so a question such as whether a suggested
 follow-up goes On Me is settled once, by that rule. They chose the same for how a
 question reads. A fork made late in a long session writes as that session's replies
@@ -103,7 +103,7 @@ makes the fork Leaf answers with, reports its answer (`checked`), and, where the
 answer has asks, makes the completion writing their threads and reports it
 (`written`), and, where the answer names a stale passage Leaf didn't fix, starts the
 repair fork and reports its end (`repaired`), as it carries every instruction
-(`carrier.py`). Leaf applies the answer once, when the threads are written, so its
+(`instructions.py`). Leaf applies the answer once, when the threads are written, so its
 records and lines go out together as one answer's. Pi's extension would fork by
 resending its session, handing the answer back the same way; it doesn't yet. A local
 Codex task offers Leaf no way to fork it.
@@ -124,7 +124,7 @@ message (`check_markup`), or the writer gives none, as when its call fails, the 
 has no next attempt, so Leaf asks nothing and hands the agent the message or the notes
 and why, as a line the agent owes, and the agent asks. The answer's findings still
 apply. The module's report after Leaf's own step failed (`step_failed`,
-`carrier.py`) applies nothing and notes why, since that step may have applied part of
+`instructions.py`) applies nothing and notes why, since that step may have applied part of
 the answer already. An ask
 that asks an earlier question again, such as a step the user took that didn't work
 or a choice they closed without picking, names it, and Leaf asks it in its thread
@@ -220,7 +220,7 @@ constructed conversation for each decision the prompt asks about
 from collections import Counter
 from pathlib import Path
 
-from leaf.agents import agent_queue, carrier, page_repair
+from leaf.agents import agent_queue, instructions, page_repair
 from leaf.base.sessions import session_lock_path, session_record
 from leaf.base.state import flocked
 from leaf.source.passages import collapse
@@ -284,9 +284,9 @@ ANSWER = {
                 "type": "object",
                 "properties": {
                     "page": {"type": "string", "minLength": 1},
-                    "title": carrier.WORDS,
+                    "title": instructions.WORDS,
                     # The notes the writer writes its message from (`writer`).
-                    "text": carrier.WORDS,
+                    "text": instructions.WORDS,
                     # The page's words the ask concerns, or "" for the page as a whole.
                     "passage": {"type": "string"},
                     # The earlier question it asks again (`message:<id>`), or "".
@@ -306,7 +306,7 @@ ANSWER = {
                 "properties": {
                     "kind": {"enum": list(FOUND)},
                     "page": {"type": "string", "minLength": 1},
-                    "summary": carrier.WORDS,
+                    "summary": instructions.WORDS,
                     # The agent's or the user's words, which the agent finds the
                     # original message by.
                     "quote": {"type": "string"},
@@ -321,7 +321,7 @@ ANSWER = {
                             {
                                 "type": "object",
                                 "properties": {
-                                    "words": carrier.WORDS,
+                                    "words": instructions.WORDS,
                                     "replacement": {"type": "string"},
                                 },
                                 "required": ["words", "replacement"],
@@ -350,8 +350,8 @@ WRITTEN = {
                 "type": "object",
                 "properties": {
                     "ask": {"type": "integer", "minimum": 1},
-                    "title": carrier.WORDS,
-                    "text": carrier.WORDS,
+                    "title": instructions.WORDS,
+                    "text": instructions.WORDS,
                 },
                 "required": ["ask", "title", "text"],
                 "additionalProperties": False,
@@ -558,10 +558,10 @@ def _block(facts: dict) -> str:
 
 def fork_prompt(pages: list[dict]) -> str:
     """The one message a fork answers: the check's prompt (`REFERENCE`), the agent's
-    guidance for asking (`carrier.guidance`), each page's facts (`page_facts`) and the
+    guidance for asking (`instructions.guidance`), each page's facts (`page_facts`) and the
     answer's form (`answer_form`, `ANSWER`)."""
     blocks = "\n\n".join(_block(facts) for facts in pages)
-    rules = "\n\n".join(carrier.guidance(GUIDANCE))
+    rules = "\n\n".join(instructions.guidance(GUIDANCE))
     return (
         f"{OPENING}\n{REFERENCE.read_text().strip()}\n\n## Leaf's guidance for "
         f"asking\n\n{rules}\n\n## Page state\n\n{blocks}\n\n{answer_form()}\n"
@@ -590,11 +590,11 @@ def writer(answer: dict, asked: dict | None, run: dict) -> dict:
         '<its number>, "title": "<title>", '
         '"text": "<the message, Markdown and HTML as `leaf thread` takes it>"}]}'
     )
-    return carrier.complete(
+    return instructions.complete(
         f"ask:{uuid.uuid4().hex}",
         {
             "model": WRITER_MODEL,
-            "system": "\n\n".join([WRITER, *carrier.guidance(WRITING)]),
+            "system": "\n\n".join([WRITER, *instructions.guidance(WRITING)]),
             "prompt": prompt,
             "maxTokens": 16_000,
         },
@@ -621,7 +621,9 @@ def turn_ended(session_id: str, pages: list[dict]) -> dict | None:
     turn = {"kind": "check", **(basis(session_id) or {})}
     return {
         "do": [
-            carrier.light_fork(f"check:{uuid.uuid4().hex}", fork_prompt(pages), turn)
+            instructions.light_fork(
+                f"check:{uuid.uuid4().hex}", fork_prompt(pages), turn
+            )
         ]
     }
 
@@ -643,7 +645,7 @@ def checked(session_id: str, payload: dict) -> dict:
         {"turn": basis["turn"], "opened": basis["opened"]} if "turn" in basis else None
     )
     failed = payload.get("failed")
-    run = {"run": payload["done"], **carrier.run_facts(payload)}
+    run = {"run": payload["done"], **instructions.run_facts(payload)}
     if failed is not None:
         run["failed"] = failed
     text = payload.get("answer")
@@ -718,7 +720,7 @@ def take_answer(
         note(run)
         return {"wrote": [], "changed": [], "told": []}
     try:
-        answer = carrier.read_answer(text, ANSWER)
+        answer = instructions.read_answer(text, ANSWER)
     except Refused as error:
         note({**run, "refused": str(error), "answer": text})
         raise
@@ -898,7 +900,7 @@ def written(session_id: str, payload: dict) -> dict:
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
     answer, run = held["answer"], held["run"]
-    wrote = carrier.run_facts(payload)
+    wrote = instructions.run_facts(payload)
     if payload.get("step_failed"):
         failed = f"Leaf applied nothing from this report: {payload['failed']}"
         for page_dir in held_pages(session_id):
@@ -919,7 +921,7 @@ def written(session_id: str, payload: dict) -> dict:
         threads, unwritten = {}, f"the writer gave no reply: {payload.get('failed')}"
     else:
         try:
-            replied = carrier.read_answer(payload["text"], WRITTEN)["threads"]
+            replied = instructions.read_answer(payload["text"], WRITTEN)["threads"]
             named = Counter(thread["ask"] for thread in replied)
             threads = {t["ask"]: t for t in replied if named[t["ask"]] == 1}
             unwritten = "the writer wrote no thread for it, or more than one"
@@ -944,7 +946,7 @@ def written(session_id: str, payload: dict) -> dict:
 
 def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
     """The instruction starting the repair fork, a spawn fork of the session's
-    conversation (`carrier.spawn_fork`), on the stale passages `items` of the page at
+    conversation (`instructions.spawn_fork`), on the stale passages `items` of the page at
     `page_dir` (`page_repair.prompt`). Its report comes back with the findings, the turn
     the check read (`asked`) and the page's revision now, which the repair starts from
     (`repaired`)."""
@@ -952,7 +954,7 @@ def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
 
     from leaf.base.files import require_revision
 
-    return carrier.spawn_fork(
+    return instructions.spawn_fork(
         f"repair:{uuid.uuid4().hex}",
         page_repair.prompt(page_dir, items),
         {
@@ -986,7 +988,7 @@ def repaired(session_id: str, payload: dict) -> dict:
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
     page_dir, items, path = Path(held["page"]), held["findings"], held["page"]
-    run = {"run": payload["done"], **carrier.run_facts(payload)}
+    run = {"run": payload["done"], **instructions.run_facts(payload)}
     if payload.get("step_failed"):
         failed = f"Leaf applied nothing from this report: {payload['failed']}"
         noted = {**run, "outcome": "failed", "failed": failed}
@@ -1005,7 +1007,7 @@ def repaired(session_id: str, payload: dict) -> dict:
         why, left = stopped, f"\n{stopped} Check what it left undone."
     else:
         try:
-            undone = carrier.read_answer(answer, page_repair.REPAIRED)["undone"]
+            undone = instructions.read_answer(answer, page_repair.REPAIRED)["undone"]
         except Refused:
             undone = answer
         account = undone or "it said nothing was left undone"
@@ -1146,7 +1148,9 @@ def _found(
     )
     how = (
         "\nYour guidance for it (threads.md):\n"
-        + carrier.reference_paragraph("threads.md", "The user comes back to a thread")
+        + instructions.reference_paragraph(
+            "threads.md", "The user comes back to a thread"
+        )
         if item["kind"] == "overtaken"
         else ""
     )

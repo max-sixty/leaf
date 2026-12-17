@@ -194,8 +194,8 @@ test("an update the agent is at work on reads On it whether or not a turn took i
 });
 
 // The agent's On it stands until it says otherwise, so every seat that says it gives
-// its age: since the start or working line that dates the running workflow (its served
-// `ts`), or a running to-do's start. No other word carries one.
+// its age: since the start or progress message that dates the running workflow (its
+// served `ts`), or a running to-do's start. No other word carries one.
 test("On it carries the age of the agent's last word on the item, and nothing else does", () => {
   const at = "2026-12-12T10:00:00+00:00";
   assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
@@ -218,8 +218,8 @@ test("On it carries the age of the agent's last word on the item, and nothing el
 });
 
 // The fork's line is the agent's step under that word, live as the session's own
-// working line is.
-test("a fork's working line is the thread's live step while its update reads On it", () => {
+// status line is.
+test("a fork's progress message is the thread's live step while its update reads On it", () => {
   const root = {
     id: "root",
     kind: "comment",
@@ -251,7 +251,7 @@ test("a fork's working line is the thread's live step while its update reads On 
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.
-test("a started update's working line says the agent's last word with its time", () => {
+test("a started update's status line says the agent's last word with its time", () => {
   const root = {
     id: "root",
     kind: "comment",

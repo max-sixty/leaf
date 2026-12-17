@@ -320,7 +320,7 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
     return (
         f"your turn left {len(items)} item{'s' if len(items) != 1 else ''} marked "
         f"running: {_running_named(items, now)}. If work of yours carries one past "
-        "this turn, such as a background agent, a command or a wait on CI, say what "
+        "this turn, such as a worker, a command or a wait on CI, say what "
         f'with `leaf task status {page_dir} <id> running --text "<what carries it>"`. '
         f"Otherwise settle it: {settles}. Leaf asks this once while each stays running"
     )

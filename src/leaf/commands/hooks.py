@@ -51,7 +51,7 @@ between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Cl
 Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
 prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
 same follower for completions only; both report what each instruction came to
-with `--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). `leaf
+with `--fork` (`cmd_fork`; `instructions.py`'s header holds that contract). `leaf
 hook` (`cli.hook`) dispatches here.
 
 Claude Code's PostToolBatch carries pending input before the next model call,
@@ -336,13 +336,13 @@ SHOWN_FIELDS = (
 def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     """Print the live pages the payload's session holds (`presence.live_leaves`)
     and the instructions Leaf has for its hooks module or extension
-    (`carrier.py`), as one JSON object, `{"pages": [...], "do": [...]}`, then
+    (`instructions.py`), as one JSON object, `{"pages": [...], "do": [...]}`, then
     again each time either changes, until the session holds no page.
 
     Under Claude Code, the module draws the pages beside the prompt and runs
     each instruction once: a completion each page server asks of the session
     (`completions.listed`) and a line fork for each round of the user's that
-    awaits the agent's working line (`forks.look`). The listing marks each
+    awaits a progress message from the agent (`forks.look`). The listing marks each
     developer preview (`preview`, `service.is_preview`), which the module draws no
     line for. Under Pi, the extension
     runs only completions, so the follower skips Claude Code's module tracking,
@@ -370,7 +370,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     by side. It exits with `EX_TEMPFAIL`, without a last line, once the tree it
     runs from has moved on under it (`_moved_on`), and the caller starts it
     again from that tree as it then stands. A follower started again may print
-    to an older module, which runs its instructions as any (`carrier.py`).
+    to an older module, which runs its instructions as any (`instructions.py`).
 
     Under Claude Code, the follower notes once in each page it holds that it
     runs (`interaction_log.record_follower`), so a round that got no line fork
@@ -547,7 +547,7 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
 
 def cmd_fork(payload: dict) -> dict | None:
     """Leaf's answer to a hooks module's or Pi extension's report `payload`
-    (`carrier.py`): a turn's end goes to the turn-end check
+    (`instructions.py`): a turn's end goes to the turn-end check
     (`turn_end_check.turn_ended`) with what its fork is shown of each page the
     session holds (`agent_state.turn_end_facts`), and an instruction's result to the
     step its basis's `kind` names. A kind no step takes answers with a line for the log, so

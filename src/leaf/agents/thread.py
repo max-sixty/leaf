@@ -539,11 +539,11 @@ class Refuse:
 @dataclass(frozen=True)
 class OwedOnly:
     """A writer that answers only what is still owed: a harness's failure answer,
-    or the working line a line fork of the agent's conversation posts (`forks`). An
-    update that no longer owes an answer takes none. With `fence`, the writer
-    writes only while `fence` holds of the page under the lock its append takes, as a
-    line goes in only while its round still awaits it. An
-    `OwedOnly` writer's progress, such as a line fork's working line, takes nothing in hand: its
+    or the progress message a line fork of the agent's conversation posts (`forks`).
+    An update that no longer owes an answer takes none. With `fence`, the writer
+    writes only while `fence` holds of the page under the lock its append takes, as
+    a line goes in only while its round still awaits it. An `OwedOnly` writer's
+    progress, such as a line fork's progress message, takes nothing in hand: its
     writer is not the turn that will answer, and a start would read as that turn's,
     renewing it and holding the update at Working before the session has it."""
 
@@ -560,7 +560,7 @@ class _Obligation(NamedTuple):
     parent: str
     thread: str
     responds: str | None
-    # The update a progress reply takes in hand, if it owes one.
+    # The update a progress message takes in hand, if it owes one.
     in_hand: str | None
     # What the command notes beside the reply once it is in.
     advice: tuple[Finding, ...] = ()
@@ -662,14 +662,14 @@ def post_reply(
     ``waiting_on`` names what that work waits on (`todos`).
     ``gates`` names widget obligation ids (`widget:<id>`) gated off On Me
     until the to-do ends. ``running`` starts the newly opened to-do atomically
-    in the same transaction with that working line.
+    in the same transaction with that status line.
 
     ``resolve`` appends a `resolve` event in the same transaction (refused with
     `--obligation`, `--todo`, `--ephemeral`, or an asking widget).
 
     ``choices_owed`` makes the agent's own command owe the choices only the agent can
     make about the thread it writes in (`_compose_and_append`): Leaf's own writes,
-    such as a line fork's working line, owe none.
+    such as a line fork's progress message, owe none.
 
     ``drawn`` is what the page drew of the revision the command's first attempt read,
     where the files couldn't settle a `--part` (`render_gate.drawn_anchor`).
@@ -681,7 +681,7 @@ def post_reply(
     why that text is one line: the update it addresses while that is owed, or else the
     to-do an answer opened, addressed by the update the answer answered or by the
     to-do's own message. The work reads Working beside its thread and in the page's
-    status, so the user's message gets the agent's first words and its Working line
+    status, so the user's message gets the agent's first words and its status line
     from one write, and a promise's thread and On <agent> row show the line its work
     runs under. An `OwedOnly` writer's progress takes nothing in hand.
     """

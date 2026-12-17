@@ -946,7 +946,7 @@ def test_working_names_a_move_until_its_answer_and_a_todo_until_its_end(page_dir
     assert state["activity"]["state"] != "running"
 
 
-@pytest.mark.parametrize("claim", ["task start", "progress reply"])
+@pytest.mark.parametrize("claim", ["task start", "progress message"])
 def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
     page_dir, monkeypatch, capsys, claim
 ):

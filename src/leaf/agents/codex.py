@@ -907,7 +907,7 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
     retires every record that no turn accepted, such as an offer a hook made into an
     earlier turn. What such a record asked may no longer hold: the agent can answer
     an update a hook offered without acknowledging the offer, and the host starts
-    App Server again when it dies, which leaves the claim's lifetime gone.
+    App Server again when it dies, which leaves the claim's owner gone.
     Retiring a record moves no cursor, so the fresh capture finds its events again,
     unread or read and still owed, each asked for an answer only while the page
     still owes one. The website starts a turn

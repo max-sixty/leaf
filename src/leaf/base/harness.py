@@ -1,6 +1,6 @@
 """Harness registry and dispatch: resolving the active or claiming harness from
 the environment, hook registration, claim record, or detached-child argument,
-and checking whether a session's lifetime owner still lives (`owner_lives`).
+and checking whether a session's owner still lives (`owner_lives`).
 
 Each concrete harness and its protocol-specific helpers live in its own module
 under `leaf.base.harnesses`; the base contract (`Harness`, `EnvironmentHarness`,
@@ -75,7 +75,7 @@ def session_harness() -> Harness | None:
     environment needs no cooperation from the agent, so every command it runs
     speaks as that voice — and the harness's own default otherwise. The name is
     a display choice and nothing may dispatch on it, which is why the harness is
-    a separate fact. What outlives the command is `Harness.lifetime`'s to find.
+    a separate fact. What outlives the command is `Harness.owner`'s to find.
 
     A command inherits the identity of every harness above it: Pi run from a Claude
     Code shell, or Claude Code from Pi's, states both sessions. The harness running
@@ -197,30 +197,29 @@ def message_identity() -> dict:
     return {"agent": harness.agent, "session": harness.session}
 
 
-def owner_lives(lifetime: dict, record: dict | None) -> bool:
+def owner_lives(owner: dict, record: dict | None) -> bool:
     """Whether a session's owner lives: its lifecycle `record`, where it has one,
-    hasn't recorded its end, and the owner named by `lifetime` (`Harness.lifetime`)
-    still stands. Each harness-specific lifetime kind dispatches to its owning
+    hasn't recorded its end, and `owner` (`Harness.owner`) still stands. Each harness-specific owner kind dispatches to its owning
     harness module's reader; `pid` and `app_server` check process liveness.
 
     The one reading of owner liveness across page claims and sandbox-bridge
-    registrations. An empty lifetime owns nothing. A kind this Leaf doesn't know
+    registrations. An empty owner owns nothing. A kind this Leaf doesn't know
     reads as live until `record` says the session ended, because bridge
-    registrations don't declare their lifetime keys and a later Leaf's kind can
+    registrations don't declare their owner keys and a later Leaf's kind can
     reach an older bridge sharing `bridge.py`'s shape. A harness adding a new
-    lifetime kind declares it on `sessions.SESSION` and adds its dispatch here."""
+    owner kind declares it on `sessions.SESSION` and adds its dispatch here."""
     if record is not None and record["ended"] is not None:
         return False
-    if "job" in lifetime:
-        return claude_code_job_lives(lifetime["job"])
-    if "app" in lifetime:
-        return claude_code_app_lives(lifetime["id"], lifetime["app"])
-    if lifetime.get("chat") is True:
+    if "job" in owner:
+        return claude_code_job_lives(owner["job"])
+    if "app" in owner:
+        return claude_code_app_lives(owner["id"], owner["app"])
+    if owner.get("chat") is True:
         return chat_exists(record)
-    if "antigravity" in lifetime:
-        return antigravity_session_lives(lifetime["id"], lifetime["antigravity"])
-    if "app_server" in lifetime:
-        return pid_alive(lifetime["app_server"])
-    if "pid" in lifetime:
-        return pid_alive(lifetime["pid"])
-    return bool(lifetime.keys() - {"id"})
+    if "antigravity" in owner:
+        return antigravity_session_lives(owner["id"], owner["antigravity"])
+    if "app_server" in owner:
+        return pid_alive(owner["app_server"])
+    if "pid" in owner:
+        return pid_alive(owner["pid"])
+    return bool(owner.keys() - {"id"})

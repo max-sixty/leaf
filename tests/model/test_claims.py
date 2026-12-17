@@ -1129,4 +1129,4 @@ def test_a_claude_code_session_without_its_process_is_refused_by_name(monkeypatc
     harness = harness_model.session_harness()
     assert harness is not None
     with pytest.raises(Refused, match="CLAUDE_PID is unset"):
-        harness.lifetime()
+        harness.owner()

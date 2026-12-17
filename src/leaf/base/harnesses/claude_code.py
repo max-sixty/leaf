@@ -33,7 +33,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     """Claude Code: a Stop hook that watches between turns and wakes the session,
     hooks that carry input into the turn, and a socket to reach it with.
 
-    `job` is the background job directory a claim rests on (`lifetime`), which
+    `job` is the background job directory a claim rests on (`owner`), which
     `nudge` resumes when no worker hosts the job; None for a session the user sits
     at, and for the harness the environment implies.
 
@@ -68,7 +68,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     inference = "claude-completion"
     sandbox_bridge = True
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         """A session the user sits at is a process, and Claude Code states it
         outright as CLAUDE_PID.
 
@@ -78,7 +78,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         the job goes idle and claims a fresh one at the next wake — measured at
         Claude Code 2.1.241 from its daemon log, `bg settled … (done)` then `bg
         claimed-spare …` — while the job, the session every wake resumes, stands
-        until it is deleted. So a job's lifetime is `job`, the directory
+        until it is deleted. So a job's owner is `job`, the directory
         CLAUDE_JOB_DIR names, and a page held by one stays served until the job
         is deleted or `leaf server stop` ends it. The fact read there is the job
         record, `state.json`, which the daemon writes as it creates the job and
@@ -94,7 +94,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         process, only when the user next opens it (measured at app 3.6556.1
         from its `main.log`). The session the user sees is the app's record of
         it, which CLAUDE_CODE_HOST_SESSION_ID names (`desktop_session_record`),
-        so its lifetime is `app`, that record's path, for as long as the record
+        so its owner is `app`, that record's path, for as long as the record
         names this session (`harness.owner_lives`). The variable is
         inherited too, so the record's `cliSessionId` has to be this session's.
         Where the app keeps no such record, the session lives as its process."""
@@ -103,7 +103,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
             if record is None:
                 raise Refused(
                     f"CLAUDE_JOB_DIR names no job record ({job}/state.json); "
-                    "leaf takes a background job's lifetime from it"
+                    "leaf takes a background job's owner from it"
                 )
             if record["sessionId"] == self.session:
                 return {"job": str(Path(job).resolve())}
@@ -117,7 +117,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         if (pid := self.process_pid()) is None:
             raise Refused(
                 "CLAUDE_CODE_SESSION_ID names a Claude Code session but CLAUDE_PID is "
-                "unset, and leaf takes the session's lifetime from it; run the command "
+                "unset, and leaf takes the session's owner from it; run the command "
                 "from the session's shell, or unset CLAUDE_CODE_SESSION_ID"
             )
         return {"pid": pid}
@@ -172,7 +172,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         the user types while a turn runs gets its prompt hook at once, under the
         running turn's `prompt_id`, and when Escape then ends that turn Claude Code
         submits the typed prompt as a turn of its own under a new one (measured at
-        2.1.310). Nor does a claim's new lifetime know Claude Code's turn. Claude
+        2.1.310). Nor does a claim's new generation know Claude Code's turn. Claude
         Code runs a session's hooks in order, so a step naming a prompt the record
         does not hold is that turn starting, never a late callback, and it opens
         it."""

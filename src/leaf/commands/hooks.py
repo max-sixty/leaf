@@ -629,7 +629,7 @@ def main(
         if hooked.sandbox_bridge:
             from leaf.base.bridge import ensure
 
-            ensure(hooked.session, hooked.lifetime())
+            ensure(hooked.session, hooked.owner())
     if pages:
         release_on_termination()
         cmd_pages(payload, harness)

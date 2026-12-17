@@ -60,7 +60,7 @@ class PiHarness(EnvironmentHarness):
                 return found[-1]
         return None
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         if (pid := self.process_pid()) is None:
             raise Refused(
                 "PI_SESSION_ID names a Pi session but LEAF_PI_PID is unset: Leaf's "

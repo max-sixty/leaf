@@ -34,7 +34,7 @@
  * received has a completed ack cursor, so Escape is not undone by that input.
  *
  * The session's shell-tool commands find the launcher on PATH,
- * and Pi's process as LEAF_PI_PID, which is the session's lifetime. While the
+ * and Pi's process as LEAF_PI_PID, which is the session's owner. While the
  * session holds a page, the extension also runs Leaf's pages follower
  * (`bin/leaf hook --harness pi --if-claimed --pages`) to carry stateless model
  * completions Leaf's page servers ask of the session (`src/leaf/agents/completions.py`),

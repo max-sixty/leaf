@@ -1134,7 +1134,7 @@ def bind_task_lifetime_to_worker(page):
         assert record is not None
         assert record["generation"] == claim["generation"]
         assert record["ended"] is None
-        sessions_model.write_session({**record, "lifetime": {"pid": os.getpid()}})
+        sessions_model.write_session({**record, "owner": {"pid": os.getpid()}})
 
 
 def release_codex_command(page, host, finished):
@@ -2179,7 +2179,7 @@ def printing(monkeypatch):
 @pytest.fixture(scope="session")
 def codex_program(tmp_path_factory):
     """A program named `codex` to run a session under, which is the whole of what
-    `CodexHarness.lifetime` looks for above a leaf: a copy of this interpreter wearing that
+    `CodexHarness.owner` looks for above a leaf: a copy of this interpreter wearing that
     name. The name has to be the executable's own, because what a process reports
     is what the kernel loaded — a `#!` script and a symlink both wear the
     interpreter's. A framework Python's sys.executable is a launcher that re-execs

@@ -92,7 +92,7 @@ def test_a_generation_dates_its_beginning_and_turns_leave_it():
     record = sessions_model.session_record(sid)
     assert record is not None and record["began"] == began
 
-    sessions_model.write_session({**record, "lifetime": {"job": "/jobs/run"}})
+    sessions_model.write_session({**record, "owner": {"job": "/jobs/run"}})
     sessions_model.end_harness_instance(sid)
     suspended = sessions_model.session_record(sid)
     assert suspended is not None and sessions_model.session_live(suspended)

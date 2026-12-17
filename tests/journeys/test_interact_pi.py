@@ -36,7 +36,7 @@ def test_the_pi_extension_carries_a_comment_into_a_new_run(
     assert (claim["harness"], claim["id"], claim["agent"]) == ("pi", "pi-s1", "Pi")
     turn_record = sessions_model.session_record("pi-s1")
     assert turn_record is not None
-    assert turn_record["lifetime"] == {"pid": pi.pid}
+    assert turn_record["owner"] == {"pid": pi.pid}
 
     # A run with nothing pending: no context at its prompt, nothing that keeps it
     # going as it settles.

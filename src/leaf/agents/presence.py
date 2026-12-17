@@ -310,7 +310,7 @@ def page_list() -> list[dict]:
 def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> dict:
     """The presence facts no page file records, read from processes and the harness
     at this moment: whether the claimant's wait lease is held, whether its
-    lifetime stands, what its harness says of its turn (`Harness.live_turn`), and
+    owner stands, what its harness says of its turn (`Harness.live_turn`), and
     what the harness calls the session (`Harness.session_name`), which a harness
     may still know after the session ends. File stamps cannot say when these move,
     so every cache of a presence reading keys on them, and the freshness token

@@ -172,7 +172,7 @@ class AntigravityHarness(EnvironmentHarness):
         ANTIGRAVITY_ENDPOINT.write(path, record)
         hold_mode(ANTIGRAVITY_ENDPOINT.file(path), 0o600)
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         if remedy := sandbox_remedy():
             raise Refused(remedy)
         pid = self.process_pid()
@@ -185,7 +185,7 @@ class AntigravityHarness(EnvironmentHarness):
             raise Refused(
                 "ANTIGRAVITY_CONVERSATION_ID names an Antigravity session but no "
                 f"antigravity or language_server process runs above this one ({chain}); "
-                "leaf takes the session's lifetime from it"
+                "leaf takes the session's owner from it"
             )
         self.record_endpoint(pid)
         return {"antigravity": pid}

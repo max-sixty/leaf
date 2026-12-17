@@ -433,7 +433,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
             "began": t1_open,
             "revision": 1,
             "provider": False,
-            "lifetime": {"pid": os.getpid()},
+            "owner": {"pid": os.getpid()},
         }
     )
 
@@ -459,7 +459,7 @@ def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
             "began": t1_open,
             "revision": 2,
             "provider": False,
-            "lifetime": {"pid": os.getpid()},
+            "owner": {"pid": os.getpid()},
         }
     )
     live3 = poll("RUN_STATE_RUNNING", "2026-11-29T10:10:05Z")
@@ -696,7 +696,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
             "began": cli_open,
             "revision": 1,
             "provider": False,
-            "lifetime": {"pid": os.getpid()},
+            "owner": {"pid": os.getpid()},
         }
     )
     clock[0] += antigravity_model.REGISTRY_READ_S
@@ -1224,7 +1224,7 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
 
 
 def test_antigravity_sandbox_check_probes_ls_reachability(monkeypatch):
-    """`AntigravityHarness.lifetime()` and `machine.sandbox_remedy()` test
+    """`AntigravityHarness.owner()` and `machine.sandbox_remedy()` test
     whether `ANTIGRAVITY_LS_ADDRESS` is reachable over loopback rather than
     blaming `ANTIGRAVITY_AGENT` unconditionally."""
     import socket
@@ -1248,7 +1248,7 @@ def test_antigravity_sandbox_check_probes_ls_reachability(monkeypatch):
         port = listener.getsockname()[1]
         monkeypatch.setenv("ANTIGRAVITY_LS_ADDRESS", f"127.0.0.1:{port}")
         assert machine_model.sandbox_remedy() is None
-        assert harness.lifetime() == {"antigravity": os.getpid()}
+        assert harness.owner() == {"antigravity": os.getpid()}
 
     # Unreachable Language Server (sandbox blocks loopback): `lifetime()` refuses
     # and `sandbox_remedy()` both name `BypassSandbox: true` on `run_command`.
@@ -1258,7 +1258,7 @@ def test_antigravity_sandbox_check_probes_ls_reachability(monkeypatch):
     assert "BypassSandbox: true" in remedy
     assert "run_command" in remedy
     with pytest.raises(Refused, match=r"BypassSandbox: true"):
-        harness.lifetime()
+        harness.owner()
 
 
 def test_antigravity_session_liveness_tracks_archive_and_deletion(

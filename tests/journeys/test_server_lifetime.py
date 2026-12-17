@@ -362,7 +362,7 @@ def test_a_desktop_app_sessions_server_lives_as_long_as_the_app_session(
     harness_2 = harness_model.session_harness()
     assert harness_2 is not None
     assert (
-        sessions_model.ensure_session("app-session", harness_2.lifetime())["generation"]
+        sessions_model.ensure_session("app-session", harness_2.owner())["generation"]
         == generation
     )
     assert service_model.claim_is_active(service_model.page_claim(page_dir))

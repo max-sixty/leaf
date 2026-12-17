@@ -113,9 +113,9 @@ class Harness:
         """Rebuild the claimant's harness from the record it wrote."""
         return cls(session=claim["id"], agent=claim["agent"])
 
-    def lifetime(self) -> dict:
-        """The claim fields naming what this session's lifetime is, which is what
-        the claim records and its readers act on: a lifetime that has ended makes
+    def owner(self) -> dict:
+        """The claim fields naming what keeps this session alive, which is what
+        the claim records and its readers act on: an owner that has ended makes
         ownership inactive, and a session-managed server retires
         ORPHAN_GRACE_SECS after it (`stop_when_service_ends`). `harness.owner_lives`
         consumes these fields without knowing which harness wrote them."""
@@ -286,7 +286,7 @@ class EnvironmentHarness(Harness):
 
     `identity_variables` is every variable the harness reads to know which
     session this is and how long it lives: its session variables, then the ones
-    `lifetime` reads."""
+    `owner` reads."""
 
     default_agent: ClassVar[str]
     session_variables: ClassVar[tuple[str, ...]]
@@ -319,7 +319,7 @@ class EmbeddedHarness(Harness):
     agent to start another watcher."""
 
     # None in a harness rebuilt from a claim of a passed generation, which reads
-    # without its lifetime (`service.claim_reading`). Such a harness answers its
+    # without its owner (`service.claim_reading`). Such a harness answers its
     # readers' questions; only the host's own declaration claims a page.
     pid: int | None
 
@@ -331,7 +331,7 @@ class EmbeddedHarness(Harness):
             session=claim["id"], agent=claim["agent"], pid=claim.get("app_server")
         )
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         assert self.pid is not None, "only the host's own declaration claims a page"
         return {"app_server": self.pid}
 

@@ -268,12 +268,12 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
         if adapter_is_live(session_id):
             yield
             return
-        # Existing active ownership already proves the canonical lifetime and
+        # Existing active ownership already proves the canonical owner and
         # generation. A new acquisition establishes that evidence in its own harness.
         # held_pages checks generation and liveness, so retained claims cannot
         # lend an ended session their former authority.
         if not held_pages(session_id):
-            ensure_session(session_id, harness.lifetime())
+            ensure_session(session_id, harness.owner())
         start_adapter(harness, executable, None)
         yield
 

@@ -22,7 +22,7 @@ session's completions lock. A record outlives its request only when its page ser
 died while waiting, and goes with the session's other files once the session has
 ended and no claim names it (`sessions.end_session`). A session whose host
 process isn't running answers nothing, and its requests fail at their deadline,
-though its claim can stay active (`ClaudeCodeHarness.lifetime`): the desktop app
+though its claim can stay active (`ClaudeCodeHarness.owner`): the desktop app
 stops its sessions to install an update, and starts one again only when the user
 opens it, and a background job's worker retires an hour after the job goes idle,
 until the job's next wake.

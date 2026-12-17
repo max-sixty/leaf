@@ -330,7 +330,7 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_offer(
     with cleanup_model.flocked(sessions_model.session_lock_path("hosted-thread")):
         record = sessions_model.session_record("hosted-thread")
         assert record is not None
-        sessions_model.write_session({**record, "lifetime": {"app_server": dead_pid}})
+        sessions_model.write_session({**record, "owner": {"app_server": dead_pid}})
     newest = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
     )
@@ -1780,7 +1780,7 @@ def test_a_codex_ending_closes_a_page_claimed_before_its_first_tool_hook(
         },
     )
     monkeypatch.setattr(
-        codex_harness_model.CodexHarness, "lifetime", lambda self: {"pid": os.getpid()}
+        codex_harness_model.CodexHarness, "owner", lambda self: {"pid": os.getpid()}
     )
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(harness_model.session_harness())

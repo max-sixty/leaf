@@ -658,6 +658,11 @@ HAND_BACK = """async (step) => {
   made('button', 'inside', layer).focus();
   layer.hidden = true;
   if (step === 'first that lands') handBack(shut, open);
+  if (step === 'disabled first') {
+    const disabled = made('button', 'disabled');
+    disabled.disabled = true;
+    handBack(disabled, open);
+  }
   if (step === 'nothing to land on') handBack(document.createElement('button'));
   if (step === 'body') handBack(document.body);
   if (step === 'shown by the next frame') {
@@ -707,6 +712,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
             "user moved on",
             "user pressed another key",
             "user landed and let go",
+            "disabled first",
         ]
     }
     assert landed == {
@@ -715,6 +721,7 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
         "user moved on": "open",
         "user pressed another key": "body",
         "user landed and let go": "body",
+        "disabled first": "open",
     }
     for step in ["nothing to land on", "body"]:
         assert page.evaluate(HAND_BACK, step) == "body"

@@ -152,15 +152,21 @@ export function focusDestination(
     throw new TypeError(`focusDestination: unknown options ${unexpected.join(", ")}`);
   if (!canPlaceFocus()) return null;
   const element = focusElement(destination);
-  const before = deepFocus();
+  // A placement is a newer word from its start, before any `focusin` says where it
+  // landed: the node it leaves blurs first, and a listener that hears the blur, as a
+  // draw's does, may run a hold's restore, which then gives way to the placement under
+  // way rather than taking the user back and ending it. A placement on the node already
+  // holding focus fires no `focusin`, yet it is the same word: a closer handing the user
+  // back to an opener the platform already returned them to has decided. A placement
+  // that lands nowhere said nothing, so its count is withdrawn: a closer trying its next
+  // destination (`handBack`) and a hold still waiting go on as before it.
+  const counts = !restoring && !focusInSuppressed;
+  if (counts) placements += 1;
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
     return placeOn(element, visible);
   });
-  // A placement on the node already holding focus fires no `focusin`, yet it is the same
-  // word as one that moves there: a closer handing the user back to an opener the
-  // platform already returned them to has decided, and a hold waiting gives way to it.
-  if (landed && landed === before && !restoring && !focusInSuppressed) placements += 1;
+  if (counts && !landed) placements -= 1;
   if (caret && holdsCaret(element)) element.setSelectionRange(...caret);
   return landed;
 }

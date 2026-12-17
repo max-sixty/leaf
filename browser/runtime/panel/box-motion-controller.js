@@ -163,6 +163,7 @@ const inRewrite = (node             )          =>
 
 
 
+
 export function createBoxMotionController({
   restBox,
   host,
@@ -177,6 +178,7 @@ export function createBoxMotionController({
   readCorner,
   onRoomHeld,
   isAnchored,
+  isFlipped,
   isFolded,
   getLeaf,
 }                            ) {
@@ -294,7 +296,7 @@ export function createBoxMotionController({
     const { height } = elementBorderFrame(card);
     const scaleY = height > 0 ? rect.height / height : 1;
     const h = target * scaleY;
-    return new DOMRect(left, rect.bottom - h, width, h);
+    return new DOMRect(left, isFlipped() ? rect.top : rect.bottom - h, width, h);
   };
 
   function playHeight(kind            ) {

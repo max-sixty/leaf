@@ -271,7 +271,6 @@ html[data-lf-draw-mode] {
   /* Ignore any `<lf-panel-trigger>` authored inside chrome (such as a thread reply). */
   lf-panel-trigger {
     display: none;
-    anchor-name: none;
   }
 
   .lf-dot {

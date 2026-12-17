@@ -228,6 +228,7 @@ import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
+import { whenChanges } from "../dom/geometry.js";
 import {
   CONNECTING,
   SEARCH_PROMPTS,
@@ -286,6 +287,7 @@ import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
 import {
   drawnPanelLeaf,
+  hasPanelTrigger,
   isPanelAnchored,
   panelAnchoredAtom,
   setLeafHandlers,
@@ -331,7 +333,12 @@ import {
   currentLocationIn,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { claimReleaseClick, onPressAway, pressRecords } from "../dom/press.js";
+import {
+  claimReleaseClick,
+  onPressAway,
+  pressRecords,
+  standsFor,
+} from "../dom/press.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
@@ -411,9 +418,10 @@ export function createFloatingPanel({
   const host              = drawnHost;
   const { registry } = documentRuntimeFor(host.ownerDocument);
   // Page-local rest state when `<lf-panel-trigger>` seats the panel, keeping the shared
-  // `chromeRest` preference untouched while anchored. An open anchored row stays open
-  // across fallback, and explicit writes or editor focus while unanchored keep it open
-  // when returning to a seat (leaving an unanchored row resets it to `"mark"` below).
+  // `chromeRest` preference untouched while anchored. Pages without a trigger never write
+  // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a trigger,
+  // an open row carries across fallback (and `onCurrentLocation` below carries an active
+  // editor back onto the seat and clears an empty blurred row).
   const anchoredRest = createStateAtom            ("mark", { registry });
   const restAtom                            = Atom.writable(
     (get) =>
@@ -421,10 +429,29 @@ export function createFloatingPanel({
         ? get(anchoredRest.atom)
         : get(chromeRest),
     (ctx, next) => {
-      anchoredRest.set(next);
-      if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
+      if (ctx.get(panelAnchoredAtom)) {
+        anchoredRest.set(next);
+        return;
+      }
+      if (next === "mark") anchoredRest.set("mark");
+      ctx.set(chromeRest, next);
     },
   );
+  // Whether CSS Anchor Positioning flipped an open anchored panel below its trigger
+  // (`flip-block` resolves computed `align-self` from `"end"` to `"start"` across engines).
+  const flippedAtom = createStateAtom(false, { registry });
+  let stopFlipWatch                      = null;
+  const readFlipped = () => getComputedStyle(host).alignSelf === "start";
+  const syncFlip = () => {
+    if (!isPanelAnchored() || isFolded()) {
+      stopFlipWatch?.();
+      stopFlipWatch = null;
+      flippedAtom.set(false);
+      return;
+    }
+    flippedAtom.set(readFlipped());
+    stopFlipWatch ??= whenChanges(readFlipped, flippedAtom.set, [host]);
+  };
   // The panel's view of a thread is the thread the reading of where the open thread is
   // drawn puts in the primary, while the panel is the primary, or one the reading has
   // moved to the page until the user has landed there (records/thread/destination.js,
@@ -653,7 +680,7 @@ export function createFloatingPanel({
           : LEAF_PRESSES[leafTarget];
     return {
       rest: folded ? "mark" : "row",
-      anchored,
+      flipped: get(flippedAtom.atom),
       // The row's More room mark stands while the draft runs long or while the non-thread
       // field is wide; search takes no draft and a thread view carries Expand in its head.
       long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
@@ -1314,6 +1341,7 @@ export function createFloatingPanel({
     readCorner,
     onRoomHeld: () => fitOpened(),
     isAnchored: isPanelAnchored,
+    isFlipped: flippedAtom.peek,
     isFolded: () => isFolded(),
     getLeaf: drawnPanelLeaf,
   });
@@ -1728,6 +1756,7 @@ export function createFloatingPanel({
     pendingLeaveReply = null;
     syncRoom();
     holdRoom({ fit: false });
+    syncFlip();
     if (deferHeightCount === 0) playPendingHeight();
     afterQueueCommit();
   }
@@ -1839,7 +1868,8 @@ export function createFloatingPanel({
   let focusedLeaf                     = null;
   setLeafHandlers({
     onPointerDown: holdFromPointer,
-    onAttached: (button) => {
+    onAttached: (button, seated) => {
+      if (seated) standsFor(button, () => host);
       if (focusedLeaf && focusedLeaf !== button) {
         focusedLeaf = button;
         focusDestination(button, "return");
@@ -1862,7 +1892,7 @@ export function createFloatingPanel({
     // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
     // any carried open state so it does not pop back open when the seat returns, while
     // leaving visible typed words untouched so scrolling never hides them.
-    if (!isPanelAnchored() && !getTrail().length) {
+    if (hasPanelTrigger() && !isPanelAnchored() && !getTrail().length) {
       if (inside && node !== drawnPanelLeaf()) {
         const row = readRow();
         if (!row.folded && row.canClose) anchoredRest.set("row");

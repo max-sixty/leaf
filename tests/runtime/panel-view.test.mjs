@@ -35,6 +35,7 @@ import { settleHtmlCommands } from "./story-commands.mjs";
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
   rest: "row",
+  flipped: false,
   long: false,
   offers: false,
   asks: false,

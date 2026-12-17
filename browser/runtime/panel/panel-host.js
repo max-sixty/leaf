@@ -23,6 +23,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { KeepChromeKeys } from "../base/field-keys.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { leafSays } from "../base/voice.js";
 import { isHTML } from "../lib/shadow-tree.js";
@@ -35,12 +36,7 @@ import {
 import { blockAttributes } from "../readings/block-anchors.js";
 import { PanelTriggerFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
-import {
-  PanelSeat,
-  registerPanelTrigger,
-  setPanelHost,
-  setTriggerOpen,
-} from "./panel-trigger.js";
+import { PanelSeat, registerPanelTrigger, setTriggerOpen } from "./panel-trigger.js";
 import {
   FloatingPanelEvents,
 
@@ -71,7 +67,7 @@ export const SEARCH_PROMPTS = Object.freeze({
 // The panel's props before its controller draws any: folded at rest, connecting.
 const INITIAL                     = {
   rest: null,
-  anchored: false,
+  flipped: false,
   long: false,
   offers: false,
   asks: false,
@@ -137,13 +133,9 @@ const PanelHost = Mount.make("FloatingPanel.host", {}, (box             ) =>
     if (!(drawn instanceof HTMLElement))
       throw new Error("The floating panel's box drew no host");
     host = drawn;
-    setPanelHost(drawn);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        if (host === drawn) {
-          host = null;
-          setPanelHost(null);
-        }
+        if (host === drawn) host = null;
       }),
     );
     return Component.noop;
@@ -265,18 +257,16 @@ const WatchTrigger = Mount.make(
     }),
 );
 
-const TriggerMessage = UiSchema.TaggedEnum({ Pressed: {} });
-
 const PanelTrigger = Html.component({
   name: "leaf/PanelTrigger",
   props: PanelTriggerFeature.props,
   model: Schema.Null,
-  message: TriggerMessage,
+  message: PanelMessage,
   reads: { props: PanelProps, seat: PanelSeat },
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) => $.run(HearPanel.make({ event: FloatingPanelEvents.PressedLeaf() })),
+    Heard: ($, { event }) => $.run(HearPanel.make({ event })),
   },
   view: (h) => {
     const { node, overrides } = h.props;
@@ -294,15 +284,20 @@ const PanelTrigger = Html.component({
     );
     return seated
       ? el.children(
-          h.span.class("lf-chrome lf-fp-seat").children(
-            panelLeafView(h, {
-              leaf: props.leaf,
-              badges: props.badges,
-              seated: true,
-              unfocused: props.unfocused && props.stage === null,
-              onPress: TriggerMessage.Pressed(),
-            }),
-          ),
+          h.span
+            .class("lf-chrome lf-fp-seat")
+            .onMount(KeepChromeKeys())
+            .children(
+              panelLeafView(h, {
+                leaf: props.leaf,
+                badges: props.badges,
+                seated: true,
+                unfocused: props.unfocused && props.stage === null,
+                onPress: PanelMessage.Heard({
+                  event: FloatingPanelEvents.PressedLeaf(),
+                }),
+              }),
+            ),
         )
       : el;
   },

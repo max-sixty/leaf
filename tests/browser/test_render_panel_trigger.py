@@ -177,6 +177,44 @@ def test_panel_trigger_flips_below_wrapped_header_and_clamps_height(browser, ser
     assert card_box["y"] + card_box["height"] <= 760
     assert view_box["height"] > 200
 
+    # Downward-opening lists place row and controls above the stage (in both DOM and paint
+    # order) so switching to a shorter view keeps them pinned to the fixed top edge.
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-flipped", "")
+    row = page.locator(".lf-fp-row")
+    controls = page.locator(".lf-fp-controls")
+    row_threads = row.bounding_box()
+    ctrl_threads = controls.bounding_box()
+    assert row_threads and ctrl_threads
+    assert row_threads["y"] < ctrl_threads["y"] < view_box["y"]
+    assert page.evaluate(
+        """() => {
+            const inner = [...document.querySelector('.lf-fp-inner').children].map(e => e.className);
+            const opened = [...document.querySelector('.lf-fp-opened').children].map(e => e.className);
+            return inner[0] === 'lf-fp-row' && opened[0] === 'lf-fp-controls';
+        }"""
+    )
+
+    page.locator(".lf-fp-controls button", has_text=re.compile(r"^Menu\b")).click()
+    expect(page.locator(panel_view("menu"))).to_be_visible()
+    settled(page)
+    row_menu = row.bounding_box()
+    ctrl_menu = controls.bounding_box()
+    card_menu = card.bounding_box()
+    assert row_menu and ctrl_menu and card_menu
+    assert row_menu["y"] == pytest.approx(row_threads["y"], abs=1.0)
+    assert ctrl_menu["y"] == pytest.approx(ctrl_threads["y"], abs=1.0)
+
+    # Opening a thread keeps the reply field beneath its messages rather than inverting it.
+    page.locator(".lf-fp-controls button", has_text=re.compile(r"^Threads\b")).click()
+    expect(threads_view).to_be_visible()
+    page.get_by_text("Long thread item number 0").click()
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    settled(page)
+    row_thread = row.bounding_box()
+    stage_thread = page.locator(".lf-fp-stage").bounding_box()
+    assert row_thread and stage_thread and row_thread["y"] > stage_thread["y"]
+
 
 def test_panel_trigger_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve):
     """Hiding a trigger's container restores ordinary placement while keeping an active
@@ -300,10 +338,37 @@ def test_panel_trigger_ignores_rendered_reply_trigger(browser, serve):
     expect(reply_trigger).to_have_count(1)
     expect(reply_trigger).to_be_hidden()
     expect(reply_trigger.locator(".lf-fp-leaf")).to_have_count(0)
-    assert reply_trigger.evaluate("el => getComputedStyle(el).anchorName") == "none"
     expect(plain.locator(".lf-floating-panel")).not_to_have_attribute(
         "data-lf-anchored", ""
     )
+
+
+def test_ordinary_pages_keep_cross_tab_fold_sync(browser, serve):
+    """Pages without `<lf-panel-trigger>` never shadow the shared `lf-chrome-rest`
+    preference: unfolding in tab A and folding in tab B still folds tab A."""
+    url = serve(LONG_PAGE)
+    context = browser.new_context()
+    try:
+        tab_a = open_page(browser, url, context=context)
+        tab_a.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
+        tab_a.reload()
+        tab_b = open_page(browser, url, context=context)
+        panel_a = tab_a.locator(".lf-floating-panel")
+        panel_b = tab_b.locator(".lf-floating-panel")
+        expect(panel_a).to_have_attribute("data-lf-rest", "mark")
+        expect(panel_b).to_have_attribute("data-lf-rest", "mark")
+
+        tab_a.bring_to_front()
+        tab_a.keyboard.press(".")
+        expect(panel_a).to_have_attribute("data-lf-rest", "row")
+        expect(panel_b).to_have_attribute("data-lf-rest", "row")
+
+        tab_b.bring_to_front()
+        tab_b.keyboard.press(".")
+        expect(panel_b).to_have_attribute("data-lf-rest", "mark")
+        expect(panel_a).to_have_attribute("data-lf-rest", "mark")
+    finally:
+        context.close()
 
 
 def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser, serve):

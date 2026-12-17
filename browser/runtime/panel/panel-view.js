@@ -387,7 +387,7 @@ const PanelFieldProps = Schema.Struct({
 
 const FloatingPanelProps = Schema.Struct({
   rest: Schema.NullOr(Schema.Literals(["row", "mark"])),
-  anchored: Schema.Boolean,
+  flipped: Schema.Boolean,
   long: Schema.Boolean,
   offers: Schema.Boolean,
   asks: Schema.Boolean,
@@ -2283,6 +2283,7 @@ export const FloatingPanelView = Html.component({
     });
 
     const stageEl = h.div
+      .key("stage")
       .class("lf-fp-stage")
       .attr("data-lf-focus-face", "over")
       .children(
@@ -2321,6 +2322,12 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .children(boxes ? fieldBoxes(h, boxes, props.callbacks) : null);
+    // When flipped below a top-header trigger, place the comment row and list controls
+    // first in both DOM and paint order so they stay pinned to the fixed top edge and
+    // Tab order matches top-to-bottom reading; thread views keep the reply under messages.
+    const invert = props.flipped && stage !== null && stage.route !== "thread";
+    const orderInner =    (opened   , row   ) =>
+      invert ? [row, opened] : [opened, row];
     return h
       .el("leaf-floating-panel")
       .attrs({
@@ -2329,7 +2336,8 @@ export const FloatingPanelView = Html.component({
         role: "region",
         "aria-label": "Leaf",
         "data-lf-rest": props.rest ?? undefined,
-        "data-lf-anchored": props.anchored ? "" : undefined,
+        "data-lf-anchored": h.reads.seat !== null ? "" : undefined,
+        "data-lf-flipped": props.flipped ? "" : undefined,
         "data-lf-open": stage?.route ?? undefined,
         "data-lf-search": searchMode || undefined,
         "data-lf-expanded": expanded ? "" : undefined,
@@ -2360,154 +2368,172 @@ export const FloatingPanelView = Html.component({
           )
           .children(
             h.div.class("lf-fp-inner").children(
-              h.div
-                .class("lf-fp-opened")
-                .attr("data-lf-resolved", props.resolved ? "" : undefined)
-                .children(
-                  h.div
-                    .class("lf-fp-head")
-                    .attr("data-lf-thread", headThreadId ?? undefined)
-                    .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
-                    .attr(
-                      KEY_SCOPE,
-                      headThreadId !== null
-                        ? drawingScopes(PANEL_THREAD_SCOPES, head?.question ?? null)
-                        : undefined,
-                    )
-                    .children(
-                      head ? headView(h, head, expanded) : [],
-                      props.joinedNotice
-                        ? h.span
-                            .key("joined")
-                            .class("lf-fp-joined")
-                            .children(
-                              headNewsView(
-                                h,
-                                props.joinedNotice,
-                                FloatingPanelMessage.PressedJoined(),
-                                { key: "joined", lands: false },
-                              ),
-                            )
-                        : null,
-                    ),
-                  stageEl,
-                  h.div
-                    .class("lf-fp-controls")
-                    .attr("hidden", controls === null ? "" : undefined)
-                    .children(controls ? controlsView(h, controls) : []),
-                ),
-              h.div.class("lf-fp-row").children(
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-fp-expand",
-                  roomLabel,
-                  {
-                    action: expanded ? "collapse" : "expand",
-                    key: "expand",
-                  },
-                  (press) =>
-                    press
-                      .attr("aria-pressed", expanded ? "true" : "false")
-                      .on("mousedown", () => undefined, keepsFocus)
-                      .on("click", emit(FloatingPanelEvents.ToggledExpand())),
-                ),
+              ...orderInner(
                 h.div
-                  .key("field")
-                  .class("lf-fp-field")
-                  .attr("data-lf-focus-face", "over")
+                  .key("opened")
+                  .class("lf-fp-opened")
+                  .attr("data-lf-resolved", props.resolved ? "" : undefined)
                   .children(
-                    // The field's editors name its Escape while it would leave the
-                    // field (`aria-keyshortcuts`).
-                    ScopeKeys(h, {
-                      key: "field-keys",
-                      props: { scope: FIELD_SCOPE },
-                      view: (keys) => keys.control(editors),
-                    }),
-                    h.div
-                      .class(
-                        `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
-                      )
-                      .attr("role", "search")
-                      .attr("aria-label", searchMode ? searchLabel : undefined)
-                      .children(searchField),
-                    h.span
-                      .class("lf-fp-mode")
-                      .attr("hidden", mode === null ? "" : undefined)
-                      .attr(
-                        "aria-label",
-                        mode?.kind === "search" ? searchLabel : undefined,
-                      )
-                      .attr("title", props.modePreview ?? undefined)
-                      .children(modeContent(h, mode)),
-                    h.div
-                      .class("lf-fp-actions")
-                      .attr("hidden", searchMode === "page" ? undefined : "")
-                      .children(
-                        searchMode === "page"
-                          ? PageMatchCount(h, { key: "count", props: {} })
-                          : null,
-                        (["previous-match", "next-match"]         ).map((action) =>
-                          actionPress(
-                            h,
-                            "symbol",
-                            `lf-page-search-step lf-fp-${action}`,
-                            undefined,
-                            { action, key: action },
-                            (press) =>
-                              press
-                                .attr("tabindex", "-1")
-                                .on("mousedown", () => undefined, keepsFocus),
-                          ),
+                    ...((headEl, controlsEl) =>
+                      invert
+                        ? [controlsEl, headEl, stageEl]
+                        : [headEl, stageEl, controlsEl])(
+                      h.div
+                        .key("head")
+                        .class("lf-fp-head")
+                        .attr("data-lf-thread", headThreadId ?? undefined)
+                        .attr(
+                          "data-lf-thread-view",
+                          headThreadId !== null ? "" : undefined,
+                        )
+                        .attr(
+                          KEY_SCOPE,
+                          headThreadId !== null
+                            ? drawingScopes(PANEL_THREAD_SCOPES, head?.question ?? null)
+                            : undefined,
+                        )
+                        .children(
+                          head ? headView(h, head, expanded) : [],
+                          props.joinedNotice
+                            ? h.span
+                                .key("joined")
+                                .class("lf-fp-joined")
+                                .children(
+                                  headNewsView(
+                                    h,
+                                    props.joinedNotice,
+                                    FloatingPanelMessage.PressedJoined(),
+                                    { key: "joined", lands: false },
+                                  ),
+                                )
+                            : null,
                         ),
-                      ),
+                      h.div
+                        .key("controls")
+                        .class("lf-fp-controls")
+                        .attr("hidden", controls === null ? "" : undefined)
+                        .children(controls ? controlsView(h, controls) : []),
+                    ),
                   ),
-                // The anchored comment box's home on a page that draws its own
-                // annotations (`data-annotations="page"`), where the page gives the box
-                // no seat of its own and no widget's outlet draws it
-                // (annotations/composing/comment-bar.js). While its composer is open it
-                // stands in the field's place, as each destination's own editor does
-                // there: its words go to a new thread on the passage it quotes, which
-                // the box says. The field comes back when the box closes, while a view
-                // is open above the row, whose field it is, and while the field quotes
-                // words selected on the page, which a press there comments on. Which of
-                // the two shows is the stylesheet's reading of the composer's own open
-                // state and the row's `data-lf-offers` (floating-panel.css), so the box
-                // seated in the page, or put away, moves nothing here. Rejected: a view
-                // of its own above the row, which stood a second field over the panel's
-                // own.
                 h.div
-                  .key("response")
-                  .class("lf-fp-response")
+                  .key("row")
+                  .class("lf-fp-row")
                   .children(
-                    h.reads.comment === "panel"
-                      ? CommentBar(h, { key: "comment", props: { surface: "panel" } })
-                      : null,
-                  ),
-                exit
-                  ? actionPress(
+                    actionPress(
                       h,
                       "symbol",
-                      "lf-fp-exit",
-                      exit.label,
+                      "lf-fp-expand",
+                      roomLabel,
                       {
-                        action: "close",
-                        key: "exit",
+                        action: expanded ? "collapse" : "expand",
+                        key: "expand",
                       },
                       (press) =>
                         press
-                          .disabled(exit.disabled)
+                          .attr("aria-pressed", expanded ? "true" : "false")
                           .on("mousedown", () => undefined, keepsFocus)
-                          .on("click", emit(FloatingPanelEvents.PressedExit())),
-                    )
-                  : null,
-                h.reads.seat === null
-                  ? panelLeafView(h, {
-                      leaf,
-                      badges,
-                      onPress: emit(FloatingPanelEvents.PressedLeaf()),
-                    })
-                  : null,
+                          .on("click", emit(FloatingPanelEvents.ToggledExpand())),
+                    ),
+                    h.div
+                      .key("field")
+                      .class("lf-fp-field")
+                      .attr("data-lf-focus-face", "over")
+                      .children(
+                        // The field's editors name its Escape while it would leave the
+                        // field (`aria-keyshortcuts`).
+                        ScopeKeys(h, {
+                          key: "field-keys",
+                          props: { scope: FIELD_SCOPE },
+                          view: (keys) => keys.control(editors),
+                        }),
+                        h.div
+                          .class(
+                            `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
+                          )
+                          .attr("role", "search")
+                          .attr("aria-label", searchMode ? searchLabel : undefined)
+                          .children(searchField),
+                        h.span
+                          .class("lf-fp-mode")
+                          .attr("hidden", mode === null ? "" : undefined)
+                          .attr(
+                            "aria-label",
+                            mode?.kind === "search" ? searchLabel : undefined,
+                          )
+                          .attr("title", props.modePreview ?? undefined)
+                          .children(modeContent(h, mode)),
+                        h.div
+                          .class("lf-fp-actions")
+                          .attr("hidden", searchMode === "page" ? undefined : "")
+                          .children(
+                            searchMode === "page"
+                              ? PageMatchCount(h, { key: "count", props: {} })
+                              : null,
+                            (["previous-match", "next-match"]         ).map((action) =>
+                              actionPress(
+                                h,
+                                "symbol",
+                                `lf-page-search-step lf-fp-${action}`,
+                                undefined,
+                                { action, key: action },
+                                (press) =>
+                                  press
+                                    .attr("tabindex", "-1")
+                                    .on("mousedown", () => undefined, keepsFocus),
+                              ),
+                            ),
+                          ),
+                      ),
+                    // The anchored comment box's home on a page that draws its own
+                    // annotations (`data-annotations="page"`), where the page gives the box
+                    // no seat of its own and no widget's outlet draws it
+                    // (annotations/composing/comment-bar.js). While its composer is open it
+                    // stands in the field's place, as each destination's own editor does
+                    // there: its words go to a new thread on the passage it quotes, which
+                    // the box says. The field comes back when the box closes, while a view
+                    // is open above the row, whose field it is, and while the field quotes
+                    // words selected on the page, which a press there comments on. Which of
+                    // the two shows is the stylesheet's reading of the composer's own open
+                    // state and the row's `data-lf-offers` (floating-panel.css), so the box
+                    // seated in the page, or put away, moves nothing here. Rejected: a view
+                    // of its own above the row, which stood a second field over the panel's
+                    // own.
+                    h.div
+                      .key("response")
+                      .class("lf-fp-response")
+                      .children(
+                        h.reads.comment === "panel"
+                          ? CommentBar(h, {
+                              key: "comment",
+                              props: { surface: "panel" },
+                            })
+                          : null,
+                      ),
+                    exit
+                      ? actionPress(
+                          h,
+                          "symbol",
+                          "lf-fp-exit",
+                          exit.label,
+                          {
+                            action: "close",
+                            key: "exit",
+                          },
+                          (press) =>
+                            press
+                              .disabled(exit.disabled)
+                              .on("mousedown", () => undefined, keepsFocus)
+                              .on("click", emit(FloatingPanelEvents.PressedExit())),
+                        )
+                      : null,
+                    h.reads.seat === null
+                      ? panelLeafView(h, {
+                          leaf,
+                          badges,
+                          onPress: emit(FloatingPanelEvents.PressedLeaf()),
+                        })
+                      : null,
+                  ),
               ),
             ),
           ),

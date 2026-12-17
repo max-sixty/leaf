@@ -159,6 +159,7 @@ export interface BoxMotionControllerOptions {
   readCorner: () => void;
   onRoomHeld: () => void;
   isAnchored: () => boolean;
+  isFlipped: () => boolean;
   isFolded: () => boolean;
   getLeaf: () => HTMLElement | null;
 }
@@ -177,6 +178,7 @@ export function createBoxMotionController({
   readCorner,
   onRoomHeld,
   isAnchored,
+  isFlipped,
   isFolded,
   getLeaf,
 }: BoxMotionControllerOptions) {
@@ -294,7 +296,7 @@ export function createBoxMotionController({
     const { height } = elementBorderFrame(card);
     const scaleY = height > 0 ? rect.height / height : 1;
     const h = target * scaleY;
-    return new DOMRect(left, rect.bottom - h, width, h);
+    return new DOMRect(left, isFlipped() ? rect.top : rect.bottom - h, width, h);
   };
 
   function playHeight(kind: HeightKind) {

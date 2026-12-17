@@ -13,18 +13,16 @@
    and `anchor-name: none` (`chrome.css`, `rendered.css`), so `drawn` excludes them. */
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
+import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { drawn } from "../dom/focus-targets.js";
 import { shownRect, whenChanges } from "../dom/geometry.js";
-import { keepChromeKeys } from "../base/field-keys.js";
-import { standsFor } from "../dom/press.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
 
 const TAG = "lf-panel-trigger";
 const shown = new Map                     ();
 const activeSeat = createStateAtom               (null);
-const states = new WeakMap                         ();
+let triggerCount = 0;
 let activeLeaf                     = null;
-let panelHost                     = null;
 let leafHandlers
 
 
@@ -39,9 +37,11 @@ function syncSeat() {
 }
 
 class PanelTriggerElement extends HTMLElement {
-  constructor() {
-    super();
-    states.set(this, this.attachInternals().states);
+           #states = this.attachInternals().states;
+
+  setOpen(open         ) {
+    if (open) this.#states.add("open");
+    else this.#states.delete("open");
   }
 }
 
@@ -58,8 +58,14 @@ export const panelAnchoredAtom = Atom.make((get) => get(activeSeat.atom) !== nul
 /** Synchronous read of `panelAnchoredAtom` for imperative panel handlers. */
 export const isPanelAnchored = () => activeSeat.peek() !== null;
 
+/** Whether the page mounts at least one authored `<lf-panel-trigger>` outside chrome or
+ *  message bodies (including triggers currently hidden or scrolled out of view). */
+export const hasPanelTrigger = () => triggerCount > 0;
+
 /** Registers a mounted `<lf-panel-trigger>` as a candidate seat; returns its cleanup. */
 export function registerPanelTrigger(id        , el             )             {
+  if (inChrome(el) || el.closest(MESSAGE_BODY)) return () => {};
+  triggerCount += 1;
   const update = (visible         ) => {
     if (visible) shown.set(id, el);
     else if (shown.get(id) === el) shown.delete(id);
@@ -72,6 +78,7 @@ export function registerPanelTrigger(id        , el             )             {
     [el],
   );
   return () => {
+    triggerCount -= 1;
     stop();
     update(false);
   };
@@ -79,10 +86,7 @@ export function registerPanelTrigger(id        , el             )             {
 
 /** Mirrors the open state onto one trigger element as `:state(open)`. */
 export function setTriggerOpen(el         , open         ) {
-  const set = states.get(el);
-  if (!set) return;
-  if (open) set.add("open");
-  else set.delete("open");
+  if (el instanceof PanelTriggerElement) el.setOpen(open);
 }
 
 /** Registers `<lf-panel-trigger>` so authors can match `:state(open)`. */
@@ -94,36 +98,28 @@ export function definePanelTrigger() {
  *  inside `<leaf-floating-panel>`. */
 export const drawnPanelLeaf = () => activeLeaf;
 
-/** Records the floating panel's host so a detached leaf button's presses route through it. */
-export const setPanelHost = (host                    ) => {
-  panelHost = host;
-};
-
 /** Registers callbacks for the active `.lf-fp-leaf`: capture-phase `pointerdown` (for
- *  page-place holding when seated outside the panel) and mount notification (for focus
- *  continuity when the leaf moves between seats). */
+ *  page-place holding when seated outside the panel) and mount notification (for
+ *  `standsFor` and focus continuity when the leaf moves between seats). */
 export const setLeafHandlers = (handlers                     ) => {
   leafHandlers = handlers;
+  if (activeLeaf && activeSeat.peek() !== null) handlers?.onAttached(activeLeaf, true);
 };
 
-/** Binds a mounted `.lf-fp-leaf` button as the active trigger. When seated inside a page
- *  `<lf-panel-trigger>`, routes its press path to the panel host (`standsFor`), captures
- *  `pointerdown` for page-place holding, and stops Leaf-handled keys via `keepChromeKeys`. */
+/** Binds a mounted `.lf-fp-leaf` button as the active trigger, forwarding capture-phase
+ *  `pointerdown` for page-place holding when seated outside `<leaf-floating-panel>`. */
 export function attachPanelLeaf(button             , seated         )             {
   activeLeaf = button;
-  leafHandlers?.onAttached(button);
+  leafHandlers?.onAttached(button, seated);
   if (!seated) {
     return () => {
       if (activeLeaf === button) activeLeaf = null;
     };
   }
-  standsFor(button, () => panelHost);
   const onDown = (event              ) => leafHandlers?.onPointerDown(event);
   button.addEventListener("pointerdown", onDown, true);
-  const stopKeys = keepChromeKeys(button);
   return () => {
     button.removeEventListener("pointerdown", onDown, true);
-    stopKeys();
     if (activeLeaf === button) activeLeaf = null;
   };
 }

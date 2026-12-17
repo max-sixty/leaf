@@ -521,3 +521,111 @@ test("required submitted fields disable submission until filled, while dialog fi
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync);
 });
+
+test("revising authored field defaults refreshes untouched values while keeping edits, tunes, and slice defaults", () => {
+  const revisedChildren = parseChildren(`
+    <aside>
+      <input name="title" value="Updated note">
+      <input name="tone" value="bold">
+    </aside>
+    <lf-playground-output>Build it.</lf-playground-output>
+  `);
+  // Untouched fields adopt the new defaults on live revision.
+  story(verbs(), (s) => {
+    s.props((current) => ({ ...current, children: revisedChildren }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, { title: "Updated note", tone: "bold" });
+    assert.deepEqual(s.model.values, { title: "Updated note", tone: "bold" });
+  });
+  // An unsent local edit survives on its revised field while untouched fields refresh.
+  story(verbs(), (s) => {
+    s.send(Message.Edited({ name: "title", value: "Typing" }));
+    settleKept(s);
+    s.props((current) => ({ ...current, children: revisedChildren }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, { title: "Updated note", tone: "bold" });
+    assert.deepEqual(s.model.values, { title: "Typing", tone: "bold" });
+    assert.deepEqual(s.model.unsent, ["title"]);
+  });
+  // A recorded tune stays standing while defaults refresh for added fields, removed fields,
+  // slice preservation, and Reset.
+  story(verbs({ tune: { title: "Saved", tone: "quiet" } }), (s) => {
+    s.send(
+      Message.CollectedReports({
+        reports: [{ slices: { scale: { default: { size: 1 }, editor: "scale-ed" } } }],
+      }),
+    );
+    s.props((current) => ({
+      ...current,
+      children: parseChildren(`
+        <aside>
+          <input name="title" value="Updated note">
+          <input name="radius" value="8">
+        </aside>
+        <lf-playground-output>Build it.</lf-playground-output>
+      `),
+    }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, {
+      scale: { size: 1 },
+      title: "Updated note",
+      radius: "8",
+    });
+    assert.deepEqual(s.model.values, {
+      scale: { size: 1 },
+      title: "Saved",
+      radius: "8",
+    });
+    s.send(Message.Reset());
+    assert.deepEqual(s.model.values, {
+      scale: { size: 1 },
+      title: "Updated note",
+      radius: "8",
+    });
+  });
+});
+
+test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
+  Effect.gen(function* () {
+    const initial = parseChildren(`
+      <aside>
+        <input name="title" value="Field note">
+        <select name="tone">
+          <option value="quiet" selected>Quiet</option>
+          <option value="bold">Bold</option>
+        </select>
+        <input name="note" value="Keep me">
+      </aside>
+    `);
+    const s = yield* Story.make(Playground, {
+      ...props(undefined, initial),
+      attrs: { id: "settings", explore: "" },
+    });
+    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    s.send(Message.Edited({ name: "note", value: "My note" }));
+    s.props((current) => ({
+      ...current,
+      children: parseChildren(`
+        <aside>
+          <input name="title" value="Revised note">
+          <select name="tone">
+            <option value="quiet" selected>Quiet</option>
+            <option value="calm">Calm</option>
+          </select>
+          <input name="note" value="Changed default">
+        </aside>
+      `),
+    }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.defaults, {
+      title: "Revised note",
+      tone: "quiet",
+      note: "Changed default",
+    });
+    assert.deepEqual(s.model.values, {
+      title: "Revised note",
+      tone: "quiet",
+      note: "My note",
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

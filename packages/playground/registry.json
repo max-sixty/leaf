@@ -1,6 +1,6 @@
 {
   "lf-playground": {
-    "description": "A form whose fields the user tunes against a live preview, comparing candidates, and sends as one configuration.",
+    "description": "A form whose fields the user edits—such as controls beside a live preview or editable wording—and submits as one snapshot, keeping later edits separate from the recorded choice.",
     "attributes": {
       "properties": {
         "contract": {

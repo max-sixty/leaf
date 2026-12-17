@@ -69,7 +69,7 @@ import type { Caret } from "../base/held-place.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, saysWith } from "../readings/passages.js";
-import { handBack, layerLanding } from "../dom/focus-layers.js";
+import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
@@ -427,11 +427,7 @@ const DismissMap = UiCommand.make(
   "PageMap.dismiss",
   { args: { land: Schema.NullOr(ElementRefSchema) } },
   ({ land }) =>
-    handOn(
-      readAtom,
-      DialogRef,
-      layerLanding(() => handBack(land)),
-    ).pipe(Effect.as(Component.noop)),
+    handOn(readAtom, DialogRef, () => handBack(land)).pipe(Effect.as(Component.noop)),
 );
 
 /** Run a row's act on an item as the map closes: land the user on the margin's place
@@ -465,14 +461,10 @@ export const pressMapItemLayer = ({
     Effect.gen(function* () {
       margin?.releaseForMap(entry);
       const destination = margin?.mapFocusTarget(entry) ?? null;
-      yield* handOn(
-        readAtom,
-        DialogRef,
-        layerLanding(() =>
-          !destination && target?.isConnected
-            ? focusDestination(target, "move")
-            : handBack(destination, returnTo),
-        ),
+      yield* handOn(readAtom, DialogRef, () =>
+        !destination && target?.isConnected
+          ? focusDestination(target, "move")
+          : handBack(destination, returnTo),
       );
       act(item, entry);
     }),
@@ -508,11 +500,7 @@ const PressMapControl = UiCommand.make(
         });
         return Component.noop;
       }
-      yield* handOn(
-        readAtom,
-        DialogRef,
-        layerLanding(() => handBack(returnTo)),
-      );
+      yield* handOn(readAtom, DialogRef, () => handBack(returnTo));
       offered.source().registration.activate(record.key, { origin: control });
       return Component.noop;
     }),

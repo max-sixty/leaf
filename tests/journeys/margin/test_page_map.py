@@ -6,7 +6,10 @@ import pytest
 from browser.margin import ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE
+from render_cases_navigation import NOTED_PAGE
 from render_harness import open_page, preview_parts, resized
+
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -74,3 +77,94 @@ def test_a_margin_entry_says_where_it_stands_only_while_focus_is_on_it(browser, 
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     expect(page.locator(".lf-page-map-group h3", has_text=subject)).to_have_count(1)
+
+
+# Every reader of where the user is, from here on, as `[node, cause]`
+# (dom/focus.js, `onCurrentLocation`).
+HEAR = """async () => {
+  const { onCurrentLocation } = await window.__lfCheckApi();
+  window.__heard = [];
+  onCurrentLocation((node, cause) => window.__heard.push([node, cause]));
+}"""
+# What the readers heard since the last call, each node named by the first of
+# `names` it matches.
+HEARD = """(names) => window.__heard.splice(0).map(([node, cause]) => [
+  node && (Object.keys(names).find((name) => node.matches(names[name])) ?? node.localName),
+  cause,
+])"""
+# A contribution offering more options on the first passage than its cluster has room
+# for, so the cluster's options end in the route to the rest in the Page Map.
+OVERFLOWING = """async () => {
+  const { registerContribution } = await window.__lfCheckApi();
+  registerContribution({
+    key: 'details', target: document.getElementById('p1'),
+    read: () => ({ entries: Array.from({ length: 24 }, (_, index) => ({
+      key: `detail-${index}`, icon: 'dot', label: `Detail ${index}`,
+      rank: 'secondary' })) }),
+    activate: () => {} });
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_each_return_out_of_a_map_over_a_cluster_s_options_lands_once(
+    request, serve, engine
+):
+    """The Page Map opened from a cluster's overflow stands over the cluster's unfolded
+    options, and each step back out is one gesture that lands the user once, the
+    readers of where they are hearing one move (records/dialog-opening.js, `handOn`).
+    Escape closes the map onto the overflow, where the browser's own return as the
+    map's draw closes it and the map's landing name the same node, heard as one
+    return. A row's press closes the map as its act runs, and the map's landing is the
+    one that counts: nothing the map drew issues one of its own. Escape on the overflow
+    folds the options onto their toggle, which the rail lands on once its draw puts the
+    toggle up. Escape there lets go: the readers hear the user pass through the block
+    where Tab will start and end at nothing (dom/focus-layers.js, `landAtReading`)."""
+    page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
+    resized(page, 1440, 900)
+    page.evaluate(HEAR)
+    page.evaluate(OVERFLOWING)
+    names = {
+        "overflow": ".lf-margin-spill",
+        "toggle": ".lf-margin-more",
+        "map": "dialog.lf-page-map-dialog *",
+        "block": "main > *",
+    }
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    more = page.locator("[data-lf-margin-for] > .lf-margin-more").first
+    overflow = page.locator(".lf-margin-spill:visible").first
+
+    def heard():
+        rendered(page)
+        return page.evaluate(HEARD, names)
+
+    def into_the_map():
+        overflow.focus()
+        rendered(page)
+        page.evaluate(HEARD, names)
+        page.keyboard.press("Enter")
+        expect(dialog).to_be_visible()
+        expect(dialog.locator(".lf-page-map-action:focus")).to_be_visible()
+        rendered(page)
+        page.evaluate(HEARD, names)
+
+    more.focus()
+    expect(overflow).to_be_visible()
+    into_the_map()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(overflow).to_be_focused()
+    assert heard() == [["overflow", "return"]]
+
+    into_the_map()
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(overflow).to_be_focused()
+    assert heard() == [["overflow", "return"]]
+
+    page.keyboard.press("Escape")
+    expect(more).to_be_focused()
+    assert heard() == [["toggle", "return"]]
+
+    page.keyboard.press("Escape")
+    expect(page.locator("body")).to_be_focused()
+    assert heard() == [["block", "move"], [None, "move"]]

@@ -12,7 +12,7 @@ from browser.controls.test_focus import (
 from playwright.sync_api import expect
 from render_cases_layout import WIDE_DIFF_PAGE
 from render_cases_navigation import DIFF_PAGE
-from render_harness import LONG_PAGE, open_page, resized, scroll_settled
+from render_harness import LONG_PAGE, leaf_page, open_page, resized, scroll_settled
 
 from leaf.source.render_probes import rendered
 
@@ -225,3 +225,41 @@ def test_a_walk_in_a_box_no_reading_region_moves_shows_the_ring(
               .getBoundingClientRect().top
               >= el.closest('[role=tablist]').getBoundingClientRect().top"""
         )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_press_away_from_the_command_reference_lands_on_its_opener_once(
+    request, serve, engine
+):
+    """The command reference closes on a press away from it, as on Escape, and hands the
+    user back to the control they opened it from once its draw has closed it
+    (records/dialog-opening.js, `handOn`). The press itself lands on the dialog, as the
+    platform's own focus for a press does; then the browser's return as the draw closes
+    the dialog and the reference's landing name the same control, which the readers of
+    where the user is hear once, as a return."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(leaf_page("Opener", '<p>Words.</p><button id="door">Door</button>')),
+    )
+    door = page.locator("#door")
+    door.focus()
+    page.keyboard.press("?")
+    reference = page.get_by_role("dialog", name="Command reference")
+    expect(reference).to_be_visible()
+    rendered(page)
+    page.evaluate(
+        """async () => {
+          const { onCurrentLocation } = await window.__lfCheckApi();
+          window.__heard = [];
+          onCurrentLocation((node, cause) => window.__heard.push([
+            node?.matches('dialog') ? 'reference' : (node?.id ?? null), cause]));
+        }"""
+    )
+    page.mouse.click(2, 2)
+    expect(reference).to_be_hidden()
+    expect(door).to_be_focused()
+    rendered(page)
+    assert page.evaluate("() => window.__heard") == [
+        ["reference", "press"],
+        ["door", "return"],
+    ]

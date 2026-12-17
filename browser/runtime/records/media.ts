@@ -80,7 +80,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
-import { handBack, layerLanding } from "../dom/focus-layers.js";
+import { handBack } from "../dom/focus-layers.js";
 import { claimReachStop, focused, releaseReachStop } from "../dom/focus.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
@@ -550,11 +550,7 @@ const DismissViewer = UiCommand.make(
   "MediaViewer.dismiss",
   { args: { land: ElementRefSchema } },
   ({ land }) =>
-    handOn(
-      readAtom,
-      DialogRef,
-      layerLanding(() => handBack(land)),
-    ).pipe(Effect.as(Component.noop)),
+    handOn(readAtom, DialogRef, () => handBack(land)).pipe(Effect.as(Component.noop)),
 );
 
 // What PhotoSwipe's slide says of zoom: whether a press of zoom would change what it

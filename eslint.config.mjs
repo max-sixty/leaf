@@ -806,14 +806,17 @@ export const movesRule = {
   },
 };
 
-// A layer hands the user back as it closes in one act (`closeLayer(close, land)` in
-// dom/focus-layers.js), so the platform's own hand-back and the owner's reach readers once, as where
-// the user ends up. A return made anywhere else is a layer return beside it, which
-// readers hear as a second move and holds read as a newer word. The rule admits
-// `handBack(...)` only in a landing's own body: the function passed as a close's `land`,
-// or one the kernel's `layerLanding(...)` wraps, which a closer builds away from the call
-// and which throws if it runs at any other time. A landing is synchronous, since what it
-// does after an await or in a callback happens beside the close. The `close` argument
+// A layer hands the user back as it closes in one act, so the platform's own hand-back
+// and the owner's reach readers once, as where the user ends up. A return made anywhere
+// else is a layer return beside it, which readers hear as a second move and holds read
+// as a newer word. The rule admits `handBack(...)` only in a landing's own body: the
+// function a view passes as `handOn`'s `land` (records/dialog-opening.js), which runs
+// once the draw that closed the layer has committed, or, for a closer the view form has
+// yet to reach, the function passed as `closeLayer(close, land)`'s `land` or one
+// `layerLanding(...)` wraps (dom/focus-layers.js). Lint can't tell a Command issued for
+// the user's gesture from one issued for a reading or a mount, so the frame is
+// `handOn` by name rather than any Command's body. A landing is synchronous, since what
+// it does after an await or in a callback happens beside the close. The `close` argument
 // hides the layer and places nothing, so a placement written there is refused too. So is a
 // `focusDestination(..., "return")` outside a landing where a statement before it in its
 // function hides something by the platform's means, a layer return spelled out by hand;
@@ -821,7 +824,7 @@ export const movesRule = {
 // sight. `letGo` lands the user on the page by a route, as `g p` does, so it is no layer
 // return of itself. The option names the files that may still return the user directly.
 const LAYER_RETURN_MESSAGE =
-  "Hand the user back as the layer closes, in the body of closeLayer(close, land)'s land, or of a layerLanding (runtime/dom/focus-layers.js): a return beside it reaches readers as a second move.";
+  "Hand the user back as the layer closes, in the body of handOn's land (runtime/records/dialog-opening.js), closeLayer(close, land)'s land or a layerLanding (runtime/dom/focus-layers.js): a return beside it reaches readers as a second move.";
 const CLOSE_PLACES_MESSAGE =
   "closeLayer's close hides the layer and places nothing; put the user in its land (runtime/dom/focus-layers.js).";
 const HIDING_CALLS = new Set(["hide", "hidePopover", "close"]);
@@ -884,15 +887,16 @@ export const layerReturnsRule = {
   create(context) {
     const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
-    // Whether the function `node` runs in is a landing: a close's `land` or a function
-    // `layerLanding` wraps, and synchronous.
+    // Whether the function `node` runs in is a landing, `handOn`'s or a close's `land` or a
+    // function `layerLanding` wraps, and synchronous.
     const landing = (node) => {
       const fn = enclosingFunction(node);
       if (!fn || fn.async) return false;
       const passed = argumentOf(fn);
       return Boolean(
         passed &&
-        ((isCall(passed.call, "closeLayer") && passed.index === 1) ||
+        ((isCall(passed.call, "handOn") && passed.index === 2) ||
+          (isCall(passed.call, "closeLayer") && passed.index === 1) ||
           (isCall(passed.call, "layerLanding") && passed.index === 0)),
       );
     };

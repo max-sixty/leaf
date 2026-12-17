@@ -21,7 +21,6 @@ import {
   getPlacements,
   publishReadingLanding,
   publishReturn,
-  withoutFocusEvents,
   withoutFocusIn,
 } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -46,9 +45,11 @@ export const openerOf = (layer: object) => openers.get(layer) ?? null;
 // is the layer's own and no newer word to a hold. One the close hid them under and no
 // landing put right is a drop, as any is.
 //
-// A close inside another, as a card closing while the page map that holds it closes,
-// is part of that act: it lands nobody and tells nobody. The outer close's landing
-// takes the user on, or where it names none, the first inner landing does.
+// A close inside another, as the card closing inside the close a press on a margin
+// control makes, is part of that act: it lands nobody and tells nobody. The outer
+// close's landing takes the user on, or where it names none, the first inner landing
+// does. A layer a view draws closes by its draw instead, and lands the user from the
+// update that closed it (records/dialog-opening.js, `handOn`).
 let closing = 0;
 let deferredLanding: (() => unknown) | null = null;
 let landingLayer = false;
@@ -197,23 +198,23 @@ export const onLanding = (read: (at: Element) => unknown) => {
 export function landAtReading(from: Element | null = null) {
   const held = focused(readAtom) as HTMLElement | null;
   const block = readingBlock(from);
-  // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
-  // nothing, as a move.
+  // Focus `block` so Tab starts there, then blur it. Both reach the readers as they
+  // happen, in this script, so they hear the user arrive at the block and then the
+  // landing leave them at nothing, each as a move, and every reading through `get` ends
+  // at nothing.
   let landedAt: Element | null = null;
   try {
-    withoutFocusEvents(() => {
-      const landed = block?.isConnected ? focusDestination(block, "move") : null;
-      if (landed) {
-        nativeFocusTarget(landed).blur();
-        landedAt = block!;
-      } else {
-        releaseFocus();
-        landedAt = document.body;
-      }
-      // A page an open modal holds inert takes no focus, so the landing above moved
-      // nothing.
-      held?.blur();
-    });
+    const landed = block?.isConnected ? focusDestination(block, "move") : null;
+    if (landed) {
+      nativeFocusTarget(landed).blur();
+      landedAt = block!;
+    } else {
+      releaseFocus();
+      landedAt = document.body;
+    }
+    // A page an open modal holds inert takes no focus, so the landing above moved
+    // nothing.
+    held?.blur();
   } finally {
     // A landing that throws still moves the readings to where it left the user, as a
     // close that throws does (`closeLayer`), and tells the landing's readers only where

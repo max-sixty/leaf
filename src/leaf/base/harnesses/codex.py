@@ -13,7 +13,7 @@ from leaf.base.leases import adapter_is_live
 from leaf.base.machine import ancestry, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
-from leaf.base.sessions import chat_exists, session_record
+from leaf.base.sessions import session_record
 
 # One phrase, because the two remedies below name the same recovery: a `leaf
 # wait` already running in the task's shell tool, which the model reads by
@@ -139,6 +139,17 @@ class CodexHarness(EnvironmentHarness):
             "turn can finish and later updates start new turns; or run `leaf "
             "page close <page>` if the page is done."
         )
+
+
+def chat_exists(record: dict | None) -> bool:
+    """Whether the validated native chat source still exists.
+
+    The canonical session record owns the source path; lifetime stores only the
+    kind of owner. Codex preserves that source across instance unloads, moves it
+    on archive and removes it on delete. Missing source evidence owns nothing.
+    """
+    source = record.get("transcript_path") if record else None
+    return source is not None and Path(source).is_file()
 
 
 def codex_home() -> Path:

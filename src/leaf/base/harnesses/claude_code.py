@@ -66,6 +66,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     # limit counts UTF-8 bytes, the strictest reading.
     hook_context_bytes = 9_990
     inference = "claude-completion"
+    sandbox_bridge = True
 
     def lifetime(self) -> dict:
         """A session the user sits at is a process, and Claude Code states it
@@ -94,7 +95,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         from its `main.log`). The session the user sees is the app's record of
         it, which CLAUDE_CODE_HOST_SESSION_ID names (`desktop_session_record`),
         so its lifetime is `app`, that record's path, for as long as the record
-        names this session (`service.session_lives`). The variable is
+        names this session (`harness.owner_lives`). The variable is
         inherited too, so the record's `cliSessionId` has to be this session's.
         Where the app keeps no such record, the session lives as its process."""
         if job := os.environ.get("CLAUDE_JOB_DIR"):
@@ -109,7 +110,8 @@ class ClaudeCodeHarness(EnvironmentHarness):
         if (
             (host := os.environ.get("CLAUDE_CODE_HOST_SESSION_ID"))
             and (path := desktop_session_record(host))
-            and read_json(path)["cliSessionId"] == self.session
+            and (app := read_json(path)) is not None
+            and app["cliSessionId"] == self.session
         ):
             return {"app": str(path)}
         if (pid := self.process_pid()) is None:
@@ -201,12 +203,6 @@ class ClaudeCodeHarness(EnvironmentHarness):
         return bool(path) and claude_code_prompt_dropped(
             Path(path), claude_code_prompt(turn)
         )
-
-    def escape_sandbox(self) -> None:
-        """Leaf's bridge (`bridge.py`), which Claude Code's network proxy reaches."""
-        from leaf.base.bridge import ensure
-
-        ensure(self.session, self.lifetime())
 
     @classmethod
     def from_claim(cls, claim: dict) -> ClaudeCodeHarness:
@@ -594,6 +590,23 @@ def desktop_session_record(host_session: str) -> Path | None:
     the record stays (measured at app 3.6556.1)."""
     sessions = Path.home() / "Library/Application Support/Claude/claude-code-sessions"
     return next(sessions.glob(f"*/*/{host_session}.json"), None)
+
+
+def claude_code_job_lives(job_dir: str) -> bool:
+    """Whether a Claude Code background job still exists: its `state.json`
+    record stands in `job_dir`."""
+    return (Path(job_dir) / "state.json").is_file()
+
+
+def claude_code_app_lives(session_id: str, record_path: str) -> bool:
+    """Whether a Claude desktop app session still lives: its record at
+    `record_path` stands, is not archived, and still names `session_id`."""
+    app = read_json(Path(record_path))
+    return (
+        app is not None
+        and not app["isArchived"]
+        and app["cliSessionId"] == session_id
+    )
 
 
 def resume_claude_code_job(session_id: str, text: str) -> bool:

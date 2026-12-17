@@ -102,13 +102,22 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
           },
         ],
       };
+      const envCheck = join(root, "env.txt");
       writeFileSync(
         fakeLauncher,
-        `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(sample)}\nEOF\n`,
+        `#!/bin/sh\nprintf '%s|%s' "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" > "${envCheck}"\ncat <<'EOF'\n${JSON.stringify(sample)}\nEOF\n`,
       );
       chmodSync(fakeLauncher, 0o755);
 
-      const result = await readSessionPages("conv-1", { launcher: fakeLauncher });
+      const result = await readSessionPages("conv-1", {
+        launcher: fakeLauncher,
+        env: {
+          ...process.env,
+          CLAUDE_CONFIG_DIR: "/custom/claude",
+          CODEX_HOME: "/custom/codex",
+        },
+      });
+      assert.equal(readFileSync(envCheck, "utf-8"), "/custom/claude|/custom/codex");
       assert.equal(result.conversationId, "conv-1");
       assert.equal(result.pages.length, 2);
       assert.equal(result.pages[0].title, "Design Review");

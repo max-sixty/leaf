@@ -625,7 +625,11 @@ def main(
         # Hooks run outside the harness's sandbox and shell commands inside it.
         # Claude Code's module runs this only before a command naming `leaf`, so a
         # session that never runs one opens no road out (`bridge.py`).
-        hook_harness(harness, sid).escape_sandbox()
+        hooked = hook_harness(harness, sid)
+        if hooked.sandbox_bridge:
+            from leaf.base.bridge import ensure
+
+            ensure(hooked.session, hooked.lifetime())
     if pages:
         release_on_termination()
         cmd_pages(payload, harness)

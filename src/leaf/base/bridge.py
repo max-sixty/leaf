@@ -31,7 +31,7 @@ One bridge serves every copy of Leaf that ships this file (`KEY`), and runs each
 command on the interpreter of the copy whose client sent it. Claude Code installs a
 plugin update as a new copy beside the one a running session loaded, and both
 copies reach the same bridge. The bridge serves while any session a hook
-registered with it lives (`service.session_lives`), by the lifetime its claims would
+registered with it lives (`harness.owner_lives`), by the lifetime its claims would
 record (`Harness.lifetime`), until its record says it ended. A registration is one of
 its session's files, so it goes when they do (`sessions._retire`, once no claim keeps the
 session's records); until then the session's ended record stops it counting, and the
@@ -229,11 +229,11 @@ def registrations() -> list[Path]:
 
 def live_sessions() -> bool:
     """Whether a registered session still lives; forgets the rest."""
-    from leaf.base.service import session_lives
+    from leaf.base.harness import owner_lives
 
     alive = False
     for entry in registrations():
-        if (record := REGISTRATION.read(entry)) and session_lives(
+        if (record := REGISTRATION.read(entry)) and owner_lives(
             record, session_record(record["id"])
         ):
             alive = True
@@ -246,7 +246,7 @@ def serve(lease_fd: int) -> None:
     # The sweep's lifetime rule, loaded while the copy that started this bridge
     # stands: the bridge serves other copies and may outlive its own, and a sweep
     # that failed to import would end it while sessions it serves live.
-    from leaf.base import service  # noqa: F401
+    from leaf.base import harness  # noqa: F401
 
     lease = open(lease_fd, "rb")
     token = secrets.token_urlsafe(32)

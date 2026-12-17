@@ -84,6 +84,12 @@ class Harness:
         Literal["claude-completion", "pi-completion", "app-server", "antigravity"]
         | None
     ] = None
+    # Whether this harness's sandbox has a bridge road out (`bridge.py`), opened
+    # outside the sandbox before a shell command naming `leaf` (`hooks.main`).
+    # False where no sandbox confines `leaf` commands or the sandbox leaves no
+    # road out (Codex and sandboxed Antigravity run confined commands through
+    # Leaf's MCP server instead, `mcp_tool.py`).
+    sandbox_bridge: ClassVar[bool] = False
 
     @classmethod
     def fits_hook_context(cls, context: str) -> bool:
@@ -111,17 +117,9 @@ class Harness:
         """The claim fields naming what this session's lifetime is, which is what
         the claim records and its readers act on: a lifetime that has ended makes
         ownership inactive, and a session-managed server retires
-        ORPHAN_GRACE_SECS after it (`stop_when_service_ends`). `claim_is_active`
+        ORPHAN_GRACE_SECS after it (`stop_when_service_ends`). `harness.owner_lives`
         consumes these fields without knowing which harness wrote them."""
         raise NotImplementedError
-
-    def escape_sandbox(self) -> None:
-        """Open the road out of this harness's sandbox that this session's `leaf`
-        commands take, for as long as the session lives (`lifetime`). The hook
-        before a command naming `leaf` calls it, outside the sandbox
-        (`hooks.main`). A harness whose sandbox leaves no road out, as Codex's
-        does, opens none; Codex's agent runs a confined command through Leaf's MCP
-        server instead (`mcp_tool.py`)."""
 
     def watches_between_turns(self) -> bool:
         """Whether a hook or extension runs `leaf hook --watch` between this

@@ -1405,11 +1405,11 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
 
 
 def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
-    """On a phone the On view's four tabs keep their words whole and share one line with
-    Close at every width, giving up their insets first and then scrolling sideways rather
-    than sending Close to a line of its own. Turning between tabs keeps each tab's size
-    and vertical position (and its offset inside the strip) fixed, brings a clipped tab
-    into view, keeps the aux controls unobstructed, and leaves Close stationary."""
+    """On a phone the On view's four tabs keep their words whole and their horizontal
+    padding symmetric, sharing one line with Close at every width and scrolling sideways
+    rather than sending Close to a line of its own. Turning between tabs keeps each tab's
+    size and vertical position (and its offset inside the strip) fixed, brings a clipped
+    tab into view, keeps the aux controls unobstructed, and leaves Close stationary."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     context = browser.new_context(
@@ -1426,7 +1426,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
         return [Math.round((r.x + strip.scrollLeft) * 10) / 10, r.y, r.width];
       });
     }"""
-    for width in (390, 340):
+    for width in (420, 340):
         with subtests.test(width=width):
             page.set_viewport_size({"width": width, "height": 844})
             stood = closed = None
@@ -1445,10 +1445,18 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 page.wait_for_function(
                     "() => !document.querySelector('.lf-fp-controls :active')"
                 )
-                if width == 390:
+                if width == 420:
                     assert strip.evaluate("el => el.scrollWidth <= el.clientWidth"), tab
                 else:
                     assert strip.evaluate("el => el.scrollWidth > el.clientWidth"), tab
+                insets = strip.evaluate(
+                    """s => [...s.querySelectorAll('.lf-fp-tab')].map((b) => {
+                      const br = b.getBoundingClientRect();
+                      const wr = b.querySelector('.lf-fp-tab-words').getBoundingClientRect();
+                      return [wr.left - br.left, br.right - wr.right];
+                    })"""
+                )
+                assert all(abs(left - right) <= 0.5 for left, right in insets), insets
                 now = page.evaluate(tabs)
                 assert stood in (None, now), (tab, stood, now)
                 stood = now

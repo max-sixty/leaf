@@ -346,7 +346,10 @@ Each document-pass stage goes in the PR that removes its last user.
     `paintSet` keeps its imperative contract, sharing `paintHomes`' reading, until its
     last user ports: drawing ink (C, `drawing-ink.ts`), Design mode's legend (C,
     `design.ts`'s `PaintLegend`) and key chips (G, `chip-seats.ts`), whose port deletes
-    `paintSet`.
+    `paintSet`. A box's node stands once the view has drawn the homes, not when `place`
+    returns, so the legend measures its tags after that draw, as the rail lays out after
+    `homesDrawn`, and the chips, which `chip-seats.ts` now measures synchronously after
+    `draw`, are drawn unplaced first and measured before the same frame places them.
   - **B. Page modes**: one provider owns the transitions (a search from an open thread
     keeps its editor, capture nests inside Design, and opening a writing surface
     dismisses floating responses with no mode active), and the shared reading derives

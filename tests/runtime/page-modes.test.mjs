@@ -1,124 +1,138 @@
-/* Page-mode coordination keeps one active mode slot (with optional nesting), yields
- * open views on mode entry unless `keepsView` is set, and clears modes when leaving
- * page modes for a reading or writing surface. */
+/* The page's modes are one provider: what stands is a reading of it, which each mode
+ * reads for whether it is on, and it asks the surfaces that give way to do so as part
+ * of each transition. Entering a mode exits incompatible ones innermost first, a nested
+ * mode keeps its parent, and leaving for a reading or writing surface exits every mode
+ * and stands floating comment boxes down, whether or not a mode stood. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const {
-  enterPageMode,
-  leavePageMode,
-  leavePageModes,
-  onPageModeEnter,
-  onPageModesLeave,
-} = await import("/runtime/dom/page-modes.js");
+const { Layer } = await import("/vendor/effect-ui.js");
+const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+const { enterPageMode, leavePageMode, leavePageModes, pageModeStands, PageModeSurfaces } =
+  await import("/runtime/dom/page-modes.js");
+const { readAtom } = await import("/runtime/base/state-atom.js");
 
-test("entering a new page mode exits the previous one and yields surfaces", () => {
-  const events = [];
-  const offMode = onPageModeEnter(({ keepsView }) =>
-    events.push(keepsView ? "yield-keep-view" : "yield-mode"),
+const stands = (id) => pageModeStands(readAtom, id);
+const standing = () =>
+  ["draw", "design", "changes", "select-mode", "capture-area"].filter(stands);
+// What the surfaces that give way are asked, in order, from now until `stop`.
+function surfaces(events = []) {
+  const stop = provideDocumentLayer(
+    document,
+    Layer.succeed(PageModeSurfaces, {
+      putViewsAway: () => events.push("views away"),
+      standDownCommentBoxes: () => events.push("boxes down"),
+    }),
   );
-  const offLeave = onPageModesLeave(() => events.push("yield-leave"));
+  return { events, stop };
+}
+
+test("entering a mode exits the one standing, and the surfaces give way to each", () => {
+  const exits = [];
+  const { events, stop } = surfaces();
   try {
     enterPageMode("draw", () => {
-      events.push("exit-draw");
+      exits.push(["draw", standing()]);
       leavePageMode("draw");
     });
-    assert.deepEqual(events, ["yield-mode"]);
+    assert.deepEqual(standing(), ["draw"]);
+    assert.deepEqual(events, ["views away", "boxes down"]);
 
-    // Re-entering the active mode is idempotent.
-    enterPageMode("draw", () => {
-      events.push("exit-draw-2");
-      leavePageMode("draw");
-    });
-    assert.deepEqual(events, ["yield-mode"]);
+    // Entering the mode already standing asks nothing of the surfaces.
+    enterPageMode("draw", () => leavePageMode("draw"));
+    assert.equal(events.length, 2);
 
+    // The mode it replaces has left the reading by the time its exit runs.
     enterPageMode("design", () => {
-      events.push("exit-design");
+      exits.push(["design", standing()]);
       leavePageMode("design");
     });
-    assert.deepEqual(events, ["yield-mode", "exit-draw-2", "yield-mode"]);
+    assert.deepEqual(exits, [["draw", []]]);
+    assert.deepEqual(standing(), ["design"]);
+    assert.equal(events.length, 4);
 
+    // Leaving for a reading or writing surface stands floating comment boxes down each
+    // time, with no mode standing as well, so a box that opened since gives way again.
+    events.length = 0;
     leavePageModes();
-    assert.deepEqual(events, [
-      "yield-mode",
-      "exit-draw-2",
-      "yield-mode",
-      "exit-design",
-      "yield-leave",
+    leavePageModes();
+    assert.deepEqual(exits, [
+      ["draw", []],
+      ["design", []],
     ]);
+    assert.deepEqual(standing(), []);
+    assert.deepEqual(events, ["boxes down", "boxes down"]);
   } finally {
     leavePageModes();
-    offMode();
-    offLeave();
+    stop();
   }
 });
 
-test("a nested mode keeps its parent, exits innermost first, and forwards keepsView", () => {
-  const events = [];
-  const offMode = onPageModeEnter(({ keepsView }) => {
-    if (keepsView) events.push("keeps-view");
-  });
+test("a nested mode keeps its parent, exits innermost first, and may keep views", () => {
+  const exits = [];
+  const { events, stop } = surfaces();
   try {
     enterPageMode("design", () => {
-      events.push("exit-design");
+      exits.push("design");
       leavePageMode("design");
     });
+    events.length = 0;
+    // Page search keeps an open view; floating comment boxes still stand down.
     enterPageMode(
       "select-mode",
       () => {
-        events.push("exit-picker");
+        exits.push("select-mode");
         leavePageMode("select-mode");
       },
       { nestIn: "design", keepsView: true },
     );
-    assert.deepEqual(events, ["keeps-view"]);
+    assert.deepEqual(standing(), ["design", "select-mode"]);
+    assert.deepEqual(events, ["boxes down"]);
 
-    // Leaving the nested mode keeps the parent active.
+    // Leaving the nested mode keeps its parent standing and asks nothing.
     leavePageMode("select-mode");
+    assert.deepEqual(standing(), ["design"]);
+    assert.deepEqual(events, ["boxes down"]);
     enterPageMode(
-      "select-mode",
+      "capture-area",
       () => {
-        events.push("exit-picker-2");
-        leavePageMode("select-mode");
+        exits.push("capture-area");
+        leavePageMode("capture-area");
       },
       { nestIn: "design" },
     );
+    assert.deepEqual(exits, []);
 
-    // Entering an unrelated mode exits both, innermost first.
-    enterPageMode("draw", () => {
-      events.push("exit-draw");
-      leavePageMode("draw");
-    });
-    assert.deepEqual(events, ["keeps-view", "exit-picker-2", "exit-design"]);
-
-    leavePageModes();
-    assert.deepEqual(events, [
-      "keeps-view",
-      "exit-picker-2",
-      "exit-design",
-      "exit-draw",
-    ]);
+    // An unrelated mode exits both, innermost first.
+    enterPageMode("draw", () => leavePageMode("draw"));
+    assert.deepEqual(exits, ["capture-area", "design"]);
+    assert.deepEqual(standing(), ["draw"]);
   } finally {
     leavePageModes();
-    offMode();
+    stop();
   }
 });
 
-test("a mode stands after the modes it replaces exit and before surfaces yield", () => {
-  const events = [];
-  const offMode = onPageModeEnter(() => events.push("yield"));
+test("a mode stands after the modes it replaces exit and before surfaces give way", () => {
+  const { events, stop } = surfaces();
   try {
     enterPageMode("draw", () => {
-      events.push("exit-draw");
+      events.push("exit draw");
       leavePageMode("draw");
     });
     events.length = 0;
     enterPageMode("select-mode", () => leavePageMode("select-mode"), {
-      stand: () => events.push("stand"),
+      // Its stance is drawn with Draw mode gone and Select mode standing.
+      stand: () => events.push(`stand ${standing()}`),
     });
-    assert.deepEqual(events, ["exit-draw", "stand", "yield"]);
+    assert.deepEqual(events, [
+      "exit draw",
+      "stand select-mode",
+      "views away",
+      "boxes down",
+    ]);
 
-    // Standing again in the mode already active repaints its chip and yields nothing.
+    // Standing again in the mode already standing draws its stance and asks nothing.
     events.length = 0;
     enterPageMode("select-mode", () => leavePageMode("select-mode"), {
       stand: () => events.push("stand"),
@@ -126,6 +140,6 @@ test("a mode stands after the modes it replaces exit and before surfaces yield",
     assert.deepEqual(events, ["stand"]);
   } finally {
     leavePageModes();
-    offMode();
+    stop();
   }
 });

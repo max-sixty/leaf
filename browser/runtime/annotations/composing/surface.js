@@ -128,7 +128,6 @@ import {
 
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys } from "../../dom/keyboard/bindings.js";
-import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
@@ -1098,9 +1097,11 @@ export function createResponseSurface({
       !reactionContextContains(readAtom, target)
     );
   }
-  // The press goes away as it completes, after its own focus change has placed the user
-  // where it landed, so the bar lets go only of a user it still holds: one who pressed
-  // its subject, or anything else that takes focus, stays there.
+  // The bar and its box stand down for a press away, and as the user enters a page mode
+  // or a reading or writing surface (dom/page-modes.js, `PageModeSurfaces`). The press
+  // goes away as it completes, after its own focus change has placed the user where it
+  // landed, so the bar lets go only of a user it still holds: one who pressed its
+  // subject, or anything else that takes focus, stays there.
   function standDown() {
     if (readAtom(anchoredCommentBoxOpen.atom))
       anchoredCommentBox.hideAnchoredCommentBox();
@@ -1197,8 +1198,6 @@ export function createResponseSurface({
 
   function mount() {
     anchoredCommentBoxStands.set(true);
-    onPageModeEnter(standDown);
-    onPageModesLeave(standDown);
     coarsePointer.addEventListener("change", observeSelection);
     document.addEventListener(
       "pointerdown",
@@ -1747,6 +1746,7 @@ export function createResponseSurface({
   });
 
   return {
+    standDown,
     pendingAnchoredCommentBox: anchoredCommentBox.pendingAnchoredCommentBox,
     openDraft: anchoredCommentBox.openDraft,
     openAnchoredCommentBox: anchoredCommentBox.openAnchoredCommentBox,

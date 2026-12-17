@@ -16,9 +16,9 @@ document.head.append(canonical);
 // A canonical page also posts diagnostic interactions outside the tested requests.
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
-const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
-const restoreServices = provideDocumentLayer(document, coreServicesLayer);
+// The services Leaf's boot provides, among them the surfaces the comparison, a page
+// mode, asks to give way.
+await import("./boot.mjs");
 
 const { Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
@@ -227,6 +227,5 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
 });
 
 after(() => {
-  restoreServices();
   documentRuntime.registry.reset();
 });

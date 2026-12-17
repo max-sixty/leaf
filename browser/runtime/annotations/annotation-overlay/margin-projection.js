@@ -88,7 +88,6 @@ import {
 
 
 } from "./margin-rail.js";
-import { onPageModeEnter } from "../../dom/page-modes.js";
 import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
@@ -2045,9 +2044,6 @@ export function createMarginProjection({
       if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
         layoutMarginRows();
       return roving.focusForNavigation(control, cause);
-    });
-    onPageModeEnter(({ keepsView }) => {
-      if (!keepsView && previewOpen()) closePreview();
     });
     document.addEventListener("lf-margin-layout", () => {
       roving.noteRowsChanged();

@@ -227,10 +227,7 @@ export interface FieldControllerOptions {
   streamSend: () => void;
   // Opens a thread in the panel by the panel's own act, as a page comment's send
   // starts one, and lands the user there.
-  showThread: (
-    key: string,
-    options: { part: "reply" | "thread"; focus?: boolean },
-  ) => unknown;
+  showThread: (key: string) => unknown;
   openPageField: () => void;
   writeOnPage: () => void;
   focusPageField: () => void;
@@ -729,7 +726,7 @@ export function createFieldController({
     );
     if (!handle) return;
     started = handle.attempt;
-    showThread(started, { part: "thread" });
+    showThread(started);
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

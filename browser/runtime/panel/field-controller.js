@@ -234,9 +234,6 @@ const whereTo = (thread                              ) =>
 
 
 
-
-
-
 export function createFieldController({
   host,
   field,
@@ -729,7 +726,7 @@ export function createFieldController({
     );
     if (!handle) return;
     started = handle.attempt;
-    showThread(started, { part: "thread" });
+    showThread(started);
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

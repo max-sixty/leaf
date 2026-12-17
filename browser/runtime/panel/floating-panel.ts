@@ -92,8 +92,8 @@
  *   view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a thread
  *   header, diverge from thread cards and dialogs, and still need a permanent control on
  *   touch. A thread has no foot, so its reply stands right under its messages. Where a
- *   view's presses don't fit beside its ‹, as on a phone beside Next unread and Show on
- *   page, they take a line of their own under its name, Close still last; a thread's news stands with its name, so its arrival never
+ *   view's presses don't fit beside ‹ and the name's minimum width, as on a phone
+ *   beside Next unread and Show on page, they take a line of their own under its name, Close still last; a thread's news stands with its name, so its arrival never
  *   moves them. The user chose
  *   this over a row of controls between a thread and its reply, where Resolve and
  *   Close stand with the way back as ‹ Threads

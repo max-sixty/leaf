@@ -368,15 +368,29 @@ Each document-pass stage goes in the PR that removes its last user.
     `closed`. Design mode's legend reads the aim again as the panel's cover moves
     (`watchCovers`), so turned on from the menu under full motion it names what a
     still pointer stands over once the card has gone.
-  - **F, first part: the focus proof**, before C and E. An outer landing wins where one
-    is supplied, else the first inner one (`dom/focus-layers.ts`); a restored rail
-    option lands on the later commit; one gesture makes one effective landing, possibly
-    across draws; native return detection already exists (`dom/focus.ts`); and a
-    let-go's temporary focus reaches synchronous `focusin` readers if the suppression
-    goes. It proves this in Chromium and Firefox with nested Page Map returns and moves
-    the layer-returns lint cutover (`eslint.config.mjs`) with it. Retiring
-    `withoutFocusEvents` may change synchronous arrival semantics; if it does, that goes
-    to the maintainer.
+  - **F, first part: the focus proof, with the dialog opening: done (#10046).** A view
+    whose draw closes a layer lands the user from the update that closes it: the update
+    marks the layer closing, its draw closes it, and a Command the update issues hands
+    the user on once that draw has committed (`handOn`, `records/dialog-opening.ts`, the
+    header is the contract). That update issues the close's one landing, and a close
+    drawn inside an outer close's draw issues none, so the outer landing wins; the rule
+    binds each closer that becomes a view. The browser's own return as the draw closes
+    a native dialog reaches the readers of where the user is as a `return`
+    (`dom/focus.ts`, `leftClosedLayer`), and a landing on the node it returned to is no
+    second move, so a dismissal lands once across draws; a press whose act takes the
+    user on lands them again, as a Page Map thread row's opening does after the close
+    lands them on the thread's marker. The Page Map, the image viewer and the command
+    reference land so. The `layer-returns` lint admits a hand-back in `handOn`'s `land`,
+    since it can't tell a Command issued for a gesture from one issued for a reading or
+    a mount. A let-go keeps its mute (`withoutFocusEvents`): without it, the let-go's
+    passing focus on the block where Tab will start reaches the readers, and the walk
+    cursor (`records/current-target.ts`) takes it for an arrival and drops a parked
+    walk, so `t` after a look at Threads, `?` or the Page Map starts over; no platform
+    call sets where Tab starts without a focus in Chromium. Tests:
+    `journeys/margin/test_page_map.py` (the map over a cluster's unfolded options, a
+    thread row, an opener gone), `journeys/controls/test_focus.py`. It deleted the
+    dialogs' `closeLayer` and `layerLanding`. The margin's card-plus-map nesting gets
+    its proof where D and F's rest cut it over.
   - **C. Drawing and Capture area**: a view draws the draft, the posted and the live
     ink; pointer capture is a `Layer.effect`; the area overlay is a view that lands focus
     in its draw. It deletes `drawingPaint`'s layer append and its paint in the thread
@@ -399,10 +413,9 @@ Each document-pass stage goes in the PR that removes its last user.
     annotations stage, its last user. Tests: `test_render_reactions.py`,
     `controls/test_focus.py`.
   - **F, the rest**: deletes `closeLayer`, `closing`, `landingLayer`, `deferredLanding`,
-    `layerLanding` and `withoutFocusIn`, cutting over the dialog opening (with the Page
-    Map's, media's and command reference's landing callbacks), page inspection, the
-    layer stack, Select mode, the composing surface and the rail's four closes.
-    Tests: `controls/test_focus.py`, `margin/test_page_map.py`.
+    `layerLanding` and `withoutFocusIn`, cutting over page inspection, the layer stack,
+    Select mode, the composing surface and the rail's four closes onto the focus proof's
+    form (`handOn`). Tests: `controls/test_focus.py`, `margin/test_page_map.py`.
   - **G. The chrome slot** (within item 11): the document root's adoption of the chrome
     root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it (`page-status.ts`,
     `element-frame.ts`, `css-anchors.ts`, `liveEl`, the go-to and hint layers in
@@ -609,7 +622,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
-  margin bars (#9986), page modes (#10033).
+  margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
+  (#10046).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,
@@ -623,6 +637,10 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
+- **Open:** whether to retire the let-go's mute (`withoutFocusEvents`,
+  `dom/focus-layers.ts`, `landAtReading`). Retiring it lets every reader of where the
+  user is hear the let-go's passing focus on the reading block; the walk cursor then
+  needs to read where the user stands once the script ends, as the panel's fold does.
 - **Tracked upstream Effect issues:** `Effect-TS/effect#11584`, `#11759`, `#11760`,
   `#11909`, and `#11931` (merged, not yet released), which restores scroll between
   same-URL history entries. Standalone-reproduced `Works around Effect:` entries go

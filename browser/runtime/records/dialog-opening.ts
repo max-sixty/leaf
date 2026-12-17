@@ -10,8 +10,20 @@
    other key to (dom/keyboard/key-reading.ts).
 
    A dialog closes by its view: an update marks it closing, and the draw that update
-   causes shows it no longer modal. A Command the update issues hands the user on once
-   that draw has committed (`handOn`), so a landing finds the page no longer inert.
+   causes shows it no longer modal. As that draw closes the dialog, the browser returns
+   the user to where they stood as it opened, which every reader of where the user is
+   hears as a return (dom/focus.js, `onCurrentLocation`). A Command the update issues
+   hands the user on once that draw has committed (`handOn`), so a landing finds the page
+   no longer inert. A dismissal hands them back to where the browser returned them, so
+   the readers hear it once, across both draws; where that place has gone, the landing
+   is the only one. A press whose act takes the user on lands them where the close puts
+   them, and the act's own move follows, as a Page Map thread row's opening does.
+
+   Every view that closes a layer lands the user this way: the update that handles the
+   gesture issues the close's one landing, and a close drawn inside an outer close's
+   draw issues none, so the outer landing wins. The layer-returns lint holds a hand-back
+   to `handOn`'s `land`, since lint can't tell a Command issued for the user's gesture
+   from one issued for a reading or a mount (eslint.config.mjs).
 
    Each belongs to the place it opened on, and its opening records the history entry and
    address the user stood on (`placeHere`). A navigation that commits a move to another
@@ -36,9 +48,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { closeNativeLayer } from "../dom/layer-stack.js";
 import { blurFocused, readCaret } from "../dom/focus-targets.js";
-import { closeLayer } from "../dom/focus-layers.js";
 import { currentLocationIn } from "../dom/focus.js";
-import { repaint } from "../dom/repaint.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
@@ -62,21 +72,17 @@ const standsOn = (place: EntryPlace) => {
 
 /** Hand the user on from `dialog`, which the update that issued this drew closed, read
  *  through `get`: once that draw has committed, let go of a field in it that still
- *  holds focus, since the browser's focus fixup comes later and the repaint would read
- *  the user as still typing there, and `land` them once the repaint has run
- *  (dom/focus-layers.js, `closeLayer`). */
+ *  holds focus, since the browser's focus fixup comes later, and `land` them. */
 export const handOn = (
   get: AtomRead,
   dialog: Renderer.Ref<HTMLDialogElement>,
-  land: (() => unknown) | null,
+  land: () => unknown,
 ) =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const shown = Option.getOrNull(yield* refs.lookup(dialog));
-    closeLayer(() => {
-      if (currentLocationIn(get, shown)) blurFocused();
-      repaint();
-    }, land);
+    if (currentLocationIn(get, shown)) blurFocused();
+    land();
   });
 
 /** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */

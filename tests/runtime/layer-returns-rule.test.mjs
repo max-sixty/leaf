@@ -1,7 +1,8 @@
 /* What `architecture/layer-returns` admits as a layer's return (eslint.config.mjs).
 
-   A hand-back stands only in a landing's own synchronous body, a close's `close`
-   places nothing, and a return written out by hand after a hide is a layer return. */
+   A hand-back stands only in a landing's own synchronous body, `handOn`'s or a close's
+   `land`; a close's `close` places nothing; and a return written out by hand after a
+   hide is a layer return. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -22,6 +23,8 @@ test("a landing's own body may hand the user back", () => {
     "closeLayer(hide, open && (() => handBack(a)));",
     "closeLayer(hide, currentLocation ? () => handBack(a) : letGo);",
     "const land = layerLanding((a) => handBack(a));",
+    "handOn(get, dialog, () => handBack(a));",
+    "Effect.gen(function* () { yield* handOn(get, dialog, () => (b ? go(b) : handBack(a))); });",
     "closeLayer(() => (box.hidden = true), () => focusDestination(a, 'return'));",
     "focusDestination(a, 'return');",
     "box.addEventListener('x', () => box.hidePopover()); focusDestination(a, 'return');",
@@ -37,6 +40,8 @@ test("a return anywhere else is refused", () => {
     "closeLayer(() => letGo());",
     "closeLayer(hide, handBack(a));",
     "closeLayer(hide, () => setTimeout(() => handBack(a)));",
+    "handOn(get, dialog, () => nextRender(() => handBack(a)));",
+    "handOn(get, () => handBack(a), dialog);",
     "closeLayer(hide, () => closeLayer(() => handBack(a)));",
     "layerLanding(async () => { await null; handBack(a); });",
     "import { handBack as back } from './focus.js'; back(a);",

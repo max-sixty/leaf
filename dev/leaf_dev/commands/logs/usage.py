@@ -18,8 +18,8 @@ feature costs beside it.
   record this Leaf reads. A record at another shape, an older Leaf's or a newer
   one's, counts as none, where `page init` would refuse the newer one.
 - **Commands**: each command a person ran, by key or by press, from the `command`
-  observations a tab writes (`browser/runtime/transport/interaction-log.js`), with the sessions
-  and pages it ran in. A session whose browser calls itself headless is a check or a
+  observations a tab writes (`browser/runtime/transport/interaction-log.js`), with the tabs
+  and pages it ran in. A tab whose browser calls itself headless is a check or a
   probe driving the page, not a person, and is left out. Only commands that ran are
   listed: the runtime registers them as each page's widgets load, so no file lists
   them all. A widget that registers a command per element, as `lf-options` does per
@@ -130,33 +130,33 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             for package in packages:
                 selected[Path(package).name] += 1
         rows = read_interactions(
-            page, since=since, types=("session_start", "command", "leaf_command")
+            page, since=since, types=("tab_start", "command", "leaf_command")
         )
         headless = {
-            row["session"]
+            row["tab"]
             for row in rows
-            if row["type"] == "session_start" and "Headless" in row.get("userAgent", "")
+            if row["type"] == "tab_start" and "Headless" in row.get("userAgent", "")
         }
         for row in rows:
             if row["type"] == "leaf_command" and row["source"] == "cli":
                 cli_rows.append(row)
                 cli_pages[row["command"]].add(page)
-            elif row["type"] == "command" and row["session"] not in headless:
-                ran[row["id"]][row["session"]] += 1
+            elif row["type"] == "command" and row["tab"] not in headless:
+                ran[row["id"]][row["tab"]] += 1
                 ran_on[row["id"]].add(page)
-                people.add(row["session"])
+                people.add(row["tab"])
     cli_runs = Counter(row["command"] for row in distinct_observations(cli_rows))
     family = families(list(ran))
     grouped: dict[str, Counter[str]] = defaultdict(Counter)
     grouped_on: dict[str, set[Path]] = defaultdict(set)
-    for command, sessions in ran.items():
-        grouped[family[command]] += sessions
+    for command, tabs in ran.items():
+        grouped[family[command]] += tabs
         grouped_on[family[command]] |= ran_on[command]
     ran, ran_on = grouped, grouped_on
     return {
         "pages": len(pages),
         "pages_with_layer_record": layered,
-        "sessions": len(people),
+        "tabs": len(people),
         "widgets": [
             {
                 "tag": tag,
@@ -170,11 +170,11 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
         "commands": [
             {
                 "id": command,
-                "runs": sum(sessions.values()),
-                "sessions": len(sessions),
+                "runs": sum(tabs.values()),
+                "tabs": len(tabs),
                 "pages": len(ran_on[command]),
             }
-            for command, sessions in ran.items()
+            for command, tabs in ran.items()
         ],
         "leaf_commands": [
             {
@@ -217,9 +217,7 @@ def usage(since: str | None, as_json: bool) -> None:
     if as_json:
         click.echo(json.dumps(result, indent=2))
         return
-    click.echo(
-        f"{result['pages']} pages, {result['sessions']} sessions that ran a command\n"
-    )
+    click.echo(f"{result['pages']} pages, {result['tabs']} tabs that ran a command\n")
     click.echo("Widgets, by pages whose source holds them")
     _table(
         [("pages", "uses", "tag", "package")]
@@ -237,9 +235,9 @@ def usage(since: str | None, as_json: bool) -> None:
     )
     click.echo("\nCommands people ran")
     _table(
-        [("runs", "sessions", "pages", "id")]
+        [("runs", "tabs", "pages", "id")]
         + [
-            (row["runs"], row["sessions"], row["pages"], row["id"])
+            (row["runs"], row["tabs"], row["pages"], row["id"])
             for row in sorted(result["commands"], key=lambda row: -row["runs"])
         ]
     )

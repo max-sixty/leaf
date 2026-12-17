@@ -1915,14 +1915,14 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     now = datetime(2026, 10, 2, tzinfo=UTC)
     monkeypatch.setattr(user_views, "_now", lambda: now)
 
-    def _view(session_hex: str) -> dict:
+    def _view(tab: str) -> dict:
         vp = {"width": 1000, "height": 700}
         identity = {
             "browser": {"user_agent": "Chrome/146.0", "webdriver": False},
         }
         return {
             "identity": identity,
-            "session": session_hex,
+            "tab": tab,
             "sequence": 1,
             "visible": True,
             "revision": 1,
@@ -1968,7 +1968,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         open_thread["id"],
         resolved_owed["id"],
     ]
-    assert [s["session"] for s in compact["user_views"]["sessions"]] == ["c" * 32]
+    assert [s["tab"] for s in compact["user_views"]["tabs"]] == ["c" * 32]
     assert compact["omitted"] == {
         "done_obligations": 2,
         "resolved_threads": 1,
@@ -1978,7 +1978,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     # Once every browser view is stale, default keeps the single newest load.
     now += timedelta(seconds=60)
     all_stale = state_json(page_dir)
-    assert [s["session"] for s in all_stale["user_views"]["sessions"]] == ["c" * 32]
+    assert [s["tab"] for s in all_stale["user_views"]["tabs"]] == ["c" * 32]
     assert all_stale["omitted"]["stale_user_views"] == 2
 
     # `--all` restores everything and drops `omitted`.
@@ -1990,7 +1990,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         resolved_owed["id"],
         resolved_thread["id"],
     }
-    assert len(full["user_views"]["sessions"]) == 3
+    assert len(full["user_views"]["tabs"]) == 3
 
     # `--all` with a thread or widget target is refused.
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")

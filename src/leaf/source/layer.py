@@ -653,14 +653,10 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     }
 
 
-def composed_instructions(inputs: list[Path]) -> dict[str, bytes]:
-    """Package instructions joined by audience in layer precedence order.
-
-    Each package's passage opens under a heading naming its package, so a guide
-    file starts with its first rule rather than a title of its own, and one
-    package's text never reads as part of the package before it.
-    """
-    parts: dict[str, list[str]] = {}
+def composed_instructions(inputs: list[Path]) -> dict[str, dict[str, str]]:
+    """Package instructions by sorted audience, then by package in the order
+    `inputs` lists them. A file holding only whitespace adds nothing."""
+    parts: dict[str, dict[str, str]] = {}
     for root in inputs:
         directory = root / INSTRUCTIONS_DIR
         if not directory.is_dir():
@@ -672,11 +668,9 @@ def composed_instructions(inputs: list[Path]) -> dict[str, bytes]:
                 instructions = path.read_text(encoding="utf-8")
             except UnicodeDecodeError as error:
                 raise Refused(f"{path} must be UTF-8") from error
-            if instructions.strip():
-                parts.setdefault(path.name, []).append(
-                    f"# Package `{root.name}`\n\n{instructions.strip()}\n"
-                )
-    return {name: "\n".join(passages).encode() for name, passages in parts.items()}
+            if text := instructions.strip():
+                parts.setdefault(path.stem, {})[root.name] = f"{text}\n"
+    return dict(sorted(parts.items()))
 
 
 def checked_layer_inputs(inputs: list[Path]) -> list[Path]:
@@ -706,7 +700,7 @@ def kernel_runtime_paths() -> set[str]:
 class LayerVocabulary:
     """The part of a layer a reader of a page needs: the merged registry, the paths
     of the files the layer's `widgets/` directory serves, and the packages'
-    instructions by audience file (`composed_instructions`).
+    instructions by audience and package (`composed_instructions`).
 
     Reading a page's documents, state or instructions needs only this
     (`vocabulary.page_vocabulary`, `page.page_instructions`), so it is composed
@@ -716,7 +710,7 @@ class LayerVocabulary:
 
     registry: dict
     widgets: frozenset[str]
-    instructions: dict[str, bytes]
+    instructions: dict[str, dict[str, str]]
 
 
 @dataclass(frozen=True, eq=False)
@@ -869,10 +863,12 @@ def layer_fingerprint(composition: LayerComposition) -> str:
                 separators=(",", ":"),
                 sort_keys=True,
             ).encode(),
-            **{
-                f"{INSTRUCTIONS_DIR}/{name}": data
-                for name, data in composition.vocabulary.instructions.items()
-            },
+            # Keep package order; composed_instructions sorts audiences.
+            "instructions.json": json.dumps(
+                composition.vocabulary.instructions,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode(),
         }
     )
 

@@ -119,8 +119,8 @@ def layer_files(page: Path) -> dict[str, bytes]:
     return layer_model.selected_layer(layer_2, page).files
 
 
-def layer_instructions(page: Path) -> dict[str, bytes]:
-    """The instructions the layer `page` selects composes, by file name."""
+def layer_instructions(page: Path) -> dict[str, dict[str, str]]:
+    """The instructions the layer `page` selects composes, by audience and package."""
     record = registry_storage.layer_record(page)
     assert record is not None
     return layer_model.selected_vocabulary(record, page).instructions
@@ -3978,19 +3978,24 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert theme.index("lf-solo { --lf-block-frame: 1; }") < theme.index(
         ":root { --solo-night: 1; }"
     )
-    instructions = layer_instructions(page)["author.md"].decode()
-    assert instructions == (
-        "# Package `solo`\n\nUse one solo.\n\n# Package `night`\n\nUse after dusk.\n"
-    )
-    assert "Report the result." in layer_instructions(page)["worker.md"].decode()
-    assert "Check the contrast." in layer_instructions(page)["reviewer.md"].decode()
+    instructions = layer_instructions(page)["author"]
+    assert list(instructions) == ["solo", "night"]
+    assert instructions == {
+        "solo": "Use one solo.\n",
+        "night": "Use after dusk.\n",
+    }
+    assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
+    assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
     reading = leaf("page", "vocabulary", page)
     assert reading.exit_code == 0, reading.output
-    assert json.loads(reading.output)["$instructions"] == {
+    vocab_instructions = json.loads(reading.output)["$instructions"]
+    assert list(vocab_instructions) == ["author", "reviewer", "worker"]
+    assert list(vocab_instructions["author"]) == ["solo", "night"]
+    assert vocab_instructions == {
         "author": instructions,
-        "reviewer": "# Package `night`\n\nCheck the contrast.\n",
-        "worker": "# Package `solo`\n\nReport the result.\n",
+        "reviewer": {"night": "Check the contrast.\n"},
+        "worker": {"solo": "Report the result.\n"},
     }
 
     revendored = leaf("page", "init", page)
@@ -4443,14 +4448,16 @@ def test_every_bundled_package_says_when_to_select_it():
 
 def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path):
     """`leaf page vocabulary` is the one home for composed package instructions
-    under `$instructions` (by audience) alongside widget declarations, without
-    adding `$instructions` to the underlying served registry or duplicating them
-    in `leaf page instructions`."""
+    under `$instructions` (audience -> package -> Markdown) alongside widget
+    declarations, without adding `$instructions` to the underlying served registry
+    or duplicating them in `leaf page instructions`."""
     result = leaf("page", "vocabulary", instruction_page)
     assert result.exit_code == 0, result.output
     vocab = json.loads(result.output)
-    assert set(vocab["$instructions"]) == {"author", "coordinator"}
-    assert "Shared composition instructions." in vocab["$instructions"]["author"]
+    assert vocab["$instructions"] == {
+        "author": {"instructed": "Shared composition instructions.\n"},
+        "coordinator": {"instructed": "Assign the selected work.\n"},
+    }
     assert "lf-instruction-owner" in vocab
     # Underlying candidate registry stays free of CLI-only `$instructions`.
     assert (

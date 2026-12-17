@@ -175,8 +175,8 @@ goes under `judgments/` in the new run, so judging the same samples again adds a
 comparison rather than replacing one. Render the report from the judging run and
 the runs it judged.
 
-Single-turn `pair` judgments (`pair_single`) hide Leaf's floating panel in the
-judge's browser context so the judge focuses on each page's presentation and
+Single-turn `pair` judgments (`pair_single`) hide Leaf's floating panel (and any
+`<lf-panel-trigger>` seat) in the judge's browser context so the judge focuses on each page's presentation and
 in-page controls rather than live agent chrome. This is an eval-only aberration:
 production Leaf and every other judge (multi-turn or decision-task `pair`,
 `authoring`, `discovery`, and `page_defects`) keep it visible. As a future

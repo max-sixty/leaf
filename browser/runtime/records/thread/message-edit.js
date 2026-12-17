@@ -105,12 +105,13 @@ import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import {
   clearDraft,
   draftHasContent,
+  dropWritingPlace,
   loadDraft,
   draftAtom,
   rewriteContext,
   saveDraft,
+  savedWritingSelection,
 } from "../drafts.js";
-import { forgetWritingPlace } from "../draft-editors.js";
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
@@ -346,7 +347,7 @@ export function closeRewrite(id        , { discard }                      ) {
   if (!discard) return;
   const ctx = rewriteContext(id);
   clearDraft(ctx);
-  forgetWritingPlace(ctx);
+  dropWritingPlace(ctx);
 }
 
 // ---------------------------------------------------------------------------
@@ -533,20 +534,18 @@ export async function sendRewrite(
     (attempt) => send(deleting ? "" : raw, { attempt, base: over }),
   );
   leave(id, false, saved, deleting ? "Message deleted" : null);
-  let sent;
   try {
-    sent = await flight;
+    await flight;
   } finally {
     setSending(id, false);
   }
-  if (sent) forgetWritingPlace(ctx);
 }
 
-/** The rewrite's editor takes the user, as ↑ or a press opening it does: the caret after
- *  its words, the box's last line brought into view, and kept there while the box
- *  settles its size, until the user's word on seeing it changes; and a request from
- *  outside the thread to open it hears the box (`openMessageEditIn`). Gives back the
- *  settling's end. */
+/** The rewrite's editor takes the user, as ↑ or a press opening it does: the caret where
+ *  the user left it in a kept edit, else after its words, the box's last line brought
+ *  into view, and kept there while the box settles its size, until the user's word on
+ *  seeing it changes; and a request from outside the thread to open it hears the box
+ *  (`openMessageEditIn`). Gives back the settling's end. */
 export function enterRewrite(
   id        ,
   node             ,
@@ -556,7 +555,9 @@ export function enterRewrite(
   const foot = node.querySelector(".lf-msg-edit-foot");
   if (!input || !foot) return () => {};
   const end = input.value.length;
-  focusDestination(input, "move", { caret: [end, end] });
+  focusDestination(input, "move", {
+    caret: savedWritingSelection(rewriteContext(id)) ?? [end, end],
+  });
   entering.get(id)?.(input);
   entering.delete(id);
   reveal(foot);

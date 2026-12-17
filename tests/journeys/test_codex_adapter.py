@@ -564,7 +564,7 @@ def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypat
         return False
 
     monkeypatch.setattr(codex_model, "recover_codex_acks", recover_acks)
-    monkeypatch.setattr(codex_run_model, "owned_pages", lambda _session: [])
+    monkeypatch.setattr(codex_run_model, "held_pages", lambda _session: [])
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
 
@@ -597,7 +597,7 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
         return [] if len(attempts) >= 4 else [codex_claimed_page]
 
     monkeypatch.setattr(codex_model, "recover_codex_acks", recover_acks)
-    monkeypatch.setattr(codex_run_model, "owned_pages", owned)
+    monkeypatch.setattr(codex_run_model, "held_pages", owned)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(codex_run_model, "offer_queued_delivery", lambda *_args: False)
     monkeypatch.setattr(
@@ -897,7 +897,7 @@ start_server(live, harness=session_harness())
         claim = service_model.page_claim(live)
         assert claim is not None
         record_claim(offline, **{**claim, "page": str(offline.resolve())})
-        assert set(transaction_model.owned_pages("codex-thread")) == {live, offline}
+        assert set(transaction_model.held_pages("codex-thread")) == {live, offline}
         service = read_record(live / "service.json")
         origin = f"http://{service['host']}:{service['port']}"
         status, body = fetch(

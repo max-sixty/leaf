@@ -5384,7 +5384,7 @@ def test_a_hosted_copies_agent_is_on_call(browser, serve):
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile("^Leaf guide awaits")
     )
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-tone", "listening")
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-tone", "ready")
 
 
 def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):

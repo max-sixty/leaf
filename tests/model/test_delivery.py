@@ -1861,7 +1861,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     page_dir, monkeypatch
 ):
     """Bare `leaf page state <page>` omits finished obligations, resolved threads,
-    and stale browser sessions (recording counts under `omitted`); `--all` restores
+    and stale browser tabs (recording counts under `omitted`); `--all` restores
     the complete history and is refused when naming a thread or widget."""
     from datetime import UTC, datetime, timedelta
 
@@ -1911,7 +1911,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         {"kind": "resolve", "author": "user", "parent": resolved_thread["id"]},
     )
 
-    # Three browser sessions: two stale, one fresh.
+    # Three browser tabs: two stale, one fresh.
     now = datetime(2026, 10, 2, tzinfo=UTC)
     monkeypatch.setattr(user_views, "_now", lambda: now)
 

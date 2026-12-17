@@ -149,7 +149,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `place` key before serialization; `HISTORY_LIMIT` sets the default page
   size on `leaf page state <page> <thread>` (capped at 100 by `--limit` in
   `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits finished
-  obligations, settled resolved threads, and older stale browser sessions by
+  obligations, settled resolved threads, and older stale browser tabs by
   default (`--all` includes them). Unbounded today: `leaf page check` finding count
   on a page with many distinct faults, `leaf page state <page>`
   (in active elements, open threads, open obligations, and versions, plus

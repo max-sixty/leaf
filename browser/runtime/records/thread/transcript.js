@@ -16,7 +16,7 @@
      how long ago within the hour ("just now", "12m ago") and its time of day after
      that, as the user asked. Rejected: a time of day from the first minute, which
      makes a reply seconds old read like any other ("15:24"); a fixed 24-hour clock,
-     which a reader whose own clock reads "3:24 PM" doesn't use (state/presence.js,
+     which a reader whose own clock reads "3:24 PM" doesn't use (state/clock.js,
      `timeOfDay`); an age said only where it changes from the message above, which
      rounds replies hours apart into one "1d ago" a day later and leaves the replies
      under it bare; and an age after every author name, which repeats one age down a
@@ -101,7 +101,7 @@ import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
 import { clockWords } from "../../state/clock-words.js";
-import { Said, namesMoment } from "../../state/presence.js";
+import { Said, namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { callbackRef, contents, Press, strictRef } from "../../lib/effect-helpers.js";
 import {
@@ -369,7 +369,7 @@ export const transcriptRowKey = (row               ) =>
 // Shared view helpers and Mounts
 // ---------------------------------------------------------------------------
 
-// When a message or a step's face was said, at `ts` (state/presence.js, `Said`): its
+// When a message or a step's face was said, at `ts` (state/clock.js, `Said`): its
 // day, then its time, whose tooltip is its clock time (state/clock-words.js). Each reads the words
 // of its own moment, so a tick redraws the time of each message whose words it changes,
 // and nothing else of its thread.

@@ -102,7 +102,7 @@ from leaf.base.state import (
 from leaf.records.transaction import (
     ClaimTransition,
     PageTransaction,
-    owned_pages,
+    held_pages,
     restore_page_claim,
 )
 
@@ -691,7 +691,7 @@ def offer_hook_delivery(
     lock = delivery_lock_path(session_id)
     if not turn_open(expected):
         return None, expected
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             with reading_page(), PageTransaction(page_dir) as page:
                 if page.active_claim is None or page.active_claim["id"] != session_id:

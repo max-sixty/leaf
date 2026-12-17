@@ -920,7 +920,7 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
     for name in CLAUDE_IDENTITY:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
-    monkeypatch.setattr(codex_run_model, "owned_pages", lambda _session: [])
+    monkeypatch.setattr(codex_run_model, "held_pages", lambda _session: [])
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     persistent = tmp_path / "persistent"
     persistent.mkdir()
@@ -1021,7 +1021,7 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     installed_copy(root)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(
-        codex_run_model, "owned_pages", lambda _session: [tmp_path / "page"]
+        codex_run_model, "held_pages", lambda _session: [tmp_path / "page"]
     )
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
     passes = itertools.count()

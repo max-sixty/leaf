@@ -105,15 +105,15 @@ def left_owed_ids(page_dir: Path) -> list[str]:
     )
 
 
-def test_pages_follower_without_owned_pages_does_not_open_a_watcher(
+def test_pages_follower_without_held_pages_does_not_open_a_watcher(
     claimed, monkeypatch, capsys
 ):
     sessions_model.end_session("s1")
     assert claims_model.held_claims("s1")
-    assert transaction_model.owned_pages("s1") == []
+    assert transaction_model.held_pages("s1") == []
 
     def unexpected_watcher(*_args, **_kwargs):
-        raise AssertionError("a session with no owned pages opened a watcher")
+        raise AssertionError("a session with no held pages opened a watcher")
 
     monkeypatch.setattr(file_changes_model, "FileChanges", unexpected_watcher)
     hooks_model.cmd_pages({"session_id": "s1"})
@@ -489,7 +489,7 @@ def test_the_prompt_hook_opens_the_turn_on_every_page_the_session_holds(
     them to do the thing they just did.
 
     `UserPromptSubmit` is the literal mirror of the `Stop` branch that stamps the
-    ending: same sweep over `owned_pages`, same place ahead of the early returns,
+    ending: same sweep over `held_pages`, same place ahead of the early returns,
     same session scope."""
     sibling = tmp_path / "sibling"
     vendoring_model.cmd_init(sibling)
@@ -3125,7 +3125,7 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
     claim_page(claimed)
-    monkeypatch.setattr(hook_transport_model, "owned_pages", lambda _: [claimed])
+    monkeypatch.setattr(hook_transport_model, "held_pages", lambda _: [claimed])
 
     assert hook_transport_model.read_plans("s1") == ([], [])
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded

@@ -504,11 +504,12 @@ def claude_code_retitle(session_id: str, on_me: int) -> str | None:
 
 def claude_code_live_turn(records: list[dict]) -> dict | None:
     """A session's live status from its current registry record
-    (`claude_code_current_record`): `waiting` while a turn holds a dialog open (a
-    permission prompt, a question), `busy` while a turn runs or an agent the
-    session started works in the background, and `idle` otherwise, `shell` included:
-    Claude Code says that where it would say `idle` while a command of the session's
-    runs, a background command or a Monitor among them (read in 2.1.331's source).
+    (`claude_code_current_record`): `terminal` where Claude Code says `waiting`, while
+    a turn holds a dialog open in its terminal (a permission prompt, a question),
+    `busy` while a turn runs or an agent the session started works in the background,
+    and `idle` otherwise, `shell` included: Claude Code says that where it would say
+    `idle` while a command of the session's runs, a background command or a Monitor
+    among them (read in 2.1.331's source).
 
     Its `idle` is the one reading of a turn's end that an interrupt moves: Escape
     ends a turn without running the Stop hook, and the record turns `idle` at that
@@ -519,7 +520,7 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
     worker hosting the session's current sitting, so a background job whose worker has
     retired has none."""
     record = claude_code_current_record(records)
-    state = {"busy": "busy", "waiting": "waiting", "idle": "idle", "shell": "idle"}
+    state = {"busy": "busy", "waiting": "terminal", "idle": "idle", "shell": "idle"}
     if record.get("status") not in state:
         return None
     return {

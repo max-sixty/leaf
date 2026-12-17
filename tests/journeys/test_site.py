@@ -1458,7 +1458,7 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     page = open_page(browser, url)
     expect(page.locator(".sitenote")).to_have_count(0)
     # Unclaimed, the copy's agent is still on call: a comment starts it.
-    assert page.locator(".lf-fp-leaf").get_attribute("data-lf-tone") == "listening"
+    assert page.locator(".lf-fp-leaf").get_attribute("data-lf-tone") == "ready"
     state = page.evaluate("() => fetch('api/state').then(r => r.json())")
     assert state["publication"] == {"agent": "Agent"}
     assert not any(

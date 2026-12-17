@@ -73,7 +73,7 @@ from leaf.base.service import (
 )
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
-from leaf.records.transaction import PageTransaction, owned_pages
+from leaf.records.transaction import PageTransaction, held_pages
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
@@ -670,7 +670,7 @@ def _refuse_other_owned(
     offer_persistent: bool = False,
 ) -> None:
     """Refuse a session claim on `page_dir` while `harness`'s session holds another page."""
-    held = owned_pages(harness.session)
+    held = held_pages(harness.session)
     if not held or any(paths_same(page, page_dir) for page in held):
         return
     options = [

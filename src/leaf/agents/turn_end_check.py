@@ -706,12 +706,12 @@ def take_answer(
     and line goes out together, as one answer's. A fork that failed, or whose answer
     `ANSWER` refuses, writes only its note in each page's diagnostics."""
     from leaf.base.refusals import Refused
-    from leaf.records.transaction import owned_pages
+    from leaf.records.transaction import held_pages
 
     run = run or {}
 
     def note(outcome: dict) -> None:
-        for page_dir in owned_pages(session_id):
+        for page_dir in held_pages(session_id):
             _note(page_dir, session_id, asked, outcome)
 
     if text is None:
@@ -787,14 +787,14 @@ def apply_answer(
     and why it wrote no records if it didn't. Each page's diagnostics note what the
     fork named there and what came of it, with `run`."""
     from leaf.base.leases import page_locked
-    from leaf.records.transaction import PageTransaction, owned_pages
+    from leaf.records.transaction import PageTransaction, held_pages
 
     wrote: list[dict] = []
     changed: list[dict] = []
     told: list[str] = []
     repairs: list[dict] = []
     dropped = None
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         path = str(page_dir)
         mine = {
             part: [item for item in answer[part] if item["page"] == path]
@@ -893,7 +893,7 @@ def written(session_id: str, payload: dict) -> dict:
     Returns what Leaf wrote, changed and told, and a line for the module's debug
     log."""
     from leaf.base.refusals import Refused
-    from leaf.records.transaction import owned_pages
+    from leaf.records.transaction import held_pages
 
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
@@ -901,7 +901,7 @@ def written(session_id: str, payload: dict) -> dict:
     wrote = carrier.run_facts(payload)
     if payload.get("step_failed"):
         failed = f"Leaf applied nothing from this report: {payload['failed']}"
-        for page_dir in owned_pages(session_id):
+        for page_dir in held_pages(session_id):
             path = str(page_dir)
             mine = {
                 part: [item for item in answer[part] if item["page"] == path]

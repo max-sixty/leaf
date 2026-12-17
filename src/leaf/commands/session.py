@@ -52,7 +52,7 @@ from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.interaction_log import record_command, record_watch
 from leaf.records.event_contracts import set_status, write_refusal
-from leaf.records.transaction import PageTransaction, owned_pages
+from leaf.records.transaction import PageTransaction, held_pages
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
@@ -206,7 +206,7 @@ class Watch:
 
     def pages(self) -> list:
         """Read the current ownership set and include explicitly named pages."""
-        watched = owned_pages(self.session_id) if self.harness is not None else []
+        watched = held_pages(self.session_id) if self.harness is not None else []
         locations = {path_location(page) for page in watched}
         for page in self.explicit_pages:
             if path_location(page) not in locations:

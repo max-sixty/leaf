@@ -44,7 +44,7 @@ Usage: leaf page state [OPTIONS] PAGE [MESSAGE_OR_WIDGET]
   the current widget actions and workers' reports, the user's On Me list and
   yours, open thread summaries, versions, presence, and bound data. By default,
   whole-page state omits finished obligations, resolved threads, and stale
-  browser sessions (listing omitted counts under `omitted`); pass --all for the
+  browser tabs (listing omitted counts under `omitted`); pass --all for the
   complete history. Read the active revision's HTML beside it for the document.
 
   MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget
@@ -61,14 +61,13 @@ Options:
   --limit INTEGER RANGE  how many of a thread's messages to print (default: 50)
                          [1<=x<=100]
   --all                  include finished obligations, resolved threads, and
-                         stale browser sessions
+                         stale browser tabs
   --help                 Show this message and exit.
 
 ## leaf page claim --help
 Usage: leaf page claim [OPTIONS] PAGE
 
-  Connect PAGE's updates to this session without starting or stopping its
-  server.
+  Claim PAGE for this session without starting or stopping its server.
 
   Delivery is ready before ownership moves; renewing an older page protocol
   still restarts a running server under this Leaf. Also activates saved source

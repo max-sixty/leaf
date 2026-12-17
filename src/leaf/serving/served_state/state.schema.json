@@ -147,7 +147,7 @@
             {
               "type": "object",
               "properties": {
-                "state": { "enum": ["busy", "waiting", "idle"] },
+                "state": { "enum": ["busy", "terminal", "idle"] },
                 "since": { "type": "string" }
               },
               "required": ["state", "since"],
@@ -472,8 +472,8 @@
       "additionalProperties": false
     },
     "WorkKind": {
-      "description": "The step a harness observed the agent taking: working, or waiting on the user in its own window in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
-      "enum": ["working", "awaiting_user"]
+      "description": "The step a harness observed the agent taking: `working`, or `terminal`, waiting on the user in its own terminal in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
+      "enum": ["working", "terminal"]
     },
     "WorkflowLine": {
       "description": "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.workflow`); a failed delivery has neither.",

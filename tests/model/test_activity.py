@@ -58,9 +58,9 @@ from leaf.serving.served_state import context as read_context
 from leaf.serving.served_state import page as served_page
 
 
-def test_a_claimant_inside_a_turn_is_listening_between_two_waits(claimed):
+def test_a_claimant_inside_a_turn_is_here_between_two_waits(claimed):
     """A wait that ends to wake the session leaves no lease behind, but the turn it
-    reaches, or opens, takes the input, so the status keeps reading listening rather
+    reaches, or opens, takes the input, so the status keeps reading ready rather
     than telling the user the agent is away. Once the turn has closed, it is away."""
     serving(claimed, 1)
     claim = service_model.page_claim(claimed)
@@ -73,7 +73,7 @@ def test_a_claimant_inside_a_turn_is_listening_between_two_waits(claimed):
     assert activity_reading(claimed)["presence"] == "away"
 
 
-def test_a_session_the_next_input_wakes_reads_listening(page_dir, tmp_path):
+def test_a_session_the_next_input_wakes_reads_here(page_dir, tmp_path):
     """With no watch after its turn ended, a session is away only if the nudge the
     next input gets (`ClaudeCodeHarness.nudge`) might not start a turn. A background
     job whose daemon retired its idle worker, and the watch with it, is resumed with
@@ -283,7 +283,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         waiting["reason"],
         waiting["next_actor"],
         waiting["observed_kind"],
-    ) == ("running", "terminal", "user", "awaiting_user")
+    ) == ("running", "terminal", "user", "terminal")
 
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.
@@ -573,7 +573,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         "status": {"ts": old},
         "listening": True,
         "session_alive": True,
-        "live_turn": {"state": "waiting", "since": old},
+        "live_turn": {"state": "terminal", "since": old},
         "claim_session": "session-1",
         "turn": "turn-1",
         "cursor": 0,
@@ -613,7 +613,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     assert (waiting["state"], waiting["reason"], waiting["observed_kind"]) == (
         "running",
         "terminal",
-        activity_model.AWAITING_USER,
+        activity_model.TERMINAL,
     )
 
 

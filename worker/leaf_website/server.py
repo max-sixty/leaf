@@ -960,7 +960,7 @@ class WebsiteCodexHarness:
         This is `next_unaccepted_agent_event`'s only caller and it runs once per turn
         ending, so a move still outstanding when it returns has no delivery holding
         it, no dispatch behind it and no later scan coming: the page reads
-        `listening` against that move until its user sends another one. A start
+        `ready` against that move until its user sends another one. A start
         that throws therefore cannot be the end of the chain. Its move gets the
         `startup_failed` failure answer — nobody else can write one, because the user's
         request for it was answered `started` on the turn that was already running,

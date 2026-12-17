@@ -167,7 +167,7 @@ def test_a_move_queued_behind_one_that_could_not_start_is_reached_too(
     that turn's thread, and a start that fails gives back every move it carried. The
     ending is the only scan either gets: one that stopped at the first failure would
     leave the second with no delivery, no dispatch and nothing coming, which reads as
-    `listening` until the user sends a third.
+    `ready` until the user sends a third.
     """
     comments = [
         append_event(page_dir, {"kind": "comment", "author": "user", "text": text})

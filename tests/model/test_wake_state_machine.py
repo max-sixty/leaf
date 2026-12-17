@@ -780,7 +780,7 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
     )
 
 
-def test_multi_page_wake_nudges_once_per_turn_ending_across_owned_pages(
+def test_multi_page_wake_nudges_once_per_turn_ending_across_held_pages(
     tmp_path, initialized_page, monkeypatch
 ):
     """When one session holds several pages on the same ended turn, waking from

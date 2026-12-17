@@ -114,7 +114,7 @@ than two intervals old. Checking on a clock rather than at each boundary keeps
 Codex's tool hook, which runs after every call, from reading its pages each time
 (`sessions.take_status_check`). Only a working status, at a tool boundary, is
 reminded: a turn waiting
-on the user or between turns runs none, and a closed or listening page shows no
+on the user or between turns runs none, and a closed or ready page shows no
 line to renew. Whether the work has moved on is the agent's judgement; the hook only
 says how long the line has stood. This was the user's choice over
 Leaf reading the turn's liveness, or its current step, from the hooks itself.
@@ -172,7 +172,7 @@ from leaf.base.sessions import (
 )
 from leaf.base.state import flocked
 from leaf.log.interaction_log import note_pages
-from leaf.records.transaction import PageTransaction, owned_pages
+from leaf.records.transaction import PageTransaction, held_pages
 
 
 def status_reminders(plans: list["PagePlan"]) -> list[str]:
@@ -246,7 +246,7 @@ def new_input(session_id: str) -> bool:
     """Whether a page the session holds has input a tool hook hands over: input past
     the page's cursor that no hook has handed into the open turn
     (`delivery.deliverable` without `received`), read from the page's log alone."""
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             with reading_page(page_dir), PageTransaction(page_dir) as page:
                 claim = page.active_claim
@@ -289,7 +289,7 @@ def read_plans(
 
     plans = []
     unreadable = []
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             unready = renew_held(page_dir, session_id, deadline=deadline)
         except FileNotFoundError:

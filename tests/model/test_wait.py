@@ -414,7 +414,7 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
 ):
     """A claimed page whose agent has declared nothing reads as waiting on its user:
     the session's wait passes over it and still delivers a sibling page's comment,
-    and the copy's own state reads as listening. The copy sorts ahead of the page, so
+    and the copy's own state reads as ready. The copy sorts ahead of the page, so
     a pass that stumbled on it would end before reaching the comment."""
     publish(page_dir)
     serving(page_dir, 1)
@@ -425,7 +425,7 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
     claim_page(copy)
     harness_2 = session_model.session_harness()
     assert harness_2 is not None
-    assert transaction_model.owned_pages(harness_2.session) == [
+    assert transaction_model.held_pages(harness_2.session) == [
         copy.resolve(),
         page_dir.resolve(),
     ]

@@ -487,7 +487,7 @@ def test_no_page_stop_cannot_close_a_prompt_that_arrives_during_discovery(monkey
         newer.append(sessions_model.prompt_turn("never-claimed"))
         return []
 
-    monkeypatch.setattr(hooks_model, "owned_pages", pages)
+    monkeypatch.setattr(hooks_model, "held_pages", pages)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "Stop", "session_id": "never-claimed"}
     )

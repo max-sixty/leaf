@@ -2116,7 +2116,7 @@ class ContextRecord:
 
         return {
             event_id
-            for page in transaction_model.owned_pages(harness.session)
+            for page in transaction_model.held_pages(harness.session)
             for pickup in select_pickups(read_events(page), phase="opened")
             if pickup["session"] == harness.session
             for event_id in pickup["events"]

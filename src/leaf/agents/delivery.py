@@ -90,7 +90,7 @@ from leaf.log.event_log import jsonl_line
 from leaf.log.interaction_log import acting_on
 from leaf.records.transaction import (
     PageTransaction,
-    owned_pages,
+    held_pages,
     requires_agent_attention,
     unacknowledged,
 )
@@ -1477,7 +1477,7 @@ def confirm_entered(harness, payload: dict) -> None:
     }
     if not entered:
         return
-    for page_dir in owned_pages(harness.session):
+    for page_dir in held_pages(harness.session):
         try:
             with (
                 reading_page(),

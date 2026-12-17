@@ -288,8 +288,8 @@ html[data-lf-draw-mode] {
     color: var(--lf-accent);
   }
   :is(
-    .lf-dot[data-lf-tone="listening"],
-    [data-lf-tone="listening"] > svg[data-lf-icon="leaf"]
+    .lf-dot[data-lf-tone="ready"],
+    [data-lf-tone="ready"] > svg[data-lf-icon="leaf"]
   ) {
     color: var(--lf-ok);
   }

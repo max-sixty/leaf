@@ -525,7 +525,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     assert "1 event not acknowledged" in refused.output
     # The claimant's harness names the remedy: Claude Code's hook carries them.
     assert "Leaf's hook puts them in your context" in refused.output
-    assert transaction_model.owned_pages("s1") == [claimed.resolve()]
+    assert transaction_model.held_pages("s1") == [claimed.resolve()]
 
     # An explicit wait hands the input to its reader, which confirms it. Reading
     # it is not answering it: closing holds until the thread has something under it.
@@ -535,7 +535,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)])
     assert refused.exit_code == 1
     assert "1 acknowledged user update with no answer" in refused.output
-    assert transaction_model.owned_pages("s1") == [claimed.resolve()]
+    assert transaction_model.held_pages("s1") == [claimed.resolve()]
 
     comment = events_model.read_events(claimed)[0]["id"]
     assert (
@@ -558,7 +558,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
         CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)]).exit_code
         == 0
     )
-    assert transaction_model.owned_pages("s1") == []
+    assert transaction_model.held_pages("s1") == []
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 

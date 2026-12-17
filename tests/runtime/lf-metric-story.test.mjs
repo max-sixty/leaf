@@ -13,7 +13,7 @@ import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { getService } from "/runtime/base/document-context.js";
-import { Presence } from "/runtime/state/presence.js";
+import { ServerClock } from "/runtime/state/clock.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { mountTree } from "./mount-tree.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
@@ -162,7 +162,7 @@ const setSource = async (value) => {
 };
 // The page's clock, moved to `now` as Leaf's tick moves it.
 const tick = () =>
-  getService(Presence).tickClock((message) => {
+  getService(ServerClock).tickClock((message) => {
     throw new Error(String(message));
   });
 

@@ -35,9 +35,10 @@ from leaf.records.todos import TodoReading, last_start
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
-# The step that waits on the user in the agent's own window, a dialog whose kind,
-# approval or question, the harness does not say (the served state's `WorkKind`).
-AWAITING_USER = "awaiting_user"
+# The step that waits on the user in the agent's own terminal, a dialog whose kind,
+# approval or question, the harness does not say (the served state's `WorkKind`, and
+# `Harness.live_turn`'s state).
+TERMINAL = "terminal"
 # The step a Working status shows while the claimant's session works on after its
 # turn ended (`Turn.busy`).
 BACKGROUND_DETAIL = "in the background"
@@ -381,7 +382,7 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     The harness's own record (`Harness.live_turn`) adds the two things no hook
     sees, each only when newer than what it contradicts: an `idle` newer than
     every renewal ends the open turn at that moment (an interrupt), and a
-    `waiting` newer than the stamps is a dialog open now, a step shown whether or
+    `terminal` newer than the stamps is a dialog open now, a step shown whether or
     not the stamps say a turn is open. Its `busy` never says a turn runs, since
     the harness keeps it across turn endings while background work runs, so it
     keeps no delivery in a turn past the grace. It says the session works
@@ -398,8 +399,8 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     live = present.get("live_turn") or {}
     since = _moment(live.get("since"))
     stamped = max((moment for moment in (opened, closed) if moment), default=None)
-    dialog = live.get("state") == "waiting" and since and since >= (stamped or since)
-    step = AWAITING_USER if dialog else None
+    dialog = live.get("state") == TERMINAL and since and since >= (stamped or since)
+    step = TERMINAL if dialog else None
     step_since = since if dialog else None
     busy = live.get("state") == "busy"
     if not turn_open(present) or opened is None:
@@ -728,7 +729,7 @@ def canonical_activity(
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
     # user's answer there is the move that frees it, while the turn stays `running`.
-    terminal = bool(observed and observed["kind"] == AWAITING_USER)
+    terminal = bool(observed and observed["kind"] == TERMINAL)
     if terminal:
         for item in (*workflows, *todos):
             start = (aging.get(item["id"]) or todo_aging.get(item["id"]) or (None,))[0]

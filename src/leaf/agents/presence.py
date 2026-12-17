@@ -30,7 +30,7 @@ from leaf.records.activity import (
 from leaf.records.transaction import (
     PageTransaction,
     acknowledged,
-    owned_pages,
+    held_pages,
     unacknowledged,
 )
 from leaf.source.revision_artifact import latest_title, read_revision
@@ -466,7 +466,7 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
 def session_turn_running(session_id: str) -> bool:
     """Whether a page `session_id` holds reads that session's turn as running
     (`claimant_reading`), each page read under its own transaction."""
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             with reading_page(), PageTransaction(page_dir) as page:
                 present, turn = claimant_reading(page_dir, page.events)

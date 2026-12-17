@@ -113,7 +113,7 @@ from leaf.base.state import (
     still_named,
 )
 from leaf.log.interaction_log import record_follower
-from leaf.records.transaction import owned_pages
+from leaf.records.transaction import held_pages
 
 
 def worker_tool_batch(harness: str, payload: dict) -> bool:
@@ -238,7 +238,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         from leaf.agents.delivery import confirm_entered
 
         confirm_entered(hooked, payload)
-    if not unserved and not owned_pages(sid):
+    if not unserved and not held_pages(sid):
         if event == "Stop":
             close_session_turn(
                 sid,
@@ -280,7 +280,7 @@ def reload_skill(session_id: str) -> str | None:
     widget's instructions in context, where those written before one have them. Restating a rule on every prompt weighs on every turn and covers only
     that rule, so this message names what the compaction removed and
     leaves the rules to the skill and its routes."""
-    pages = owned_pages(session_id)
+    pages = held_pages(session_id)
     if not pages:
         return None
     return (
@@ -309,7 +309,7 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     if payload.get("hook_event_name") == "Interrupt":
         cmd_hook(harness, payload)
     sid = payload.get("session_id") or ""
-    if not owned_pages(sid):
+    if not held_pages(sid):
         return None
     from leaf.base.harness import hook_harness
 
@@ -379,7 +379,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     on its pages (`_listing`)."""
     sid = payload.get("session_id") or ""
     claude = harness == "claude-code"
-    if not owned_pages(sid):
+    if not held_pages(sid):
         print(json.dumps(_listing(sid, claude, [], [])), flush=True)
         return
 
@@ -415,7 +415,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
             if _moved_on():
                 # EX_TEMPFAIL: the caller starts it again, from the tree as it is.
                 raise SystemExit(os.EX_TEMPFAIL)
-            held = {page.resolve() for page in owned_pages(sid)}
+            held = {page.resolve() for page in held_pages(sid)}
             if claude:
                 record_follower(sorted(held - noted), sid)
                 noted |= held

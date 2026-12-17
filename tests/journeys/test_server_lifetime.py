@@ -546,7 +546,7 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
     hosting_model.handoff_page(page_dir)
     # Without this the hook would skip the page for the wrong reason and the test
     # would pass with the bug in: the persistent check has to be what spares it.
-    assert page_dir in transaction_model.owned_pages("later")
+    assert page_dir in transaction_model.held_pages("later")
 
     # A `server run` of its own finds this one up and reports the lifetime the
     # running server has, not the one this claiming launch would have given it.
@@ -559,7 +559,7 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
     # The synchronous hook left the persistent service enabled and live.
     assert server_model.running_server(page_dir) == launched
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
-    assert page_dir not in transaction_model.owned_pages("later")
+    assert page_dir not in transaction_model.held_pages("later")
     # Explicit stop crosses that server's release barrier before returning.
     assert hosting_model.cmd_stop(page_dir) is True
     server.wait(timeout=STATED_TIMEOUT)
@@ -589,7 +589,7 @@ def test_a_background_jobs_server_lives_as_long_as_the_job(
     assert turn_record["turn_closed"] is not None
     assert not reaper_retires(page_dir, monkeypatch)
     assert server_model.running_server(page_dir)
-    assert transaction_model.owned_pages("bg-job") == [page_dir.resolve()]
+    assert transaction_model.held_pages("bg-job") == [page_dir.resolve()]
     assert presence_model.presence(page_dir, [])["session_alive"] is True
 
     (job / "state.json").unlink()
@@ -599,7 +599,7 @@ def test_a_background_jobs_server_lives_as_long_as_the_job(
         lambda running: not running,
         failure="the background-job server stayed up after its job was deleted",
     )
-    assert transaction_model.owned_pages("bg-job") == []
+    assert transaction_model.held_pages("bg-job") == []
     assert presence_model.presence(page_dir, [])["session_alive"] is False
 
 

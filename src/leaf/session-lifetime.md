@@ -74,8 +74,8 @@ that ended before answering. Where nobody is `here`, a stranded
 update makes the page `stalled` with the user as its next actor, and the status asks
 them to nudge the session.
 
-What the harness's own record observes (`working`, or `awaiting_user` for a dialog in
-the agent's window) refines the page's work and never a message's, since no harness
+What the harness's own record observes (`working`, or `terminal` for a dialog in the
+agent's own terminal) refines the page's work and never a message's, since no harness
 binds a step to an input. A current authored declaration keeps the page's sentence and
 date; the observation is served beside it as `observed` and `observed_kind`, and
 supplies the sentence only where the declaration has none. A dialog in the agent's own

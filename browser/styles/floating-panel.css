@@ -960,7 +960,7 @@
   .lf-floating-panel[data-lf-asks][data-lf-tone="working"] {
     --lf-fp-asks: var(--lf-accent);
   }
-  .lf-floating-panel[data-lf-asks][data-lf-tone="listening"] {
+  .lf-floating-panel[data-lf-asks][data-lf-tone="ready"] {
     --lf-fp-asks: var(--lf-ok-ink);
   }
   .lf-floating-panel[data-lf-asks][data-lf-tone="away"] {

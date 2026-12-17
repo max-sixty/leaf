@@ -428,17 +428,17 @@ class ClaudeCode(Terminal):
         self.until(self.exited.exists, "quit: Claude Code did not exit", 60)
 
     def approve(self) -> None:
-        """Answer the dialog a turn holds open, which Claude Code's record reports
-        as `waiting`, with its first option, as the user at the pane does, and record
-        the question the screen shows. The record does not say which dialog it is;
+        """Answer the dialog a turn holds open, which Leaf reads from Claude Code's
+        record as `terminal`, with its first option, as the user at the pane does, and
+        record the question the screen shows. The record does not say which dialog it is;
         in this journey it is a permission prompt, whose first option is Yes, and a
         step's printed `approved` line would show any other."""
-        if self.state() != "waiting":
+        if self.state() != "terminal":
             return
         screen = self.screen()
         self.tmux("send-keys", "-t", self.pane, "Enter")
         deadline = time.monotonic() + 10
-        while self.state() == "waiting" and time.monotonic() < deadline:
+        while self.state() == "terminal" and time.monotonic() < deadline:
             time.sleep(0.1)
         self.approved.append(asked(screen))
 

@@ -150,7 +150,7 @@ class Harness:
         Every harness's tool hook and Stop hook do, Codex's through its delivery
         record (`codex.offer_hook_delivery`), so any Leaf hook run in this session's
         instance, such as the turn's prompt hook, shows its turns take input from
-        their start. The page's status reads such a turn as listening between two
+        their start. The page's status reads such a turn as ready between two
         waits (`activity.takes_input`)."""
         return hooks_ran(self.session)
 
@@ -258,9 +258,9 @@ class Harness:
         """What the harness itself says about this session right now, or None where it
         says nothing a reader can take.
 
-        `{"state": "busy" | "waiting" | "idle", "since": <iso>}`: `idle` once no turn
-        runs, and `waiting` while a turn holds a dialog open in the session's own
-        window. `since` is the
+        `{"state": "busy" | "terminal" | "idle", "since": <iso>}`: `idle` once no turn
+        runs, and `terminal` while a turn holds a dialog open in the session's own
+        terminal. `since` is the
         harness's own last change of the state, or later, which
         `activity.claimant_turn` weighs against the claim's turn stamps: the hooks
         write those, and so cannot see a turn end that runs no hook."""

@@ -61,7 +61,7 @@ from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
 from leaf.base.state import flocked, launcher
 from leaf.commands.session import PageTick, Watch, read_watch_pass
-from leaf.records.transaction import owned_pages
+from leaf.records.transaction import held_pages
 
 
 def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
@@ -96,7 +96,7 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
             adapter it starts. On the way out it retires every task's delivery records
             whose pages are gone (`retire_gone_task_records`)."""
             resources.close()
-            if not owned_pages(harness.session):
+            if not held_pages(harness.session):
                 adapter_log_path(harness.session).unlink(missing_ok=True)
             retire_gone_task_records()
 
@@ -118,7 +118,7 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
                 recovered = codex.recover_codex_acks(harness.session)
                 if not recovered:
                     with flocked(start_lock):
-                        if not owned_pages(harness.session):
+                        if not held_pages(harness.session):
                             retire()
                             return 0
                     recovered = offer_queued_delivery(codex_path, harness.session)
@@ -147,7 +147,7 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
                     reading = read_watch_pass(watch, None, deliver=capture)
                     if reading.delivered or (reading.outcome is None and reading.live):
                         continue
-                    if not owned_pages(harness.session):
+                    if not held_pages(harness.session):
                         retire()
                         return reading.outcome or 0
                 # The adapter belongs to the session's ownership, not its current
@@ -172,7 +172,7 @@ def _hand_over(harness: Harness, codex_path: str, resources: ExitStack) -> int:
     tried again on the retry ladder, with nothing held meanwhile."""
     start_lock = adapter_start_lock_path(harness.session)
     failures = 0
-    while owned_pages(harness.session):
+    while held_pages(harness.session):
         with flocked(start_lock):
             resources.close()
             if adapter_is_live(harness.session) or wait_is_live(None, harness.session):

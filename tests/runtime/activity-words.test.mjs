@@ -17,7 +17,7 @@ import {
   statusModel,
 } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { Presence } from "/runtime/state/presence.js";
+import { ServerClock } from "/runtime/state/clock.js";
 import { getService } from "/runtime/base/document-context.js";
 import { servedActivity, servedReading } from "../served.mjs";
 
@@ -27,7 +27,7 @@ import { servedActivity, servedReading } from "../served.mjs";
 // with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
 const TERMINAL = { state: "running", reason: "terminal", next_actor: "user" };
-const LISTENING = { presence: "here", state: "waiting", next_actor: "agent" };
+const READY = { presence: "here", state: "waiting", next_actor: "agent" };
 const QUIET = {
   presence: "here",
   state: "stalled",
@@ -38,7 +38,7 @@ const STOPPED = { ...QUIET, reason: "stopped" };
 const AWAY = { presence: "away", state: "waiting", next_actor: "agent" };
 const STRANDED = { ...AWAY, state: "stalled", reason: "stopped", next_actor: "user" };
 const GONE = { presence: "gone" };
-const READINGS = { WORKING, LISTENING, QUIET, AWAY, GONE };
+const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
 const minutesAgo = (minutes) => new Date(NOW - minutes * 60_000).toISOString();
@@ -59,7 +59,7 @@ const said = (activity) => {
 // Each test at `NOW`, which the clock reads at its tick.
 test.beforeEach((t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  return getService(Presence).tickClock((message) => {
+  return getService(ServerClock).tickClock((message) => {
     throw new Error(message);
   });
 });
@@ -155,11 +155,11 @@ test("work waiting in the agent's own session says where it is answered, and is 
       ...TERMINAL,
       detail: "",
       ts: minutesAgo(0),
-      observed_kind: "awaiting_user",
+      observed_kind: "terminal",
     }),
   );
-  assert.equal(status.explanation, "Question waiting in the terminal (just now)");
-  assert.equal(status.actionableWork, "awaiting_user");
+  assert.equal(status.explanation, "Waiting in the terminal (just now)");
+  assert.equal(status.actionableWork, "terminal");
   // The wait leads the sentence it interrupts.
   assert.equal(
     pageStatus(
@@ -167,10 +167,10 @@ test("work waiting in the agent's own session says where it is answered, and is 
       state({
         ...TERMINAL,
         detail: "Writing the page",
-        observed_kind: "awaiting_user",
+        observed_kind: "terminal",
       }),
     ).summary,
-    "Question waiting in the terminal — Writing the page",
+    "Waiting in the terminal — Writing the page",
   );
   assert.equal(
     pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
@@ -179,14 +179,14 @@ test("work waiting in the agent's own session says where it is answered, and is 
   );
 });
 
-test("listening says the agent awaits, with input on its way counted after", () => {
-  assert.equal(said({ ...LISTENING, detail: "" })[0], "Claude awaits");
-  assert.deepEqual(said({ ...LISTENING, detail: "", counts: { undelivered: 1 } }), [
+test("ready says the agent awaits, with input on its way counted after", () => {
+  assert.equal(said({ ...READY, detail: "" })[0], "Claude awaits");
+  assert.deepEqual(said({ ...READY, detail: "", counts: { undelivered: 1 } }), [
     "Claude awaits",
     "Claude awaits. 1 response owed on updates awaiting delivery.",
   ]);
   // Before the server names its agent, the line names none.
-  const unnamed = pageStatus(readAtom, { activity: servedActivity(LISTENING) });
+  const unnamed = pageStatus(readAtom, { activity: servedActivity(READY) });
   assert.equal(unnamed.summary, "The agent awaits");
 });
 
@@ -222,20 +222,13 @@ test("away asks for a nudge only once an update is stranded", () => {
 });
 
 test("each reading the user acts on differently has a kind of its own", () => {
-  const kinds = [
-    WORKING,
-    TERMINAL,
-    LISTENING,
-    QUIET,
-    STOPPED,
-    AWAY,
-    STRANDED,
-    GONE,
-  ].map((reading) => pageStatus(readAtom, state(reading)).kind);
+  const kinds = [WORKING, TERMINAL, READY, QUIET, STOPPED, AWAY, STRANDED, GONE].map(
+    (reading) => pageStatus(readAtom, state(reading)).kind,
+  );
   assert.deepEqual(kinds, [
     "working",
     "working",
-    "listening",
+    "ready",
     "stalled",
     "stalled",
     "away",
@@ -296,12 +289,12 @@ test("only words the agent wrote are in its voice", () => {
   const waiting = status({
     ...TERMINAL,
     ...line,
-    observed_kind: "awaiting_user",
+    observed_kind: "terminal",
   });
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
     [
-      ["Question waiting in the terminal", "leaf", false],
+      ["Waiting in the terminal", "leaf", false],
       [" — ", "leaf", false],
       ["revising the plan", "agent", true],
     ],
@@ -364,7 +357,7 @@ test("an unreachable unheld local page reports closure calmly without queues", (
     "unreachable",
   );
   assert.equal(
-    pageStatus(readAtom, state(LISTENING), { reach: "unreachable" }).kind,
+    pageStatus(readAtom, state(READY), { reach: "unreachable" }).kind,
     "unreachable",
   );
   const reading = servedReading("queues on both sides");
@@ -388,13 +381,13 @@ test("a status asks the user to act only where its words do", () => {
     statusModel(pageStatus(readAtom, state(activity)), NO_QUEUES, "Claude").asks;
   // A nudge and work waiting in its own session ask.
   assert.equal(asks({ ...STRANDED, counts: { stalled: 1 } }), true);
-  assert.equal(asks({ ...TERMINAL, observed_kind: "awaiting_user" }), true);
+  assert.equal(asks({ ...TERMINAL, observed_kind: "terminal" }), true);
   // Work, waiting the agent's turn, and the stock words that say where a comment
   // starts only report.
   assert.equal(asks({ ...WORKING, detail: "revising the plan" }), false);
   assert.equal(asks({ ...AWAY, detail: "" }), false);
-  assert.equal(asks({ ...LISTENING, detail: "" }), false);
-  assert.equal(asks({ ...LISTENING, detail: "", counts: { undelivered: 1 } }), false);
+  assert.equal(asks({ ...READY, detail: "" }), false);
+  assert.equal(asks({ ...READY, detail: "", counts: { undelivered: 1 } }), false);
   assert.equal(asks({ ...QUIET, ts: minutesAgo(20) }), false);
   assert.equal(asks(GONE), false);
   // A server that went away reconnects by itself; a refused key waits on the user.
@@ -419,7 +412,7 @@ test("the explanation names what waits on each side", () => {
   const queues = publishedQueues(reading);
   const status = pageStatus(readAtom, {
     ...reading,
-    activity: servedActivity(LISTENING),
+    activity: servedActivity(READY),
   });
   const model = statusModel(status, queues, reading.agent);
   const long = statusModel(status, queues, "Codex Research Agent");
@@ -456,7 +449,7 @@ test("a status joins its explanation only when read, counting the queues' items 
   const reading = servedReading("queues on both sides");
   const status = pageStatus(readAtom, {
     ...reading,
-    activity: servedActivity(LISTENING),
+    activity: servedActivity(READY),
   });
   let joined = 0;
   let reads = 0;
@@ -500,7 +493,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
     adds({ ...work, observed_kind: "working", observed: "in the background" }, queues),
     "in the background",
   );
-  assert.equal(adds({ ...LISTENING, detail: "" }), "");
+  assert.equal(adds({ ...READY, detail: "" }), "");
   // What the sentence says past the row, without the state the row already says.
   assert.equal(
     adds({
@@ -512,7 +505,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
     "",
   );
   assert.equal(
-    adds({ ...LISTENING, detail: "", counts: { undelivered: 1 } }),
+    adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
     "1 response owed on updates awaiting delivery.",
   );
   assert.equal(
@@ -530,14 +523,14 @@ test("a hosted copy's agent is on call", () => {
       agent: "Agent",
       publication: { agent: "Agent" },
     });
-  // A comment starts the agent, so whenever it isn't working it reads as listening,
+  // A comment starts the agent, so whenever it isn't working it reads as ready,
   // whether no session holds the copy yet or one went quiet with a line of work it
   // never finished.
-  for (const reading of [GONE, LISTENING, AWAY, QUIET]) {
-    const detail = reading === LISTENING ? "" : "revising the plan";
+  for (const reading of [GONE, READY, AWAY, QUIET]) {
+    const detail = reading === READY ? "" : "revising the plan";
     const status = published({ ...reading, detail });
-    assert.equal(status.kind, "listening");
-    assert.equal(status.tone, "listening");
+    assert.equal(status.kind, "ready");
+    assert.equal(status.tone, "ready");
     assert.equal(status.summary, "Agent awaits");
     assert.equal(status.asks, false);
   }
@@ -563,9 +556,9 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
     row({
       ...TERMINAL,
       detail: "Writing the page",
-      observed_kind: "awaiting_user",
+      observed_kind: "terminal",
     }),
-    "Question waiting in the terminal — Writing the page",
+    "Waiting in the terminal — Writing the page",
   );
   // Each part is in the voice of whoever said it.
   const voices = (activity) =>
@@ -578,9 +571,9 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
     [" — ", "leaf"],
     ["revising", "agent"],
   ]);
-  assert.equal(row({ ...LISTENING, detail: "" }), "Ready");
+  assert.equal(row({ ...READY, detail: "" }), "Ready");
   assert.equal(
-    row({ ...LISTENING, detail: "", counts: { undelivered: 1 } }),
+    row({ ...READY, detail: "", counts: { undelivered: 1 } }),
     "Ready · 1 response owed on updates awaiting delivery",
   );
   assert.equal(

@@ -717,7 +717,7 @@ def test_page_claim_takes_a_page_without_watching_it(page_dir, monkeypatch):
     record_claim(page_dir, id="s2")
     result = CliRunner().invoke(cli_model.cli, ["page", "claim", str(page_dir)])
     assert result.exit_code == 0, result.output
-    assert transaction_model.owned_pages("s7") == [page_dir.resolve()]
+    assert transaction_model.held_pages("s7") == [page_dir.resolve()]
     assert not leases_model.wait_is_live(page_dir, "s7")
 
 
@@ -727,12 +727,12 @@ def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monke
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-owner")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     record_claim(page_dir, id="s-owner")
-    assert transaction_model.owned_pages("s-owner") == [page_dir.resolve()]
+    assert transaction_model.held_pages("s-owner") == [page_dir.resolve()]
 
     released = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
     assert released.exit_code == 0, released.output
     assert json.loads(released.output) == {"session": "s-owner"}
-    assert transaction_model.owned_pages("s-owner") == []
+    assert transaction_model.held_pages("s-owner") == []
 
     again = CliRunner().invoke(cli_model.cli, ["page", "release", str(page_dir)])
     assert again.exit_code == 0, again.output
@@ -756,7 +756,7 @@ def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monke
     assert [f["code"] for f in body["findings"]] == ["page-released-with-work"]
     assert "1 unacknowledged event" in body["findings"][0]["text"]
     assert f"leaf page claim {page_dir}" in body["findings"][0]["text"]
-    assert transaction_model.owned_pages("s-owner") == []
+    assert transaction_model.held_pages("s-owner") == []
     assert page_state(page_dir)["activity"]["presence"] == "gone"
 
     record_claim(page_dir, id="s-other")
@@ -766,7 +766,7 @@ def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monke
     )
     assert refused_other.exit_code != 0
     assert "s-other" in refused_other.output
-    assert transaction_model.owned_pages("s-other") == [page_dir.resolve()]
+    assert transaction_model.held_pages("s-other") == [page_dir.resolve()]
 
     for name in harness_model.IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
@@ -785,12 +785,12 @@ def test_page_close_drops_own_claim_and_refuses_foreign_holder(page_dir, monkeyp
     working(page_dir, "wrapping up")
     end_work(page_dir)
     declare_open(page_dir)
-    assert transaction_model.owned_pages("s-owner") == [page_dir.resolve()]
+    assert transaction_model.held_pages("s-owner") == [page_dir.resolve()]
 
     closed = CliRunner().invoke(cli_model.cli, ["page", "close", str(page_dir)])
     assert closed.exit_code == 0, closed.output
     assert json.loads(closed.output) == {"session": "s-owner"}
-    assert transaction_model.owned_pages("s-owner") == []
+    assert transaction_model.held_pages("s-owner") == []
     assert page_state(page_dir)["activity"]["presence"] == "gone"
 
     record_claim(page_dir, id="s-other")
@@ -798,7 +798,7 @@ def test_page_close_drops_own_claim_and_refuses_foreign_holder(page_dir, monkeyp
     refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(page_dir)])
     assert refused.exit_code != 0
     assert "s-other" in refused.output
-    assert transaction_model.owned_pages("s-other") == [page_dir.resolve()]
+    assert transaction_model.held_pages("s-other") == [page_dir.resolve()]
 
 
 def test_second_claim_requires_alongside_and_names_held_pages(
@@ -835,7 +835,7 @@ def test_second_claim_requires_alongside_and_names_held_pages(
     assert "leaf page close <page>" in refused_claim.output
     assert "--alongside" in refused_claim.output
     assert "--lifetime persistent" not in refused_claim.output
-    assert transaction_model.owned_pages("s-one") == [page_dir.resolve()]
+    assert transaction_model.held_pages("s-one") == [page_dir.resolve()]
 
     # Second `server start` refuses before starting and also offers persistent.
     refused_start = runner.invoke(cli_model.cli, ["server", "start", str(second)])
@@ -862,7 +862,7 @@ def test_second_claim_requires_alongside_and_names_held_pages(
         cli_model.cli, ["page", "claim", "--alongside", str(second)]
     )
     assert claimed_second.exit_code == 0, claimed_second.output
-    assert transaction_model.owned_pages("s-one") == sorted(
+    assert transaction_model.held_pages("s-one") == sorted(
         [page_dir.resolve(), second.resolve()], key=str
     )
 
@@ -1033,8 +1033,8 @@ def test_a_claim_is_active_while_the_lifetime_it_names_holds(
     other.mkdir()
     (other / "events.jsonl").write_bytes(b"")
     record_claim(other, id="other-guarded")
-    assert transaction_model.owned_pages("guarded") == []
-    assert transaction_model.owned_pages("other-guarded") == [other.resolve()]
+    assert transaction_model.held_pages("guarded") == []
+    assert transaction_model.held_pages("other-guarded") == [other.resolve()]
 
 
 @pytest.mark.parametrize("evidence", ["missing", "deleted", "other-chat"])

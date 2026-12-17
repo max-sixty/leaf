@@ -526,3 +526,60 @@ def test_panel_trigger_is_stripped_from_static_export(browser, serve, tmp_path):
     expect(seat).to_be_hidden()
     expect(seat.locator(".lf-fp-leaf")).to_have_count(0)
     assert not errors
+
+
+@pytest.mark.parametrize("touch", [False, True], ids=["desktop", "touch"])
+def test_panel_trigger_leaf_unfolds_row_for_selection(browser, serve, touch):
+    """Pressing a folded `<lf-panel-trigger>` leaf while text is selected unfolds the
+    bare row when Menu would open (which would clear a desktop selection by focusing
+    search and hide the selection field behind Menu search on touch), while keeping
+    Threads reachable with selection and field intact once an unread thread waits."""
+    url = serve(TOP_PAGE)
+    context = (
+        browser.new_context(
+            has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+        )
+        if touch
+        else browser.new_context()
+    )
+    page = open_page(browser, url, context=context)
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    field = page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]')
+
+    def select_intro():
+        page.evaluate(
+            """() => {
+              const node = document.querySelector('#intro').firstChild;
+              const range = document.createRange();
+              range.setStart(node, 0);
+              range.setEnd(node, 11);
+              const sel = getSelection();
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }"""
+        )
+        if not touch:
+            page.dispatch_event("body", "mouseup")
+        rendered(page)
+
+    select_intro()
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
+    leaf.tap() if touch else leaf.click()
+
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    assert page.evaluate("() => getSelection().toString()") == "Panel opens"
+    expect(field).to_be_visible()
+
+    # Once an unread thread waits, pressing the leaf still opens Threads with the
+    # selection and selection field preserved.
+    if not touch:
+        leaf.click()
+        panel_comment(serve.page_dir, "Check wording", author="agent")
+        told(page)
+        select_intro()
+        expect(leaf).to_have_attribute("aria-label", re.compile(r"^Threads\b"))
+        leaf.click()
+        expect(panel).to_have_attribute("data-lf-open", "threads")
+        assert page.evaluate("() => getSelection().toString()") == "Panel opens"
+        expect(field).to_be_visible()

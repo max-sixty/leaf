@@ -13,7 +13,7 @@
  * carry and its own does not, and cut to the scroller's band with `clip-path`. A clip
  * path does not make a frame the containing block of the fixed boxes inside it, as a
  * transform would, so their anchors still position them. Every length is written as an
- * inset from where its anchor stood when it was measured (`anchorAt`), which no scroll
+ * inset from where its anchor stood when it was measured (`anchorStyle`), which no scroll
  * changes. Anchors stay grouped: one carrier anchors a run of rows, since an anchor per
  * row made every layout pass revisit every target.
  *
@@ -499,23 +499,14 @@ export function anchorBox(anchor        ) {
     box.height * y,
   );
 }
-// Writes `node` fixed over `box`, a client rectangle, or a point where `box` gives no
-// right edge and the node keeps its own size, as insets from where `anchor` stood (`at`,
-// `anchorBox`) as `box` was measured, so the browser carries it through every scroll
-// that moves the anchor. With no anchor it stands where the window holds it.
+// The style that stands a box fixed over `box`, a client rectangle, or a point where
+// `box` gives no right edge and the box keeps its own size, as insets from where `anchor`
+// stood (`at`, `anchorBox`) as `box` was measured, so the browser carries it through
+// every scroll that moves the anchor. With no anchor it stands where the window holds it.
 // `visibility` is its `position-visibility`: a cut box stays drawn while its anchor
-// scrolls out of view, so the frames cutting it decide what shows.
-export function anchorAt(
-  node                                      ,
-  anchor               ,
-  box          ,
-  at             = anchor && anchorBox(anchor),
-  visibility = "always",
-) {
-  Object.assign(node.style, anchorStyle(anchor, box, at, visibility));
-}
-// The style `anchorAt` writes, which a cut frame a view draws takes too (`cutFrameStyle`).
-function anchorStyle(
+// scrolls out of view, so the frames cutting it decide what shows. A cut frame takes it
+// too (`cutFrameStyle`).
+export function anchorStyle(
   anchor               ,
   box          ,
   at             = anchor && anchorBox(anchor),

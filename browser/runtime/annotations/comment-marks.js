@@ -703,8 +703,8 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
       // are floats. Asked at the rounded point, it can answer a different thread than the
       // marks' aim just promised at the true one: a quote lit up under the hand and a
       // press on it opening nothing. A click with no press behind it carries 0,0 rather
-      // than a position (`offer` calls click() to supply the keys a span doesn't come
-      // with), and the record would answer for wherever the pointer is parked, so that
+      // than a position (a key's press calls click(), supplying the keys a span doesn't
+      // come with), and the record would answer for wherever the pointer is parked, so that
       // one reads the event.
       //
       // The press picked words where they stood, and the thread opens without travel, so

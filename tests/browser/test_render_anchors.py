@@ -7643,8 +7643,11 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
     tip = page.locator(".lf-preview")
     expect(tip.locator(".lf-preview-word")).to_have_text("Across the root?")
     box = tip.bounding_box()
-    below = 0 <= box["y"] - line["bottom"] <= 12
-    above = 0 <= line["top"] - (box["y"] + box["height"]) <= 12
+    # The positioner snaps the card to whole device pixels, so it may stand up to half
+    # of one into a line that ends at a fractional offset.
+    snap = 0.5 / page.evaluate("devicePixelRatio")
+    below = -snap <= box["y"] - line["bottom"] <= 12
+    above = -snap <= line["top"] - (box["y"] + box["height"]) <= 12
     assert below or above, (box, line)
     # It stands over the line, wherever along it the kit centres it.
     assert box["x"] <= line["left"] + line["width"], (box, line)

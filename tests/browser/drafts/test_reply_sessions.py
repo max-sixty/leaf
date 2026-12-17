@@ -1,5 +1,5 @@
-"""A reply editor's native session: what typing, clicks, sends, resolution and a
-replaced outlet leave of its caret, focus, reading position and Send."""
+"""A reply editor's native session: what typing, clicks, sends, resolution, leaving the
+box and a replaced outlet leave of its caret, focus, reading position and Send."""
 
 import re
 
@@ -626,6 +626,71 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
         expect(margin.locator('[data-lf-kinds="draft"]')).to_have_count(0)
         expect(margin.locator(".lf-unread-dot")).to_have_attribute("data-lf-drafts", "")
         assert stored_draft_text(page, f"reply:{root}") == words
+
+
+# A thread on a passage between two of the page's own buttons, which Tab reaches from
+# the thread's margin card.
+BUTTONS_AROUND_A_THREAD = leaf_page(
+    "A thread between buttons",
+    '<p><button id="before">Before</button></p>'
+    '<p id="open">Two layers close onto the control that opened them.</p>'
+    '<p><button id="after">After</button></p>',
+)
+
+
+@pytest.mark.parametrize("leave", ["shift-tab", "escape"])
+def test_a_card_reply_keeps_its_words_and_caret_as_the_user_leaves_and_comes_back(
+    browser, serve, leave
+):
+    """The user writes in a margin card's reply, puts the caret inside the words and
+    leaves. Shift+Tab out to a button on the page leaves the card standing, since
+    moving focus is no key meant to put away a box holding words, and Tab brings them
+    back into it; Escape twice puts the card away, and a press on the thread's marker
+    opens it again. Either way the words come back with the caret where the user left
+    it."""
+    comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "What should we do here?",
+        "anchor": {"element": "open"},
+    }
+    page = open_page(browser, serve(BUTTONS_AROUND_A_THREAD, events=[comment]))
+    resized(page, 1440, 900)
+    marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker')
+    marker.click()
+    card = page.locator(".lf-margin-preview")
+    reply = text_field(card, name="Reply", exact=True)
+    reply.click()
+    words = "the words typed"
+    page.keyboard.type(words)
+    for _ in range(5):
+        page.keyboard.press("ArrowLeft")
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+    assert reply.evaluate(caret) == [10, 10]
+    in_reply = "() => document.activeElement.matches('.lf-margin-preview leaf-text')"
+    if leave == "shift-tab":
+        after = page.locator("#after")
+        for _ in range(10):
+            page.keyboard.press("Shift+Tab")
+            if page.evaluate("() => document.activeElement.id === 'after'"):
+                break
+        expect(after).to_be_focused()
+        # Back by Tab: the margin entry the card hangs from, then on into the card.
+        for _ in range(10):
+            page.keyboard.press("Tab")
+            if page.evaluate(in_reply):
+                break
+    else:
+        # The first Escape stands the user on the thread, the second puts the card away.
+        page.keyboard.press("Escape")
+        expect(card.locator(".lf-page-thread")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(card).to_be_hidden()
+        marker.click()
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", words)
+    assert reply.evaluate(caret) == [10, 10]
 
 
 def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, serve):

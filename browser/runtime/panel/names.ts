@@ -44,7 +44,8 @@ export function nameOf(
     | SourceElement
     | string
     | ThreadRecord
-    | Question | Task
+    | Question
+    | Task
     | null
     | undefined,
 ): Inline {

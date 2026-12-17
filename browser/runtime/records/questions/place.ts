@@ -106,10 +106,7 @@ type PageWork = Atom.Type<typeof workAtom>;
 /** The page's reading less its indexes, holding what one region holds, each placed
  * question's element inside the region, and whether the region's markup asks the user
  * something. */
-type RegionWork = Omit<
-  PageWork,
-  "byId" | "placeNames" | "contexts" | "liveWidgets"
-> & {
+type RegionWork = Omit<PageWork, "byId" | "placeNames" | "contexts" | "liveWidgets"> & {
   readonly places: ReadonlyMap<string, Element>;
   asks: boolean;
 };

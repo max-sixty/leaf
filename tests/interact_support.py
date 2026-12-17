@@ -1311,7 +1311,8 @@ def questions_on_user(state):
             "thread": row["thread"],
         }
         for row in state["on_lists"]["on_user"]
-        if row["kind"] == "question" and records[row["id"]]["source"]["kind"] == "widget"
+        if row["kind"] == "question"
+        and records[row["id"]]["source"]["kind"] == "widget"
     ]
 
 
@@ -1952,7 +1953,9 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
             next(
                 (
                     task["id"]
-                    for task in TaskReading(events_model.read_events(page_dir)).open_promises
+                    for task in TaskReading(
+                        events_model.read_events(page_dir)
+                    ).open_promises
                     if task["source"]["subject"] == {"kind": "page"}
                 ),
                 None,

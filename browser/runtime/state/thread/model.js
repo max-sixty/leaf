@@ -16,7 +16,7 @@
    message like any other, and what a reply or resolution addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
-import { isTask,                          } from "../questions/source.js";
+
 
 
 
@@ -541,7 +541,8 @@ const threadRecord =
     emoji           ,
     marking                           ,
     workflows                     ,
-    records                              ,
+    questions                     ,
+    tasks                 ,
     units                 ,
     bodies                          ,
   ) => {
@@ -617,15 +618,17 @@ const threadRecord =
       resolved: thread.resolved,
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.
-      leading: records.find((record) => record.id === thread.leading) ?? null,
+      leading:
+        [...questions, ...tasks].find((record) => record.id === thread.leading) ??
+        null,
       // The questions that stand in it: those widgets in its messages ask, such as an
       // `lf-options` the user owes a pick there, and those its messages ask in words.
-      questions: records.filter((record)                     => !isTask(record)),
+      questions,
       // The tasks that stand in it: those its updates open, and the agent's promises on
       // it. A reply that promised a task says it is still open (a promise a reply opens
       // takes the reply's id, `tasks.py`), and a running one is work the thread's
       // working message reads whoever's turn the thread is.
-      tasks: records.filter(isTask),
+      tasks,
       workflows,
       outlet: thread.outlet,
       summaries: thread.summaries,
@@ -633,20 +636,22 @@ const threadRecord =
   };
 
 /** Each thread's record.
- * @param records the view's questions and tasks, of which each thread holds those that
- *   stand in it */
+ * @param questions the view's questions, and `tasks` its tasks, of which each thread
+ *   holds those that stand in it */
 export function readThreadRecords(
   threads                   ,
   document                  ,
   widgets                                     ,
   workflows                     ,
-  records                               = NONE,
+  questions                      = NONE,
+  tasks                  = NONE,
   markingRead                            = NONE,
   ready          = true,
 ) {
   const emoji = document.registry.$reactions?.emoji ?? NO_REACTIONS;
   const workflowsOf = grouped(workflows, (workflow) => workflow.thread);
-  const recordsOf = grouped(records, (record) => record.thread);
+  const questionsOf = grouped(questions, (question) => question.thread);
+  const tasksOf = grouped(tasks, (task) => task.thread);
   const marking = grouped(markingRead, (item) => item.message);
   const units = unitsByThread(document.descriptors, widgets);
   return threads.map((thread) =>
@@ -656,7 +661,8 @@ export function readThreadRecords(
       emoji,
       Object.keys(thread.unread).flatMap((id) => marking.get(id) ?? []),
       workflowsOf.get(thread.id) ?? NONE,
-      recordsOf.get(thread.id) ?? NONE,
+      questionsOf.get(thread.id) ?? NONE,
+      tasksOf.get(thread.id) ?? NONE,
       units.get(thread.id) ?? NONE,
       document.messageBodies?.get(thread.id),
     ),

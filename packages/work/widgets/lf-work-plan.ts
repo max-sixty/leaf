@@ -17,12 +17,7 @@ import {
   quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
-import {
-  agentName,
-  answerWords,
-  nameOf,
-  readWork,
-} from "/runtime/widget-api.js";
+import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
 import { gatingTasks, outline, type Step } from "./plan.js";
 
 // A question or a task the plan or the lists name.

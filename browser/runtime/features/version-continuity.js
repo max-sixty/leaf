@@ -176,9 +176,7 @@ export function createVersionContinuity({
       replyInView: focusPlace() !== null,
       // Question location is the fallback for unnamed controls. An exact editor already
       // has a replacement identity, so its parent question does not also own focus.
-      questionCurrentLocation: draftEditing
-        ? null
-        : captureQuestionCurrentLocation(),
+      questionCurrentLocation: draftEditing ? null : captureQuestionCurrentLocation(),
     };
   }
 

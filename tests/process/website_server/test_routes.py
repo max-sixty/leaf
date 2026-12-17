@@ -504,9 +504,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
             )["id"]
             == comment["id"]
         )
-        assert comment["id"] in {
-            answer["input"] for answer in owed_answers(published)
-        }
+        assert comment["id"] in {answer["input"] for answer in owed_answers(published)}
 
         started, _ = post(
             f"{root}/examples/decision/_leaf/agent/start",

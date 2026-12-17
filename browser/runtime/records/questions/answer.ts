@@ -126,5 +126,4 @@ export function questionEndingWith(get: AtomRead, item: Question) {
   const words = answerWordsWith(get, item);
   return words ? [leafSays("Answered: "), inlineWords(words)] : leafSays("Answered");
 }
-export const questionEnding = (item: Question) =>
-  questionEndingWith(readAtom, item);
+export const questionEnding = (item: Question) => questionEndingWith(readAtom, item);

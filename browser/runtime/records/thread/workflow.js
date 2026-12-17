@@ -26,7 +26,6 @@ import {
 
 
 } from "../../base/voice.js";
-import { isTask } from "../../state/questions/source.js";
 
 
 
@@ -114,7 +113,9 @@ export const promiseSince = (promise
 
 
  ) =>
-  promise.state === "running" && promise.reason === null ? (promise.start?.ts ?? null) : null;
+  promise.state === "running" && promise.reason === null
+    ? (promise.start?.ts ?? null)
+    : null;
 
 // A word, and where it is the agent's On it, the age `since` dates it by.
 export const datedWords = (word      , since               )        =>
@@ -203,9 +204,11 @@ export function threadLeading(thread              , agent        ) {
   const reading = threadTurn(thread);
   if (!reading) return null;
   const { turn, record } = reading;
-  const workflow = isTask(record)
-    ? (thread.workflows.find((candidate) => candidate.id === record.workflow) ?? null)
-    : null;
+  // Only a task stands by a workflow, which an update's task names.
+  const workflow =
+    "workflow" in record
+      ? (thread.workflows.find((candidate) => candidate.id === record.workflow) ?? null)
+      : null;
   // The agent hands the turn over with a question, its own act; an update that never
   // reached it is Leaf's to hand back, asking the user to send it again.
   if (turn === "user")

@@ -97,7 +97,7 @@ test("a thread's unread is the server reading less what this tab is acknowledgin
     }),
   ];
   const read = (acknowledging) =>
-    readThreadRecords(threads, NO_DOCUMENT, new Map(), [], [], acknowledging)[0];
+    readThreadRecords(threads, NO_DOCUMENT, new Map(), [], [], [], acknowledging)[0];
 
   const unread = read([]);
   assert.deepEqual(
@@ -292,6 +292,7 @@ test("marking one thread read publishes that thread's record anew, and no other"
     threads,
     NO_DOCUMENT,
     new Map(),
+    [],
     [],
     [],
     [{ message: "a", version: "a" }],

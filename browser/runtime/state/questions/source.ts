@@ -52,10 +52,7 @@ export const updateTask = (
   workflow: null,
 });
 
-export const hasSource = <
-  T extends Question | Task,
-  K extends T["source"]["kind"],
->(
+export const hasSource = <T extends Question | Task, K extends T["source"]["kind"]>(
   item: T | null | undefined,
   kind: K,
 ): item is Extract<T, { source: { kind: K } }> => item?.source.kind === kind;

@@ -409,7 +409,8 @@ function onListKinds(items: readonly OnListItem[]) {
       byWords.set(nouns, group);
     }
     group.count++;
-    const title = item.record.source.kind === "promise" ? item.record.prompt.text : null;
+    const title =
+      item.record.source.kind === "promise" ? item.record.prompt.text : null;
     if (title !== null) {
       if (group.titles.length) group.titles.push(leafSays(" · "));
       group.titles.push(agentSays(title));

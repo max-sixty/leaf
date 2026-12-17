@@ -52,10 +52,7 @@ export const updateTask = (
   workflow: null,
 });
 
-export const hasSource =
-
-
- (
+export const hasSource =                                                           (
   item                      ,
   kind   ,
 )                                              => item?.source.kind === kind;

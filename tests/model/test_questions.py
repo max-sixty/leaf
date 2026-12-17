@@ -35,11 +35,7 @@ def page_questions(state, revision=1):
     """The questions the page's document makes in view `revision`."""
     view = state["views"][str(revision)]
     return standing_model.collection(
-        [
-            item
-            for item in view["questions"]
-            if item["thread"] is None
-        ]
+        [item for item in view["questions"] if item["thread"] is None]
     )
 
 
@@ -298,9 +294,7 @@ def test_a_widget_an_earlier_version_showed_in_an_exhibit_never_asked():
         "Questions",
         f'<lf-sample id="kit" label="Kit">{OPTIONS.format(attrs="")}</lf-sample>',
     )
-    assert (
-        page_questions(model.reading({1: shown, 2: page("settled")}), 2)["all"] == []
-    )
+    assert page_questions(model.reading({1: shown, 2: page("settled")}), 2)["all"] == []
 
 
 def test_a_view_reads_what_earlier_versions_asked_from_the_log():
@@ -1351,9 +1345,9 @@ def test_restating_a_step_decided_before_the_last_asks_again():
     }
 
     def standing(events):
-        [item] = page_questions(
-            model.reading(restated, events, registry=registry), 2
-        )["all"]
+        [item] = page_questions(model.reading(restated, events, registry=registry), 2)[
+            "all"
+        ]
         return standing_model.answered(item)
 
     assert standing(both)

@@ -93,11 +93,7 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import {
-  questionPlace,
-  workAtom,
-  readWork,
-} from "../records/questions/place.js";
+import { questionPlace, workAtom, readWork } from "../records/questions/place.js";
 import { hasSource, isTask } from "../state/questions/source.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { scrollBehavior } from "../dom/motion.js";

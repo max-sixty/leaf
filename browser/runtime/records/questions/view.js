@@ -61,12 +61,7 @@ import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
 import { THREAD, wholeThread } from "../thread/selectors.js";
 import { threadLanding } from "../thread/placement.js";
-import {
-  questionPlace,
-  workAtom,
-  questionSource,
-  readWork,
-} from "./place.js";
+import { questionPlace, workAtom, questionSource, readWork } from "./place.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 
 
@@ -99,14 +94,8 @@ export function createQuestionView({
 
 
  ) {
-  const questionNode = (
-    item             ,
-    scope                 ,
-    get           ,
-  ) =>
-    item
-      ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node
-      : null;
+  const questionNode = (item             , scope                 , get           ) =>
+    item ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node : null;
   const hasRecord = (items                 , candidate             ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
@@ -146,10 +135,7 @@ export function createQuestionView({
       // Resolve the current open inventory at activation. A control can survive several
       // publications and toolbar moves; it never captures an earlier question or DOM node.
       for (const item of readWork(readAtom).user) {
-        if (
-          !hasSource(item, "widget") ||
-          questionEntry(item)?.all !== outcome
-        )
+        if (!hasSource(item, "widget") || questionEntry(item)?.all !== outcome)
           continue;
         // Bulk answers reuse any already-drawn copy of a message widget (every copy
         // dispatches the same action) and materialize only those not built yet, so
@@ -159,10 +145,7 @@ export function createQuestionView({
             ? questionSource(item)
             : (elementById(item.source.id) ??
               (item.message
-                ? questionSource(
-                    item,
-                    await materializeQuestion(item, item.message),
-                  )
+                ? questionSource(item, await materializeQuestion(item, item.message))
                 : null));
         // A question answered for all at once is a widget's, which names its tag.
         const decision = decisionFor(item.source.tag);
@@ -202,9 +185,8 @@ export function createQuestionView({
       const label = capitalized(outcome);
       bulkAnswers.set(outcome, label);
       const waiting = (get          ) =>
-        get(workAtom).user.filter(
-          (item) => questionEntry(item)?.all === outcome,
-        ).length;
+        get(workAtom).user.filter((item) => questionEntry(item)?.all === outcome)
+          .length;
       registerPageControl({
         key: `blanket:${outcome}`,
         rank: PAGE_CONTROL_RANK.blanket,
@@ -247,8 +229,7 @@ export function createQuestionView({
     if (!held || held === document.body) return null;
     const record = questionIn(get, held);
     if (!record) return null;
-    if (readWork(get).unanswered.some((item) => item.id === record.id))
-      return record;
+    if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
     // An answered question is the current location only on an explicit review route: the question element,
     // or chrome that stands for it from outside it, as an On card, a margin entry, a thread's view
     // or a control on a widget in its reply does. A widget host can be the document's retargeted focus without being the
@@ -294,11 +275,7 @@ export function createQuestionView({
   // scopes still own their local mechanics.
   // The shared arrival owns focus and its temporary tab stop. The question view owns which node
   // means being here, including the visible answering control of a boxless question.
-  function arrivalFocus(
-    record      ,
-    review          = false,
-    scope                 ,
-  ) {
+  function arrivalFocus(record      , review          = false, scope                 ) {
     const item = questionNode(record, scope);
     const source = questionSource(record, scope);
     if (!item) return null;

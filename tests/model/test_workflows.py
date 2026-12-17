@@ -616,9 +616,7 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
     def on_me() -> tuple[list[str], str | None]:
         state = state_json(page_dir, "--all")
         [record] = [
-            item
-            for item in state["questions"]
-            if item["id"] == "widget:thread-region"
+            item for item in state["questions"] if item["id"] == "widget:thread-region"
         ]
         assert record["state"] == "waiting"
         return [row["id"] for row in state["on_lists"]["on_user"]], record["next_actor"]
@@ -936,9 +934,7 @@ def test_served_workflows_list_the_strongest_first():
         (
             [
                 workflow("work", 1, "running"),
-                workflow(
-                    "back", 2, "waiting", "handed_back", task=handed_back["id"]
-                ),
+                workflow("back", 2, "waiting", "handed_back", task=handed_back["id"]),
             ],
             ["back", "work"],
         ),
@@ -1256,8 +1252,7 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
         if record["source"]["kind"] == "update"
     } == {message["id"]: "user"}
     assert {
-        item["input"]: (item["task"], item["reason"])
-        for item in failed["workflows"]
+        item["input"]: (item["task"], item["reason"]) for item in failed["workflows"]
     } == {
         picked["id"]: (message["id"], "handed_back"),
         message["id"]: (message["id"], "handed_back"),

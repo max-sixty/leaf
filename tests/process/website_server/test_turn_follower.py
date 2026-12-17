@@ -597,9 +597,7 @@ def test_an_invalid_source_still_releases_a_finished_website_turn(page_dir):
     assert claim["turn"] == "app-server-turn"
     assert claim["turn_closed"] is not None
     assert handed_over(page_dir).get("ts") is not None
-    assert [answer["input"] for answer in owed_answers(page_dir)] == [
-        comment["id"]
-    ]
+    assert [answer["input"] for answer in owed_answers(page_dir)] == [comment["id"]]
 
 
 def test_a_turn_that_leaves_its_page_unopenable_still_closes_and_fails_its_move(

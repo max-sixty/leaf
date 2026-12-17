@@ -628,7 +628,9 @@ def test_a_plan_step_stands_where_its_task_does_past_the_turn_that_started_it(
     stands past the turn's end as the agent's word, under the line it last said."""
     promise = written(leaf("task", "create", claimed, "page", "--title", "Cut it"))
     written(
-        leaf("task", "status", claimed, promise["id"], "running", "--text", "Cutting it")
+        leaf(
+            "task", "status", claimed, promise["id"], "running", "--text", "Cutting it"
+        )
     )
     written(
         leaf(
@@ -703,9 +705,13 @@ def test_the_door_refuses_a_task_off_the_page_and_an_outcome_twice(page_dir):
     )
     assert threaded["subject"] == {"kind": "thread", "id": comment["id"]}
 
-    promise = written(leaf("task", "create", page_dir, "page", "--title", "Look into it"))
+    promise = written(
+        leaf("task", "create", page_dir, "page", "--title", "Look into it")
+    )
     written(
-        leaf("task", "status", page_dir, promise["id"], "dropped", "--text", "not needed")
+        leaf(
+            "task", "status", page_dir, promise["id"], "dropped", "--text", "not needed"
+        )
     )
     again = leaf("task", "status", page_dir, promise["id"], "done")
     assert again.exit_code != 0
@@ -1322,7 +1328,9 @@ def test_any_agent_session_can_end_a_task_another_started(task_log):
     append, log = task_log
     promise = append("task", session="opener", subject={"kind": "page"}, title="Plan")
     append("start", session="worker", item=promise["id"], text="Working")
-    completed = append("task_status", session="third", item=promise["id"], state="failed")
+    completed = append(
+        "task_status", session="third", item=promise["id"], state="failed"
+    )
     [ended] = task_records.TaskReading(log).promises
     assert (ended["state"], ended["outcome"]) == ("ended", "failed")
     assert ended["end"]["event"]["id"] == completed["id"]
@@ -1376,15 +1384,25 @@ def test_a_widget_task_stands_on_any_live_widget_and_ends_with_task_status(
         WORK_PAGE.replace("<title>t</title>", "<title>t · v2</title>")
     )
     assert stamp(page_dir, "Elsewhere").exit_code == 0
-    assert [item["id"] for item in open_promises(state_json(page_dir))] == [promise["id"]]
+    assert [item["id"] for item in open_promises(state_json(page_dir))] == [
+        promise["id"]
+    ]
     (page_dir / "index.html").write_text(FLOW_PAGE)
     dropped = stamp(page_dir, "Card gone")
     assert dropped.exit_code == 0, dropped.output
-    assert [item["id"] for item in open_promises(state_json(page_dir))] == [promise["id"]]
+    assert [item["id"] for item in open_promises(state_json(page_dir))] == [
+        promise["id"]
+    ]
 
     done = written(
         leaf(
-            "task", "status", page_dir, promise["id"], "done", "--text", "Rollout checked"
+            "task",
+            "status",
+            page_dir,
+            promise["id"],
+            "done",
+            "--text",
+            "Rollout checked",
         )
     )
     assert (done["kind"], done["item"], done["state"], done["detail"]) == (
@@ -1396,7 +1414,9 @@ def test_a_widget_task_stands_on_any_live_widget_and_ends_with_task_status(
     assert open_promises(state_json(page_dir)) == []
     ended = {
         item["id"]: item
-        for item in task_records.TaskReading(events_model.read_events(page_dir)).promises
+        for item in task_records.TaskReading(
+            events_model.read_events(page_dir)
+        ).promises
     }[promise["id"]]
     assert (ended["state"], ended["outcome"], ended["end"]["detail"]) == (
         "ended",
@@ -1491,7 +1511,9 @@ def test_idle_refuses_over_an_open_task(page_dir):
     assert f"1 open task: {promise['id']} (Add a glossary)" in refused.output
     assert "leaf task status <page> <id> done" in refused.output
     written(
-        leaf("task", "status", page_dir, promise["id"], "dropped", "--text", "not needed")
+        leaf(
+            "task", "status", page_dir, promise["id"], "dropped", "--text", "not needed"
+        )
     )
     written(leaf("page", "close", page_dir))
 

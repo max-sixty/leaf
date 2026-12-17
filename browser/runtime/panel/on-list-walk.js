@@ -555,8 +555,7 @@ export function createOnListWalk({
       // to send again there, are one stop: the user standing there is on the first of
       // them, and the next press goes on past the place.
       const at =
-        (stop.kind === "question" &&
-          questionPlace(stop.question, inventory).node) ||
+        (stop.kind === "question" && questionPlace(stop.question, inventory).node) ||
         stop.key;
       if (listed.has(at)) continue;
       listed.add(at);

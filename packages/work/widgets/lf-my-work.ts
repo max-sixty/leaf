@@ -16,12 +16,7 @@ import {
   type Inline,
 } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
-import {
-  agentName,
-  answerWords,
-  nameOf,
-  readWork,
-} from "/runtime/widget-api.js";
+import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
 import { gatingTasks, outline } from "./plan.js";
 
 // What waits on the user: a question, or a task handed back to send again.

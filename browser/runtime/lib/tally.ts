@@ -19,10 +19,7 @@ import type { ServedQuestion, ServedTask } from "../../types/contract.js";
 
 type Standing = Pick<ServedQuestion | ServedTask, "state" | "next_actor">;
 
-export function tally(
-  held: readonly Standing[],
-  user?: readonly Standing[],
-) {
+export function tally(held: readonly Standing[], user?: readonly Standing[]) {
   const open = held.filter((item) => item.state !== "ended");
   return {
     onUser: user

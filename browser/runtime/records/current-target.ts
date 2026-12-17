@@ -89,11 +89,7 @@ import type { WalkCursor, WalkId } from "./walk-cursor.js";
 import { seenAhead } from "../readings/scroll-containers.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
-import {
-  questionPlace,
-  questionSource,
-  readWork,
-} from "./questions/place.js";
+import { questionPlace, questionSource, readWork } from "./questions/place.js";
 import { ON_CARD } from "./questions/view-elements.js";
 import {
   byRenderedOrder,
@@ -223,9 +219,7 @@ export function questionAsked(get: AtomRead, node: Node | null | undefined) {
   const thread = threadNamed(drawnThreadId(view) ?? "", get(threadStateAtom));
   // The live open widget questions this drawing of the thread draws, in rendered order.
   const drawn = byRenderedOrder(
-    threadAskedQuestions(thread).filter(
-      (item) => questionSource(item, whole) !== null,
-    ),
+    threadAskedQuestions(thread).filter((item) => questionSource(item, whole) !== null),
     (item) => questionSource(item, whole),
   );
   return drawn[0] ?? null;

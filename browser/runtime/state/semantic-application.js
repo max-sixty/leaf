@@ -881,20 +881,17 @@ export function createSemanticApplication({
       widgets,
       projection.desired,
     );
-    const servedItems = recordIndex(
-      ready
-        ? [
-            ...normalizedQuestions(
-              view?.questions,
-              widgets,
-              document.descriptors,
-              projection.pendingWithdrawals,
-              gestureAnswers(local),
-            ),
-            ...(view?.tasks ?? []),
-          ]
-        : [],
-    );
+    const servedQuestions = ready
+      ? normalizedQuestions(
+          view?.questions,
+          widgets,
+          document.descriptors,
+          projection.pendingWithdrawals,
+          gestureAnswers(local),
+        )
+      : [];
+    const servedTasks = ready ? (view?.tasks ?? []) : [];
+    const servedItems = recordIndex([...servedQuestions, ...servedTasks]);
     // The thread a gesture stands in. A message stands in the thread that draws it,
     // under its pending id or, once the log has it, its attempt. Until one does, a
     // comment opens the thread its own id names, and a reply joins the thread holding
@@ -1011,14 +1008,16 @@ export function createSemanticApplication({
     });
     // The tasks this tab's sends open join the served inventory once it is read.
     const localRecords = ready ? sends.records : [];
-    const items = collection([...servedItems.values(), ...localRecords]);
+    const tasks = [...servedTasks, ...localRecords];
+    const items = collection([...servedQuestions, ...tasks]);
     const recordsById = recordIndex(items.all);
     const threads = readThreadRecords(
       obligated,
       document,
       widgets,
       workflows,
-      items.all,
+      servedQuestions,
+      tasks,
       markingRead,
       ready,
     );

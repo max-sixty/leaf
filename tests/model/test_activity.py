@@ -147,9 +147,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     # The agent reading names each owed answer by its record's id beside the answer;
     # the move itself is listed once.
     [move] = owed(agent_state)
-    assert [item["id"] for item in agent_activity["answers"]] == [
-        move["task"]
-    ]
+    assert [item["id"] for item in agent_activity["answers"]] == [move["task"]]
     assert move["subject"] == {"kind": "thread", "id": comment["id"]}
     assert "acknowledgments" not in page_state(claimed)["browser"]
     *_, pickup = (e for e in events_model.read_events(claimed) if e["kind"] == "pickup")
@@ -877,7 +875,15 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert (
         runner.invoke(
             cli_model.cli,
-            ["task", "status", str(claimed), promise["id"], "running", "--text", "Going"],
+            [
+                "task",
+                "status",
+                str(claimed),
+                promise["id"],
+                "running",
+                "--text",
+                "Going",
+            ],
         ).exit_code
         == 0
     )

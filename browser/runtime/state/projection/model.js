@@ -283,8 +283,7 @@ export function questionValue(
 ) {
   const state = widget.state[verb];
   const spec = widget.specs.get(verb);
-  if (!state || !spec)
-    throw new Error(`Missing question value definition for ${verb}`);
+  if (!state || !spec) throw new Error(`Missing question value definition for ${verb}`);
   const recorded = (value         ) =>
     spec.record?.kind === "attribute" && Array.isArray(value)
       ? value.toSorted()
@@ -326,10 +325,7 @@ const populated = (value         ) =>
    members. What the markup holds counts for nothing, since only a gesture says a
    question is answered. It is what a widget that asks says of its question where its
    class says nothing of its own (`awaits`). */
-export function holdsState(
-  widget                                     ,
-  verb        ,
-) {
+export function holdsState(widget                                     , verb        ) {
   const state = widget.state[verb];
   if (!state) return false;
   if ("units" in state) return Object.values(state.units).some((at) => at.action);

@@ -57,9 +57,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
         {"kind": "reply", "author": "user", "parent": first["id"], "text": "B"},
     )
     state = state_json(page_dir)
-    [record] = [
-        item for item in state["tasks"] if item["source"]["kind"] == "update"
-    ]
+    [record] = [item for item in state["tasks"] if item["source"]["kind"] == "update"]
     assert (record["id"], record["state"], record["next_actor"]) == (
         second["id"],
         "waiting",
@@ -79,9 +77,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     answered = state_json(page_dir, "--all")
     assert answered["workflows"] == []
     assert answered["on_lists"]["on_agent"] == []
-    [done] = [
-        item for item in answered["tasks"] if item["source"]["kind"] == "update"
-    ]
+    [done] = [item for item in answered["tasks"] if item["source"]["kind"] == "update"]
     assert (done["id"], done["next_actor"]) == (record["id"], None)
     assert standing_model.answered(done)
 
@@ -99,9 +95,7 @@ def _listed_once(state) -> dict:
     stands beside an open update record the agent owes in the same thread."""
     view = state["views"]["1"]
     queues = view["on_lists"]
-    records = {
-        record["id"]: record for record in [*view["questions"], *view["tasks"]]
-    }
+    records = {record["id"]: record for record in [*view["questions"], *view["tasks"]]}
     listed = [row["id"] for row in queues["on_user"] + queues["on_agent"]]
     assert len(listed) == len(set(listed))
     assert {row["kind"] for row in queues["on_agent"]} <= {"task"}

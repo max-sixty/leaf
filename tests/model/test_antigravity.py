@@ -1131,13 +1131,17 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
 
     def standing(promise: str) -> str:
         [found] = [
-            item for item in activity_reading(page_dir)["promises"] if item["id"] == promise
+            item
+            for item in activity_reading(page_dir)["promises"]
+            if item["id"] == promise
         ]
         return found["state"]
 
     hooks_model.cmd_hook("antigravity", prompt)
     promise = tasks_model.cmd_create(page_dir, "page", "Background check")["id"]
-    tasks_model.cmd_status(page_dir, promise, "running", "Two subagents checking the PR")
+    tasks_model.cmd_status(
+        page_dir, promise, "running", "Two subagents checking the PR"
+    )
     hooks_model.cmd_hook("antigravity", stop)
     assert f"your turn left 1 item marked running: {promise}" in capsys.readouterr().out
     hooks_model.cmd_hook("antigravity", {**stop, "continuationActive": True})

@@ -52,9 +52,7 @@ export function onListTitleWith(get          , record                 )         
     // question does, and the Source of each, in the message that holds the widget where
     // an agent sent it.
     const held =
-      source.kind === "widget"
-        ? record
-        : get(workAtom).byId.get(`widget:${widget}`);
+      source.kind === "widget" ? record : get(workAtom).byId.get(`widget:${widget}`);
     const scope                          =
       held?.thread != null && held.message != null
         ? { kind: "message", thread: held.thread, message: held.message }

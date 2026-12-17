@@ -23,16 +23,9 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { standsAt } from "../readings/user-place.js";
-import {
-  answerWordsWith,
-  questionEndingWith,
-} from "../records/questions/answer.js";
+import { answerWordsWith, questionEndingWith } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
-import {
-  questionPlace,
-  workAtom,
-  readWork,
-} from "../records/questions/place.js";
+import { questionPlace, workAtom, readWork } from "../records/questions/place.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import {
   messageReading,
@@ -710,8 +703,7 @@ export function createOnListController({
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
     let answers                             = { kind: "none" };
     let discussHere = true;
-    const ending =
-      !record && item.record.state === "ended" ? itemEnding(item) : null;
+    const ending = !record && item.record.state === "ended" ? itemEnding(item) : null;
     if (ending) {
       if (card)
         answers = {

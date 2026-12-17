@@ -19,10 +19,7 @@
 
 
 
-export function tally(
-  held                     ,
-  user                      ,
-) {
+export function tally(held                     , user                      ) {
   const open = held.filter((item) => item.state !== "ended");
   return {
     onUser: user

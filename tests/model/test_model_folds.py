@@ -818,22 +818,16 @@ def test_questions_settle_one_by_one():
     assert served_promises(state) == []
     assert served_questions(state)["user"] == []
     state = add("reopen", "reopen", "user", thread="first")
-    assert [item["id"] for item in served_questions(state)["user"]] == [
-        "message:third"
-    ]
+    assert [item["id"] for item in served_questions(state)["user"]] == ["message:third"]
     state = add("undo", "unreopen", "user", undoes="reopen")
     assert served_questions(state)["user"] == []
     state = add("undo", "back", "user", undoes="close")
-    assert [item["id"] for item in served_questions(state)["user"]] == [
-        "message:third"
-    ]
+    assert [item["id"] for item in served_questions(state)["user"]] == ["message:third"]
     # A deleted message has no words, so the question it answered waits again.
     state = add("reply", "size", "user", parent="first", text="Medium")
     assert served_questions(state)["user"] == []
     state = add("edit", "unsaid", "user", message="size", text="")
-    assert [item["id"] for item in served_questions(state)["user"]] == [
-        "message:third"
-    ]
+    assert [item["id"] for item in served_questions(state)["user"]] == ["message:third"]
 
 
 def test_thread_widget_question_attention_comes_from_its_widget_without_a_prose_task():

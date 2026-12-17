@@ -319,9 +319,7 @@ def test_delivery_distinguishes_composing_an_question_from_changing_input_in_han
     assert undone in selected and changed in selected
 
 
-def test_recordless_requests_wake_without_user_questions(
-    page_dir, sessionless, capsys
-):
+def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, capsys):
     from leaf.agents.presence import read_work
     from leaf.base.files import latest_revision
 

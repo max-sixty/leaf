@@ -244,6 +244,7 @@ test("a fork's progress message is the thread's live step while its update reads
     THREAD_BOARD,
     new Map(),
     [forked],
+    [],
     [updateTask(forked, { state: "running" })],
   );
   const { working } = threadReading(record, "the agent");
@@ -268,6 +269,7 @@ test("a started update's status line says the agent's last word with its time", 
       THREAD_BOARD,
       new Map(),
       [started],
+      [],
       [updateTask(started, { state: "running" })],
     );
     const { working } = threadReading(record, "the agent");
@@ -307,6 +309,7 @@ test("a promise whose start stopped keeps its last line on the thread, no longer
       [servedThread([root], { leading: promise.id })],
       THREAD_BOARD,
       new Map(),
+      [],
       [],
       [promise],
     );
@@ -419,10 +422,14 @@ test("a thread move that owes nothing leaves an owed thread on the user alone", 
   const { threads, workflows, questions, tasks } = servedReading(
     "thread move owes nothing",
   );
-  const [held] = readThreadRecords(threads, THREAD_BOARD, new Map(), workflows, [
-    ...questions,
-    ...tasks,
-  ]);
+  const [held] = readThreadRecords(
+    threads,
+    THREAD_BOARD,
+    new Map(),
+    workflows,
+    questions,
+    tasks,
+  );
   assert.deepEqual(threadLeading(held, "Claude"), {
     turn: "user",
     state: "waiting",
@@ -481,6 +488,7 @@ test("a thread the user is still sending waits on that send", () => {
     { revision: 1, registry: {}, descriptors: new Map(), messageBodies: new Map() },
     new Map(),
     [sending],
+    [],
     [publishes],
   );
   assert.equal(held.leading, publishes);
@@ -521,6 +529,7 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
     { revision: 1, registry: {}, descriptors: new Map(), messageBodies: new Map() },
     new Map(),
     [failed, local("pending:retry")],
+    [],
     [resend],
   );
   assert.deepEqual(

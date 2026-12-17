@@ -35,10 +35,7 @@ import {
   MESSAGE_PLACES,
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import {
-  questionScope,
-  threadAskedQuestions,
-} from "../../state/questions/source.js";
+import { questionScope, threadAskedQuestions } from "../../state/questions/source.js";
 import { questionAt } from "../current-target.js";
 import { placedThread } from "./placement.js";
 
@@ -55,8 +52,7 @@ export const threadScopes = () => {
 
 // The question `thread` asks now: the first still open of those its agent's latest
 // message asks through a widget, in the order the message asks them.
-const asking = (thread                     ) =>
-  threadAskedQuestions(thread)[0] ?? null;
+const asking = (thread                     ) => threadAskedQuestions(thread)[0] ?? null;
 
 /** The scope of the question `thread` asks now (state/questions/source.ts,
  *  `questionScope`), for a drawing that answers for the thread alone, as a seat beside
@@ -72,8 +68,7 @@ export function askedQuestion(thread                     ) {
  *  thread revises no answer given in it. */
 export function threadQuestion(get          , thread                     ) {
   const question =
-    asking(thread) ||
-    (thread && questionAt(get, placedThread(get, thread.id)?.place));
+    asking(thread) || (thread && questionAt(get, placedThread(get, thread.id)?.place));
   return question ? questionScope(question.id) : null;
 }
 

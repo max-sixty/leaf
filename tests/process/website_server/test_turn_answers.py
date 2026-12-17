@@ -332,9 +332,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     assert (workflow["state"], workflow["reason"]) == ("waiting", "handed_back")
     [record] = [
         item
-        for item in state["browser"]["views"][str(state["active"]["revision"])][
-            "tasks"
-        ]
+        for item in state["browser"]["views"][str(state["active"]["revision"])]["tasks"]
         if item["id"] == workflow["task"]
     ]
     assert record["next_actor"] == "user"
@@ -492,9 +490,9 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
     assert claim is not None
     assert claim["turn"] == "app-server-turn"
     assert claim["turn_closed"] is not None
-    assert [
-        answer["input"] for answer in activity_reading(page_dir)["answers"]
-    ] == [comment["id"]]
+    assert [answer["input"] for answer in activity_reading(page_dir)["answers"]] == [
+        comment["id"]
+    ]
 
 
 @pytest.mark.parametrize("phase", ["queued", "opened", "failed"])

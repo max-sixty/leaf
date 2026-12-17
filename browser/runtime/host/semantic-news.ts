@@ -267,9 +267,7 @@ export function semanticNewsNotice(news: readonly SemanticNews[]) {
     clauses.push([failed === 1 ? NOT_ANSWERED : leafSays(`${failed} not answered`)]);
   if (questions.length)
     clauses.push([
-      leafSays(
-        questions.length === 1 ? "New On Me" : `${questions.length} new On Me`,
-      ),
+      leafSays(questions.length === 1 ? "New On Me" : `${questions.length} new On Me`),
     ]);
   if (news.some((item) => item.kind === "on_me_empty"))
     clauses.push([leafSays(NOTHING_ON_ME)]);

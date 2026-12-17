@@ -111,9 +111,6 @@ export const workAtom = pageWorkPart.atom;
 
 
 
-
-
-
 // Lists group related prompts at the same destination and place current work
 // first. Readers of counts and locations need neither the plan nor reply text.
 const listsAtom = Atom.make((get) => {

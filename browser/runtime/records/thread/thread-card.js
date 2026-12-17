@@ -338,9 +338,15 @@ function workingMessage(
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. A
   // promise's line can be user-authored, so it supplies no reply visibility evidence.
-  const work = runningLine?.detail ? runningLine : !running && !promised ? stopped : null;
+  const work = runningLine?.detail
+    ? runningLine
+    : !running && !promised
+      ? stopped
+      : null;
   const progress =
-    !work && (running || (!promised && !stopped && !stoppedPromise)) ? pending.at(-1) : null;
+    !work && (running || (!promised && !stopped && !stoppedPromise))
+      ? pending.at(-1)
+      : null;
   // Date the words being shown, rather than another message or the workflow's
   // liveness condition: the agent's last word on the item, its start's moment where a
   // promise's start is the line. So the open thread dates On it here, once, and the words

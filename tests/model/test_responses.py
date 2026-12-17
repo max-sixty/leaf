@@ -451,9 +451,9 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_task(page_d
     )
     events = events_model.read_events(page_dir)
     assert events[-1] == delivered
-    assert [promise["id"] for promise in task_records.TaskReading(events).open_promises] == [
-        promise["id"]
-    ]
+    assert [
+        promise["id"] for promise in task_records.TaskReading(events).open_promises
+    ] == [promise["id"]]
     assert thread_model.successful_replies(events, asked["id"]) == [promise]
 
     assert reply("--done", "--text", "Rebuilt it.") == delivered

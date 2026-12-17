@@ -694,8 +694,18 @@ def unfold(page: Page | FrameLocator, press=mouse_press):
 def unfold_row(page: Page | FrameLocator, press=mouse_press):
     """Stand the floating panel at its resting row with no view open above it,
     unfolding a folded panel and closing any open view (such as On Me opened by
-    unfolding, or a thread left open by an earlier send)."""
+    unfolding, or a thread left open by an earlier send). When `<lf-panel-trigger>`
+    anchors the panel (`data-lf-anchored`), closing a view folds back to the seat,
+    so close any open view first and press `.` to stand the bare row."""
     host = page.locator(PANEL)
+    if host.get_attribute("data-lf-anchored") is not None:
+        if host.get_attribute("data-lf-open") is not None:
+            press(page.locator(".lf-fp-close"))
+            expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
+        if host.get_attribute("data-lf-rest") == "mark":
+            page.locator("body").press(".")
+            expect(host).to_have_attribute("data-lf-rest", "row")
+        return
     unfold(page, press)
     if host.get_attribute("data-lf-open") is not None:
         press(page.locator(".lf-fp-close"))

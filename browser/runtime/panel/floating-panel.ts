@@ -671,10 +671,11 @@ export function createFloatingPanel({
     const leafLabel =
       anchored && leafCloses
         ? "Close"
-        : folded && !anchored
-          ? leafTarget === "user"
-            ? LEAF_PRESSES.user
-            : "Unfold Leaf"
+        : folded &&
+            (anchored
+              ? anchoredUnfoldsSelection(leafTarget, reading, get)
+              : leafTarget !== "user")
+          ? "Unfold Leaf"
           : LEAF_PRESSES[leafTarget];
     return {
       rest: folded ? "mark" : "row",
@@ -1751,8 +1752,14 @@ export function createFloatingPanel({
   // keyboard rises (panel-view.js, `entered`).
   function pressLeaf() {
     if (isPanelAnchored()) {
-      if (readRow().leafCloses) setRest("mark");
-      else openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)));
+      const row = readRow();
+      if (row.leafCloses) setRest("mark");
+      else {
+        const reading = fieldReading(getTrail().at(-1)?.thread ?? null);
+        const door = leafOpens(reading);
+        if (row.folded && anchoredUnfoldsSelection(door, reading)) setRest("row");
+        else openDoor(door);
+      }
       return;
     }
     if (isFolded()) {
@@ -1803,6 +1810,20 @@ export function createFloatingPanel({
         ),
       kept: news ? 0 : get(putAwayDraftsAtom).length,
     };
+  }
+  // While folded onto `<lf-panel-trigger>`, a page selection unfolds the bare row instead
+  // of opening Menu, unless unseen errors wait. Menu focuses its search input and clears
+  // a desktop selection; on touch it hides the selection field — the finger's only route
+  // to comment on selected words (`field-readings.ts`). On Me and Threads already keep
+  // both the selection and the field.
+  function anchoredUnfoldsSelection(
+    door: keyof typeof LEAF_PRESSES,
+    reading: ReturnType<typeof fieldReading>,
+    get?: AtomRead,
+  ): boolean {
+    return (
+      door === "menu" && reading.says === "selection" && !errorsWaiting(reading, get)
+    );
   }
   // The tab a press on the leaf opens the On view on, read from what its marks say: the
   // menu while a page mode stands (so the leaf acts as its launcher interrupt without

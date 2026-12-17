@@ -27,8 +27,9 @@
    obligation to read its discussion with it. followCurrentLocation and the
    shared keyboard ladder decide when that relationship ends. It is margin chrome:
    target, cluster and card are one place. Being elsewhere on the page, releasing the target,
-   or pressing outside that place dismisses it. Escape inside closes it beside the target;
-   Send keeps focus on its thread. The card shows
+   or pressing outside that place dismisses it, but for a card the user is writing a reply
+   in, which focus moving leaves standing (`followCurrentLocation`). Escape inside closes
+   it beside the target; Send keeps focus on its thread. The card shows
    the threads of the innermost target holding the user's place that has any (its own,
    else an enclosing one's), never those of a target inside it: a thread on an obligation's
    options shows from the options, not from the obligation (`threadEntryAt`).
@@ -1573,23 +1574,30 @@ export function createMarginProjection({
   // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
   // without a word, and where the user went is read once focus lands, or as a drop a
   // task later (dom/focus.js, `readDeparture`).
+  //
+  // A card holding the reply the user is writing stays wherever focus goes: Tab walks
+  // the page without ending that writing (records/thread/replies.js, `replyIsEditing`),
+  // and a box holding the user's words goes only on a key or press meant to put it away
+  // (dom/press.js), as the comment box and the floating panel's field do. A press away,
+  // Escape or its Close put it away.
   function followCurrentLocation() {
     awaitingRow = null;
     refreshHighlight();
     const active = focused(readAtom);
     unfoldCurrentLocation(active);
+    const selected = card.selection(readAtom);
     if (
       !active ||
       active === document.body ||
       !active.isConnected ||
       renderedUnder(active, preview()) ||
-      designModeActive()
+      designModeActive() ||
+      (previewOpen() && selected && replyIsEditing(readAtom, selected.intent.threadKey))
     )
       return;
     const row = rowOf(active);
     if (row) {
-      if (previewOpen() && row.key !== card.selection(readAtom)?.entry.key)
-        closePreview();
+      if (previewOpen() && row.key !== selected?.entry.key) closePreview();
       return;
     }
     const entry = arrivalOf(readAtom, active) && threadEntryAt(active);
@@ -1597,7 +1605,7 @@ export function createMarginProjection({
       if (previewOpen() && !inChrome(active)) closePreview();
       return;
     }
-    if (previewOpen() && card.selection(readAtom)?.entry.key === entry.key) return;
+    if (previewOpen() && selected?.entry.key === entry.key) return;
     if (byKeyboard()) accompany(active, entry);
     else if (previewOpen()) closePreview();
   }

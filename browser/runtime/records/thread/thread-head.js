@@ -26,7 +26,8 @@ const NewsNoticeSchema = Schema.Struct({ text: Schema.String, label: Schema.Stri
 export const headControls = {
   news: Schema.NullOr(NewsNoticeSchema),
   resolution: Schema.NullOr(ResolutionProps),
-  // No button before this opening offers one. Once offered, the seat stays when read.
+  // null before this opening offers one; true while unread; false once read (hidden via
+  // data-lf-unoffered).
   unread: Schema.NullOr(Schema.Boolean),
 };
 /** A thread's head as a surface that draws it apart from the thread draws it, from what
@@ -90,7 +91,7 @@ export const Resolution = Html.component({
 });
 
 // Next unread, on a head line that holds a place for it (thread-card.js, the header):
-// unoffered once no reply is left unread, so reading moves nothing beside it.
+// unoffered (`display: none`) once no reply is left unread so the title reclaims room.
 export const nextUnreadView =    (
   h           ,
   left                ,

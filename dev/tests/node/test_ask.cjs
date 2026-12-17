@@ -119,7 +119,10 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
   assert.equal(reader.id(), `control-legibility:${MODELS.antigravity}`);
 
   const subjectResult = await subject.callApi("Situation text\n\nWhat do you do?");
-  assert.equal(subjectResult.output, 'DO: Remove it.\nPASSAGE: "Keep Leaf\'s code plain."');
+  assert.equal(
+    subjectResult.output,
+    'DO: Remove it.\nPASSAGE: "Keep Leaf\'s code plain."',
+  );
   assert.deepEqual(subjectResult.tokenUsage, {
     prompt: 120,
     completion: 15,
@@ -162,7 +165,9 @@ test("EVAL_HARNESS=antigravity wires both experiments and stages images in isola
   assert.ok(readerCall.config.screenshots.startsWith(realTmp + sep));
   assert.deepEqual(readerCall.stagedFiles, ["image.png"]);
   assert.deepEqual(readerCall.stagedImageBytes, cleanBytes);
-  assert.ok(readerCall.prompt.includes(join(readerCall.config.screenshots, "image.png")));
+  assert.ok(
+    readerCall.prompt.includes(join(readerCall.config.screenshots, "image.png")),
+  );
   assert.match(readerCall.prompt, /read_file/);
   assert.equal(readerCall.prompt.includes(sourceDir), false);
   assert.doesNotMatch(readerCall.prompt, /secret-view|numbered\.png|tests\.json/);

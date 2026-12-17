@@ -123,7 +123,9 @@ async function askClaude({ model, system, prompt, images }) {
 
 async function askAntigravity({ model, system, prompt, images }) {
   const staging =
-    images.length > 0 ? await mkdtemp(join(await realpath(tmpdir()), "leaf-ask-")) : null;
+    images.length > 0
+      ? await mkdtemp(join(await realpath(tmpdir()), "leaf-ask-"))
+      : null;
   try {
     const staged = [];
     for (const [index, source] of images.entries()) {

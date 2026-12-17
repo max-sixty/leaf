@@ -25,11 +25,9 @@ from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
     LONG_PAGE,
-    all_pages_offered,
     expect_preview_words,
     open_page,
     panel_settled,
-    panel_view,
     ticked,
     told,
 )
@@ -279,9 +277,9 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     expect(thread_row_says(page, held)).to_contain_text("Still to do")
 
 
-def test_the_leaf_and_all_pages_say_the_served_activity(browser, serve, other_leaf):
-    """The served activity reaches the leaf's name, its peek and dot, and this page's
-    row in All pages, dated by the clock that wrote it. What each says for every reading
+def test_the_leaf_says_the_served_activity(browser, serve):
+    """The served activity reaches the leaf's name, its peek and dot, dated by the clock
+    that wrote it. What it says for every reading
     is `tests/runtime/activity-words.test.mjs`'s, and which reading a log and claim come
     to is `tests/model/test_activity.py`'s.
 
@@ -321,15 +319,6 @@ def test_the_leaf_and_all_pages_say_the_served_activity(browser, serve, other_le
         re.compile(r"^\s*Waiting on the shard \(just now\)\."),
     )
     expect(page.locator(LEAF)).to_have_attribute("data-lf-tone", "working")
-
-    page.locator("body").focus()
-    all_pages_offered(page)
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    this_page = page.locator(f"{panel_view('pages')} .lf-fp-page").first
-    expect(this_page).to_contain_text("This page")
-    # The row names the page; what its agent is doing is said whole on hover.
-    expect_preview_words(this_page, re.compile("\nWaiting on the shard$"))
 
 
 def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(

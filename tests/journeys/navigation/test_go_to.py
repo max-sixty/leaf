@@ -7,34 +7,30 @@ from browser.threads import open_panel_thread
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATIONS_PAGE, serve_obligations
 from render_cases_navigation import _publish
-from render_harness import PANEL, all_pages_offered, open_page, panel_view, resized
+from render_harness import PANEL, open_page, panel_view, resized
 
 from leaf.log import event_log as events_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_global_destinations_switch_from_a_covering_workspace(
-    browser, serve, live_page
-):
+def test_global_destinations_switch_from_a_covering_workspace(browser, serve):
     """An open view keeps the global Go-to addresses that can replace it."""
-    live_page("second", "A second leaf")
     url = serve_obligations(serve, comments=1)
     _publish(serve.page_dir, 2, OBLIGATIONS_PAGE, "two")
     page = open_page(browser, url)
     resized(page, 420, 800)
-    all_pages_offered(page)
 
     def view(name):
         return page.locator(panel_view(name))
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    expect(view("pages")).to_be_visible()
+    page.keyboard.press("Shift+m")
+    expect(view("queue")).to_be_visible()
 
     for key, opened, closed in (
-        ("Shift+m", "queue", "pages"),
         ("Shift+t", "threads", "queue"),
+        ("Shift+m", "queue", "threads"),
     ):
         page.keyboard.press("g")
         expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")

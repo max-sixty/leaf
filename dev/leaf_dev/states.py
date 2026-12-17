@@ -3511,46 +3511,6 @@ def versions_last_seen(page: Page) -> None:
     page.locator(".lf-fp-version").first.wait_for()
 
 
-def all_pages(page: Page) -> None:
-    """All pages with two neighbours of one title, told apart only by where their
-    sessions work. A stills server has no neighbour of its own, so its news names a
-    list of pages, which `/api/pages` answers with them."""
-    activity = PageClient(served_page.get().address).state()["activity"]
-    neighbours = [
-        {
-            "page_key": place,
-            "url": f"http://127.0.0.1:9/{place}",
-            "title": "Move Tend's agent runs into one sandbox and retire its setup",
-            "session_cwd": f"/workspace/tend.{place}",
-            "activity": {
-                **activity,
-                "presence": "here",
-                "state": "running",
-                "reason": None,
-                "next_actor": "agent",
-                "detail": "Running the sandbox suite against both harnesses",
-            },
-        }
-        for place in ("sandbox-runner", "release-notes")
-    ]
-
-    def with_neighbours(route):
-        response = route.fetch()
-        route.fulfill(response=response, json={**response.json(), "pages": "stills"})
-
-    page.route("**/api/news*", with_neighbours)
-    page.route("**/api/pages*", lambda route: route.fulfill(json=neighbours))
-    # A predicate's promise reads as a truthy answer, so the check API is imported first.
-    page.evaluate(f"""async () => {{
-        const api = await {CHECK_API};
-        window.__lfPagesOffered = () => api.pagesOffered(api.readAtom);
-    }}""")
-    page.wait_for_function("() => window.__lfPagesOffered()")
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+l")
-    page.locator(panel_view("pages")).wait_for()
-
-
 def obligation_marker_by_keyboard(page: Page) -> None:
     """An obligation's margin marker and the 1.5px warm-grey brackets it projects onto the page."""
     marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]').first
@@ -4742,7 +4702,6 @@ STATES = (
         versions_last_seen,
         region=".lf-fp-opened",
     ),
-    State("all-pages", "review-a-plan", all_pages, region=".lf-fp-opened"),
     State("plan-card-reply-long", "review-a-plan", card_reply_long),
     State("plan-card-reply-error", "review-a-plan", card_reply_error),
     State("plan-panel-reply-long", "review-a-plan", panel_reply_long),

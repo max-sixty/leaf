@@ -283,7 +283,9 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
     assert card.evaluate("el => el.__reviewIdentity") is True
     assert page.evaluate("() => getSelection().toString()") == selected
     selection_field(page).click()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(f"“{selected}”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        f"“{selected}”"
+    )
     expect(page.locator(".lf-fab-input")).to_be_focused()
 
     resized(page, 390, 900)
@@ -801,7 +803,9 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         expect(line).to_be_focused()
         expect(line).to_be_in_viewport()
         page.keyboard.press("c")
-        expect(page.locator("#lf-composer-quote")).to_contain_text(json.loads(key)[0])
+        expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+            json.loads(key)[0]
+        )
         expect(page.locator(".lf-fab-input")).to_be_focused()
         page.keyboard.press("Escape")
     # Source navigation never replaces the projection's destination identity.
@@ -913,7 +917,9 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
             == "removed_a()"
         )
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
-        expect(page.locator("#lf-composer-quote")).to_contain_text("§ b.py · file")
+        expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+            "§ b.py · file"
+        )
         page.keyboard.press("Escape")
 
     page_data_model.cmd_data_set(
@@ -1277,7 +1283,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
         select(page, (words["left"] + 1, y), (words["right"] - 1, y))
     else:
         page.locator("#source [data-lf-datum]").click(modifiers=["Alt"])
-    quote = page.locator("#lf-composer-quote")
+    quote = page.locator("#lf-anchored-comment-box-quote")
     # A whole datum is named as its widget is; only a quote carries its words.
     expect(quote).to_contain_text(
         "Original source words." if quote_anchor else "§ text document"

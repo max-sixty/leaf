@@ -1021,7 +1021,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const ChildEvent = UiSchema.TaggedEnum({
     Acted: {},
   });
-  const ChildComposer = Html.component({
+  const ChildBox = Html.component({
     name: "TestHoldReadingChild",
     model: Schema.Null,
     message: ChildMessage,
@@ -1086,7 +1086,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
                 h.button
                   .attr("data-act", "parent-reply")
                   .on("click", Message.ReleaseAndReply({ text: "optimistic-1" })),
-                ChildComposer(h, {
+                ChildBox(h, {
                   onEmit: { Acted: () => Message.Release() },
                 }),
               ),

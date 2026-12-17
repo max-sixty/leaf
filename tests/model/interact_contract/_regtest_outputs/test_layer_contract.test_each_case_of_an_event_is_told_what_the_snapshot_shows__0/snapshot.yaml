@@ -82,11 +82,11 @@
 #        when: {"required": ["about"], "properties": {"about": {"const": "design"}}}
 #        text: A design comment is about how the page looks or behaves. Its anchor's
 #              `element` is an authored element's id or, if it starts `lf-`, a part of
-#              Leaf's chrome, such as `lf-composer`. `name`, when present, is the
-#              accessible name of the control, region or picture the user clicked. Fix
-#              it in this page's source. If the behavior belongs to a package's
-#              widget, or the user asks for a wider fix, change the package and take
-#              the change into the page as the Leaf skill's
+#              Leaf's chrome, such as `lf-anchored-comment-box`. `name`, when present,
+#              is the accessible name of the control, region or picture the user
+#              clicked. Fix it in this page's source. If the behavior belongs to a
+#              package's widget, or the user asks for a wider fix, change the package
+#              and take the change into the page as the Leaf skill's
 #              `references/extending-leaf.md` says, and note the package change on the
 #              stamp. A fix to Leaf itself is the user's to raise; offer to file it
 #              (SKILL.md, "Improve Leaf through use"). Your reply names the stamped
@@ -617,14 +617,14 @@ design comment:
       text: >-
         A design comment is about how the page looks or behaves. Its anchor's `element`
         is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome,
-        such as `lf-composer`. `name`, when present, is the accessible name of the
-        control, region or picture the user clicked. Fix it in this page's source.
-        If the behavior belongs to a package's widget, or the user asks for a wider
-        fix, change the package and take the change into the page as the Leaf skill's
-        `references/extending-leaf.md` says, and note the package change on the
-        stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md,
-        "Improve Leaf through use"). Your reply names the stamped version that carries
-        the fix.
+        such as `lf-anchored-comment-box`. `name`, when present, is the accessible
+        name of the control, region or picture the user clicked. Fix it in this
+        page's source. If the behavior belongs to a package's widget, or the user
+        asks for a wider fix, change the package and take the change into the page
+        as the Leaf skill's `references/extending-leaf.md` says, and note the package
+        change on the stamp. A fix to Leaf itself is the user's to raise; offer
+        to file it (SKILL.md, "Improve Leaf through use"). Your reply names the
+        stamped version that carries the fix.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral

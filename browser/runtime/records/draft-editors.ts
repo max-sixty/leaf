@@ -70,7 +70,7 @@ type DraftHost = {
   /** Whether this host currently holds a box for `ctx` on the shown document.
    * Defaults to true when omitted. */
   holds?: (ctx: string) => boolean;
-  /** Destination for `arriveEditor` (used by composer and `watchDraft({ resume })`). */
+  /** Destination for `arriveEditor` (used by the anchored comment box and `watchDraft({ resume })`). */
   destination?: (ctx: string) => EditorDestination | null;
   /** Custom reveal route for hosts that own their own travel/opening (such as threads). */
   reveal?: (
@@ -248,7 +248,7 @@ export function findDraftHost(ctx: string): DraftHost | null {
 
 // Words put away, discarded or sent, leave nowhere to resume there: Resume writing goes
 // back to the latest place still holding words, or a destination its owner can resume
-// without words, as a drawing's composer.
+// without words, as a drawing's anchored comment box.
 export function forgetWritingPlace(ctx: string) {
   dropWritingPlace(ctx, (context) =>
     Boolean(findDraftHost(context)?.destination?.(context)?.hasContent),

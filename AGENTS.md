@@ -302,7 +302,7 @@ starts from live markup and applies standing events: never add a database,
 current-state file, per-widget replay list, or DOM attribute as a source of truth.
 Record anything current state needs from replaced versions on the log when learned so
 no current-state read parses an earlier version. User decisions survive revisions
-unless the changed element is marked `restated`; `undo` names the withdrawn gesture and
+unless the changed element is marked `restated`; `undo` names the withdrawn update and
 never deletes or negates an event. Python computes one consistent reading of the log
 (`src/AGENTS.md`) and browser `applicationState` combines authored state, the server's
 reading and unresolved tab gestures (`browser/runtime/AGENTS.md`).

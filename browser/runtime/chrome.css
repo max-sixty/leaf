@@ -4,7 +4,7 @@
    the document, the floating panel first (floating-panel.css). The boot module (leaf.js) adopts it as a
    constructed sheet, so it stands in no head node and a revision activation's head
    reconciliation never meets it. */
-/* `.lf-chrome` scopes runtime surfaces: the floating panel, composer, floating comment
+/* `.lf-chrome` scopes runtime surfaces: the floating panel, anchored comment box, floating comment
    control, live region, help, inspection paint, legend and Go-to hints. Its root stands
    last in `body` and takes no room there (below); a modal opened from an authored
    popover carries this scope with it (dom/layer-stack.js).
@@ -120,7 +120,7 @@ body [data-lf-over-item] {
    Firefox visit every element each time the mode changed. Firefox still updates every
    box of the page as the root's touch-action changes (browser/browser-support.md, "A
    root's touch-action in Firefox"). */
-html[data-lf-region-capture] {
+html[data-lf-capture-area] {
   touch-action: none;
 }
 html[data-lf-draw-mode] {
@@ -175,10 +175,10 @@ html[data-lf-draw-mode] {
     height: 0;
   }
   /* Capture paint leaves page hit tests intact; the controller owns its input. */
-  .lf-region-capture {
+  .lf-capture-area {
     position: fixed;
     inset: 0;
-    z-index: var(--lf-z-region-capture);
+    z-index: var(--lf-z-capture-area);
     pointer-events: none;
     overflow: hidden;
     color: var(--lf-ink);
@@ -191,7 +191,7 @@ html[data-lf-draw-mode] {
     outline: 1px solid var(--lf-ok);
     box-shadow: 0 0 0 100vmax var(--lf-region-dim);
   }
-  .lf-region-capture:has(> .lf-region-selection[hidden]) {
+  .lf-capture-area:has(> .lf-region-selection[hidden]) {
     background: var(--lf-region-dim);
   }
 
@@ -372,8 +372,8 @@ html[data-lf-draw-mode] {
     path {
     stroke: var(--lf-ok);
   }
-  /* Unsent ink whose composer is put away, or whose element a revision took away, stays
-     on the page dimmed, apart from the drawing the open composer carries. The user
+  /* Unsent ink whose anchored comment box is put away, or whose element a revision took away, stays
+     on the page dimmed, apart from the drawing the open anchored comment box carries. The user
      chose dimming over dashing for a draft; the user's ink stays, since
      grey ink over the page read as the page's own strikethrough. */
   .lf-drawing-mark.lf-drawing-parked path {
@@ -1402,11 +1402,11 @@ html[data-lf-draw-mode] {
     top: 0;
     transform: translate(-50%, -50%);
   }
-  /* The Target picker and Go-to sequence both give visible targets generated, prefix-free
+  /* Select mode and Go-to sequence both give visible targets generated, prefix-free
      names while their interaction stands. The face is the route itself, not a reminder
      of a predictable ordinal, so it stands only where it reads as its own target's
      (hints.js, `seatHints`). */
-  :is(.lf-target-picker-hints, .lf-go-to-hints) .lf-key-hint {
+  :is(.lf-select-mode-hints, .lf-go-to-hints) .lf-key-hint {
     min-width: 0;
     height: auto;
     padding: 0;
@@ -1414,13 +1414,13 @@ html[data-lf-draw-mode] {
     background: transparent;
     transform: translate(-50%, -50%);
   }
-  :is(.lf-target-picker-hints, .lf-go-to-hints) .lf-key-hint.lf-in {
+  :is(.lf-select-mode-hints, .lf-go-to-hints) .lf-key-hint.lf-in {
     transform: translate(-50%, 0);
   }
   /* The hint the keyboard is browsing is where the user is in this mode, so
      it wears the layer's band — cast as a shadow, since a chip in a layer nothing can
      focus has no outline state to hang it on. */
-  :is(.lf-target-picker-hints, .lf-go-to-hints) .lf-key-hint.lf-current {
+  :is(.lf-select-mode-hints, .lf-go-to-hints) .lf-key-hint.lf-current {
     font-weight: 600;
     box-shadow: var(--lf-focus-shadow);
   }
@@ -1580,7 +1580,7 @@ html[data-lf-draw-mode] {
     top: 0;
     border: 0;
   }
-  /* The target picker's keys name the legend's corners while it stands (aim.js,
+  /* Select mode's keys name the legend's corners while it stands (aim.js,
      `armChanged`). */
   .lf-legend.lf-picking .lf-legend-tag {
     visibility: hidden;

@@ -67,6 +67,6 @@ export const VERB_WRITERS = Object.fromEntries(
 // (`annotations/composing/drawing-record.js`).
 export const drawingSchema = kernel.$events.kinds.comment.record.properties.drawing;
 
-// The composer draft's format, numbering its shape as `state.Record` numbers a
+// The anchored comment box draft's format, numbering its shape as `state.Record` numbers a
 // record's.
 export const DRAFT_FORMAT = `leaf-draft/${kernel.$events.draft.since}`;

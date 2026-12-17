@@ -26,8 +26,8 @@ from render_cases_navigation import (
     NESTED_SUGGESTION,
     UNDO_PAGE,
     actions,
-    composer_quote,
-    mark_shows_beside_composer,
+    anchored_comment_box_quote,
+    mark_shows_beside_anchored_comment_box,
     pending_text,
 )
 from render_harness import (
@@ -2624,7 +2624,7 @@ def test_undo_preserves_the_independent_decision_inside_a_change(browser, serve)
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "blend-mixed")
 
 
-def test_the_composer_never_stands_on_its_own_mark(browser, serve):
+def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
     """The mark is the only thing naming the passage the box is about, so a box covering
     all of it is a box about nothing. That is not hypothetical: a restored draft reappears
     near the window's head, and the reading position puts the passage it was made on back
@@ -2649,22 +2649,25 @@ def test_the_composer_never_stands_on_its_own_mark(browser, serve):
     }""")
     page.locator("#opt-strict").click(click_count=3)
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "what did the trial actually show?")
-    assert mark_shows_beside_composer(page), (
+    write(
+        page.locator(".lf-anchored-comment-box leaf-text"),
+        "what did the trial actually show?",
+    )
+    assert mark_shows_beside_anchored_comment_box(page), (
         "the box covered the passage it just opened on"
     )
 
     page.reload()
     page.wait_for_function(
-        "() => document.querySelector('.lf-composer')?.hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box')?.hasAttribute('data-lf-open')"
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0")
-    assert mark_shows_beside_composer(page), (
+    assert mark_shows_beside_anchored_comment_box(page), (
         "the restored box came back on top of its own mark, and with the mark hidden "
         "nothing on screen says what the draft is about"
     )
-    assert not composer_quote(page)["shown"], (
-        "the mark is showing and the composer prints the passage as well"
+    assert not anchored_comment_box_quote(page)["shown"], (
+        "the mark is showing and the anchored comment box prints the passage as well"
     )
 
 
@@ -2675,21 +2678,21 @@ def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
     page.locator("#p30").click(click_count=3)
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     before = page.evaluate("""() => {
         const top = (el) => el.getBoundingClientRect().top;
-        const composer = document.querySelector('.lf-fab-bar');
+        const anchoredCommentBox = document.querySelector('.lf-fab-bar');
         const passage = document.getElementById('p30');
-        const before = { composer: top(composer), passage: top(passage) };
+        const before = { anchoredCommentBox: top(anchoredCommentBox), passage: top(passage) };
         document.scrollingElement.scrollTop += 80;
         return before;
     }""")
     page.wait_for_function(
         """before => {
-          const composer = document.querySelector('.lf-fab-bar').getBoundingClientRect().top;
+          const anchoredCommentBox = document.querySelector('.lf-fab-bar').getBoundingClientRect().top;
           const passage = document.getElementById('p30').getBoundingClientRect().top;
           return passage < before.passage
-            && composer - before.composer === passage - before.passage;
+            && anchoredCommentBox - before.anchoredCommentBox === passage - before.passage;
         }""",
         arg=before,
     )
@@ -2804,7 +2807,7 @@ def test_the_comment_field_stands_in_the_margin_beside_the_passage(browser, serv
     page.locator("#p30").click(click_count=3)
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     placed = page.evaluate("""() => {
         const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
         const touching = [...document.querySelectorAll('main p, main h1')]
@@ -2842,11 +2845,14 @@ def test_opening_the_panel_stands_down_the_field_without_losing_its_draft(
     page.locator("#p30").click(click_count=3)
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "held open across the panel opening")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    write(
+        page.locator(".lf-anchored-comment-box leaf-text"),
+        "held open across the panel opening",
+    )
     # Opening the panel's Threads takes focus into the panel.
     open_threads(page)
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     assert root_overflow(page) == 0
 
     page.locator(".lf-fp-close").click()
@@ -3125,11 +3131,13 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     page.locator("#p").click(click_count=3)
     page.locator(".lf-fab-input").click()
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box leaf-text"),
         "half-written when the version turned over",
     )
     passage = " ".join(page.locator("#p").inner_text().split())
-    assert not composer_quote(page)["shown"], "the passage is right here, and marked"
+    assert not anchored_comment_box_quote(page)["shown"], (
+        "the passage is right here, and marked"
+    )
 
     # Claude ships a version that rewrites the passage out. The page holds still — a
     # draft is mid-composition — and offers the new version in the leaf's menu, which
@@ -3146,11 +3154,11 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     panel_control(page, "latest").click()
     wait_for_revision(page, 2)
     expect(page).not_to_have_url(re.compile("/versions/"))
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_have_js_property(
         "value", "half-written when the version turned over"
     )
-    expect(page.locator("#lf-composer-quote")).to_have_text(f"“{passage}”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(f"“{passage}”")
     assert pending_text(page) == "", (
         "v2 rewrote the passage and the page marked it anyway"
     )
@@ -3160,11 +3168,11 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     # before that is a gesture the user could not have made.
     navigate(page, url)
     page.locator("#p").click(click_count=3)
-    expect(page.locator("#lf-composer-quote")).to_have_text(f"“{passage}”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(f"“{passage}”")
     expect(page.locator(".lf-fab-input")).to_have_js_property(
         "value", "half-written when the version turned over"
     )
     # The words come back; the user's keyboard does not go with them.
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    quote = composer_quote(page)
+    quote = anchored_comment_box_quote(page)
     assert quote["text"] == f"“{passage}”", f"the quote says {quote['text']!r}"

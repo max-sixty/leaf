@@ -85,7 +85,7 @@ OPENERS = {
     "page.search.open",
     "navigation.go-to.open",
     "command.reference.open",
-    "target.picker.open",
+    "select.mode.open",
 }
 SCROLLS = {"page.down", "page.up", "scroll.down", "scroll.up"}
 # Undo takes back the page's latest gesture, which the log keeps, so it runs last: a
@@ -98,7 +98,7 @@ JOURNEYS = (
     ("comment.create", ("c",)),
     ("page.search.open", ("/", "type:the", "Enter", "n", "n", "Shift+n")),
     ("command.reference.open", ("?", "ArrowDown", "ArrowDown", "End")),
-    ("target.picker.open", ("s", "ArrowDown", "ArrowDown")),
+    ("select.mode.open", ("s", "ArrowDown", "ArrowDown")),
     # Versions' Compare of the version the user last saw, by its key, its changes
     # walked, and the same keys taking the marks off.
     (

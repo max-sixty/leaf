@@ -84,7 +84,7 @@ export const submitBindings = () =>
 // the smallest window there is. Every runtime surface that paints a key it was not asked
 // for — a field's send key, the contextual key that enters it, a control's binding
 // badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
-// the user armed from a keyboard (Go-to, the target picker) is an answer, not an advert,
+// the user armed from a keyboard (Go-to, Select mode) is an answer, not an advert,
 // and draws whenever this document holds keyboard focus.
 export const advertisesKeys = (get          ) =>
   !coarsePointer.matches && get(documentHoldsKeysAtom);

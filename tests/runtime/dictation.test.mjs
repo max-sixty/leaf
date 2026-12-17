@@ -8,7 +8,7 @@ import { createDictation } from "/runtime/records/dictation.js";
  * This stand-in replaces only that boundary: the controller receives the native
  * callback shapes, while the draft and its ordinary input callback remain real.
  */
-function composer(initial = "") {
+function anchoredCommentBox(initial = "") {
   const sessions = [];
   const announcements = [];
   let value = initial;
@@ -73,7 +73,7 @@ function result(session, words, resultIndex = 0) {
 }
 
 test("dictated interim words are replaced, final words accumulate, and stop keeps the final result", () => {
-  const draft = composer("A note:");
+  const draft = anchoredCommentBox("A note:");
   const { controller } = draft;
   controller.start();
   const session = draft.sessions[0];
@@ -117,7 +117,7 @@ test("dictated interim words are replaced, final words accumulate, and stop keep
 });
 
 test("typing takes ownership of the draft and queued native events cannot replace it", () => {
-  const draft = composer();
+  const draft = anchoredCommentBox();
   draft.controller.start();
   const session = draft.sessions[0];
   session.onstart();
@@ -141,7 +141,7 @@ test("typing takes ownership of the draft and queued native events cannot replac
 
 test("native failures keep words and a retry is isolated from the previous session", () => {
   for (const error of ["not-allowed", "no-speech", "network"]) {
-    const draft = composer();
+    const draft = anchoredCommentBox();
     draft.controller.start();
     const first = draft.sessions[0];
     first.onstart();
@@ -181,7 +181,7 @@ test("native failures keep words and a retry is isolated from the previous sessi
 });
 
 test("cancel before native start ignores its eventual callbacks and permits another attempt", () => {
-  const draft = composer("Existing words");
+  const draft = anchoredCommentBox("Existing words");
   draft.controller.start();
   const session = draft.sessions[0];
   const lateStart = session.onstart;
@@ -200,7 +200,7 @@ test("cancel before native start ignores its eventual callbacks and permits anot
 
 test("constructor and native start failures leave dictation available for retry", () => {
   for (const failure of ["failConstruction", "failStart"]) {
-    const draft = composer("Existing words");
+    const draft = anchoredCommentBox("Existing words");
     draft[failure](true);
     draft.controller.start();
     assert.equal(draft.controller.phase, "idle");
@@ -214,9 +214,9 @@ test("constructor and native start failures leave dictation available for retry"
   }
 });
 
-test("starting another composer releases the microphone without losing either draft", () => {
-  const first = composer();
-  const second = composer("Another note:");
+test("starting another anchored comment box releases the microphone without losing either draft", () => {
+  const first = anchoredCommentBox();
+  const second = anchoredCommentBox("Another note:");
   first.controller.start();
   const firstSession = first.sessions[0];
   firstSession.onstart();

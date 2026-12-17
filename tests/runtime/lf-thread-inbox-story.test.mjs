@@ -4,8 +4,8 @@ import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
-  ReplyComposer,
-  StartComposer,
+  ReplyBox,
+  StartBox,
   ThreadInbox,
   TurnRow,
 } from "../../examples/developer/feature-gallery.page/widgets/lf-thread-inbox.js";
@@ -46,8 +46,8 @@ const runStory = (component, props, fn) =>
     fn(steps);
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("StartComposer restores draft on refusal unless the user typed since", () =>
-  runStory(StartComposer, { commentable: true }, (s) => {
+test("StartBox restores draft on refusal unless the user typed since", () =>
+  runStory(StartBox, { commentable: true }, (s) => {
     s.send({ _tag: "Typed", text: "First idea" }).expectNone();
     s.send({ _tag: "Submitted" })
       .emitted({ _tag: "Acted" })
@@ -68,8 +68,8 @@ test("StartComposer restores draft on refusal unless the user typed since", () =
     assert.equal(s.model.draft, "Newer idea");
   }));
 
-test("ReplyComposer keys drafts by thread so a refused reply in A never leaks into B", () =>
-  runStory(ReplyComposer, { thread: "t1", commentable: true }, (s) => {
+test("ReplyBox keys drafts by thread so a refused reply in A never leaks into B", () =>
+  runStory(ReplyBox, { thread: "t1", commentable: true }, (s) => {
     s.send({ _tag: "Typed", thread: "t1", text: "Reply for A" }).expectNone();
     s.send({ _tag: "Submitted", thread: "t1" })
       .emitted({ _tag: "Acted" })

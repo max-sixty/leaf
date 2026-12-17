@@ -579,7 +579,7 @@ def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_the_composer_rings_when_tabbed_into(request, serve, engine):
+def test_the_anchored_comment_box_rings_when_tabbed_into(request, serve, engine):
     """Tab onto a card's reply field rings the field's box, whose words the caret is
     in. Read off the screen, so the test holds whichever box draws the ring."""
     page = open_page(
@@ -1442,7 +1442,7 @@ def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, ser
 def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     """A scroller's edge fade uses `mask-image`, which clips outlines outside its
     border box. Aiming at or commenting on an overflowing scroller — where focus
-    moves into the floating composer outside it — lifts its own fade so its
+    moves into the floating anchored comment box outside it — lifts its own fade so its
     contour paints whole without stripping a nested scroller's fade."""
     long_line = "x" * 240
     paragraphs = "".join(

@@ -1,4 +1,4 @@
-/* A composer's media projection removes only the suffix its writer appended, and an
+/* An anchored comment box's media projection removes only the suffix its writer appended, and an
    image link pressed before the document's root draws Leaf's chrome keeps its own
    destination. */
 import assert from "node:assert/strict";

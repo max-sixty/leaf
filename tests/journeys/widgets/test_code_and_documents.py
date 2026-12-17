@@ -115,7 +115,7 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
 
     for line, words in ((840, "Where does this start?"), (880, "Why does it repeat?")):
         select_words(page, f"{ROWS} >> nth={line - 1}")
-        write(page.locator(".lf-composer leaf-text"), words)
+        write(page.locator(".lf-anchored-comment-box leaf-text"), words)
         with sending(page, f"the comment on line {line}"):
             page.keyboard.press("ControlOrMeta+Enter")
         page.keyboard.press("Escape")

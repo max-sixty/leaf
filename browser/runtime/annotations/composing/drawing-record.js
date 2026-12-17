@@ -1,4 +1,4 @@
-/* Compiled from drawing-record.ts by build/typescript.mjs; edit that file. */ /* The drawing payload shared by composers and the drawing controller.
+/* Compiled from drawing-record.ts by build/typescript.mjs; edit that file. */ /* The drawing payload shared by anchored comment boxes and the drawing controller.
  *
  * `strokes` are coordinates in one local frame and may run past its edges. HTML uses
  * CSS pixels; SVG uses user units; images, canvases and video use intrinsic

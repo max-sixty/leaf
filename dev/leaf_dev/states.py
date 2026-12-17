@@ -315,7 +315,7 @@ def boxed_tab_pressed_while_pinned(page: Page) -> None:
 
 
 def boxed_tab_panel_by_keyboard(page: Page) -> None:
-    """A boxed tab set's open panel focused by keyboard, ringed inside its border."""
+    """A boxed view holder's open panel focused by keyboard, ringed inside its border."""
     boxed_tab_by_keyboard(page)
     page.keyboard.press("Tab")
     expect(page.locator("#bg-tabs > lf-tab:not([hidden])")).to_be_focused()
@@ -3661,7 +3661,7 @@ def topic_contents(page: Page) -> None:
     page.locator("#bg-gallery-tabs").get_by_role(
         "tab", name="Page & layout", exact=True
     ).click()
-    page.locator("#bg-tab-set").scroll_into_view_if_needed()
+    page.locator("#bg-view-holder").scroll_into_view_if_needed()
     sample = page.locator("#bg-topic-contents")
     sample.scroll_into_view_if_needed()
     page.evaluate("document.getElementById('bg-topic-contents').ready")

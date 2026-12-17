@@ -478,7 +478,7 @@ class PageEndpoint:
         A refused key answers 401 in one shape on every route, the event door
         included. It is no judgment of what was sent, which nobody read, and it
         holds only until the browser presents the key again: opening the printed
-        link in any tab sets the cookie the next request carries. So it is never an
+        link in any view sets the cookie the next request carries. So it is never an
         event rejection, whose `final` would have the browser drop the gesture; the
         runtime keeps the gesture pending and names the link (`transport/layer-client.js`).
         """

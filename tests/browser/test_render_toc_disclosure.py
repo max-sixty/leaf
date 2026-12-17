@@ -725,7 +725,7 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
 
 def test_contents_spine_ignores_column_overrides_and_page_flow_tabs(browser, serve):
     """Overriding `.layout-column`'s start margin, or placing `lf-toc` inside a
-    `flow="page"` tab set, keeps the fixed spine at 32px from the viewport start edge."""
+    `flow="page"` view holder, keeps the fixed spine at 32px from the viewport start edge."""
     source = leaf_page(
         "overridden column page tabs",
         '<h1>Schema</h1><lf-tabs id="schemas" flow="page">'

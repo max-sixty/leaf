@@ -1,4 +1,4 @@
-/* The tab set's update as a story (`Story`, effect/ui/testing): which panel each
+/* The view holder's update as a story (`Story`, effect/ui/testing): which panel each
    press, step and reveal opens and what it asks to be done with it, when the selection
    underline travels, and what each tab says of its panel, with no page, element or
    Leaf behind them. What each Command does on a page is the browser suite's. */
@@ -384,7 +384,7 @@ function pick({ answer, icon, description }) {
   return { answer, icon, description };
 }
 
-test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
+test("Tabs badges matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({
       side: true,

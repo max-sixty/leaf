@@ -1390,7 +1390,7 @@ def test_a_widget_that_failed_soft_claims_no_room(browser, serve, source, tag):
 
 
 def test_a_tab_set_whose_module_could_not_load_shows_every_panel(browser, serve):
-    """A live page draws a tab set's first panel alone before its module upgrades it,
+    """A live page draws a view holder's first panel alone before its module upgrades it,
     and the strip the module builds is the only way to the rest. Where the module
     cannot load, no strip will come, so every panel stands under its label beside the
     widget's failure notice. Without the failure fallback the second panel stays

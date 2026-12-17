@@ -134,7 +134,7 @@ const OFFLINE_LINE =
 const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
 const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
-// only the user can end it. Opening the link in another tab sets the key this tab's
+// only the user can end it. Opening the link in another view sets the key this tab's
 // next request carries, so its pending changes send without a reload.
 const KEY_REFUSED_LINE =
   "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.";

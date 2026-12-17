@@ -1120,9 +1120,9 @@ def test_a_revision_inside_a_widgets_own_children_keeps_the_users_words_and_focu
 def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     browser, serve
 ):
-    """A tab set's module builds its strip beside the panels and reads only their labels
+    """A view holder's module builds its strip beside the panels and reads only their labels
     through its seat, so a revision that rewrites a sentence in one tab edits that
-    sentence: the tab set, the tab the user has open and the question in the other tab
+    sentence: the view holder, the tab the user has open and the question in the other tab
     are the elements they were. A revision that adds a tab changes what the strip was
     built from, and the set is rebuilt with a tab for it."""
 
@@ -1162,7 +1162,7 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     assert page.evaluate(
         "window.__tpTabs === document.getElementById('tp-views')"
         " && window.__tpStore === document.getElementById('tp-store')"
-    ), "a sentence in one tab rebuilt the tab set"
+    ), "a sentence in one tab rebuilt the view holder"
     expect(page.locator("#tp-ask-tab")).to_be_visible()
     expect(page.get_by_role("tab")).to_have_count(2)
 

@@ -122,7 +122,7 @@
  * instead (measured: Back to `#s2` after reading 3000px down landed on `#s2` at 666).
  * So every same-document traversal comes through here, through the Navigation API.
  * Where the entry's fragment names a place in another of the page's views, such as a
- * root tab set's, that view is revealed first (`mountHistory`'s `view`, views.js), and
+ * root view holder's, that view is revealed first (`mountHistory`'s `view`, views.js), and
  * the entry's record then returns the user to where they were in it. Travel takes the
  * traversal after that (`mountHistory`'s `returnToFragment`, features/anchor-travel.js)
  * where the entry's fragment still names a place the page doesn't show, such as a

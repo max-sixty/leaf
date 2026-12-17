@@ -1,4 +1,4 @@
-"""Tab sets and tabbed sections."""
+"""View holders and tabbed sections."""
 
 import re
 
@@ -17,7 +17,7 @@ from render_harness import (
 from leaf.source.render_checks import rendered
 
 
-# A live revision that puts a tab set above this one moves it 430px down the window,
+# A live revision that puts a view holder above this one moves it 430px down the window,
 # since a page read from its top keeps its top (`readings/reading-place.js`).
 @pytest.mark.shifts_unsurveyed
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_the_gallery_tab_set_uses_the_boundary_of_its_composition(
         "among-blocks": heading
         + "<aside><p>Contents</p></aside>"
         + sample
-        + "<p>This conclusion follows the tab set.</p>",
+        + "<p>This conclusion follows the view holder.</p>",
         "nested": heading + "<section>" + sample + "</section>",
     }[placement]
     embedded = placement == "nested"
@@ -83,7 +83,7 @@ def test_the_gallery_tab_set_uses_the_boundary_of_its_composition(
                 "<p>Earlier views.</p></lf-tab></lf-tabs>"
                 '<lf-tabs flow="page" id="bg-tabs">',
             ),
-            "Add an earlier tab set",
+            "Add an earlier view holder",
         )
         wait_for_revision(page, 2)
         expect(tabs).to_have_css("border-left-width", "0px")
@@ -109,7 +109,7 @@ def test_overflowing_section_tabs_reveal_and_open_their_sections(browser, serve)
     assert sample is not None
     body = (
         "<header><h1>Search rollout</h1></header>"
-        '<section id="bg-tab-set"><h2>A rollout review in a narrow column</h2>'
+        '<section id="bg-view-holder"><h2>A rollout review in a narrow column</h2>'
         + sample[0]
         + "</section>"
     )
@@ -117,7 +117,7 @@ def test_overflowing_section_tabs_reveal_and_open_their_sections(browser, serve)
     narrow = "<style>#bg-rollout-tabs { max-inline-size: 26rem; }</style>"
     page = open_page(
         browser,
-        live_url(serve(leaf_page("Rollout review", body, head=narrow))) + "#bg-tab-set",
+        live_url(serve(leaf_page("Rollout review", body, head=narrow))) + "#bg-view-holder",
     )
     resized(page, 1200, 900)
     tabs = page.locator("#bg-rollout-tabs")

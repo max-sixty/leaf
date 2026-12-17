@@ -50,27 +50,28 @@ def test_a_restarted_session_cannot_reopen_a_dead_claims_turn(
     assert renewed["turn"] != "old-turn"
 
 
-def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
+def _session_suffixes(session: str) -> list[str]:
+    """`session`'s files, each by its suffix, a record's under the name its
+    readers give it (`state.record_name`)."""
+    key = cleanup_model.session_file(session, sessions_model.SESSION_SUFFIX).stem
+    return sorted(
+        cleanup_model.record_name(path.name).removeprefix(f"{key}.")
+        for path in cleanup_model.session_file(session, "").parent.glob(f"{key}[.@]*")
+    )
+
+
+def test_a_session_keeps_its_files_only_while_something_can_read_them(
+    page_dir, tmp_path
+):
     """A session's end removes the files nothing will read again
     (`session-lifetime.md`, "A session's files"). A session that never used Leaf,
     as most sessions of a harness Leaf is installed in, ends without a file. An
-    ended session a claim still names keeps its lifecycle and lock, which that
-    claim reads. One whose page another session took keeps only a lease another
+    ended session a claim still names keeps its lifecycle and lock and drops its
+    runtime record; a suspended non-pid instance keeps `root` in its runtime
+    record. One whose page another session took keeps only a lease another
     process holds, and then nothing."""
-
-    def files(session):
-        """The session's files, each by its suffix, a record's under the name its
-        readers give it (`state.record_name`)."""
-        key = cleanup_model.session_file(session, sessions_model.SESSION_SUFFIX).stem
-        return sorted(
-            cleanup_model.record_name(path.name).removeprefix(f"{key}.")
-            for path in cleanup_model.session_file(session, "").parent.glob(
-                f"{key}[.@]*"
-            )
-        )
-
     sessions_model.end_harness_instance("never-used-leaf")
-    assert files("never-used-leaf") == []
+    assert _session_suffixes("never-used-leaf") == []
 
     record_claim(page_dir, id="released")
     sessions_model.record_hook_seen("released")
@@ -79,13 +80,13 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     held = leases_model.take_wait_lease(lease_path)
     record_claim(page_dir, id="holder")
     sessions_model.end_harness_instance("released")
-    assert files("released") == ["wait"]
+    assert _session_suffixes("released") == ["wait"]
     leases_model.release_lease(held)
     sessions_model.end_harness_instance("released")
-    assert files("released") == []
+    assert _session_suffixes("released") == []
 
     sessions_model.end_harness_instance("holder")
-    assert files("holder") == ["delivery.lock", "lifecycle"]
+    assert _session_suffixes("holder") == ["delivery.lock", "lifecycle"]
     claim_record = service_model.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
@@ -93,11 +94,70 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(page_dir):
     record_claim(page_dir, id="rooted")
     sessions_model.record_hook_seen("rooted", PLUGIN_ROOT)
     sessions_model.end_harness_instance("rooted")
-    assert files("rooted") == ["delivery.lock", "lifecycle", "runtime"]
-    assert not sessions_model.hooks_ran("rooted")
-    assert sessions_model.session_runtime("rooted") == {
+    assert _session_suffixes("rooted") == ["delivery.lock", "lifecycle"]
+    assert sessions_model.session_runtime("rooted") is None
+
+    job_dir = tmp_path / "live-job"
+    job_dir.mkdir()
+    (job_dir / "state.json").write_text('{"sessionId": "suspended"}')
+    record_claim(page_dir, id="suspended", job=str(job_dir))
+    sessions_model.record_hook_seen("suspended", PLUGIN_ROOT)
+    sessions_model.end_harness_instance("suspended")
+    assert _session_suffixes("suspended") == ["delivery.lock", "lifecycle", "runtime"]
+    assert not sessions_model.hooks_ran("suspended")
+    assert sessions_model.session_runtime("suspended") == {
         "root": str(PLUGIN_ROOT.resolve())
     }
+
+
+def test_dead_session_sweep_retires_only_unclaimed_ended_or_dead_sessions(
+    page_dir, tmp_path, dead_pid
+):
+    """`service.retire_dead_sessions` removes unclaimed ended sessions (including
+    empty-owner ones) and unclaimed sessions whose declared owner died without
+    `SessionEnd`, leaving claimed sessions, live empty-owner sessions, live-owner
+    sessions, and sessions with a newer lifecycle shape untouched."""
+    record_claim(page_dir, id="ended-later-released")
+    sessions_model.end_session("ended-later-released")
+    claims_model.remove_claim(claims_model.claim_path(page_dir))
+
+    record_claim(page_dir, id="ended-empty-owner")
+    empty_owner = sessions_model.session_record("ended-empty-owner")
+    assert empty_owner is not None
+    sessions_model.write_session({**empty_owner, "owner": {}})
+    sessions_model.end_session("ended-empty-owner")
+    claims_model.remove_claim(claims_model.claim_path(page_dir))
+
+    sessions_model.ensure_session("dead-job", {"job": str(tmp_path / "missing-job")})
+    sessions_model.prompt_turn("live-empty-owner")
+    record_claim(page_dir, id="dead-claimed", pid=dead_pid)
+
+    sessions_model.ensure_session("upgraded-session", {"pid": dead_pid})
+    newer = cleanup_model.session_file(
+        "upgraded-session", sessions_model.SESSION_SUFFIX
+    ).with_name(
+        f"{cleanup_model.session_key('upgraded-session')}"
+        f"@{sessions_model.SESSION.since + 1}.lifecycle"
+    )
+    newer.write_text('{"format": "leaf-session/future"}')
+
+    sessions_model.ensure_session("live-unclaimed", {"pid": os.getpid()})
+
+    stale = sessions_model.ensure_session("cas-moved", {"pid": dead_pid})
+    sessions_model.prompt_turn("cas-moved")
+    sessions_model.retire_if_unchanged("cas-moved", stale)
+    assert sessions_model.session_record("cas-moved") is not None
+
+    service_model.retire_dead_sessions()
+
+    assert _session_suffixes("ended-later-released") == []
+    assert _session_suffixes("ended-empty-owner") == []
+    assert _session_suffixes("dead-job") == []
+    assert "lifecycle" in _session_suffixes("live-empty-owner")
+    assert "lifecycle" in _session_suffixes("dead-claimed")
+    assert newer.exists()
+    assert sessions_model.session_record("upgraded-session") is not None
+    assert "lifecycle" in _session_suffixes("live-unclaimed")
 
 
 def test_desktop_codex_unloading_keeps_the_chat_page_owned(page_dir, native_codex_chat):

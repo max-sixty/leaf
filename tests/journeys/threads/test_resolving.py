@@ -34,7 +34,7 @@ def test_inline_resolution_moves_into_resolved_disclosure_immediately(
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": "jobs"},
+                "anchor": {"element": "jobs"},
                 "text": text,
             },
         )["id"]
@@ -46,7 +46,7 @@ def test_inline_resolution_moves_into_resolved_disclosure_immediately(
         comment("Check the later job's timing.")
         settled = comment("The access arrangements are settled.")
         append_carried_log_record(
-            serve.page_dir, {"kind": "resolve", "author": "user", "parent": settled}
+            serve.page_dir, {"kind": "resolve", "author": "user", "thread": settled}
         )
     page = open_page(request.getfixturevalue(engine), url)
     page.emulate_media(reduced_motion="no-preference")

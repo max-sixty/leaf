@@ -1023,7 +1023,7 @@ def test_a_stop_keeps_the_turn_going_only_for_owed_input(claimed, capsys):
         claimed, {"parent": asked["id"], "responds": asked["id"]}, "Because."
     )
     resolve = append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": asked["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": asked["id"]}
     )
     assert _stop(capsys) is None
     claim_record_5 = service_model.page_claim(claimed)
@@ -1059,7 +1059,7 @@ def test_a_stop_holds_for_a_request_the_user_resolved(claimed, printing, capsys)
         {
             "kind": "resolve",
             "author": "user",
-            "parent": asked["id"],
+            "thread": asked["id"],
             "attention": False,
         },
     )

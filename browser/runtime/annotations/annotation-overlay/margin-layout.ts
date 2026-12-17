@@ -293,13 +293,13 @@ function watchGeometry(geometry: Set<Element>, layer: Layer) {
 }
 
 const onSurface = (node: Node) => Boolean(closestAcross(node, SURFACES));
-// The id of the thread card a margin row opens (thread-preview.js).
+// The id of the thread card a margin row opens (margin-card.js).
 export const THREAD_CARD = "lf-margin-preview";
 // A row the user holds, which packing seats before every other (`packRow`): one under
 // the pointer, with focus in it, with its options open, or whose entry has the thread
 // card open, as that entry's disclosure relation says (margin-rail.js, `relation`). Opening options can move focus before the next layout pass;
 // the open face itself keeps its controls reachable. The card stands relative to its
-// row (thread-preview.js), so a seated row whose target moves into it would
+// row (margin-card.js), so a seated row whose target moves into it would
 // otherwise push the row down and the card the user is reading with it.
 // `optionsOpen` includes ordinary inline peers; only a requested expansion holds a seat.
 // The selector names a held row or the part inside it that holds it (`heldRows`), so

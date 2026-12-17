@@ -616,7 +616,7 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
         }"""
     )
     assert anchor["quote"] == "Move one cohort", anchor
-    assert not (anchor.get("section") or "").startswith("lf-"), anchor
+    assert not (anchor.get("element") or "").startswith("lf-"), anchor
 
 
 # The stretch of the map's spine from the "Prepare the readers" marker to the next one.
@@ -1199,7 +1199,7 @@ def test_a_route_too_long_for_its_labels_leaves_its_deepest_level_off_the_map(
                 "author": "user",
                 "revision": 1,
                 "text": text,
-                "anchor": {"section": anchor},
+                "anchor": {"element": anchor},
             },
         )
     told(page)
@@ -1458,7 +1458,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
             "author": "user",
             "revision": 2,
             "text": "Who grants the vault access?",
-            "anchor": {"section": "rotation-access"},
+            "anchor": {"element": "rotation-access"},
         },
     )
     told(page)
@@ -1545,7 +1545,7 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "p-ask"},
+            "anchor": {"element": "p-ask"},
             "obligation": True,
             "text": "Should we cut over tonight?",
         },
@@ -1555,7 +1555,7 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "p-mixed"},
+            "anchor": {"element": "p-mixed"},
             "obligation": True,
             "text": "Keep thirty days or ninety?",
         },
@@ -1565,7 +1565,7 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "p-mixed"},
+            "anchor": {"element": "p-mixed"},
             "text": "Snapshots passed last night.",
         },
         {
@@ -1574,7 +1574,7 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "p-fyi"},
+            "anchor": {"element": "p-fyi"},
             "text": "FYI: log rotation is automatic.",
         },
     ]
@@ -1649,7 +1649,7 @@ def test_quoted_on_me_threads_mark_their_exact_subsection_in_contents(browser, s
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "outer", "quote": quote},
+            "anchor": {"element": "outer", "quote": quote},
             "obligation": True,
             "text": "Keep twenty minutes?",
         },

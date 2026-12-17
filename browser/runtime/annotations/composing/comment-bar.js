@@ -777,7 +777,7 @@ const optionKeys = (h   , reactions                         ) => {
       key: "options-keys",
       props: {
         scope: {
-          scope: "response options",
+          scope: "response-options",
           title: OPTIONS_TITLE,
           stands: "over",
           rows: [

@@ -204,7 +204,7 @@ function hintMap(t, names) {
   const rows = Atom.make(hintWalkRows(state));
   const withdraw = declareKeys(
     Atom.make((get) => [
-      { scope: "go to", stands: "over", title: "Hints", rows: get(rows) },
+      { scope: "go-to", stands: "over", title: "Hints", rows: get(rows) },
     ]),
     ({ command }) => void session.pressWalk(command),
   );

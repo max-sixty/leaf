@@ -687,7 +687,7 @@ test("accepted reading order includes non-event activity and data taken in order
   stopSemantic();
 });
 
-test("one publication keeps per-input workflows and user-first thread attention", () => {
+test("one publication keeps per-input workflows and the user-first record leading a thread", () => {
   const app = setup();
   const reading = state(2);
   reading.browser.views[1].thread.threads = [
@@ -709,7 +709,7 @@ test("one publication keeps per-input workflows and user-first thread attention"
           text: "Second",
         },
       ],
-      { attention: "message:root" },
+      { leading: "message:root" },
     ),
   ];
   // A question the user owes in the thread speaks for it, ahead of the agent's work.
@@ -728,7 +728,7 @@ test("one publication keeps per-input workflows and user-first thread attention"
       ["newer", "second-work"],
     ],
   );
-  assert.deepEqual(thread.attention, asked);
+  assert.deepEqual(thread.leading, asked);
   assert.equal(thread.workflows.length, 2);
   app.enqueue(
     { kind: "reply", parent: "root", attempt: "local", text: "Third", revision: 1 },
@@ -746,7 +746,7 @@ test("one publication keeps per-input workflows and user-first thread attention"
     ],
   );
   assert.equal(sent.msgs[2].workflows[0].local, true);
-  assert.deepEqual(sent.attention, thread.attention);
+  assert.deepEqual(sent.leading, thread.leading);
 });
 
 test("every thread gesture the ledger holds names the thread it stands in", () => {
@@ -773,7 +773,7 @@ test("every thread gesture the ledger holds names the thread it stands in", () =
     { kind: "reply", parent: "root", attempt: "say", text: "Second", revision: 1 },
     reaction,
     { kind: "edit", message: "root", attempt: "rewrite", text: "First, again" },
-    { kind: "resolve", parent: "root", attempt: "close" },
+    { kind: "resolve", thread: "root", attempt: "close" },
   ])
     assert.deepEqual(gestured(gesture), ["root"], gesture.kind);
   assert.deepEqual(
@@ -783,9 +783,9 @@ test("every thread gesture the ledger holds names the thread it stands in", () =
   assert.deepEqual(gestured(action("move")), []);
 });
 
-test("an answer concerns the thread it closes from the reading that logs it", () => {
+test("an answer concerns the thread it resolves from the reading that logs it", () => {
   // A page suggestion that answers a thread stands in no thread, so accepting it draws
-  // nothing there until the log closes the thread. The reading that does files the
+  // nothing there until the log resolves the thread. The reading that does files the
   // acceptance under that thread, and the news the thread holds back shows with it.
   const app = createSemanticApplication({ registry });
   app.identify(1);
@@ -869,7 +869,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
     Object.keys(send).sort(),
     [...Object.keys(servedWorkflow()), "local", "launching"].sort(),
   );
-  for (const event of [action("move"), { kind: "resolve", parent: "root" }]) {
+  for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();
     other.enqueue({ ...event, attempt: "other" }, "now");
     assert.deepEqual(other.peek().effective.workflows, []);
@@ -1406,12 +1406,12 @@ for (const resolved of [null, { author: "user" }]) {
     const accepted = state(2);
     accepted.browser.views[1].obligations = resolved ? [] : [asked];
     accepted.browser.views[1].thread.threads = [
-      servedThread([root], { resolved, attention: resolved ? null : asked.id }),
+      servedThread([root], { resolved, leading: resolved ? null : asked.id }),
     ];
     app.adopt(accepted);
     const turn = () => {
       const thread = app.peek().effective.thread.collection.threads[0];
-      return [thread.attention?.next_actor ?? null, thread.resolved];
+      return [thread.leading?.next_actor ?? null, thread.resolved];
     };
     assert.deepEqual(turn(), [owed, resolved]);
 
@@ -1517,11 +1517,11 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
     ],
   };
   answeredUndo.browser.views[1].thread.threads = [
-    servedThread([item], { attention: reopened.id }),
+    servedThread([item], { leading: reopened.id }),
   ];
   app.adopt(answeredUndo);
   const { thread, queues } = app.peek().effective;
-  assert.deepEqual(thread.collection.threads[0].attention, reopened);
+  assert.deepEqual(thread.collection.threads[0].leading, reopened);
   assert.deepEqual(
     queues.on_user.map(({ kind, id }) => [kind, id]),
     [["message", answered.id]],
@@ -1659,7 +1659,7 @@ test("a reaction root is not a spoken turn awaiting the user", () => {
   accepted.browser.views[1].thread.threads = [servedThread([root])];
 
   app.adopt(accepted);
-  assert.equal(app.peek().effective.thread.collection.threads[0].attention, null);
+  assert.equal(app.peek().effective.thread.collection.threads[0].leading, null);
 });
 
 test("a revision preserves pending delivery while replacing incompatible speculative state", () => {

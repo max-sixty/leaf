@@ -57,7 +57,7 @@ import {
   anchoringIsReady,
   captured as capturedTarget,
   resolveAnchor,
-  sectionOf,
+  elementOf,
 } from "../../readings/anchor-resolution.js";
 import { pointerAt, pressIsKeyboardActivation } from "../../base/pointer.js";
 import { pressHolds, pressRecords } from "../../dom/press.js";
@@ -353,7 +353,7 @@ export function createDrawingController({
     anchor        ,
     reference                  ,
   )          {
-    const section = sectionOf(anchor);
+    const section = elementOf(anchor);
     const sectionFrame = section && elementFrame(section);
     const placement = sectionFrame?.matrix.inverse().multiply(frame.matrix);
     const drawing          = {
@@ -651,7 +651,7 @@ export function createDrawingController({
     // Its containing widget is a travel fallback, not a place to park its ink.
     if (found?.status === "fallback") return null;
     const at = held.at;
-    const section = at && sectionOf(anchor);
+    const section = at && elementOf(anchor);
     return section
       ? { target: section, drawing: inSection(held, at), detached: true }
       : null;
@@ -712,7 +712,7 @@ export function createDrawingController({
   // nothing rather than falling through to undo a gesture the user made outside the mode:
   // the mode keeps the keys it declares while it can't run them.
   const DRAW_SAID = ["draw.mode.undo", "draw.mode.exit"].map((command) => ({
-    scope: "draw mode",
+    scope: "draw-mode",
     command,
   }));
   const drawKeys = Atom.make((get)                      => {
@@ -756,7 +756,7 @@ export function createDrawingController({
     return [
       door,
       {
-        scope: "draw mode",
+        scope: "draw-mode",
         stands: "page",
         title: "In Draw mode",
         mode: { says: "Draw", exit: "draw.mode.exit" },

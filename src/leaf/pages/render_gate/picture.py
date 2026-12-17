@@ -155,8 +155,8 @@ def _no_ink(page, comment: dict) -> str:
     """Why the runtime painted no ink for `comment`."""
     if page.evaluate("document.body.dataset.annotations") == "page":
         return "this page presents its own annotations, which draw no Leaf ink"
-    section = comment["anchor"]["section"]
+    element = comment["anchor"]["element"]
     window = "x".join(map(str, comment["drawing"]["viewport"]))
     return (
-        f"its element #{section} does not resolve on r{comment['revision']} at {window}"
+        f"its element #{element} does not resolve on r{comment['revision']} at {window}"
     )

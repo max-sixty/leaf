@@ -53,12 +53,14 @@ user is in it (`panel/page-keys/command-reference.ts`).
 
 Leaf determines the user's current key scopes by starting at the focused element and
 walking up its DOM ancestors: each element with `data-lf-key-scope` lists the scopes
-active there, ordered from nearest to farthest (`key-location.ts`). Because scopes follow
-the DOM tree, a thread rendered in the margin, the panel, or a widget inherits whatever
-scopes surround it, and moving focus notifies only the scopes entered or left. When one
-logical scope appears in several places (such as a question whose number keys work from
-its thread, its On Me card, and the authored group around the widget), each of those
-elements names that scope in `data-lf-key-scope`.
+active there, ordered from nearest to farthest (`key-location.ts`). The names in the
+list are separated by spaces, so each scope's name is one word, such as `draw-mode`. The
+type check refuses a place named with a space (`key-reading.ts`, `PLACES`). Because
+scopes follow the DOM tree, a thread rendered in the margin, the panel, or a widget
+inherits whatever scopes surround it, and moving focus notifies only the scopes entered
+or left. When one logical scope appears in several places (such as a question whose
+number keys work from its thread, its On Me card, and the authored group around the
+widget), each of those elements names that scope in `data-lf-key-scope`.
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a
 slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-reading.ts`'s

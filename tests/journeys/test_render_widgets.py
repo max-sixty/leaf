@@ -1257,7 +1257,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         for event in reversed(events_model.read_events(serve.page_dir))
         if event["kind"] == "comment" and event.get("emoji")
     )
-    assert reaction["anchor"]["section"] == owner
+    assert reaction["anchor"]["element"] == owner
     assert reaction["anchor"]["datum"] == datum
     assert reaction["anchor"]["value"] == value
 
@@ -1520,7 +1520,7 @@ body { font-family: system-ui, sans-serif; }
         if event["kind"] == "comment"
     )
     # The receipt stands in a card the page's script drew, which carries an id.
-    assert comment["anchor"]["section"] == "format-banner-1"
+    assert comment["anchor"]["element"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
     logged_comment = next(
         event

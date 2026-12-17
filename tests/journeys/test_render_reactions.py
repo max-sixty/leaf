@@ -41,7 +41,7 @@ def test_a_target_hint_opens_comment_and_a_reaction_leaves_only_its_thread_marke
     with sending(page, "the 🎯 reaction"):
         page.keyboard.press("Space")
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert sent["emoji"] == "🎯" and sent["anchor"] == {"section": "prose"}
+    assert sent["emoji"] == "🎯" and sent["anchor"] == {"element": "prose"}
     shown = painted(page, ["prose"])
     assert shown["washed"] == "", shown
     expect(page.locator("#prose")).to_be_focused()

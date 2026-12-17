@@ -473,7 +473,7 @@ export function createFieldController({
 
   // Reopen (`R`) at a resolved thread's field end: shows its key cap only while focus
   // stands in the panel so a resolved margin card elsewhere doesn't claim `R`, and routes
-  // clicks through the panel's settlement handler so notices, Undo, and refusal recovery
+  // clicks through the panel's resolution handler so notices, Undo, and refusal recovery
   // work identically from anywhere or on touch.
   const reopenPress = (id        , key        , get          )           => ({
     word: actionName(REOPEN_THREAD.action),
@@ -575,7 +575,7 @@ export function createFieldController({
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = drawn.resolved
       ? settled
-      : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
+      : drawn.leading && datedWords(drawn.leading.word, drawn.leading.since);
     return word ? hint(voicedNodes, word) : null;
   }
 

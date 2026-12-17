@@ -47,7 +47,7 @@ def test_returning_to_a_hidden_tab_reveals_held_and_refreshed_replies(browser, s
     motion = "no-preference"
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Keep this discussion open.", {"section": "how-store"}
+        serve.page_dir, "Keep this discussion open.", {"element": "how-store"}
     )
     page = open_page(browser, url)
     page.emulate_media(reduced_motion=motion)
@@ -247,8 +247,8 @@ def test_live_agent_reply_unfolds_smoothly_and_reopening_pending_thread_does_not
     violations, and switching back to a thread whose own send is still pending
     (`aria-busy="true"`) draws it at rest without replaying entry motion."""
     url = serve(PANEL_PAGE)
-    first = panel_comment(serve.page_dir, "First thread.", {"section": "h-how"})
-    second = panel_comment(serve.page_dir, "Second thread.", {"section": "how-store"})
+    first = panel_comment(serve.page_dir, "First thread.", {"element": "h-how"})
+    second = panel_comment(serve.page_dir, "Second thread.", {"element": "how-store"})
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="no-preference")
 
@@ -313,7 +313,7 @@ def test_live_agent_reply_unfolds_smoothly_and_reopening_pending_thread_does_not
 def test_undoing_a_sent_reply_removes_it_and_returns_its_words(browser, serve):
     """Undoing a sent reply removes the message and returns its words to the reply box."""
     url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, "Root turn.", {"section": "h-how"})
+    root = panel_comment(serve.page_dir, "Root turn.", {"element": "h-how"})
     page = open_page(browser, url)
     open_panel_thread(page, root)
     editor = page.locator(PANEL_REPLY)
@@ -338,7 +338,7 @@ def test_tall_live_agent_reply_in_narrow_card_unfolds_without_shift_violations(
     """A tall live agent reply in a narrow margin card widens, reaches the viewport foot,
     and clamps into a scrolling transcript across multi-frame `unfoldBlock` cleanly."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Short.", {"section": "h-how"})
+    root = panel_comment(serve.page_dir, "Short.", {"element": "h-how"})
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -375,7 +375,7 @@ def test_revealing_held_news_in_a_capped_card_scrolls_without_jumping_the_card(
     settled height so the card holds its top and height while the transcript scrolls."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Opening question on a capped card.", {"section": "how-store"}
+        serve.page_dir, "Opening question on a capped card.", {"element": "how-store"}
     )
     for i in range(6):
         append_agent_reply(

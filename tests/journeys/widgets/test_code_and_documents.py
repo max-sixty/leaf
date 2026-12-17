@@ -165,7 +165,7 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
             "revision": 1,
             "text": "Is line 7 right?",
             "anchor": {
-                "section": "doc-2",
+                "element": "doc-2",
                 "datum": "document",
                 "identity": "document",
                 "source": "text-2",

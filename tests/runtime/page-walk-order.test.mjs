@@ -198,9 +198,9 @@ test("a thread on another thread's message keeps its order whether or not it is 
   document.body.innerHTML =
     '<main><p id="on-page">Page</p></main><div class="lf-chrome"><section id="in-reply">Reply widget</section></div>';
   const threads = [
-    { id: "on-page", anchor: { section: "on-page" } },
+    { id: "on-page", anchor: { element: "on-page" } },
     { id: "general", anchor: null },
-    { id: "on-reply", anchor: { section: "in-reply" } },
+    { id: "on-reply", anchor: { element: "in-reply" } },
   ];
   const order = () =>
     byRenderedOrder(threads, (thread) => resolveThreadPlace(readAtom, thread)).map(

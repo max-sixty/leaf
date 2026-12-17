@@ -136,7 +136,7 @@ def test_a_press_away_ends_a_reply_s_composition(browser, serve):
     # A resolved thread draws its reply box only while the reply's composition lasts.
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     expect(field).to_be_visible()

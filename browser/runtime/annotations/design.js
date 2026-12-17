@@ -101,7 +101,7 @@ const Inspected = UiAtom.share(inspected.atom, { name: "Inspected" });
 // the mode closes first, its own scope being nearer, then a panel the mode's own send
 // opened, then the mode. The way in is the page's; the mode's own scope takes the
 // letter back out, nearer than the page.
-const DESIGN_EXIT = { scope: "design mode", command: "design.mode.exit" }         ;
+const DESIGN_EXIT = { scope: "design-mode", command: "design.mode.exit" }         ;
 const designScopes = (on         )                      => {
   const door           = {
     scope: "page",

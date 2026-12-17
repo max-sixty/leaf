@@ -74,7 +74,7 @@ delivery:
           result and answer with `leaf thread reply <answer.ref> <declaration> --file
           reply.md`: what changed and where it shows, in a sentence or two (or answer
           at once if no work is needed). The reply checks your saved edit and makes
-          it live before posting. The declaration says whose move your answer leaves,
+          it live before posting. The declaration says whose turn your answer leaves,
           which completing what was asked doesn't settle. `--obligation` when it
           is the user's (a decision, something to try or review before deciding,
           or an answer or permission) — puts the reply on On Me even where the decision
@@ -89,7 +89,7 @@ delivery:
         h4: >-
           Replies render as Markdown in a narrow card; keep points in short paragraphs
           or list items and fence code or markup. The thread already reaches its
-          own passage or section, so describe changes there in words and link only
+          own passage or element, so describe changes there in words and link only
           sections elsewhere as `[name](#section-id)`. Where an answer rests on
           a source, quote the whole passage it turns on, conditions included (collapse
           long passages in `<details>`).

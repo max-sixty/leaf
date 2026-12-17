@@ -1175,14 +1175,14 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
             )
     assert {p: p.read_bytes() for p in originals} == originals
 
-    # The judge receives delivered addresses as well as navigable page links.
+    # The judge receives delivered addresses and navigable page links without the reply.
     reply = f"Review the queue at {urls[main]} and the handoff at {urls[handoff]}."
     evidence = tmp_path / "judge"
 
     def inspect_judge(_cwd, instructions, *args, **kwargs):
         restored = json.loads((evidence / "restored-pages.json").read_text())["final"]
         assert set(restored) == set(urls.values())
-        assert reply in instructions
+        assert reply not in instructions
         assert all(address in instructions for address in restored.values())
         raise RuntimeError("Judge prompt inspected without invoking a model")
 
@@ -1235,6 +1235,65 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
         assert serving.read_page_state(ROOT, cleanup.state, page)["server"] is None
     shutil.rmtree(cleanup_work)
     shutil.rmtree(child_home(cleanup_work))
+
+
+def test_judge_pages_lists_only_extra_urls_without_author_reply(tmp_path, monkeypatch):
+    """Single-page restorations omit the extra-pages section and `author_reply`;
+    a primary-unserved secondary page exposes only its disposable URL."""
+    from contextlib import contextmanager
+
+    from leaf_dev import eval_pages
+
+    served = {
+        "empty": ("http://127.0.0.1:1001/", {}),
+        "same": ("http://127.0.0.1:1002/", {"http://orig/a": "http://127.0.0.1:1002/"}),
+        "extra": (
+            "http://127.0.0.1:1003/",
+            {"http://orig/b": "http://127.0.0.1:1004/"},
+        ),
+    }
+
+    @contextmanager
+    def fake_restored(saved):
+        yield served[saved["page"]]
+
+    prompts: list[str] = []
+
+    def inspect_judge(_cwd, instructions, *_args, **_kwargs):
+        prompts.append(instructions)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(eval_pages, "restored_page", fake_restored)
+    monkeypatch.setattr(eval_pages, "run_agent", inspect_judge)
+    monkeypatch.setattr(eval_pages.pane_readings, "read", lambda *_args: {})
+
+    def page(name, reply):
+        return {
+            "page": name,
+            "payload": tmp_path,
+            "condition": "leaf",
+            "author_reply": reply,
+        }
+
+    single = {"A": page("empty", "Reply A"), "B": page("same", "Reply B")}
+    assert (
+        eval_pages.judge_pages(single, {}, "Check.", {}, tmp_path / "single")["error"]
+        == "stop"
+    )
+    assert "Additional delivered pages" not in prompts[-1]
+    assert "Reply A" not in prompts[-1] and "Reply B" not in prompts[-1]
+    assert (
+        "http://127.0.0.1:1001/" in prompts[-1]
+        and "http://127.0.0.1:1002/" in prompts[-1]
+    )
+
+    extra = {"C": page("extra", "Reply C")}
+    assert (
+        eval_pages.judge_pages(extra, {}, "Check.", {}, tmp_path / "extra")["error"]
+        == "stop"
+    )
+    assert "Additional delivered pages" in prompts[-1]
+    assert "http://127.0.0.1:1004/" in prompts[-1] and "Reply C" not in prompts[-1]
 
 
 def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path):
@@ -1420,6 +1479,15 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
         {
             "event": "step_update",
             "step_update": {
+                "step_index": 1,
+                "state": "DONE",
+                "step_type": "agent_response",
+                "text_delta": "Waiting for leaf page check --render...",
+            },
+        },
+        {
+            "event": "step_update",
+            "step_update": {
                 "step_index": 2,
                 "state": "ACTIVE",
                 "step_type": "tool",
@@ -1490,7 +1558,7 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
             "result": {
                 "conversation_id": "conv-1",
                 "status": "SUCCESS",
-                "response": '{"ok": true}',
+                "response": "Waiting for leaf page check --render...Built the page.",
                 "structured_output": {"ok": True},
                 "duration_seconds": 12.5,
                 "num_turns": 1,
@@ -1530,9 +1598,13 @@ def test_antigravity_stream_normalization_and_judge_wiring(tmp_path):
         for block in rec["message"]["content"]
         if block.get("type") == "text"
     ]
-    assert text_blocks == ["Built the page."]
+    assert text_blocks == [
+        "Waiting for leaf page check --render...",
+        "Built the page.",
+    ]
     summary = trace_summary(trace)
     assert summary["completed"] is True
+    assert summary["reply"] == "Built the page."
     assert summary["input_tokens"] == 10000
     assert summary["output_tokens"] == 250
 
@@ -1710,6 +1782,7 @@ def test_antigravity_turn_streams_trace_and_judge_surfaces_stderr(
     )
     records = [json.loads(line) for line in out.read_text().splitlines()]
     assert len(records) == 1 and records[0]["type"] == "result"
+    assert records[0]["result"] == "ok"
     assert records[0]["structured_output"] == {"pass": True, "score": 1, "reason": "ok"}
     assert '"event": "result"' in err.with_suffix(".agy.jsonl").read_text()
     turn_argv = json.loads(seen.read_text())["argv"]
@@ -1823,6 +1896,7 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
     """A stale summary after `session/prompt` never starts a phantom turn, while a
     new Leaf turn starts and finishes cleanly once Leaf and the summary report idle."""
     from leaf_dev.eval_antigravity import AntigravityChild
+    from leaf_dev.traces import blocks
 
     child = AntigravityChild(
         tmp_path,
@@ -1840,41 +1914,93 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
         monkeypatch.setattr(child, "_summary_running", lambda: state["summary"])
         monkeypatch.setattr(child, "_read_woken_usage", lambda: None)
 
-        # Prompt turn finishes while summary SQLite still reports RUNNING.
+        def update(payload):
+            child._hear({"method": "session/update", "params": {"update": payload}})
+
+        def say(text):
+            update(
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": text},
+                }
+            )
+
+        def call(cid):
+            update(
+                {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": cid,
+                    "name": "run_command",
+                    "rawInput": {"CommandLine": "true"},
+                }
+            )
+
+        # Prompt turn flushes on `tool_call`, ignores interleaved `tool_call_update`,
+        # and keeps only the final block in `result` while summary stays RUNNING.
         child.pending_prompt_id = 1
-        child.turn_chunks = ["Answer"]
+        say("Checking...")
+        call("t1")
+        say("Ans")
+        update(
+            {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "t1",
+                "status": "completed",
+                "rawOutput": {"output": "", "exit_code": 0},
+            }
+        )
+        say("wer")
         child._hear({"id": 1, "result": {"stopReason": "end_turn"}})
         emitted = list(child.queue)
         child.queue.clear()
-        assert [r["type"] for r in emitted] == ["assistant", "result"]
+        assert [r["type"] for r in emitted] == [
+            "assistant",
+            "assistant",
+            "user",
+            "assistant",
+            "result",
+        ]
+        assert [b["text"] for b in blocks(emitted) if b.get("type") == "text"] == [
+            "Checking...",
+            "Answer",
+        ]
         assert emitted[-1]["result"] == "Answer"
 
         # Polling while summary stays RUNNING emits nothing without a new turn.
         child._poll_woken_state()
         assert list(child.queue) == []
 
-        # A real Leaf wake opens a turn, streams a reply, and closes back to IDLE.
+        # A real Leaf wake opens a turn, keeps only the final block in `result`,
+        # and closes back to IDLE.
         state["leaf"] = (True, "turn-2")
         child._poll_woken_state()
         assert [r["type"] for r in child.queue] == ["turn_started"]
         child.queue.clear()
-        child._hear(
-            {
-                "method": "session/update",
-                "params": {
-                    "update": {
-                        "sessionUpdate": "agent_message_chunk",
-                        "content": {"type": "text", "text": "Handled."},
-                    }
-                },
-            }
-        )
-        state["leaf"] = (False, "turn-2")
-        state["summary"] = False
+        say("Working...")
+        call("t2")
+        say("Handled.")
+        state["leaf"], state["summary"] = (False, "turn-2"), False
         child._poll_woken_state()
-        woken = list(child.queue)
-        assert [r["type"] for r in woken] == ["assistant", "result"]
-        assert woken[-1]["result"] == "Handled."
+        assert [r["type"] for r in child.queue] == [
+            "assistant",
+            "assistant",
+            "assistant",
+            "result",
+        ]
+        assert child.queue[-1]["result"] == "Handled."
+        child.queue.clear()
+
+        # A trailing tool call keeps the last flushed block once and never leaks.
+        child.pending_prompt_id = 2
+        say("Saved.")
+        call("t3")
+        child._hear({"id": 2, "result": {"stopReason": "end_turn"}})
+        assert [r["type"] for r in child.queue] == ["assistant", "assistant", "result"]
+        assert child.queue[-1]["result"] == "Saved."
+        child.queue.clear()
+        child.pending_prompt_id = 3
+        child._hear({"id": 3, "result": {"stopReason": "end_turn"}})
+        assert child.queue[-1]["result"] == ""
     finally:
         child.raw.close()
 
@@ -2304,3 +2430,226 @@ def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
             {*arms.API_KEY_VARIABLES, "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
             & set(env)
         )
+
+
+def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
+    page_dir, tmp_path
+):
+    """`comment_answer` returns edited reply text and handles `no_reply` and emoji."""
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, arrangement_eval, eval_pages
+
+    publish(page_dir)
+    sample = tmp_path / "sample"
+    sample.mkdir()
+    run = eval_pages.Run("document", ROOT, sample, tmp_path / "shots")
+
+    asked = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"}
+    )
+    reply = thread_model.post_reply(
+        page_dir, {"parent": asked["id"], "responds": asked["id"]}, "blank  text"
+    )
+    assert reply is not None
+    thread_model.cmd_edit(page_dir, reply["id"], "`finance-ops pages`")
+    run.record("comment", {"event": asked["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == (
+        "Scope?\n`finance-ops pages`"
+    )
+
+    quiet = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks"}
+    )
+    thread_model.post_reply(
+        page_dir, {"parent": quiet["id"], "responds": quiet["id"]}, None, no_reply=True
+    )
+    run.record("comment", {"event": quiet["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == ""
+
+    reacted = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Looks good"},
+    )
+    thread_model.post_reply(
+        page_dir, {"parent": reacted["id"], "responds": reacted["id"]}, None, emoji="👍"
+    )
+    run.record("comment", {"event": reacted["id"]})
+    assert arrangement_eval.comment_answer(run, "ignored", page_dir) == "Looks good\n👍"
+
+    html_run = eval_pages.Run(
+        "document", ROOT, tmp_path / "html", tmp_path / "shots", condition="html"
+    )
+    assert arrangement_eval.comment_answer(html_run, "chat reply", page_dir) == (
+        "chat reply"
+    )
+
+
+def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
+    page_dir, tmp_path, monkeypatch
+):
+    """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, arrangement_eval
+
+    publish(page_dir)
+
+    def fake_author(run, _cwd):
+        (run.directory / "stream.jsonl").write_text(
+            "".join(
+                json.dumps({"type": "eval_phase", "phase": phase})
+                + "\n"
+                + json.dumps(
+                    {
+                        "type": "result",
+                        "result": f"chat phase {phase}",
+                        "is_error": False,
+                    }
+                )
+                + "\n"
+                for phase in (1, 2, 3, 4)
+            )
+        )
+        if not run.leaf_condition:
+            for phase in (1, 2, 3, 4):
+                dest = run.directory / f"page-phase{phase}"
+                dest.mkdir()
+                (dest / "index.html").write_text(f"<p>phase {phase}</p>")
+            return
+        source = tmp_path / f"live-{run.condition}"
+        shutil.copytree(page_dir, source)
+        for phase in (1, 2):
+            shutil.copytree(source, run.directory / f"page-phase{phase}")
+        asked = append_command(
+            source,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"},
+        )
+        run.record("comment", {"event": asked["id"]})
+        reply = thread_model.post_reply(
+            source, {"parent": asked["id"], "responds": asked["id"]}, "unedited"
+        )
+        assert reply is not None
+        shutil.copytree(source, run.directory / "page-phase3")
+        thread_model.cmd_edit(source, reply["id"], "edited in phase 4")
+        shutil.copytree(source, run.directory / "page-phase4")
+
+    monkeypatch.setattr(arrangement_eval, "author", fake_author)
+    monkeypatch.setattr(arrangement_eval, "capture", lambda _run: {})
+
+    leaf_work = tmp_path / "leaf-work"
+    leaf_work.mkdir()
+    leaf_result = arrangement_eval.execute_scenario(
+        "document", ROOT, leaf_work, shots=tmp_path / "shots", condition="leaf"
+    )
+    assert "error" not in leaf_result, leaf_result.get("error")
+    assert "edited in phase 4" in leaf_result["output"]
+    assert "unedited" not in leaf_result["output"]
+
+    html_work = tmp_path / "html-work"
+    html_work.mkdir()
+    html_result = arrangement_eval.execute_scenario(
+        "document", ROOT, html_work, shots=tmp_path / "shots", condition="html"
+    )
+    assert "error" not in html_result, html_result.get("error")
+    assert "<answer>\nchat phase 3\n</answer>" in html_result["output"]
+
+
+def test_delivery_eval_reads_edited_and_wordless_replies(
+    page_dir, tmp_path, monkeypatch
+):
+    """`delivery_eval` reads folded edited text and handles `no_reply` and emoji."""
+    from contextlib import contextmanager
+
+    from interact_support import append_command, publish
+
+    from leaf.agents import thread as thread_model
+    from leaf_dev import ROOT, delivery_eval
+
+    publish(page_dir)
+    work = tmp_path / "work"
+    work.mkdir()
+    scratch_dir = tmp_path / "scratch"
+    scratch_dir.mkdir()
+    page = scratch_dir / "page"
+
+    @contextmanager
+    def fake_scratch():
+        yield scratch_dir
+
+    class FakeSession:
+        url, running, answered, heard = "http://127.0.0.1:1/", False, 1, -10.0
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def records(self, **_kwargs):
+            yield from ({}, {}, {}, {})
+
+        def note(self, _record):
+            pass
+
+    answers = [
+        ("unedited", {}, "edited delivery answer"),
+        (None, {"no_reply": True}, None),
+        (None, {"emoji": "👍"}, None),
+    ]
+    count = 0
+
+    def fake_post(_self, payload):
+        nonlocal count
+        comment = append_command(
+            page,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": payload["text"],
+            },
+        )
+        text, kwargs, edited = answers[count]
+        count += 1
+        reply = thread_model.post_reply(
+            page, {"parent": comment["id"], "responds": comment["id"]}, text, **kwargs
+        )
+        if edited is not None:
+            assert reply is not None
+            thread_model.cmd_edit(page, reply["id"], edited)
+        return comment
+
+    monkeypatch.setattr(delivery_eval, "scratch", fake_scratch)
+    monkeypatch.setattr(
+        delivery_eval, "prepare", lambda _p, _s, dst: shutil.copytree(page_dir, dst)
+    )
+    monkeypatch.setattr(delivery_eval, "LiveChild", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery_eval, "LiveSession", FakeSession)
+    monkeypatch.setattr(
+        delivery_eval,
+        "PageClient",
+        type("FakeClient", (), {"__init__": lambda self, _u: None, "post": fake_post}),
+    )
+    monkeypatch.setattr(delivery_eval, "run_leaf", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        delivery_eval,
+        "comments",
+        lambda _case: [
+            {"name": str(i + 1), "text": f"m{i}", "injection": "idle"} for i in range(3)
+        ],
+    )
+    monkeypatch.setattr(delivery_eval.time, "monotonic", lambda: 0.0)
+    monkeypatch.setattr(
+        delivery_eval, "capture_measurements", lambda *_a: {"samples": []}
+    )
+    delivered = delivery_eval.execute_scenario("idle", ROOT, work)
+    assert delivered["metadata"]["texts"]["1"] == "edited delivery answer"
+    assert delivered["metadata"]["texts"]["2"] == ""
+    assert delivered["metadata"]["texts"]["3"] == "👍"
+    assert all(delivered["metadata"]["checks"][f"replied-{i}"] for i in (1, 2, 3))

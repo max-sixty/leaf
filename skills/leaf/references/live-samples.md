@@ -67,7 +67,7 @@ script beside the template, in the same page or message, and name its id in
       "id": "service-question",
       "kind": "comment",
       "author": "user",
-      "anchor": { "section": "service-note" },
+      "anchor": { "element": "service-note" },
       "text": "Does Sunday keep the same timetable?"
     },
     {

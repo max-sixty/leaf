@@ -24,7 +24,7 @@ The transition finishes when the milestones below land (or the maintainer pauses
 
 - One Effect UI root on `<body>` (`document-root.ts`) draws the authored page and Leaf's
   chrome surfaces, retiring the mutable `mountChrome` roots (`floating-panel.ts`;
-  1a retired `input.ts`'s two, 1b `thread-preview.ts`'s). Two roots stay outside the document tree by
+  1a retired `input.ts`'s two, 1b `margin-card.ts`'s). Two roots stay outside the document tree by
   design: `<lf-age>` (`BrowserHost.defineElement`) and `primary-reader.ts:partView`
   (mounted with its own root for tooltip/shadow-root scoping; its `mountChrome`,
   `relayedKeyboard`, and `afterDraw` boundary stays).
@@ -163,7 +163,7 @@ Each document-pass stage goes in the PR that removes its last user.
   retiring `margin-projection.ts` imperative DOM writes. The margin's thread card is
   drawn under `ChromeRoot` as the margin's chrome, a feature the overlay implements
   (`annotations/margin-chrome.ts`), placed by one Mount on the card that holds its
-  placement session (`CardMount`, `thread-preview.ts`); `stands` reads the live
+  placement session (`CardMount`, `margin-card.ts`); `stands` reads the live
   inventory and window, and a route waits for the card to stand beside a row the
   margin has yet to draw; a surface puts the user on its card itself, the seat through
   `surfaceFocusTarget` and the card as it draws a margin move's thread (#9803). With thread seats and `primary-reader`,
@@ -210,7 +210,7 @@ Each document-pass stage goes in the PR that removes its last user.
     (`contributionControls`, `materializeContributionControls`,
     `createContributionControl`) goes with `paintFace`, leaving `entryFace` the one
     face.
-  - _Failure modes:_ Regressing margin card `max-height` fitting (`thread-preview.ts`
+  - _Failure modes:_ Regressing margin card `max-height` fitting (`margin-card.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
   - _Test first:_ `More`'s `aria-controls` names a labelled group; a contribution
@@ -245,7 +245,7 @@ Each document-pass stage goes in the PR that removes its last user.
     the thread, and record the reading they let go of (`left`), so an act in a batch
     reads its result before the reading catches up. One operation settles a thread as a
     press of its settlement means (`records/thread/card.ts`, `settle`): a card's press
-    and the head line's run it through `SettleThread`, which reads the panel's card and
+    and the head line's run it through `ResolutionPress`, which reads the panel's card and
     landing from `PanelThread` (`settling`), and the field end's Reopen calls it with
     the same reading. It deleted `followReading`, the trail's stored thread level, the
     panel's own settlement and its `PressedSettlement` event, and `arriveAt`.

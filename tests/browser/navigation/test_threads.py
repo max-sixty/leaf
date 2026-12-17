@@ -324,7 +324,7 @@ def test_a_tap_on_a_reply_link_to_a_missing_section_says_why(browser, serve, sur
     says why only to a resting pointer. A tap on it says why as an error, in the
     floating panel's thread on a phone and in the margin's card on a wide window."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Where did it go?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Where did it go?", {"element": "how-cap"})
     append_carried_log_record(
         serve.page_dir,
         {
@@ -990,12 +990,12 @@ def test_a_thread_walk_shows_one_thread_at_a_time(browser, serve):
     the user had left."""
     url = serve(INLINE_PAGE)
     first = panel_comment(
-        serve.page_dir, "About the bold text.", {"section": "p", "quote": "bold text"}
+        serve.page_dir, "About the bold text.", {"element": "p", "quote": "bold text"}
     )
     second = panel_comment(
         serve.page_dir,
         "About the neighbour.",
-        {"section": "p2", "quote": "neighbouring block"},
+        {"element": "p2", "quote": "neighbouring block"},
     )
     general = panel_comment(serve.page_dir, "About the whole page.")
     page = open_page(browser, url)
@@ -1103,7 +1103,7 @@ def test_a_walk_lands_on_a_thread_in_its_seat_in_view(browser, serve):
         panel_comment(
             serve.page_dir,
             f"Thread {n}. " + "These jobs can share one visit. " * 4,
-            {"section": "jobs"},
+            {"element": "jobs"},
         )
         for n in range(6)
     ]
@@ -1127,7 +1127,7 @@ def test_forced_colors_keep_inline_thread_focus_visible(browser, serve):
     its own ring, on its `::after` over what the box holds (response.css)."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(
-        serve.page_dir, "Which job should come first?", {"section": "jobs"}
+        serve.page_dir, "Which job should come first?", {"element": "jobs"}
     )
     context = browser.new_context(forced_colors="active")
     page = open_page(
@@ -1163,9 +1163,9 @@ def test_forced_colors_keep_inline_thread_focus_visible(browser, serve):
 def test_inline_thread_surface_has_room_without_focus_reflow(browser, serve):
     """Thread controls and complete messages keep their room when the reply is focused."""
     url = serve(SEATED_OBLIGATION_PAGE)
-    panel_comment(serve.page_dir, "First job note", {"section": "jobs"})
+    panel_comment(serve.page_dir, "First job note", {"element": "jobs"})
     root = panel_comment(
-        serve.page_dir, "Which job should come first?", {"section": "jobs"}
+        serve.page_dir, "Which job should come first?", {"element": "jobs"}
     )
     page = open_page(browser, url)
     thread = page.locator(f'#jobs .lf-page-thread[data-lf-thread="{root}"]')
@@ -1386,7 +1386,7 @@ def test_r_resolves_the_focused_thread_while_x_is_unbound(browser, serve):
     expect(page.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("R")
     with sending(page, "the reopen"):
         page.keyboard.press("Shift+r")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "unresolve"
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "reopen"
     expect(reopen).to_have_accessible_name("Resolve thread")
     expect(reopen).to_have_attribute("aria-keyshortcuts", "Enter Space r")
 
@@ -1429,7 +1429,7 @@ def test_r_resolves_a_thread_from_wherever_the_user_stands_in_it(browser, serve)
 
     def resolved():
         return [
-            event["parent"]
+            event["thread"]
             for event in events_model.read_events(d)
             if event["kind"] == "resolve"
         ]
@@ -1488,7 +1488,7 @@ def thread_page(serve):
                 "id": "anchor01",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": "target"},
+                "anchor": {"element": "target"},
                 "text": "About the distant passage.",
             },
             {
@@ -1688,7 +1688,7 @@ def test_back_to_a_hidden_fragment_opens_the_thread_its_entry_names(browser, ser
 
 @pytest.mark.parametrize(
     "anchor",
-    [None, {"section": "gone", "quote": "Words a revision removed."}],
+    [None, {"element": "gone", "quote": "Words a revision removed."}],
     ids=["about the page", "passage removed"],
 )
 def test_a_threads_row_and_resolve_s_move_on_are_back_steps(browser, serve, anchor):
@@ -1738,7 +1738,7 @@ def test_back_from_a_thread_opened_from_threads_returns_to_its_row(
     url = serve(LONG_PAGE)
     for n, text in enumerate(("First question?", "Second question?", "Third?"), 1):
         panel_comment(
-            serve.page_dir, text, {"section": f"p{n}", "quote": f"Paragraph {n}."}
+            serve.page_dir, text, {"element": f"p{n}", "quote": f"Paragraph {n}."}
         )
     page = open_page(request.getfixturevalue(engine), url)
     choose_threads_in_panel(page)
@@ -2129,7 +2129,7 @@ def test_thread_url_reveals_a_tab_despite_its_generated_display_fragment(
                 "id": "anchor01",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": "target"},
+                "anchor": {"element": "target"},
                 "text": "About the second view.",
             },
             {

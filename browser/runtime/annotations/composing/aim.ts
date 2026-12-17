@@ -143,8 +143,8 @@ export function createAim({
       inspected.set(null);
       return;
     }
-    const name = target.anchor.part
-      ? `${target.anchor.part} · ${designName(target.element)}`
+    const name = target.anchor.name
+      ? `${target.anchor.name} · ${designName(target.element)}`
       : designName(target.element);
     inspected.set({ name, placed: ++placements });
   }
@@ -169,7 +169,7 @@ export function createAim({
     const target =
       at && (designMode.active() ? designMode.target(at) : aimTargetAt(at));
     // A drawing's part already names where on the picture it is.
-    const point = target?.anchor.visual ? null : pointInto(target?.element, at);
+    const point = target?.anchor.part ? null : pointInto(target?.element, at);
     return target && { ...target, point };
   }
   function setAiming(on: boolean) {

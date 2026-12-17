@@ -223,13 +223,11 @@ html[data-lf-draw-mode] {
   .lf-legend {
     position: static;
   }
-  /* The mark's box, at the root for the panel's leaf. */
   :scope,
   body > div:scope {
     cursor: auto;
     user-select: none;
     -webkit-user-select: none;
-    --lf-mark-w: 16px;
     font: var(--lf-font-ui);
     color: var(--lf-ink);
     letter-spacing: normal;
@@ -265,18 +263,16 @@ html[data-lf-draw-mode] {
   /* Leaf's state is carried by the leaf rather than an anonymous traffic light. The
      mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and colour
      is state, from the same registry-owned tones the tab icon wears, as its ink. A
-     forced palette's later rule fills a list's dot in the system's text colour, and
-     forces the panel's leaf, a symbol's icon in its ink, to it by itself. */
+     forced palette's later rule fills the tab icon's tone probe (`.lf-dot`,
+     panel/page-status.js) in the system's text colour, and forces the panel's leaf, a
+     symbol's icon in its ink, to it by itself. */
   /* Ignore any `<lf-panel-trigger>` authored inside chrome (such as a thread reply). */
   lf-panel-trigger {
     display: none;
   }
 
   .lf-dot {
-    width: var(--lf-mark-w);
-    height: var(--lf-mark-w);
     background: currentColor;
-    flex: none;
   }
   /* The leaf in the panel is a symbol whose action's icon is the mark (icon-paths.js,
      `leaf`), its tone the press's (`data-lf-tone`). */

@@ -44,15 +44,13 @@
    `g G` glide what `u` and `d` move, a workspace's pane as well as the page, to its
    edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open
-   surfaces in place. Uppercase mnemonics remain named
-   global destinations: `g C` Comment field, `g T` Threads, `g M` On Me,
-   `g A` On <agent>, `g P` the searchable Page Map and `g V` Versions,
-   and one named view, `g H`, which hides or shows the annotation layer
-   (annotations/annotation-layer.js). `g T`, `g M` and `g A`
-   open the floating panel's view of that name, and `g V` its Versions, through
-   the panel's own doors (`doors`, panel/floating-panel.js), as its leaf, tabs and menu rows
-   open them; `g C` opens and focuses the panel's comment field, leaving any open
-   view or standing mode.
+   surfaces in place. Uppercase mnemonics remain named global destinations: `g C` Comment
+   field, `g T` Threads, `g M` On Me, `g A` On <agent>, `g P` the searchable Page Map and
+   `g V` Versions, and one named view, `g H`, which hides or shows the annotation layer
+   (annotations/annotation-layer.js). `g T`, `g M` and `g A` open the floating panel's
+   view of that name, and `g V` its Versions, through the panel's own doors (`doors`,
+   panel/floating-panel.js), as its leaf, tabs and menu rows open them; `g C` opens and
+   focuses the panel's comment field, leaving any open view or standing mode.
    Completing one that opens a surface leaves the user in that surface, whose own Escape
    step is the way out of it — the same step for a surface the user already had, and
    none of this sequence's to declare; completing the mnemonic again closes it.

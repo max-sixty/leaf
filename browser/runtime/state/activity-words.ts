@@ -63,11 +63,6 @@ const WORK_WORDS: Record<ServedWorkKind, string> = {
   working: "Working",
   terminal: "Waiting in the terminal",
 };
-// Updates no turn has taken in yet (`activity.py`).
-const undeliveredPhrases = (counts: Activity["counts"]) =>
-  counts.undelivered
-    ? [`${counted(counts.undelivered, "response")} owed on updates awaiting delivery`]
-    : [];
 // What the status reads off one page's server-owned `activity` before wording it:
 //
 // - `working` says the agent's turn is at work, including while held by a dialog in its
@@ -77,7 +72,7 @@ const undeliveredPhrases = (counts: Activity["counts"]) =>
 //   already sets to that ending.
 // - `work` names the step, which for a dialog in the agent's own window says the user
 //   answers it in the terminal, since nothing on the page does.
-// - `waiting` phrases the updates no turn has taken in.
+// - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
 function activityFacts(get: AtomRead, { activity }: { activity: Activity }) {
   const { counts } = activity;
   const waits = activity.reason === "terminal";
@@ -88,7 +83,9 @@ function activityFacts(get: AtomRead, { activity }: { activity: Activity }) {
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: Object.freeze(undeliveredPhrases(counts)),
+    waiting: counts.undelivered
+      ? `${counted(counts.undelivered, "response")} owed on updates awaiting delivery`
+      : "",
   });
 }
 
@@ -366,8 +363,7 @@ export function pageStatus(
   // and the disclosure holds the step proving the session is still moving.
   if (activity.observed && activity.observed !== detail)
     append(activity.observed, true);
-  if (facts.waiting.length && ["working", "ready"].includes(kind))
-    append(`${facts.waiting.join(" · ")}.`);
+  if (facts.waiting && ["working", "ready"].includes(kind)) append(`${facts.waiting}.`);
   const actionableWork = facts.waits ? activity.observed_kind : null;
   // An approval or a question the agent's own window holds is answered there, which
   // the work's words say (`activityFacts`), and the page is the one place the user may

@@ -247,6 +247,8 @@ import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
 import { MarginChrome } from "../margin-chrome.js";
+import { contents } from "../../lib/effect-helpers.js";
+
 import { syncScheduler } from "../../base/effect-runtime.js";
 import {
   resolveCard,
@@ -311,6 +313,12 @@ const isObject = (value         )                  =>
 
 
 
+
+
+
+// The margin's rail, which the margin's chrome draws after the card (`chrome`).
+
+/** The margin's chrome layer, as the card composes it with the rail. */
 
 
 
@@ -447,6 +455,8 @@ export function createMarginCard({
   drawn,
   opening,
 }
+
+
 
 
 
@@ -1700,28 +1710,41 @@ export function createMarginCard({
   });
 
   // The margin's chrome (annotations/margin-chrome.js): the card, which its thread asks
-  // the margin's growth rule as it decides (card.ts, `FloatingThread`).
-  const MarginChromeView = Html.component({
-    name: "MarginChromeView",
-    props: Schema.Struct({}),
-    model: Schema.Null,
-    message: Schema.Never,
-    reads: { card: CardProps },
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) => MarginCard(h, { key: "card", props: h.reads.card }),
-  });
+  // the margin's growth rule as it decides (card.ts, `FloatingThread`), and after it the
+  // rail (margin-rail.js), with what follows the page's readings for them (`follows`).
   // Its Subscriptions, Mounts and Commands run on the Scheduler of the context this
   // layer is built in rather than of the root that draws it, so it brings Effect UI's
   // sync Scheduler, as the widget seats' does (host/widget-seat.js, `seatLayer`): what
   // the user types in the card's reply reaches its draft in the task they type in.
-  const chrome = MarginChrome.toLayer(
-    Component.provide(
-      MarginChromeView,
-      Layer.succeed(FloatingThread, { endNewsMoves, placements }),
-    ),
-  ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
+  const chrome = (
+    rail          ,
+    follows                                                      ,
+  ) => {
+    const MarginChromeView = Html.component({
+      name: "MarginChromeView",
+      props: Schema.Struct({}),
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: { card: CardProps },
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        contents(h, [
+          MarginCard(h, { key: "card", props: h.reads.card }),
+          rail(h, { key: "rail", props: {} }),
+        ]),
+    });
+    return MarginChrome.toLayer(
+      Component.provide(
+        MarginChromeView,
+        Layer.merge(
+          Layer.succeed(FloatingThread, { endNewsMoves, placements }),
+          follows,
+        ),
+      ),
+    ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
+  };
 
   function show({
     entry,
@@ -1734,6 +1757,8 @@ export function createMarginCard({
     prepare = null,
     reader,
   }
+
+
 
 
 
@@ -1777,13 +1802,19 @@ export function createMarginCard({
         if (reader !== undefined) opening.record(selectedKey, reader);
         cardPlace.set(nextIntent);
       });
-      preparedControl = prepare ? prepare() : openerControl(readAtom);
+      preparedControl = prepare ? prepare(carryOpener) : openerControl(readAtom);
     } finally {
       preparing = false;
     }
     if (cardPlace.peek()?.threadKey !== selectedKey) return null;
+    // A control the margin has yet to show takes the user once it draws it (`prepare`).
     const liveControl = preparedControl ?? openerControl(readAtom);
-    if (carryOpener && liveControl && liveControl !== beforeControl)
+    if (
+      carryOpener &&
+      liveControl &&
+      liveControl !== beforeControl &&
+      liveControl.checkVisibility()
+    )
       focusDestination(liveControl, "return");
     // The card stands once its placement has stood it beside its row, which may be a
     // row the margin has yet to draw (`CardMount`); a thread the reading doesn't put in
@@ -1864,6 +1895,8 @@ export function createMarginCard({
     intent: placedNow,
     // The thread the card holds a place for, read through `get`.
     placeFor: (get          ) => get(cardPlace.atom)?.threadKey ?? null,
+    // The place the reading puts in the card, read through `get`.
+    placedFor: (get          ) => get(placedAtom),
     preparing: () => preparing,
     selection,
     opener: openerControl,

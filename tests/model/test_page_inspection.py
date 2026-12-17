@@ -129,13 +129,13 @@ def test_inspection_distinguishes_working_css_from_the_observed_revision(page_di
     write_revision(page_dir, 1, source.encode())
     observe_user_view(page_dir, browser_report())
     original = cmd_inspect(page_dir, 1)
-    assert original["views"]["sessions"][0]["matches_source"] is True
+    assert original["views"]["tabs"][0]["matches_source"] is True
     css.write_text("p { color: red; margin: 0; }")
     current = cmd_inspect(page_dir)
     assert current["basis"]["revision"] is None
     assert current["basis"]["source_digest"] == original["basis"]["source_digest"]
     assert current["basis"]["artifact_digest"] != original["basis"]["artifact_digest"]
-    view = current["views"]["sessions"][0]
+    view = current["views"]["tabs"][0]
     assert view["matches_source"] is False
     assert view["checks"]["matches_source"] is False
     assert view["checks"]["viewport"] == {"width": 900, "height": 700}

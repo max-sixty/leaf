@@ -418,7 +418,7 @@ entries and 128 KiB of JSON, which leaves room for request metadata under Cloudf
 limit](https://developers.cloudflare.com/workers/platform/limits/#log-size).
 `worker/src/interactions.ts` lists exactly which fields a record keeps.
 
-A record carries the session `reference`, page `route`, site `release`, tab `session`,
+A record carries the session `reference`, page `route`, site `release`, the `tab` id,
 and the ordered interaction metadata: event type, browser `observed_at` and
 `monotonic_ms`, sequence, visibility, pointer coordinates, element tags and positions,
 per-tab node ids, command ids and bindings, and response kinds and statuses. The

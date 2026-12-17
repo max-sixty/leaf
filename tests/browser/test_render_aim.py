@@ -1138,7 +1138,7 @@ ROWS_ON = """([target]) => {
   const at = document.getElementById(target).getBoundingClientRect().top;
   window.__rows ??= new Map();
   return [...document.querySelectorAll('[data-lf-margin-for]')]
-    .filter((row) => row.lfTarget?.id === target)
+    .filter((row) => row.dataset.lfMarginFor === target)
     .map((row) => {
       if (!window.__rows.has(row)) window.__rows.set(row, window.__rows.size);
       return [window.__rows.get(row), Math.round(row.getBoundingClientRect().top - at)];
@@ -1331,7 +1331,7 @@ def test_a_pointed_row_is_announced_where_it_stands_and_by_its_words(browser, se
     point_a_comment(page, "Why this line?")
     row_for = page.evaluate(
         """() => [...document.querySelectorAll('[data-lf-margin-for]')]
-          .find((host) => host.lfTarget?.id === 'whole').dataset.lfMarginFor"""
+          .find((host) => host.dataset.lfMarginFor === 'whole').dataset.lfMarginFor"""
     )
     marker = page.locator(f'[data-lf-margin-for="{row_for}"] > .lf-margin-marker')
     marker.focus()
@@ -1461,7 +1461,7 @@ def test_comments_pointed_within_one_line_share_its_row(browser, serve, case):
         # Named by the row's words as the page reads them, one cell apart from the next.
         name = page.evaluate(
             """() => [...document.querySelectorAll('[data-lf-margin-for]')]
-              .find((host) => host.lfTarget?.id === 'within')
+              .find((host) => host.dataset.lfMarginFor === 'within')
               .querySelector('.lf-margin-marker').getAttribute('aria-label')"""
         )
         assert "“Row 30 first cell Row 30" in name, name

@@ -14,12 +14,15 @@ control for scale can help them explore quickly if they can also see
 the type sizes in points that will go to the printer.
 
 For a change to an existing design, put today's version beside the
-candidates. Use the real component with its own assets and behaviour
-where possible. Hold the starting content, scale and state constant so
-differences mean what they appear to mean. Keep the controls and the
-parts being compared still as settings change. Whole pages can run in
-`<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can
-play several animations in sync.
+candidates. Put `class="lf-compare"` on the container holding side-by-side
+preview cards or candidates (`.lf-compare` in the vocabulary) so matching
+headers, captions, and previews stay level when text wraps. Use the real
+component with its own assets and behaviour where possible. Hold the
+starting content, scale and state constant so differences mean what they
+appear to mean. Keep the controls and the parts being compared still as
+settings change. Whole pages can run in `<lf-sample window>`
+(`references/live-samples.md`), and `lf-motion` can play several
+animations in sync.
 
 ## Arrange the comparison
 

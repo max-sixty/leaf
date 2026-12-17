@@ -241,7 +241,14 @@ const previewCommands = {
 // (annotations/margin-chrome.js), with the card's feature provided.
 const mountPreview = async (preview) => {
   const { MarginChrome } = await import("/runtime/annotations/margin-chrome.js");
-  const { Component, Html, Schema } = await import("/vendor/effect-ui.js");
+  const { Component, Html, Layer, Schema } = await import("/vendor/effect-ui.js");
+  // The margin's chrome draws the rail after the card; these tests draw the card alone.
+  const NoRail = Html.component({
+    name: "TestRail",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({ init: () => null, update: {}, view: (h) => h.span });
   const Margin = Html.component({
     name: "TestMargin",
     props: Schema.Struct({}),
@@ -256,7 +263,7 @@ const mountPreview = async (preview) => {
   const host = document.createElement("div");
   document.body.append(host);
   const view = mountChrome(
-    Component.provide(Margin, preview.chrome),
+    Component.provide(Margin, preview.chrome(NoRail, Layer.empty)),
     host,
     Atom.make({}),
   );

@@ -543,34 +543,23 @@ function createApplication({
   // Print hides contributed controls and cannot supply their visibility reading.
   // Refuse the annotation pass whole until the document returns to screen media.
   const onPaper = matchMedia("print");
-  // The margin's annotations, which the margin's own geometry also redraws directly,
-  // at once, from the reading as it stands, since what it puts the user on next must
-  // stand when the call returns. `refresh()` redraws them once they have been drawn. A
-  // contribution's change draws through the presenter instead (below). The pass paints
-  // with or without the overlay, since the bars, inline contributions and the reaction
-  // offer follow it on a page that draws its own annotations too.
-  let annotationsDrawn = false;
+  // What follows the annotations beside the margin's rail, which the margin's chrome
+  // draws itself (annotations/annotation-overlay/margin-rail.js): the bars, inline
+  // contributions and the reaction offer, which follow it on a page that draws its own
+  // annotations too. A contribution's change draws through the presenter (below).
   const paintAnnotations = ({ inventory }                   ) => {
-    annotationsDrawn = true;
     if (onPaper.matches) return;
     presentingContributions();
     inlineContributions.present();
     marginBars.work(inventory);
     reactions.marginPainted();
-    overlay?.paint(inventory.entries);
   };
-  const renderAnnotations = () => paintAnnotations(annotationReading(readAtom));
-  renderAnnotations.refresh = () => {
-    if (annotationsDrawn) renderAnnotations();
-  };
-  let marginPresentation                                          = null;
   const mountAnnotations = () => {
     const presentation = documentStage({
       region: "annotations",
       reading: annotationReading,
       paint: paintAnnotations,
     });
-    marginPresentation = presentation;
     void presentation.present();
     // A pass on paper draws nothing, so the return to screen draws through the
     // presenter.
@@ -578,20 +567,12 @@ function createApplication({
       if (!onPaper.matches) void presentation.present();
     });
     // A contribution's change draws through the annotations presenter, so a press
-    // paints the margin once, on its presentation pass in the press's task. A landing
-    // waits for the margin's own commit, not the whole pass, which a slow region's
-    // paint, such as a package's thread reader, can hold past the frame.
-    watchContributions(() => {
-      const presentation = marginPresentation;
-      if (!presentation) return;
-      void presentation.present();
-      return presentation.committed();
-    });
+    // paints the inline seats once, on its presentation pass in the press's task.
+    watchContributions(() => void presentation.present());
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
     act: actOn,
-    renderAnnotations,
     openPageThread,
     designModeActive: designMode.active,
     pointerModeActive: () =>

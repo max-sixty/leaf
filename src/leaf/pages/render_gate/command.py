@@ -104,7 +104,7 @@ def _reader_view(page_dir: Path) -> dict | None:
     (`navigator.webdriver`) and is passed over: an agent that opened the live page in
     a headless Chromium while its reader's Firefox tab stood hidden, and so silent,
     would otherwise have the check draw in Chromium at the agent's window."""
-    views = read_user_views(page_dir, None)["sessions"]
+    views = read_user_views(page_dir, None)["tabs"]
     return next((v for v in views if not v["identity"]["browser"]["webdriver"]), None)
 
 

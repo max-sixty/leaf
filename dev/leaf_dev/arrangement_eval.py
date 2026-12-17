@@ -202,7 +202,7 @@ def open_as_user(run: Run, url: str) -> None:
         )
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while not read_user_views(run.authored_page, None)["sessions"]:
+        while not read_user_views(run.authored_page, None)["tabs"]:
             if time.monotonic() > deadline:
                 raise RuntimeError(f"the page recorded no view of {url}")
             view.wait_for_timeout(250)

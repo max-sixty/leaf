@@ -12,8 +12,8 @@ Status lines have no read receipt.
 
 ## The user's view
 
-`user_views` in `leaf page state <page>` lists the user's fresh browser loads (or the
-single newest load if all are stale; pass `--all` for the last day), giving viewport,
+`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs (or the
+single newest tab if all are stale; pass `--all` for the last day), giving viewport,
 usable area after Leaf chrome, color scheme, pointer, scroll position, visible regions,
 and `checks` (browser-measured layout issues — context, not a substitute for
 `leaf page check --render` per `page-checkpoints.md`, "Pre-handover review"). `visible`

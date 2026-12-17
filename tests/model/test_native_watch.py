@@ -195,7 +195,7 @@ def test_a_page_reading_moves_on_exactly_the_writes_its_watchers_wake_on(
         return changes.wait(mark, timeout), page_reading(page) != reading
 
     assert classified(
-        lambda: write_record(page_dir / "user-views.json", {"sessions": {}}),
+        lambda: write_record(page_dir / "user-views.json", {"tabs": {}}),
         DIAGNOSTIC_QUIET_WINDOW_S,
     ) == (False, False)
     assert classified(settled.read_text, DIAGNOSTIC_QUIET_WINDOW_S) == (False, False)

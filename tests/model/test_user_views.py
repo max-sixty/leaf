@@ -20,11 +20,11 @@ IDENTITY = {
 }
 
 
-def report(session="a" * 32, sequence=1, revision=1):
+def report(tab="a" * 32, sequence=1, revision=1):
     viewport = {"width": 900, "height": 700}
     return {
         "identity": deepcopy(IDENTITY),
-        "session": session,
+        "tab": tab,
         "sequence": sequence,
         "visible": True,
         "revision": revision,
@@ -67,11 +67,11 @@ def test_each_document_retains_its_view_and_hidden_reports_cannot_be_reordered(
     instant = datetime(2026, 10, 2, tzinfo=UTC)
     monkeypatch.setattr(user_views, "_now", lambda: instant)
     first = report()
-    second = report(session="b" * 32, revision=2)
+    second = report(tab="b" * 32, revision=2)
     second["viewport"] = {"width": 420, "height": 800}
     assert user_views.observe_user_view(tmp_path, first)
     assert user_views.observe_user_view(tmp_path, second)
-    visible = user_views.read_user_views(tmp_path, 2)["sessions"]
+    visible = user_views.read_user_views(tmp_path, 2)["tabs"]
     assert len(visible) == 2
     assert [value["matches_active_revision"] for value in visible] == [True, False]
     assert [value["viewport"]["width"] for value in visible] == [420, 900]
@@ -80,14 +80,13 @@ def test_each_document_retains_its_view_and_hidden_reports_cannot_be_reordered(
     hidden = {**first, "sequence": 2, "visible": False}
     assert user_views.observe_user_view(tmp_path, hidden)
     assert not user_views.observe_user_view(tmp_path, first)
-    current = user_views.read_user_views(tmp_path, 2)["sessions"][0]
+    current = user_views.read_user_views(tmp_path, 2)["tabs"][0]
     assert current["visible"] is False
     assert current["received_at"] == instant.isoformat()
 
     instant += timedelta(seconds=46)
     assert {
-        value["freshness"]
-        for value in user_views.read_user_views(tmp_path, 2)["sessions"]
+        value["freshness"] for value in user_views.read_user_views(tmp_path, 2)["tabs"]
     } == {"stale"}
 
 
@@ -105,7 +104,7 @@ def test_check_receipt_and_basis_do_not_follow_fresh_context(tmp_path, monkeypat
     }
     resized["identity"] = {**IDENTITY, "delivery": {"runtime": "new-runtime"}}
     user_views.observe_user_view(tmp_path, resized)
-    value = user_views.read_user_views(tmp_path, 1)["sessions"][0]
+    value = user_views.read_user_views(tmp_path, 1)["tabs"][0]
     assert value["received_at"] != checked_at
     assert value["checks"]["checked_at"] == checked_at
     assert value["checks"]["viewport"] == original["viewport"]
@@ -114,22 +113,21 @@ def test_check_receipt_and_basis_do_not_follow_fresh_context(tmp_path, monkeypat
 
     user_views.observe_user_view(tmp_path, {**resized, "sequence": 3, "checks": None})
     assert (
-        user_views.read_user_views(tmp_path, 1)["sessions"][0]["checks"]
-        == value["checks"]
+        user_views.read_user_views(tmp_path, 1)["tabs"][0]["checks"] == value["checks"]
     )
     updated: dict = deepcopy(resized)
     updated["sequence"] = 4
     updated["checks"]["sequence"] = 4
     updated["checks"]["viewport"] = resized["viewport"]
     user_views.observe_user_view(tmp_path, updated)
-    value = user_views.read_user_views(tmp_path, 1)["sessions"][0]
+    value = user_views.read_user_views(tmp_path, 1)["tabs"][0]
     assert value["checks"]["checked_at"] == instant.isoformat()
     assert value["checks"]["viewport"] == resized["viewport"]
 
 
 def test_ingress_refuses_invalid_context_and_check_provenance(tmp_path):
     alterations = [
-        {"session": "not-a-document-id"},
+        {"tab": "not-a-document-id"},
         {"visible": "true"},
         {"revision": 0},
         {"sequence": -1},
@@ -145,7 +143,7 @@ def test_ingress_refuses_invalid_context_and_check_provenance(tmp_path):
     future["checks"]["sequence"] = 2
     with pytest.raises(ValueError, match="checks sequence exceeds"):
         user_views.observe_user_view(tmp_path, future)
-    assert user_views.read_user_views(tmp_path, 1)["sessions"] == []
+    assert user_views.read_user_views(tmp_path, 1)["tabs"] == []
 
 
 def test_obsolete_records_are_absent_and_inactive_documents_are_pruned_on_write(
@@ -157,16 +155,14 @@ def test_obsolete_records_are_absent_and_inactive_documents_are_pruned_on_write(
     # A record a Leaf of another shape wrote, which this Leaf reads none of and
     # leaves as it was.
     obsolete = path.with_name(f"{path.stem}@999{path.suffix}")
-    write_json(
-        obsolete, {"format": "leaf-user-views/999", "sessions": {"obsolete": {}}}
-    )
+    write_json(obsolete, {"format": "leaf-user-views/999", "tabs": {"obsolete": {}}})
     held = obsolete.read_bytes()
-    assert user_views.read_user_views(tmp_path, 1)["sessions"] == []
+    assert user_views.read_user_views(tmp_path, 1)["tabs"] == []
     user_views.observe_user_view(tmp_path, report())
     instant += timedelta(days=1, seconds=1)
-    assert user_views.read_user_views(tmp_path, 1)["sessions"] == []
-    user_views.observe_user_view(tmp_path, report(session="b" * 32))
-    assert list(read_json(user_views.USER_VIEWS.file(path))["sessions"]) == ["b" * 32]
+    assert user_views.read_user_views(tmp_path, 1)["tabs"] == []
+    user_views.observe_user_view(tmp_path, report(tab="b" * 32))
+    assert list(read_json(user_views.USER_VIEWS.file(path))["tabs"]) == ["b" * 32]
     assert obsolete.read_bytes() == held
 
 
@@ -189,8 +185,8 @@ def test_viewed_records_the_last_visible_report_and_outlives_pruning(
     assert user_views.viewed_at(tmp_path) == shown
 
     instant += timedelta(days=1, seconds=1)
-    later = {**report(session="b" * 32), "visible": False}
+    later = {**report(tab="b" * 32), "visible": False}
     user_views.observe_user_view(tmp_path, later)
-    sessions = user_views.read_user_views(tmp_path, 1)["sessions"]
-    assert [view["session"] for view in sessions] == ["b" * 32]
+    tabs = user_views.read_user_views(tmp_path, 1)["tabs"]
+    assert [view["tab"] for view in tabs] == ["b" * 32]
     assert user_views.viewed_at(tmp_path) == shown

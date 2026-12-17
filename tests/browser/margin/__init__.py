@@ -138,8 +138,13 @@ DENSE_SUGGESTIONS_PAGE = leaf_page(
 
 
 def _unfold(item):
-    """Open a pin folded for want of room, as a user does to reach its actions."""
-    if item.get_attribute("data-lf-folded") is not None:
+    """Open a pin folded for want of room, as a user does to reach its actions, unless
+    its actions already stand open, as they do again where the row comes back to the
+    options a gesture left open on it."""
+    if (
+        item.get_attribute("data-lf-folded") is not None
+        and item.get_attribute("data-lf-options-open") is None
+    ):
         item.locator(".lf-margin-more").click()
 
 

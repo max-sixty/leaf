@@ -25,7 +25,7 @@ zero or proof of failure. Semantic milestones use the server's clock. The separa
 send_to_visible milestone joins diagnostic event_submit and reply_visible records
 on the originating document's monotonic clock. It measures agent-authored message
 or working words in the viewport, not generic delivery indicators. Both observations
-must be present in the same diagnostic session; no clocks are subtracted across tabs
+must come from the same tab; no clocks are subtracted across tabs
 or hosts. Diagnostics are best effort, so absent evidence is retained as missing.
 
 Run context comes from explicit producer declarations before each input, not from
@@ -33,7 +33,7 @@ text or current preview files. Purpose describes the declared run, never proof t
 a gesture is human. --exclude-purpose selects out known runs and keeps unknowns.
 Each sample retains every recorded agent session and turn associated with its
 exact input through pickup, start, progress, title or answer evidence. Missing turns remain
-unknown; browser diagnostic sessions are separate identities. Captured context
+unknown; browser tabs are separate identities. Captured context
 identifies the harness and the provider of an explicitly recorded matching turn;
 no current claim or timestamp proximity supplies this identity.
 
@@ -116,7 +116,7 @@ def visible_feedback(
             for row in diagnostics
             if row["source"] == "client" and row["page"] == "/"
         ),
-        key=lambda row: (row["session"], row["sequence"]),
+        key=lambda row: (row["tab"], row["sequence"]),
     )
     origins = {}
     submitted = set()
@@ -124,7 +124,7 @@ def visible_feedback(
         identity = input_attempts.get(row.get("attempt"))
         if row["type"] != "event_submit" or identity is None:
             continue
-        key = (row["session"], identity)
+        key = (row["tab"], identity)
         if key in submitted:
             continue
         submitted.add(key)
@@ -146,7 +146,7 @@ def visible_feedback(
         )
         for identity in targets:
             origin = origins.get(identity)
-            if origin is None or row["session"] != origin["session"]:
+            if origin is None or row["tab"] != origin["tab"]:
                 continue
             result.setdefault(
                 identity,
@@ -154,7 +154,7 @@ def visible_feedback(
                     "event_id": row.get("reply_id"),
                     "at": row["observed_at"],
                     "elapsed_s": (row["monotonic_ms"] - origin["monotonic_ms"]) / 1000,
-                    "session": row["session"],
+                    "tab": row["tab"],
                     "clock": "browser_monotonic",
                     "submit_sequence": origin["sequence"],
                     "submit_monotonic_ms": origin["monotonic_ms"],

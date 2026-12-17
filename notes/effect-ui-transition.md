@@ -393,7 +393,7 @@ Each document-pass stage goes in the PR that removes its last user.
     thread row, an opener gone), `journeys/controls/test_focus.py`. It deleted the
     dialogs' `closeLayer` and `layerLanding`. The margin's card-plus-map nesting gets
     its proof where D and F's rest cut it over.
-  - **C. Drawing and Capture area: done.** `DrawingInk`
+  - **C. Drawing and Capture area: done (#10077).** `DrawingInk`
     (`annotations/composing/drawing-ink.ts`, the header is the contract), which
     `ChromeRoot` draws, draws the sent, the drafted and the live ink from one reading
     (`inkAtom`): the threads where placement stands them, the drafts holding drawings
@@ -657,7 +657,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
   (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
-  drawing and Capture area.
+  drawing and Capture area (#10077).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

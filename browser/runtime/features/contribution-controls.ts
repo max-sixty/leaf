@@ -10,8 +10,10 @@
    (`requestControlFocus`) waits for the control a surface stands for it: the one standing
    once the script that asked has run, or else the next one a surface draws, while the
    user has done nothing since. A user standing on an entry's control when its target moves
-   to another surface follows the entry there: the control that goes hands them to the
-   one standing for the entry, and the one that comes takes a user the other dropped.
+   between the page and a Thread follows the entry there: the control that goes hands them
+   to the one standing for the entry, and the one that comes takes a user the other
+   dropped. Within one surface, the surface puts a dropped user back itself, as a margin
+   row does.
    Each surface puts the user on its controls its own way (`placeOnSurface`), as the
    margin reveals the pin a hidden annotation layer hides.
 
@@ -33,6 +35,7 @@ import { holdCurrentLocation, holdFocus } from "../dom/focus-holds.js";
 import { drawn } from "../dom/focus-targets.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { afterScript } from "../base/rendering.js";
+import { inChrome } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
@@ -605,7 +608,8 @@ export function trackContributionControl(
     held.node !== control &&
     !drawn(held.node) &&
     was?.offered === offered &&
-    was.key === key
+    was.key === key &&
+    was.surface !== surface
   )
     afterScript(() => held.restore(handOn(control)));
 }
@@ -632,7 +636,9 @@ export function untrackContributionControl(
   if (controls?.get(key) !== control) return;
   controls.delete(key);
   releaseContributionControl(control);
-  // A user on the control that goes follows its entry to the control standing for it.
+  // A user on the control that goes because its entry's target moved to another surface
+  // follows the entry to the control standing for it there.
+  if (targetSurface(offered) === surface) return;
   const restore = holdFocus(control);
   if (!restore) return;
   handing.add(offered);
@@ -641,6 +647,11 @@ export function untrackContributionControl(
     restore(() => handOn(contributionControl(offered, key))());
   });
 }
+
+// The surface an entry's target puts its controls on: the inline seat inside a Thread, the
+// margin beside the page.
+const targetSurface = (offered: ContributionSource): Surface =>
+  inChrome(offered.target()) ? "inline" : "margin";
 
 // The sources whose user a control that went is handing on (`untrackContributionControl`).
 const handing = new WeakSet<ContributionSource>();

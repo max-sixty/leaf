@@ -823,6 +823,33 @@ def test_escape_from_reactions_raised_over_open_options_returns_to_the_option(
     expect(row.locator(":scope > .lf-margin-options")).to_be_visible()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("start", ["accept", "reject"])
+def test_reactions_raised_from_a_suggestion_s_action_take_its_enter(
+    request, serve, engine, start
+):
+    """`e` on a suggestion's Accept, or on Reject behind More, raises the reactions over
+    the row and stands the user on the first; Enter reacts with it, and decides nothing."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(ACTION_PAGE, events=[COMMENT_ON_SUGGESTION]),
+    )
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    row = page.locator('[data-lf-margin-for="sug-refill"]')
+    if start == "accept":
+        row.locator("[data-lf-margin-entry-key=accept]").focus()
+    else:
+        row.locator(":scope > .lf-margin-more").click()
+    page.keyboard.press("e")
+    expect(page.locator(":focus")).to_have_accessible_name("👍")
+    page.keyboard.press("Enter")
+    expect(row.locator('[data-lf-margin-entry-owner="responses"]')).to_have_count(0)
+    expect(page.locator("#sug-refill")).not_to_have_attribute(
+        "data-lf-state", re.compile(".")
+    )
+
+
 def test_a_contribution_registered_again_keeps_its_user_on_its_one_control(
     browser, serve
 ):

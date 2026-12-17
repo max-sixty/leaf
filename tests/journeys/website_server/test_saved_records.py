@@ -166,7 +166,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
             for message in thread["msgs"]
         }
         assert state["cursor"] == reply["seq"]
-        assert state["pending"] == 0
+        assert state["user_unacknowledged"] == 0
         assert state["active"]["revision"] == 2
         assert state["session_alive"] is None and state["listening"] is False
         assert state["activity"].get("next_transition_at") is None

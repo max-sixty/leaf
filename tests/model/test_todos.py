@@ -1867,6 +1867,7 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
             "thread",
             "reply",
             response_reference(page_dir, asked["id"]),
+            "--obligation",
             "--text",
             "Which store should own sessions?\n\n"
             '<lf-options id="store">'

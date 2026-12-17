@@ -103,38 +103,6 @@ def asking_widget(fragment, registry: dict) -> dict | None:
     )
 
 
-def unasked_widget(fragment, registry: dict) -> dict:
-    """The first widget in the markup that could wait on the user but whose
-    attributes keep it from asking, with the attributes it would ask with, so an
-    undeclared answer's refusal names what to add rather than only the flags."""
-    for rec in fragment.lf_elements:
-        entry = registry.get(rec["tag"]) or {}
-        if not local_obligation_entry(entry) or shown_in(rec, registry):
-            continue
-        when = entry["awaits"].get("when") or {}
-        needs = [
-            _attribute_written(attr, values)
-            for attr, values in when.items()
-            if not matches_when(rec["attrs"], {attr: values})
-        ]
-        return {
-            "tag": rec["tag"],
-            "id": rec["attrs"].get("id"),
-            "needs": " and ".join(needs),
-        }
-    return {}
-
-
-def _attribute_written(attr: str, values: list) -> str:
-    """How markup meets one `when` condition: a flag's presence or absence, or
-    the first value it allows."""
-    if True in values:
-        return f"`{attr}`"
-    if values == [False]:
-        return f"no `{attr}`"
-    return f'`{attr}="{values[0]}"`'
-
-
 def _unknown_message(page_dir: Path, events: list, name: str) -> Never:
     held = logged_id(page_dir, events, name, current_responses(page_dir, events))
     raise Rejected(
@@ -434,16 +402,7 @@ def open_thread(
         "revision": revision,
         "text": body,
     }
-    # When an asking widget is present in the message, let it own the On Me
-    # obligation so bare `--obligation` does not leave a duplicate message obligation,
-    # and tell the caller what happened.
-    omitted = None
-    if obligation and asking is not None:
-        omitted = Finding(
-            "obligation-omitted-for-widget",
-            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
-        )
-    elif obligation:
+    if obligation and asking is None:
         event["obligation"] = True
     if anchor:
         event["anchor"] = anchor
@@ -452,7 +411,7 @@ def open_thread(
     record = append_admitted(page, event)[0]
     # The caller says them once the message stands, which a later gate could still
     # refuse.
-    return record, [found for found in (placed, quoted, omitted) if found]
+    return record, [found for found in (placed, quoted) if found]
 
 
 class OwedAnswer(Exception):
@@ -498,7 +457,6 @@ def ask_again(
         failure=None,
         validate_source=False,
         promise=None,
-        asks_back=False,
         explicit_obligation=False if widget else ([name] if asked[name] else True),
         ephemeral=False,
         quote="",
@@ -644,7 +602,6 @@ def post_reply(
     gates: Sequence[str] | None = None,
     running: str | None = None,
     resolve: bool = False,
-    asks_back: bool = False,
     obligation: bool | list[str] = False,
     ephemeral: bool = False,
     quote: str = "",
@@ -772,9 +729,7 @@ def post_reply(
             address,
             settlement,
             ephemeral,
-            done=not (
-                ephemeral or promise or obligation or asks_back or failure is not None
-            ),
+            done=not (ephemeral or promise or obligation or failure is not None),
         )
         if addressed is None:
             return None
@@ -793,7 +748,6 @@ def post_reply(
             failure=failure,
             validate_source=validate_source,
             promise=promise,
-            asks_back=asks_back,
             explicit_obligation=obligation,
             ephemeral=ephemeral,
             quote=quote,
@@ -1063,7 +1017,6 @@ def _compose_and_append(
     failure: str | None,
     validate_source: bool,
     promise: dict | None,
-    asks_back: bool,
     explicit_obligation: bool | list[str],
     ephemeral: bool,
     quote: str,
@@ -1245,24 +1198,14 @@ def _compose_and_append(
     asking = asking_widget(fragment, publication.registry) if markup else None
     if resolve and asking is not None:
         raise Rejected([Finding("resolve-with-open-work")])
-    # When an asking widget is present, bare `--obligation` (`True`) lets the widget
-    # own the On Me obligation rather than leaving a duplicate message obligation,
-    # and tells the caller what happened; re-asking explicit prior question IDs
-    # (`list[str]`) still stands.
-    omitted = None
-    if asking is not None and explicit_obligation is True:
-        effective_obligation: bool | list[str] = False
-        omitted = Finding(
-            "obligation-omitted-for-widget",
-            values={"tag": asking["tag"], "id": asking["attrs"].get("id")},
-        )
-    else:
-        effective_obligation = explicit_obligation
-    # An answer that declares nothing must ask with a widget in its text. Explicit
-    # obligations need no widget: the message is their source.
-    if asks_back and not effective_obligation and asking is None:
-        unasked = unasked_widget(fragment, publication.registry) if markup else {}
-        raise Rejected([Finding("undeclared-answer", values=unasked)])
+    # Bare `--obligation` (`True`) hands the turn to the user: an asking widget in the
+    # message owns the On Me item when present, and `obligation: true` does when absent.
+    # Explicit prior question IDs (`list[str]`) always stand alongside any widget.
+    effective_obligation: bool | list[str] = (
+        False
+        if (asking is not None and explicit_obligation is True)
+        else explicit_obligation
+    )
     unannounced = (
         not quiet
         and before is not None
@@ -1333,7 +1276,7 @@ def _compose_and_append(
     else:
         record, _ = append_admitted(page, event)
     # Said once the message stands, which a later gate could still refuse.
-    note(*(found for found in (placed, quoted, omitted) if found))
+    note(*(found for found in (placed, quoted) if found))
     return record, published
 
 

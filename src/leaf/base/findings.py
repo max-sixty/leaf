@@ -2676,31 +2676,12 @@ _TEXT = {
             " its anchor cannot be moved or detached"
         ),
     ),
-    "undeclared-answer": _refuses(
-        _OWED,
-        lambda at, v: (
-            "say what the answer leaves: --done when it delivers what was asked, --todo"
-            " TITLE when it promises work it doesn't deliver, or --obligation when it needs"
-            " the user's next move"
-            + (
-                f"; or let the <{v['tag']} id={v['id']!r}> in the text ask in its place,"
-                f" which it does with {v['needs']}"
-                if v
-                else " (a widget in the text may also ask)"
-            )
-        ),
-    ),
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
             "--resolve closes the thread and cannot be combined with --obligation,"
             " --todo, --ephemeral, or a widget that asks"
         ),
-    ),
-    "obligation-omitted-for-widget": lambda at, v: (
-        "omitted bare `--obligation` because "
-        + (f"<{v['tag']} id={v['id']!r}>" if v.get("id") else f"<{v['tag']}>")
-        + " in the message already puts this ask on On Me"
     ),
     "detail-field": _refuses(
         _PLAIN, lambda at, v: f"detail fields are name=value, got {v['field']!r}"

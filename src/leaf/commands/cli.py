@@ -1600,7 +1600,7 @@ def _with_drawn_visuals(call):
 @click.option(
     "--obligation",
     is_flag=True,
-    help="put this message on On Me until the user replies",
+    help="put this message on On Me until the user answers",
 )
 def thread_create(
     page_dir: Path,
@@ -1616,10 +1616,9 @@ def thread_create(
     --section points at a passage, general where neither does — a question about
     the work as a whole. The text is Markdown, and HTML in it draws, checked here.
 
-    Use --obligation when the next move is the user's: the message waits on
-    On Me until their next message in the thread. A question whose answers you
-    can list takes a widget that asks in the text instead, such as an
-    `lf-options` choice, which waits on the user until they pick. The browser
+    Use --obligation when the next move is the user's: an asking widget in the
+    text (such as an `lf-options` choice) waits until they answer it, and plain
+    text waits until their next message in the thread. The browser
     marks a --quote's words where it can tell which copy is meant. Otherwise the
     thread stands on its section: the --section named, or else the element around
     the one copy Leaf's reading of the files finds. Without either, it stands in
@@ -1708,7 +1707,8 @@ def thread_create(
     flag_value="",
     callback=_asked_questions,
     help=(
-        "put this message on On Me until the user replies; with the ID "
+        "the next move is the user's — an asking widget in the text carries the "
+        "On Me ask, otherwise the message waits until they reply; with the ID "
         "of a question their reply left standing, ask that question again, once per "
         "question"
     ),
@@ -1735,14 +1735,12 @@ def thread_reply(
     one emoji in its place, and --no-reply settles the update with no visible
     message.
 
-    An answer declares what it leaves with --done, --no-reply, --todo or
-    --obligation, or carries a widget in its text that asks, as an `lf-options`
-    choice asks a question whose answers you can list; --ephemeral progress
-    declares nothing, and --done and --no-reply need a reference. Add --resolve
-    with --done, --no-reply, or PAGE MESSAGE to close the thread atomically.
-    The reply publishes your saved page edits, checked as `page check` checks
-    them without a browser. The Leaf skill's references/threads.md says which
-    to use and what each leaves.
+    An answer declares what it leaves with --done, --no-reply, --todo, or
+    --obligation; --ephemeral progress declares nothing, and --done and
+    --no-reply need a reference. Add --resolve with --done, --no-reply, or
+    PAGE MESSAGE to close the thread atomically. The reply publishes your saved
+    page edits, checked as `page check` checks them without a browser. The Leaf
+    skill's references/threads.md says which to use and what each leaves.
     """
     from leaf.agents.thread import post_reply, post_response
     from leaf.pages.render_gate.messages import message_check
@@ -1848,9 +1846,10 @@ def thread_reply(
         raise click.UsageError(
             "--resolve with an answer reference requires --done or --no-reply"
         )
-    # An answer that declares nothing must carry a widget that asks; `post_reply`
-    # refuses it otherwise (`undeclared-answer`).
-    options["asks_back"] = not declared and answers
+    if answers and not declared:
+        raise click.UsageError(
+            "declare what the answer leaves with --done, --no-reply, --todo TITLE, or --obligation"
+        )
     options["no_reply"] = no_reply
     return _with_drawn_visuals(
         lambda drawn: post_response(

@@ -2837,7 +2837,9 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
         assert items["framed"]["margin"] == pytest.approx(18, abs=0.5), items
     with subtests.test("frame edges"):
         for group_id in ("propagated-group", "framed-group", "mid-group"):
-            expect(page.locator(f"#{group_id} > .lf-group-comment")).to_be_attached()
+            expect(
+                page.locator(f"#{group_id} > .lf-group-controls > .lf-group-comment")
+            ).to_be_attached()
         margins = page.evaluate(
             """() => Object.fromEntries(
               ['opening', 'middle-heading', 'closing', 'grid-heading', 'contents-heading',

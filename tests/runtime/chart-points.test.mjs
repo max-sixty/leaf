@@ -235,10 +235,44 @@ function standsWherePlotDraws({ reading, svg }, what) {
     );
 }
 
+test("horizontal axes default to 40px margin unless label is null, keeping explicit margins and labelOffset", () => {
+  const dot = () => Plot.dotX([{ v: 1 }], { x: "v" });
+  const margins = (/** @type {any} */ options) => {
+    const f = drawn({ marks: [dot()], ...options }).reading.frames[0]?.frame;
+    return [f?.marginTop, f?.marginBottom];
+  };
+  assert.deepEqual(margins({ x: { label: "Pct" } }), [0, 40]);
+  assert.deepEqual(margins({}), [0, 40]);
+  assert.deepEqual(margins({ x: { label: null } }), [0, 30]);
+  assert.deepEqual(margins({ x: { axis: "both", label: "Pct" } }), [30, 40]);
+  assert.deepEqual(margins({ x: { axis: "top", label: "Pct" } }), [40, 1]);
+  assert.deepEqual(margins({ marginBottom: 25, x: { label: "Pct" } }), [0, 25]);
+  assert.deepEqual(
+    margins({ marks: [dot(), Plot.axisX({ marginBottom: 25 })] }),
+    [0, 25],
+  );
+  assert.deepEqual(
+    margins({
+      fx: { label: "G" },
+      marks: [Plot.dotX([{ g: "a", v: 1 }], { fx: "g", x: "v" })],
+    }),
+    [40, 40],
+  );
+  const { svg } = drawn({
+    marks: [dot()],
+    marginBottom: 55,
+    x: { label: "Pct", labelOffset: 42 },
+  });
+  assert.match(
+    svg.querySelector('[aria-label="x-axis label"]')?.getAttribute("transform") ?? "",
+    /,42\.5\)$/,
+  );
+});
+
 test("each point stands where Plot draws it, in its facet, at its frame anchor and offset", () => {
   const anchored = drawn({ marks: [Plot.dotX([1, 2], { frameAnchor: "bottom" })] });
   standsWherePlotDraws(anchored, "a frame-anchored dot");
-  assert.equal(anchored.reading.points[0]?.y, 370);
+  assert.equal(anchored.reading.points[0]?.y, 360);
   const moved = drawn({
     marks: [Plot.dot([{ x: 5, y: 5 }], { x: "x", y: "y", dx: 70, dy: -20, r: 6 })],
   });

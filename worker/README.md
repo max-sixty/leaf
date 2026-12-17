@@ -474,8 +474,8 @@ The records to read first:
 | `turn_following_ended`                                                   | Follower cleanup and continuation ended; `completed` is false if that work raised                                                                                            |
 | `turn_interrupted`, `turn_interrupt_failed`                              | The container stopped a turn it could no longer follow, or App Server refused, usually because the turn had already ended                                                    |
 | `turn_abandoned_interrupt_started`, `turn_abandoned_interrupt_completed` | The same for a turn found running on a resumed thread                                                                                                                        |
-| `turn_failure_reported`                                                  | How many of the turn's updates got a failure receipt, and how many could not; absent when the turn answered everything                                                       |
-| `container_continuation_receipted`                                       | The container wrote `startup_failed` for a waiting message it could not start, and whether that settled it                                                                   |
+| `turn_failure_reported`                                                  | How many of the turn's updates got a failure answer, and how many could not; absent when the turn answered everything                                                        |
+| `container_continuation_failure_answered`                                | The container wrote `startup_failed` for a waiting message it could not start, and whether that settled it                                                                   |
 | `thread_title_generated`, `thread_title_skipped`, `thread_title_failed`  | The title request for an untitled thread                                                                                                                                     |
 | `page_fault`                                                             | The adapter answered `500`: route, method, page path, exception class, and `detail`                                                                                          |
 | `container_stalled`                                                      | Nothing in the adapter ran for `stalledMs`, with the CPU, steal and stall time the container's VM spent meanwhile (`worker/leaf_website/stalls.py`)                          |
@@ -502,7 +502,7 @@ server stopped answering.
 
 The page's private `observations.jsonl` also records these hosted-turn boundaries.
 Developer response evals query that file through `read_observations`; they install
-no observer inside the adapter. `turn_stream_completed` precedes receipt accounting;
+no observer inside the adapter. `turn_stream_completed` precedes failure-answer accounting;
 `turn_following_ended` follows cleanup and scheduling, so the former alone does not
 establish completion.
 
@@ -523,12 +523,12 @@ cancels, as when the container ends a turn whose stream went silent, logs
 stream still sending keepalives from one that stopped. The hosted Codex provider uses HTTP
 directly (`codex-config.toml`).
 
-When a hosted turn cannot answer, the user's update gets a failure receipt: a reply
+When a hosted turn cannot answer, the user's update gets a failure answer: a reply
 carrying `failure` in its thread for a message, or a failed pickup for an answer to an
 ask, which leaves the answer in force and lets the user answer again
-(`fail_answer` in `src/leaf/agents/thread.py`). The receipt's `failure` field holds one of three codes, and
+(`fail_answer` in `src/leaf/agents/thread.py`). The answer's `failure` field holds one of three codes, and
 `worker/leaf_website/server.py` declares the words the user reads for each in
-`FAILURE_RECEIPTS`:
+`FAILURE_ANSWERS`:
 
 | Code             | Written by                                                           | When                                             |
 | ---------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
@@ -536,7 +536,7 @@ ask, which leaves the answer in force and lets the user answer again
 | `startup_failed` | Worker, or the container for a message it took up after a turn ended | The turn could not be started                    |
 | `turn_failed`    | Container                                                            | A turn it followed ended without an answer       |
 
-`leaf-dev journey run`, the deploy's last check, fails on the first failure receipt.
+`leaf-dev journey run`, the deploy's last check, fails on the first failure answer.
 
 The Worker starts each turn inside the request's `waitUntil`, which Cloudflare allows
 30 seconds. The accepted event is durable; the running turn is not, and nothing
@@ -604,5 +604,5 @@ secret, which never enters the container.
 One Cloudflare rate limiter, `SOURCE_AGENT_RATE_LIMITER`, allows twenty per minute in
 each Cloudflare location, counted separately for each key: task starts per source
 address, prewarms per source address, and model calls per container. An over-limit
-start gets the `rate_limited` receipt and an over-limit model call a `429`, and neither
+start gets the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. There is no site-wide quota.

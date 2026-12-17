@@ -629,7 +629,7 @@ def test_codex_startup_can_claim_its_first_page_without_a_prompt(
     if native_session != sid:
         assert sessions_model.session_record(sid) is None
         with pytest.raises(Refused, match="validated native transcript"):
-            harness.lifetime()
+            harness.owner()
         return
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(harness)

@@ -20,7 +20,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Carries**: An inline delivery envelope (events, thread digests, and
   handling clauses indexed from `browser/runtime/kernel-registry.json`) or a
   pointer to `leaf delivery read`; multi-line `turn_end_check` and `summary_fork`
-  notices queued in `.agent_queue`; working-status reminders at tool boundaries; and, on
+  notices queued in `.agent_queue`; status-line reminders at tool boundaries; and, on
   prompt hooks, continuation remedies, reconnect failures, and pointer reminders
   for already-acknowledged owed updates.
 - **Bounds and unbounded edges**: When a delivery batch is present,
@@ -109,8 +109,8 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 ### Background forks (Claude Code only)
 
 - **Triggers**: Claude Code hooks module (`hooks/claude-code.ts`) running
-  `turn_end_check` at each turn's end, working-line `line_fork`, `summary_fork`, and
-  the repair fork a `turn_end_check` starts for a stale passage Leaf didn't fix.
+  `turn_end_check` at each turn's end, `line_fork` for a progress message, `summary_fork`,
+  and the repair fork a `turn_end_check` starts for a stale passage Leaf didn't fix.
 - **Carries**: `turn_end_check` sends `src/leaf/agents/turn-end-check.md`,
   guidance excerpts, the answer schema, page facts, and rendered `page_text` for
   every page the session owns. `line_fork` sends
@@ -129,7 +129,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   with `whole=True`.
 - **Owners**: `src/leaf/agents/turn_end_check.py`, `src/leaf/agents/page_repair.py`,
   `src/leaf/agents/forks.py`, `src/leaf/agents/summary_fork.py`,
-  `src/leaf/agents/carrier.py`, `hooks/claude-code.ts`.
+  `src/leaf/agents/instructions.py`, `hooks/claude-code.ts`.
 
 ### CLI pull commands and explicit waits
 
@@ -149,7 +149,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `place` key before serialization; `HISTORY_LIMIT` sets the default page
   size on `leaf page state <page> <thread>` (capped at 100 by `--limit` in
   `src/leaf/commands/cli.py`); bare `leaf page state <page>` omits finished
-  obligations, settled resolved threads, and older stale browser sessions by
+  obligations, settled resolved threads, and older stale browser tabs by
   default (`--all` includes them). Unbounded today: `leaf page check` finding count
   on a page with many distinct faults, `leaf page state <page>`
   (in active elements, open threads, open obligations, and versions, plus
@@ -170,23 +170,23 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 Each hook-registered harness (`HOOK_HARNESSES` in `src/leaf/base/harness.py`)
 declares its inline hook budget (`Harness.hook_context_bytes`) and delivery
-receipt rule (`Harness.delivery_receipt`). When a delivery batch is present and
+ack rule (`Harness.delivery_ack`). When a delivery batch is present and
 either the combined hook output exceeds `hook_context_bytes` or `CONFIRM_WITHIN`
 expires, Leaf sends a pointer for `leaf delivery read` instead. Each offer leaves
 a `hook_delivery` observation on its pages with the recipient, the bytes of the
 inline candidate and chosen context, and the reason for a pointer. A partial
-inline offer names the pages omitted. Pickups and receipts establish how far
+inline offer names the pages omitted. Pickups and acks establish how far
 the input reached after the offer.
 `EmbeddedHarness` (`embedded`) carries deliveries directly as App Server
 `leaf_delivery` tool outputs with no hook byte limit (`hook_context_bytes = None`,
-`delivery_receipt = "none"`).
+`delivery_ack = "none"`).
 
-| Harness       | `hook_context_bytes` | `delivery_receipt` | Hook registration      |
-| ------------- | -------------------- | ------------------ | ---------------------- |
-| `claude-code` | `9990`               | `transcript`       | `hooks/claude-code.ts` |
-| `codex`       | `10000`              | `record`           | `hooks/codex.json`     |
-| `pi`          | `none`               | `on_return`        | `hooks/pi.ts`          |
-| `antigravity` | `48000`              | `on_return`        | `hooks.json`           |
+| Harness       | `hook_context_bytes` | `delivery_ack` | Hook registration      |
+| ------------- | -------------------- | -------------- | ---------------------- |
+| `claude-code` | `9990`               | `transcript`   | `hooks/claude-code.ts` |
+| `codex`       | `10000`              | `record`       | `hooks/codex.json`     |
+| `pi`          | `none`               | `on_return`    | `hooks/pi.ts`          |
+| `antigravity` | `48000`              | `on_return`    | `hooks.json`           |
 
 ## Bounds
 
@@ -201,7 +201,7 @@ or reminder cadence:
 | `leaf.agents.delivery.READ_CHARS`                          | `3500`  | Characters per part when `leaf delivery read` or `leaf wait` splits a delivery                                                                                      |
 | `leaf.commands.agent_state.HISTORY_LIMIT`                  | `50`    | Default messages per call on `leaf page state <page> <thread>`                                                                                                      |
 | `leaf.commands.hook_transport.CONFIRM_WITHIN`              | `10s`   | Deadline inside the hook timeout after which inline delivery falls back to a pointer                                                                                |
-| `leaf.base.sessions.STATUS_RENEWAL`                        | `2m`    | Minimum interval between tool-boundary working-status reminders                                                                                                     |
+| `leaf.base.sessions.STATUS_RENEWAL`                        | `2m`    | Minimum interval between tool-boundary status-line reminders                                                                                                        |
 | `leaf.agents.wake.MAX_WAKE_ATTEMPTS`                       | `6`     | Maximum failed unwatched wake attempts per turn ending before terminal `failed`                                                                                     |
 | `leaf.pages.render_check.screens.MOST_SCREENS`             | `8`     | Maximum screens captured per scrolled desktop, phone, or `m`-walk obligation pass in `leaf page check --render`                                                     |
 | `leaf.pages.render_check.screens.MOST_ARRANGEMENT_SCREENS` | `3`     | Maximum arrangement breakpoint screens captured per `leaf page check --render` run                                                                                  |

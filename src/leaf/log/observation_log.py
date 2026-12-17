@@ -18,7 +18,7 @@ command that names none, as `leaf wait` watching every page a session owns,
 records nothing: its time is the agent waiting, not Leaf answering. One that
 names a page and then waits, as `leaf wait PAGE` does, records its own work as it
 starts waiting. Harness hooks name no command pages; their time shows as delivery in the
-page's pickup receipts. A harness's watch between turns records instead when it
+page's pickups. A harness's watch between turns records instead when it
 started and how it ended (`record_watch`), so a pickup that waited with nothing
 waking the session says whether a watch ran and could read the page. A command's
 time runs from its launcher's start, `bin/leaf`'s uv included, to its exit; one the
@@ -347,7 +347,7 @@ def _trace_lines(page_dir: Path, pattern: re.Pattern[bytes] | None) -> list[byte
 def read_observations(
     page_dir: Path,
     *,
-    session: str | None = None,
+    tab: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
     types: tuple[str, ...] = (),
@@ -356,11 +356,12 @@ def read_observations(
     """Read host-ordered diagnostics, preserving retry identity and loss evidence.
 
     The end cutoff defines observed history; deduplication and gap detection
-    precede start, session and type filtering. Each browser sequence
+    precede start, tab and type filtering. Each browser sequence
     names one observation. Missing sequences are visible even under a type
     filter unless ``gaps=False`` (which skips decoding non-matching lines when
     ``types`` is given, for callers that do not read ``interaction_gap``).
-    Server/developer records have no browser session association.
+    Server/developer records belong to no browser tab; `tab` selects one tab's
+    records by the `session` id its batches carry.
     """
     from leaf.log.event_log import read_stored_events
 
@@ -430,7 +431,7 @@ def read_observations(
     return [
         row
         for stamp, _, _, row in dated
-        if (session is None or row.get("session") == session)
+        if (tab is None or row.get("session") == tab)
         and (since is None or stamp >= since)
         and (not want or row["type"] in want or row["source"] == "reader")
     ]

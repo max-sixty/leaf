@@ -865,7 +865,7 @@ def test_a_fixture_acknowledges_its_seed_with_the_runtime_it_was_read_for(tmp_pa
     events = [
         json.loads(line) for line in (page / "events.jsonl").read_text().splitlines()
     ]
-    assert events[-1]["kind"] == "receipt"
+    assert events[-1]["kind"] == "ack"
     assert events[-1]["through"] == len(events) - 1
 
 

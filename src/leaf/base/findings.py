@@ -2406,15 +2406,15 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
-    # `page release` over a readable page that still has unread input, owed answers,
-    # or open to-dos (`hosting.cmd_release`):
+    # `page release` over a readable page that still has unacknowledged input, owed
+    # answers, or open to-dos (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (
         f"released {v['page']} with "
         + ", ".join(
             part
             for part in (
-                f"{v['pending']} unread update{'s' if v['pending'] != 1 else ''}"
-                if v["pending"]
+                f"{v['unacknowledged']} unacknowledged event{'s' if v['unacknowledged'] != 1 else ''}"
+                if v["unacknowledged"]
                 else "",
                 f"{v['owed']} owed answer{'s' if v['owed'] != 1 else ''}"
                 if v["owed"]
@@ -2427,7 +2427,7 @@ _TEXT = {
         )
         + f" still on it; run `leaf page claim {v['page']}` to take it back"
     ),
-    # `delivery read` confirming receipt on a delivery's single or final part
+    # `delivery read` acknowledging a delivery's single or final part
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"

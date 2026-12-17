@@ -6,8 +6,8 @@ idle before pickup:
   exit: 1
   stdout:
     error: >-
-      1 event nobody has picked up, so the page cannot close yet. Leaf's hook puts
-      them in your context at your next turn.
+      1 event not acknowledged, so the page cannot close yet. Leaf's hook puts them
+      in your context at your next turn.
     findings: []
 
 the watch wakes the session: >-
@@ -21,7 +21,7 @@ delivered at prompt:
     format: leaf-delivery/79
     id: <delivery>
     created_at: <time>
-    receipt: confirmed
+    ack: confirmed
     acknowledge: null
     batches:
       - page: <page>

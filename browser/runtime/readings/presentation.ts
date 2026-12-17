@@ -61,7 +61,7 @@
    (records/projection/data.js). */
 
 import { applicationPresented } from "../state/semantic-state.js";
-import { activityTransitionAt } from "../state/presence.js";
+import { activityTransitionAt } from "../state/clock.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";

@@ -405,9 +405,9 @@ def test_failed_claim_discovery_publication_preserves_ownership(
     with pytest.raises(FileExistsError):
         record_claim(page_dir, id="successor")
     assert service_model.page_claim(page_dir) == before
-    assert transaction_model.owned_pages("successor") == []
+    assert transaction_model.held_pages("successor") == []
     if previous_owner:
-        assert transaction_model.owned_pages(previous_owner) == [page_dir]
+        assert transaction_model.held_pages(previous_owner) == [page_dir]
 
 
 @pytest.mark.parametrize("preparation_phase", ["waiting", "subscribing"])
@@ -483,7 +483,7 @@ def test_native_watch_follows_a_prepared_claim_until_ownership_commits(
                             claims_model.claim_path(page_dir)
                         ).name
                     ).is_symlink()
-                    assert transaction_model.owned_pages("successor") == []
+                    assert transaction_model.held_pages("successor") == []
                     assert list(watch.tick()) == []
                     # Reconnect to the prepared discovery set, then consume any
                     # preparation notifications before the later commit.

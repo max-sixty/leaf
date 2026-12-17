@@ -663,12 +663,12 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
         user("undo", "undo_rx", 16, undoes="undone_rx"),
         user("comment", "undone_root", 17, text="Mistake."),
         user("undo", "undo_root", 18, undoes="undone_root"),
-        # Multi-input failure receipt settles both waiting turns with failure.
+        # Multi-input failure answer settles both waiting turns with failure.
         user("comment", "fail_a", 20, text="Try this."),
         user("reply", "fail_b", 22, parent="fail_a", text="And this."),
         agent(
             "reply",
-            "fail_receipt",
+            "fail_answer",
             25,
             parent="fail_a",
             responds="fail_b",

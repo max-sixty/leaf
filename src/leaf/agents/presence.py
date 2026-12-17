@@ -30,7 +30,7 @@ from leaf.records.activity import (
 from leaf.records.transaction import (
     PageTransaction,
     acknowledged,
-    owned_pages,
+    held_pages,
     unacknowledged,
 )
 from leaf.source.revision_artifact import latest_title, read_revision
@@ -310,7 +310,7 @@ def page_list() -> list[dict]:
 def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> dict:
     """The presence facts no page file records, read from processes and the harness
     at this moment: whether the claimant's wait lease is held, whether its
-    lifetime stands, what its harness says of its turn (`Harness.live_turn`), and
+    owner stands, what its harness says of its turn (`Harness.live_turn`), and
     what the harness calls the session (`Harness.session_name`), which a harness
     may still know after the session ends. File stamps cannot say when these move,
     so every cache of a presence reading keys on them, and the freshness token
@@ -388,7 +388,7 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # The user's number, not the watcher's: their own messages the agent
         # hasn't taken in. Reports ride the same cursor but are the agent's debt,
         # so the panel never tells a user that a worker's news is waiting on them.
-        "pending": sum(
+        "user_unacknowledged": sum(
             1 for e in unacknowledged(events, cursor) if e["author"] == "user"
         ),
         # The page's agent, by the name every label naming the agent's side reads
@@ -466,7 +466,7 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
 def session_turn_running(session_id: str) -> bool:
     """Whether a page `session_id` holds reads that session's turn as running
     (`claimant_reading`), each page read under its own transaction."""
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             with reading_page(), PageTransaction(page_dir) as page:
                 present, turn = claimant_reading(page_dir, page.events)
@@ -521,23 +521,22 @@ def presence_reading(page_dir: Path, files: str) -> str:
 
 
 class PageDebt(NamedTuple):
-    """Unfinished work still on a page: unread events, owed answers, and open
-    to-dos, read once so `leaf page close` and `leaf page release` share one
+    """Unfinished work still on a page: events not yet acknowledged, owed answers,
+    and open to-dos, read once so `leaf page close` and `leaf page release` share one
     definition of what a page still owes."""
 
-    pending: int
+    unacknowledged: int
     owed: list[dict]
     todos: list[dict]
     state: dict
 
 
 def page_debt(page_dir: Path, events: list) -> PageDebt:
-    """Unread events, owed answers, and open to-dos standing on `page_dir`."""
+    """Unacknowledged events, owed answers, and open to-dos standing on `page_dir`."""
     work = read_work(page_dir, events)
     state: dict = work.activity_state()
-    pending = len(unacknowledged(events, acknowledged(events)))
     return PageDebt(
-        pending=pending,
+        unacknowledged=len(unacknowledged(events, acknowledged(events))),
         owed=blocking_obligations(state),
         todos=work.durable.log.owed,
         state=state,

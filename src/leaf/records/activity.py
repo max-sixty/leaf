@@ -35,9 +35,10 @@ from leaf.records.todos import TodoReading, last_start
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
-# The step that waits on the user in the agent's own window, a dialog whose kind,
-# approval or question, the harness does not say (the served state's `WorkKind`).
-AWAITING_USER = "awaiting_user"
+# The step that waits on the user in the agent's own terminal, a dialog whose kind,
+# approval or question, the harness does not say (the served state's `WorkKind`, and
+# `Harness.live_turn`'s state).
+TERMINAL = "terminal"
 # The step a Working status shows while the claimant's session works on after its
 # turn ended (`Turn.busy`).
 BACKGROUND_DETAIL = "in the background"
@@ -75,17 +76,17 @@ def _dropped(ts: str | None, ended: datetime | None) -> bool:
 
 
 def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
-    """Take each workflow's `receipt_refs` off it, and return, by input, the `ref`
-    recorded under the page's current claim (`workflows`, `receipt_refs`) where there
+    """Take each workflow's `pickup_refs` off it, and return, by input, the `ref`
+    recorded under the page's current claim (`workflows`, `pickup_refs`) where there
     is one.
 
     A reference authorizes only the claim its delivery was captured under, and
     `post_reply` refuses it once another session claims the page, so a ref
     captured under an earlier owner is withheld. The update is then deliverable to
-    the new owner again (`delivery.deliverable`), whose receipt records its ref."""
+    the new owner again (`delivery.deliverable`), whose pickup records its ref."""
     bindings = {}
     for item in workflows:
-        usable = item.pop("receipt_refs", {}).get(present.get("claim_session"))
+        usable = item.pop("pickup_refs", {}).get(present.get("claim_session"))
         bindings[item["input"]] = {"ref": usable} if usable is not None else {}
     return bindings
 
@@ -101,13 +102,13 @@ def answer_command(answer: dict, page_dir: Path) -> str:
 def reply_command(answer: dict, page_dir: Path) -> str:
     """The `leaf thread reply` that answers a reply `answer`.
 
-    It names the exact `ref` its update's receipt recorded where the page's owner can
+    It names the exact `ref` its update's pickup recorded where the page's owner can
     still use it (`_answer_bindings`). An update the owner holds no ref for, as one
     the page has not received or one another session received before the page
     changed hands, is deliverable (`delivery.deliverable`). Minting a ref here would
     deliver the page's whole pending batch and mark its other input Delivered
     unseen, so the command names the `leaf wait` that delivers it, after the claim
-    its receipt needs where this command's session does not hold the page
+    its ack needs where this command's session does not hold the page
     (`service.may_receive`)."""
     if "ref" in answer:
         return f"`leaf thread reply {answer['ref']}`"
@@ -319,7 +320,7 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
     return (
         f"your turn left {len(items)} item{'s' if len(items) != 1 else ''} marked "
         f"running: {_running_named(items, now)}. If work of yours carries one past "
-        "this turn, such as a background agent, a command or a wait on CI, say what "
+        "this turn, such as a worker, a command or a wait on CI, say what "
         f'with `leaf task status {page_dir} <id> running --text "<what carries it>"`. '
         f"Otherwise settle it: {settles}. Leaf asks this once while each stays running"
     )
@@ -381,7 +382,7 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     The harness's own record (`Harness.live_turn`) adds the two things no hook
     sees, each only when newer than what it contradicts: an `idle` newer than
     every renewal ends the open turn at that moment (an interrupt), and a
-    `waiting` newer than the stamps is a dialog open now, a step shown whether or
+    `terminal` newer than the stamps is a dialog open now, a step shown whether or
     not the stamps say a turn is open. Its `busy` never says a turn runs, since
     the harness keeps it across turn endings while background work runs, so it
     keeps no delivery in a turn past the grace. It says the session works
@@ -398,8 +399,8 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     live = present.get("live_turn") or {}
     since = _moment(live.get("since"))
     stamped = max((moment for moment in (opened, closed) if moment), default=None)
-    dialog = live.get("state") == "waiting" and since and since >= (stamped or since)
-    step = AWAITING_USER if dialog else None
+    dialog = live.get("state") == TERMINAL and since and since >= (stamped or since)
+    step = TERMINAL if dialog else None
     step_since = since if dialog else None
     busy = live.get("state") == "busy"
     if not turn_open(present) or opened is None:
@@ -522,15 +523,15 @@ def _stand_workflows(
         item = dict(raw)
         start = item.pop("start")
         pickup = item.pop("pickup")
-        state, reason, seen = "waiting", None, pickup == "opened"
+        state, reason, taken_in = "waiting", None, pickup == "opened"
         handling = False
         if item.pop("handed_back"):
-            state, reason, seen = "waiting", "handed_back", True
+            state, reason, taken_in = "waiting", "handed_back", True
         elif start is not None and held:
             quiet, dropped = _start_age(start, present, now)
             aging[item["id"]] = (start, quiet, dropped)
             item["ts"] = start["ts"]
-            seen = True
+            taken_in = True
             if quiet:
                 state, reason = "stalled", "stopped" if dropped else "quiet"
             else:
@@ -559,7 +560,7 @@ def _stand_workflows(
         item.update(
             state=state,
             reason=reason,
-            seen=seen,
+            taken_in=taken_in,
             # A start on a queued update is the agent taking it up ahead of the queue.
             queued=pickup == "queued" and not (start is not None and held),
             handling=handling,
@@ -623,7 +624,7 @@ def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
             record.update(
                 state=strongest["state"],
                 reason=strongest["reason"],
-                seen=strongest["seen"],
+                taken_in=strongest["taken_in"],
                 workflow=strongest["id"],
             )
         records.append(record)
@@ -652,11 +653,11 @@ def canonical_activity(
     actor is the agent, the workflow of the input it names, carrying the record's id as
     `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
     operation that answers it (`obligations.answer_address`) with what its workflow
-    gives it: the markup a stamped version must hold, and its receipt's `ref`
+    gives it: the markup a stamped version must hold, and its pickup's `ref`
     (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
 
-    `counts` are the answers owed, each counted once: as `unseen` where no turn has
+    `counts` are the answers owed, each counted once: as `undelivered` where no turn has
     taken its update in and nothing is at work on it, so one a line fork's line stands
     after counts as `running`, and otherwise by where its update stands.
 
@@ -728,7 +729,7 @@ def canonical_activity(
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
     # user's answer there is the move that frees it, while the turn stays `running`.
-    terminal = bool(observed and observed["kind"] == AWAITING_USER)
+    terminal = bool(observed and observed["kind"] == TERMINAL)
     if terminal:
         for item in (*workflows, *todos):
             start = (aging.get(item["id"]) or todo_aging.get(item["id"]) or (None,))[0]
@@ -866,7 +867,9 @@ def canonical_activity(
         for item in obligations
     ]
     counts = Counter(
-        "unseen" if not item["seen"] and item["state"] != "running" else item["state"]
+        "undelivered"
+        if not item["taken_in"] and item["state"] != "running"
+        else item["state"]
         for item in obligations
     )
     for item in workflows:
@@ -886,7 +889,8 @@ def canonical_activity(
         "observed": (observed.get("detail", "") if observed and working else ""),
         "observed_kind": observed["kind"] if observed and working else None,
         "counts": {
-            kind: counts[kind] for kind in ("running", "waiting", "stalled", "unseen")
+            kind: counts[kind]
+            for kind in ("running", "waiting", "stalled", "undelivered")
         },
         "ts": ts,
         "next_transition_at": min(deadlines).isoformat() if deadlines else None,

@@ -26,9 +26,9 @@ from interact_support import (
     yaml_document,
 )
 
-from leaf.agents import carrier as carrier_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import forks as forks_model
+from leaf.agents import instructions as instructions_model
 from leaf.agents import page_repair as page_repair_model
 from leaf.agents import summary_fork as summary_fork_model
 from leaf.agents import thread as thread_model
@@ -229,7 +229,7 @@ def _measure_envelope(
 
 def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     """Measure real built delivery envelopes for three common turns, including
-    a thread with superseded progress lines and a summary so digest pruning
+    a thread with superseded progress messages and a summary so digest pruning
     shows directly in the budget ledger."""
     stamp_version(page)
     # Admitted, so the comment records the element its anchor names (`about`).
@@ -455,20 +455,20 @@ def test_agent_context_map_matches_code():
     harness_section = _section_text(text, "Harness hook limits")
     harness_rows = _markdown_table_rows(harness_section)
     documented_harnesses: dict[str, tuple[str, str, str]] = {}
-    for name, limit, receipt, reg_path in harness_rows:
+    for name, limit, ack, reg_path in harness_rows:
         assert name not in documented_harnesses, f"duplicate harness row {name!r}"
-        documented_harnesses[name] = (limit, receipt, reg_path)
+        documented_harnesses[name] = (limit, ack, reg_path)
     assert set(documented_harnesses) == set(HOOK_HARNESSES)
     for name, cls in HOOK_HARNESSES.items():
-        limit, receipt, reg_path = documented_harnesses[name]
+        limit, ack, reg_path = documented_harnesses[name]
         expected_limit = (
             "none" if cls.hook_context_bytes is None else str(cls.hook_context_bytes)
         )
         assert limit == expected_limit, (
             f"{name}: hook_context_bytes is {expected_limit}, map says {limit}"
         )
-        assert receipt == cls.delivery_receipt, (
-            f"{name}: delivery_receipt is {cls.delivery_receipt}, map says {receipt}"
+        assert ack == cls.delivery_ack, (
+            f"{name}: delivery_ack is {cls.delivery_ack}, map says {ack}"
         )
         reg_file = _REPO_ROOT / reg_path
         assert reg_file.exists(), f"missing hook file {reg_path}"
@@ -819,7 +819,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         }
 
     # 6. Background fork prompts (static overhead + prompt templates).
-    guidance_blocks = carrier_model.guidance(turn_end_check_model.GUIDANCE)
+    guidance_blocks = instructions_model.guidance(turn_end_check_model.GUIDANCE)
     sample_page_block = turn_end_check_model._block(
         {
             "title": "Rollout plan",

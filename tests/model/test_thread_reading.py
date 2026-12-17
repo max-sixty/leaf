@@ -729,7 +729,7 @@ def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, sugg
     [batch] = payload["batches"]
     assert [event["id"] for event in batch["events"]] == [current["id"]]
     [thread] = batch["threads"]
-    # Superseded ephemeral progress lines stay out of the delivery digest; the
+    # Superseded ephemeral progress messages stay out of the delivery digest; the
     # summary hint still spans only spoken turns.
     assert not any(message.get("ephemeral") for message in thread["messages"])
     assert {update["id"] for update in updates}.isdisjoint(
@@ -801,7 +801,7 @@ def test_agent_sees_a_real_summary_suggestion(page_dir, capsys, snapshot):
 
 
 def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_dir):
-    """A delivery's thread digest omits superseded ephemeral progress lines and
+    """A delivery's thread digest omits superseded ephemeral progress messages and
     messages already folded into `summaries`, keeping standing progress, pinned
     widget messages, and `whole=True` intact."""
     stamp_version(page_dir)
@@ -864,7 +864,7 @@ def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_di
     assert standing["id"] in shown_ids
     # Folded non-progress messages (`root` and `answered`) count in `elided`
     # so a reply about a folded passage still signals `leaf page state`;
-    # superseded progress lines do not.
+    # superseded progress messages do not.
     assert digest["elided"]["messages"] == 2
 
     # `whole=True` (used by summary_fork) still carries every prior message.

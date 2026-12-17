@@ -8,7 +8,7 @@ import pytest
 from interact_support import append_carried_log_record, claim_page
 
 from leaf.agents import agent_queue as agent_queue_model
-from leaf.agents import carrier as carrier_model
+from leaf.agents import instructions as instructions_model
 from leaf.agents import page_repair as page_repair_model
 from leaf.agents import turn_end_check as turn_end_check_model
 from leaf.base import sessions as sessions_model
@@ -637,7 +637,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     prompt = asked()["prompt"]
     assert turn_end_check_model.REFERENCE.read_text().strip() in prompt
     # What it asks follows the guidance the agent reads, each paragraph sent whole.
-    rule, *rest = carrier_model.guidance(turn_end_check_model.GUIDANCE)
+    rule, *rest = instructions_model.guidance(turn_end_check_model.GUIDANCE)
     assert rule.startswith("The user's **On Me** list holds everything waiting on them")
     assert rule.endswith("is not an obligation.")
     assert f"## Leaf's guidance for asking\n\n{rule}\n\n" in prompt
@@ -645,7 +645,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     # How a message reads is the writer's to follow, not the fork's.
     assert not any(
         paragraph in prompt
-        for paragraph in carrier_model.guidance(turn_end_check_model.WRITING)
+        for paragraph in instructions_model.guidance(turn_end_check_model.WRITING)
         if paragraph not in rest
     )
     assert (
@@ -684,7 +684,7 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     system, request = step["request"]["system"], step["request"]
     assert system.startswith(turn_end_check_model.WRITER)
     assert "say only what the notes say" in system
-    rules = carrier_model.guidance(turn_end_check_model.WRITING)
+    rules = instructions_model.guidance(turn_end_check_model.WRITING)
     assert all(paragraph in system for paragraph in rules)
     (choice,) = (each for each in rules if each.startswith("When a message asks"))
     assert choice.endswith("</lf-options>\nEOF\n```")
@@ -1269,7 +1269,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
 )
 def test_an_answer_outside_the_schema_writes_nothing(text):
     with pytest.raises(Refused):
-        carrier_model.read_answer(text, turn_end_check_model.ANSWER)
+        instructions_model.read_answer(text, turn_end_check_model.ANSWER)
 
 
 def test_a_finding_needs_no_edit():
@@ -1279,7 +1279,7 @@ def test_a_finding_needs_no_edit():
         "findings": [{"kind": "settled", "page": "p", "summary": "s", "quote": ""}],
     }
     assert (
-        carrier_model.read_answer(json.dumps(answer), turn_end_check_model.ANSWER)
+        instructions_model.read_answer(json.dumps(answer), turn_end_check_model.ANSWER)
         == answer
     )
 
@@ -1287,7 +1287,7 @@ def test_a_finding_needs_no_edit():
 def test_a_fenced_answer_is_read():
     answer = {"asks": [], "findings": []}
     fenced = f"```json\n{json.dumps(answer)}\n```"
-    assert carrier_model.read_answer(fenced, turn_end_check_model.ANSWER) == answer
+    assert instructions_model.read_answer(fenced, turn_end_check_model.ANSWER) == answer
 
 
 def test_closed_pages_are_omitted_from_the_turn_end_check_and_receive_no_writes(

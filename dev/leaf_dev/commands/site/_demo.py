@@ -61,7 +61,7 @@ DEMO_REVISED_SENTENCE = (
     "It was never down long enough to act on — the longest blip lasted 25 seconds."
 )
 DEMO_QUESTION = "How long was the longest canary blip?"
-DEMO_WORKING_LINE = "checking canary probe durations"
+DEMO_STATUS_LINE = "checking canary probe durations"
 DEMO_REPLY = "At most 25 seconds — every blip recovered before a second probe failed."
 
 # 1440 wide sets the queue, chart, and three options side by side; 820 tall shows
@@ -153,7 +153,7 @@ class DemoWaiter:
 
     def rearm(self) -> None:
         """Start the next `leaf wait` once the batch is handled, so its `open`
-        declaration does not race with `cmd_status` and clear the working line."""
+        declaration does not race with `cmd_status` and clear the status line."""
         harness = session_harness()
         self.process = subprocess.Popen(
             [*LEAF_COMMAND, "wait", *([] if harness else [str(self.page_dir)])],
@@ -254,9 +254,9 @@ def record(
     comment_id = next(
         event["id"] for event in waiter.receive() if event["kind"] == "comment"
     )
-    cmd_status(page_dir, comment_id, "running", DEMO_WORKING_LINE)
+    cmd_status(page_dir, comment_id, "running", DEMO_STATUS_LINE)
     wait_for_title(page_dir)
-    page.locator(".lf-margin-preview").get_by_text(DEMO_WORKING_LINE).wait_for(
+    page.locator(".lf-margin-preview").get_by_text(DEMO_STATUS_LINE).wait_for(
         state="visible"
     )
     shot(1500)

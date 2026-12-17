@@ -31,7 +31,7 @@ from model.interact_contract import declare_vocabulary, vocabulary
 
 
 def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
-    """A failure receipt leaves the thread the agent resolved closed, and the answer
+    """A failure answer leaves the thread the agent resolved closed, and the answer
     after it reopens it; the user's new words reopen it again and stay owed."""
     stamp_version(page_dir)
     append_carried_log_record(

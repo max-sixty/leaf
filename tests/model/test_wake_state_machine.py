@@ -92,7 +92,7 @@ def test_a_generation_dates_its_beginning_and_turns_leave_it():
     record = sessions_model.session_record(sid)
     assert record is not None and record["began"] == began
 
-    sessions_model.write_session({**record, "lifetime": {"job": "/jobs/run"}})
+    sessions_model.write_session({**record, "owner": {"job": "/jobs/run"}})
     sessions_model.end_harness_instance(sid)
     suspended = sessions_model.session_record(sid)
     assert suspended is not None and sessions_model.session_live(suspended)
@@ -246,7 +246,7 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
         assert delivery_model.reminded(page.events, {comment["id"]}, sid) is True
         assert (
             len(
-                delivery_model.pickup_receipts(
+                delivery_model.select_pickups(
                     page.events, phase="opened", input_id=comment["id"]
                 )
             )
@@ -288,7 +288,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     hook_transport.pick_up_acknowledged(sid, plans)
     with PageTransaction(page_dir) as page:
         assert (
-            delivery_model.pickup_receipts(
+            delivery_model.select_pickups(
                 page.events, phase="opened", input_id=queued_comment["id"]
             )
             == []
@@ -319,7 +319,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     with PageTransaction(page_dir) as page:
         opened_by_codex = [
             p
-            for p in delivery_model.pickup_receipts(
+            for p in delivery_model.select_pickups(
                 page.events, phase="opened", input_id=transferred["id"]
             )
             if p["session"] == sid
@@ -780,7 +780,7 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
     )
 
 
-def test_multi_page_wake_nudges_once_per_turn_ending_across_owned_pages(
+def test_multi_page_wake_nudges_once_per_turn_ending_across_held_pages(
     tmp_path, initialized_page, monkeypatch
 ):
     """When one session holds several pages on the same ended turn, waking from

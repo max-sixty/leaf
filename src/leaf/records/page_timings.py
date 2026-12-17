@@ -4,11 +4,11 @@ input's milestones (`page_timings`) and their spread over many inputs
 `leaf-dev journey run` and the delivery eval time their inputs by it.
 
 Each attention-bearing user message version is an input. Pickup, work starts and
-failure receipts are separate milestones; a `queued` or `opened` pickup logged
+failure answers are separate milestones; a `queued` or `opened` pickup logged
 after an input has already been started, answered, or failed is ignored rather
 than recorded as a post-action pickup. Progress and answers count as first
 replies; answer time does not claim the task is finished. Answer and failure
-settlement follow `events.settle` — one agent reply or failure receipt settles
+settlement follow `events.settle` — one agent reply or failure answer settles
 every waiting input at or before its `responds` in the same thread — and each
 sample's `owed` reflects `events.owed_turns` at the cutoff.
 `titled` is when the input's thread got its first title, for an input admitted while
@@ -243,7 +243,7 @@ def page_timings(
     input_attempts = {}
     reply_inputs: dict[str, tuple[str, ...]] = {}
     unlinked = []
-    # The working line each line fork posted, by the line's id: progress on its
+    # The progress message each line fork posted, by the line's id: progress on its
     # round's newest message, which takes nothing in hand and so names no input of
     # its own (`leaf.agents.forks`).
     fork_lines = {
@@ -257,7 +257,7 @@ def page_timings(
     withdrawn = withdrawn_ids(events)
     folded = build_threads(events, {}, withdrawn=withdrawn)
     # Canonical thread settlement (`events.settle`): each agent answer or failure
-    # receipt settles every waiting input at or before its `responds` in the thread,
+    # answer settles every waiting input at or before its `responds` in the thread,
     # and `events.owed_turns` gives the inputs still owed an answer at `until`.
     settled_by: dict[str, list[str]] = {}
     owed: set[str] = set()

@@ -25,7 +25,7 @@ hook. Hooks reconcile that provider evidence before checking their turn identity
 to the one hook-delivery pipeline (`hook_transport.carry_turn`).
 An accepted TurnStart opens the same lifecycle as UserPromptSubmit without
 reading or receiving page input. Pi calls it after its SDK reserves the run;
-accepted message finalization or a live turn boundary confirms the receipt.
+accepted message finalization or a live turn boundary records the ack.
 
 The payload names the session and turn: hook subprocesses need not have the tool
 process's environment. It also names the session's directory (`cwd`), and a claim
@@ -51,14 +51,14 @@ between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Cl
 Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
 prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
 same follower for completions only; both report what each instruction came to
-with `--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). `leaf
+with `--fork` (`cmd_fork`; `instructions.py`'s header holds that contract). `leaf
 hook` (`cli.hook`) dispatches here.
 
 Claude Code's PostToolBatch carries pending input before the next model call,
-after successful or failed tools, using the same envelope and receipt as its
+after successful or failed tools, using the same envelope and ack as its
 prompt hook. A boundary with nothing pending adds no response-debt reminders.
 Claude Code may still drop what a hook hands over, so each of its hooks first
-records the receipt of what its transcript shows entered the model's context
+records the ack of what its transcript shows entered the model's context
 (`delivery.confirm_entered`). Its hooks name the turn by `prompt_id`
 (`ClaudeCodeHarness.hook_payload`).
 
@@ -113,7 +113,7 @@ from leaf.base.state import (
     still_named,
 )
 from leaf.log.observation_log import record_follower
-from leaf.records.transaction import owned_pages
+from leaf.records.transaction import held_pages
 
 
 def worker_tool_batch(harness: str, payload: dict) -> bool:
@@ -181,7 +181,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             # so the turn a claim joins opens here, before the command.
             prompt_turn(sid, payload.get("turn_id"))
             return
-        if hooked.delivery_receipt == "transcript":
+        if hooked.delivery_ack == "transcript":
             from leaf.agents.delivery import confirm_entered
 
             confirm_entered(hooked, payload)
@@ -233,12 +233,12 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         return
     if (
         event in {"UserPromptSubmit", "PostToolBatch", "Stop"}
-        and hooked.delivery_receipt == "transcript"
+        and hooked.delivery_ack == "transcript"
     ):
         from leaf.agents.delivery import confirm_entered
 
         confirm_entered(hooked, payload)
-    if not unserved and not owned_pages(sid):
+    if not unserved and not held_pages(sid):
         if event == "Stop":
             close_session_turn(
                 sid,
@@ -280,7 +280,7 @@ def reload_skill(session_id: str) -> str | None:
     widget's instructions in context, where those written before one have them. Restating a rule on every prompt weighs on every turn and covers only
     that rule, so this message names what the compaction removed and
     leaves the rules to the skill and its routes."""
-    pages = owned_pages(session_id)
+    pages = held_pages(session_id)
     if not pages:
         return None
     return (
@@ -309,7 +309,7 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     if payload.get("hook_event_name") == "Interrupt":
         cmd_hook(harness, payload)
     sid = payload.get("session_id") or ""
-    if not owned_pages(sid):
+    if not held_pages(sid):
         return None
     from leaf.base.harness import hook_harness
 
@@ -336,13 +336,13 @@ SHOWN_FIELDS = (
 def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     """Print the live pages the payload's session holds (`presence.live_leaves`)
     and the instructions Leaf has for its hooks module or extension
-    (`carrier.py`), as one JSON object, `{"pages": [...], "do": [...]}`, then
+    (`instructions.py`), as one JSON object, `{"pages": [...], "do": [...]}`, then
     again each time either changes, until the session holds no page.
 
     Under Claude Code, the module draws the pages beside the prompt and runs
     each instruction once: a completion each page server asks of the session
     (`completions.listed`) and a line fork for each round of the user's that
-    awaits the agent's working line (`forks.look`). The listing marks each
+    awaits a progress message from the agent (`forks.look`). The listing marks each
     developer preview (`preview`, `service.is_preview`), which the module draws no
     line for. Under Pi, the extension
     runs only completions, so the follower skips Claude Code's module tracking,
@@ -370,7 +370,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     by side. It exits with `EX_TEMPFAIL`, without a last line, once the tree it
     runs from has moved on under it (`_moved_on`), and the caller starts it
     again from that tree as it then stands. A follower started again may print
-    to an older module, which runs its instructions as any (`carrier.py`).
+    to an older module, which runs its instructions as any (`instructions.py`).
 
     Under Claude Code, the follower notes once in each page it holds that it
     runs (`observation_log.record_follower`), so a round that got no line fork
@@ -379,7 +379,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     on its pages (`_listing`)."""
     sid = payload.get("session_id") or ""
     claude = harness == "claude-code"
-    if not owned_pages(sid):
+    if not held_pages(sid):
         print(json.dumps(_listing(sid, claude, [], [])), flush=True)
         return
 
@@ -415,7 +415,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
             if _moved_on():
                 # EX_TEMPFAIL: the caller starts it again, from the tree as it is.
                 raise SystemExit(os.EX_TEMPFAIL)
-            held = {page.resolve() for page in owned_pages(sid)}
+            held = {page.resolve() for page in held_pages(sid)}
             if claude:
                 record_follower(sorted(held - noted), sid)
                 noted |= held
@@ -547,7 +547,7 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
 
 def cmd_fork(payload: dict) -> dict | None:
     """Leaf's answer to a hooks module's or Pi extension's report `payload`
-    (`carrier.py`): a turn's end goes to the turn-end check
+    (`instructions.py`): a turn's end goes to the turn-end check
     (`turn_end_check.turn_ended`) with what its fork is shown of each page the
     session holds (`agent_state.turn_end_facts`), and an instruction's result to the
     step its basis's `kind` names. A kind no step takes answers with a line for the log, so
@@ -629,7 +629,7 @@ def main(
         if hooked.sandbox_bridge:
             from leaf.base.bridge import ensure
 
-            ensure(hooked.session, hooked.lifetime())
+            ensure(hooked.session, hooked.owner())
     if pages:
         release_on_termination()
         cmd_pages(payload, harness)

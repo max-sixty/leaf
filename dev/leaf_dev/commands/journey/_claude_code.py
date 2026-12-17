@@ -23,15 +23,15 @@ change what is under test: Claude Code then holds admission's nudge, which reach
 the session as a message from another session (`crossSessionInbound`), unread.
 
 As in every Claude Code session, Leaf hands each comment to the session as it does
-any input, while a line fork posts the agent's working line on it (`leaf.agents.forks`),
-and the session decides who does its work: itself, or a subagent that would answer
-in its place. So each delivery step's comment asks for a change to the page, which
-the session makes itself, and the step tests the session's own delivery from then
-on; `withdrawn`'s comment needs none, since the user takes it back at once. The fork
-steps run right after `release`. Whether a message is worth a fork is the session's
-call, and the journey tests what Leaf holds once the session hands one over, so both
-fork steps send their message while the session runs the user's own turn, and each
-asks for a fork.
+any input, while a line fork posts the agent's progress message on it
+(`leaf.agents.forks`), and the session decides who does its work: itself, or a
+subagent that would answer in its place. So each delivery step's comment asks for a
+change to the page, which the session makes itself, and the step tests the session's
+own delivery from then on; `withdrawn`'s comment needs none, since the user takes it
+back at once. The fork steps run right after `release`. Whether a message is worth a
+fork is the session's call, and the journey tests what Leaf holds once the session
+hands one over, so both fork steps send their message while the session runs the
+user's own turn, and each asks for a fork.
 
 The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn`, `escape` and
 `quit` are those more than one harness takes, as `_journey.Terminal` has them:
@@ -46,8 +46,8 @@ line fork's own time and tokens from its record in the page's diagnostics
 
 - `fork-busy`: during the user's own turn's shell command, a question answered by
   reading the page's source, which the user asks the session to hand to a fork: the
-  line fork posts the agent's working line as its first reply, the session takes the
-  message at its next tool boundary and starts it, so no prompt reminds it of the
+  line fork posts the agent's progress message as its first reply, the session takes
+  the message at its next tool boundary and starts it, so no prompt reminds it of the
   message as owed, and gives it to a fork of its own, which answers it in the thread
   itself with `leaf thread reply` while Leaf's hooks hand the fork no delivery;
   Claude Code then tells the session the fork finished, in a turn of its own or the
@@ -62,7 +62,7 @@ same choice once the session has taken the words in, and the thread gets one ans
 Then the delivery steps:
 
 - `mid-turn`: a comment sent during the user's own turn's shell command gets the
-  line fork's working line as its first reply, and the turn's PostToolBatch context
+  line fork's progress message as its first reply, and the turn's PostToolBatch context
   carries the exact input before another model call, rather than waiting for Stop;
 - `ending`: two comments sent during a shell command, the second after the turn
   picked up the first, both enter that turn at its tool boundaries;
@@ -428,17 +428,17 @@ class ClaudeCode(Terminal):
         self.until(self.exited.exists, "quit: Claude Code did not exit", 60)
 
     def approve(self) -> None:
-        """Answer the dialog a turn holds open, which Claude Code's record reports
-        as `waiting`, with its first option, as the user at the pane does, and record
-        the question the screen shows. The record does not say which dialog it is;
+        """Answer the dialog a turn holds open, which Leaf reads from Claude Code's
+        record as `terminal`, with its first option, as the user at the pane does, and
+        record the question the screen shows. The record does not say which dialog it is;
         in this journey it is a permission prompt, whose first option is Yes, and a
         step's printed `approved` line would show any other."""
-        if self.state() != "waiting":
+        if self.state() != "terminal":
             return
         screen = self.screen()
         self.tmux("send-keys", "-t", self.pane, "Enter")
         deadline = time.monotonic() + 10
-        while self.state() == "waiting" and time.monotonic() < deadline:
+        while self.state() == "terminal" and time.monotonic() < deadline:
             time.sleep(0.1)
         self.approved.append(asked(screen))
 
@@ -502,16 +502,16 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
 
     def lined(name: str) -> float:
         """Require the line fork on step `name`'s comment to have posted the agent's
-        working line as the comment's first reply; the seconds to that reply."""
+        progress message as the comment's first reply; the seconds to that reply."""
         fork = require(user.fork(name), f"{name}: no line fork ran on the comment")
         require(
             fork["outcome"] == "posted",
-            f"{name}: the line fork posted no working line: {fork_summary(fork)}",
+            f"{name}: the line fork posted no progress message: {fork_summary(fork)}",
         )
         timings = user.end.timings()[user.ids[name]]["milestones"]
         require(
             timings["first_reply"]["event_id"] == fork["line"],
-            f"{name}: the fork's working line was not the comment's first reply",
+            f"{name}: the fork's progress message was not the comment's first reply",
         )
         return timings["first_reply"]["elapsed_s"]
 
@@ -532,7 +532,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             "mid-turn",
             started,
             "mid-turn",
-            detail=f"`mid-turn` had the line fork's working line after {first:.1f} s",
+            detail=f"`mid-turn` had the line fork's progress message after {first:.1f} s",
         )
 
         started = time.monotonic()
@@ -818,7 +818,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         )
         require(
             line_fork["outcome"] == "posted",
-            f"{name}: the line fork posted no working line: {fork_summary(line_fork)}",
+            f"{name}: the line fork posted no progress message: {fork_summary(line_fork)}",
         )
         refs = require(references(update), f"{name}: no delivery handed it over")
         workers = {
@@ -926,7 +926,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             started,
             "fork-busy",
             detail=(
-                f"`fork-busy`: the line fork's working line came "
+                f"`fork-busy`: the line fork's progress message came "
                 f"{after(line_fork['line']):.1f} s after the message, and the "
                 f"session's {worker['meta'].get('agentType')} subagent {agent} "
                 f"answered it at {after(reply['id']):.1f} s; Claude Code's notice of "

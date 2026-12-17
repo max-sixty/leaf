@@ -73,7 +73,7 @@ leaf page close <page>
 ```
 
 `page close` drops this session's claim without deleting the page's files. It refuses
-while unread updates, worker reports, page errors, owed answers, or open to-dos remain,
+while unacknowledged updates, worker reports, page errors, owed answers, or open to-dos remain,
 and settles no obligation. A session-lifetime server stops once no session holds its
 page; a persistent server keeps serving it with no session connected
 (`serving-pages.md`, "Page lifetime").

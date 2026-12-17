@@ -1,4 +1,4 @@
-/* Compiled from presence.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
+/* Compiled from clock.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
 import { Atom, Context, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
@@ -24,7 +24,7 @@ const clockAtom = clock.atom;
 
 
 
-function createPresenceState()                  {
+function createServerClock()                     {
   let skew = 0;
   let hasSkew = false;
   // The skew the clock was last set against.
@@ -69,10 +69,10 @@ function createPresenceState()                  {
   };
 }
 
-export class Presence extends Context.Service                           ()(
-  "leaf/Presence",
+export class ServerClock extends Context.Service                                 ()(
+  "leaf/ServerClock",
 ) {
-  static          layer = Layer.sync(Presence, createPresenceState);
+  static          layer = Layer.sync(ServerClock, createServerClock);
 }
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch

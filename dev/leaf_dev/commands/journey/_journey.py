@@ -68,7 +68,7 @@ the journey ran. A comment whose step held a permission prompt the user answered
 says so (`approved`), since the prompt held the session for as long as it stood. A
 comment a line fork ran on carries that fork's outcome, time and tokens (`fork`).
 
-A failure receipt ends the journey on the first ask
+A failure answer ends the journey on the first ask
 (`worker/README.md` owns that contract).
 """
 
@@ -96,7 +96,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import thread_titles
-from leaf.agents.delivery import pickup_receipts
+from leaf.agents.delivery import select_pickups
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import successful_replies
 from leaf.base.files import revision_path
@@ -317,7 +317,7 @@ def agent_profile(profile: AgentProfile, milestones: dict) -> dict:
 
 
 def turn_failed(replies: list[dict]) -> bool:
-    """Whether the harness closed the turn with one of its failure receipts."""
+    """Whether the harness closed the turn with one of its failure answers."""
     return any("failure" in reply for reply in replies)
 
 
@@ -570,7 +570,7 @@ def await_turn(
             activated = active
         if activated is not None and answer is not None:
             break
-        # A harness failure receipt closes the turn; otherwise either half of a success
+        # A harness failure answer closes the turn; otherwise either half of a success
         # can arrive first, so one waits for the other.
         if turn_failed(replies):
             break
@@ -593,7 +593,7 @@ def await_title(end: HttpEnd | BrowserEnd, thread: str) -> None:
 
 
 def ask_until_answered(end: HttpEnd | BrowserEnd, marker: str) -> AgentAsks:
-    """Ask the agent once, ending on its answer or first failure receipt."""
+    """Ask the agent once, ending on its answer or first failure answer."""
     state = end.state()
     revision = state["active"]["revision"]
     profile = AgentProfile()
@@ -1010,7 +1010,7 @@ class Terminal:
         require(not owed, f"answered-twice: the thread still owes {owed}")
         together = any(
             words in pickup["events"] and pick in pickup["events"]
-            for pickup in pickup_receipts(read_events(page), phase="opened")
+            for pickup in select_pickups(read_events(page), phase="opened")
         )
         return (
             "`answered-twice`: "

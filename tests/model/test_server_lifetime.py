@@ -1033,7 +1033,7 @@ def test_a_claim_takes_the_app_lifetime_only_for_the_apps_own_session(
         monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", host)
         harness_3 = harness_model.session_harness()
         assert harness_3 is not None
-        assert harness_3.lifetime() == {"pid": os.getpid()}
+        assert harness_3.owner() == {"pid": os.getpid()}
 
 
 def test_server_stop_disables_desired_state_without_signalling_a_pid(

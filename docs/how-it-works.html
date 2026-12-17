@@ -238,7 +238,7 @@ flowchart TD
                 </tr>
               </thead>
               <tbody>
-                <tr id="architecture-carrier">
+                <tr id="architecture-agent">
                   <th scope="row">Agent and harness</th>
                   <td>
                     The agent writes content and answers updates. Its harness—Claude
@@ -369,8 +369,8 @@ sequenceDiagram
                 <strong>Leaf delivers the update.</strong> The harness brings the choice
                 and its context into the agent’s session. Its
                 <strong>workflow</strong>
-                tracks delivery and work, distinguishing receipt from the agent
-                explicitly starting it.
+                tracks delivery and work, distinguishing an acknowledged delivery from
+                the agent explicitly starting it.
               </li>
               <li id="exchange-answer">
                 <strong>The agent incorporates the decision.</strong> It updates the
@@ -459,7 +459,7 @@ sequenceDiagram
                 <li>
                   <a href="#communication-commands">Agent command inventory</a>
                 </li>
-                <li><a href="#delivery">Harness connections and receipt</a></li>
+                <li><a href="#delivery">Harness connections and acks</a></li>
                 <li><a href="#leaf-copy">Which Leaf a session runs</a></li>
               </ul>
             </nav>
@@ -473,8 +473,7 @@ sequenceDiagram
                 follows a queue-policy review from the first page to the answer.
                 <a href="#communication-commands">Command inventory</a> lists the
                 available operations;
-                <a href="#delivery">Harness connections</a> explains delivery and
-                receipt.
+                <a href="#delivery">Harness connections</a> explains delivery and acks.
               </p>
               <section id="loop-shell">
                 <h3>Write a page</h3>
@@ -582,10 +581,10 @@ leaf server start ./review</code></pre>
                 </lf-sample>
                 <p id="answer-flow">
                   For a comment requesting a policy change, the agent follows the
-                  delivery’s receipt instructions and first posts a progress message
-                  naming the work. This also starts the event, so the user sees which
-                  update it is handling. It then reads the current page and thread,
-                  revises the policy, and replies.
+                  delivery’s ack instructions and first posts a progress message naming
+                  the work. This also starts the event, so the user sees which update it
+                  is handling. It then reads the current page and thread, revises the
+                  policy, and replies.
                 </p>
                 <pre
                   id="response-commands"
@@ -656,7 +655,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     thread context, and handling instructions. A delivery id supplied by
                     the harness names this whole envelope; an event’s
                     <code>id</code> names one recorded event.
-                    <a href="#wait-ack">Harness connections and receipt</a>
+                    <a href="#wait-ack">Harness connections and acks</a>
                     describes how to read and confirm a delivery pointer.
                     <a href="/data-structures/#record-delivery">Data structures</a>
                     lists every field.
@@ -670,10 +669,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     </thead>
                     <tbody>
                       <tr>
-                        <td><code>receipt</code>, <code>acknowledge</code></td>
+                        <td><code>ack</code>, <code>acknowledge</code></td>
                         <td>
-                          <code>receipt</code> is <code>confirmed</code> when Leaf
-                          records receipt itself (<code>acknowledge</code> is
+                          <code>ack</code> is <code>confirmed</code> when Leaf records
+                          the ack itself (<code>acknowledge</code> is
                           <code>null</code>), <code>pending_parts</code> while more
                           parts remain, or <code>required</code> when the agent must run
                           <code>acknowledge</code>.
@@ -805,7 +804,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <p id="page-ending">
                   <code>leaf page close ./review</code> drops this session’s claim and
                   stops watching the page (a session server stops once no session holds
-                  it). Leaf refuses it while an update awaits receipt or an answer, or
+                  it). Leaf refuses it while an update awaits its ack or an answer, or
                   an agent to-do is open. If the agent ends a turn with a delivered
                   update unanswered, the Stop hook tells it so (<a href="#turn-end"
                     >Stop hook checks</a
@@ -1058,8 +1057,7 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Read page evidence</strong><br />Read current JSON state
-                        or raw JSONL events. These reads do not confirm receipt of
-                        input.
+                        or raw JSONL events. These reads do not acknowledge input.
                       </td>
                       <td>
                         <code>leaf page state</code><br /><code>leaf page events</code>
@@ -1067,9 +1065,9 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Receive updates</strong><br />Read a delivery, confirm
-                        receipt when its transport requires it, or wait for updates
-                        directly.
+                        <strong>Receive updates</strong><br />Read a delivery,
+                        acknowledge it when its transport requires it, or wait for
+                        updates directly.
                       </td>
                       <td>
                         <code>leaf delivery read</code><br /><code
@@ -1164,25 +1162,25 @@ flowchart TD
               </details>
             </section>
             <section id="delivery">
-              <h2>Harness connections and receipt</h2>
+              <h2>Harness connections and acks</h2>
               <p id="wait-trick" class="gist">
-                Each harness supplies the same delivery format and states who confirms
-                receipt; <a href="#harnesses">Harnesses</a> compares every harness
-                capability side by side.
+                Each harness supplies the same delivery format and states who
+                acknowledges it; <a href="#harnesses">Harnesses</a> compares every
+                harness capability side by side.
               </p>
               <ol id="wait-ack">
                 <li>
-                  <strong>Confirm receipt separately from transport.</strong> Leaf
-                  counts an update as received only when the agent or harness confirms
-                  it. Hooks confirm before their deadline and inject an inline delivery
-                  only after confirmation.
+                  <strong>Acknowledge separately from transport.</strong> Leaf counts an
+                  update as received only when the agent or harness confirms it. Hooks
+                  confirm before their deadline and inject an inline delivery only after
+                  confirmation.
                 </li>
                 <li>
                   <strong>Use a pointer when the whole delivery cannot fit.</strong>
                   An oversized or unconfirmed delivery arrives as an id; the agent reads
                   it with <code>leaf delivery read &lt;delivery-id&gt;</code>, following
                   each part’s <code>next</code> command, and reading the last part
-                  confirms receipt.
+                  acknowledges it.
                 </li>
                 <li>
                   <strong>Direct waits confirm on the next call.</strong> A loop without
@@ -1561,8 +1559,8 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                   </tr>
-                  <tr id="harness-row-receipt">
-                    <th scope="row">Automatic inline receipt</th>
+                  <tr id="harness-row-ack">
+                    <th scope="row">Automatic inline ack</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
@@ -1755,7 +1753,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="harness-row-line-fork">
-                    <th scope="row">Line fork (fast working line)</th>
+                    <th scope="row">Line fork (fast progress message)</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
@@ -1829,9 +1827,9 @@ flowchart TD
               <h2>Delivery and idle wakes</h2>
               <p id="harness-delivery-summary">
                 Every harness injects page updates mid-turn and holds turn completion
-                when obligations remain (<a href="#delivery">receipt rules</a>); they
-                differ in how Leaf wakes an idle session and reads live turn state
-                between hooks.
+                when obligations remain (<a href="#delivery">ack rules</a>); they differ
+                in how Leaf wakes an idle session and reads live turn state between
+                hooks.
               </p>
               <details id="harness-delivery-details">
                 <summary>Per-harness wake and status mechanics</summary>
@@ -1921,7 +1919,7 @@ flowchart TD
                 <ul>
                   <li>
                     <strong>Claude Code:</strong> hooks module renders a live status
-                    band above the prompt (owned pages, On Me count and first item with
+                    band above the prompt (held pages, On Me count and first item with
                     <code>more</code>/<code>less</code>, agent status, unread threads,
                     <code>open</code>/<code>copy link</code>, reached by
                     <kbd>Ctrl+X</kbd> <kbd>Tab</kbd> then <kbd>Enter</kbd>), hides
@@ -2146,8 +2144,8 @@ flowchart TD
                   <tr id="ontology-message">
                     <th scope="row">Message</th>
                     <td>
-                      Comment, reply, progress line, or reaction; edits revise the same
-                      record.
+                      Comment, reply, progress message, or reaction; edits revise the
+                      same record.
                     </td>
                     <td>event id</td>
                   </tr>
@@ -3286,7 +3284,7 @@ flowchart TD
                   Until the agent names its work, the panel says <em>Working</em> beside
                   its leaf.
                 </li>
-                <li id="progress-reply">
+                <li id="progress-status-line">
                   <time>5s</time> <small>intervention</small> <strong>On it</strong> The
                   agent says what it is doing:
                   <em>Cutting the lede to two sentences.</em> The comment reads On it,
@@ -3340,7 +3338,7 @@ flowchart TD
                     <td>
                       The harness put the update into the agent’s turn (<a
                         href="#host-routes"
-                        >receipt rules</a
+                        >ack rules</a
                       >)
                       <lf-gloss class="note-cue"
                         >Claude Code<span popover
@@ -3501,7 +3499,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-steps">
-                    <th scope="row">Question waiting in the terminal</th>
+                    <th scope="row">Waiting in the terminal</th>
                     <td>
                       The harness is paused on an approval or input dialog in its own
                       window.
@@ -3570,7 +3568,7 @@ flowchart TD
               <p id="progress-lists-meaning">
                 The panel's On view gathers outstanding work across the page, using the
                 <a href="#ontology-relations">obligations, to-dos and workflows</a>
-                defined under State. A status sentence alone creates no obligation.
+                defined under State. A status line alone creates no obligation.
               </p>
               <table id="progress-list-members">
                 <thead>
@@ -3635,8 +3633,8 @@ flowchart TD
             <section id="progress-map">
               <h2>Where the agent's messages appear</h2>
               <p id="progress-map-lede" class="gist">
-                Progress lines, statuses, replies, and version notes each land on a
-                specific surface; starting work updates both the panel and the item’s
+                Progress messages, status lines, replies, and version notes each land on
+                a specific surface; starting work updates both the panel and the item’s
                 own label.
               </p>
               <table id="progress-surface-map" class="site-compact gist">
@@ -3649,7 +3647,7 @@ flowchart TD
                 </thead>
                 <tbody>
                   <tr>
-                    <th scope="row">Working line</th>
+                    <th scope="row">Status line</th>
                     <td>Dim thread line + panel status + item label</td>
                     <td>
                       <code>leaf thread reply --ephemeral</code> /
@@ -4526,8 +4524,8 @@ EOF</code></pre>
                   summaries while leaving the newest exchange outside; the agent decides
                   whether to summarize. If a folded message is edited, Leaf notifies the
                   agent so it can re-summarize when needed. Separately, a thread keeps
-                  only the latest progress line (and the one above each newer user
-                  message), replacing older progress lines as the agent writes or
+                  only the latest progress message (and the one above each newer user
+                  message), replacing older progress messages as the agent writes or
                   finishes its turn.
                 </p>
               </details>
@@ -4582,13 +4580,13 @@ EOF</code></pre>
                 <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's progress message, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
   line ~~~ main
   sum --&gt; fold["Leaf posts its summary&lt;br/&gt;of the earlier messages"]
-  line --&gt; wl["Leaf posts its working line,&lt;br/&gt;unless the agent spoke first"]
+  line --&gt; wl["Leaf posts its progress message,&lt;br/&gt;unless the agent spoke first"]
   main -- "work beside its own:&lt;br/&gt;starts it, spawns a fork" --&gt; work["Fork subagent&lt;br/&gt;the session's tools"]
   work --&gt; ans["It answers&lt;br/&gt;in the thread"]
   work -. "Claude Code's notice as its run ends" .-&gt; main
@@ -4610,11 +4608,11 @@ flowchart TD
                 is a model call that reads no conversation, not a fork.
               </figcaption>
             </figure>
-            <details id="forks-carrier-details">
+            <details id="forks-instructions-details">
               <summary>
                 Why Python decides every fork and the hooks module only executes
               </summary>
-              <p id="forks-carrier">
+              <p id="forks-instructions">
                 Leaf's Python decides when to fork, what to ask, and how to act on the
                 answer; the TypeScript hooks module only runs
                 <code>$.model.fork</code> and <code>$.model.complete</code> and reports
@@ -4632,7 +4630,7 @@ flowchart TD
               <p id="path-delivered" class="gist">
                 Every thread message reaches the main thread as ordinary input; in
                 parallel, a tool-less <dfn>line fork</dfn> resends the main thread’s
-                last request and returns a <dfn>working line</dfn> within seconds,
+                last request and returns a <dfn>progress message</dfn> within seconds,
                 moving the message to <a href="#stages-working">On it</a>.
               </p>
               <figure id="states-figure" class="diagram-figure gist">
@@ -4640,11 +4638,11 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: What a waiting thread message reads until it is answered
-  accDescr: A new message reads as its delivery stands: Queued for Claude, then Delivered once the main thread takes it in. Once the working line, or another progress message of the agent's, stands after it, it reads On it. The reply of the main thread, or of a fork subagent it spawned, answers it from either state.
+  accDescr: A new message reads as its delivery stands: Queued for Claude, then Delivered once the main thread takes it in. Once a progress message of the agent's, such as the line fork's, stands after it, it reads On it. The reply of the main thread, or of a fork subagent it spawned, answers it from either state.
   sent["Queued for Claude, then Delivered"]
   onit["On it"]
   done["Answered"]
-  sent -- "the working line, or another&lt;br/&gt;progress message of the agent's" --&gt; onit
+  sent -- "a progress message of the agent's,&lt;br/&gt;such as the line fork's" --&gt; onit
   sent -- "the main thread or its&lt;br/&gt;fork subagent replies" --&gt; done
   onit -- "the main thread or its&lt;br/&gt;fork subagent replies" --&gt; done
 </pre>
@@ -4679,7 +4677,7 @@ flowchart TD
               <p id="path-beside">
                 On long threads eligible to <a href="#summaries">summarize</a>, a second
                 <dfn>summary fork</dfn> runs beside the line fork and folds earlier
-                discussion independently, so the working line never waits on it.
+                discussion independently, so the progress message never waits on it.
               </p>
               <details id="summary-fork-prompt">
                 <summary>Summary fork fallback and prompt</summary>
@@ -4766,7 +4764,7 @@ flowchart TD
                       <pre>
 sequenceDiagram
   accTitle: The main thread gives a message to a fork, which answers it
-  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the working line, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
+  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
   participant U as User
   box Leaf's Python
     participant S as Page server
@@ -4787,7 +4785,7 @@ sequenceDiagram
     K-&gt;&gt;L: $.model.fork
     L-&gt;&gt;K: the line
     K-&gt;&gt;H: the answer
-    H-&gt;&gt;U: working line
+    H-&gt;&gt;U: progress message
   and the delivery
     H-&gt;&gt;M: the message
   end
@@ -5083,7 +5081,7 @@ flowchart TD
               </figure>
 
               <details id="anatomy-line">
-                <summary>1. Line fork writes the working line (0–1.6 s)</summary>
+                <summary>1. Line fork writes the progress message (0–1.6 s)</summary>
                 <p id="anatomy-line-ask">
                   The user writes in a thread:
                   <q class="said from-user"
@@ -5134,7 +5132,8 @@ flowchart TD
                   running a 25 s shell command, so the message waits for that command's
                   end, and by then the line is in the thread. 25.0 s after the message,
                   the PostToolBatch hook hands in the message's delivery, which carries
-                  the thread with the working line among its messages and the message's
+                  the thread with the progress message among its messages and the
+                  message's
                   <code>answer.ref</code>:
                 </p>
                 <details id="anatomy-delivery-context" class="from from-leaf">
@@ -5556,7 +5555,7 @@ sequenceDiagram
                       href="https://github.com/max-sixty/leaf/blob/main/src/leaf/records/work_state.py"
                       ><code>src/leaf/records/work_state.py</code></a
                     >: the waiting messages a progress message of the agent's, such as
-                    the working line, came after, which read On it (<code>lined</code>).
+                    the line fork's, came after, which read On it (<code>lined</code>).
                   </li>
                   <li id="source-lifetime">
                     <a
@@ -5608,10 +5607,10 @@ sequenceDiagram
                       ><code>src/leaf/agents/turn-end-check.md</code></a
                     >: what the turn-end check asks the fork.
                   </li>
-                  <li id="source-carrier">
+                  <li id="source-instructions">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/carrier.py"
-                      ><code>src/leaf/agents/carrier.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/instructions.py"
+                      ><code>src/leaf/agents/instructions.py</code></a
                     >: the instructions Leaf's Python gives the hooks module and what
                     the module reports back for each, which <code>cmd_fork</code> in
                     <a

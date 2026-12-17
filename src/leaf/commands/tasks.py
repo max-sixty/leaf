@@ -44,7 +44,7 @@ def cmd_create(
     initial `status` (`active`, `running`, `later`, or `on-hold`, mirroring
     `cmd_status`); the `todo` record.
 
-    `text` is required for `running` (the working status line; appends `todo` and
+    `text` is required for `running` (the status line; appends `todo` and
     `start` atomically in the same transaction) and `on-hold` (`waiting_on`), and
     forbidden for `active` and `later`. `gates`, when non-empty, names widget
     obligations (`widget:<id>`) gated off On Me until this to-do ends. A thread

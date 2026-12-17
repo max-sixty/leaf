@@ -3,7 +3,7 @@
  *
  * The fetch handler hands an accepted event that owes a reply to `dispatchAgentTask`,
  * which reserves the source's capacity and asks the user's container to start the
- * turn, or to write the rate-limit or startup failure receipt the user reads in its
+ * turn, or to write the rate-limit or startup failure answer the user reads in its
  * place. `prewarmContainer` starts a visitor's container while they type their first
  * write. Every record these and the model proxy write goes through `leafAgentLog`,
  * whose fields `worker/README.md`, "Hosted turns", describes.
@@ -31,7 +31,7 @@ type AgentResult =
   | { status: "appended"; event: string };
 
 // The failures the Worker reports. The container writes the third, `turn_failed`, from
-// its own reading of a turn it followed, so a receipt claiming a turn was observed
+// its own reading of a turn it followed, so a failure answer claiming a turn was observed
 // comes only from the code that observed it.
 type WorkerFailure = "rate_limited" | "startup_failed";
 
@@ -140,9 +140,9 @@ function runAgentTask(
       );
     }
     // The words the user gets belong to the adapter, which declares them beside the
-    // code in `FAILURE_RECEIPTS`; naming the code here is the whole of what this knows.
+    // code in `FAILURE_ANSWERS`; naming the code here is the whole of what this knows.
     return yield* measuredAgentOperation(
-      "failure_receipt",
+      "failure_answer",
       params,
       askContainer(env, params, {
         action: "fail",
@@ -235,7 +235,7 @@ export async function dispatchAgentTask(
         error: errorName(outcome.failure),
       });
       yield* measuredAgentOperation(
-        "failure_receipt",
+        "failure_answer",
         params,
         askContainer(env, params, {
           action: "fail",
@@ -243,10 +243,10 @@ export async function dispatchAgentTask(
           failure: "startup_failed",
         }),
       ).pipe(
-        Effect.catch((receiptError) =>
+        Effect.catch((answerError) =>
           Effect.sync(() => {
             agentLog("dispatch_abandoned", params, {
-              error: errorName(receiptError),
+              error: errorName(answerError),
             });
           }),
         ),

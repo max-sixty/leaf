@@ -71,7 +71,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 
 
-def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
+def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
     page_dir, sessionless, capsys
 ):
     # A held server.lock lease is what wait's liveness probe asks for.
@@ -104,7 +104,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
     # Printing is not acknowledgement: a detached Codex command can finish without
     # putting its output in the model's context, so wait leaves both events pending.
     assert acknowledged_through(page_dir) == 0
-    assert page_state(page_dir)["pending"] == 2
+    assert page_state(page_dir)["user_unacknowledged"] == 2
 
     # An event posted between wait and acknowledgement is beyond the highest sequence
     # the model saw. Acknowledging that visible batch therefore leaves the newcomer.
@@ -119,14 +119,14 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
     delivery_ack_model.receive_delivery(stored_delivery)
     delivery_ack_model.receive_delivery(stored_delivery)  # retries are harmless
     assert acknowledged_through(page_dir) == delivered_through
-    assert page_state(page_dir)["pending"] == 1
+    assert page_state(page_dir)["user_unacknowledged"] == 1
 
     assert session_model.cmd_wait(page_dir) == 0
     _, _, later_events = printed(capsys.readouterr().out)
     [later] = later_events
     assert later["id"] == "c2"
     receive_through(page_dir, later["seq"])
-    assert page_state(page_dir)["pending"] == 0
+    assert page_state(page_dir)["user_unacknowledged"] == 0
     # Pickup is exact log evidence and does not rewrite the agent's page-wide claim.
     assert declared(page_dir) == {}
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
@@ -159,7 +159,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
             "revision": 1,
         },
     )
-    assert page_state(page_dir)["pending"] == 0
+    assert page_state(page_dir)["user_unacknowledged"] == 0
     assert session_model.cmd_wait(page_dir) == 0
     _, _, shown = printed(capsys.readouterr().out)
     assert [(e["kind"], e.get("agent")) for e in shown] == [("report", "Indexer")]
@@ -168,7 +168,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
 
 
 def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessionless):
-    """Repeated waits retain every input fact until receipt. Each delivery qualifies
+    """Repeated waits retain every input fact until its ack. Each delivery qualifies
     its own reply address; either address reaches the same input without a second answer."""
     serving(page_dir, 1)
     append_carried_log_record(
@@ -202,7 +202,7 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     }
     assert retry_payload["id"] != first_payload["id"]
     stored = delivery_model.read_delivery(first_payload["id"])
-    assert "receipt" not in stored
+    assert "ack" not in stored
     assert delivery_model.reader_envelope(stored) == first_payload
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert pickups == []
@@ -414,7 +414,7 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
 ):
     """A claimed page whose agent has declared nothing reads as waiting on its user:
     the session's wait passes over it and still delivers a sibling page's comment,
-    and the copy's own state reads as listening. The copy sorts ahead of the page, so
+    and the copy's own state reads as ready. The copy sorts ahead of the page, so
     a pass that stumbled on it would end before reaching the comment."""
     stamp_version(page_dir)
     serving(page_dir, 1)
@@ -425,7 +425,7 @@ def test_a_page_without_a_declaration_leaves_the_sessions_wait_running(
     claim_page(copy)
     harness_2 = session_model.session_harness()
     assert harness_2 is not None
-    assert transaction_model.owned_pages(harness_2.session) == [
+    assert transaction_model.held_pages(harness_2.session) == [
         copy.resolve(),
         page_dir.resolve(),
     ]
@@ -1125,7 +1125,7 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
     claimed, monkeypatch, failure
 ):
     """A status-visible move can be answered before its delivery is received.
-    It remains in the receipt batch, but that batch alone starts no new turn."""
+    It remains in the delivery batch, but that batch alone starts no new turn."""
     stamp_version(claimed)
     sessions_model.record_hook_seen("s1")
     serving(claimed, 1)
@@ -1434,9 +1434,9 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
     assert session_model.cmd_wait(page_dir) == 0
     payload, _, shown = printed(capsys.readouterr().out)
     assert [event["id"] for event in shown] == [second["id"]]
-    assert page_state(page_dir)["pending"] == 1
+    assert page_state(page_dir)["user_unacknowledged"] == 1
     delivery_ack_model.cmd_delivery_ack(payload["id"])
-    assert page_state(page_dir)["pending"] == 0
+    assert page_state(page_dir)["user_unacknowledged"] == 0
     observed = sessions_model.session_record("unhooked")
     assert observed is not None
     assert observed["turn"] != previous_turn

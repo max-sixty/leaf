@@ -2,7 +2,7 @@
 
 A watch discovers its pages before loading delivery or page projections, and
 loads the HTTP server only to revive a dead one. Status writes use those same
-projections without importing a server. Receipt remains `delivery`'s."""
+projections without importing a server. The ack remains `delivery`'s."""
 
 import contextlib
 import shlex
@@ -52,7 +52,7 @@ from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.observation_log import record_command, record_watch
 from leaf.records.event_contracts import set_status, write_refusal
-from leaf.records.transaction import PageTransaction, owned_pages
+from leaf.records.transaction import PageTransaction, held_pages
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
@@ -206,7 +206,7 @@ class Watch:
 
     def pages(self) -> list:
         """Read the current ownership set and include explicitly named pages."""
-        watched = owned_pages(self.session_id) if self.harness is not None else []
+        watched = held_pages(self.session_id) if self.harness is not None else []
         locations = {path_location(page) for page in watched}
         for page in self.explicit_pages:
             if path_location(page) not in locations:
@@ -437,7 +437,7 @@ def wait_acknowledgement(
     """What a `leaf wait` delivery of `page_dir` tells its reader about
     acknowledging it and starting the next wait.
 
-    Printing is not receipt, so the reader confirms receipt with `leaf delivery
+    Printing is not an ack, so the reader acknowledges it with `leaf delivery
     ack` before handling the batch, then starts the next `leaf wait` once the
     batch is handled (so `cmd_wait`'s `status` declaration follows the
     batch's last save and clears lingering starts). A reader with no harness
@@ -453,7 +453,7 @@ def wait_acknowledgement(
             "If the output was cut off, reread it with "
             f"`leaf delivery read {delivery_id}` and follow any `next` commands. "
             f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
-            f"to confirm receipt. Once the batch is handled, {run_ack(rearm)}."
+            f"to acknowledge it. Once the batch is handled, {run_ack(rearm)}."
         )
 
     return acknowledge
@@ -588,7 +588,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         return 2
 
     def print_delivery(reading: PageTick) -> bool:
-        """Print immutable input; only the consumer can confirm receipt.
+        """Print immutable input; only the consumer can acknowledge it.
 
         An explicit wait is a complete delivery route. Earlier successful hooks
         cannot prove that a later one will run, so it never delegates its input
@@ -716,7 +716,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     wakes for what the stopped turn left deliverable: input that never entered its
     context, and input its hooks handed over that its transcript does not show
     (`delivery.deliverable`); input the turn confirmed waits for a prompt.
-    Settled thread input alone never wakes; it remains in the next receipt batch.
+    Settled thread input alone never wakes; it remains in the next delivery batch.
     Once the turn has closed, the watch also wakes for what it left owed
     (`wake.left_owed`), and for a line Leaf queued that tells the session of work it
     now owes, such as why Leaf held back or refused a renewal of one of its pages

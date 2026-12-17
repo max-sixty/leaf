@@ -51,7 +51,7 @@ def test_read_acknowledges_only_the_named_content_version_without_agent_work(
     status, answer = _post_read(server, {"message": original, "version": original})
     assert status == 200, answer
     assert _unread(answer["state"], original) == {}
-    assert answer["state"]["pending"] == 0
+    assert answer["state"]["user_unacknowledged"] == 0
     assert (
         transaction_model.unacknowledged(event_log_model.read_events(page_dir), 0) == []
     )

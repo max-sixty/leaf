@@ -13,7 +13,7 @@
    can't copy. Its events tell the panel of a press and a dismissal. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { actionPress } from "../lib/controls.js";
-import { timeOfDay } from "../state/presence.js";
+import { timeOfDay } from "../state/clock.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { menuRow } from "./menu-row.js";
 

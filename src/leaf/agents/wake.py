@@ -57,7 +57,7 @@ from leaf.records.activity import (
     left_owed as owed_updates,
 )
 from leaf.records.event_contracts import write_refusal
-from leaf.records.transaction import PageTransaction, owned_pages
+from leaf.records.transaction import PageTransaction, held_pages
 
 # Total failed attempts for one turn ending before reaching terminal `failed`.
 # Delays follow Leaf's canonical `detached.retry_delay` ladder (1s, 2s, 4s, 8s, 16s).
@@ -371,7 +371,7 @@ def wake_session(session_id: str) -> None:
     """Nudge `session_id` for each page it holds whose input could wake it, as
     admission would with no watch holding the lease, skipping a page gone or one
     this Leaf can't read (`refusals.PageUnreadable`)."""
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         with contextlib.suppress(FileNotFoundError, PageUnreadable), reading_page():
             wake_pending_page(page_dir)
 
@@ -398,7 +398,7 @@ def note_woken(session_id: str) -> None:
     """Mark each page `session_id` holds as nudged for the ending of its turn,
     as a background watch exits to wake the session, so admission does not also
     nudge it in the moment before the woken turn starts."""
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         with contextlib.suppress(FileNotFoundError), PageTransaction(page_dir) as page:
             if claim := page.active_claim:
                 mark = turn_ending(claim)

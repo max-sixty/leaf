@@ -960,7 +960,7 @@
   .lf-floating-panel[data-lf-asks][data-lf-tone="working"] {
     --lf-fp-asks: var(--lf-accent);
   }
-  .lf-floating-panel[data-lf-asks][data-lf-tone="listening"] {
+  .lf-floating-panel[data-lf-asks][data-lf-tone="ready"] {
     --lf-fp-asks: var(--lf-ok-ink);
   }
   .lf-floating-panel[data-lf-asks][data-lf-tone="away"] {
@@ -2115,7 +2115,7 @@
     color: var(--lf-muted);
     font-variant-numeric: tabular-nums;
   }
-  /* A plan step has no second view. Its working line and the result of a
+  /* A plan step has no second view. Its status line and the result of a
      finished task must be readable here, including long paths and URLs. */
   .lf-fp-running,
   .lf-fp-plan-detail,

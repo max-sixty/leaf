@@ -32,7 +32,7 @@ const {
   watchScrollEnds,
   watchScrolls,
 } = await import("/runtime/dom/arrivals.js");
-const { Clock, Presence } = await import("/runtime/state/presence.js");
+const { Clock, ServerClock } = await import("/runtime/state/clock.js");
 const { getService } = await import("/runtime/base/document-context.js");
 const { observeQueuedWork } = await import("/runtime/lib/queued-work.js");
 
@@ -548,7 +548,7 @@ test("a frame refuses to paint after removal even before departure delivery", as
 test("a clock render reports its failure once and recovers on the next reading", async (t) => {
   const { ServerClient } = await import("/runtime/transport/server-client.js");
   const { reportCarried } = getService(ServerClient);
-  const { tickClock } = getService(Presence);
+  const { tickClock } = getService(ServerClock);
   const { documentStage, whenApplicationPresented } =
     await import("/runtime/state/semantic-state.js");
   const settle = () => new Promise((resolve) => setTimeout(resolve));

@@ -59,7 +59,7 @@ UNCLAIMED = {
     "status": {},
     "listening": False,
     "cursor": 0,
-    "pending": 0,
+    "user_unacknowledged": 0,
     "agent": "Agent",
     "session_alive": None,
     "live_turn": None,

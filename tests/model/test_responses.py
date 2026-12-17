@@ -100,10 +100,10 @@ def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
 def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     """Every thread gets a title without asking the agent for `--title` on `thread
     reply`. Where nothing titled a user's thread earlier (as on an unclaimed page),
-    an `--ephemeral` progress reply leaves it untitled, while a substantive answer
+    an `--ephemeral` progress message leaves it untitled, while a substantive answer
     stamps a deterministic fallback title from the opening comment or anchored quote.
     Passing `--title` on `thread reply` is rejected, and
-    failure receipts leave an untitled thread untitled."""
+    failure answers leave an untitled thread untitled."""
 
     def titles() -> dict:
         events = events_model.read_events(page_dir)
@@ -274,7 +274,7 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     claimed, monkeypatch
 ):
     """A message posted into a thread that owes an answer answers nothing, and the
-    command notes the exact `answer.ref` the owed message's receipt recorded. Once
+    command notes the exact `answer.ref` the owed message's pickup recorded. Once
     another session claims the page the reply writer refuses that reference, so the
     note stops naming it and names the `leaf wait` that hands the message to the new
     owner with a reference of its own."""
@@ -312,7 +312,7 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     assert f"`leaf wait {claimed}` delivers for {asked['id']}" in noted
 
     # A delivery captured under the new claim gives it a ref of its own, which a
-    # late receipt of the earlier owner's delivery neither hides nor records again.
+    # late ack of the earlier owner's delivery neither hides nor records again.
     receive_through(claimed, last_deliverable_seq(claimed))
     successor = delivered_ref(claimed, asked["id"])
     assert successor != ref
@@ -577,7 +577,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
     )
-    with pytest.raises(delivery_model.ReceiptRefused, match="matches its page log"):
+    with pytest.raises(delivery_model.DeliveryRefused, match="matches its page log"):
         thread_model.post_answer(fresh, "Old log")
     cli_refuses(fresh, "Old log", "matches its page log")
     # A new owned delivery cannot be answered by another session, even if the id fits.
@@ -587,7 +587,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         page_dir, id="owner", harness="embedded", app_server=os.getpid(), agent="Owner"
     )
     with pytest.raises(
-        delivery_model.ReceiptRefused, match="claim no longer matches its delivery"
+        delivery_model.DeliveryRefused, match="claim no longer matches its delivery"
     ):
         thread_model.post_answer(reference, "Foreign", identity={"session": "foreign"})
     cli_refuses(
@@ -781,7 +781,7 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
 
 
 def test_progress_draws_formatting_and_holds_no_widget(page_dir):
-    """A progress line reads as any agent message does, so the HTML formatting its
+    """A progress message reads as any agent message does, so the HTML formatting its
     words carry draws, but the answer replaces the line, so it holds no widget."""
     stamp_version(page_dir)
     asked = append_carried_log_record(
@@ -812,7 +812,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
         page_dir, {"kind": "comment", "author": "user", "text": "Answer this"}
     )
     reference = response_reference(page_dir, comment)
-    # Progress is the Working line, so the kernel schema holds it to one line.
+    # Progress is the status line, so the kernel schema holds it to one line.
     with pytest.raises(Refused) as refused:
         thread_model.post_answer(reference, "Checking\nthe store.", ephemeral=True)
     assert refused_on(refused.value).values["field"] == "/text"
@@ -878,7 +878,7 @@ def test_codex_ignores_obsolete_addressed_envelopes_and_recaptures_input(
     cleanup_model.write_json(file, record)
     held = file.read_bytes()
     assert codex_model.read_record(path) is None
-    assert not codex_model.recover_codex_receipt("codex-thread")
+    assert not codex_model.recover_codex_acks("codex-thread")
     assert acknowledged_through(page_dir) == 0
     fresh = codex_model.prepare_codex_delivery(
         page_dir,

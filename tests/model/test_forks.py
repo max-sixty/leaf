@@ -1,5 +1,5 @@
 """The line fork of a Claude Code session: the session gets each thread message at
-once, as any input, and the line fork posts the agent's working line beside it, only
+once, as any input, and the line fork posts the agent's progress message beside it, only
 while the round it answers still awaits a line (`forks.py`)."""
 
 import json
@@ -81,7 +81,7 @@ def listed(page_dir) -> list[dict]:
 
 
 def line_answer(line: str) -> str:
-    """A line fork's answer: the agent's working line."""
+    """A line fork's answer: the agent's progress message."""
     return json.dumps({"line": line})
 
 

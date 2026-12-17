@@ -84,7 +84,7 @@ Options:
 
 Commands:
   check         Check the saved page source.
-  claim         Connect a page to this session.
+  claim         Claim a page for this session.
   close         Finish a page and drop this session's claim.
   events        Print the event log as JSON lines.
   export        Export a stamped version or the saved source to one HTML file.

@@ -960,7 +960,7 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
     [working] = page_state(claimed)["workflows"]
     assert (working["state"], working["detail"]) == ("running", "Checking the camera.")
     assert working["obligation"] == f"update:{root['id']}"
-    # The same exact input remains owed; newer progress replaces the Working line.
+    # The same exact input remains owed; newer progress replaces the status line.
     again = progress("Checking the clock.")
     assert again.exit_code == 0, again.output
     [working] = page_state(claimed)["workflows"]

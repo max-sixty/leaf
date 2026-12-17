@@ -176,9 +176,9 @@ class FakeCodexHarness:
         self.attached.append(page_dir)
         return "codex-thread"
 
-    def failure_receipt(
+    def failure_answer(
         self, page_dir: Path, event_id: str, failure: str
     ) -> dict | None:
-        return website_server.WebsiteCodexHarness("codex").failure_receipt(
+        return website_server.WebsiteCodexHarness("codex").failure_answer(
             page_dir, event_id, failure
         )

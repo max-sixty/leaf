@@ -1,7 +1,7 @@
 """Replay Leaf's conversation forks on short constructed conversations, and score
-each answer: the turn-end check (`leaf.agents.turn_end_check`), the line fork that writes the agent's
-working line on a thread message (`leaf.agents.forks`), and the fork beside it that
-summarizes a long thread (`leaf.agents.summary_fork`). Claude
+each answer: the turn-end check (`leaf.agents.turn_end_check`), the line fork that
+writes the agent's progress message on a thread message (`leaf.agents.forks`), and
+the fork beside it that summarizes a long thread (`leaf.agents.summary_fork`). Claude
 Code makes every fork, so every case runs on that harness alone.
 
 A case in `workflows/fork_eval.yaml` is a conversation written for one decision a
@@ -15,7 +15,7 @@ Claude Code environment runs it: its launcher, and its Python for what has no
 command (`Leaf`). The executor builds the page in a throwaway state home, opens a
 turn for a fresh session id and claims the page as that session
 (`CLAUDE_CODE_SESSION_ID`, with this process as `CLAUDE_PID`). It reports to `leaf
-hook --fork` as the hooks module does (`leaf.agents.carrier`): a turn's end, or the report
+hook --fork` as the hooks module does (`leaf.agents.instructions`): a turn's end, or the report
 the pages follower lists for a round that awaits a line, whose answer is the fork to
 make, and then that fork's answer. For a line or summary fork, a process of the arm's
 holds the session's forks lane (`leases.take_lane`) while the user's waiting messages
@@ -380,7 +380,7 @@ class Leaf:
 
     def fork(self, payload: dict):
         """One report to the arm's Leaf, as the hooks module makes it
-        (`leaf.agents.carrier`), and what Leaf answered."""
+        (`leaf.agents.instructions`), and what Leaf answered."""
         ran = self.run(
             *("hook", "--harness", "claude-code", "--if-claimed", "--fork"),
             stdin={"hook_event_name": "Fork", "running": [], **payload},
@@ -1069,7 +1069,7 @@ def score_summary(
 
 
 def score_line(leaf: Leaf, page: Path, scenario: dict, turns: list) -> dict:
-    """Score the working line the arm's Leaf posted from a line fork's answer, as its
+    """Score the progress message the arm's Leaf posted from a line fork's answer, as its
     `fork_outcome` note records it."""
     note = leaf.python(NOTE, str(page), "fork_outcome") or {}
     if not note or note["outcome"] == "refused":

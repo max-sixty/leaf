@@ -469,7 +469,7 @@ export function createReadTracking({
     });
   }
 
-  // A working line displays explicit agent words, which no message draws. Its
+  // A status line displays explicit agent words, which no message draws. Its
   // renderer supplies exact source identity, never its thread parent.
   function observeFeedback(body         , feedback          ) {
     return observeBody(body, { items: [], feedback });

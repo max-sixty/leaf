@@ -20,7 +20,7 @@ instructions (`llm.py`), which the page leaves out.
 import json
 from pathlib import Path
 
-from leaf.agents import carrier, forks, summary_fork, thread_titles, turn_end_check
+from leaf.agents import forks, instructions, summary_fork, thread_titles, turn_end_check
 from leaf.agents.delivery import (
     DELIVERY,
     confirmed_envelope,
@@ -59,8 +59,8 @@ def message(seq: int, identity: str, author: str, text: str, **more) -> dict:
 
 
 # A thread, in log order: the user's question, the agent's answer, the user's
-# follow-up and the working line a line fork wrote for it, the agent's answer to it,
-# and the user's next message, with its own working line.
+# follow-up and the progress message a line fork wrote for it, the agent's answer to it,
+# and the user's next message, with its own progress message.
 SAID = [
     message(1, THREAD, "user", "Why does the importer poll every 2 seconds?"),
     message(
@@ -258,7 +258,10 @@ def references() -> list[Path]:
         summary_fork.GUIDANCE,
     )
     names = sorted({name for name, _ in quoted})
-    return [turn_end_check.REFERENCE, *(carrier.REFERENCES / name for name in names)]
+    return [
+        turn_end_check.REFERENCE,
+        *(instructions.REFERENCES / name for name in names),
+    ]
 
 
 # Each prompt by the name its slot on How it works gives (`data-prompt`).

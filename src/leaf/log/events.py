@@ -53,7 +53,7 @@ def is_answer(event: dict) -> bool:
     """Whether an event is an agent's answer to the input its ``responds`` names.
 
     A thread parent locates presentation; only ``responds`` names the input an
-    answer settles. User replies and progress carry none. A failure receipt names the
+    answer settles. User replies and progress carry none. A failure answer names the
     input it gives up on without answering it, so an answer may still follow it.
     """
     return (
@@ -298,7 +298,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     the thread's current page location, which the latest ``reanchor`` or reply
     carrying one sets; the ``root`` keeps the anchor the thread opened on, which is
     what the thread is about wherever a move has put it.
-    A new reply resumes the thread; failure receipts and progress leave its
+    A new reply resumes the thread; failure answers and progress leave its
     closure in force, and so does a message the agent sent `unannounced`
     into a thread the user resolved (`thread.post_reply`). A later resolution closes
     it again.
@@ -514,7 +514,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
 
 
 def _resumes(reply: dict) -> bool:
-    """Whether a reply resumes its thread: failure receipts, progress, quiet
+    """Whether a reply resumes its thread: failure answers, progress, quiet
     `no_reply` settlements, and the user's reactions leave its closure in force,
     and so does a message the agent sent into a thread the user resolved without
     asking them anything (`unannounced`, `thread.post_reply`)."""
@@ -802,7 +802,7 @@ def settle(thread: dict) -> Settled:
     answers it. A reference names an input by id, so a write still holding the
     reference the action had before it changed and came back answers up to the
     later place too.
-    A failure receipt names its input as an answer does, so it settles here too;
+    A failure answer names its input as an answer does, so it settles here too;
     `is_answer` tells the two apart.
 
     The history comes from the log alone, so every reader settles a thread the same

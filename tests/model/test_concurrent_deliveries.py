@@ -83,7 +83,7 @@ def test_live_and_archived_readers_ignore_other_shapes_and_unknown_states(
         path: path.read_bytes() for path in (other, directory / "history" / other.name)
     }
     assert codex_model.delivery_records("concurrent-task") == []
-    assert not codex_model.recover_codex_receipt("concurrent-task")
+    assert not codex_model.recover_codex_acks("concurrent-task")
     codex_model.retire_gone_task_records()
     assert set(directory.rglob("*.json")) == set(held)
     assert {path: path.read_bytes() for path in held} == held

@@ -4,11 +4,11 @@ delivery:
   format: leaf-delivery/79
   id: <delivery>
   created_at: <time>
-  receipt: required
+  ack: required
   acknowledge: >-
     If the output was cut off, reread it with `leaf delivery read <delivery>` and
     follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack <delivery>` to confirm receipt. Once the batch is handled, start `leaf wait`
+    ack <delivery>` to acknowledge it. Once the batch is handled, start `leaf wait`
     as the next background task.
   batches:
     - page: <page>

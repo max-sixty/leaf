@@ -196,7 +196,7 @@ import {
   messageWithId,
   THREAD,
 } from "./thread/selectors.js";
-import { ago, Presence } from "../state/presence.js";
+import { ago, ServerClock } from "../state/clock.js";
 import { inlineWords } from "../base/voice.js";
 import {
   inlineText,
@@ -1072,7 +1072,7 @@ export function createUndo({
         ...discarded,
         kind: "discard",
         attempt,
-        ts: getService(Presence).saidNow(),
+        ts: getService(ServerClock).saidNow(),
         before,
         message,
         widget,

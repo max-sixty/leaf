@@ -1,6 +1,6 @@
 """The Codex adapter and the delivery records it shares with Codex's hooks:
 capturing a page's input, offering it through `codex queue` or a tool or Stop hook,
-receipting it on each page, recovering after a restart, and the adapter process's
+acknowledging it on each page, recovering after a restart, and the adapter process's
 lifetime."""
 
 import json
@@ -173,7 +173,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         # The queue's turn opens on the pointer, which the prompt hook leaves
         # unnamed: until the turn acknowledges it, the update reads as queued,
         # not seen, and holds no turn.
-        assert [(item["state"], item["seen"]) for item in owed_answers(page)] == [
+        assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
             ("waiting", False)
         ]
         queued_pointer = next(
@@ -193,7 +193,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             )
             assert read.exit_code == 0, read.output
         capsys.readouterr()
-        assert [(item["state"], item["seen"]) for item in owed_answers(page)] == [
+        assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
             ("waiting", True)
         ]
         hooks_model.cmd_hook(
@@ -255,7 +255,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
                 / "history"
                 / f"{payload['id']}.json"
             )
-            # The page cursor is durable before the adapter records that receipt and
+            # The page cursor is durable before the adapter records that ack and
             # archives its queue. Wait for that second boundary instead of treating the
             # cursor's visibility as proof that the history move is already complete.
             queue = wait_for(
@@ -449,8 +449,8 @@ print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
     assert adapter.returncode == 0, f"{out}{err}"
 
 
-def test_codex_retires_a_receipt_on_a_page_its_leaf_cannot_write(codex_claimed_page):
-    """A Codex receipt on a page vendored at another protocol retires its batch, as
+def test_codex_retires_an_ack_on_a_page_its_leaf_cannot_write(codex_claimed_page):
+    """A Codex ack on a page vendored at another protocol retires its batch, as
     one whose page went or changed hands does, rather than failing every retry: the
     input stays unpicked on the page, so a Leaf that can write it delivers it again
     once `leaf page init` re-vendors the page."""
@@ -482,8 +482,8 @@ def test_codex_retires_a_receipt_on_a_page_its_leaf_cannot_write(codex_claimed_p
     )
     vendored_at_another_protocol(page)
 
-    assert codex_model.recover_codex_receipt("codex-thread")
-    assert not codex_model.recover_codex_receipt("codex-thread")
+    assert codex_model.recover_codex_acks("codex-thread")
+    assert not codex_model.recover_codex_acks("codex-thread")
     assert not [
         recorded
         for recorded in events_model.read_events(page)
@@ -492,7 +492,7 @@ def test_codex_retires_a_receipt_on_a_page_its_leaf_cannot_write(codex_claimed_p
     assert acknowledged_through(page) < event["seq"]
 
 
-def test_codex_recovers_page_receipts_in_sequence_order(codex_claimed_page):
+def test_codex_recovers_page_acks_in_sequence_order(codex_claimed_page):
     page = codex_claimed_page
     for event_id in ("first", "second"):
         append_carried_log_record(
@@ -519,7 +519,7 @@ def test_codex_recovers_page_receipts_in_sequence_order(codex_claimed_page):
         }
 
     # Filename order is deliberately opposite to event order. The cursor is
-    # monotonic, so taking receipt for the second batch first would hide the
+    # monotonic, so taking the ack for the second batch first would hide the
     # first batch before its pickup record is written.
     for identity, event in (("ffffffffffffffff", first), ("aaaaaaaaaaaaaaaa", second)):
         with transaction_model.PageTransaction(page) as transaction:
@@ -533,8 +533,8 @@ def test_codex_recovers_page_receipts_in_sequence_order(codex_claimed_page):
     )
 
     acknowledge_through(page, second["seq"])
-    assert codex_model.recover_codex_receipt("codex-thread")
-    assert codex_model.recover_codex_receipt("codex-thread")
+    assert codex_model.recover_codex_acks("codex-thread")
+    assert codex_model.recover_codex_acks("codex-thread")
     pickups = [
         event for event in events_model.read_events(page) if event["kind"] == "pickup"
     ]
@@ -557,14 +557,14 @@ def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypat
     monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     attempts = []
 
-    def recover_receipt(session_id):
+    def recover_acks(session_id):
         attempts.append(session_id)
         if len(attempts) == 1:
             raise Unforeseen("the pass failed")
         return False
 
-    monkeypatch.setattr(codex_model, "recover_codex_receipt", recover_receipt)
-    monkeypatch.setattr(codex_run_model, "owned_pages", lambda _session: [])
+    monkeypatch.setattr(codex_model, "recover_codex_acks", recover_acks)
+    monkeypatch.setattr(codex_run_model, "held_pages", lambda _session: [])
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
 
@@ -587,7 +587,7 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
     attempts = []
     delays = []
 
-    def recover_receipt(_session_id):
+    def recover_acks(_session_id):
         attempts.append(len(attempts))
         if len(attempts) in (1, 3):
             raise Refused("Codex queue command timed out")
@@ -596,8 +596,8 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
     def owned(_session):
         return [] if len(attempts) >= 4 else [codex_claimed_page]
 
-    monkeypatch.setattr(codex_model, "recover_codex_receipt", recover_receipt)
-    monkeypatch.setattr(codex_run_model, "owned_pages", owned)
+    monkeypatch.setattr(codex_model, "recover_codex_acks", recover_acks)
+    monkeypatch.setattr(codex_run_model, "held_pages", owned)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(codex_run_model, "offer_queued_delivery", lambda *_args: False)
     monkeypatch.setattr(
@@ -897,7 +897,7 @@ start_server(live, harness=session_harness())
         claim = service_model.page_claim(live)
         assert claim is not None
         record_claim(offline, **{**claim, "page": str(offline.resolve())})
-        assert set(transaction_model.owned_pages("codex-thread")) == {live, offline}
+        assert set(transaction_model.held_pages("codex-thread")) == {live, offline}
         service = read_record(live / "service.json")
         origin = f"http://{service['host']}:{service['port']}"
         status, body = fetch(
@@ -1171,7 +1171,7 @@ def test_codex_serializes_later_input_behind_the_offered_delivery(
         event["id"] for batch in payload["batches"] for event in batch["events"]
     ] == ["first"]
 
-    assert not codex_model.recover_codex_receipt("codex-thread")
+    assert not codex_model.recover_codex_acks("codex-thread")
     with transaction_model.PageTransaction(page) as transaction:
         assert codex_adapter_model.capture_batch(
             "codex-thread",

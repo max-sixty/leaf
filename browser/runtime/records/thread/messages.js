@@ -79,7 +79,7 @@ import {
   setSourceIndex,
   sourceNodeById,
 } from "../../state/widget-output.js";
-import { ago } from "../../state/presence.js";
+import { ago } from "../../state/clock.js";
 import { clockTime } from "../../lib/clock-time.js";
 import {
   elementById,

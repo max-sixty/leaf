@@ -316,14 +316,14 @@ def lane_up(session_id: str) -> bool:
     return lease_speaks_here(lane_path(session_id))
 
 
-def carrier_path(session_id: str) -> Path:
-    return session_file(session_id, "completion-carrier")
+def follower_path(session_id: str) -> Path:
+    return session_file(session_id, "follower")
 
 
-def carrier_up(session_id: str) -> bool:
-    """Whether a completion carrier (`hooks.cmd_pages` or a test stand-in) is
-    watching `session_id`'s completion requests now."""
-    return lease_speaks_here(carrier_path(session_id))
+def follower_up(session_id: str) -> bool:
+    """Whether a follower (`hooks.cmd_pages` or a test stand-in) is watching
+    `session_id`'s completion requests now."""
+    return lease_speaks_here(follower_path(session_id))
 
 
 def lease_speaks_here(lease_path: Path | None) -> bool:

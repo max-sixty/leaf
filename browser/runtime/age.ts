@@ -1,5 +1,5 @@
 /* `lf-age`: how long ago a moment was, in the wording every age on the page has
-   (state/presence.js, `ago`), kept current as the page's clock ticks, with the tooltip
+   (state/clock.js, `ago`), kept current as the page's clock ticks, with the tooltip
    every age has, the clock time behind it (state/clock-words.js).
 
      <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>
@@ -31,7 +31,7 @@
      the one exception to one root per document. A mounted widget would make each age a
      stage Leaf dresses and watches (shadow-stage.js), which a list of ages pays
      once for each. Its view reads its words from the clock as every age the page draws
-     reads them (state/presence.js, `AgeWords`), so a tick that leaves the words as they
+     reads them (state/clock.js, `AgeWords`), so a tick that leaves the words as they
      were draws nothing, and a page nothing ticks, such as an interactive export, keeps
      the age its last tick gave.
    - Its words stand in a `<time>`, which its tooltip stands by. The tooltip draws in the
@@ -54,7 +54,7 @@
      line, and is undone by a page that restyles the element. */
 import { BrowserHost, Html, Schema } from "/vendor/effect-ui.js";
 import { clockWords } from "./state/clock-words.js";
-import { AgeWords } from "./state/presence.js";
+import { AgeWords } from "./state/clock.js";
 
 const Age = Html.component({
   name: "leaf/Age",

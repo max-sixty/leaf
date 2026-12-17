@@ -2842,7 +2842,7 @@ def test_the_page_reports_its_own_errors_to_the_watcher(server, page_dir, sessio
     error = events[-1]
     assert error["kind"] == "error" and error["author"] == "page"
     assert error in transaction_model.unacknowledged(events, 0)
-    assert presence_model.presence(page_dir, events)["pending"] == 0
+    assert presence_model.presence(page_dir, events)["user_unacknowledged"] == 0
     delivered = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
     assert delivered.exit_code == 0, delivered.output
     delivery = json.loads(delivered.output)
@@ -3040,7 +3040,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     assert row["activity"] == expected
     assert "detail_source" not in row["activity"]
     assert "obligations" not in row["activity"]
-    assert row["activity"]["counts"]["unseen"] == 1
+    assert row["activity"]["counts"]["undelivered"] == 1
     assert row["session_cwd"] == "/work/neighbor"
     assert reads == [neighbor / "service.json"]
     declare(neighbor)

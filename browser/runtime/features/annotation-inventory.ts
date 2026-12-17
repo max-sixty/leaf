@@ -477,7 +477,7 @@ export function createAnnotationInventory({
           ? "waiting"
           : receipt.state === "running"
             ? "activity"
-            : receipt.seen
+            : receipt.taken_in
               ? "pickup"
               : "sent",
       word,

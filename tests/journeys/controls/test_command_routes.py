@@ -230,6 +230,19 @@ export default defineWidget('lf-keyboard-probe', RouteProbe);
 """
 
 
+# A page script's own disclosure or link, marked as Leaf marks the controls it builds
+# (`offerAttributes`), as a widget's own script would build one after load.
+OFFERED = """\
+import {offerAttributes} from '/runtime/lib/controls.js';
+const offered = (tag, words) => {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(offerAttributes(tag))) node.setAttribute(name, value);
+  node.textContent = words;
+  return node;
+};
+"""
+
+
 @pytest.mark.parametrize("touch", [False, True])
 def test_native_disclosure_inherits_the_offered_control_target(browser, serve, touch):
     """A native disclosure gets the same press target without a widget-specific rule."""
@@ -245,11 +258,12 @@ def test_native_disclosure_inherits_the_offered_control_target(browser, serve, t
 <details id="comparison"><p>Inspection controls.</p></details>
 <details id="wrapped-comparison" style="width: 160px"><p>Wrapped controls.</p></details>
 <script type="module">
-import {offer} from '/runtime/lib/controls.js';
-const summary = offer('summary', '', 'Inspect comparison');
+"""
+                + OFFERED
+                + """const summary = offered('summary', 'Inspect comparison');
 summary.id = 'inspect';
 document.querySelector('#comparison').prepend(summary);
-const wrapped = offer('summary', '', 'A long disclosure label that wraps across several lines');
+const wrapped = offered('summary', 'A long disclosure label that wraps across several lines');
 wrapped.id = 'wrapped-inspect';
 document.querySelector('#wrapped-comparison').prepend(wrapped);
 </script>""",
@@ -300,11 +314,12 @@ def test_offered_native_targets_keep_their_navigation_meaning(browser, serve):
 <details id="comparison"><p>Inspection controls.</p></details>
 <p id="destination">Destination evidence.</p>
 <script type="module">
-import {offer} from '/runtime/lib/controls.js';
-const summary = offer('summary', '', 'Inspect comparison');
+"""
+                + OFFERED
+                + """const summary = offered('summary', 'Inspect comparison');
 summary.id = 'inspect';
 document.querySelector('#comparison').prepend(summary);
-const link = offer('a', '', 'Evidence');
+const link = offered('a', 'Evidence');
 link.id = 'evidence';
 link.href = '#destination';
 document.querySelector('main').append(link);

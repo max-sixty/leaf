@@ -30,6 +30,17 @@ git diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data s
 Rerun the pipeline to refresh the open page. `references/authoring-evidence.md`, "Source
 files and media", owns when evidence follows a source and when it keeps a snapshot.
 
+## Deep links
+
+A link to `#<diff-id>:["<path>","file"]` opens that file, and
+`#<diff-id>:["<path>","source","old"|"new",<line>]` jumps to that side's source line
+(using the previous path for `"old"` on a rename; copies share the original path, so
+`"old"` on a copied-and-edited file is ambiguous). Following the link selects the file in
+`view="file"`, or clears the filter when it hides the file, opens its fold, and expands
+hidden lines when a preimage is present. Write `href` single-quoted
+(`href='#review-patch:["src/app.py","source","new",42]'`) or percent-encode `"` as `%22`
+inside double quotes.
+
 ## Comparing against an earlier text
 
 When comparing an edited file against an earlier version with `before` + `for` (tracks

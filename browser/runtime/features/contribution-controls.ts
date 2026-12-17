@@ -48,13 +48,8 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
 import { declarationFor } from "../state/registry.js";
 import { questionScope } from "../state/questions/source.js";
-import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
 import { wordsText } from "../base/voice.js";
-import type {
-  ContributionEntry,
-  EntryInput,
-  OwnedEntry,
-} from "../base/contribution-model.js";
+import type { ContributionEntry, OwnedEntry } from "../base/contribution-model.js";
 import type {
   ContributionOffer,
   ContributionSource,
@@ -242,7 +237,7 @@ function syncContributionTurn(control: Element, awaitsUser: boolean) {
 
 export function presentContributionHost(
   control: Element,
-  offered: EntryInput | PresentedEntry,
+  record: PresentedEntry,
   {
     accessibleLabel = null,
     relatedControlIds = [],
@@ -250,9 +245,6 @@ export function presentContributionHost(
     writesSeat = true,
   }: HostOptions = {},
 ) {
-  const record: PresentedEntry = isContributionEntry(offered)
-    ? offered
-    : contributionEntry(offered);
   if (control instanceof HTMLButtonElement && record.behavior === "status")
     throw new TypeError("A status margin entry needs a stable span host");
   records.set(control, record);
@@ -310,7 +302,6 @@ export function presentContributionHost(
   // the first (`entryFace`).
   keeps(control, "aria-keyshortcuts", ariaKeys(record.keys) ?? null);
   syncAgentDescriptionBase(control, record.description || null);
-  return record;
 }
 
 // A control's receipts are seat state, not entry semantics: the seat that shows a

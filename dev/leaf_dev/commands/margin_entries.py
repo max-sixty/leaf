@@ -7,27 +7,32 @@ row, has Leaf draw it on this working tree, and with `--base` on the merge base 
 `main` (or REF) too (`leaf_dev.arms`), through `leaf_dev.visits`, the loop `placement
 pins` and `stills` share, and crops each face:
 
-- threads, seeded as events: a thread, one waiting on the user's answer, one with an
-  unread reply, one with an unread question, three on one paragraph, and three with
-  one unread;
+- threads, seeded as events: a thread, one the agent is at work on, one waiting on the
+  user's answer, one with an unread reply, one with an unread question, three on one
+  paragraph, and three with one unread;
 - a question waiting on the user, and the same question selected once the user has
-  arrived at it with `m` (the comment box that then rests over its marker is hidden
-  for that capture); a choice queued for the agent, and one gone stale;
+  arrived at it with `m`; a choice queued for the agent, one gone stale, and one the
+  agent is at work on;
 - contributed controls, registered as a widget's `Contribute` registers them: one in
-  each behavior, tone and rank, a glyph face, a count, an open disclosure, and the
-  agent's Delivered and Working faces. A thread's marker wears those two only while an
-  agent session holds the page, which a generated page has none of, so here a control
-  carries the receipt that paints them.
+  each behavior, tone and rank, a glyph face, a count, an open disclosure, one under
+  the pointer and one with the keyboard's focus.
+
+The page is held as an agent session holds it (`states.watched`), so the agent's start
+on an update stands as Working. Delivered, an update a session's turn took in, needs a
+session's claim on the page, which no tool here stages, so the page shows none; its
+captions say what Leaf draws for it. The comment box that rests over the row the user
+is on is left out of the captures taken after the user acts.
 
 It writes `.tmp/margin-entries/report/index.html`, a Leaf page with a figure for each
-face, under the heading of its kind: this tree's crop, with `--base` the base's on its
-right, and what it shows. Every crop is the same size, cut around its face's bottom
+face, under the heading of its kind, saying what it shows, and where Leaf draws two
+faces alike, that it does. Every crop is the same size, cut around its face's bottom
 centre and shown at twice the size Leaf draws it, so the faces stand on one baseline: a
 face that sits high or low, or a badge that leaves its corner, shows against the faces
-around it. With `--base`, a face whose crops differ is marked changed, and the page's
-head links each one. Each run rewrites the page, so a running `--user` preview of it
-shows the new run as a revision; each run's crops stay in their own directory under
-`.tmp/margin-entries/`. It prints the page's path and the command that previews it.
+around it. With `--base`, a face the base draws otherwise shows the base's crop on its
+right and is marked changed, and the page's head links each one. Each run rewrites the
+page, so a running `--user` preview of it shows the new run as a revision; each run's
+crops stay in their own directory under `.tmp/margin-entries/`. It prints the page's
+path and the command that previews it.
 """
 
 import json
@@ -36,21 +41,24 @@ import shutil
 import tempfile
 from dataclasses import dataclass, field
 from html import escape
+from io import BytesIO
 from pathlib import Path
 
 import click
 from PIL import Image, ImageChops
 
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import Arm, base_option, choose_arms, run_directory
 from leaf_dev.browser import (
     Window,
+    contribute,
     headless_shell,
     linux_font_environment,
     screenshot,
     settle,
 )
-from leaf_dev.states import State
+from leaf_dev.states import State, as_agent, watched
 from leaf_dev.visits import Visit, visits
 
 OUT = ROOT / ".tmp" / "margin-entries"
@@ -69,12 +77,14 @@ BELOW = 12
 @dataclass(frozen=True)
 class Face:
     """A face, `says` naming what it shows: a thread or a receipt its `events` seed,
-    or a control a contribution registers with `entry`."""
+    the agent at work on the update `working` names, or a control a contribution
+    registers with `entry`."""
 
     name: str
     says: str
     events: tuple[dict, ...] = ()
     entry: dict = field(default_factory=dict)
+    working: str | None = None
 
 
 def comment(id: str, target: str) -> dict:
@@ -117,7 +127,19 @@ def choice(id: str, widget: str, **fields) -> dict:
 
 
 THREADS = (
-    Face("thread", "A thread", (comment("thread-1", "thread"),)),
+    Face(
+        "thread",
+        "A thread. Delivered, which only an agent session holding the page draws, draws"
+        " it the same: a thread's icon wears the accent already",
+        (comment("thread-1", "thread"),),
+    ),
+    Face(
+        "working",
+        "Working: a thread the agent is at work on, drawn as any thread at rest; its"
+        " words and one arrival pulse say so",
+        (comment("working-1", "working"),),
+        working="working-1",
+    ),
     Face(
         "your-turn",
         "Your turn: the agent asked, and the user has read it",
@@ -133,7 +155,7 @@ THREADS = (
     ),
     Face(
         "unread",
-        "An unread reply",
+        "News: an unread reply",
         (comment("unread-1", "unread"), reply("unread-2", "unread-1")),
     ),
     Face(
@@ -151,7 +173,7 @@ THREADS = (
     ),
     Face(
         "three-unread",
-        "Three threads, one with an unread reply",
+        "Count and news: three threads, one with an unread reply",
         (
             *(comment(f"three-unread-{n}", "three-unread") for n in range(3)),
             reply("three-unread-r", "three-unread-0"),
@@ -164,12 +186,24 @@ THREADS = (
 ASKED = Face("waiting-on-me", "A question waiting on the user")
 SELECTED = Face("selected", "The question the user arrived at with m, selected")
 CHOICES = (
-    Face("queued", "A choice queued for the agent", (choice("queued-1", "queued"),)),
+    Face(
+        "queued",
+        "A choice queued for the agent (Sent, in the old catalogue)",
+        (choice("queued-1", "queued"),),
+    ),
     Face(
         "stale",
-        "A choice no agent took in, gone stale",
+        "A choice no agent took in, gone stale: the clock every stalled receipt wears,"
+        " as Waiting for delivery and Turn ended did",
         # Old enough that no agent would still take it in.
         (choice("stale-1", "stale", ts="2026-01-01T00:00:00Z"),),
+    ),
+    Face(
+        "on-it",
+        "A choice the agent is at work on: its dot in the accent (Working · fallback,"
+        " in the old catalogue)",
+        (choice("on-it-1", "on-it"),),
+        working="on-it-1",
     ),
 )
 
@@ -184,11 +218,9 @@ def control(
     *,
     says: str | None = None,
     expanded: bool = False,
-    workflow: str | None = None,
     **entry,
 ) -> Face:
-    """A contributed control's face: its entry, an open disclosure where `expanded`,
-    and with a receipt the agent has taken in, in `workflow`'s state, where it has one.
+    """A contributed control's face: its entry, an open disclosure where `expanded`.
     It says its rank, tone and behavior unless `says` says more."""
     return Face(
         name,
@@ -204,46 +236,60 @@ def control(
                 if expanded
                 else {}
             ),
-            **(
-                {
-                    "workflowReceipt": {
-                        "id": name,
-                        "subject": {"kind": "widget", "id": name},
-                        "state": workflow,
-                        "reason": None,
-                        "taken_in": True,
-                        "detail": None,
-                    }
-                }
-                if workflow
-                else {}
-            ),
             **entry,
         },
     )
 
 
+# A rank orders the entries within a row and draws nothing on a face.
+RANKED = "drawn as {} is: a rank orders a row's entries and draws nothing"
 CONTRIBUTED = (
     control("save", "Save", "check", "action", "complete", "positive"),
     control("cancel", "Cancel", "cross", "action", "escape", "negative"),
-    control("accept", "Accept", "check", "action", "primary", "positive"),
-    control("reject", "Reject", "cross", "action", "secondary", "negative"),
+    control(
+        "accept",
+        "Accept",
+        "check",
+        "action",
+        "primary",
+        "positive",
+        says="primary · positive · action, " + RANKED.format("complete"),
+    ),
+    control(
+        "reject",
+        "Reject",
+        "cross",
+        "action",
+        "secondary",
+        "negative",
+        says="secondary · negative · action, " + RANKED.format("escape"),
+    ),
     control("reading", "Thread", "comment"),
     control("overflow", "More", "more", rank="overflow"),
-    control("status", "Sent", "sent", "status"),
     control("glyph", "Thinking", None, says="A glyph for a face", glyph="🤔"),
     control("count", "Three readings", "comment", says="A count badge", count=3),
     control("open", "Open", "inbox", says="An open disclosure", expanded=True),
-    control("delivered", "Delivered", "comment", says="Delivered", workflow="waiting"),
-    control("working", "Working", "comment", says="Working", workflow="running"),
+    control("pointed", "Pointed", "inbox", says="Under the pointer"),
+    control("focused", "Focused", "inbox", says="With the keyboard's focus"),
 )
+# The updates the agent is at work on.
+WORKING = tuple(
+    update for faces in (THREADS, CHOICES) for face in faces if (update := face.working)
+)
+# Faces drawn once the user has done something, each captured after its act: the
+# question `m` arrives at, a control under the pointer, and one the keyboard is on.
+LATER = (SELECTED.name, "pointed", "focused")
 SECTIONS = (
     ("Threads", THREADS),
     ("Questions and choices", (ASKED, SELECTED, *CHOICES)),
     ("Contributed controls", CONTRIBUTED),
 )
-# Room around each block, so no face's crop holds its neighbour's.
-SPACED = "<style>main > * { margin-block: 0; padding-block: 24px; }</style>"
+# Room around each block, so no face's crop holds its neighbour's, and whole-pixel
+# lines, so each row and its face stand on whole pixels.
+SPACED = (
+    "<style>main > * { margin-block: 0; padding-block: 24px; }"
+    " main * { line-height: 24px; }</style>"
+)
 
 
 def fixture() -> str:
@@ -272,21 +318,6 @@ def fixture() -> str:
     )
 
 
-# Registers each contributed control's contribution on its paragraph, through the
-# module the render check reads Leaf's own functions from.
-CONTRIBUTE = """async (faces) => {
-  const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
-  const {registerContribution} =
-    await import(new URL('runtime/check-api.js', new URL(boot, location.href)));
-  for (const [name, entry] of faces)
-    registerContribution({
-      key: `face-${name}`,
-      target: document.getElementById(name),
-      read: () => ({entries: [{key: name, ...entry}]}),
-      activate: () => {},
-    });
-}"""
-
 # The face each named row shows, `{left, top, right, bottom}`, or null where the row
 # shows none.
 FACE_BOXES = """(names) => Object.fromEntries(names.map((name) => {
@@ -299,12 +330,12 @@ FACE_BOXES = """(names) => Object.fromEntries(names.map((name) => {
 
 
 def tile(box: dict) -> tuple[int, int, int, int]:
-    """The crop around a face, in CSS pixels: `TILE` wide and tall, centred on the face
-    and ending `BELOW` under its bottom edge, so every face stands on one baseline."""
-    width, height = TILE
-    middle = (box["left"] + box["right"]) / 2
-    left = round(middle - width / 2)
-    bottom = round(box["bottom"] + BELOW)
+    """The crop around a face, in device pixels: `TILE` wide and tall, centred on the
+    face and ending `BELOW` under its bottom edge, so every face stands on one
+    baseline."""
+    width, height = (SCALE * side for side in TILE)
+    left = round(SCALE * (box["left"] + box["right"]) / 2 - width / 2)
+    bottom = round(SCALE * (box["bottom"] + BELOW))
     return left, bottom - height, left + width, bottom
 
 
@@ -312,53 +343,62 @@ def capture(browser, arms: dict[str, Arm], source: Path, scratch: Path, out: Pat
     """Have each arm draw every face, and return each arm's commit and its crop of
     each face, by name, under `out`; a face an arm drew no row for has none."""
     names = [
-        face.name for _, faces in SECTIONS for face in faces if face is not SELECTED
+        face.name for _, faces in SECTIONS for face in faces if face.name not in LATER
     ]
     crops: dict[str, tuple[str, dict[str, Path]]] = {}
 
-    def contribute(page) -> None:
-        page.evaluate(CONTRIBUTE, [[face.name, face.entry] for face in CONTRIBUTED])
-        page.wait_for_function(
-            "(names) => names.every((name) => document.querySelector("
-            '`[data-lf-margin-for="${name}"] .lf-margin-entry`))',
-            arg=[face.name for face in CONTRIBUTED],
-        )
+    def stage(page) -> None:
+        contribute(page, {face.name: face.entry for face in CONTRIBUTED})
+        # The page held, as an agent session holds it, so the agent's start stands.
+        client = watched()
+        for update in WORKING:
+            as_agent("task", "status", update, "running", "--text", "On it")
+        wait_until_ready(page, client.state(), through="state")
 
-    def read(arm: str, visit: Visit) -> None:
-        visit.doing = "read"
-        page = visit.page
-        drawn = out / arm / "drawn.png"
-        drawn.write_bytes(screenshot(page))
-        boxes = {
-            name: (drawn, box) for name, box in page.evaluate(FACE_BOXES, names).items()
-        }
-        # The user arrives at the question that waits on them, which selects its
-        # marker. The comment box rests beside the question once they have, over the
-        # marker, so this capture hides it.
-        page.add_style_tag(
-            content=".lf-anchored-comment-box { display: none !important }"
-        )
+    def point(page) -> str:
+        page.hover('[data-lf-margin-for="pointed"] .lf-margin-entry')
+        return "pointed"
+
+    def focus(page) -> str:
+        page.mouse.move(0, 0)
+        page.focus('[data-lf-margin-for="focused"] .lf-margin-entry')
+        # A step away and back, so the ring is the one the keyboard draws.
+        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
+        return "focused"
+
+    def arrive(page) -> str:
         page.keyboard.press("m")
         page.wait_for_selector(
             f'[data-lf-margin-for="{ASKED.name}"] [data-lf-target-selected]'
         )
-        settle(page)
-        arrived = out / arm / "arrived.png"
-        arrived.write_bytes(screenshot(page))
-        boxes[SELECTED.name] = (
-            arrived,
-            page.evaluate(FACE_BOXES, [ASKED.name])[ASKED.name],
-        )
+        return ASKED.name
+
+    def read(arm: str, visit: Visit) -> None:
+        visit.doing = "read"
+        page = visit.page
         cut = {}
-        for name, (shot, box) in boxes.items():
-            if box is None:
-                continue
-            left, top, right, bottom = tile(box)
-            with Image.open(shot) as window:
-                window.crop(
-                    (SCALE * left, SCALE * top, SCALE * right, SCALE * bottom)
-                ).save(out / arm / f"{name}.png")
-            cut[name] = out / arm / f"{name}.png"
+
+        def shot(rows: dict[str, str]) -> None:
+            """Crop the face each of `rows` names, by its row, from one capture."""
+            boxes = page.evaluate(FACE_BOXES, list(rows.values()))
+            with Image.open(BytesIO(screenshot(page))) as window:
+                for name, row in rows.items():
+                    if boxes[row] is None:
+                        continue
+                    cut[name] = out / arm / f"{name}.png"
+                    window.crop(tile(boxes[row])).save(cut[name])
+
+        shot({name: name for name in names})
+        # The comment box rests beside the place the user is on, over its row, which
+        # these captures leave out.
+        page.add_style_tag(
+            content=".lf-anchored-comment-box { display: none !important }"
+        )
+        for name, act in zip(LATER, (arrive, point, focus), strict=True):
+            row = act(page)
+            settle(page)
+            shot({name: row})
         crops[arm] = (visit.commit, cut)
 
     with visits(
@@ -370,7 +410,7 @@ def capture(browser, arms: dict[str, Arm], source: Path, scratch: Path, out: Pat
         window=WINDOW,
         scheme="light",
         scale=SCALE,
-        steps=(("contribute", contribute),),
+        steps=(("stage", stage),),
         read=read,
     ) as each:
         for _, visit in each:
@@ -388,20 +428,20 @@ def differs(one: Path, other: Path) -> bool:
         )
 
 
-# Each face's figure, wide enough for its crops side by side, in rows that span the
+# Each face's figure, wide enough for two crops side by side, in rows that span the
 # width the page has.
 STYLE = """<style>
-  .faces {{
+  .faces {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax({width}px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
     gap: var(--lf-sp-4);
-  }}
-  .faces > figure {{
+  }
+  .faces > figure {
     margin: 0;
-  }}
-  .faces img + img {{
+  }
+  .faces img + img {
     margin-inline-start: var(--lf-sp-2);
-  }}
+  }
 </style>"""
 
 
@@ -439,7 +479,8 @@ def report(crops: dict[str, tuple[str, dict[str, Path]]]) -> Path:
         + "\n".join(
             f'<figure id="{face.name}">'
             + "".join(
-                image(arm.get(face.name), escape(face.says, quote=True)) for arm in arms
+                image(arm.get(face.name), escape(face.says, quote=True))
+                for arm in (arms if face.name in changed else arms[:1])
             )
             + f"<figcaption>{escape(face.says)}"
             + (" <strong>(changed)</strong>" if face.name in changed else "")
@@ -452,7 +493,8 @@ def report(crops: dict[str, tuple[str, dict[str, Path]]]) -> Path:
     against = (
         ""
         if base is None
-        else f", each beside the base's, {base_commit[:10]}, on its right"
+        else f", beside the base, {base_commit[:10]}: a face the base draws otherwise"
+        " shows the base's crop on its right"
     )
     summary = (
         ""
@@ -477,7 +519,7 @@ baseline. Regenerate with <code>uv run leaf-dev margin-entries --base</code>.</p
 {summary}
 </header>
 {sections}""",
-            head=STYLE.format(width=len(arms) * (width + 8)),
+            head=STYLE,
         ),
         encoding="utf-8",
     )

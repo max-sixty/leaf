@@ -16,7 +16,6 @@
 
     .margin-entry-gallery-summary {
       display: block;
-      margin-block-start: var(--lf-sp-1);
       color: var(--lf-muted);
       font: 450 var(--lf-t-6)/1.35 var(--lf-sans);
     }
@@ -29,10 +28,6 @@
       padding-block: var(--lf-sp-3);
       border-block-start: 1px solid var(--lf-rule);
       border-block-end: 1px solid var(--lf-rule);
-    }
-
-    .margin-entry-gallery-projection > .margin-entry-gallery-summary {
-      margin-block-start: 0;
     }
 
     .margin-entry-gallery-projection-guide,

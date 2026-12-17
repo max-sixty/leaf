@@ -31,7 +31,7 @@ from browser.margin import (
 from browser.threads import append_agent_reply, open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, contribute
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -139,18 +139,6 @@ def _refreshes_restate_no_margin_name(page, population):
     assert refresh["pageBoxes"] > 0, refresh
 
 
-REGISTER = """async (contributions) => {
-  const {registerContribution} = await window.__lfCheckApi();
-  for (const [target, entry] of contributions)
-    registerContribution({
-      key: `entry-${target}`,
-      target: document.getElementById(target),
-      read: () => ({entries: [{key: target, ...entry}]}),
-      activate: () => {},
-    });
-}"""
-
-
 def test_a_contributed_control_says_its_name_and_what_its_context_and_title_add(
     browser, serve
 ):
@@ -160,20 +148,17 @@ def test_a_contributed_control_says_its_name_and_what_its_context_and_title_add(
     page = open_page(
         browser, serve(leaf_page("Entry names", '<p id="target">Read it.</p>'))
     )
-    page.evaluate(
-        REGISTER,
-        [
-            [
-                "target",
-                {
-                    "icon": "dot",
-                    "label": "Read inline name",
-                    "context": "Patch ready",
-                    "title": "Reads at once",
-                    "behavior": "disclosure",
-                },
-            ]
-        ],
+    contribute(
+        page,
+        {
+            "target": {
+                "icon": "dot",
+                "label": "Read inline name",
+                "context": "Patch ready",
+                "title": "Reads at once",
+                "behavior": "disclosure",
+            }
+        },
     )
     control = page.get_by_role("button", name="Read inline name", exact=True)
     expect(control).to_have_attribute(
@@ -188,9 +173,8 @@ def test_a_refresh_restates_nothing_on_a_status_entry(browser, serve):
         browser, serve(leaf_page("A status", '<p id="target">Recorded.</p>'))
     )
     resized(page, 1440, 900)
-    page.evaluate(
-        REGISTER,
-        [["target", {"icon": "sent", "label": "Sent", "behavior": "status"}]],
+    contribute(
+        page, {"target": {"icon": "sent", "label": "Sent", "behavior": "status"}}
     )
     status = page.locator('.lf-margin-entry[data-lf-behavior="status"]')
     expect(status).to_have_attribute("role", "status")
@@ -208,33 +192,45 @@ FACES_PAGE = leaf_page(
     '<p id="open">An open disclosure.</p>'
     '<p id="shut">A shut disclosure.</p>'
     '<p id="glyph">A glyph.</p>'
-    '<p id="held">An action that waits.</p>',
+    '<p id="held">An action that waits.</p>'
+    '<p id="delivered">An entry the agent took in.</p>',
 )
 
 
 def test_a_face_wears_what_its_entry_and_the_user_s_place_say(browser, serve):
     """An open disclosure wears the accent border, a disclosure under the pointer the
-    chip ground and accent border with the pointer hand, an entry that takes no press
-    the plain arrow, and a glyph stands in place of an icon. The marker of the question
-    the user arrived at wears the user's green, at the width it had, with no shadow."""
+    chip ground and accent border with the pointer hand, and one the keyboard is on a
+    solid ring; an entry that takes no press wears the plain arrow, one the agent took
+    in its icon in the accent with no shadow, and a glyph stands in place of an icon.
+    The marker of the question the user arrived at wears the user's green, at the width
+    it had, with no shadow."""
     page = open_page(browser, serve(FACES_PAGE))
     resized(page, 1440, 900)
-    page.evaluate(
-        REGISTER,
-        [
-            [
-                "open",
-                {
-                    "icon": "inbox",
-                    "label": "Open",
-                    "behavior": "disclosure",
-                    "relation": {"kind": "element", "id": "open", "expanded": True},
+    contribute(
+        page,
+        {
+            "open": {
+                "icon": "inbox",
+                "label": "Open",
+                "behavior": "disclosure",
+                "relation": {"kind": "element", "id": "open", "expanded": True},
+            },
+            "shut": {"icon": "comment", "label": "Shut", "behavior": "disclosure"},
+            "glyph": {"glyph": "🤔", "label": "Thinking", "behavior": "disclosure"},
+            "held": {"icon": "check", "label": "Held", "disabled": True},
+            "delivered": {
+                "icon": "comment",
+                "label": "Delivered",
+                "behavior": "disclosure",
+                "workflowReceipt": {
+                    "id": "delivered",
+                    "subject": {"kind": "widget", "id": "delivered"},
+                    "state": "waiting",
+                    "reason": None,
+                    "taken_in": True,
                 },
-            ],
-            ["shut", {"icon": "comment", "label": "Shut", "behavior": "disclosure"}],
-            ["glyph", {"glyph": "🤔", "label": "Thinking", "behavior": "disclosure"}],
-            ["held", {"icon": "check", "label": "Held", "disabled": True}],
-        ],
+            },
+        },
     )
     accent = token_colour(page, "--lf-accent")
     opened = page.get_by_role("button", name="Open", exact=True)
@@ -251,6 +247,15 @@ def test_a_face_wears_what_its_entry_and_the_user_s_place_say(browser, serve):
     expect(shut).to_have_css("background-color", token_colour(page, "--lf-chip"))
     expect(shut).to_have_css("border-top-color", accent)
     page.mouse.move(0, 0)
+    shut.focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(shut).to_be_focused()
+    expect(shut).to_have_css("outline-style", "solid")
+    delivered = page.get_by_role("button", name="Delivered", exact=True)
+    expect(delivered).to_have_attribute("data-lf-agent-workflow", "delivered")
+    expect(delivered.locator(".lf-margin-entry-icon")).to_have_css("color", accent)
+    expect(delivered).to_have_css("box-shadow", "none")
 
     marker = page.locator('[data-lf-margin-for="ask"] .lf-margin-marker')
     width = marker.evaluate("node => getComputedStyle(node).borderTopWidth")

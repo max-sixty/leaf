@@ -153,6 +153,7 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
         (
             {
                 "host": None,
+                "port": None,
                 "persistent": True,
                 "revive": True,
                 "harness": harness_model.session_harness(),

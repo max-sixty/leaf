@@ -1,14 +1,18 @@
-"""HTTP request guards, handover-key auth, and delivery headers.
+"""HTTP request guards, loopback proxy-header trust, handover-key auth, and delivery headers.
 
-Owns bounded JSON and media body decoding, handover-key cookie verification,
-default cache-control policy, and `Leaf-*` / CORS response headers.
+Owns bounded JSON and media body decoding, loopback `X-Forwarded-*` header
+trust, handover-key cookie verification, default cache-control policy, and
+`Leaf-*` / CORS response headers.
 """
 
 import hashlib
+import ipaddress
 import json
 import math
 import secrets
 from collections.abc import Callable, Mapping
+
+from starlette.datastructures import Headers, MutableHeaders
 
 from leaf.base.schema import KEY_COOKIE_MAX_AGE
 from leaf.source.runtime_selection import serving_runtime
@@ -142,11 +146,54 @@ def check_key_authorization(
     expected = token.encode("utf-8")
     if secrets.compare_digest(query_token.encode("utf-8"), expected):
         return True, True
-    if secrets.compare_digest(
-        cookies.get(key_cookie_name(token), "").encode("utf-8"), expected
+    name = key_cookie_name(token)
+    if any(
+        secrets.compare_digest(cookies.get(candidate, "").encode("utf-8"), expected)
+        for candidate in (name, f"__Secure-{name}")
     ):
         return True, False
     return False, False
+
+
+def apply_loopback_proxy_headers(scope: dict) -> tuple[dict, str]:
+    """Apply `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Prefix`
+    when the raw TCP peer is loopback (including IPv4-mapped `::ffff:127.0.0.1`
+    on dual-stack `::` sockets).
+
+    Uvicorn's default `ProxyHeadersMiddleware` rewrites `scope["client"]` from
+    `X-Forwarded-For` before the app runs, hiding whether the TCP peer was local.
+    Handling all three headers here with `proxy_headers=False` keeps one loopback
+    trust check and leaves non-loopback peers untouched.
+    """
+    client = scope.get("client")
+    try:
+        address = ipaddress.ip_address(client[0]) if client else None
+    except ValueError:
+        return scope, ""
+    if address is None:
+        return scope, ""
+    # Python 3.12.0–3.12.3 (Ubuntu 24.04) returns False for `::ffff:127.0.0.1`
+    # in `IPv6Address.is_loopback` (fixed in 3.12.4, CPython gh-117566).
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if not address.is_loopback:
+        return scope, ""
+    headers = Headers(scope=scope)
+    proto = (headers.get("x-forwarded-proto") or "").split(",", 1)[0].strip().lower()
+    host = (headers.get("x-forwarded-host") or "").split(",", 1)[0].strip()
+    prefix = (
+        (headers.get("x-forwarded-prefix") or "").split(",", 1)[0].strip().rstrip("/")
+    )
+    if not prefix.startswith("/") or prefix.startswith("//"):
+        prefix = ""
+    if proto not in {"http", "https"} and not host:
+        return scope, prefix
+    updated = {**scope, "headers": list(scope.get("headers", ()))}
+    if proto in {"http", "https"}:
+        updated["scheme"] = proto
+    if host:
+        MutableHeaders(scope=updated)["host"] = host
+    return updated, prefix
 
 
 def delivery_headers(
@@ -159,6 +206,7 @@ def delivery_headers(
     token: str | None,
     set_cookie: bool,
     body_unread: bool,
+    scheme: str,
 ) -> dict[str, str]:
     """What every response carries, whichever route it came from.
 
@@ -182,13 +230,21 @@ def delivery_headers(
             "iframe",
             "frame",
         } and host_header in {"127.0.0.1", "localhost"}
-        cookie_policy = (
-            "HttpOnly; SameSite=None; Secure; Partitioned"
-            if framed_loopback
-            else "HttpOnly; SameSite=Strict"
-        )
+        base_name = key_cookie_name(token)
+        if framed_loopback:
+            cookie_name = base_name
+            cookie_policy = "HttpOnly; SameSite=None; Secure; Partitioned"
+        elif scheme == "https":
+            # Separate `__Secure-` name keeps the HTTPS cookie off plain HTTP
+            # without colliding with direct `http://host:port` pages on the same
+            # host (RFC 6265bis forbids HTTP from overwriting a `Secure` cookie).
+            cookie_name = f"__Secure-{base_name}"
+            cookie_policy = "HttpOnly; SameSite=Strict; Secure"
+        else:
+            cookie_name = base_name
+            cookie_policy = "HttpOnly; SameSite=Strict"
         out["Set-Cookie"] = (
-            f"{key_cookie_name(token)}={token}; Path=/; Max-Age={KEY_COOKIE_MAX_AGE}; "
+            f"{cookie_name}={token}; Path=/; Max-Age={KEY_COOKIE_MAX_AGE}; "
             f"{cookie_policy}"
         )
     if body_unread:

@@ -180,7 +180,16 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
         assert page.evaluate("() => window.__messages") == []
 
         # Once the parent opts in with `hello`, `?` shows the row and floor Escape posts `return`.
+        # An open reference doesn't redraw when `hello` arrives, so wait for the frame to
+        # receive `hello`. This listener registers after the bridge's, so it runs once the
+        # bridge has handled the message.
+        child.evaluate(
+            """() => window.addEventListener("message", (event) => {
+              if (event.data?.kind === "hello") window.__helloSeen = true;
+            })"""
+        )
         page.evaluate("() => window.sayHello()")
+        child.wait_for_function("() => window.__helloSeen === true")
         page.keyboard.press("?")
         expect(ref).to_be_visible()
         expect(ref).to_contain_text("Return to containing page")

@@ -184,7 +184,7 @@ export function createRegionCapture({
         ? [
             door,
             {
-              scope: "region capture",
+              scope: "region-capture",
               stands: "over",
               title: "Drag an area to capture",
               claims: "all",

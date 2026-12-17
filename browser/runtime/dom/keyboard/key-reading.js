@@ -111,27 +111,33 @@ const PLACES = [
   // Over the user.
   "preview",
   "hint",
-  "go to",
-  "response options",
+  "go-to",
+  "response-options",
   "reactions",
-  "page search",
-  "target picker",
-  "region capture",
+  "page-search",
+  "target-picker",
+  "region-capture",
   // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
   // messages' copy keys each in one of their own.
   "card",
   ...MESSAGE_PLACES,
   "comment-box",
   "selection",
-  "change card",
-  "margin options",
+  "change-card",
+  "margin-options",
   "panel",
-  "draw mode",
-  "design mode",
-  "comparison mode",
+  "draw-mode",
+  "design-mode",
+  "comparison-mode",
   "page",
 ]         ;
-const Place = Schema.Literals(PLACES);
+/** `Name`, or `never` if it holds a space. An element lists its scopes separated by
+ *  spaces (key-location.ts, `KEY_SCOPE`), so a scope named with a space would read as two
+ *  names. Checking `PLACES` against this type makes the type check refuse such a place. */
+
+const Place = Schema.Literals(
+  PLACES                                                      ,
+);
 
 const scopeFields = {
   // What the commands act on, such as a thread's id, so a command chosen for one thread

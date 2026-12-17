@@ -186,7 +186,7 @@ const comparisonKeys = Atom.make((get)                      => {
     selected === get(comparisonBaseAtom) ? "runs" : "pending";
   return [
     {
-      scope: "comparison mode",
+      scope: "comparison-mode",
       stands: "page",
       title: "In Changes",
       mode: { says: "Changes", exit: "comparison.mode.exit" },

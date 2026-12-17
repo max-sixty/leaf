@@ -132,7 +132,7 @@ function reportBootFailure(error         , serverClient                      ) {
 }
 
 // The boot runs in a function, since a compiled module awaits nothing at its top
-// level (`topLevelAwaitRule` in eslint.config.mjs says why). Its rejection names
+// level (`js-top-level-await` in src/leaf/source/js_lint.py says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
   initializeServedDocument();

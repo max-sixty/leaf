@@ -276,13 +276,13 @@ test("a declaration that can't be read is refused, with what to change", () => {
 test("Escape takes the places beside the user in one order, the page's last", () => {
   /** @param {string} scope @param {string} stands */
   const step = (scope, stands) => ({
-    ...around(scope, [row(`${scope.replace(" ", "-")}.close`, ["Escape"])]),
+    ...around(scope, [row(`${scope}.close`, ["Escape"])]),
     stands,
   });
   const closes = (/** @type {any[]} */ scopes) =>
     read(at([null]), scopes).closes?.command ?? null;
   const panel = step("panel", "open");
-  const draw = step("draw mode", "page");
+  const draw = step("draw-mode", "page");
   const selection = step("selection", "page");
   const foot = step("page", "page");
   assert.equal(closes([foot, draw, panel, selection]), "selection.close");
@@ -296,7 +296,7 @@ test("Escape takes the places beside the user in one order, the page's last", ()
 
 test("a mode keeps its keys from the page's while it can't run them", () => {
   const draw = {
-    ...around("draw mode", [row("draw.undo", ["z"], { does: "unavailable" })]),
+    ...around("draw-mode", [row("draw.undo", ["z"], { does: "unavailable" })]),
     stands: "page",
   };
   const undo = page(row("history.undo", ["z"]));
@@ -307,14 +307,14 @@ test("a mode keeps its keys from the page's while it can't run them", () => {
 test("a scope that claims every key names what a printed key no row binds asks for", () => {
   const goTo = {
     ...around(
-      "go to",
+      "go-to",
       [row("go.threads", ["Shift+t"]), row("go.miss", [], { misses: true })],
       { claims: "all" },
     ),
     stands: "over",
   };
   const reading = read(at([null]), [goTo, shared]);
-  assert.deepEqual(reading.misses, { scope: "go to", command: "go.miss" });
+  assert.deepEqual(reading.misses, { scope: "go-to", command: "go.miss" });
   assert.equal(runs(reading).t, undefined);
   assert.equal(read(at([null]), [shared]).misses, null);
 });
@@ -323,15 +323,15 @@ test("the innermost mode standing names its words and its way out with that row'
   /** @param {string} place @param {string} says @param {any} [facts] @returns {any} */
   const mode = (place, says, facts = {}) => ({
     ...around(place, [row(`${place}.exit`, ["Escape"], facts)]),
-    stands: place === "go to" ? "over" : "page",
+    stands: place === "go-to" ? "over" : "page",
     mode: { says, exit: `${place}.exit` },
   });
-  const draw = mode("draw mode", "Draw");
-  const goTo = mode("go to", "Go to", { does: "unavailable" });
+  const draw = mode("draw-mode", "Draw");
+  const goTo = mode("go-to", "Go to", { does: "unavailable" });
   assert.deepEqual(read(at([null]), [draw, goTo, shared]).mode, {
     says: "Go to",
-    exit: { scope: "go to", command: "go to.exit" },
-    title: "go to.exit",
+    exit: { scope: "go-to", command: "go-to.exit" },
+    title: "go-to.exit",
     runs: false,
   });
   assert.equal(read(at([null]), [draw]).mode?.says, "Draw");

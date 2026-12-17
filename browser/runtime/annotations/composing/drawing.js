@@ -712,7 +712,7 @@ export function createDrawingController({
   // nothing rather than falling through to undo a gesture the user made outside the mode:
   // the mode keeps the keys it declares while it can't run them.
   const DRAW_SAID = ["draw.mode.undo", "draw.mode.exit"].map((command) => ({
-    scope: "draw mode",
+    scope: "draw-mode",
     command,
   }));
   const drawKeys = Atom.make((get)                      => {
@@ -756,7 +756,7 @@ export function createDrawingController({
     return [
       door,
       {
-        scope: "draw mode",
+        scope: "draw-mode",
         stands: "page",
         title: "In Draw mode",
         mode: { says: "Draw", exit: "draw.mode.exit" },

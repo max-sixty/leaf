@@ -388,7 +388,7 @@ export function createPanelThreadController({
   );
 
   // Where the page's package draws its conversations, a thread opens in its reader, in
-  // its reply as a row's opening does (`focusView`), or on the thread a send starts
+  // its reply as a row's opening does (panel-view.js, `landOn`), or on the thread a send starts
   // (`part`), and the view it was chosen from goes, uncovering the page.
   function openInPackage(
     key        ,

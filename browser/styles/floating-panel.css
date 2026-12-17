@@ -1445,7 +1445,7 @@
      ("A region that must scroll behaves like the document"). A list holding rows wears
      none on its view either: a key lands on its first row, which wears the ring, or,
      where its only row is a fold's heading, on the view with nothing in it chosen
-     (panel/floating-panel.js, `focusView`). Its bands also run past the ring's box to the
+     (panel/panel-view.js, `landOn`). Its bands also run past the ring's box to the
      panel's edges and cut the ring where they cross it. */
   .lf-fp-view:focus {
     outline: none;

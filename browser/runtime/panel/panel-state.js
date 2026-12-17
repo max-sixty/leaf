@@ -487,7 +487,7 @@ export function createPanelStore(
   );
   // A composed trail standing for the views the last did keeps its identity, and its
   // routes' with it, which readers of the trail compare and the panel keys each list's
-  // place by (`trailAtom`; floating-panel.js, `places`, `focusView`).
+  // place by (`trailAtom`; floating-panel.js, `places`; panel-view.js, `landOn`).
   let lastTrail                        = EMPTY_TRAIL;
   const stable = (state              )               => {
     if (state.trail === lastTrail) return state;

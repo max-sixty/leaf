@@ -38,7 +38,7 @@
    it, so an answer arriving stays in view with the turn it answers, and its top stays where
    it stood, so a shorter thread brings it back down. While the user writes words in its
    reply box (readings/user-place.js, `focusPlace`), a card beside its subject keeps the
-   top of that box instead (`underReply`): the conversation grows above that line, as above
+   top of that box instead (the placement's `under`): the conversation grows above that line, as above
    its subject, and the words typed grow the card down from it, as a field in the page
    grows, so neither moves the line the draft starts on or the turn it answers. A send
    leaves the box for the thread (records/thread/landing.js, `landSent`), so the card holds
@@ -112,7 +112,7 @@
 
    The maintainer approved the user-visible card behavior this module shares with
    `comment-placement.js`: typing-width growth and slim-to-wide card widening
-   (`size-width`), split growth around the reply box (`underReply`, `rises`, and
+   (`size-width`), split growth around the reply box (the placement's `under`, `rises`, and
    `comment-placement.js`'s `stood`), and inner `data-bound` block clipping (`room-block`).
    They also chose outward frame expansion for comment-box Send (the card's border, shadow
    and focus ring expand from the comment field around opaque, stationary typed words) and

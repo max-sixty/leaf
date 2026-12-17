@@ -126,7 +126,7 @@ import { voicedNodes, wordsText } from "../base/voice.js";
 import {
   annotationInventory,
   type AnnotationItem as Item,
-  type InventoryEntry as Entry,
+  type InventoryRow as Entry,
   type RunItemAct,
   type SpilledOption,
 } from "../features/annotation-inventory.js";

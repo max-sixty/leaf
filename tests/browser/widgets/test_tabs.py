@@ -42,7 +42,7 @@ ROOT_PARTS_PAGE = named_source("root-parts")
 
 
 def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, serve):
-    """The browser lands a fragment while every view still stacks, before the tab set
+    """The browser lands a fragment while every view still stacks, before the view holder
     has hidden the others or put up its strip. The page lands it again once widgets
     have upgraded, by the browser's own rule, and the state read that follows moves
     nothing."""
@@ -512,7 +512,7 @@ def test_back_to_a_fragment_the_page_has_hidden_since_lands_on_it(
     names is no longer shown: the user closed its tab since, and opened a disclosure
     above it, so that offset belongs to a page that has changed, and landing the
     fragment, which opens the tab, is the answer. The fragment may name the panel
-    itself or its contents. The tab set is embedded, so it keeps no history of its own.
+    itself or its contents. The view holder is embedded, so it keeps no history of its own.
     Firefox restores the stale offset itself as it applies the traversal, after Leaf
     has landed, so Leaf puts its landing back once the traversal has applied."""
     filler = "".join(f"<p>Filler paragraph {n}.</p>" for n in range(60))
@@ -1760,7 +1760,7 @@ def test_side_list_history_restores_the_reading_offset_of_each_entry(
 
 def test_back_to_another_view_with_a_thread_returns_to_both(browser, serve):
     """Back to an entry in another root view, where a thread stood open, opens the
-    thread again and returns to that view where the user had read it to: the tab set
+    thread again and returns to that view where the user had read it to: the view holder
     and the thread each restore their part of the entry."""
     body = '<h1>Views</h1><p>Shared context.</p><lf-tabs id="views" list="side">'
     body += "".join(
@@ -1801,7 +1801,7 @@ def test_back_to_another_view_with_a_thread_returns_to_both(browser, serve):
 def test_authored_page_tabs_share_the_column_s_prose_beside_boxed_tabs(
     browser, serve, subtests
 ):
-    """A flow tab set shares the document's prose, and a boxed neighbor keeps its own width
+    """A flow view holder shares the document's prose, and a boxed neighbor keeps its own width
     and face."""
     source = leaf_page(
         "Authored tab flow",

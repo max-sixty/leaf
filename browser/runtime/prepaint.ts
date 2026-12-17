@@ -98,7 +98,7 @@
   // did not arrive: its entry module or one it imports, its theme, or what the page
   // declares itself (`lf-startup-failed`). Such a page upgrades nothing more, so the
   // mark above comes off and every widget still waiting gets back the readable
-  // fallback the themes give a page without the runtime, such as a tab set's stacked
+  // fallback the themes give a page without the runtime, such as a view holder's stacked
   // panels or a diagram's source in the column. An unrelated uncaught page error
   // need not prevent boot finishing: it reports the fault while keeping the runtime's
   // presentation until startup either completes or declares its own failure. A

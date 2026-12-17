@@ -1,4 +1,4 @@
-/* The response bar's reaction row and the reactions in force a strip or circle wears.
+/* The comment box's reaction row and the reactions in force a strip or circle wears.
 
    An open anchored composer owns its general response disclosure: reactions only
    contribute declared actions to it, and `e` opens that local group focused on its
@@ -21,7 +21,7 @@
    The margin form shows the declared reaction margin entries together within the six-item
    budget. Comment retains its separate `c` route. The digit register and visible
    choices therefore name the same complete set. The choices do not widen the rail or
-   open a separate palette below the target. The compact response bar's disclosure controller
+   open a separate palette below the target. The compact comment box's disclosure controller
    owns its state, focus return, and geometry independently.
    Thread reactions remain in their thread-owned strip. The event still
    carries its durable authored anchor, while
@@ -81,7 +81,7 @@ import type { createResponseSurface } from "./composing/surface.js";
 import type { createMarginProjection } from "./annotation-overlay/margin-projection.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createUndo } from "../records/undo.js";
-import type { createCurrentTarget } from "./composing/current-target.js";
+import type { createCommentTarget } from "./composing/comment-target.js";
 
 type ResponseSurface = ReturnType<typeof createResponseSurface>;
 type Margin = ReturnType<typeof createMarginProjection>;
@@ -115,14 +115,14 @@ export function createReactionController({
   openMarginEntryOptions,
   designModeActive,
   response,
-  currentTarget,
+  commentTarget,
 }: {
   marginEntryChoices: Margin["marginEntryChoices"] | undefined;
   marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
   openMarginEntryOptions: Margin["openMarginEntryOptions"] | undefined;
   designModeActive: () => boolean;
   response: ReactionResponseSurface;
-  currentTarget: ReturnType<typeof createCurrentTarget>;
+  commentTarget: ReturnType<typeof createCommentTarget>;
 }) {
   const {
     hideComposer,
@@ -218,11 +218,11 @@ export function createReactionController({
     get: AtomRead,
   ):
     | { kind: "anchor" | "selection" }
-    | { kind: "target"; target: NonNullable<ReturnType<typeof currentTarget>> }
+    | { kind: "target"; target: NonNullable<ReturnType<typeof commentTarget>> }
     | null {
     if (fabAnchorAt(get)) return { kind: "anchor" };
     if (hasPageSelectionTarget(get)) return { kind: "selection" };
-    const target = currentTarget(get);
+    const target = commentTarget(get);
     return target ? { kind: "target", target } : null;
   }
   // Whether words stand selected on the page, read again as the selection moves.
@@ -275,7 +275,7 @@ export function createReactionController({
   }
 
   // The list lives in the target's shared margin entry options and therefore owns its
-  // geometry. Returning true keeps the floating Comment bar from trying to re-place the
+  // geometry. Returning true keeps the floating comment box from trying to re-place the
   // same gesture while the margin has it.
   function syncReactLayout() {
     return reactArmed.peek();
@@ -309,7 +309,7 @@ export function createReactionController({
     }
     if (target.kind === "target") {
       // The target's margin row may stand where the target itself is off screen. Keep
-      // the semantic anchor without asking a floating bar to find geometry; the shared
+      // the semantic anchor without asking a floating comment box to find geometry; the shared
       // element is the surface.
       showFab(target.target.anchor, {
         place: false,

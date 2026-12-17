@@ -77,7 +77,7 @@ MOTION_SAMPLE_CONTENT = """
 
 
 def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
-    """`list="side"` stands a tab set's list beside its panels: a queue whose items open
+    """`list="side"` stands a view holder's list beside its panels: a queue whose items open
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
@@ -198,7 +198,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
           return firstTab === queue.querySelector('[role=tab]');
         }"""
     )
-    assert moved, "moving the tab set replaced its retained answer row"
+    assert moved, "moving the view holder replaced its retained answer row"
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
 

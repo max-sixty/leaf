@@ -205,7 +205,7 @@
           "type": ["string", "null"]
         },
         "activity": {
-          "description": "Where the agent's work on the whole page stands (`activity.py`), which the Leaf panel reads.",
+          "description": "Where the agent's work on the whole page stands (`activity.py`), which the floating panel reads.",
           "$ref": "#/$defs/Activity"
         },
         "workflows": {
@@ -995,7 +995,7 @@
               "value": {
                 "description": "The record of the action as it stands, which the browser folds rather than the event's own detail: a version that rewrote a member of the set an `attribute` record holds leaves the set without that member."
               },
-              "scope": { "enum": ["document", "thread"] },
+              "scope": { "enum": ["page", "thread"] },
               "restated": { "type": "array", "items": { "type": "string" } },
               "rank": {
                 "description": "The rank a revision since this move's own translated it to (`projection.translated_ranks`), which places its unit in place of its detail's rank; null where none did.",
@@ -1687,7 +1687,7 @@
       "additionalProperties": false
     },
     "LivePage": {
-      "description": "One of the machine's other live pages, as its own server publishes its compact row (`server_rows.py`), named by `page_key` and linked by `url` (`presence.other_leaves`). A row is open: a neighbor's Leaf may publish fields this one ignores.",
+      "description": "One of the machine's other live pages, as its own server publishes its compact row (`server_rows.py`), named by `page_key` and linked by `url` (`presence.other_pages`). A row is open: a neighbor's Leaf may publish fields this one ignores.",
       "type": "object",
       "properties": {
         "page_key": { "type": "string" },

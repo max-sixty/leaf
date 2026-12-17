@@ -18,14 +18,14 @@
  * that pressed the row, as Enter in the menu's search does, or null. A row that is a
  * view of the panel's own, such as Threads, has no press: the panel opens the view.
  *
- * An `exit` row is the way out of the stance the user is in, such as page search or
+ * An `exit` row is the way out of the mode the user is in, such as page search or
  * Draw mode (panel/page-keys/touch-controls.js), which stands in the panel's row before the
  * leaf as a ✕. No other row stands in the panel's row: what a gesture does next, a
  * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
  * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are
  * read, so an Effect atom reading them follows their state atoms.
- * A row whose answer moves outside the page's readings, such as a stance's way out, says
+ * A row whose answer moves outside the page's readings, such as a mode's way out, says
  * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
 import { Schema } from "/vendor/effect-ui.js";
 import { type AtomRead, invalidate, invalidation, readAtom } from "./state-atom.js";
@@ -42,7 +42,7 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   layer: 30,
   inspection: 32,
   share: 35,
-  leaves: 40,
+  pages: 40,
   latest: 50,
   map: 70,
   // The page's commands reached by pointer here (touch-controls.js), among themselves
@@ -51,7 +51,7 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   blanket: 80,
   versions: 90,
   keyboard: 95,
-  // The way out of the stance the user is in.
+  // The way out of the mode the user is in.
   exit: 120,
 });
 
@@ -125,7 +125,7 @@ export function registerPageControl(row: PageControl) {
 
 /** The rows offered now, in rank order, each read through `get`. A row's group is read
  * only when `includeGroup` is true, since only a menu asks for the group, which can
- * force a layout; `exitOnly` evaluates only stance exit rows so resting stances do not
+ * force a layout; `exitOnly` evaluates only mode exit rows so resting modes do not
  * subscribe to menu-only row inputs. */
 export function readPageControls(
   get: AtomRead,

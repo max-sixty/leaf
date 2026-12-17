@@ -172,7 +172,7 @@ SHOWN_PANELS = """() => [...document.querySelectorAll('lf-tab')]
   .map((panel) => panel.id)"""
 
 # The page's own tab strip, and a framed set below it, each with a taller later panel.
-TAB_SETS = """
+VIEW_HOLDERS = """
 <h1 id="title">Views</h1>
 <lf-tabs id="views">
   <lf-tab id="one" label="One"><p id="first">The first view is one line.</p></lf-tab>
@@ -188,12 +188,12 @@ TAB_SETS = """
     <p id="far-more">Another line.</p>
   </lf-tab>
 </lf-tabs>
-<p id="after">Text after the tab sets.</p>
+<p id="after">Text after the view holders.</p>
 """
 
 
 def test_tab_sets_open_on_a_fragment_and_restore_each_saved_panel(browser, serve):
-    url = serve(leaf_page("Views", TAB_SETS))
+    url = serve(leaf_page("Views", VIEW_HOLDERS))
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.goto(f"{url}#second-more")
     wait_until_ready(page)
@@ -223,7 +223,7 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
     serve(
         leaf_page(
             "Exported",
-            TAB_SETS
+            VIEW_HOLDERS
             + INITIAL_DRAWING_PAGE.replace('id="title"', 'id="drawing-title"').replace(
                 'id="after"', 'id="drawing-after"'
             ),

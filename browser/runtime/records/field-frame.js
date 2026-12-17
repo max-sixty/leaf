@@ -100,7 +100,7 @@ const FrameProps = Schema.Struct({
   // whether Escape leaves the box for a thread it belongs to (`frameScope`).
   keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
   // Declarative focus face worn by `.lf-compose-field` when it owns the box's focus ring
-  // (`""` for comment boxes, `"over"` for floating bars, `null` when an enclosing surface
+  // (`""` for comment boxes, `"over"` for floating comment boxes, `null` when an enclosing surface
   // such as `.lf-fp-field` or `lf-options` owns the ring, or inline `.lf-response-control`
   // rings itself).
   focusFace: Schema.NullOr(Schema.Literals(["", "over"])),

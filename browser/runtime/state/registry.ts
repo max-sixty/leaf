@@ -181,7 +181,7 @@ export const emptied = <Child>(
 
 // The widgets at or under `root` whose declaration `holds` answers for, in document
 // order. The browser matches their tags, so a root holding a long document of plain
-// rows, as a tab set's panel can, costs a native match of each row rather than a
+// rows, as a view holder's panel can, costs a native match of each row rather than a
 // script's look at it. The match costs more for each tag it names, so a question about
 // some widgets names only theirs.
 export const declaredElements = (

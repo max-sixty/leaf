@@ -190,7 +190,7 @@ function letterAt(node: Node, offset: number) {
 // task late, and the keys, which read where the user is at once, would run what the old
 // selection offered for a key pressed before it arrives. So the atom moves too as the
 // changes Leaf knows of happen: Leaf's own writes (`selectEnds`, `clearSelection`), as
-// Restore selection and putting the comment bar away make, and each focus move, which takes the selection into the box focus lands in
+// Restore selection and putting the comment box away make, and each focus move, which takes the selection into the box focus lands in
 // (focus.ts, `focused`, the one reader of where the user is).
 const selectionChanges = eventInvalidation(document, "selectionchange");
 const written = invalidation();

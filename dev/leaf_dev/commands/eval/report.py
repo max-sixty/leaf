@@ -1677,7 +1677,7 @@ def eval_report(
     )
     written = resolved(page, source, samples, output_url)
     fragment = turbohtml.parse_fragment(written, context="main", source_locations=True)
-    # What stands before the review's tab set is its title and lede, the page's
+    # What stands before the review's view holder is its title and lede, the page's
     # header. The browser is the set's last tab, or follows a review that has none.
     views = fragment.select_one(":scope > lf-tabs")
     at = end = len(written)

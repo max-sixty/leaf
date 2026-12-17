@@ -52,7 +52,7 @@ const baseProps = (overrides = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Page menu · Idle", tone: "", expanded: false },
+  leaf: { name: "Menu · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   callbacks: null,
@@ -130,7 +130,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(panel.attrs["data-lf-rest"], "row");
     s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
-    const leaf = s.get(HtmlLocator.role("button", { name: "Page menu · Idle" }));
+    const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
@@ -414,7 +414,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
-      s.click(HtmlLocator.role("button", { name: "Page menu · Idle" }));
+      s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
       s.emitted({ _tag: "PressedLeaf" });
       s.click(HtmlLocator.role("button", { name: "Fold to the leaf" }));
       s.emitted({ _tag: "PressedMinimize" });
@@ -693,11 +693,11 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       joinedNotice: { text: "1 new", label: "1 new thread" },
       stage: {
         openingKey: "4",
-        route: "leaves",
+        route: "pages",
         threadId: null,
         rises: false,
         body: {
-          kind: "leaves",
+          kind: "pages",
           props: {
             rows: [
               {
@@ -1060,11 +1060,11 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
   // All pages: skips this page (`self: true`) and unlinked rows (`href: null`).
   const leavesStage = {
     openingKey: "l-1",
-    route: "leaves",
+    route: "pages",
     threadId: null,
     rises: false,
     body: {
-      kind: "leaves",
+      kind: "pages",
       props: {
         rows: [
           {
@@ -1688,11 +1688,11 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     },
     {
       openingKey: "c-leaves",
-      route: "leaves",
+      route: "pages",
       threadId: null,
       rises: false,
       body: {
-        kind: "leaves",
+        kind: "pages",
         props: {
           rows: [
             {

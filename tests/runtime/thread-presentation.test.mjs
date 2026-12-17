@@ -437,3 +437,43 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
   assert.equal(travelled, 1);
   assert.deepEqual(primaryRequests, []);
 });
+
+// A package's reader replaced in one script, as a revision replaces its owner, hands the
+// place to the next with the chrome's reader never drawing between; one that leaves with
+// no replacement gives the place back to the chrome's once that script ends.
+test("a package's reader replaced in one script keeps the chrome's from drawing between", async (t) => {
+  const { presenter } = threadPresenter();
+  const panel = document.createElement("aside");
+  document.body.append(panel);
+  const spec = { parts: () => [], reveal: () => false };
+  const chrome = presenter.registerChromeThreadPresentation(panel, {
+    ...spec,
+    yielded: () => null,
+  });
+  const first = presenter.registerThreadPresentation(
+    document.createElement("div"),
+    spec,
+  );
+  t.after(() => {
+    chrome.unregister();
+    panel.remove();
+  });
+  assert.equal(chrome.primary, false);
+  first.unregister();
+  const second = presenter.registerThreadPresentation(
+    document.createElement("div"),
+    spec,
+  );
+  assert.equal(chrome.primary, false, "the chrome's reader stands in no gap");
+  await turns();
+  assert.equal(chrome.primary, false);
+  assert.equal(second.primary, true);
+  second.unregister();
+  assert.equal(
+    chrome.primary,
+    false,
+    "the chrome's reader waits for the script to end",
+  );
+  await turns();
+  assert.equal(chrome.primary, true, "then takes the place back");
+});

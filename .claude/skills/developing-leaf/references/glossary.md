@@ -18,7 +18,10 @@ rule of the concept it names. Qualify a noun another web or Leaf concept also us
 
 A rename starts from the concept's row. Change the row first, then the name in every
 layer the row lists, and then search prose, CLI help and visible copy for the row's
-retired words, which a rename of identifiers leaves behind.
+retired words, which a rename of identifiers leaves behind. The rename and the search
+both cover the hand-written JavaScript in examples, page widgets, tests and dev tools:
+`rg --hidden` already skips the generated `.js` that `.rgignore` lists, so add no `.js`
+exclusion of your own.
 
 The register's tables give each concept's **Identity** and its name in each layer:
 

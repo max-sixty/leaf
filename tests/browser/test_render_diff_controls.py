@@ -1008,6 +1008,71 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     expect(search).to_have_value("")
 
 
+def test_file_tree_search_enter_opens_matched_file(browser, serve):
+    """Enter in an open file-tree search opens the focused file match while keeping
+    the query and focus; ArrowDown + Enter steps to the next match; zero-match and
+    directory Enter leave the current file alone; and Escape closes search without
+    leaving the opened file."""
+    patch = "".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        f"@@ -1 +1 @@\n-old\n+{path} new\n"
+        for path in ("docs/beta.py", "src/alpha.py", "tests/alpha.py")
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Search files",
+                "<h1>Search files</h1>"
+                '<lf-file-tree id="files" for="patch"></lf-file-tree>'
+                f'<lf-diff id="patch" view="file"><pre>{escape(patch)}</pre></lf-diff>',
+            )
+        ),
+    )
+    lines = page.locator("#patch [data-line]")
+    src_alpha = lines.filter(has_text="src/alpha.py new")
+    tests_alpha = lines.filter(has_text="tests/alpha.py new")
+    expect(lines.filter(has_text="docs/beta.py new")).to_be_visible()
+
+    tree = page.locator("#files")
+    search = tree.get_by_role("textbox")
+
+    # Typing a filter and pressing Enter opens the first match, keeping query and focus.
+    search.fill("alpha")
+    search.press("Enter")
+    expect(src_alpha).to_be_visible()
+    expect(search).to_have_value("alpha")
+    expect(search).to_be_focused()
+
+    # ArrowDown + Enter opens the next match (page.keyboard does not re-focus search).
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(tests_alpha).to_be_visible()
+
+    # Zero-match Enter after focusing a different file leaves the opened file shown,
+    # and Enter on a matched directory selects it without switching the diff.
+    search.fill("src")
+    expect(search).to_have_attribute(
+        "aria-activedescendant", re.compile(r"src%2Falpha\.py$")
+    )
+    search.fill("no-such-file")
+    expect(tree.get_by_role("treeitem")).to_have_count(0)
+    page.keyboard.press("Enter")
+    search.fill("src")
+    page.keyboard.press("ArrowDown")
+    expect(search).to_have_attribute("aria-activedescendant", re.compile(r"src%2F$"))
+    page.keyboard.press("Enter")
+    expect(tree.locator('[data-item-path="src/"]')).to_have_attribute(
+        "aria-selected", "true"
+    )
+
+    # Escape closes search while keeping the opened file shown.
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("")
+    rendered(page)
+    expect(tests_alpha).to_be_visible()
+
+
 def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
     """A tree names Enter, Space and the arrows, on its tree element and in the key
     reference, only while focus stands on one of its own rows: not after focus moves

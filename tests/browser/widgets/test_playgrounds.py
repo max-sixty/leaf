@@ -1276,6 +1276,19 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         slider_box,
         controls_box,
     )
+    # Radio capsule groups span the same narrow rail column as full-width fields, with
+    # their labels dividing the row instead of shrinking to text width.
+    tone_box = playground.locator("#tone").bounding_box()
+    title_box = playground.locator("#title").bounding_box()
+    assert tone_box["width"] == pytest.approx(title_box["width"], abs=1), (
+        tone_box,
+        title_box,
+    )
+    calm_box = playground.locator("#tone-calm").bounding_box()
+    urgent_box = playground.locator("#tone-urgent").bounding_box()
+    assert calm_box["width"] + urgent_box["width"] == pytest.approx(
+        tone_box["width"], abs=1
+    ), (calm_box, urgent_box, tone_box)
     presets_top = presets.first.bounding_box()["y"]
     controls.evaluate("body => body.scrollTop = body.scrollHeight")
     assert controls.evaluate("body => body.scrollTop") > 0
@@ -1917,7 +1930,7 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     `controls="rail"`, the same `.lf-playground-controls` container sits beside fluid
     stages at `>= 44rem` and stacks above below `44rem`."""
 
-    def comparison(columns, controls_attr=""):
+    def comparison(columns, controls_attr="", extra_aside=""):
         cells = "".join(
             '<label style="block-size: 360px">'
             f'<input type="radio" name="design" value="d{n}"> Design {n}</label>'
@@ -1931,7 +1944,7 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
             '<label><input type="radio" name="walk" value="threads"> Threads</label>'
             "</fieldset>"
             '<label id="compact-opt"><input type="checkbox" name="compact"> Compact</label>'
-            "</aside>"
+            f"{extra_aside}</aside>"
             f'<div id="sizes-stage" style="display: grid; grid-template-columns: {columns}; gap: 16px">'
             f"{cells}</div>"
             "<lf-playground-output>Build the design.</lf-playground-output>"
@@ -1955,6 +1968,9 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     todos = page.get_by_role("radio", name="To-dos").bounding_box()
     threads = page.get_by_role("radio", name="Threads").bounding_box()
     assert todos["y"] == pytest.approx(threads["y"], abs=1)
+    wide_walk = page.locator("#walk").bounding_box()
+    wide_aside = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
+    assert wide_walk["width"] < wide_aside["width"] - 200, (wide_walk, wide_aside)
 
     # In a short window, what the preview brings into view lands below the sticking deck:
     # a design the keys reach, and one a link scrolls to the top.
@@ -1984,6 +2000,14 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
         compact_box["y"] + compact_box["height"]
         <= aside_box["y"] + aside_box["height"] + 1
     ), (aside_box, walk_box, compact_box)
+    assert page.locator("#sizes > .lf-playground-controls > aside").evaluate(
+        """aside => {
+          const walk = document.getElementById("walk");
+          const s = getComputedStyle(aside);
+          const inner = aside.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+          return Math.abs(walk.getBoundingClientRect().width - inner) <= 1;
+        }"""
+    )
 
     # With `controls="rail"`, the same deck sits beside a fluid stage at >= 44rem and
     # stacks above below 44rem.
@@ -1991,12 +2015,25 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
         browser,
         serve(
             leaf_page(
-                "Sizes", comparison("repeat(4, minmax(0, 1fr))", ' controls="rail"')
+                "Sizes",
+                comparison(
+                    "repeat(4, minmax(0, 1fr))",
+                    ' controls="rail"',
+                    '<fieldset id="long-walk"><legend>Long</legend>'
+                    '<label><input type="radio" name="long" value="a" checked> '
+                    "A very long single radio option label that exceeds a narrow rail width"
+                    "</label>"
+                    '<label><input type="radio" name="long" value="b"> Short</label>'
+                    "</fieldset>",
+                ),
             )
         ),
     )
     resized(page, 1280, 900)
     assert placement(page) == "beside"
+    assert page.locator("#sizes > .lf-playground-controls > aside").evaluate(
+        "aside => aside.scrollWidth === aside.clientWidth"
+    )
     resized(page, 640, 900)
     assert placement(page) == "above"
 

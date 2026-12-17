@@ -7,8 +7,8 @@ depending on a remote speech service or replacing a browser API.
 
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    SEATED_OBLIGATION_LAYER,
-    SEATED_OBLIGATION_WIDGETS,
+    SEATED_QUESTION_LAYER,
+    SEATED_QUESTION_WIDGETS,
     open_seat_box,
 )
 from render_harness import (
@@ -37,8 +37,8 @@ def test_every_comment_surface_shares_the_empty_microphone_and_typed_send(
                 '<lf-verdict id="proposal" asks>Should the shuttle run earlier?'
                 "</lf-verdict></lf-group>",
             ),
-            layer_registry=SEATED_OBLIGATION_LAYER,
-            layer_widgets=SEATED_OBLIGATION_WIDGETS,
+            layer_registry=SEATED_QUESTION_LAYER,
+            layer_widgets=SEATED_QUESTION_WIDGETS,
         ),
     )
     supported = page.evaluate(

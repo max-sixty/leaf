@@ -1,8 +1,26 @@
-/* Compiled from source.ts by build/typescript.mjs; edit that file. */ /* Source-kind selection over canonical obligation records, the indexes of where a
-   list's records stand by the ids their sources name, and the server's own spellings of
-   a record this tab writes before the server reads its gesture. The source owns the
-   answer's shape, so selection preserves that relationship for every reader. */
+/* Compiled from source.ts by build/typescript.mjs; edit that file. */ /* The two sides of the page's work, a question on the user and a task on the agent,
+   and source-kind selection over them, the indexes of where a list's questions stand by
+   the ids their sources name, and the server's own spellings of a task this tab writes
+   before the server reads its gesture. The source owns the answer's shape, so selection
+   preserves that relationship for every reader. */
 
+
+
+
+
+
+/** A question on the user, which a widget or an agent's message asks (`questions.py`). */
+
+/** A task on the agent, which an update or the agent's own promise opened
+ * (`tasks.py`). */
+
+
+/** Whether a record is a task, on the agent's side, rather than a question
+ * (`standing.is_task`). */
+export const isTask =                            (
+  record   ,
+)                                                                   =>
+  record.source.kind === "update" || record.source.kind === "promise";
 
 /** The standing of something open on `actor`, before anyone is seen at work on it
  * (`standing.on`). */
@@ -13,10 +31,10 @@ export const on = (actor                  ) =>
 export const ended = (outcome        ) =>
   ({ next_actor: null, state: "ended", reason: null, outcome })         ;
 
-/** The record an update the user handed over publishes while someone owes it a move
- * (`obligations.update_obligation`): `source` is the input's id, which is the record's id
+/** The task an update the user handed over opens while someone owes it a move
+ * (`tasks.update_task`): `source` is the input's id, which is the task's id
  * too, and `subject` the thread or widget it stands on. */
-export const updateObligation = (
+export const updateTask = (
   source        ,
   subject                           ,
   thread               ,
@@ -34,24 +52,14 @@ export const updateObligation = (
   workflow: null,
 });
 
-/** An obligation the user answers through its source, a widget or a message: every
- * one but an update handed over and a to-do. */
-
-
-
-
-
-export const hasObligationSource =
-
-
- (
+export const hasSource =                                                           (
   item                      ,
   kind   ,
 )                                              => item?.source.kind === kind;
 
-/** The key scope of the question an obligation asks, whose rows are its answers and
+/** The key scope of a question, whose rows are its answers and
  * whose keys, such as an option's digit, answer it wherever the user is in the question
- * (records/current-target.ts, `obligationIn`). The asking widget reports it
+ * (records/current-target.ts, `questionIn`). The asking widget reports it
  * (effect-widget.ts, `withKeys`), and every place that stands for the question carries
  * its name among its `data-lf-key-scope` names: the widget's host, the margin's controls
  * the widget contributes (features/contribution-controls.ts), the group its author
@@ -59,21 +67,21 @@ export const hasObligationSource =
  * (records/thread/thread-keys.ts, `askedScope`), On Me's card for it, and (not ideal,
  * but useful) a focused selected tab (dom/keyboard/key-location.ts,
  * `declareContainerScope`). */
-export const questionScope = (obligation        ) => `question:${obligation}`;
+export const questionScope = (question        ) => `question:${question}`;
 
 
 
 
-/** Where in a list of obligations each id that names a place stands
- * (records/obligations/place.js, `obligationPlace`): the id of a widget's source and of
- * its context, each with the places in the list of the obligations it names, in the
+/** Where in a list of questions each id that names a place stands
+ * (records/questions/place.js, `questionPlace`): the id of a widget's source and of
+ * its context, each with the places in the list of the questions it names, in the
  * list's order. An id finds candidates, and placing each says whether it stands there,
  * so asking which of them holds a node costs the node's depth
- * (records/current-target.js, `obligationHolding`). The page's inventory publishes its
+ * (records/current-target.js, `questionHolding`). The page's inventory publishes its
  * own (`placeNames`); a list made of some of its records takes one where it is made. */
-export function obligationPlaceNames(
-  items                             ,
-)                       {
+export function questionPlaceNames(
+  items                              ,
+)                     {
   const names = new Map                  ();
   const add = (name        , order        ) => {
     const listed = names.get(name);
@@ -88,12 +96,12 @@ export function obligationPlaceNames(
   return names;
 }
 
-/** Whether an obligation still asks anything: a withdrawn one stands in no region
- * (records/obligations/place.js, `readObligations`). */
-const live = (item                  ) => item.outcome !== "dropped";
+/** Whether a question still asks anything: a withdrawn one stands in no region
+ * (records/questions/place.js, `readWork`). */
+const live = (item                 ) => item.outcome !== "dropped";
 
-/** Open widget obligations asked by a thread's latest agent message, in message order. */
-export function threadAskedObligations                            (
+/** Open widget questions asked by a thread's latest agent message, in message order. */
+export function threadAskedQuestions                    (
   thread
 
 
@@ -104,7 +112,7 @@ export function threadAskedObligations                            (
 )               {
   const latest = thread?.msgs.findLast((message) => message.author === "agent");
   if (!latest || !thread) return [];
-  return thread.obligations.filter(
+  return thread.questions.filter(
     (item) =>
       item.message === latest.id &&
       item.source.kind === "widget" &&
@@ -113,10 +121,10 @@ export function threadAskedObligations                            (
   );
 }
 
-/** The live widget obligations of a list, those of the page's markup (`onPage`) and
+/** The live widget questions of a list, those of the page's markup (`onPage`) and
  * those of a message's (`inMessages`), each in the list's order. The page's inventory
  * publishes its own (`liveWidgets`). */
-export function liveWidgetObligations                            (items              ) {
+export function liveWidgetQuestions                           (items              ) {
   const widgets = items.filter((item) => item.source.kind === "widget" && live(item));
   return {
     onPage: widgets.filter((item) => item.thread === null),
@@ -124,11 +132,11 @@ export function liveWidgetObligations                            (items         
   };
 }
 
-/** The ids of the widget obligations each context holds, so placing every obligation of
- * the inventory costs one pass over it rather than one per obligation. */
-export function obligationContexts(
-  items                             ,
-)                     {
+/** The ids of the widget questions each context holds, so placing every question of
+ * the inventory costs one pass over it rather than one per question. */
+export function questionContexts(
+  items                              ,
+)                   {
   const held = new Map                            ();
   for (const { id, source, prompt } of items) {
     if (source.kind !== "widget") continue;

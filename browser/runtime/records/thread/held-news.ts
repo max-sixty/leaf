@@ -89,7 +89,7 @@
      package's reader changing what it shows, which shows it in the places that reader
      draws (primary-reader.js, `release`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
-     walk, an obligation, a link, Tab, whatever route took them (focus.js,
+     walk, a question, a link, Tab, whatever route took them (focus.js,
      `onCurrentLocation`). A press into it, such as into its reply box, puts the user in
      it, so what its news adds draws as in any thread they are in, the pressed control
      held still, though the margin's card keeps its own rule for that (inline.js), and a
@@ -107,7 +107,7 @@
    the window. That ends only its own hold. A place that starts drawing the thread, as
    the thread moves between surfaces, starts from what the place it took over from held,
    or what another place still drawing it holds, so a hold survives a move. Where a
-   route's destination is itself held, a message or an obligation in a held turn, the
+   route's destination is itself held, a message or a question in a held turn, the
    route shows it first (`showHeld`), since nothing undrawn can take focus. Anything
    held in a place is not drawn there, so it stays unread until it shows.
 

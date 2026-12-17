@@ -3,16 +3,16 @@
    round the change the user points at and the open change's card.
 
    The server says what the agent has in hand: each workflow running on an update the
-   user handed over, and each to-do with a start running on it. The annotation
-   inventory places that work on the page, where the update or to-do
-   is about (a thread's passage, the widget a user's action was on, the element a to-do
+   user handed over, and each task with a start running on it. The annotation
+   inventory places that work on the page, where the update or task
+   is about (a thread's passage, the widget a user's action was on, the element a task
    names), and says of each target whether the agent is at work there and not stalled
-   (its entry's `atWork`: `progressFace` reads "working", or a to-do's start runs). This
+   (its entry's `atWork`: `progressFace` reads "working", or a promise's start runs). This
    owner draws that reading as an accent bar beside the target, so "on it" reads as a
    place on the page, as a collaborator's cursor does. It claims no more than the server
    knows. The agent is at work on what the user said about this place, which is often a
    rewrite of it and sometimes only an answer; the bar says where the work is, not that
-   the words beside it are changing. Work with no place on the page, such as a to-do on
+   the words beside it are changing. Work with no place on the page, such as a task on
    the whole page or a turn the agent spends on its own, draws nothing here and stays in
    the floating panel's status. The bar leaves once the work is answered or stalls.
 

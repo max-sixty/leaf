@@ -532,7 +532,7 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
 ):
     """The persistent serve, the whole way round: a page kept up across sessions, and a
     session that works on it for an afternoon and goes. Picking a page up earns the
-    watch obligation and nothing else, so the session's end must take down neither the
+    duty to watch it and nothing else, so the session's end must take down neither the
     process it didn't start nor a leaf that outlives it."""
     server = persistent_server(page_dir)
     launched = server_model.running_server(page_dir)

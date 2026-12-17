@@ -31,7 +31,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     the durable marks, while the rail and what stands in it stay, since the rail covers
     nothing. Nothing in the layer takes up room, so no box of the page moves. A press on
     a passage whose mark is hidden opens nothing, and the choice is the tab's, so a
-    reload keeps it. An obligation walk reveals the pin it lands on for as long as the
+    reload keeps it. A question walk reveals the pin it lands on for as long as the
     user stands there.
 
     Hidden annotations leave a commented page looking as if nobody commented, and the
@@ -100,8 +100,8 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     page.keyboard.press("Escape")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
 
-    # An explicit obligation walk reveals its pin until the user leaves that obligation.
-    # The passage follows both obligations, so a step back lands on the last one.
+    # An explicit question walk reveals its pin until the user leaves that question.
+    # The passage follows both questions, so a step back lands on the last one.
     page.locator("#gap").click()
     page.keyboard.press("Shift+m")
     expect(page.locator("#sug-card")).to_be_focused()

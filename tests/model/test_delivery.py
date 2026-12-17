@@ -211,7 +211,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
             "parent": newest["id"],
             "responds": newest["id"],
             "text": "The plan is revised. Ship it on Friday?",
-            "obligation": True,
+            "question": True,
         },
     )
     assert owed_answers(page_dir) == []
@@ -229,7 +229,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
         question["id"],
         "--text",
         "Checking the change.",
-        "--todo",
+        "--task",
         "Check the change",
     )
     assert opened.exit_code == 0, opened.output
@@ -244,7 +244,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     )["attention"]
 
 
-def test_delivery_distinguishes_composing_an_obligation_from_changing_input_in_hand(
+def test_delivery_distinguishes_composing_an_question_from_changing_input_in_hand(
     page_dir,
 ):
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>').replace(
@@ -291,7 +291,7 @@ def test_delivery_distinguishes_composing_an_obligation_from_changing_input_in_h
         },
     )
     assert undone["attention"]
-    # The obligation is unfinished again, but the agent is already acting on its pick.
+    # The question is unfinished again, but the agent is already acting on its pick.
     changed = action("choice", "choose", {"value": ["backfill-first"]}, answered=False)
     assert changed["attention"]
     assert append_command(
@@ -319,9 +319,7 @@ def test_delivery_distinguishes_composing_an_obligation_from_changing_input_in_h
     assert undone in selected and changed in selected
 
 
-def test_recordless_requests_wake_without_user_obligations(
-    page_dir, sessionless, capsys
-):
+def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, capsys):
     from leaf.agents.presence import read_work
     from leaf.base.files import latest_revision
 
@@ -1225,7 +1223,7 @@ def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
 
     serving(page_dir, 1)
     stamp_version(page_dir)
-    question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
+    question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", question=True)
     cut = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "emoji": "✂️"},
@@ -1390,7 +1388,7 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
                 "parent": root["id"],
                 "responds": root["id"],
                 "text": "Try it before choosing.",
-                "obligation": True,
+                "question": True,
             },
         )["id"]
 
@@ -1418,7 +1416,7 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
 
 def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_dir):
     """The user's comment on a decision takes it off On Me until the agent answers,
-    and an answer's `--todo` returns it unless `--gates` names it. So the comment's
+    and an answer's `--task` returns it unless `--gates` names it. So the comment's
     delivery carries in `discussed` each decision it is about, with the clause that
     says so: one option's decision alone, both of a group's from its heading, and
     none from elsewhere."""
@@ -1738,7 +1736,7 @@ def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
 
 def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_dir):
     """A delivery whose only event in a thread is `resolve` omits settled messages,
-    summaries, and widget gestures while keeping any still-owed user turn (`owed_updates`),
+    summaries, and widget gestures while keeping any still-owed user turn (`updates_to_answer`),
     and mixed `reply` + `resolve` or `reopen` still carry prior context."""
     stamp_version(page_dir)
     # Admitted, so the comment records the element its anchor names (`about`).
@@ -1938,7 +1936,7 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_di
 def test_page_state_omits_settled_history_and_stale_views_by_default(
     page_dir, monkeypatch
 ):
-    """Bare `leaf page state <page>` omits finished obligations, resolved threads,
+    """Bare `leaf page state <page>` omits ended questions and tasks, resolved threads,
     and stale browser tabs (recording counts under `omitted`); `--all` restores
     the complete history and is refused when naming a thread or widget."""
     from datetime import UTC, datetime, timedelta
@@ -1947,14 +1945,14 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
 
     stamp_version(page_dir)
 
-    # Open and finished to-dos.
-    open_todo = json.loads(
+    # Open and finished tasks.
+    open_promise = json.loads(
         leaf("task", "create", page_dir, "page", "--title", "Keep open").output
     )
-    done_todo = json.loads(
+    done_promise = json.loads(
         leaf("task", "create", page_dir, "page", "--title", "Finish this").output
     )
-    assert leaf("task", "status", page_dir, done_todo["id"], "done").exit_code == 0
+    assert leaf("task", "status", page_dir, done_promise["id"], "done").exit_code == 0
 
     # Open thread, user-resolved thread that still owes an answer, and settled
     # resolved thread.
@@ -2038,17 +2036,17 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     assert user_views.observe_user_view(page_dir, _view("c" * 32))
 
     # Default whole-page state keeps only open items (and resolved threads that
-    # still hold an open obligation) plus fresh browser view(s).
+    # still hold an open question or task) plus fresh browser view(s).
     compact = state_json(page_dir)
-    assert done_todo["id"] not in {o["id"] for o in compact["obligations"]}
-    assert open_todo["id"] in {o["id"] for o in compact["obligations"]}
+    assert done_promise["id"] not in {o["id"] for o in compact["tasks"]}
+    assert open_promise["id"] in {o["id"] for o in compact["tasks"]}
     assert [t["id"] for t in compact["threads"]] == [
         open_thread["id"],
         resolved_owed["id"],
     ]
     assert [s["tab"] for s in compact["user_views"]["tabs"]] == ["c" * 32]
     assert compact["omitted"] == {
-        "done_obligations": 2,
+        "ended_tasks": 2,
         "resolved_threads": 1,
         "stale_user_views": 2,
     }
@@ -2062,7 +2060,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     # `--all` restores everything and drops `omitted`.
     full = state_json(page_dir, "--all")
     assert "omitted" not in full
-    assert done_todo["id"] in {o["id"] for o in full["obligations"]}
+    assert done_promise["id"] in {o["id"] for o in full["tasks"]}
     assert {t["id"] for t in full["threads"]} == {
         open_thread["id"],
         resolved_owed["id"],

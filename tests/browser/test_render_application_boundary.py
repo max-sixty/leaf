@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_READING,
     LIVE_V1,
-    SEATED_OBLIGATION_PAGE,
+    SEATED_QUESTION_PAGE,
     live_url,
     package_workspace,
 )
@@ -18,8 +18,8 @@ from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
 from render_harness import (
     PANEL,
     consume_browser_errors,
-    expect_obligations_answered,
     expect_preview_words,
+    expect_questions_answered,
     holding,
     http_error_console,
     issue,
@@ -719,8 +719,8 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
     assert ready["pending"] == []
 
 
-OBLIGATION_PAGE = leaf_page(
-    "obligations wait for admission",
+QUESTION_PAGE = leaf_page(
+    "questions wait for admission",
     """
 <lf-group id="release-decision" label="Ship this release?"><h1 id="release-decision-h">Ship this release?</h1>
   <lf-options id="release-options">
@@ -733,14 +733,14 @@ OBLIGATION_PAGE = leaf_page(
 
 
 def test_versions_wait_for_a_reading_of_the_log(browser, serve):
-    """An offline page that never read its log cannot say its obligations are answered.
+    """An offline page that never read its log cannot say its questions are answered.
 
     The first state read is refused, so presentation releases the authored page under an
-    offline status with no admitted reading. Nothing then says whether the authored obligation
+    offline status with no admitted reading. Nothing then says whether the authored question
     still stands, and version navigation waits for the saved reading."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.route("**/api/state*", refuse)
-    page.goto(serve(OBLIGATION_PAGE), wait_until="load")
+    page.goto(serve(QUESTION_PAGE), wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfPresented === '1'")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile("Lost the connection")
@@ -750,14 +750,14 @@ def test_versions_wait_for_a_reading_of_the_log(browser, serve):
     expect(versions).to_be_disabled()
 
 
-def test_a_press_answers_its_obligation_before_the_log_admits_it(browser, serve):
+def test_a_press_answers_its_question_before_the_log_admits_it(browser, serve):
     """A widget's own word on its question shows in the press's task.
 
     The pick and the answer it gives are both the user's gesture drawn on their own
     widget, so the count moves while the POST is still held, and the server's reading,
     once adopted, agrees."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
-    expect_obligations_answered(page, "0/1")
+    page = open_page(browser, serve(QUESTION_PAGE))
+    expect_questions_answered(page, "0/1")
 
     held = []
     page.route("**/api/event", lambda route: held.append(route))
@@ -767,11 +767,11 @@ def test_a_press_answers_its_obligation_before_the_log_admits_it(browser, serve)
     expect(page.locator("#release-ship .lf-pick")).to_have_attribute(
         "aria-checked", "true"
     )
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
 
 def test_page_owned_registry_and_widget_use_the_captured_controller(browser, serve):
@@ -1293,7 +1293,7 @@ def test_compact_reader_draws_the_native_interactive_message(browser, serve, sur
     """A thread the page draws holds its message's widgets, where the user answers them."""
     target = "jobs" if surface == "outlet" else "notes"
     source = (
-        SEATED_OBLIGATION_PAGE
+        SEATED_QUESTION_PAGE
         if surface == "outlet"
         else leaf_page("Native reply", '<h1>Native reply</h1><p id="notes">Notes</p>')
     )
@@ -1332,7 +1332,7 @@ def test_compact_reader_draws_the_native_interactive_message(browser, serve, sur
     expect(email.get_by_role("checkbox")).to_be_checked()
 
 
-def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
+def test_thread_question_reveals_its_exact_message_in_a_selective_primary(
     browser, serve
 ):
     """A message-only primary materializes the widget's turn, though it draws another."""
@@ -1422,7 +1422,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     issue(
         page,
         "Navigate",
-        {"to": {"obligation": "widget:channel"}},
+        {"to": {"work": "widget:channel"}},
         pressing=page.get_by_role("heading", name="Selective message reader"),
     )
     page.wait_for_function(
@@ -1437,7 +1437,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
 
 
 def test_package_answer_summary_waits_for_widget_completion(browser, serve):
-    """A selected value remains partial until the multiple-choice obligation is done."""
+    """A selected value remains partial until the multiple-choice question is done."""
     url = package_workspace(serve)
     append_carried_log_record(
         serve.page_dir,
@@ -1466,7 +1466,7 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
     expect(on_me).to_have_count(1)
 
 
-def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
+def test_failed_primary_reader_restores_the_same_native_question_in_core(
     browser, serve
 ):
     page = open_page(browser, package_workspace(serve, control_reader=True))
@@ -1487,9 +1487,9 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     # the thread, the live native Ask in it, where the package's reader would have.
     page.wait_for_function("() => !packageReader.presentation.primary")
     panel_control(page, "on-list").click()
-    page.locator(
-        f'{PANEL} [data-lf-obligation-id="widget:channel-options"]'
-    ).get_by_role("button", name="Show", exact=True).click()
+    page.locator(f'{PANEL} [data-lf-question-id="widget:channel-options"]').get_by_role(
+        "button", name="Show", exact=True
+    ).click()
     panel_settled(page, view="thread")
     in_panel = page.locator(PANEL_THREAD).locator("lf-option#email")
     expect(in_panel).to_be_visible()
@@ -1506,7 +1506,7 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     expect(email).to_be_visible()
     expect(email.get_by_role("checkbox")).to_be_visible()
     assert email.evaluate("node => node.getRootNode() === document")
-    with sending(page, "answer the restored native obligation"):
+    with sending(page, "answer the restored native question"):
         email.click()
     expect(page.locator("#workspace .counts")).to_contain_text("Email")
 
@@ -1530,13 +1530,13 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
 
     other_thread.click()
     asked = page.evaluate(
-        "() => api.readObligations(api.readAtom).user"
+        "() => api.readWork(api.readAtom).user"
         ".find(item => item.source.kind === 'widget').id"
     )
     issue(
         page,
         "Navigate",
-        {"to": {"obligation": asked}},
+        {"to": {"work": asked}},
         pressing=page.get_by_role("heading", name="Package reader"),
     )
     expect(workspace.locator("lf-option#email")).to_be_visible()
@@ -2543,9 +2543,7 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     expect(email).to_be_visible()
     expect(email.get_by_role("checkbox")).to_be_visible()
     assert email.evaluate("node => node.getRootNode() === document")
-    with sending(
-        page, "answer the unchanged native obligation after reader replacement"
-    ):
+    with sending(page, "answer the unchanged native question after reader replacement"):
         email.click()
     expect(replacement.locator(".counts")).to_contain_text("Email")
     replacement.get_by_role("button", name="Keep it concise.", exact=True).click()

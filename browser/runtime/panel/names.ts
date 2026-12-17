@@ -1,5 +1,5 @@
 /* The name Leaf gives a thing in words, for packages (`nameOf`): an element's, the
-   page's, a thread's or an obligation's. Each owner keeps its rule, and the runtime's
+   page's, a thread's or a question's. Each owner keeps its rule, and the runtime's
    surfaces call the owner; this module only chooses among them by what it is handed, so
    a widget names any of these as Leaf does without knowing which rule names it.
 
@@ -18,8 +18,8 @@
    follows (`authoredTitleAtom`). An element's is read from its authored Source where a
    widget hands that or its id, which the reader follows with the settlements that take
    words off the page and the widget modules' options, or from a drawn element as the
-   page stands (readings/addressable-names.js); an obligation's also
-   follows the threads and obligations its title reads (`onListTitleWith`). A thread's is
+   page stands (readings/addressable-names.js); a question's also
+   follows the threads and questions its title reads (`onListTitleWith`). A thread's is
    read off the record the caller hands it. */
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { onListTitleWith } from "./on-list-title.js";
@@ -30,11 +30,11 @@ import type { Inline } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
-import type { ObligationRecord } from "../state/semantic-application.js";
+import type { Question, Task } from "../state/semantic-application.js";
 
 /** The name Leaf gives `thing`, preserving safe inline markup (`lib/inline.js`), or ""
  *  where it gives none. Accepts a `SourceElement`, an element id string, a live
- *  `Element`, `Document`, `ThreadRecord`, or `ObligationRecord`. Draw with `drawInline`
+ *  `Element`, `Document`, `ThreadRecord`, or `Question | Task`. Draw with `drawInline`
  *  or read plain text with `inlineText`. */
 export function nameOf(
   get: AtomRead,
@@ -44,7 +44,8 @@ export function nameOf(
     | SourceElement
     | string
     | ThreadRecord
-    | ObligationRecord
+    | Question
+    | Task
     | null
     | undefined,
 ): Inline {

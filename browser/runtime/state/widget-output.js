@@ -168,7 +168,7 @@ export function readWidgetOutput(
 
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
- *  obligation wording (`answerWords(value, source, state, get)`, read through the
+ *  question wording (`answerWords(value, source, state, get)`, read through the
  *  caller's `get`) and completion checks (`answered(state, source)`), kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
@@ -267,7 +267,7 @@ export const dropSourceIndex = (scope                    , token         )      
 
 /** Read a canonical `SourceElement` by id through `get`, message-local first when
  *  `scope` is a message (`OutputScope` or its `scopeKeyOf` string), then page-level.
- *  When `scope` is omitted (e.g. a page-wide obligation reader resolving a widget from a
+ *  When `scope` is omitted (e.g. a page-wide question reader resolving a widget from a
  *  thread message), checks page first and active message scopes second. */
 export const sourceNodeById = (
   get          ,

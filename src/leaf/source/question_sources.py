@@ -1,11 +1,11 @@
 """The widgets a document declares that can ask the user, read from its markup and
 vocabulary alone.
 
-A widget asks by declaring `awaits` (`local_obligation_entry`), unless it stands in an
+A widget asks by declaring `awaits` (`entry_asks`), unless it stands in an
 exhibit, where it is shown rather than asked (`structure.shown_in`). Its prompt is the
 name of the group the author declares round it, or else its own (`widget_groups`). Every
-reading of a document's obligations against the log starts from its asking widgets and
-their prompts (`ObligationSources`, `obligations.page_obligation_readings`), and the
+reading of a document's questions against the log starts from its asking widgets and
+their prompts (`QuestionSources`, `questions.page_question_readings`), and the
 log records which of them asked in a revision once another replaces it (`asking_ids`).
 Nothing here reads the log."""
 
@@ -16,8 +16,8 @@ from leaf.source.registry.contract import matches_when
 from leaf.source.structure import SourceDocument, enclosing_widgets, shown_in
 
 
-def local_obligation_entry(entry: dict) -> bool:
-    """Whether a widget can originate an obligation when its predicate holds."""
+def entry_asks(entry: dict) -> bool:
+    """Whether a widget can originate a question when its predicate holds."""
     return entry.get("awaits") is not None
 
 
@@ -36,8 +36,8 @@ def widget_groups(document: SourceDocument, registry: dict):
     (`SourceDocument.lf_elements`) and its question: the innermost named group round
     it (`group_tags`), or None. The group's resolved name (`passages.element_name`: its
     `label`, else its opening heading or `<hgroup>`) is the widget's prompt, and the
-    group is where the obligation stands and going to it starts while it holds no other
-    (`records/obligations/place.js` in the browser). Python reads only the authored
+    group is where the question stands and going to it starts while it holds no other
+    (`records/questions/place.js` in the browser). Python reads only the authored
     source, so a group the runtime draws holds no question. A widget set among words
     (`inline`), such as a suggestion, has none: its sentence and its own words name it.
 
@@ -53,7 +53,7 @@ def widget_groups(document: SourceDocument, registry: dict):
     groups = set(group_tags(registry))
     for record in document.lf_elements:
         entry = registry.get(record["tag"]) or {}
-        if not local_obligation_entry(entry):
+        if not entry_asks(entry):
             continue
         group = None
         if not entry.get("inline"):
@@ -64,7 +64,7 @@ def widget_groups(document: SourceDocument, registry: dict):
         yield record, group
 
 
-class ObligationSources(NamedTuple):
+class QuestionSources(NamedTuple):
     """The widgets one document declares that can ask the user, read under one
     vocabulary.
 
@@ -83,8 +83,8 @@ class ObligationSources(NamedTuple):
     prompts: dict[str, dict]
 
 
-def obligation_sources(source, registry: dict) -> ObligationSources:
-    """Read `ObligationSources` from a page document or a thread structure,
+def question_sources(source, registry: dict) -> QuestionSources:
+    """Read `QuestionSources` from a page document or a thread structure,
     whose fragments each hold one message's markup."""
     documents = (
         list(source.fragments.values()) if hasattr(source, "fragments") else [source]
@@ -102,10 +102,10 @@ def obligation_sources(source, registry: dict) -> ObligationSources:
                     "text": element_name(node, registry),
                     "target": (group["attrs"].get("id") if group else None) or identity,
                 }
-    return ObligationSources(tuple(asking), prompts)
+    return QuestionSources(tuple(asking), prompts)
 
 
-def asking_ids(sources: ObligationSources, registry: dict) -> frozenset[str]:
+def asking_ids(sources: QuestionSources, registry: dict) -> frozenset[str]:
     """The ids of the widgets in `sources` that ask the user: each outside an exhibit
     whose authored attributes match its `awaits.when`."""
     return frozenset(

@@ -44,8 +44,8 @@ import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
 import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
-import { OfferAnswers } from "./records/obligations/offered.js";
-import { questionScope } from "./state/obligations/source.js";
+import { OfferAnswers } from "./records/questions/offered.js";
+import { questionScope } from "./state/questions/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
 
 import { registry } from "./state/registry.js";
@@ -316,9 +316,9 @@ const fieldMarks = (scope        , bindings                   ) => {
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
  *  `decision`, to a surface that answers it away from the widget, as On Me does
- *  (records/obligations/offered.ts), and their `contextKeys` report while the user is in
+ *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
- *  that stands for the question (state/obligations/source.ts, `questionScope`). */
+ *  that stands for the question (state/questions/source.ts, `questionScope`). */
 export function withKeys     (
   h             ,
   { title, rows, at }                ,

@@ -8,7 +8,7 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
+    QUESTION_PAGE,
     executable_revision,
     live_url,
     panel_comment,
@@ -333,7 +333,7 @@ def test_a_reload_keeps_focus_on_the_add_beside_an_option_being_added(serve, bro
     they wrote it in, comes back to that press after a reload, so Enter adds the option,
     as it does for a control in a comment's box: the option's box is a draft's box like
     any other (records/draft-editors.js, `draftFocus`)."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     another = page.locator("#jobs .lf-another")
     field = another.locator("leaf-text")
     write(field, "An option of mine.")

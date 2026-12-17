@@ -30,7 +30,7 @@ from leaf.records import page_view as page_view_model
 from leaf.source import vocabulary as vocabulary_model
 
 
-def test_a_page_obligation_that_settles_a_thread_carries_its_thread(page_dir, capsys):
+def test_a_page_question_that_settles_a_thread_carries_its_thread(page_dir, capsys):
     """A gesture settles a thread through its widget's `resolves`, and the
     widget it is made on need not stand in that thread — for the one shipped
     settling verb, `lf-suggestion`'s decide, it stands on the page and in no
@@ -64,7 +64,7 @@ def test_a_page_obligation_that_settles_a_thread_carries_its_thread(page_dir, ca
     assert message["drawing"] == SETTLING_DECISION["drawing"]
 
 
-def test_an_undo_of_a_page_obligation_carries_the_thread_it_reopens(page_dir, capsys):
+def test_an_undo_of_a_page_question_carries_the_thread_it_reopens(page_dir, capsys):
     """Withdrawing that gesture reopens the thread, so the delivery owes
     the same reading the accept did."""
     _settling_page(page_dir)

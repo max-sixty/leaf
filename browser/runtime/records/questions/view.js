@@ -1,19 +1,19 @@
-/* Mechanical presentation and arrival for the obligations placed on the page, widgets'
-   (records/obligations/place.js).
+/* Compiled from view.ts by build/typescript.mjs; edit that file. */ /* Mechanical presentation and arrival for the questions placed on the page, widgets'
+   (records/questions/place.js).
 
-   The application publisher owns the complete obligation inventory, typed answers,
+   The application publisher owns the complete question inventory, typed answers,
    completion and attention. This view selects widget sources and resolves their
    current nodes for focus, geometry and blanket actions; On Me answers a widget's
-   question from what the widget offers (records/obligations/offered.js). Questions
+   question from what the widget offers (records/questions/offered.js). Questions
    answered in words navigate through their thread owner instead.
 
-   An obligation keeps its source identity. Its prompt.target names where the user arrives:
-   the group the author declares round it (records/obligations/place.js), otherwise the widget
+   A question keeps its source identity. Its prompt.target names where the user arrives:
+   the group the author declares round it (records/questions/place.js), otherwise the widget
    itself. The source owns the answer and the keys that give it. The group changes
-   neither the obligation nor its answer.
+   neither the question nor its answer.
 
-   Focus, through records/current-target.js, determines which obligation wears the location
-   ring. The m/M walk visits On Me; an answered obligation can
+   Focus, through records/current-target.js, determines which question wears the location
+   ring. The m/M walk visits On Me; an answered question can
    still receive an explicit review arrival, where its digits revise the answer.
    The selected destination has a lent tab stop at its opening, preserving document
    order so its controls are the next Tab stops. A boxless destination lands on its
@@ -25,7 +25,7 @@
    source arrives at the window's head, at the group holding it, or, for a change set
    among words, at the block holding it, where either fits. A destination already readable
    on every clipped edge keeps its scroll position. DOM measurements and renderer
-   nodes never enter the obligation record.
+   nodes never enter the question record.
 
    Blanket actions come from `awaits.all` and invoke each source's declared decision
    method. They preserve one admitted action per widget rather than recording a second
@@ -37,19 +37,19 @@ import { offFlow } from "../../readings/off-flow.js";
 import { elementById, PageWalk } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { whereGlidesLand } from "../../dom/scrolling.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
-import { hasObligationSource } from "../../state/obligations/source.js";
-import { obligationEntry } from "./model.js";
+import { hasSource } from "../../state/questions/source.js";
+import { questionEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { paintLocation } from "../../readings/target-paint.js";
 import { scrollBehavior } from "../../dom/motion.js";
-import { OBLIGATION_CONTROL, ON_CARD } from "./view-elements.js";
-import { obligationIn } from "../current-target.js";
+import { QUESTION_CONTROL, ON_CARD } from "./view-elements.js";
+import { questionIn } from "../current-target.js";
 import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { repaint } from "../../dom/repaint.js";
@@ -61,21 +61,17 @@ import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
 import { THREAD, wholeThread } from "../thread/selectors.js";
 import { threadLanding } from "../thread/placement.js";
-import {
-  obligationPlace,
-  obligationsAtom,
-  obligationSource,
-  readObligations,
-} from "./place.js";
+import { questionPlace, workAtom, questionSource, readWork } from "./place.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
-import type { ObligationRecord } from "../../state/semantic-application.js";
-import type { Arrive } from "../../dom/arrival-plan.js";
-import type { createThreadDestinations } from "../thread/destination.js";
-import type { focusDestination } from "../../dom/focus.js";
 
-type Obligation = ObligationRecord;
 
-const scopeFor = (node: Element | null | undefined): Element | null => {
+
+
+
+// What the view is handed: a question, which it places, or a task, which it passes by.
+
+
+const scopeFor = (node                            )                 => {
   if (!node) return null;
   const body = closestAcross(node, MESSAGE_BODY);
   if (body) return body;
@@ -84,34 +80,28 @@ const scopeFor = (node: Element | null | undefined): Element | null => {
   return closestAcross(node, ON_CARD);
 };
 
-// The obligation view owns navigation to an obligation and On Me's reading of its answers.
-export function createObligationView({
+// The question view owns navigation to a question and On Me's reading of its answers.
+export function createQuestionView({
   arrive,
   openPageThread,
   focusForNavigation,
   sourceControls,
-}: {
-  arrive: Arrive;
-  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
-  focusForNavigation: typeof focusDestination;
-  // The controls that act for a widget where a surface shows them, as the margin shows
-  // a suggestion's; a widget that draws no box is answered at these (`arrivalFocus`).
-  sourceControls: (source: Element) => readonly Element[];
-}) {
-  const obligationNode = (
-    item: Obligation | null,
-    scope?: Element | null,
-    get?: AtomRead,
-  ) =>
-    item
-      ? obligationPlace(item, (get ?? readAtom)(obligationsAtom), scope, get).node
-      : null;
-  const hasObligation = (items: readonly Obligation[], candidate: Obligation | null) =>
+}
+
+
+
+
+
+
+ ) {
+  const questionNode = (item             , scope                 , get           ) =>
+    item ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node : null;
+  const hasRecord = (items                 , candidate             ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
-    new Set(readObligations(readAtom).unanswered.map(({ id }) => id));
+    new Set(readWork(readAtom).unanswered.map(({ id }) => id));
 
-  // A thread obligation is part of the application reading before its message's markup
+  // A thread question is part of the application reading before its message's markup
   // has a live reader node. Navigation and activation are the two boundaries that need
   // that node, so materialize the existing thread projection there rather than
   // narrowing the semantic inventory to what happens to be in the DOM.
@@ -119,13 +109,13 @@ export function createObligationView({
   // Explicit arrivals reveal the addressed message through the canonical destination
   // policy and receive the exact drawn surface back as the lookup scope.
   //
-  // An obligation a held turn carries has no node until its thread shows what it holds
+  // A question a held turn carries has no node until its thread shows what it holds
   // (held-news.js), so materializing releases held news before opening the message.
-  async function materializeObligation(
-    item: Obligation,
-    message: string,
-    intent: ReturnType<typeof retainUserIntent> | null = null,
-  ): Promise<Element | null> {
+  async function materializeQuestion(
+    item      ,
+    message        ,
+    intent                                             = null,
+  )                          {
     if (item.thread) showHeld(item.thread);
     const shown = await openPageThread(message, {
       part: "message",
@@ -135,38 +125,32 @@ export function createObligationView({
     });
     return scopeFor(shown) ?? shown;
   }
-  const answeringAll = createStateAtom<ReadonlySet<string>>(new Set());
-  const bulkAnswers = new Map<string, string>();
-  async function answerAll(outcome: string) {
+  const answeringAll = createStateAtom                     (new Set());
+  const bulkAnswers = new Map                ();
+  async function answerAll(outcome        ) {
     if (answeringAll.peek().has(outcome)) return;
     answeringAll.set(new Set([...answeringAll.peek(), outcome]));
     repaint();
     try {
       // Resolve the current open inventory at activation. A control can survive several
-      // publications and toolbar moves; it never captures an earlier obligation or DOM node.
-      for (const item of readObligations(readAtom).user) {
-        if (
-          !hasObligationSource(item, "widget") ||
-          obligationEntry(item)?.all !== outcome
-        )
+      // publications and toolbar moves; it never captures an earlier question or DOM node.
+      for (const item of readWork(readAtom).user) {
+        if (!hasSource(item, "widget") || questionEntry(item)?.all !== outcome)
           continue;
         // Bulk answers reuse any already-drawn copy of a message widget (every copy
         // dispatches the same action) and materialize only those not built yet, so
         // "Accept all" never opens or walks threads that are already on screen.
         const source =
           item.thread === null
-            ? obligationSource(item)
+            ? questionSource(item)
             : (elementById(item.source.id) ??
               (item.message
-                ? obligationSource(
-                    item,
-                    await materializeObligation(item, item.message),
-                  )
+                ? questionSource(item, await materializeQuestion(item, item.message))
                 : null));
-        // An obligation answered for all at once is a widget's, which names its tag.
+        // A question answered for all at once is a widget's, which names its tag.
         const decision = decisionFor(item.source.tag);
         if (!source || !decision) continue;
-        const answer: unknown = Reflect.get(source, decision.verb);
+        const answer          = Reflect.get(source, decision.verb);
         if (answer == null) continue;
         if (typeof answer !== "function")
           throw new TypeError(
@@ -184,26 +168,25 @@ export function createObligationView({
   let mounted = false;
 
   // One blanket answer per outcome a widget declares one for (`awaits.all`), each
-  // deciding its obligations one at a time so the log records what was consented to rather than
+  // deciding its questions one at a time so the log records what was consented to rather than
   // one blanket yes — accepting the rest after rejecting one stays honest. The widget's
   // module exposes a method named for its deciding verb that takes the outcome; the
   // label is built from the outcome's word. Each is a row of the page's controls,
   // offered while an ask it would take is open.
   //
-  // Built from the obligations each reading carries rather than written out above, so the second
+  // Built from the questions each reading carries rather than written out above, so the second
   // widget to declare one gets its control by declaring it, and a widget in a thread
   // message declares it under its own publication. Which outcomes exist is what the
-  // obligations' own declarations answer, so core names none.
+  // questions' own declarations answer, so core names none.
   function buildBulkAnswers() {
     for (const tag of tagsDeclaring((entry) => entry.awaits?.all)) {
       const outcome = registry[tag].awaits.all;
       if (bulkAnswers.has(outcome)) continue;
       const label = capitalized(outcome);
       bulkAnswers.set(outcome, label);
-      const waiting = (get: AtomRead) =>
-        get(obligationsAtom).user.filter(
-          (item) => obligationEntry(item)?.all === outcome,
-        ).length;
+      const waiting = (get          ) =>
+        get(workAtom).user.filter((item) => questionEntry(item)?.all === outcome)
+          .length;
       registerPageControl({
         key: `blanket:${outcome}`,
         rank: PAGE_CONTROL_RANK.blanket,
@@ -215,23 +198,23 @@ export function createObligationView({
       });
     }
   }
-  // An answered obligation normally keeps semantic focus on its own element after an On
+  // An answered question normally keeps semantic focus on its own element after an On
   // panel row's arrival. A boxless answered widget cannot: its visible revision control
   // is the only focus target. Remember that exact target for this arrival, and only while
   // it still owns focus, so returning to the same control ordinarily does not promote it
-  // from its own local meaning to the whole obligation again.
-  let reviewedThrough: Element | null = null;
+  // from its own local meaning to the whole question again.
+  let reviewedThrough                 = null;
   function hasReviewedFocus() {
     if (reviewedThrough?.isConnected && focused(readAtom) === reviewedThrough)
       return true;
     reviewedThrough = null;
     return false;
   }
-  // The obligation the user is in: the one holding the focus, or the one a control
+  // The question the user is in: the one holding the focus, or the one a control
   // hoisted into the margin decides, or the one a thread asking or about it holds the
-  // focus for (`obligationIn`).
+  // focus for (`questionIn`).
   //
-  // The unanswered obligations rather than the user's list, because being in an obligation is
+  // The unanswered questions rather than the user's list, because being in a question is
   // about where the user is working and not about what they owe. The two part on a widget
   // whose own seat holds a thread waiting on the agent: it leaves the list while its pick
   // stays unmade and its controls stay live, and reading the list would take the ring off
@@ -239,74 +222,69 @@ export function createObligationView({
   // their focus rests on — a second thread on the child rather than the next line of their
   // own — and the agent's reply would put both back, though nothing the user did moved
   // either. An
-  // answered obligation leaves both worklists but stays in the active inventory: the
+  // answered question leaves both worklists but stays in the active inventory: the
   // On Me's Done rows can return the user to it, and being there restores
   // the same numeric action route so they can revise the recorded answer.
-  function currentLocationObligation(get: AtomRead, held = focused(get)) {
+  function currentLocationQuestion(get          , held = focused(get)) {
     if (!held || held === document.body) return null;
-    const record = obligationIn(get, held);
+    const record = questionIn(get, held);
     if (!record) return null;
-    if (readObligations(get).unanswered.some((item) => item.id === record.id))
-      return record;
-    // An answered obligation is the current location only on an explicit review route: the obligation element,
+    if (readWork(get).unanswered.some((item) => item.id === record.id)) return record;
+    // An answered question is the current location only on an explicit review route: the question element,
     // or chrome that stands for it from outside it, as an On card, a margin entry, a thread's view
     // or a control on a widget in its reply does. A widget host can be the document's retargeted focus without being the
-    // obligation itself; treating that as an arrival would make an ordinary click on a chosen
+    // question itself; treating that as an arrival would make an ordinary click on a chosen
     // option steal the option's own semantics.
     const answered = record;
-    const item = obligationNode(answered, scopeFor(held), get);
+    const item = questionNode(answered, scopeFor(held), get);
     return held === item || (inChrome(held) && !under(held, item)) || hasReviewedFocus()
       ? answered
       : null;
   }
-  const currentLocationIn = (get: AtomRead) => {
+  const currentLocationIn = (get          ) => {
     const held = focused(get);
-    return obligationNode(currentLocationObligation(get, held), scopeFor(held), get);
+    return questionNode(currentLocationQuestion(get, held), scopeFor(held), get);
   };
 
   // The ring that says so, painted from the focus rather than written where the user was
   // put. Rejected: the walk writing it, which then says where the walk left them rather
-  // than where they are: click away, work in the panel, come back tomorrow, and an obligation
-  // nobody is in goes on wearing "you are here". Every other way into an obligation —
+  // than where they are: click away, work in the panel, come back tomorrow, and a question
+  // nobody is in goes on wearing "you are here". Every other way into a question —
   // Tab, a click on one of its controls — leaves the ring somewhere else entirely, so the
   // same place is marked or not by how the user reached it.
   //
   // Pointer and keyboard arrivals share this location reading, as they share the
   // focused control's ring. An On Me row's press lands the focus by script
-  // after a click, and the obligation it brought the user to must show where they are.
+  // after a click, and the question it brought the user to must show where they are.
   //
-  // The obligation and every box it shows through wear its stamp and its ring
-  // (readings/target-paint.js, `paintLocation`): the obligation is what carries the id
+  // The question and every box it shows through wear its stamp and its ring
+  // (readings/target-paint.js, `paintLocation`): the question is what carries the id
   // captureView writes down and the place the m/M walk measures from, while a landing
   // keeps the ring's room at a scroller's edge round each box it lands on (chrome.css).
   function markHere() {
     const held = focused(readAtom);
     paintLocation(
-      obligationNode(currentLocationObligation(readAtom, held), scopeFor(held)),
+      questionNode(currentLocationQuestion(readAtom, held), scopeFor(held)),
     );
   }
-  // Where an arrival lands: on the obligation, which is what the scroll has just brought to
+  // Where an arrival lands: on the question, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
   // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
-  // keeps its place in document order and everything inside an obligation comes after it.
+  // keeps its place in document order and everything inside a question comes after it.
   // The question's digits still answer as Tab moves into its controls; nearer widget
   // scopes still own their local mechanics.
-  // The shared arrival owns focus and its temporary tab stop. The obligation view owns which node
-  // means being here, including the visible answering control of a boxless obligation.
-  function arrivalFocus(
-    record: Obligation,
-    review: boolean = false,
-    scope?: Element | null,
-  ) {
-    const item = obligationNode(record, scope);
-    const source = obligationSource(record, scope);
+  // The shared arrival owns focus and its temporary tab stop. The question view owns which node
+  // means being here, including the visible answering control of a boxless question.
+  function arrivalFocus(record      , review          = false, scope                 ) {
+    const item = questionNode(record, scope);
+    const source = questionSource(record, scope);
     if (!item) return null;
-    // A boxless decided obligation can retain a zero-height layout rect after its
+    // A boxless decided question can retain a zero-height layout rect after its
     // content retires. It has no visible surface to receive the return focus.
     const target =
       !source || [...item.getClientRects()].some((rect) => rect.width && rect.height)
         ? item
-        : (source.querySelector(OBLIGATION_CONTROL) ??
+        : (source.querySelector(QUESTION_CONTROL) ??
           sourceControls(source)[0] ??
           source);
     reviewedThrough = review ? target : null;
@@ -315,15 +293,15 @@ export function createObligationView({
 
   // The opening focus target for an unaddressed arrival landing inside `container`
   // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
-  // obligation at or inside `container`, preferring an unanswered one, or null when
-  // `container` holds no drawn obligation. Never returns an element outside `container`
+  // question at or inside `container`, preferring an unanswered one, or null when
+  // `container` holds no drawn question. Never returns an element outside `container`
   // (for example an enclosing named group around a deck).
-  function arrivalFocusIn(container: Element) {
-    const { unanswered, all, places } = readObligations(readAtom, container);
-    const landingFor = (record: Obligation): Element | null => {
+  function arrivalFocusIn(container         ) {
+    const { unanswered, all, places } = readWork(readAtom, container);
+    const landingFor = (record      )                 => {
       const target = arrivalFocus(record, !unansweredIds().has(record.id), container);
       if (target && drawn(target) && renderedUnder(target, container)) return target;
-      const inRegion = places.get(record.id) ?? obligationSource(record, container);
+      const inRegion = places.get(record.id) ?? questionSource(record, container);
       return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
         ? inRegion
         : null;
@@ -335,48 +313,48 @@ export function createObligationView({
     return null;
   }
 
-  // The user's current location on an obligation, said in terms a replaced document can still answer.
-  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but an
-  // obligation is not unnamed. Its id is a declared identity that the inventory, the On
+  // The user's current location on a question, said in terms a replaced document can still answer.
+  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
+  // question is not unnamed. Its id is a declared identity that the inventory, the On
   // panel's rows, and the walk already resolve against whichever document is current,
-  // so a user working an obligation when a revision lands is put back on the same obligation rather
+  // so a user working a question when a revision lands is put back on the same question rather
   // than dropped to `body`.
   //
-  // The id is the whole of what is captured, and the obligation itself is the whole of what is
+  // The id is the whole of what is captured, and the question itself is the whole of what is
   // handed back. Which control inside it they held is not something this can answer: the
   // controls are the widget's, most carry no id of their own, and the first
   // answering control is the walk's landing rule rather than a restore. Handing that back
   // would guess: a user holding the second option would be given the first, and their
-  // next press would choose it. The obligation's own opening
+  // next press would choose it. The question's own opening
   // is the one place that cannot misfire, because it holds a lent tab stop rather than
   // a decision: the widget's context routes are live there and Space decides nothing.
   //
   // Chrome is excluded because it has nothing to restore: an On Me row and a
-  // margin entry for the same obligation are keyed by that id already, so a patch hands each of
+  // margin entry for the same question are keyed by that id already, so a patch hands each of
   // them back as the same element, still holding the focus the user put on it.
   function captureCurrentLocation() {
     const held = focused(readAtom, document);
     if (!held || held === document.body || inChrome(held)) return null;
-    return currentLocationObligation(readAtom)?.id ?? null;
+    return currentLocationQuestion(readAtom)?.id ?? null;
   }
 
   // Put the user back, once the arriving document has been upgraded and presented.
   // Current location is restored rather than asserted: a user the revision left where they were
-  // is already there, and an obligation the revision took away is nowhere to stand, so
+  // is already there, and a question the revision took away is nowhere to stand, so
   // each of those returns and `body` keeps the focus the replacement gave it.
-  function restoreCurrentLocation(item: string | null) {
-    if (!item || currentLocationObligation(readAtom)?.id === item) return;
-    const record = readObligations(readAtom).byId.get(item);
+  function restoreCurrentLocation(item               ) {
+    if (!item || currentLocationQuestion(readAtom)?.id === item) return;
+    const record = readWork(readAtom).byId.get(item);
     const target = record && arrivalFocus(record);
     if (target) focusForNavigation(target, "return");
   }
 
-  // Where the user arrives at a page obligation: the region whose start has to be in front
-  // of them for the obligation to make sense. The group the author declares round a
+  // Where the user arrives at a page question: the region whose start has to be in front
+  // of them for the question to make sense. The group the author declares round a
   // question is that region (`prompt.target`): its name, then the context and evidence,
-  // then the control. Where the obligation stands at the group alone, the group is also
+  // then the control. Where the question stands at the group alone, the group is also
   // its place, so its arrival is simply its start, however tall the group is. A group
-  // several obligations share is the region only where it fits above the source.
+  // several questions share is the region only where it fits above the source.
   //
   // A suggestion declares no group: it is an edit to a phrase, and what explains it is
   // the sentence it stands in. Landing on the change alone would put its own top edge
@@ -387,45 +365,45 @@ export function createObligationView({
   // asks: the heading over the change, or the block before it, would be a region Leaf
   // inferred, and a block before a change can be another question's.
   function arrivalRegion(
-    item: Element,
-    group: Element | null,
-    currentLocation: Element,
+    item         ,
+    group                ,
+    currentLocation         ,
   ) {
     if (group && group === currentLocation) return group;
-    // A region has to draw a box at or above the obligation, and the vertical run down to
-    // the obligation's foot has to fit the landing room (readings/landing-scroll.js,
+    // A region has to draw a box at or above the question, and the vertical run down to
+    // the question's foot has to fit the landing room (readings/landing-scroll.js,
     // `fitsRun`), clear of the window's head and the floating panel.
     return (
-      [group, closestAcross(item, TEXT_BLOCK)].find((region): region is Element =>
+      [group, closestAcross(item, TEXT_BLOCK)].find((region)                    =>
         Boolean(region && fitsRun(region, item)),
       ) ?? item
     );
   }
 
   // The arrival the user already has. The press then moves the ring and the focus and
-  // leaves the page where it stands: they can see the obligation and the words around it, and
+  // leaves the page where it stands: they can see the question and the words around it, and
   // scrolling to rebuild a view they are already looking at is motion that says nothing.
   //
-  // Whether the obligation itself is readable is travel's question (`readable`), asked of
-  // every edge through whatever clips it or stands over it — an obligation half cut off by a
+  // Whether the question itself is readable is travel's question (`readable`), asked of
+  // every edge through whatever clips it or stands over it — a question half cut off by a
   // board's own scroller, or reaching under the floating panel, is not in front of the
   // user for having a box inside the window. Its place, its source and the controls that act
   // for it elsewhere, as the margin's for a suggestion, are all asked, since a group can
   // stand in the window while a card in it scrolls its answer out of sight.
   // This adds the one thing that reading
   // cannot know: the arrival is the region's start, so the start has to be standing
-  // clear of the window's head too, read like the obligation where the glides under way
+  // clear of the window's head too, read like the question where the glides under way
   // will leave it (dom/scrolling.js, `whereGlidesLand`).
-  // When a widget hands focus to an obligation inside itself (`within`, as a deck or
+  // When a widget hands focus to a question inside itself (`within`, as a deck or
   // wizard advancing in place does), the user is already working in that container:
-  // keep the page still while the obligation's start stands inside the visible band
+  // keep the page still while the question's start stands inside the visible band
   // rather than pulling a taller card's bottom above the floating panel.
   function alreadyArrived(
-    region: Element,
-    item: Element,
-    source: Element,
-    box: Element,
-    readable: (node: Element) => boolean,
+    region         ,
+    item         ,
+    source         ,
+    box         ,
+    readable                            ,
     within = false,
   ) {
     return (
@@ -440,44 +418,44 @@ export function createObligationView({
     );
   }
 
-  // Being on one obligation: what m and Shift+m do once their walk has decided on an obligation
+  // Being on one question: what m and Shift+m do once their walk has decided on a question
   // (panel/on-list-walk.js), what an On Me row does, and what a Page Map entry does having
   // been told outright. One
   // function because it is one act — a second would be a second answer to "how do I put
-  // the user on an obligation", and the two would drift the first time either the reveal or the
+  // the user on a question", and the two would drift the first time either the reveal or the
   // focus rule changed. It answers whether the user arrived; the caller announces where,
   // since it is the one that knows which list it walked.
   async function arriveAtRecordNow(
-    next: Extract<Obligation, { source: { kind: "widget" } }>,
-    from: Element | null = null,
+    next                                               ,
+    from                 = null,
   ) {
     const mayArrive = retainUserIntent({
-      available: () => hasObligation(readObligations(readAtom).all, next),
+      available: () => hasRecord(readWork(readAtom).all, next),
     });
-    // Materializing an obligation can yield before its destination opens a narrowed thread.
+    // Materializing a question can yield before its destination opens a narrowed thread.
     // The arrival is this walk's deferred invocation; its returned tail is separate.
     const arriveAtRecord = bindQueuedWork(arrive);
-    // The place the user leaves, read before drawing the obligation opens its thread,
+    // The place the user leaves, read before drawing the question opens its thread,
     // which renames the entry they are on (records/thread/address.js); only a successful
     // arrival commits the departure.
     const departure = prepareNavigationStep();
     // A thread source must exist before the walk can arrive at it; materializing through
     // the thread destination returns the exact drawn surface to resolve against.
     const scope = next.thread
-      ? await materializeObligation(next, next.message, mayArrive)
+      ? await materializeQuestion(next, next.message, mayArrive)
       : null;
     if (!mayArrive()) return false;
-    // A page obligation starts at the window's head so its context comes before its control, and
+    // A page question starts at the window's head so its context comes before its control, and
     // what counts as its context is arrivalRegion's answer: the group holding it, or the
     // block holding a change set among words. Whether this
     // press moves the page is `alreadyArrived`'s answer, and travel's departure owns what follows
-    // from it: clearing a surface that hides the obligation, and whether the press is a departure. It runs before the
+    // from it: clearing a surface that hides the question, and whether the press is a departure. It runs before the
     // focus lands, since focus sent behind a covering surface is sent back into it.
-    // A thread obligation in the floating panel arrives centred in that region, a step
+    // A thread question in the floating panel arrives centred in that region, a step
     // as every arrival at a stop the user wasn't on is (records/history.js,
     // `prepareNavigationStep`). One in a thread's
     // card, which stands fixed over the page by the thread's words where no scroll of
-    // the boxes around the obligation moves it, lands as an arrival at the thread
+    // the boxes around the question moves it, lands as an arrival at the thread
     // does (records/thread/placement.js, `threadLanding`). Which box either travel moves is the
     // travel's own question (enclosingScroller) rather than a second one asked here.
     // A context other than the widget itself is the group the author declared round it.
@@ -487,7 +465,7 @@ export function createObligationView({
         node: target,
         source,
         context,
-      } = obligationPlace(next, readAtom(obligationsAtom), scope);
+      } = questionPlace(next, readAtom(workAtom), scope);
       // A widget is arrived at once its source is drawn.
       if (!target || !source) return null;
       if (inChrome(target)) {
@@ -536,11 +514,11 @@ export function createObligationView({
         if (!here) return null;
         const { target, source, box, region, landing } = here;
         const reveal = inGroup
-          ? [obligationSource(next, scope)].filter((node) => node !== null)
+          ? [questionSource(next, scope)].filter((node) => node !== null)
           : [];
         const focus = arrivalFocus(next, !unansweredIds().has(next.id), scope);
         // The thread's place is where a card's arrival lands, so a fold in the card
-        // holding the obligation opens as one around the place would. Explicit travel
+        // holding the question opens as one around the place would. Explicit travel
         // arrivals show visible focus (`focusVisible: true`) whether triggered by keyboard
         // (`m`) or pointer (clicking an On Me or Page Map row).
         if (landing)
@@ -550,9 +528,9 @@ export function createObligationView({
           reveal,
           focus,
           focusVisible: true,
-          // Reveal the obligation's source through its own inner scrollports before
+          // Reveal the question's source through its own inner scrollports before
           // aligning its region, which may stand outside them, as a group round a card
-          // that scrolls its answer does. An obligation already arrived at requests no
+          // that scrolls its answer does. A question already arrived at requests no
           // motion.
           scroll: !box
             ? [{ at: target, behavior: scrollBehavior(), block: "center" }]
@@ -573,10 +551,10 @@ export function createObligationView({
     return arrived;
   }
 
-  // A widget's obligation, which its thread draws first where it stands in one; the
+  // A widget's question, which its thread draws first where it stands in one; the
   // rest are their thread owner's.
-  function arriveAtRecord(next: Obligation, from: Element | null = null) {
-    if (!hasObligationSource(next, "widget")) return Promise.resolve(false);
+  function arriveAtRecord(next      , from                 = null) {
+    if (!hasSource(next, "widget")) return Promise.resolve(false);
     const ready = arriveAtRecordNow(next, from);
     void ready.catch(() => {});
     return ready;
@@ -585,7 +563,7 @@ export function createObligationView({
   function mount() {
     if (mounted) return;
     mounted = true;
-    documentRuntime.registry.subscribe(obligationsAtom, () => repaint());
+    documentRuntime.registry.subscribe(workAtom, () => repaint());
     repaint();
     document.addEventListener(PRESENTATION, () => repaint());
   }

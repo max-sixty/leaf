@@ -177,7 +177,7 @@ function labelOf(record            ) {
 }
 
 // A drawn row's marks make it a datum on a Leaf page (`extending-leaf.md`, "Verbs,
-// `state`, obligations, and bound data"), from `source`, the page source the capture came
+// `state`, questions, and bound data"), from `source`, the page source the capture came
 // from.
 const marks = (record            , source               ) => ({
   "data-lf-status": record.status,

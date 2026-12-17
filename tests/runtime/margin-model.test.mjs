@@ -220,7 +220,7 @@ test("an open thread stays reachable while Page Map retains every action in orde
   );
 });
 
-test("thread aggregation preserves canonical user attention and obligation precedence", () => {
+test("thread aggregation preserves canonical user attention and question precedence", () => {
   const recovery = marker("recovery", "comment", {
     userAttention: {
       word: { text: "Send it again", voice: "leaf" },
@@ -228,7 +228,7 @@ test("thread aggregation preserves canonical user attention and obligation prece
     },
   });
   const item = marker("question", "comment", {
-    userAttention: { word: { text: "On you", voice: "agent" }, reason: "obligation" },
+    userAttention: { word: { text: "On you", voice: "agent" }, reason: "question" },
   });
   assert.equal(awaitingUser([recovery]), true);
   assert.equal(readingContext({ items: [recovery] }).text, "Send it again");
@@ -236,7 +236,7 @@ test("thread aggregation preserves canonical user attention and obligation prece
 });
 
 test("a thread's margin entry and Page Map row say the word Threads gives it", () => {
-  // The record the server names for a thread an open to-do holds once the reply it
+  // The record the server names for a thread an open promise holds once the reply it
   // answered has settled, and for one an agent is working on. Threads says Still to do
   // and Working on their cards; the margin and Page Map say the same of them.
   const working = Object.freeze({
@@ -249,7 +249,6 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     resolved: null,
     workflows,
     leading,
-    obligations: leading ? [leading] : [],
     unread: Array.from({ length: unread }, (_, index) => ({ message: `m${index}` })),
   });
   // A record of `kind` on `next_actor`, standing as `standing` says (`standing.py`).
@@ -260,7 +259,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     state: "waiting",
     reason: null,
     outcome: null,
-    prompt: { text: kind === "todo" ? "Rebuild the banner quieter" : null },
+    prompt: { text: kind === "promise" ? "Rebuild the banner quieter" : null },
     ...standing,
   });
   // Each line with who says it, on the margin entry and the Page Map row alike.
@@ -275,9 +274,12 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     [text, voice],
     [text, voice],
   ];
-  assert.deepEqual(said(thread(record("todo", "agent"))), both("Still to do", "agent"));
   assert.deepEqual(
-    said(thread(record("todo", "agent", { state: "running" }), { unread: 1 })),
+    said(thread(record("promise", "agent"))),
+    both("Still to do", "agent"),
+  );
+  assert.deepEqual(
+    said(thread(record("promise", "agent", { state: "running" }), { unread: 1 })),
     both("On it", "agent"),
   );
   // A thread whose workflow is under way carries it as its receipt, which says it in
@@ -315,7 +317,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
   const onUser = thread(record("message", "user"), { unread: 1 });
   assert.deepEqual(threadMarks(onUser, "Claude", false).userAttention, {
     word: { text: "Your turn", voice: "agent" },
-    reason: "obligation",
+    reason: "question",
   });
   assert.deepEqual(said(onUser), both("Your turn", "agent"));
   // An update handed back is the user's to send again, in Leaf's voice.
@@ -635,7 +637,7 @@ test("a contribution reading keeps only the fields a reading declares", () => {
         {
           ...declared,
           unread: 3,
-          userAttention: { word: "Answer", reason: "obligation" },
+          userAttention: { word: "Answer", reason: "question" },
           marker: true,
           thread: { id: "t1" },
         },
@@ -654,7 +656,7 @@ test("Page Map orders waiting On Me items ahead of ordinary threads on the same 
         text: "Question",
         userAttention: {
           word: { text: "Your turn", voice: "agent" },
-          reason: "obligation",
+          reason: "question",
         },
       }),
       marker("on-me:q", "on-me", { text: "Waiting on me" }),

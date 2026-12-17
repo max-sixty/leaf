@@ -343,7 +343,7 @@ function returnEnd([ref, offset]: HeldSelectionEnd): SelectionEnd | null {
 // Where the user is, as the record an entry keeps (the header). The page is read where
 // it is headed (`scrollGoal`), as a key pressed while Leaf still moves the page acts as
 // if the motion had landed: a second `m` pressed while the first still glides leaves
-// the obligation the first landed on, so Back returns there rather than to wherever the
+// the question the first landed on, so Back returns there rather than to wherever the
 // glide had reached. The reading is taken over the goal in one synchronous round trip,
 // which the glide, holding the box only while it stands where the glide wrote it, goes
 // on from. Before the page's words can be anchored, the page has no place to read, and
@@ -751,7 +751,7 @@ function prepareEntry() {
 // the last landing it reached. Failure or newer intent leaves history untouched. A destination not
 // yet placed (a datum a widget has yet to hydrate) is somewhere else. `there` is the
 // caller's reading of already being there where it asks more than the destination's
-// own (an obligation's arrival region), built on the reading it is handed.
+// own (a question's arrival region), built on the reading it is handed.
 export function prepareNavigationStep(url?: URL): NavigationStep {
   // Travel lands a destination at its start or centre, alike for one taller than its
   // room, so it is already there where that landing would move nothing.

@@ -27,7 +27,7 @@ COUNT_FIELDS = frozenset({"running", "waiting", "stalled", "undelivered"})
 
 
 def compact_activity(activity: dict) -> dict:
-    """The bounded presentation contract; owed updates and reply bodies stay local."""
+    """The bounded presentation contract; the answers owed and reply bodies stay local."""
     return {key: activity[key] for key in ACTIVITY_FIELDS}
 
 
@@ -80,7 +80,7 @@ ROW = Record(
                             ),
                             "on_user_items": described(
                                 "On Me's rows in On Me's order (`service._on_user_items`), "
-                                "empty on a developer preview: each row's obligation id, "
+                                "empty on a developer preview: each row's question or task id, "
                                 "source kind, collapsed title when named, scroll target id "
                                 "when on the page, and thread id when in a thread.",
                                 {

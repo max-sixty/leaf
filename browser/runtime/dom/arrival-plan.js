@@ -2,7 +2,7 @@
    `arrive`). An arrival names where the user lands, the focus, caret and selection they
    get there, and how each scroller moves to show it; a navigation step is the history
    entry a route takes once it lands. Routes below anchor travel build them too
-   (records/thread/destination.js, records/obligations/view.js), so they are named here,
+   (records/thread/destination.js, records/questions/view.js), so they are named here,
    beneath both. */
 
 

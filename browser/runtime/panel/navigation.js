@@ -53,7 +53,7 @@ import { scrollChainOf, scrollersOf } from "../readings/scroll-containers.js";
 import {
   currentLocationOrigin,
   stepWalk,
-  heldObligation,
+  heldQuestion,
   heldPagePlace,
   placeOf,
   stepFrom,
@@ -622,7 +622,7 @@ export function createNavigation({
     // The place the floating panel holds while the user is in it is the same current location,
     // read without moving focus merely to paint whether its row is available.
     const at = heldPagePlace() ?? focused(readAtom);
-    const item = heldObligation(readAtom, at);
+    const item = heldQuestion(readAtom, at);
     if (item && under(at, item)) return item;
     const thread = closestAcross(at, THREAD);
     if (thread) return thread;

@@ -25,7 +25,7 @@ from render_cases_interaction import (
     LIVE_V3,
     RELATIVE_WIDGET_MODULE,
     RELATIVE_WIDGET_PAGE,
-    THREAD_OBLIGATIONS,
+    THREAD_QUESTIONS,
     TWO_HOLDER_PAGE,
     TWO_HOLDER_SPARE_PAGE,
     drifting_widget,
@@ -41,8 +41,8 @@ from render_harness import (
     REPLAYED_PAGE,
     REPLY_HOST_PAGE,
     TOKEN,
-    expect_obligations_answered,
     expect_on_me,
+    expect_questions_answered,
     holding,
     leaf_page,
     names,
@@ -548,8 +548,8 @@ def test_a_moved_card_identifies_its_user_origin_across_tabs(browser, serve):
 def test_a_settled_third_party_holder_wears_the_layers_mark(
     browser, serve, tmp_path, monkeypatch
 ):
-    """A settlement is the layer's rendering of the log's decision, never a module
-    obligation: the trial's module is the test wrapper's, which only defines the
+    """A settlement is the layer's rendering of the log's decision, never a module's
+    duty: the trial's module is the test wrapper's, which only defines the
     element — a plain custom element with no `render()` of its own — and
     once its decision replays the holder wears
     data-lf-state, the retired slot is marked and hidden by the theme's one generic
@@ -786,8 +786,8 @@ def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
     page.wait_for_function(shown, arg="tree-w-5")
 
 
-def test_a_thread_obligation_waits_until_answered(browser, serve):
-    """A question in a thread is one of the page's obligations — an obligation for the user
+def test_a_thread_question_waits_until_answered(browser, serve):
+    """A question in a thread is one of the page's questions — a question for the user
         wherever it stands — and `m` reaches it. A single-answer group
     is answered by its pick, as on the page; a `multiple` group's toggles each reach the
     agent live, so only its Done press closes it, as an `answer` action
@@ -801,10 +801,10 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     registry declares the attribute as a record form, which a thread verb can never
     have, no version being able to carry a thread's markup."""
     url = serve(REPLY_HOST_PAGE)
-    for event in THREAD_OBLIGATIONS:
+    for event in THREAD_QUESTIONS:
         append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
-    expect_obligations_answered(page, "0/2")
+    expect_questions_answered(page, "0/2")
 
     page.keyboard.press("m")
     one = page.locator(f'{PANEL_THREAD}[data-lf-thread="c-which"]')
@@ -824,7 +824,7 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     expect(one).to_be_focused()
 
     page.locator("#tq-redis").click()
-    expect_obligations_answered(page, "1/2")
+    expect_questions_answered(page, "1/2")
 
     open_panel_thread(page, "c-any")
     expect(page.locator("#tq-set .lf-done")).to_be_visible()
@@ -865,10 +865,10 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
 
     page.locator("#tq-logs").click()
     expect(page.locator("#tq-logs")).to_have_attribute("selected", "")
-    expect_obligations_answered(page, "1/2")
+    expect_questions_answered(page, "1/2")
     with sending(page, "the answer"):
         page.locator("#tq-set .lf-done").click()
-    expect_obligations_answered(page, "2/2")
+    expect_questions_answered(page, "2/2")
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".lf-live")).to_have_text("Marked answered")
     # Said once, by the log's answer. An `answered` attribute on the group would say it
@@ -891,7 +891,7 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     # writes, so there is nothing for a version or a markup copy to fall behind. A
     # message's widgets draw where its thread is open, so the tab opens it to look.
     other = open_page(browser, url)
-    expect_obligations_answered(other, "2/2")
+    expect_questions_answered(other, "2/2")
     open_panel_thread(other, "c-any")
     expect(other.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     assert undeclared_attributes(other, page_declarations(other)) == [], (
@@ -913,12 +913,12 @@ def test_a_thread_obligation_waits_until_answered(browser, serve):
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "false")
     expect(page.locator("#tq-logs")).to_have_attribute("selected", "")
     expect(page.locator("#tq-set-decision > h3")).to_have_text("Which extras apply?")
-    expect_obligations_answered(page, "1/2")
+    expect_questions_answered(page, "1/2")
     holding(page, held, 1, "the thread answer's withdrawal")
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    expect_obligations_answered(page, "1/2")
+    expect_questions_answered(page, "1/2")
 
     # The sequence's promise holds from a mark: g T leaves the option's digit scope and
     # reaches Threads. A stray digit there neither travels nor picks; t then c makes the

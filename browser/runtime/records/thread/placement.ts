@@ -2,7 +2,7 @@
    the part of the page a thing stands in (`partOver`).
 
    On Me groups every item under the part its subject stands in (`partOver` of the
-   element it is about): questions, conversations and to-dos alike. A link's preview
+   element it is about): questions, conversations and tasks alike. A link's preview
    names a place by its own name, else by the part it stands in. So for a thread on a
    whole section, the preview names the section and On Me says where that section
    stands: the preview says what a place is, On Me where it is, and they agree wherever
@@ -380,8 +380,8 @@ export function headingAfter(heading: Element) {
 // What names the part of the page, or of a message's markup, a node stands in: the
 // heading over it, else the nearest element holding it that the authoring contract
 // names (readings/addressable-names.js, `ownNaming`), or null where none does. On Me's bands
-// and a link's preview read it as the header says, and an obligation's arrival
-// (records/obligations/view.js, `arrivalRegion`) lands on it.
+// and a link's preview read it as the header says, and a question's arrival
+// (records/questions/view.js, `arrivalRegion`) lands on it.
 //
 // From the node's innermost container out, the nearest part wins: in each, the last
 // heading the reading met before the node that heads that container (readings/passages.js,

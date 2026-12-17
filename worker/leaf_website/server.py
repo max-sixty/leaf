@@ -27,8 +27,8 @@ answers each update with `leaf thread reply`, as on every other harness.
 so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for those the
 follower interrupts the provider turn, since nothing else is reading it. Every ending
 closes the Leaf turn and gives each update the turn still owed an answer the
-`turn_failed` failure answer. The ending then starts the page's next owed update
-(`_continue_page`), because no other code looks for it.
+`turn_failed` failure answer. The ending then starts the page's next update owed an
+answer (`_continue_page`), because no other code looks for it.
 
 `write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
@@ -417,7 +417,7 @@ def fail_unanswered(
     while recover_codex_acks(session_id):
         pass
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).obligations
+        owed = read_work(page_dir, page.events).answers
     named = {target["responds"] for target in started_with}
     targets = [
         *started_with,
@@ -465,7 +465,7 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
         # The owed answers already carry their update's workflow, including its
         # delivery session (`activity.canonical_activity`). Joining a second workflow
         # list would repeat the owner’s reading.
-        owed = read_work(page_dir, page.events).obligations
+        owed = read_work(page_dir, page.events).answers
         return {item["input"]: item["delivery_session"] for item in owed}
 
 
@@ -474,11 +474,11 @@ def next_unaccepted_agent_event(
     *,
     excluding: tuple[str, ...] = (),
 ) -> str | None:
-    """Return the next obligation not already assigned to a provider delivery.
+    """Return the next update owed an answer not already assigned to a provider delivery.
 
     This asks the log what the page still owes, and nothing more. Activating the source
     first and refusing a page whose `index.html` no longer opens would put a start-door
-    condition in front of a reading that does not need one: obligations and workflows
+    condition in front of a reading that does not need one: the answers owed and workflows
     come out of the log either way. The refusing belongs at the door, and the door
     already holds it — `attach` reaches `pending_agent_inputs`, which raises on such a
     page — so a start there throws to a caller that writes the move's failure answer. Held here
@@ -488,7 +488,7 @@ def next_unaccepted_agent_event(
     asking who to tell.
     """
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).obligations
+        owed = read_work(page_dir, page.events).answers
         return next(
             (
                 item["input"]

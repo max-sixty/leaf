@@ -854,7 +854,7 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
   }),
 );
 
-// What the obligation was answered with: the current words, read as the body draws
+// What the question was answered with: the current words, read as the body draws
 // them, as a Markdown file.
 function answerWords(value         ) {
   if (typeof value !== "string")

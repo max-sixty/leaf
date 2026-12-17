@@ -150,7 +150,7 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { under, upFrom } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
-import { heldObligation } from "../../records/current-target.js";
+import { heldQuestion } from "../../records/current-target.js";
 import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
 
 import { coarsePointer, eventSource } from "../../base/pointer.js";
@@ -459,9 +459,9 @@ export function createResponseSurface({
   };
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current
-  // anchor, so c from an obligation and an aimed press on the same obligation unwind alike.
-  // There is no saved pre-command focus: being on an option comments on its obligation,
-  // and closing returns to the obligation itself. A drawing's proxy is the fallback, not
+  // anchor, so c from a question and an aimed press on the same question unwind alike.
+  // There is no saved pre-command focus: being on an option comments on its question,
+  // and closing returns to the question itself. A drawing's proxy is the fallback, not
   // the parent, even for a user who pressed it: it is a hidden stand-in for the drawing
   // (control-faces.js, `proxy`), so the drawing, which the user sees, is where they
   // return. A part of a drawing is returned to as travel reaches it, where the drawing
@@ -1456,11 +1456,11 @@ export function createResponseSurface({
     // The thread drawn with the user's place (`threadHere`), such as the card beside it,
     // is one place with it, so its reply box is where c writes, even where the thread is
     // about a block enclosing what they stand on: the box they see is the one c names,
-    // rather than a new thread on the obligation the card stands beside, which would close
+    // rather than a new thread on the question the card stands beside, which would close
     // the card they are reading. That thread starts from `s`, which chooses an element.
     // An undrawn thread continues only where it is about what they stand on: its target
-    // lies within the element they stand at — the obligation holding focus, answered or
-    // not, else the element itself — as an obligation's options group does when the user
+    // lies within the element they stand at — the question holding focus, answered or
+    // not, else the element itself — as a question's options group does when the user
     // holds one of its marks, or it names the very target they stand on, as a thread on
     // the point a chart's keys stand on does, whose mark is not the element focus holds.
     // So with no card shown, an element inside a commented block takes a thread of its
@@ -1470,7 +1470,7 @@ export function createResponseSurface({
     const subject =
       threadId &&
       (!here ||
-        (target && under(target, heldObligation(get) ?? here.element)) ||
+        (target && under(target, heldQuestion(get) ?? here.element)) ||
         sameAnchor(threadNamed(threadId, get(threadStateAtom))?.anchor, here.anchor));
     // A captured passage outranks the focus it preceded, but a kept draft is not a
     // current target. Read both page and thread location before choosing the aim.

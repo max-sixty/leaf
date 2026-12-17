@@ -53,7 +53,7 @@ def test_thread_rows_name_action_in_existing_status(browser, serve):
 def test_an_agent_reply_says_when_the_user_owes_an_answer(browser, serve):
     """An open thread and a request to its user are different facts. A complete
     answer stays available for follow-up without the row saying the user owes one; a
-    reply asking a question (`obligation`) says so until the user answers. A decision
+    reply asking a question (`question`) says so until the user answers. A decision
     widget says so the same way: its own current projection puts the thread on the
     user."""
     url = serve(PANEL_PAGE)
@@ -68,7 +68,7 @@ def test_an_agent_reply_says_when_the_user_owes_an_answer(browser, serve):
         serve.page_dir,
         {"responds": asked},
         "One choice remains: which store should own the result?",
-        obligation=True,
+        question=True,
     )
     page = open_page(browser, url)
     expect(thread_row(page, asked).locator(".lf-row-end")).to_have_text("Your turn")

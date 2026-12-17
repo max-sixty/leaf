@@ -65,7 +65,7 @@
  * and enter travel's history. A box a glide under way is carrying
  * (scroll-containers.js, `glideTravel`) is shown only where it is seen both where it
  * stands and where that motion will leave it, as a key pressed while the page moves
- * acts as if the motion had landed: `Shift+m` just after `m` finds the obligation `m`
+ * acts as if the motion had landed: `Shift+m` just after `m` finds the question `m`
  * is leaving already gone. Only a box growing under the user's keystrokes skips the
  * question, keeping its foot in the band as the browser keeps a caret (`keepInBand`).
  * `sideways: false` keeps every box's sideways place, for a landing that aligns what

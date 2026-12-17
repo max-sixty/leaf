@@ -10,7 +10,7 @@
    A chip must clear neighbouring controls (including through a press's `:active` scale on
    either the control or its neighbour, `coversAnotherControl`), and once seated a control
    keeps its corner while that corner still serves (`seatedCorner`, keyed on the control
-   rather than its disposable seat so a reflow, leaving the obligation, or blurring the
+   rather than its disposable seat so a reflow, leaving the question, or blurring the
    window through `seats.place([])` doesn't flip it across on return). Rejected: reading
    the control's box without its transforms, which a table translated into place or a
    deck's scaled slide needs (dom/css-anchors.js, `anchorBox`), and which would still flip
@@ -82,7 +82,7 @@ const rect = (
     : null;
 
 // The corner each binding chip's control was last placed at, as an index into `paint`'s
-// corners. Keyed on the control so leaving the obligation or blurring the window
+// corners. Keyed on the control so leaving the question or blurring the window
 // (`seats.place([])`) preserves its corner when the chip returns.
 const seatedCorner = new WeakMap<Element, number>();
 

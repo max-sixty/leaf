@@ -2,7 +2,7 @@
    each read from the place's words rather than copied from its nodes, a heading's
    section as the page's reading walks it, and which links name one at all. What the
    platform draws, a code block's lines as its whitespace draws them, the state a
-   question's obligation and the conversations about a place add are the browser's to
+   question and the conversations about a place add are the browser's to
    show, and the browser test that hovers a link holds them
    (`tests/browser/controls/test_previews.py`); which heading's part a conversation
    counts in is the outline's, held here. */

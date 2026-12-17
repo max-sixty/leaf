@@ -647,7 +647,7 @@ def handoff_page(page_dir: Path) -> dict:
         activation = activate_source(page_dir, transaction=page)
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state
-        owed = context.work.obligations
+        owed = context.work.answers
     if owed:
         answers = [answer_command(item["answer"], page_dir) for item in owed]
         note(Finding("page-open-owes", values={"answers": answers}))
@@ -725,9 +725,9 @@ def cmd_close(page_dir: Path) -> dict:
     one — unread, or read and left. It counts the watcher's whole batch, not the
     user-facing count, so a worker's report cannot be left in place as
     provisional state forever either. The answers it holds the page for are
-    `activity.blocking_obligations`, a started update's included: the Stop hook
+    `activity.blocking_answers`, a started update's included: the Stop hook
     lets the turn that started one end over it, but closing the page answers
-    nothing. It holds the page for every open to-do too, which only its ending
+    nothing. It holds the page for every open promise too, which only its ending
     discharges. Holds the serving lock and the log's lock so the ownership
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
@@ -764,14 +764,14 @@ def cmd_close(page_dir: Path) -> dict:
                 f"{unanswered(debt.owed, page_dir, 'acknowledged')}; answer before closing. "
                 + ANSWER_INSTRUCTION
             )
-        # A to-do is work the agent still owes, which closing the page would leave
+        # A promise is work the agent still owes, which closing the page would leave
         # open on a page nobody holds.
-        if debt.todos:
+        if debt.promises:
             named = "; ".join(
-                f"{todo['id']} ({todo['prompt']['text']})" for todo in debt.todos
+                f"{task['id']} ({task['prompt']['text']})" for task in debt.promises
             )
             raise Refused(
-                f"{len(debt.todos)} open to-do{'s' if len(debt.todos) != 1 else ''}: {named}. "
+                f"{len(debt.promises)} open task{'s' if len(debt.promises) != 1 else ''}: {named}. "
                 "End each before closing with "
                 '`leaf task status <page> <id> done --text "<where the result is>"`, or '
                 '`leaf task status <page> <id> dropped --text "<why>"`.'
@@ -782,8 +782,8 @@ def cmd_close(page_dir: Path) -> dict:
 def cmd_release(page_dir: Path) -> dict:
     """Remove `page_dir`'s claim unless another session holds the page, without
     requiring its log to be readable, so a page this Leaf can't read can be
-    released. When the log is readable, notes any unread input, owed answers, or
-    open to-dos left behind (`page-released-with-work`)."""
+    released. When the log is readable, notes any unread input, answers owed, or
+    open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
     from leaf.base.refusals import PageUnreadable, reading_page
     from leaf.log.event_log import read_events
@@ -794,12 +794,12 @@ def cmd_release(page_dir: Path) -> dict:
         if claim is not None and write_refusal(page_dir) is None:
             with contextlib.suppress(PageUnreadable), reading_page(page_dir):
                 debt = page_debt(page_dir, read_events(page_dir))
-                if debt.unacknowledged or debt.owed or debt.todos:
+                if debt.unacknowledged or debt.owed or debt.promises:
                     left_behind = {
                         "page": str(page_dir),
                         "unacknowledged": debt.unacknowledged,
                         "owed": len(debt.owed),
-                        "todos": len(debt.todos),
+                        "tasks": len(debt.promises),
                     }
     if left_behind is not None:
         note(Finding("page-released-with-work", values=left_behind))

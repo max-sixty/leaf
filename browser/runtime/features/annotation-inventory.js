@@ -20,7 +20,7 @@
 
    An item says what a press on it does as data (`ItemAct`), beside what it is: the
    thread it opens, the draft it resumes and the package reading it runs are its own,
-   and the act adds the obligation it walks to or what to say as it reveals its target.
+   and the act adds the question it walks to or what to say as it reveals its target.
    `createItemActs` runs an act through the owners application.js hands it, so the
    margin and the Page Map run every press the same way.
 
@@ -81,7 +81,7 @@ import {
   isWorkflowProgress,
   progressFace,
   strongestWorkflow,
-  todoWord,
+  promiseWord,
   workflowWord,
 } from "../records/thread/workflow.js";
 import { agentSays, inlineWords, leafSays } from "../base/voice.js";
@@ -93,12 +93,8 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import {
-  obligationPlace,
-  obligationsAtom,
-  readObligations,
-} from "../records/obligations/place.js";
-import { hasObligationSource } from "../state/obligations/source.js";
+import { questionPlace, workAtom, readWork } from "../records/questions/place.js";
+import { hasSource, isTask } from "../state/questions/source.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
@@ -129,7 +125,7 @@ import {
 
 
 
-// The words of every obligation's row, one reading for all of them, so a collection
+// The words of every question's row, one reading for all of them, so a collection
 // finds each row's words unchanged by identity rather than by reading them
 // (`captureItem`).
 const WAITING_ON_ME = leafSays("Waiting on me");
@@ -205,7 +201,7 @@ const inProgressAtom = selectPart(
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
  * replies being written in them, by which a resolved one keeps its row, and those a
  * widget seats; the drafts, and those the user put away, which the margin marks; the
- * obligations, the to-dos among them; the projection and its derived provenance
+ * questions and tasks; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
  * calls its agent; and the comparison's changes, the version they are against, the one
  * whose card stands open and the stamp of the revision shown, which a change's row says
@@ -219,7 +215,7 @@ export const inventoryReading = (get          ) => {
     seated: get(seatedThreadsAtom),
     drafts: get(draftsAtom),
     putAway,
-    obligations: get(obligationsAtom),
+    work: get(workAtom),
     projection: get(currentProjectionAtom),
     origins: get(projectionOriginsAtom),
     workflows: get(runtimeAtoms.workflows),
@@ -365,7 +361,7 @@ export function createAnnotationInventory({
   // threads at (readings/pointed-place.js), one more for each passage threads quote, and one more
   // for each part of a picture threads are about (state/visual-parts.js): those threads stand
   // there together, by what they are about, and everything else about the target (its
-  // other threads, an obligation's marker, a widget's actions) keeps the target's own
+  // other threads, a question's marker, a widget's actions) keeps the target's own
   // row. `pointed` is `{ key, element, passage, name, surface }`: the row's key (a pointed
   // row's its first comment gave it, a passage's from its words, `passageRows`, a part's
   // its id), the element it stands by or the passage (a resolved anchor), the words
@@ -736,23 +732,23 @@ export function createAnnotationInventory({
         add(collecting, target, draftItem(item.draft), pointed);
       }
     }
-    // A widget's obligation has a place on the page (records/obligations/place.js); the rest
+    // A widget's question has a place on the page (records/questions/place.js); the rest
     // have no node.
-    for (const item of reading.obligations.user) {
+    for (const item of reading.work.user) {
       const id = item.id;
-      const target = obligationPlace(item, reading.obligations, null, get).node;
+      const target = questionPlace(item, reading.work, null, get).node;
       if (!target) continue;
       add(collecting, target, {
         kind: "on-me",
         id: `on-me:${id}`,
-        // The group this row stands in already names the obligation; the row says why it is
-        // there, since these are the obligations the user owes.
+        // The group this row stands in already names the question; the row says why it is
+        // there, since these are the questions the user owes.
         text: "Waiting on me",
         words: WAITING_ON_ME,
         // The marker's own label is the question, which says more than the kind its
         // glyph already shows: the widget's name.
         label: labelOf(target) || null,
-        act: { kind: "obligation", id },
+        act: { kind: "question", id },
       });
     }
 
@@ -873,35 +869,36 @@ export function createAnnotationInventory({
       });
     });
 
-    // A to-do the agent opened on a page widget or element stands beside it, as Working
-    // with the line of the start running on it, or as an open to-do under its title.
-    // A thread's to-do is its thread's attention (above); the page's is the floating
+    // A task the agent opened on a page widget or element stands beside it, as Working
+    // with the line of the start running on it, or as an open task under its title.
+    // A thread's task is its thread's attention (above); the page's is the floating
     // panel's.
-    for (const todo of reading.obligations.all) {
-      if (todo.source.kind !== "todo" || todo.state === "ended") continue;
-      const { subject } = todo.source;
+    for (const promise of reading.work.all) {
+      if (!isTask(promise) || promise.source.kind !== "promise") continue;
+      if (promise.state === "ended") continue;
+      const { subject } = promise.source;
       if (
         (subject.kind !== "widget" && subject.kind !== "element") ||
-        Number(todo.revision) > Number(reading.revision)
+        Number(promise.revision) > Number(reading.revision)
       )
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
       const target = byId(subject.id);
       // The start on it, standing or stopped.
-      const line = todo.start ?? null;
-      const title = todo.prompt.text ?? "";
-      const word = todoWord(todo);
-      const account = [todo.agent, line?.text ?? title].filter(Boolean).join(" · ");
+      const line = promise.start ?? null;
+      const title = promise.prompt.text ?? "";
+      const word = promiseWord(promise);
+      const account = [promise.agent, line?.text ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",
-        id: `todo:${todo.id}`,
+        id: `task:${promise.id}`,
         // A start running on it is the agent at work there (margin-bars.js); a turn
         // waiting on a terminal dialog pauses the work bar, as a workflow does.
-        atWork: todo.state === "running" && todo.reason === null,
+        atWork: promise.state === "running" && promise.reason === null,
         text: labelWords(account),
         subject: labelWords(account),
         words: [
-          ...(todo.agent ? [`${todo.agent} · `] : []),
+          ...(promise.agent ? [`${promise.agent} · `] : []),
           agentSays(labelWords(line?.text ?? title)),
         ],
         workflowFace: Object.freeze({
@@ -996,7 +993,7 @@ export function createAnnotationInventory({
             ),
             workflowReceipt: receipt,
             // Whether the agent is at work on this target, and not stalled: an update
-            // here it is working on, or a to-do with a start running.
+            // here it is working on, or a task with a start running.
             atWork:
               progressFace(receipt) === "working" ||
               group.items.some((item) => item.atWork),
@@ -1078,13 +1075,13 @@ export function createAnnotationInventory({
 export const annotationInventory = createAnnotationInventory();
 
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
- *  open its thread, resume its draft, walk to its obligation, run its package's reading,
+ *  open its thread, resume its draft, walk to its question, run its package's reading,
  *  or bring the entry's target into view with what to say there, a change's toggling
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
 export function createItemActs({
   openThread,
-  goToObligation,
+  goToQuestion,
   resumeDraft,
 }
 
@@ -1116,9 +1113,9 @@ export function createItemActs({
         leavePageModes();
         return resumeDraft(context, route);
       }
-      case "obligation": {
-        const next = readObligations(readAtom).byId.get(act.id);
-        return hasObligationSource(next, "widget") ? goToObligation(next) : undefined;
+      case "question": {
+        const next = readWork(readAtom).byId.get(act.id);
+        return hasSource(next, "widget") ? goToQuestion(next) : undefined;
       }
       case "reading":
         return entry.offers

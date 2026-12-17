@@ -4,7 +4,7 @@ from typing import NamedTuple
 
 from leaf.base.standing import answered, is_open, leading
 from leaf.log.action_words import ActionWords, RevisionReader
-from leaf.log.events import UndoReading, is_reaction_chip, owed_updates
+from leaf.log.events import UndoReading, is_reaction_chip, updates_to_answer
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
 from leaf.log.thread_context import thread_memberships
@@ -38,32 +38,31 @@ def _apply_thread_leading(
     workflows: list[dict],
 ):
     """Attach each served thread's `leading`, the browser's one reading of whose turn
-    it is and where it stands: the id of the open obligation record that speaks for it
+    it is and where it stands: the id of the open question or task that speaks for it
     (`standing.leading`), or None where nobody owes a move there. A resolved thread
     reads None whatever the agent still owes in it: the user took it off their list,
     and the record stands on the agent's. A waiting update whose owed inputs are all
     inline reaction chips (`events.is_reaction_chip`) — with no owed thread-widget
     action sharing the batch — stays quiet while queued so a nod on a reply shows no
-    "Queued" chrome and never hides an open to-do on the same thread; once running or
-    stalled it speaks as usual. `records` are the obligation records of the view these
+    "Queued" chrome and never hides an open promise on the same thread; once running or
+    stalled it speaks as usual. `records` are the questions and tasks of the view these
     threads are served in, so a pinned revision's threads take the leading record its
-    own vocabulary reads; the updates' and to-dos' among them stand as `activity` read
-    them."""
+    own vocabulary reads; the tasks among them stand as `activity` read them."""
     open_records: dict[str, list[dict]] = {}
     for record in records:
         if record["thread"] is not None and is_open(record):
             open_records.setdefault(record["thread"], []).append(record)
     widget_updates = {
-        entry["obligation"]
+        entry["task"]
         for entry in workflows
-        if entry["subject"]["kind"] == "widget" and entry.get("obligation")
+        if entry["subject"]["kind"] == "widget" and entry.get("task")
     }
     for thread in threads:
         if thread["resolved"]:
             thread["leading"] = None
             continue
         raw = raw_threads[thread["id"]]
-        waiting_turns = owed_updates(raw)
+        waiting_turns = updates_to_answer(raw)
         quiet_reaction_only = bool(waiting_turns) and all(
             is_reaction_chip(turn, raw) for turn in waiting_turns
         )
@@ -114,7 +113,7 @@ def browser_state(
 
     active_starts = {
         start["seq"]
-        for item in work.activity["todos"]
+        for item in work.activity["promises"]
         if item["state"] == "running" and (start := item["start"])
     } | {
         start["seq"]
@@ -140,26 +139,28 @@ def browser_state(
             else page_reading(readings[revision], events, revision)
         )
         # The view's own reading of the log: its document, and the thread
-        # widgets with the obligations and attention they give, under its registry.
+        # widgets with the questions and attention they give, under its registry.
         viewed = durable.viewing(page)
         reading = viewed.document
         thread, thread_reading = browser_thread(viewed, progress_holds)
-        # The view's obligations are its own document's beside its threads', and
-        # the page's updates' and to-dos', served once: a list row names a
-        # record by its id.
+        # The view's questions are its own document's beside its threads', and its
+        # tasks the page's, served once: a list row names a record by its id.
         # Each says whether its source's own answer stands on it, so no reader
         # restates that rule.
-        items = [
+        questions = [
             {**record, "answered": answered(record)}
-            for record in (*viewed.questions["all"], *work.records)
+            for record in viewed.questions["all"]
         ]
-        _apply_thread_leading(items, thread["threads"], threads, workflows)
+        tasks = [{**record, "answered": answered(record)} for record in work.tasks]
+        records = [*questions, *tasks]
+        _apply_thread_leading(records, thread["threads"], threads, workflows)
         documents[revision] = reading
         views[str(revision)] = {
             "basis": {"revision": revision, "through_seq": through_seq},
             "document": browser_document(page),
             "thread": thread,
-            "obligations": items,
+            "questions": questions,
+            "tasks": tasks,
             "undo": browser_undo_candidates(
                 events,
                 reading,
@@ -167,7 +168,7 @@ def browser_state(
                 undo_reading=undo_reading,
                 words=words,
             ),
-            "on_lists": on_lists(workflows, items, threads, reading.within),
+            "on_lists": on_lists(workflows, records, threads, reading.within),
         }
     wire = {
         "basis": {"through_seq": through_seq},
@@ -183,7 +184,7 @@ def browser_state(
             else []
         ),
         "views": views,
-        "plan": durable.plan(work.records),
+        "plan": durable.plan(work.tasks),
         "thread_memberships": {
             identity: threads
             for identity, threads in thread_memberships(

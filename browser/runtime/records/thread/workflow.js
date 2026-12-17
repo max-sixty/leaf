@@ -1,6 +1,6 @@
 /* Compiled from workflow.ts by build/typescript.mjs; edit that file. */ /* Canonical browser reading of where work stands, in words.
 
-   Python says where every obligation record and every update's delivery (its
+   Python says where every question, task and update's delivery (its
    workflow) stands, in one vocabulary (`standing.py`): whose turn it is (`next_actor`),
    `state` (waiting, running, stalled, later, on_hold, ended), the `reason` a state leaves out, and on an
    update whether a turn has taken it in (`taken_in`). It names the record that speaks for
@@ -93,7 +93,7 @@ export const workflowWord = (workflow                             , agent       
 
 // When the agent last said it is at work on what its word reads On it for: the start or
 // progress message a running workflow's served `ts` dates it by
-// (`activity._stand_workflows`), and a running to-do's start. That word stands until
+// (`activity._stand_workflows`), and a running task's start. That word stands until
 // the agent says otherwise (`activity.start_holds`), so every seat that says On it
 // gives this age beside it, and a forgotten item reads as old as it is: where the word
 // stands alone, after it (`datedWords`: a thread's margin line, the panel field's hint,
@@ -108,12 +108,14 @@ export const workflowSince = (workflow                             ) =>
   workflow.reason === null
     ? workflow.ts
     : null;
-export const todoSince = (todo
+export const promiseSince = (promise
 
 
 
  ) =>
-  todo.state === "running" && todo.reason === null ? (todo.start?.ts ?? null) : null;
+  promise.state === "running" && promise.reason === null
+    ? (promise.start?.ts ?? null)
+    : null;
 
 // A word, and where it is the agent's On it, the age `since` dates it by.
 export const datedWords = (word      , since               )        =>
@@ -161,27 +163,27 @@ export const isPageWidgetWorkflow = (workflow          , revision               
 export const strongestWorkflow = (workflows                     ) =>
   workflows.find((workflow) => !workflow.local) ?? workflows[0] ?? null;
 
-// An open to-do's word, wherever it stands, in the agent's voice since it opened the
-// to-do: On it while a start runs on it, else what it means for the user's request,
-// which the user chose over "To-do open": Waiting on what the agent named its work
+// An open task's word, wherever it stands, in the agent's voice since it opened the
+// task: On it while a start runs on it, else what it means for the user's request,
+// which the user chose over "Task open": Waiting on what the agent named its work
 // waiting on (`waiting_on`), Later when deferred, or Still to do. One whose start
 // stopped, went quiet, or waits on a terminal dialog says so in Leaf's voice, as an
 // update's does.
-export const todoWord = (todo
+export const promiseWord = (promise
 
 
 
  ) =>
-  todo.reason !== null
-    ? leafSays(REASON_WORDS[todo.reason])
-    : todo.state === "stalled"
+  promise.reason !== null
+    ? leafSays(REASON_WORDS[promise.reason])
+    : promise.state === "stalled"
       ? leafSays(REASON_WORDS.quiet)
       : agentSays(
-          todo.state === "running"
+          promise.state === "running"
             ? "On it"
-            : todo.state === "on_hold" && todo.waiting_on
-              ? `Waiting on ${todo.waiting_on}`
-              : todo.state === "later"
+            : promise.state === "on_hold" && promise.waiting_on
+              ? `Waiting on ${promise.waiting_on}`
+              : promise.state === "later"
                 ? "Later"
                 : "Still to do",
         );
@@ -202,8 +204,9 @@ export function threadLeading(thread              , agent        ) {
   const reading = threadTurn(thread);
   if (!reading) return null;
   const { turn, record } = reading;
+  // Only a task stands by a workflow, which an update's task names.
   const workflow =
-    record.source.kind === "update"
+    "workflow" in record
       ? (thread.workflows.find((candidate) => candidate.id === record.workflow) ?? null)
       : null;
   // The agent hands the turn over with a question, its own act; an update that never
@@ -224,14 +227,15 @@ export function threadLeading(thread              , agent        ) {
   return Object.freeze({
     turn: "agent"         ,
     state: record.state,
-    // A to-do the agent opened on the thread holds it after the update it answered
+    // A promise the agent made on the thread holds it after the update it answered
     // has settled: the agent's own commitment, in its voice.
     word:
-      record.source.kind === "todo"
-        ? todoWord(record)
+      record.source.kind === "promise"
+        ? promiseWord(record)
         : (workflowWord(workflow, agent) ??
           leafSays(record.state === "stalled" ? "Uncertain" : "Waiting")),
-    since: record.source.kind === "todo" ? todoSince(record) : workflowSince(workflow),
+    since:
+      record.source.kind === "promise" ? promiseSince(record) : workflowSince(workflow),
     workflow,
   });
 }

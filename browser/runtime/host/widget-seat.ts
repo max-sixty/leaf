@@ -672,7 +672,7 @@ const PresentDocument = Command.make("leaf/SeatPresentDocument", {}, () =>
 // element a painter may have stamped, as the current location's ring stamps the question
 // the user stands in. The page's walk tells the painters of that replacement only in the
 // page's own words, not inside Leaf's surfaces such as a thread card
-// (records/obligations/view.js, `repaintAsPageChanges`).
+// (records/questions/view.js, `repaintAsPageChanges`).
 const RepaintMarks = Command.make("leaf/SeatRepaintMarks", {}, () =>
   Effect.sync(() => {
     repaint();

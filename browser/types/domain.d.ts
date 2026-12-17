@@ -32,7 +32,7 @@ type OptionalAttempt<T> = T extends unknown
 export type PendingCommand = OptionalAttempt<Command>;
 /** One piece of news a reading carries (host/semantic-news.js), as the announcer queues
  * it (transport/notifications.js). */
-export type SemanticNews = ContentNews | FailureNews | ObligationNews | EmptiedNews;
+export type SemanticNews = ContentNews | FailureNews | QuestionNews | EmptiedNews;
 type ContentNews = {
   kind: "agent_content";
   key: string;
@@ -47,8 +47,8 @@ type FailureNews = {
   thread: string | null;
   seq: number;
 };
-export type ObligationNews = {
-  kind: "user_obligation";
+export type QuestionNews = {
+  kind: "user_question";
   key: string;
   sourceKey: string;
   episode: number;
@@ -139,7 +139,7 @@ export type Message = Without<
   withdrawing?: boolean;
   plainText?: string;
 };
-/** The id of the obligation record that speaks for a thread (`standing.leading`), or
+/** The id of the question or task that speaks for a thread (`standing.leading`), or
  * null where nobody owes a move there. */
 export type Leading = string | null;
 export interface Thread {

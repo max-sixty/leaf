@@ -5,7 +5,7 @@
  * the ends of a move by each card's Source `key`, which a revision keeps for the card
  * it stands for, so a revision that keeps the deck drawn leaves the reader on their
  * card wherever it now stands, or, where it took that card away, on the one that came
- * after it (lib/held-member.js). The page's obligations decide
+ * after it (lib/held-member.js). The page's questions decide
  * what still waits. A gesture that answers the open card moves the deck in the same
  * task, including when a draft saves as the gesture leaves it. An answer from another
  * tab moves it too. A comment that leaves the question with the agent, or a question
@@ -22,8 +22,8 @@
  * - Card and recap transitions run purely in CSS (`defaults.css`) via
  *   `transition-behavior: allow-discrete` and `@starting-style`, driven by
  *   `data-lf-deck-dir` (and `data-lf-deck-swipe` on touch swipe) on `<lf-deck>`.
- * - `DeckReading` derives per-card and deck obligations purely over `Source` via
- *   `readObligations(get, cardSource)` and triggers `Msg.ReadingChanged` via `reads.onChange`.
+ * - `DeckReading` derives per-card and deck questions purely over `Source` via
+ *   `readWork(get, cardSource)` and triggers `Msg.ReadingChanged` via `reads.onChange`.
  * - `WatchDeck`, the single Mount on `<lf-deck>`, handles direction (`:dir(rtl)`),
  *   monotone height floor, touch-swipe drag, selection/focus/scroll landing,
  *   settling click-guard timing, and `lf-layout` on slide completion. */
@@ -74,7 +74,7 @@ import {
   onUserInput,
   placeOf,
   type readAtom,
-  readObligations,
+  readWork,
   retainUserIntent,
   scrollIntoView,
   sourceById,
@@ -85,7 +85,7 @@ import { under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
-import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
+import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { counted } from "/runtime/lib/words.js";
 
 const SWIPE = 80;
@@ -106,8 +106,8 @@ const PIP_STATES: Record<CardMark, string> = {
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
-type Held = ReturnType<typeof readObligations>["all"];
-type ObligationsById = ReadonlyMap<string, Held[number]>;
+type Held = ReturnType<typeof readWork>["all"];
+type RecordsById = ReadonlyMap<string, Held[number]>;
 type RecapEntry = Readonly<{
   name: Inline;
   href: string | null;
@@ -123,7 +123,7 @@ type CardReading = Readonly<{
 }>;
 export type DeckReadingValue = Readonly<{
   cards: readonly CardReading[];
-  byId?: ObligationsById | undefined;
+  byId?: RecordsById | undefined;
   count: string;
 }> | null;
 
@@ -159,7 +159,7 @@ function readCard(
   card: SourceElement,
   agent: string,
 ): { reading: CardReading; user: Held } {
-  const { all, user } = readObligations(get, card);
+  const { all, user } = readWork(get, card);
   const { open, total } = tally(all, user);
   const waitingIds = user.map((item) => item.id);
   const waiting = waitingIds[0];
@@ -219,8 +219,8 @@ const deckReadingKeyFor = (props: Props): DeckReadingKey => ({
 export const DeckReading = UiAtom.family(
   Atom.family((key: DeckReadingKey) =>
     Atom.make((get): DeckReadingValue => {
-      const obligations = readObligations(get);
-      if (obligations.phase !== "ready") return null;
+      const questions = readWork(get);
+      if (questions.phase !== "ready") return null;
       const agent = agentName(get);
       const cards = cardNodesOf(key.children);
       const selfSource = key.id
@@ -228,12 +228,12 @@ export const DeckReading = UiAtom.family(
         : undefined;
       const read = cards.map((card) => readCard(get, card, agent));
       const cardReadings = read.map((item) => item.reading);
-      const hostObs = selfSource ? readObligations(get, selfSource) : null;
+      const hostObs = selfSource ? readWork(get, selfSource) : null;
       const allObs = hostObs ? hostObs.all : cardReadings.flatMap((card) => card.held);
       const userObs = hostObs ? hostObs.user : read.flatMap((item) => item.user);
       return {
         cards: cardReadings,
-        byId: obligations.byId,
+        byId: questions.byId,
         count: tallyWords(tally(allObs, userObs), agent),
       };
     }),
@@ -1001,7 +1001,7 @@ export const Deck = Html.component({
       if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const reading = $.reads.reading?.cards[open];
       const question = reading?.waiting ?? reading?.held[0]?.id;
-      if (question) return $.run(Navigate.make({ to: { obligation: question } }));
+      if (question) return $.run(Navigate.make({ to: { work: question } }));
       return $.run(FocusCard.make({ card: open }));
     },
   },

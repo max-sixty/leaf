@@ -394,10 +394,11 @@ test("a status asks the user to act only where its words do", () => {
 // The served lists as `onListsAtom` (state/on-list-api.js) publishes them, each row joined
 // to its record.
 function publishedOnLists(reading) {
-  const { obligations, on_lists: lists } = reading.browser.views["1"];
-  const records = new Map(obligations.map((record) => [record.id, record]));
-  const join = (rows) =>
-    rows.map((row) => ({ ...row, obligation: records.get(row.id) }));
+  const { questions, tasks, on_lists: lists } = reading.browser.views["1"];
+  const records = new Map(
+    [...questions, ...tasks].map((record) => [record.id, record]),
+  );
+  const join = (rows) => rows.map((row) => ({ ...row, record: records.get(row.id) }));
   return { on_user: join(lists.on_user), on_agent: join(lists.on_agent) };
 }
 
@@ -413,9 +414,9 @@ test("the explanation names what waits on each side", () => {
   assert.match(long.explanation, /Waiting on Codex Research Agent: 1 reply/);
   assert.equal(
     model.explanation,
-    "Agent awaits. Waiting on me: 2 to answer, 2 updates to send again. Waiting on Agent: 1 reply, 1 to-do (Rebuild the chart).",
+    "Agent awaits. Waiting on me: 2 to answer, 2 updates to send again. Waiting on Agent: 1 reply, 1 task (Rebuild the chart).",
   );
-  // A to-do's title is the agent's words; the count around it is Leaf's.
+  // A promise's title is the agent's words; the count around it is Leaf's.
   assert.deepEqual(
     model.explanationParts
       .filter((part) => part.voice === "agent")
@@ -441,7 +442,7 @@ test("the explanation names what waits on each side", () => {
 test("a status joins its explanation only when read, counting the On lists' items once", () => {
   // The floating panel reads the status at each place it draws it, most of them for its
   // tone alone, so one update reads one model several times (panel/page-status.js,
-  // `statusEntryAtom`), and the explanation names each open to-do. The work is counted
+  // `statusEntryAtom`), and the explanation names each open promise. The work is counted
   // in the explanations joined and in the reads of each item's kind.
   const reading = servedReading("on lists on both sides");
   const status = pageStatus(readAtom, {

@@ -6,10 +6,10 @@ from leaf.base.schema import agent_name
 from leaf.log.action_words import about_element, thread_element
 from leaf.log.events import (
     active_summaries,
-    owed_updates,
     progress_completions,
     spoken_messages,
     thread_outlet,
+    updates_to_answer,
 )
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
@@ -102,7 +102,7 @@ def browser_thread(
     rendered_threads: list[dict] = []
     owed_since: dict[str, int | None] = {}
     for thread_id, thread in threads.items():
-        owed = owed_updates(thread)
+        owed = updates_to_answer(thread)
         owed_since[thread_id] = owed[0]["seq"] if owed else None
         messages = [
             {
@@ -115,7 +115,7 @@ def browser_thread(
         rendered_threads.append(
             {
                 # A thread's turn, rewrite and closure histories are the server's to
-                # read (`unanswered_updates`, `events.exchange`, `obligations`), and its
+                # read (`unanswered_updates`, `events.exchange`, `questions`), and its
                 # root is the first of its messages.
                 **{
                     key: value

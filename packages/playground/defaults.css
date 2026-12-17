@@ -883,7 +883,7 @@ lf-playground-output output {
 }
 
 /* Custom-action widgets mark their submit button with `data-lf-playground-choose` so
- * Leaf's `[1]` obligation badge anchors to its corner without altering the button's DOM. */
+ * Leaf's `[1]` question badge anchors to its corner without altering the button's DOM. */
 lf-playground [data-lf-playground-choose] {
   anchor-name: --lf-playground-submit;
 }

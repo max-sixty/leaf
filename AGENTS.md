@@ -141,13 +141,13 @@ changes, rather than asking about the case in front of you.
 
 ## Responsiveness
 
-When the user acts, draw every result that follows from the act alone (a posted
-message, a widget's new state, whether its own question is answered via `awaits`, or a
-resolved thread) in the task that handles the act, before the next frame. A disabled
-control, a spinner or a delivery status is not that result. Facts that depend on the
-rest of the log, such as whose turn a thread is or whom an obligation waits on, arrive
-with the server's reading of the gesture within 100 ms even on the largest page; never
-predict that reading in the browser—make the server path faster instead.
+When the user acts, draw every result that follows from the act alone (a posted message,
+a widget's new state, whether its own question is answered via `awaits`, or a resolved
+thread) in the task that handles the act, before the next frame. A disabled control, a
+spinner or a delivery status is not that result. Facts that depend on the rest of the
+log, such as whose turn a thread is or whom a question or task waits on, arrive with the
+server's reading of the gesture within 100 ms even on the largest page; never predict
+that reading in the browser—make the server path faster instead.
 
 An input's work depends on what changed and what the window shows, not on page size or
 session length; page load and reading computation grow no faster than `n log n` in

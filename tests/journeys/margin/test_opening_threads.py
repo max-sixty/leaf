@@ -4,14 +4,14 @@ import re
 
 import pytest
 from browser.margin import (
-    ACTION_ON_OBLIGATION,
-    COMMENT_ON_OBLIGATION,
+    ACTION_ON_QUESTION,
+    COMMENT_ON_QUESTION,
     WORDS_RIGHT,
     leave_card,
 )
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE
+from render_cases_interaction import QUESTION_PAGE
 from render_harness import open_page, resized, sending, told, write
 
 from leaf_dev.browser import text_field
@@ -27,7 +27,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
     the Tab order."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')

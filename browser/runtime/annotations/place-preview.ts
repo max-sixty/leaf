@@ -25,7 +25,7 @@
      Anything drawn before the name, such as an eyebrow, anything Leaf draws inside the
      place, and anything in it the page draws nothing of, are left out;
    - a widget's current state, from the reading the page already holds: where it asks
-     the user something, its obligation's answer in the words a Done row says it in, or
+     the user something, its question's answer in the words a Done row says it in, or
      that it waits on the user, and an answered question shows its answer in place of
      its options; elsewhere, its options with each one its answer picks checked, as
      the widget reads its own state, so a question authored settled marks its pick;
@@ -52,8 +52,8 @@
    document's outline (records/thread/placement.js): `partOver` names a place, `headingAfter`
    ends a heading's excerpt, and the conversations under each element and heading are
    gathered from it once for each reading of the threads and the page
-   (`conversationsAbout`), so a preview looks them up. Obligations come from the index
-   the publisher keeps by an obligation's id.
+   (`conversationsAbout`), so a preview looks them up. Questions come from the index
+   the publisher keeps by a question's id.
 
    Decisions: a table shows its first rows in its own columns, cut to one line a cell,
    since a row's cells read apart are a table's point; a figure shows its picture, the
@@ -69,10 +69,10 @@ import type { Html } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import { kindWord, leadingTitle, ownNaming } from "../readings/addressable-names.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
-import { obligationEnding } from "../records/obligations/answer.js";
-import { readObligations } from "../records/obligations/place.js";
+import { questionEnding } from "../records/questions/answer.js";
+import { readWork } from "../records/questions/place.js";
 import { readAtom } from "../base/state-atom.js";
-import { hasObligationSource } from "../state/obligations/source.js";
+import { hasSource } from "../state/questions/source.js";
 import {
   drawsWithin,
   excerpt,
@@ -511,9 +511,9 @@ function figurePart(figure: Element, parts: Part[]) {
 // stand open.
 function question(element: Element): { words: Words; settled: boolean } | null {
   if (!element.id || !registry[element.localName]) return null;
-  const item = readObligations(readAtom).byId.get(`widget:${element.id}`);
-  if (!hasObligationSource(item, "widget")) return null;
-  if (item.state === "ended") return { words: obligationEnding(item), settled: true };
+  const item = readWork(readAtom).byId.get(`widget:${element.id}`);
+  if (!hasSource(item, "widget")) return null;
+  if (item.state === "ended") return { words: questionEnding(item), settled: true };
   return item.next_actor === "user"
     ? { words: leafSays("Waiting on me"), settled: false }
     : null;

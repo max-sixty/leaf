@@ -7,18 +7,15 @@
    of the message they are on. So a thread a reaction opened opens on its emoji, and an
    agent's emoji stands as its message, whose body records/thread/messages.js writes as
    its emoji, or as Deleted once the user takes it back (`deleted`). Whose turn a thread is is read
-   from the complete browser Thread's `leading` and nothing else, the obligation
-   record that speaks for it: a user obligation outranks concurrent agent work, which
+   from the complete browser Thread's `leading` and nothing else, the question or task
+   that speaks for it: a question on the user outranks concurrent agent work, which
    stays the card's secondary status.
 
-   A thread's `id` is its one identity: the id the server keys it by, which every obligation,
-   workflow, placement, and view names it by. Its `root` is its opening message, a
+   A thread's `id` is its one identity: the id the server keys it by, which every
+   question, task, workflow, placement, and view names it by. Its `root` is its opening message, a
    message like any other, and what a reply or resolution addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
-
-
-
 
 
 
@@ -396,7 +393,7 @@ const versionKey = ({ message, version }                ) =>
 
 
 /* Public thread values. The publisher calls this after folding local gestures
-   and admitted obligations. Authored source stays with its prepared document; only
+   and admitted questions and tasks. Authored source stays with its prepared document; only
    captured words, registry identities and current unit state cross this boundary.
 
    A Thread's `unread` is the server's reading of the agent content versions the user
@@ -405,7 +402,7 @@ const versionKey = ({ message, version }                ) =>
    decides it. A record lists them in its messages' order.
 
    Each thread's record is read from the served thread and what it holds: the versions
-   this tab is marking read of it, its workflows, obligations and to-dos, the widgets
+   this tab is marking read of it, its workflows, questions and tasks, the widgets
    in its messages with their state, and its messages' captured words
    (`messageBodies`). A workflow stands in the thread of the message it serves, so the
    thread's workflows hold every message's. */
@@ -544,7 +541,8 @@ const threadRecord =
     emoji           ,
     marking                           ,
     workflows                     ,
-    obligations                             ,
+    questions                     ,
+    tasks                 ,
     units                 ,
     bodies                          ,
   ) => {
@@ -621,13 +619,15 @@ const threadRecord =
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.
       leading:
-        obligations.find((obligation) => obligation.id === thread.leading) ?? null,
-      // The obligations that stand in it: those widgets in its messages make, such as
-      // an `lf-options` the user owes a pick there, those its updates publish, and the
-      // agent's to-dos on it. A reply that promised a to-do says it is still open (a
-      // to-do a reply opens takes the reply's id, `todos.py`), and a running one is
-      // work the thread's working message reads whoever's turn the thread is.
-      obligations,
+        [...questions, ...tasks].find((record) => record.id === thread.leading) ?? null,
+      // The questions that stand in it: those widgets in its messages ask, such as an
+      // `lf-options` the user owes a pick there, and those its messages ask in words.
+      questions,
+      // The tasks that stand in it: those its updates open, and the agent's promises on
+      // it. A reply that promised a task says it is still open (a promise a reply opens
+      // takes the reply's id, `tasks.py`), and a running one is work the thread's
+      // working message reads whoever's turn the thread is.
+      tasks,
       workflows,
       outlet: thread.outlet,
       summaries: thread.summaries,
@@ -635,20 +635,22 @@ const threadRecord =
   };
 
 /** Each thread's record.
- * @param obligations the view's obligations, of which each thread holds those that
- *   stand in it */
+ * @param questions the view's questions, and `tasks` its tasks, of which each thread
+ *   holds those that stand in it */
 export function readThreadRecords(
   threads                   ,
   document                  ,
   widgets                                     ,
   workflows                     ,
-  obligations                              = NONE,
+  questions                      = NONE,
+  tasks                  = NONE,
   markingRead                            = NONE,
   ready          = true,
 ) {
   const emoji = document.registry.$reactions?.emoji ?? NO_REACTIONS;
   const workflowsOf = grouped(workflows, (workflow) => workflow.thread);
-  const obligationsOf = grouped(obligations, (obligation) => obligation.thread);
+  const questionsOf = grouped(questions, (question) => question.thread);
+  const tasksOf = grouped(tasks, (task) => task.thread);
   const marking = grouped(markingRead, (item) => item.message);
   const units = unitsByThread(document.descriptors, widgets);
   return threads.map((thread) =>
@@ -658,7 +660,8 @@ export function readThreadRecords(
       emoji,
       Object.keys(thread.unread).flatMap((id) => marking.get(id) ?? []),
       workflowsOf.get(thread.id) ?? NONE,
-      obligationsOf.get(thread.id) ?? NONE,
+      questionsOf.get(thread.id) ?? NONE,
+      tasksOf.get(thread.id) ?? NONE,
       units.get(thread.id) ?? NONE,
       document.messageBodies?.get(thread.id),
     ),

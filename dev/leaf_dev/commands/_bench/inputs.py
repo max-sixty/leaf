@@ -172,7 +172,7 @@ TRIPS_ENDED = (
 @dataclass
 class BenchPage:
     """A page one arm serves for one pass, and what its inputs make on it as the pass
-    goes: the agent's thread and the page's to-do, and the serial numbers that keep
+    goes: the agent's thread and the page's task, and the serial numbers that keep
     each input's words unique.
 
     The agent's commands run as one Claude Code session that lives as this process
@@ -348,7 +348,7 @@ def ended(page: Page) -> None:
 
 def told(page: Page) -> None:
     """Wait until the page has taken in what its server now holds: after an agent's
-    command that made the thread or to-do an input then uses, so that taking it in
+    command that made the thread or task an input then uses, so that taking it in
     falls outside the input's window, and at the end of a count's window, so that the
     work the server's answer starts falls inside it (`count_pass`)."""
     origin = urlsplit(page.url)
@@ -1000,7 +1000,7 @@ def agent_seated_reply(tab: Tab) -> float:
 
 
 def name_status(tab: Tab) -> Goals:
-    """The next line of the page's own to-do, made at the first status."""
+    """The next line of the page's own task, made at the first status."""
     if not tab.bench.task:
         created = tab.bench.leaf(
             "task", "create", tab.bench.directory, "page", "--title", "Bench task"
@@ -1270,7 +1270,7 @@ def aim_at_versions(tab: Tab) -> Goals:
 
 
 # Every input, in the order a pass takes them. Those that open the panel's views or
-# add threads and to-dos to the page come after those on the page's own content, and
+# add threads and tasks to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
 # selection stands beside what it changes. Design mode, Draw mode and Capture area are
 # each entered and left with the pointer resting on the page's content, or on the

@@ -14,7 +14,7 @@
  * takes a pick is a checkbox; an exhibit's is an image. */
 
 @scope (lf-option) to (lf-option) {
-  /* An option's view. The obligation's action keys stand on the cells they bind: the
+  /* An option's view. The question's action keys stand on the cells they bind: the
    * digit centres on the first line, over the mark on a card and before it in a row. */
   :scope > .lf-key-badge {
     top: calc(

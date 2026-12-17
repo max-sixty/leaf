@@ -6,7 +6,7 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedObligationRow, servedState } from "../served.mjs";
+import { servedOnListRow, servedState } from "../served.mjs";
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
   const { agentLayout, createOnListController } =
@@ -44,10 +44,10 @@ test("the Summary's last finished item follows its widget's words as a revision 
     answered: false,
   };
   const state = servedState();
-  state.browser.views[1].obligations = [record];
+  state.browser.views[1].tasks = [record];
   state.browser.views[1].on_lists.done = [
-    servedObligationRow(record, {
-      kind: "update",
+    servedOnListRow(record, {
+      kind: "task",
       owner: "agent",
       subject: { kind: "widget", id: "w1" },
     }),
@@ -96,7 +96,7 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   const { createPanelStore } = await import("/runtime/panel/panel-state.js");
   const running = {
     id: "run-1",
-    source: { kind: "todo", id: "run-1", subject: { kind: "page" } },
+    source: { kind: "promise", id: "run-1", subject: { kind: "page" } },
     thread: null,
     message: null,
     prompt: { text: "Running task", target: null },
@@ -106,15 +106,13 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
     state: "running",
     reason: null,
     outcome: null,
-    taken_in: true,
-    workflow: null,
     answered: false,
     start: null,
     ts: "2026-12-02T12:00:00Z",
   };
   const finished = {
     id: "done-1",
-    source: { kind: "todo", id: "done-1", subject: { kind: "page" } },
+    source: { kind: "promise", id: "done-1", subject: { kind: "page" } },
     thread: null,
     message: null,
     prompt: { text: "Finished task", target: null },
@@ -127,19 +125,17 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
     state: "ended",
     reason: null,
     outcome: "done",
-    taken_in: true,
-    workflow: null,
     answered: false,
     start: null,
     ts: "2026-12-02T11:00:00Z",
   };
   const state = servedState();
-  state.browser.views[1].obligations = [running, finished];
+  state.browser.views[1].tasks = [running, finished];
   state.browser.views[1].on_lists.on_agent = [
-    servedObligationRow(running, { kind: "todo", owner: "agent" }),
+    servedOnListRow(running, { kind: "task", owner: "agent" }),
   ];
   state.browser.views[1].on_lists.done = [
-    servedObligationRow(finished, { kind: "todo", owner: "agent" }),
+    servedOnListRow(finished, { kind: "task", owner: "agent" }),
   ];
   applicationState.identify(1);
   applicationState.adopt(state);

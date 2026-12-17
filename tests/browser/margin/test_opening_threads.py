@@ -9,8 +9,8 @@ from click.testing import CliRunner
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
     PANEL_PAGE,
+    QUESTION_PAGE,
     SUGGESTION_PAGE,
     executable_revision,
     live_url,
@@ -39,17 +39,17 @@ from render_harness import (
 )
 
 from browser.margin import (
-    ACTION_ON_OBLIGATION,
+    ACTION_ON_QUESTION,
     ACTION_PAGE,
     CARD_AT_REST,
     CARD_OUTLINE,
-    COMMENT_ON_OBLIGATION,
+    COMMENT_ON_QUESTION,
     COMMENT_ON_SUGGESTION,
     LONG_THREAD,
     LONG_THREAD_PAGE,
     LONG_THREAD_ROOT,
     ON_THE_PAGE,
-    PARAGRAPH_ON_OBLIGATION,
+    PARAGRAPH_ON_QUESTION,
     _comment_on,
     leave_card,
     put_card_away,
@@ -179,7 +179,7 @@ def test_a_page_map_row_opens_a_thread_where_every_opening_does(browser, serve, 
         "text": "Worth a look.",
         "anchor": {"element": "bracket"},
     }
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[comment]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[comment]))
     margins_laid_out(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
@@ -738,7 +738,7 @@ def test_one_information_margin_entry_does_not_raise_a_preview(browser, serve):
     """A single non-thread reading travels directly; cards are reserved for threads."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1600, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds="on-me"]').first
@@ -757,7 +757,7 @@ def test_design_mode_retires_and_suppresses_the_top_layer_margin_preview(
     """Ordinary design paint never promises to rise above the browser's top layer."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -792,7 +792,7 @@ def test_a_thread_can_be_answered_in_the_margin_without_opening_threads(browser,
 
     Where the card stands belongs to the placement tests beside this one; what a send
     leaves in the card belongs to `test_card_reply.py`."""
-    page = open_page(browser, serve(OBLIGATION_PAGE, events=[PARAGRAPH_ON_OBLIGATION]))
+    page = open_page(browser, serve(QUESTION_PAGE, events=[PARAGRAPH_ON_QUESTION]))
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
     preview = page.locator(".lf-margin-preview")
@@ -801,7 +801,7 @@ def test_a_thread_can_be_answered_in_the_margin_without_opening_threads(browser,
 
     marker.click()
     expect(reply).to_be_focused()
-    expect(thread.locator(".lf-msg-body")).to_have_text(PARAGRAPH_ON_OBLIGATION["text"])
+    expect(thread.locator(".lf-msg-body")).to_have_text(PARAGRAPH_ON_QUESTION["text"])
     expect(preview.get_by_role("button", name=re.compile(r"Threads?"))).to_have_count(0)
     page.keyboard.press("Escape")
     expect(thread.locator(".lf-page-thread")).to_be_focused()
@@ -848,7 +848,7 @@ def test_a_finger_opens_a_card_on_its_thread(browser, serve):
     )
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[PARAGRAPH_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[PARAGRAPH_ON_QUESTION]),
         context=context,
     )
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').tap()
@@ -995,7 +995,7 @@ def test_a_new_anchored_comment_keeps_the_users_thread_view(
     """A send continues beside the passage, keeping the page put, whether or not the
     panel's Threads view stood open: the panel shows a passage's thread only where the
     page draws it nowhere, as on a phone-width window (<= 640px)."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     resized(page, width, 900)
     if threads_open:
         open_threads(page)
@@ -1064,7 +1064,7 @@ def test_arriving_on_a_commented_element_shows_its_thread_beside_it(browser, ser
     on the element leaves the card, since the user is still there, while a press
     anywhere else on the page, or letting go, takes it down.
     """
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     resized(page, 1201, 900)
     sent = seeded_thread(page, serve.page_dir, "#mounts-p")
     preview = page.locator(".lf-margin-preview")
@@ -1128,7 +1128,7 @@ def test_a_card_is_one_press_to_leave_however_it_came_to_its_thread(
     card it puts up, whether or not the panel's Threads view stood open. The sends come
     last, since they write to the page's log, and the Threads view stands open for the
     last of them."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     resized(page, 1440, 900)
     seeded_thread(page, serve.page_dir, "#mounts-p")
     seeded_thread(page, serve.page_dir, "#heater-p")
@@ -1209,11 +1209,11 @@ def test_an_asks_card_closes_beside_its_options_and_comes_back_with_them(
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
-                COMMENT_ON_OBLIGATION,
+                COMMENT_ON_QUESTION,
                 {
-                    **COMMENT_ON_OBLIGATION,
+                    **COMMENT_ON_QUESTION,
                     "text": "Do we own a torque wrench already?",
                     "anchor": {"element": "tools"},
                 },
@@ -1223,7 +1223,7 @@ def test_an_asks_card_closes_beside_its_options_and_comes_back_with_them(
     resized(page, 1440, 900)
     card = page.locator(".lf-margin-preview .lf-page-thread")
     page.keyboard.press("t")
-    expect(card).to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(card).to_contain_text(COMMENT_ON_QUESTION["text"])
     page.keyboard.press("t")
     expect(card).to_contain_text("torque wrench")
     # The walk glides the ask into view; the user reads the thread before leaving it.
@@ -1242,7 +1242,7 @@ def test_a_comment_raised_inside_a_card_s_target_takes_the_card_down(browser, se
     box and covers the margin beside the target, so leaving it up hid the field the
     user was typing into. The box on a new target takes the card down instead.
     """
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     resized(page, 1440, 900)
     seeded_thread(page, serve.page_dir, "#mounts-p")
     preview = page.locator(".lf-margin-preview")
@@ -1407,7 +1407,7 @@ def test_a_shared_passage_steps_between_single_thread_cards(browser, serve):
         "anchor": {"element": "bracket"},
     }
     page = open_page(
-        browser, serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION, second_comment])
+        browser, serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION, second_comment])
     )
     resized(page, 1440, 900)
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
@@ -1456,13 +1456,13 @@ def test_a_shared_passage_steps_between_single_thread_cards(browser, serve):
         )
         == disabled_style
     )
-    expect(preview).to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview).to_contain_text(COMMENT_ON_QUESTION["text"])
     # From the caret in the first thread's reply, Next steps to the second, which a
     # press opens in its reply too.
     next_thread.click()
     expect(preview.locator(".lf-margin-preview-position")).to_have_text("2/2")
     expect(preview).to_contain_text(second_comment["text"])
-    expect(preview).not_to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview).not_to_contain_text(COMMENT_ON_QUESTION["text"])
     expect(previous).to_be_enabled()
     expect(next_thread).to_be_disabled()
     expect(reply).to_be_focused()
@@ -1482,7 +1482,7 @@ def test_a_shared_passage_steps_between_single_thread_cards(browser, serve):
     page.keyboard.press("r")
     told(page)
     expect(preview.locator(".lf-margin-preview-nav")).to_be_hidden()
-    expect(preview).to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview).to_contain_text(COMMENT_ON_QUESTION["text"])
     expect(preview).not_to_contain_text(second_comment["text"])
     expect(preview.get_by_role("button", name=re.compile(r"Threads?"))).to_have_count(0)
     open_threads(page)
@@ -1503,9 +1503,7 @@ def test_a_step_that_goes_with_its_sibling_hands_the_user_to_close(browser, serv
     }
     page = open_page(
         browser,
-        serve(
-            OBLIGATION_PAGE, events=[{**COMMENT_ON_OBLIGATION, "id": "a" * 32}, second]
-        ),
+        serve(QUESTION_PAGE, events=[{**COMMENT_ON_QUESTION, "id": "a" * 32}, second]),
     )
     resized(page, 1440, 900)
     page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
@@ -1526,7 +1524,7 @@ def test_a_step_that_goes_with_its_sibling_hands_the_user_to_close(browser, serv
     )
     told(page)
     expect(next_thread).to_have_count(0)
-    expect(preview).to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview).to_contain_text(COMMENT_ON_QUESTION["text"])
     expect(preview.locator(".lf-margin-preview-close")).to_be_focused()
 
 
@@ -1611,10 +1609,10 @@ def test_an_open_desktop_preview_reconciles_arriving_meanings(browser, serve):
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
-                ACTION_ON_OBLIGATION,
-                {**COMMENT_ON_OBLIGATION, "id": "f" * 32},
+                ACTION_ON_QUESTION,
+                {**COMMENT_ON_QUESTION, "id": "f" * 32},
             ],
         ),
     )
@@ -1760,7 +1758,7 @@ def test_margin_card_place_lands_focus_once_across_card_transitions(browser, ser
     page = open_page(
         browser,
         serve(
-            OBLIGATION_PAGE,
+            QUESTION_PAGE,
             events=[
                 {
                     **comment,

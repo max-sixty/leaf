@@ -18,7 +18,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     HELD_EDGE,
     HOLD_MOTION,
-    OBLIGATIONS_PAGE,
+    QUESTIONS_PAGE,
     live_url,
 )
 from render_cases_layout import (
@@ -242,7 +242,7 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     body. Keep the whole comment route on the item the user pointed at as the view opens
     over it.
     """
-    source = OBLIGATIONS_PAGE.replace(
+    source = QUESTIONS_PAGE.replace(
         "</head>",
         "<style>html { position: relative; margin-left: 40px; "
         "border-left: 30px solid transparent; } "
@@ -273,7 +273,7 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     )
     assert aligned["statusLeft"] == aligned["bodyLeft"] > 0, aligned
 
-    # The press lands on the obligation's start, clear of the panel at the window's foot.
+    # The press lands on the question's start, clear of the panel at the window's foot.
     target.click(position={"x": 12, "y": 12})
     page.keyboard.up("Alt")
     open_compact_comment(page)
@@ -1133,7 +1133,7 @@ def test_a_comment_on_a_whole_target_stands_by_the_row_it_was_pointed_at(
     )
 
 
-TALL_OBLIGATION_PAGE = leaf_page(
+TALL_QUESTION_PAGE = leaf_page(
     "A tall Ask",
     '<h1>Route</h1><lf-group id="way" label="Which way?"><h2 id="way-h">Which way?</h2>'
     + "".join(
@@ -1158,14 +1158,14 @@ ROWS_ON = """([target]) => {
 }"""
 
 
-@pytest.mark.parametrize("case", ["obligation", "thread"])
+@pytest.mark.parametrize("case", ["question", "thread"])
 def test_a_pointed_comment_keeps_the_rows_still_owed(browser, serve, case):
     """A comment pointed at a row deep in its target stands its own margin row there;
-    the rest of the target's margin does not follow it. Commenting on an obligation hands it
-    to the agent, so its obligation marker leaves. A comment already on a thread target
+    the rest of the target's margin does not follow it. Commenting on a question hands it
+    to the agent, so its question marker leaves. A comment already on a thread target
     stays at the target's top, where `t` still lands it."""
-    if case == "obligation":
-        url, target = serve(TALL_OBLIGATION_PAGE), "way"
+    if case == "question":
+        url, target = serve(TALL_QUESTION_PAGE), "way"
         row = f"#{target} p >> nth=25"
     else:
         url, target = serve(TALL_ROWS_PAGE), "whole"
@@ -1204,7 +1204,7 @@ def test_a_pointed_comment_keeps_the_rows_still_owed(browser, serve, case):
         target,
     )
     after = dict(page.evaluate(ROWS_ON, [target]))
-    if case == "obligation":
+    if case == "question":
         expect(
             page.locator(f'[data-lf-margin-for="{target}"] > .lf-margin-marker')
         ).to_have_attribute("data-lf-kinds", "comment")
@@ -1215,7 +1215,7 @@ def test_a_pointed_comment_keeps_the_rows_still_owed(browser, serve, case):
             )
     added = (
         list(after.values())
-        if case == "obligation"
+        if case == "question"
         else [top for index, top in after.items() if index not in dict(before)]
     )
     assert len(added) == 1 and abs(added[0] - depth) <= 30 and depth > 400, (
@@ -1422,7 +1422,7 @@ POINTED_WITHIN = {
         "#within tr >> nth=30",
     ),
     # A target's first line: its own row stands there already, so a comment pointed at
-    # it joins that row, an obligation's marker's, rather than standing pushed below it.
+    # it joins that row, a question's marker's, rather than standing pushed below it.
     # The group is named by `aria-label`, so its heading carries no id and points at the
     # group rather than being a target of its own.
     "first line": (
@@ -3293,7 +3293,7 @@ def test_the_legend_follows_the_page_it_is_a_reading_of(browser, serve):
 
     Three of the doors that move it: the page scrolling (items come on screen with no
     box yet, and the boxes are drawn in document space), the panel opening (the column
-    re-centred, every block reflowed, and no scroll or replay said so — each obligation's own
+    re-centred, every block reflowed, and no scroll or replay said so — each question's own
     resize does), and the name under the pointer, which is drawn beside the box in the
     same space: in viewport space, with the scroll added on top, it would stand a
     screen below its box on any page scrolled at all. The aim's name is one more of
@@ -4682,8 +4682,8 @@ HEADED_PAGE = LONG_PAGE.replace(
 
 
 # A suggestion's accept and reject stand in the margin beside it, each wearing the digit
-# obligation travel gives it.
-OBLIGATION_PANE_PAGE = DESIGN_PANE_PAGE.replace(
+# question travel gives it.
+QUESTION_PANE_PAGE = DESIGN_PANE_PAGE.replace(
     '<p id="pane-later">A later finding.</p>',
     '<p id="pane-later">Bring <lf-suggestion id="pane-ask"><lf-old>nine.</lf-old>'
     "<lf-new>ten.</lf-new></lf-suggestion> now.</p>",
@@ -4714,7 +4714,7 @@ def _drawn_on(section):
 
 def _paint_mode(page, mode):
     page.evaluate(RELEASE_FOCUS)
-    if mode == "obligation":
+    if mode == "question":
         page.keyboard.press("m")
         expect(page.locator("#pane-ask")).to_be_focused()
         # Accept and Reject wear their digits in their own margin faces.
@@ -4738,10 +4738,7 @@ def _paint_mode(page, mode):
 @pytest.mark.parametrize(
     ("mode", "scroller"),
     [
-        *(
-            (mode, "pane")
-            for mode in ("design", "picker", "go-to", "obligation", "ink")
-        ),
+        *((mode, "pane") for mode in ("design", "picker", "go-to", "question", "ink")),
         ("design", "window"),
         ("design", "header"),
         ("picker", "header"),
@@ -4758,13 +4755,13 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
     changes, the map's members and a chip the window's head holds in, is read once it
     settles, and a legend's tags step inside their boxes as they cross a cut. A design
     legend whose boxes and tags were placed and written on every scroll would trail a
-    pane by a frame, and so would the picker's and Go-to's chips and an obligation's
+    pane by a frame, and so would the picker's and Go-to's chips and a question's
     binding digits, were each written on every frame of the gesture. Saved ink stands
     the same way."""
     source = {
         "window": LONG_PAGE,
         "header": HEADED_PAGE,
-        "pane": OBLIGATION_PANE_PAGE if mode == "obligation" else DESIGN_PANE_PAGE,
+        "pane": QUESTION_PANE_PAGE if mode == "question" else DESIGN_PANE_PAGE,
     }[scroller]
     if mode == "go-to":
         # Go-to names links.

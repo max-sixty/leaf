@@ -40,7 +40,7 @@
  * latest, explicitly release that hold.
  *
  * Explicit historical travel carries reading position and the decision landmark,
- * without mechanical carry or obligation location. State application serializes
+ * without mechanical carry or question location. State application serializes
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
@@ -692,8 +692,8 @@ export function createVersionController({
   readAndApply,
   syncLayout,
   patchLocations,
-  captureObligationCurrentLocation,
-  restoreObligationCurrentLocation,
+  captureQuestionCurrentLocation,
+  restoreQuestionCurrentLocation,
   // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
   versionsShown,
 }: {
@@ -707,8 +707,8 @@ export function createVersionController({
   readAndApply: () => unknown;
   syncLayout: () => unknown;
   patchLocations: readonly LocationKeeper[];
-  captureObligationCurrentLocation: () => string | null;
-  restoreObligationCurrentLocation: (currentLocation: string | null) => void;
+  captureQuestionCurrentLocation: () => string | null;
+  restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
   versionsShown: (get: AtomRead) => boolean;
 }) {
   bindVersionsShown(versionsShown);
@@ -723,8 +723,8 @@ export function createVersionController({
   const continuity = createVersionContinuity({
     openThread,
     refreshThread,
-    captureObligationCurrentLocation,
-    restoreObligationCurrentLocation,
+    captureQuestionCurrentLocation,
+    restoreQuestionCurrentLocation,
   });
 
   // A stamped version is historical and always pins. The active working document owns

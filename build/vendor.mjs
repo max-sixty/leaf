@@ -172,6 +172,18 @@ const codemirrorAdaptations = (fullViewport = false) => [
             cur = cur.assignedSlot || cur.parentNode;`,
         "CodeMirror scroll walk",
       );
+      // CodeMirror 6.44.3 reads a line break after a line's DOM only when
+      // `isEmptyToEnd` finds content after it, and that check counts a line with no
+      // next sibling as empty, as the last line inside a `BlockWrapper` is. Letters
+      // typed at the end of such a line then join it to the next one: a list item in
+      // a comment field or draft swallows the line break after it. Read the break
+      // from the line's tile alone, as 6.44.2 did.
+      edited = seam(
+        edited,
+        "if ((tile ? tile.breakAfter : isBlockElement(cur)) && !isEmptyToEnd(cur, end))",
+        "if (tile ? tile.breakAfter : isBlockElement(cur) && !isEmptyToEnd(cur, end))",
+        "CodeMirror line break after a wrapper's last line",
+      );
       // The runtime's editor draws the whole document. A draft's editor stands in the
       // page's flow in place of a body the page drew whole. CodeMirror, which has no
       // option for this, draws only the lines near the window and stands an estimated

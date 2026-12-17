@@ -158,6 +158,13 @@ def rendered_revision(url: str, state: dict) -> int:
 _FORCED_LAYOUT = (
     '[JavaScript Warning: "Layout was forced before the page was fully loaded'
 )
+# WebKit before 27.3 (including Playwright 1.66's `webkit-2405`, 27.2, on Linux mobile
+# contexts) logs this engine error when parsing `interactive-widget=resizes-content` in
+# Leaf's default viewport meta tag (`revision_delivery.py`) and ignores the key. Remove
+# once Playwright bundles WebKit 27.3+.
+_UNRECOGNIZED_INTERACTIVE_WIDGET = (
+    'Viewport argument key "interactive-widget" not recognized and ignored.'
+)
 # Where a sample's document and everything it loads are served (`http.py`).
 _SAMPLE_PATH = re.compile(r"/api/samples/[0-9a-f]{32}")
 
@@ -196,6 +203,8 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
         and message.text.startswith(_FORCED_LAYOUT)
         and _in_frame(said["url"])
     ):
+        return None
+    if message.type == "error" and message.text == _UNRECOGNIZED_INTERACTIVE_WIDGET:
         return None
     if message.type == "warning" and warnings:
         return Finding("console-warning", values=said)

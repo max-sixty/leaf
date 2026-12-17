@@ -1,21 +1,21 @@
-/* lf-tally: how many of a region's obligations are still open, whose turn each is, and the
+/* lf-tally: how many of a region's questions are still open, whose turn each is, and the
  * way to the next one waiting on the user.
  *
- * The region is the element `for` names, and which obligations it holds is
- * `readObligations(get, region)`, the rule a side list's rows read too, so the total
- * counts the obligations whose marks the queue shows. An obligation stays open until the
+ * The region is the element `for` names, and which questions it holds is
+ * `readWork(get, region)`, the rule a side list's rows read too, so the total
+ * counts the questions whose marks the queue shows. A question stays open until the
  * page adopts the reading that admits its answer, never on a guess. The count splits the
  * open ones by the server's next actor, in the words `tally` and `tallyWords`
- * (runtime/lib/obligation-tally.js) give, which say why they split as they do. Until
+ * (runtime/lib/tally.js) give, which say why they split as they do. Until
  * the page's first reading is in, the tally says nothing rather than a count of an
  * inventory it has not seen.
  *
- * With `next`, a Next On Me control steps to the next obligation waiting on the user inside
+ * With `next`, a Next On Me control steps to the next question waiting on the user inside
  * the region `for` names (`Navigate`, effect-widget.js), from where the user is, so a press keeps
  * them there rather than taking focus onto the control, as the On
  * panel's Next On Me does. It is a native button: Tab and Enter reach it, and a
  * finger taps it. Pressed by keyboard, focus is on the control outside the region, so
- * the walk counts from the obligation the user last went to there, else the first in sight,
+ * the walk counts from the question the user last went to there, else the first in sight,
  * else the region's start (panel/on-list-walk.js says how). Once nothing in the region waits
  * on the user, the button hides so a finished tally leaves only the count chip.
  *
@@ -25,7 +25,7 @@
  * own start holds still; a row that rewraps as the count widens moves the whole tally.
  * The chip sizes to its words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { agentName, readObligations, sourceById } from "/runtime/widget-api.js";
+import { agentName, readWork, sourceById } from "/runtime/widget-api.js";
 import {
   defineWidget,
   drawRoot,
@@ -33,7 +33,7 @@ import {
   type SourceElement,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
+import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { actionPress } from "/runtime/lib/controls.js";
 
 export type TallyReadingValue = Readonly<{
@@ -50,14 +50,14 @@ type TallyKey = Readonly<{ address: string; scope: string }>;
 export const TallyReading = UiAtom.family(
   Atom.family(({ address, scope }: TallyKey) =>
     Atom.make((get): TallyReadingValue => {
-      // Read page obligations even before a named region exists so the reading that
+      // Read page questions even before a named region exists so the reading that
       // brings the region redraws the tally.
-      const page = readObligations(get);
+      const page = readWork(get);
       const target = address
         ? (sourceById(get, address, scope || undefined) as SourceElement | undefined)
         : undefined;
       const ready = page.phase === "ready" && (!address || Boolean(target));
-      const regional = ready ? (target ? readObligations(get, target) : page) : null;
+      const regional = ready ? (target ? readWork(get, target) : page) : null;
       const count = tally(regional?.all ?? [], regional?.user ?? []);
       return {
         region: target ? address : null,

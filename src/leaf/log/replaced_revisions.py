@@ -63,7 +63,7 @@ def once_asked(events: list, revision: int | None = None) -> set[str]:
     """The widgets that asked the user in a revision before `revision`, read from the
     log through `revision`, or through its end where None.
 
-    A widget keeps the obligation it made after its `when` stops matching
+    A widget keeps the question it made after its `when` stops matching
     (`$keys.awaits`), through revisions that drop or retag it, until a revision
     marked `restated` on it asks afresh (`$restated`): from then on only what it
     asked in that revision and later counts. The record on the event activating

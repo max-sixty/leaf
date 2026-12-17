@@ -100,7 +100,7 @@ export {
 export { shallowSigs } from "./records/projection/presentation.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
 // What each drawing of a question offers as its answers.
-export { offered } from "./records/obligations/offered.js";
+export { offered } from "./records/questions/offered.js";
 // A press of the command at an address, as a finger asks for it from the page's controls,
 // and the door an owner outside Effect UI gives its commands through.
 export { askKey, declareKeys } from "./dom/keyboard/outside-keys.js";
@@ -131,7 +131,7 @@ export {
   restorePlace,
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
-export { walkOrigin, heldObligation, placeOf } from "./records/current-target.js";
+export { walkOrigin, heldQuestion, placeOf } from "./records/current-target.js";
 export { beginWalk, walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";

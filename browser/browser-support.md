@@ -45,6 +45,35 @@ same way in every engine, use the second.
 
 ## Known gaps
 
+### Safari before 27.3 and iOS 26.1
+
+On 2026-12-17, Mobile Safari on the Xcode 26.1 `iPhone 17 Pro` simulator (iOS 26.1, build
+`23B86`, plain `http://`) failed unshimmed startup because `window.navigation` is
+undefined (`browser/runtime/records/history.ts`, `mountHistory`), leaving the page in
+"Couldn't show the latest — reload" without activating reads or uploads. Through a local
+proxy that stubbed `window.navigation` (and stripped CSP) so startup finished, a
+subsequent state read threw because `document.caretPositionFromPoint` is undefined
+(`browser/runtime/readings/user-place.ts`), `.lf-floating-panel` stayed behind the
+on-screen keyboard (`top: 652–692` while `visualViewport.height` dropped to `367` of
+`innerHeight` `714–754`), and an open anchored comment box's painted frame stretched
+behind the keyboard while its editable field stayed 24 px tall. At `402×714` (`scrollY`
+0 and 342), Playwright WebKit 27.2 (build `2405`) and Chromium 160.0.8195.19 (build
+`1259`) rendered `.lf-compose-field` at 50 px.
+
+Published WebKit notes add `window.navigation` and `document.caretPositionFromPoint` in
+[Safari 26.2](https://webkit.org/blog/17640/webkit-features-for-safari-26-2/) and
+`interactive-widget=resizes-content` in
+[Safari 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/)
+(2026-12-14). On Linux, Playwright 1.66's `webkit-2405` (27.2) in mobile contexts also
+logs `Viewport argument key "interactive-widget" not recognized and ignored.` as a
+console error while ignoring the key (`src/leaf/pages/render_check/scheme.py` drops that
+exact error until Playwright bundles WebKit 27.3+). Disposition: left unguarded, because
+current stable engines ship these APIs (`browser/AGENTS.md`). Recheck on an iOS 27.3+
+simulator or device by opening
+`examples/catch-up.html` unshimmed, pasting and sending an image from the bottom comment
+box, and opening an anchored comment box to verify the panel, thumbnail, Send, and
+single-line anchored field stay above the keyboard.
+
 ### Select width under Antigravity
 
 On 2026-12-13, Antigravity Desktop 2.40.0 (embedded Chrome 152.0.7977.167) injected a
@@ -185,7 +214,7 @@ aligned in both engines. Table cells' `vertical-align: baseline` aligns them in
 Chromium, but Firefox 155.0 then leaves the row short of the shifted contents and
 clips them, so it can't stand in. Recheck with the `browser` case of
 `test_cards_laid_across_align_their_titles_whatever_chips_open_them` in
-`tests/browser/widgets/test_obligations.py`, extended to its `all` row.
+`tests/browser/widgets/test_questions.py`, extended to its `all` row.
 
 Firefox 155.0 holds that shift only through a layout of the whole row. After a
 later reflow dirties one card, such as an absolutely positioned child inserted or
@@ -999,8 +1028,8 @@ handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
 `holdBox` does. PageDown with no glide passed too. On Linux the bare page passed every copy, and
 Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
 
-In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to an
-obligation, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
+In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to a
+question, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
 the browser. On that runner
 Chromium dropped the step in 3 to 10 of 108 such presses in each dispatch. The
 user's press is then ignored, and a second press steps as usual. Left as it is: the

@@ -23,9 +23,9 @@ from interact_support import (
     found,
     fresh_process,
     leaf,
-    obligations_on_user,
     owed_answers,
     page_state,
+    questions_on_user,
     refused_on,
     response_reference,
     served_thread,
@@ -463,7 +463,7 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     assert resolved.exit_code == 0, resolved.output
     assert says() == ("agent", True)
     # A question brings the thread back by itself.
-    assert says("--obligation") == (None, None)
+    assert says("--question") == (None, None)
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "user", "thread": root["id"]}
     )
@@ -493,7 +493,7 @@ def test_the_result_of_promised_work_stays_in_the_thread_the_user_closed(page_di
         page_dir,
         {"kind": "resolve", "author": "user", "thread": root["id"]},
     )
-    for text, flags in (("On it.", ["--todo", "Check it"]), ("Checked.", ["--done"])):
+    for text, flags in (("On it.", ["--task", "Check it"]), ("Checked.", ["--done"])):
         said = leaf("thread", "reply", reference, "--text", text, *flags)
         assert said.exit_code == 0, said.output
         [thread] = state_json(page_dir, "--all")["threads"]
@@ -2309,7 +2309,7 @@ def test_reopen_reopens_a_thread_in_agent_readings(page_dir):
 
 
 def test_a_closed_thread_stops_asking(page_dir):
-    """Resolving a thread suppresses its obligation attention while retaining inventory."""
+    """Resolving a thread suppresses its question attention while retaining inventory."""
     (page_dir / "index.html").write_text(PAGE)
     stamp_version(page_dir)
     root = append_carried_log_record(
@@ -2325,7 +2325,7 @@ def test_a_closed_thread_stops_asking(page_dir):
             "</lf-options></lf-group>",
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:gm",
             "tag": "lf-options",
@@ -2337,10 +2337,10 @@ def test_a_closed_thread_stops_asking(page_dir):
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "agent", "thread": root["id"]}
     )
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
-def test_thread_obligations_share_one_projection_across_open_fragments(page_dir):
+def test_thread_questions_share_one_projection_across_open_fragments(page_dir):
     """Independent thread widgets fold together while retaining their threads."""
     stamp_version(page_dir)
     roots = []
@@ -2362,7 +2362,7 @@ def test_thread_obligations_share_one_projection_across_open_fragments(page_dir)
                 },
             )
         )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:group-a",
             "tag": "lf-options",
@@ -2391,7 +2391,7 @@ def test_thread_obligations_share_one_projection_across_open_fragments(page_dir)
             "answered": True,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:group-b",
             "tag": "lf-options",

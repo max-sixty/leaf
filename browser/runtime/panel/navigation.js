@@ -138,11 +138,13 @@ function threadStopSources(get          ) {
   return { state, threads, drafts };
 }
 
-/** Whether the thread walk currently has any stop on the page (an open/engaged thread
- *  or an anchored comment draft). */
-export function hasThreadStops(get          )          {
-  const { threads, drafts } = threadStopSources(get);
-  return drafts.size > 0 || threads.length > 0;
+/** Whether a press of the thread walk takes the user anywhere: to a stop where they are
+ *  on none, else to another, since on the only stop the walk stays (`stepThread`). */
+export function threadWalkLeads(get          )          {
+  const { state, threads, drafts } = threadStopSources(get);
+  const keys = [...threads.map((thread) => thread.key), ...drafts.keys()];
+  if (keys.length !== 1) return keys.length > 1;
+  return !currentStop({ keys, drafts, state }, currentLocationOrigin(get), get);
 }
 
 // The walk's stops, in the page's order (records/thread/placement.js,
@@ -189,8 +191,12 @@ const walkStops = (get           = readAtom)        => get(threadWalkStopsAtom);
 // thread, not on it (records/current-target.js, `walkOrigin`). A comment's is the one whose
 // box the user stands on (records/draft-editors.js, `standsOnDraft`), as the walk's arrival leaves
 // them; in its editor, a walk key is a letter of the comment.
-function currentStop({ keys, drafts, state }       , origin                   ) {
-  for (const context of drafts.keys()) if (standsOnDraft(context)) return context;
+function currentStop(
+  { keys, drafts, state }                                          ,
+  origin                   ,
+  get           = readAtom,
+) {
+  for (const context of drafts.keys()) if (standsOnDraft(context, get)) return context;
   if (origin?.kind !== "current-location") return null;
   const key = origin.thread ? threadNamed(origin.thread, state)?.key : null;
   return key != null && keys.includes(key) ? key : null;

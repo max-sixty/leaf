@@ -916,7 +916,7 @@ const Fleet = Html.component({
             keys
               .scope(h.div)
               .ref(HostRef)
-              .class("lf-fleet-shell lf-ui")
+              .class("lf-fleet-shell")
               .attr("data-lf-gen", "1")
               .attr("tabindex", "-1")
               .children(

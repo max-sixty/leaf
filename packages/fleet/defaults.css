@@ -33,6 +33,13 @@ lf-fleet {
 }
 
 @scope (lf-fleet) {
+  .lf-fleet-shell,
+  .lf-fleet-shell *,
+  .lf-fleet-shell *::before,
+  .lf-fleet-shell *::after {
+    box-sizing: border-box;
+  }
+
   .lf-fleet-shell {
     position: relative;
     display: flex;

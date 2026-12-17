@@ -420,7 +420,12 @@ def aim_at_shot(tab: Tab) -> Goals:
 
 
 def enter_field(tab: Tab) -> Goals:
-    tab.page.locator(".lf-fp-field").first.click()
+    """Open the panel by its leaf, where the page hides it behind its trigger, and click
+    the field there."""
+    field = tab.page.locator(".lf-fp-field").first
+    if not field.is_visible():
+        tab.page.locator(".lf-fp-leaf").first.click()
+    field.click()
     tab.quiet(600)
     return {}
 
@@ -1286,8 +1291,10 @@ INPUTS: dict[str, Input] = {
     "flip-shot": Input(
         press, 12, aim_at_shot, each=False, after=80, needs="lf-shot .lf-shotcomparison"
     ),
-    "key": Input(type_letter, 20, enter_field, each=False, after=60),
-    "leave": Input(leave_field, 4, enter_field, after=200),
+    "key": Input(
+        type_letter, 20, enter_field, leave=put_away_panel, each=False, after=60
+    ),
+    "leave": Input(leave_field, 4, enter_field, leave=put_away_panel, after=200),
     "edit": Input(
         type_letter,
         20,

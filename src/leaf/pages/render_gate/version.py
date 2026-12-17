@@ -16,7 +16,6 @@ from leaf.pages.render_gate.readings import (
     preview_shift_advice,
     settle_at,
     shrunk_label_advice,
-    squeezed_advice,
     sweep,
     swept_faults,
     thread_findings,
@@ -375,7 +374,6 @@ def _render_version_attempt(
         widths = sweep(page, steps, open_tags)
         samples.extend(widths)
         advice.extend(shrunk_label_advice(widths))
-        advice.extend(squeezed_advice(widths))
         arrangement.extend(arrangement_changes(widths))
         # Back to the desktop viewport for the readings `_render_page` takes last,
         # and run preview-shift toggles last here since they mutate page-local state.

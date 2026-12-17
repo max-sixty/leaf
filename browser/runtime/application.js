@@ -11,7 +11,7 @@
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `documentStage`, `dom/focus.ts` and `dom/keyboard/`. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
@@ -1022,11 +1022,19 @@ function createApplication({
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     visualActionsLayer((target) => responseSurface.commentOnTarget(target)),
-    Layer.succeed(CommandDispatch, {
-      dispatchWidget: commandDispatch.dispatchWidget,
-      recordWidgetAction: commandDispatch.recordWidgetAction,
-      takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
-    }),
+    Layer.effect(
+      CommandDispatch,
+      Effect.gen(function* () {
+        const atoms = yield* AtomRegistry.AtomRegistry;
+        const read           = (atom) => atoms.get(atom);
+        return {
+          dispatchWidget: commandDispatch.dispatchWidget,
+          recordWidgetAction: commandDispatch.recordWidgetAction,
+          takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
+          takeBackInRegion: (region) => undo.takeBackInRegion(read, region),
+        };
+      }),
+    ),
     undo.layer,
     navigation.layer,
     changeWalkLayer,

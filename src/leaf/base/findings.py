@@ -336,38 +336,6 @@ def _visual_problem(problem: dict) -> str:
     return f"named parts its prefixes do not admit {', '.join(problem['parts'])}"
 
 
-def _squeezed(at: str, v: dict) -> str:
-    # A column is named by its heading, or by its place where it has none.
-    columns = [
-        c
-        | {
-            "name": f'"{c["heading"]}"'
-            if c["heading"] is not None
-            else f"column {i + 1}"
-        }
-        for i, c in enumerate(v["columns"])
-    ]
-    wraps = [c for c in columns if c["wraps"]]
-    top = max(c["width"] for c in columns)
-    widest = next(
-        (c for c in columns if c["width"] == top and c["wraps"]),
-        next(c for c in columns if c["width"] == top),
-    )
-    return (
-        f"{at} scrolls {v['scrolls']}px sideways: "
-        + ", ".join(f"{c['name']} wraps at {c['width']}px" for c in wraps)
-        + (
-            ""
-            if widest["wraps"]
-            else f" beside {widest['name']} at {widest['width']}px"
-        )
-        + " — every column stays in reach, so what this costs the reader is the"
-        " wrapped cells' words a few to a line; an identifier in <code> breaks inside"
-        " its cell, and a shorter word in the widest column gives the rest the measure,"
-        " while hiding a column at this width takes its facts from the reader"
-    )
-
-
 def _preview_shift(at: str, v: dict) -> str:
     label = f" ({v['label']!r})" if v["label"] else ""
     control = v["control"]
@@ -948,7 +916,6 @@ _TEXT = {
         " the page's room; to set an aside beside it in the margin, keep it on the"
         ' column (page-layout.md, "Document flow")'
     ),
-    "squeezed-table": _squeezed,
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
         f"{at} draws labels below {v['threshold']}px, {v['labels']} at"

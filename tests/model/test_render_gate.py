@@ -42,8 +42,8 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
     reading at the run's narrowest. Here a spill clears between 1520px and 640px and
     returns below, so it is two runs. A clipped control is read the same way, and the
     desktop's second sample, as the page loaded, joins it: a control clipped in either
-    sample of a width is clipped at that width. A squeezed table is advice wherever
-    the sweep finds it. Two drawings that share a name are told apart by their place."""
+    sample of a width is clipped at that width. Two drawings that share a name are told
+    apart by their place."""
     widths = sorted(render_gate_readings.SWEEP_WIDTHS, reverse=True)
 
     def at(width, loaded=False):
@@ -90,20 +90,6 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
             ],
             "covered": [],
             "labels": {"threshold_px": 10, "drawings": drawings},
-            "squeezed": [
-                {
-                    "code": "squeezed-table",
-                    "at": f"<table id={place[1:]}>",
-                    "place": {"id": place[1:], "steps": []},
-                    "scrolls": width,
-                    "columns": [{"heading": None, "width": 80, "wraps": True}],
-                }
-                for place, squeezed in (
-                    ("#t", width <= 400),
-                    ("#u", 520 <= width <= 560),
-                )
-                if squeezed
-            ],
         }
 
     readings = [(width, at(width)) for width in widths]
@@ -125,11 +111,6 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
         "at 1560–1600px wide, <pre> is set 1560px past the column, out in the margin"
         '; to give it more room, mark it data-width="wide" or "available" rather than sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"'
     )
-    squeezed = render_gate_readings.squeezed_advice(readings)
-    assert [(f.code, f.at, f.widths, f.severity) for f in squeezed] == [
-        ("squeezed-table", "<table id=u>", (520, 560), "advice"),
-        ("squeezed-table", "<table id=t>", (360, 400), "advice"),
-    ]
     advice = render_gate_readings.shrunk_label_advice(readings)
     assert [
         (f.at, f.widths, f.values["labels"], f.values["words"], f.values["drawn"])
@@ -139,7 +120,7 @@ def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
         ("<svg> in <figure id=f>", (360, 800), 3, "worst", 5),
     ], advice
     assert {f.values["width"] for f in advice} == {360}
-    assert all("place" not in f.values for f in [*swept, *squeezed, *advice])
+    assert all("place" not in f.values for f in [*swept, *advice])
 
 
 def test_arrangement_changes_collapse_repeated_siblings_and_cap_entries():

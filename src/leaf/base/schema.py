@@ -603,9 +603,10 @@ USER_VIEWS_LOCK = "user-views.lock"
 DRAFTS_FILE = "drafts.json"
 DRAFTS_LOCK = "drafts.lock"
 RENDER_PROBES_DIR = "probes"
-# How long a bare address stays authorized after the last handover link (`host_key`),
-# the lifetime Jupyter gives its login cookie.
-KEY_COOKIE_MAX_AGE = 30 * 24 * 60 * 60
+# How long a bare address stays authorized after the last handover link or bare
+# document visit (`host_key`), set to the 400-day RFC 6265bis browser cap so an
+# actively used browser stays authorized.
+KEY_COOKIE_MAX_AGE = 400 * 24 * 60 * 60
 SERVICE_FILE = "service.json"
 SERVER_LOCK = "server.lock"
 WAITER_LOCK = "waiter.lock"

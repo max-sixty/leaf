@@ -272,9 +272,10 @@ def host_key() -> str:
 
     The cookie outlives the browser session (`KEY_COOKIE_MAX_AGE`), because the
     address bar no longer holds the key: a restored tab or a bookmarked bare
-    address after a restart would otherwise be refused. Each handover link renews
-    it, so the added cost is that same-host servers keep receiving the key for
-    that long after the last handover, rather than until the browser quits.
+    address after a restart would otherwise be refused. Each handover link and
+    bare `GET /` document load renews it, so the added cost is that same-host
+    servers keep receiving the key for that long after the last visit, rather
+    than until the browser quits.
 
     Minted under a lock, so two first serves racing on a fresh machine agree on
     whichever won. Each keeping its own would refuse the tabs that arrived with only

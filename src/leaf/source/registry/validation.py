@@ -136,9 +136,9 @@ def validate_layer_declarations(registry: dict, path) -> None:
 
 
 def event_clause_advice(declarations: dict, registry: dict, path) -> list[Finding]:
-    """Each `$events` clause one layer's `declarations` give for a kind of event, or
+    """Each `$events` clause one package's `declarations` give for a kind of event, or
     an answer, that the composed `registry` doesn't have: no delivery carries it, and
-    a package may be written for a newer Leaf's kind, so it advises the layer's
+    a package may be written for a newer Leaf's kind, so it advises the package's
     author, naming the file `path`."""
     declared = _instructed_kinds(registry)
     events = declarations.get("$events") or {}

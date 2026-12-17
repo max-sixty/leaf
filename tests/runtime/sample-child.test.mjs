@@ -16,7 +16,7 @@ const revoked = Proxy.revocable({}, {});
 revoked.revoke();
 const unreadable = {
   name: "Error",
-  message: "Could not read the error",
+  message: "Unreadable error",
   stack: undefined,
 };
 const cases = [

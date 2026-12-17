@@ -27,7 +27,7 @@ from render_harness import (
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     PROBE_POLL_MS,
     SERVED_TIMEOUT_MS,
     rendered,

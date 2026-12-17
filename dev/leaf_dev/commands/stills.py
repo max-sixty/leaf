@@ -86,7 +86,7 @@ from playwright.sync_api import Page, expect
 from selenium.webdriver.remote.webdriver import WebDriver
 
 from leaf.base.schema import DEFAULT_PACKAGE
-from leaf.source.render_checks import open_render_context, open_render_page
+from leaf.source.render_probes import open_render_context, open_render_page
 from leaf.source.revision_artifact import resource_type
 from leaf.source.runtime_selection import read_runtime
 from leaf_dev import ROOT, gallery, geometry

@@ -57,8 +57,8 @@
 import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
 import type {
-  ServedDraftsAnswer,
-  ServedNewsAnswer,
+  ServedDraftsResponse,
+  ServedNewsResponse,
   ServedState,
 } from "../../browser/types/contract.js";
 import { hex, type SiteManifest } from "./routing";
@@ -101,7 +101,7 @@ const draftsSchema = Schema.Struct({
   }),
 });
 type PageDrafts = typeof draftsSchema.Type;
-type StoredDrafts = ServedDraftsAnswer & Pick<PageDrafts["drafts"], "cancelled">;
+type StoredDrafts = ServedDraftsResponse & Pick<PageDrafts["drafts"], "cancelled">;
 const strictOptions = { onExcessProperty: "error" } as const;
 const decodeDigest = Schema.decodeUnknownSync(digest);
 const decodePageDrafts = Schema.decodeUnknownSync(draftsSchema, strictOptions);
@@ -477,7 +477,7 @@ export class PageStore {
     const response = rows[0];
     const headers = new Headers(JSON.parse(response.headers));
     // Served while the container is stopped, so the tab reads that its next write
-    // waits for the container to launch (`writeLaunchesAgent` in `transport/layer-client.js`).
+    // waits for the container to launch (`writeLaunchesAgent` in `transport/server-client.js`).
     headers.set("Leaf-State-Source", "durable");
     const drafts =
       path === "api/drafts" || path === "api/news" ? this.drafts(root, manifest) : null;
@@ -489,7 +489,7 @@ export class PageStore {
     }
     const body = this.body(JSON.parse(response.chunks));
     if (drafts !== null) {
-      const news = (await new Response(body).json()) as ServedNewsAnswer;
+      const news = (await new Response(body).json()) as ServedNewsResponse;
       news.drafts = { store: drafts.store, version: drafts.version };
       return Response.json(news, { headers });
     }

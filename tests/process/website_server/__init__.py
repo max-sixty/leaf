@@ -11,8 +11,8 @@ from interact_support import route_answer_error
 
 from leaf.agents.codex import accept_codex_delivery, delivery_records
 from leaf.agents.codex_state import delivery_lock_path
-from leaf.agents.delivery import read_delivery, response_addresses
-from leaf.agents.thread import post_response
+from leaf.agents.delivery import answer_addresses, read_delivery
+from leaf.agents.thread import post_answer
 from leaf.base.sessions import session_record, start_session_turn, turn_open
 from leaf.base.state import flocked
 from leaf_website import server as website_server
@@ -158,8 +158,8 @@ def answer_as_the_agent(delivery_id: str, text: str) -> None:
     """Answer each update a delivery owes as the hosted agent does during its turn:
     with Leaf's reply writer at the update's `answer.ref`, which is what
     `leaf thread reply <answer.ref> --done` calls."""
-    for address in response_addresses(read_delivery(delivery_id)):
-        post_response(address["ref"], text)
+    for address in answer_addresses(read_delivery(delivery_id)):
+        post_answer(address["ref"], text)
 
 
 class FakeCodexHarness:

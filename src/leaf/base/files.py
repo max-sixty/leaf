@@ -1,4 +1,4 @@
-"""Mutable source, immutable revisions, and public version addresses."""
+"""Saved source, immutable revisions, and stamped version addresses."""
 
 import hashlib
 import json
@@ -157,7 +157,7 @@ def revision_num(name: str) -> int:
 class _RevisionFiles(Slot):
     """The revision markers a page's `revisions/` holds, by order, kept under that
     directory's stamp. A marker appears by a link into the directory
-    (`revision_artifact.publish_artifact`), and every entry added, removed or renamed
+    (`revision_artifact.activate_artifact`), and every entry added, removed or renamed
     there moves the stamp, so a held listing is the directory's current one. A server
     answers each of a document's few hundred module requests from this listing,
     which would otherwise be a directory scan apiece."""
@@ -222,41 +222,41 @@ def require_revision(page_dir: Path) -> int:
     return revision
 
 
-def unfinished_publications(page_dir: Path, events: list) -> list[dict]:
-    """The first admitted event naming each publication whose revision marker is
-    not yet written: a publication interrupted between its prerequisite and its
+def unfinished_activations(page_dir: Path, events: list) -> list[dict]:
+    """The first admitted event naming each activation whose revision marker is
+    not yet written: an activation interrupted between its prerequisite and its
     marker (`revision_artifact`), in log order."""
-    published = set(list_revisions(page_dir))
+    written = set(list_revisions(page_dir))
     unfinished: dict[int, dict] = {}
     for event in events:
-        if event.get("publication") and event["revision"] not in published:
+        if event.get("activation") and event["revision"] not in written:
             unfinished.setdefault(event["revision"], event)
     return list(unfinished.values())
 
 
 def version_revisions(events: list) -> dict[int, int]:
-    """Public version number to the exact revision each note stamped."""
+    """Stamped version number to the exact revision each `version` event stamped."""
     return {
         event["version"]: event["revision"]
         for event in events
-        if event["kind"] == "note"
+        if event["kind"] == "version"
     }
 
 
 def stamped_version(events: list, revision: int) -> int | None:
-    """The public stamp on a revision, if it has one."""
+    """The stamp on a revision, if it has one."""
     return next(
         (
             event["version"]
             for event in events
-            if event["kind"] == "note" and event["revision"] == revision
+            if event["kind"] == "version" and event["revision"] == revision
         ),
         None,
     )
 
 
 def version_descriptors(events: list, revisions: Collection[int]) -> list[dict]:
-    """The public stamps whose note names an available immutable revision."""
+    """The stamps whose `version` event names an available immutable revision."""
     mappings = version_revisions(events)
     return [
         {
@@ -277,26 +277,26 @@ def document_descriptor(
     executable: str,
     activated_at: str,
 ) -> dict:
-    """One revision's live address, public stamp or draft label, and captured identity.
+    """One revision's live address, stamp or draft label, and captured identity.
 
     Filesystem readers supply the immutable marker and capture metadata; the log
     alone determines whether this document is a stamped version or a draft.
     A client compares the executable identity with its delivered document to
-    decide whether it needs a fresh document; a new public stamp alone does not.
+    decide whether it needs a fresh document; a new stamp alone does not.
     """
     return {
         "revision": revision,
         "version": stamped_version(events, revision),
         "url": url,
         "label": revision_labels(events, [revision])[revision],
-        # The capture decides executable identity, independently of public stamps.
+        # The capture decides executable identity, independently of stamps.
         "executable": executable,
         "activated_at": activated_at,
     }
 
 
 def revision_labels(events: list, revisions: Iterable[int]) -> dict[int, str]:
-    """Each working revision named in the public vocabulary available at that point:
+    """Each revision named by the stamps available at that point:
     its own stamp, else the newest stamp on an earlier revision.
 
     One pass over the log labels every revision, so a reading that labels them all
@@ -304,7 +304,7 @@ def revision_labels(events: list, revisions: Iterable[int]) -> dict[int, str]:
     stamps = sorted(
         (event["revision"], event["version"])
         for event in events
-        if event["kind"] == "note"
+        if event["kind"] == "version"
     )
     stamped = dict(stamps)
     # The newest version stamped on any revision up to each stamped revision.
@@ -321,8 +321,8 @@ def revision_labels(events: list, revisions: Iterable[int]) -> dict[int, str]:
     return labels
 
 
-def published_versions(page_dir: Path, events: list) -> list:
-    """Public versions whose stamp and mapped immutable revision both exist."""
+def stamped_versions(page_dir: Path, events: list) -> list:
+    """Stamped versions whose stamp and mapped immutable revision both exist."""
     return [
         item["version"]
         for item in version_descriptors(events, list_revisions(page_dir))

@@ -67,7 +67,7 @@ export async function compilerPaths(directory = root) {
     // The name an export's import map gives each runtime module (exporting.py), which
     // the script that draws the export imports by (static-export.js).
     "leaf:/runtime/*": [path.posix.relative(typeRoot, "browser/runtime/*")],
-    "/checks/*": ["../../src/leaf/source/render-checks/*"],
+    "/probes/*": ["../../src/leaf/source/render-probes/*"],
   };
   return Buffer.from(`${JSON.stringify({ compilerOptions: { paths } }, null, 2)}\n`);
 }

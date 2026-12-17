@@ -52,8 +52,8 @@ from playwright.sync_api import (
 from playwright.sync_api import Error as PlaywrightError
 
 from leaf.base.findings import Finding
-from leaf.pages.render_gate.scheme import collect_page_errors
-from leaf.source.render_checks import (
+from leaf.pages.render_check.scheme import collect_page_errors
+from leaf.source.render_probes import (
     PageNotReady,
     open_render_context,
     open_render_page,
@@ -130,7 +130,7 @@ def said(failures: list[Finding]) -> str:
     return "; ".join(map(str, failures)) or "none"
 
 
-class HttpAnswer(Protocol):
+class HttpResponse(Protocol):
     @property
     def ok(self) -> bool: ...
 
@@ -140,7 +140,7 @@ class HttpAnswer(Protocol):
     def text(self) -> str: ...
 
 
-def answered[Response: HttpAnswer](response: Response, url: str) -> Response:
+def answered[Response: HttpResponse](response: Response, url: str) -> Response:
     """Hold one API answer to being an answer, quoting what a refusal said (a Leaf
     fault's body is `{"error": "<class>: <message>"}`)."""
     if not response.ok:

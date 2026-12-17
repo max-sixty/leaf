@@ -77,14 +77,14 @@ export type {
 // (`byRenderedOrder`), which breaks ties by log order, so two threads on one paragraph
 // read in the order they were opened.
 //
-// A passage this version has rewritten falls back to the element the anchor names, which
-// is the whole point of an anchor carrying one: an id survives a rewrite that takes the
-// quote down with it, so a thread whose words are gone still belongs where it was about.
-// It reads as detached and keeps its place in the page's order, which are two true
-// things rather than one true and one lost.
+// A passage this revision has rewritten falls back to the element the anchor names,
+// which is the whole point of an anchor carrying one: an id survives a rewrite that
+// takes the quote down with it, so a thread whose words are gone still belongs where it
+// was about. It reads as detached and keeps its place in the page's order, which are
+// two true things rather than one true and one lost.
 //
 // What is left resolves nowhere on the page: a general comment, which names nowhere; an
-// anchor whose element this version no longer holds either; and an anchor in another
+// anchor whose element this revision no longer holds either; and an anchor in another
 // thread's message, such as a comment on a widget an agent's reply carries. Such a
 // message is drawn in a Leaf surface only while something shows it, and the walk itself
 // opens and closes those views, so a place there would move the thread up and down the
@@ -95,7 +95,7 @@ export type {
 // widget renders into a declared shadow root is placed inside that root, and the page's
 // order is read across those trees (`renderedOrder`, lib/shadow-tree.js), so threads
 // inside one widget keep their order among themselves. A place in no tree at all — an
-// element a version activation has replaced — is no place, which is the same answer an
+// element a revision activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
 // Each reader here takes `get` (`resolveThreadPlace`, `draftPlace`), and follows
 // through it placement, which tells each thread a change to the page's words or to the
@@ -103,7 +103,7 @@ export type {
 // reading made once passes `readAtom`.
 type Placeable = Pick<import("../../../types/domain.js").Thread, "id" | "anchor">;
 // What settled away is read whether or not a place stands, since words a decision
-// retired stand nowhere (`resolveAnchor`) until the decision is undone.
+// retired stand nowhere (`resolveAnchor`) until the decision is withdrawn.
 const pagePlace = (
   get: AtomRead,
   place: Element | null | undefined,

@@ -1,11 +1,11 @@
-"""Layer registry composition: the kernel registry and each layer's declarations
+"""Layer registry composition: the kernel registry and each package's declarations
 merged into one vocabulary, and the facts stamped into it that its readers read.
 
 Composing validates nothing; `registry.validation` does. A reader of a page reads its
 layer's vocabulary merged and stamped, and Leaf validates the vocabulary wherever it
-composes the layer's files (`layer._composition`). A layer's restatement of a kernel
+composes the layer's files (`layer._composition`). A package's restatement of a kernel
 fact is ignored (`merge_layer_declarations`), and `kernel_fact_advice` names it to
-the layer's author."""
+the package's author."""
 
 import json
 from pathlib import Path
@@ -25,27 +25,27 @@ from leaf.source.registry.contract import (
     stamp_words,
 )
 
-# The `$events` members a layer may restate; the rest are the kernel's.
+# The `$events` members a package may restate; the rest are the kernel's.
 LAYER_OWNED_EVENTS = ("handling", "answering")
 # The facts both runtimes read from the kernel registry, each whole and none from a
-# layer (`registry.kernel`): Python and the browser (`runtime/state/kernel-facts.js`) both
-# read the running Leaf's own copy, so a layer's change would reach neither.
+# package (`registry.kernel`): Python and the browser (`runtime/state/kernel-facts.js`) both
+# read the running Leaf's own copy, so a package's change would reach neither.
 KERNEL_FACTS = frozenset({"$passages", "$names", "$marks", "$authored"})
 
 
 def merge_layer_declarations(merged: dict, declarations: dict) -> None:
-    """Fold one layer's top-level registry declarations into the merge.
+    """Fold one package's top-level registry declarations into the merge.
 
     Every element declaration replaces the earlier one whole: a half-old, half-new
-    declaration is no layer's. A $ declaration holds shared layer facts, so its members merge.
+    declaration is no package's. A $ declaration holds shared layer facts, so its members merge.
     A member that is itself a map merges by its own keys:
-    $languages.paths is indexed by extension, and a layer adding `.svelte` must not
+    $languages.paths is indexed by extension, and a package adding `.svelte` must not
     silently drop every shipped extension with it. Scalar and list members replace
     whole — a names list is one statement. `$events` is the exception: every member
     but `handling` and `answering` is Leaf's fixed kernel transport contract and its
-    `protocol`, which no layer changes; so is each of `KERNEL_FACTS`, whole.
+    `protocol`, which no package changes; so is each of `KERNEL_FACTS`, whole.
 
-    Inside a map member the merge is JSON merge-patch: a later layer's value
+    Inside a map member the merge is JSON merge-patch: a later package's value
     replaces the key, a new key joins, and `null` removes one — which is the
     only way a user can take an extension off `$languages.paths` without
     restating the whole map.
@@ -73,10 +73,10 @@ def _canonical(value) -> str:
 
 
 def kernel_fact_advice(declarations: dict, path) -> list[Finding]:
-    """Each kernel fact, or `$events` member a layer may not restate, that one layer's
+    """Each kernel fact, or `$events` member a package may not restate, that one package's
     `declarations` give another value than the kernel's, naming the file `path`. The
-    merge keeps the kernel's whatever the layer says, so this advises the layer's
-    author rather than refusing the layer. Values compare as JSON, so that `true` or
+    merge keeps the kernel's whatever the package says, so this advises the package's
+    author rather than refusing the package. Values compare as JSON, so that `true` or
     `1.0` is not taken for a protocol of 1."""
     kernel = kernel_registry()
     found = [
@@ -130,7 +130,7 @@ def stamp_composition(registry: dict) -> dict:
     author reading the entry read.
 
     Each composition that ends in a vocabulary stamps it, `page init`'s layer and a
-    page's own declarations over it, overwriting whatever a layer declared under
+    page's own declarations over it, overwriting whatever a package declared under
     these names. A reader's composition stamps a vocabulary its process hasn't
     validated (`layer.compose_vocabulary`), so a registry a package broke after
     `page init` may fail here instead of being refused as invalid.

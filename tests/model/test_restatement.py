@@ -41,7 +41,7 @@ def picked(*options: str, answered: bool) -> dict:
     return {
         "kind": "action",
         "widget": "choice",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": list(options)},
         "answered": answered,
     }
@@ -50,7 +50,7 @@ def picked(*options: str, answered: bool) -> dict:
 DONE_PRESS = {
     "kind": "action",
     "widget": "choice",
-    "action": "answer",
+    "verb": "answer",
     "detail": {},
     "answered": True,
 }
@@ -59,7 +59,7 @@ DONE_PRESS = {
 def rewrote(*ids: str) -> dict:
     """The note of the version at revision 2, which rewrote `ids`."""
     return {
-        "kind": "note",
+        "kind": "version",
         "author": "agent",
         "version": 1,
         "revision": 2,

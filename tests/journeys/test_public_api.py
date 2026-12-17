@@ -9,9 +9,9 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page, resized, scroll_settled
 
-from leaf.pages.render_gate.version import _render_page
-from leaf.pages.render_gate.widget_quality import widget_findings
-from leaf.source.render_checks import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
+from leaf.pages.render_check.version import _render_page
+from leaf.pages.render_check.widget_quality import widget_findings
+from leaf.source.render_probes import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
 from leaf.source.revision_artifact import read_artifact
 
 

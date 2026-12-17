@@ -18,7 +18,7 @@ from render_harness import (
     scroll_settled,
 )
 
-from leaf.source.render_checks import PROBE_POLL_MS, rendered, wait_until_ready
+from leaf.source.render_probes import PROBE_POLL_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed

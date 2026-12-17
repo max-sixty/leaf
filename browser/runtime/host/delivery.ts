@@ -18,18 +18,18 @@ import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { isReaction } from "../state/thread/model.js";
 import {
-  LayerClient,
+  ServerClient,
   completeState,
   heldReading,
   type CompletedState,
-  type LayerClientService,
-  type StateAnswer,
-} from "../transport/layer-client.js";
+  type ServerClientService,
+  type StateResponse,
+} from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 import type { Command, Event } from "../../types/domain.js";
-import type { BrowserCommand, ServedEventAnswer } from "../../types/contract.js";
+import type { BrowserCommand, ServedEventResponse } from "../../types/contract.js";
 import type { DeliveryHandle, createPendingLedger } from "../records/pending/state.js";
 
 const RETRY_MS = 2000;
@@ -53,18 +53,18 @@ const eventKindWord = (event: Command) => {
   }
 };
 
-type EventAnswer = ServedEventAnswer & { state?: StateAnswer };
+type EventResponse = ServedEventResponse & { state?: StateResponse };
 // What an /api/event answer says, read the same way by both senders: accepted, with
 // the state that shows the event, or refused for good (`final`, event_endpoint.py).
 // An answer that is neither is incomplete.
 const acceptedAnswer = (
   response: Response,
-  answer: EventAnswer,
-): answer is Extract<EventAnswer, { ok: true }> =>
+  answer: EventResponse,
+): answer is Extract<EventResponse, { ok: true }> =>
   response.ok && "state" in answer && !("final" in answer);
 const refusedAnswer = (
-  answer: EventAnswer,
-): answer is Extract<EventAnswer, { final: true }> => "final" in answer;
+  answer: EventResponse,
+): answer is Extract<EventResponse, { final: true }> => "final" in answer;
 type State = CompletedState;
 type Entry = DeliveryHandle;
 type ApplyState = (state: State) => Promise<unknown>;
@@ -78,7 +78,7 @@ type Ledger = ReturnType<typeof createPendingLedger>;
 const applyAnswerState = (
   apply: ApplyState,
   state: State,
-  reportCarried: LayerClientService["reportCarried"],
+  reportCarried: ServerClientService["reportCarried"],
 ) => apply(state).catch((error) => reportCarried(error, "state in event response"));
 
 export type DeliveryOptions = Readonly<{
@@ -106,11 +106,11 @@ function createDelivery({
   applyAcceptedState,
   settleRejected,
   settlementChanged,
-  layerClient,
+  serverClient,
   errors,
   runDrain,
 }: DeliveryOptions & {
-  layerClient: LayerClientService;
+  serverClient: ServerClientService;
   errors: ErrorsService;
   runDrain: (
     effect: Effect.Effect<void, never, never>,
@@ -129,7 +129,7 @@ function createDelivery({
       const kind = eventKindWord(event);
       const outcome =
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
-      const answered = yield* layerClient.postEventEffect(event, held).pipe(
+      const answered = yield* serverClient.postEventEffect(event, held).pipe(
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
           Effect.sync(() => {
@@ -153,7 +153,7 @@ function createDelivery({
         retrying(`${capitalized(kind)} not through yet — trying again…`);
         return yield* new DeliveryRetry({});
       }
-      const answer: EventAnswer = decoded.answer;
+      const answer: EventResponse = decoded.answer;
       if (acceptedAnswer(response, answer)) {
         // An accepted answer settles this gesture only once its state holds the receipt:
         // the logged event that carries its attempt.
@@ -167,7 +167,7 @@ function createDelivery({
             application: applyAnswerState(
               applyAcceptedState,
               state,
-              layerClient.reportCarried,
+              serverClient.reportCarried,
             ),
           };
       }
@@ -178,7 +178,7 @@ function createDelivery({
         return {
           accepted: null,
           ...(answer.state ? { state: completeState(answer.state, held) } : {}),
-          refusal: `Couldn't ${event.kind === "undo" ? "undo" : `save the ${kind}`} — ${answer.error || "it was refused"}`,
+          refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${answer.error || "it was refused"}`,
         };
       }
       retrying(`${capitalized(kind)} not through yet — trying again…`);
@@ -235,7 +235,7 @@ function createDelivery({
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            layerClient.reportCarried(error, "event settlement");
+            serverClient.reportCarried(error, "event settlement");
             return dependents;
           }),
         ),
@@ -307,24 +307,24 @@ function createDelivery({
 async function deliverBookkeeping(
   event: BrowserCommand,
   applyState: ApplyState,
-  layerClient: LayerClientService,
+  serverClient: ServerClientService,
 ): Promise<"accepted" | "refused" | "unreached"> {
   const held = heldReading();
   let answered;
   try {
-    answered = await layerClient.postEvent(event, held);
+    answered = await serverClient.postEvent(event, held);
   } catch {
     return "unreached";
   }
   if (!answered || answered.response.status === 503 || "error" in answered.decoded)
     return "unreached";
   const { response } = answered;
-  const answer: EventAnswer = answered.decoded.answer;
+  const answer: EventResponse = answered.decoded.answer;
   if (answer.state)
     await applyAnswerState(
       applyState,
       completeState(answer.state, held),
-      layerClient.reportCarried,
+      serverClient.reportCarried,
     );
   return acceptedAnswer(response, answer)
     ? "accepted"
@@ -340,12 +340,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
     Layer.effect(
       Delivery,
       Effect.gen(function* () {
-        const layerClient = yield* LayerClient;
+        const serverClient = yield* ServerClient;
         const errors = yield* Errors;
         const runDrain = yield* FiberHandle.makeRuntime<never, never, void>();
         const { drain, drainEffect } = createDelivery({
           ...options,
-          layerClient,
+          serverClient,
           errors,
           runDrain,
         });
@@ -353,7 +353,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           drain,
           drainEffect,
           deliverBookkeeping: (event, applyState) =>
-            deliverBookkeeping(event, applyState, layerClient),
+            deliverBookkeeping(event, applyState, serverClient),
         };
       }),
     );

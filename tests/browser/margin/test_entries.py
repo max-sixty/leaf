@@ -1,5 +1,5 @@
 """How each margin entry is drawn, labelled and kept through repaints. The bounds on a
-repaint's work are held on the corpus (`journeys/test_render_gate.py`), and the feature
+repaint's work are held on the corpus (`journeys/test_render_check.py`), and the feature
 gallery's margin atlas is read on the gallery's one journey
 (`journeys/test_render_navigation.py`)."""
 
@@ -31,7 +31,7 @@ from browser.margin import (
 )
 from browser.threads import append_agent_reply, open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -613,12 +613,13 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_focus_asked_as_a_target_moves_outranks_following_the_entry(
-    request, serve, engine
-):
+def test_a_focus_asked_as_a_target_moves_lands_where_it_asks(request, serve, engine):
     """A contributor that moves its entries' target between the page and a thread, keeps
     the entry the user is on and asks for another puts the user where it asked, whichever
-    way the target moves."""
+    way the target moves. The order the two land in gives this end even without the ask
+    outranking the entry's own control (`owedPlace`); the panel leaving the user to the
+    ask, which that rule decides, is
+    `test_a_press_on_a_message_widget_s_control_lands_only_where_it_asks`."""
     page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
     open_movers(page, serve)
     page.evaluate("() => { window.lfMoverAlso = true; window.lfMover('page'); }")
@@ -883,7 +884,7 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "packing",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "map", "value": "ready", "rank": "z"},
         },
     )

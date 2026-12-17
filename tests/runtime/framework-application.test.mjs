@@ -124,7 +124,7 @@ const coordinate = ["choice", "choice", "decide"];
 const action = (attempt, outcome = "accept") => ({
   kind: "action",
   widget: "choice",
-  action: "decide",
+  verb: "decide",
   detail: { outcome },
   revision: 1,
   attempt,
@@ -152,13 +152,13 @@ const state = (taken, events = [], changes = {}) =>
                     state: event.meaning?.state ?? definition("lf-choice", spec),
                   },
                 },
-                coordinate: [event.widget, event.widget, event.action],
+                coordinate: [event.widget, event.widget, event.verb],
                 spec,
                 scope: "page",
-                value: event.action,
+                value: event.verb,
                 restated: [],
                 rank: null,
-                stands: true,
+                in_force: true,
               })),
               actions: events.map((event) => event.id),
               desired: events.slice(-1).map((event) => event.id),
@@ -291,7 +291,7 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   assert.equal(app.peek().unresolved.length, 2);
   assert.throws(() => app.peek().effective.widgets.set("wrong", {}), TypeError);
   assert.throws(() => {
-    app.peek().unresolved[1].event.action = "other";
+    app.peek().unresolved[1].event.verb = "other";
   }, TypeError);
   app.refuse("later");
   assert.equal(decision(app), "accept");
@@ -794,7 +794,7 @@ test("an answer concerns the thread it resolves from the reading that logs it", 
     {
       kind: "action",
       widget: "sug-refill",
-      action: "decide",
+      verb: "decide",
       detail: { outcome: "accept" },
       revision: 1,
       attempt: "accept",
@@ -1605,7 +1605,7 @@ test("an unsettled report supplies desired widget state", () => {
   const report = {
     kind: "report",
     widget: source.id,
-    action: "preview",
+    verb: "preview",
     detail: { value: "reported" },
     revision: 1,
     id: "report-1",
@@ -1627,7 +1627,7 @@ test("an unsettled report supplies desired widget state", () => {
         value: "reported",
         restated: [],
         rank: null,
-        stands: false,
+        in_force: false,
       },
     ],
     actions: [],
@@ -1879,7 +1879,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     );
     const accepted = {
       ...action("empty-answer"),
-      action: "answer",
+      verb: "answer",
       detail: {},
       id: "e1",
       seq: 1,
@@ -2046,7 +2046,7 @@ test("unchanged selection republishes when a move changes its members", () => {
     {
       kind: "action",
       widget: "manifest",
-      action: "move",
+      verb: "move",
       detail: { unit: "cargo", value: "south", rank: "1" },
       revision: 1,
       attempt: "move",
@@ -2106,7 +2106,7 @@ test("parent memberships include flat creations until undone", () => {
       kind: "action",
       revision: 1,
       widget: "tray",
-      action: "sow",
+      verb: "sow",
       detail: { seed: "elm", label: "Elm" },
       attempt: "sow-elm",
     },

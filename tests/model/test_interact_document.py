@@ -51,11 +51,11 @@ from interact_support import (
     model_layer,
     obligations_on_user,
     open_todos,
-    publish,
     read_page_data,
     refused_on,
     response_reference,
     stamp,
+    stamp_version,
     state_json,
     vendored_at_another_protocol,
     with_modules,
@@ -76,9 +76,9 @@ from leaf.commands import agent_state as agent_state_model
 from leaf.log import event_log as events_model
 from leaf.log import projection as projection_model
 from leaf.records import page_data as page_data_model
-from leaf.records import publishing as publishing_model
 from leaf.records import reports as reports_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import stamping as stamping_model
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.documents import message_markup_findings
 from leaf.records.authored_checks.source import check_source
@@ -131,14 +131,14 @@ def test_stamp_installs_or_restores_complete_authored_inputs_before_activation(
             '<script type="module" src="/page/b.js"></script></head>',
         )
     )
-    publishing_model.cmd_stamp(page_dir, "Original")
-    previous = publishing_model.authored_files(page_dir / "index.html", authored)
+    stamping_model.cmd_stamp(page_dir, "Original")
+    previous = stamping_model.authored_files(page_dir / "index.html", authored)
     expected = state_json(page_dir)["source"]["digest"]
     first = files_model.latest_revision(page_dir)
     log = (page_dir / "events.jsonl").read_bytes()
     candidate = tmp_path / "candidate"
     (candidate / "page").mkdir(parents=True)
-    publishing_model.write_authored_files(candidate, previous, {})
+    stamping_model.write_authored_files(candidate, previous, {})
     (candidate / "page/a.js").write_text("export const a = 2;")
     (candidate / "page/b.js").write_text("import './missing.js';")
     reached = threading.Event()
@@ -156,7 +156,7 @@ def test_stamp_installs_or_restores_complete_authored_inputs_before_activation(
     blocked = lock_contention(monkeypatch, page_dir / "events.jsonl")
     with ThreadPoolExecutor(max_workers=2) as executor:
         replacing = executor.submit(
-            publishing_model.cmd_stamp,
+            stamping_model.cmd_stamp,
             page_dir,
             "Candidate",
             replace=(candidate, expected),
@@ -173,13 +173,11 @@ def test_stamp_installs_or_restores_complete_authored_inputs_before_activation(
             replacing.result(timeout=STATED_TIMEOUT)
         activated = activating.result(timeout=STATED_TIMEOUT)
     assert activated.revision == first and not activated.created
-    assert (
-        publishing_model.authored_files(page_dir / "index.html", authored) == previous
-    )
+    assert stamping_model.authored_files(page_dir / "index.html", authored) == previous
     assert (page_dir / "events.jsonl").read_bytes() == log
 
     (candidate / "page/b.js").write_text("export const b = 2;")
-    publishing_model.cmd_stamp(page_dir, "Complete", replace=(candidate, expected))
+    stamping_model.cmd_stamp(page_dir, "Complete", replace=(candidate, expected))
     value_2 = files_model.latest_revision(page_dir)
     assert value_2 is not None
     assert first is not None
@@ -189,7 +187,7 @@ def test_stamp_installs_or_restores_complete_authored_inputs_before_activation(
         "/page/a.js"
     ].data == (b"export const a = 1;")
     with pytest.raises(Refused, match="authored inputs changed"):
-        publishing_model.cmd_stamp(page_dir, "Stale", replace=(candidate, expected))
+        stamping_model.cmd_stamp(page_dir, "Stale", replace=(candidate, expected))
 
 
 def test_page_state_digest_guards_the_complete_authored_tree(page_dir, tmp_path):
@@ -914,7 +912,7 @@ def test_undoing_one_cards_move_leaves_the_other_cards_order(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", _board(cards, []) + "</main>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     moved = [
         append_command(
             page_dir,
@@ -923,7 +921,7 @@ def test_undoing_one_cards_move_leaves_the_other_cards_order(page_dir):
                 "author": "user",
                 "revision": 1,
                 "widget": "b1",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": card, "value": "c-todo", "rank": rank},
             },
         )
@@ -1047,7 +1045,7 @@ def _move(page_dir, card, to, rank, revision=1):
             "author": "user",
             "revision": revision,
             "widget": "b1",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": card, "value": to, "rank": rank},
         },
     )
@@ -1057,7 +1055,7 @@ def _drop_x_between_a_and_b(page_dir):
     """v1 has todo `a b c` and x in done; the user drops x between a and b, at the
     rank lf-board computes between their authored ranks."""
     _write_board(page_dir, "abc", "x")
-    publish(page_dir)
+    stamp_version(page_dir)
     move = _move(page_dir, "x", "c-todo", "1i")
     assert _todo_order(page_dir) == ["a", "x", "b", "c"]
     return move
@@ -1068,11 +1066,11 @@ def test_a_version_that_adds_cards_beside_a_move_leaves_it_in_force(page_dir):
     writing the moved card there, hasn't written the move: the card stays where the
     user put it, and the user can still take the move back."""
     _write_board(page_dir, "abc")
-    publish(page_dir)
+    stamp_version(page_dir)
     move = _move(page_dir, "a", "c-done", "i")
     _write_board(page_dir, "abc", "n")
     assert check(page_dir).exit_code == 0, check(page_dir).output
-    publish(page_dir)
+    stamp_version(page_dir)
     order = folded(page_dir)
     assert "a" in order["c-done"] and order["c-todo"] == ["b", "c"]
     append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
@@ -1083,13 +1081,13 @@ def test_a_version_that_adds_cards_beside_a_reorder_leaves_it_in_force(page_dir)
     """A card moved up its own column stays there while a version only adds or
     removes other cards, keeping the order of those the move's revision listed."""
     _write_board(page_dir, "abc")
-    publish(page_dir)
+    stamp_version(page_dir)
     _move(page_dir, "c", "c-todo", "0i")
     _write_board(page_dir, "abcn")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["c", "a", "b", "n"]
     _write_board(page_dir, "bcn")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["c", "b", "n"]
 
 
@@ -1101,10 +1099,10 @@ def test_a_moved_card_with_no_unmoved_card_above_it_stays_first(page_dir):
     """The user moved d to the top. A version that swaps a and b and leaves d last
     keeps d first, and the user can still take the move back."""
     _write_board(page_dir, "abcd")
-    publish(page_dir)
+    stamp_version(page_dir)
     move = _move(page_dir, "d", "c-todo", "0i")
     _write_board(page_dir, "bacd")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["d", "b", "a", "c"]
     _undo(page_dir, move)
     assert _todo_order(page_dir) == ["b", "a", "c", "d"]
@@ -1116,10 +1114,10 @@ def test_a_moved_card_stays_right_after_the_card_above_it(page_dir):
     after c: x stays right after a, ahead of c."""
     _drop_x_between_a_and_b(page_dir)
     _write_board(page_dir, "naxbc")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
     _write_board(page_dir, "nacxb")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["n", "a", "x", "c", "b"]
 
 
@@ -1127,12 +1125,12 @@ def test_cards_moved_into_one_gap_keep_their_order(page_dir):
     """The user dropped e right after a, then d right after e. A version that writes
     e in and leaves d last keeps d right after e."""
     _write_board(page_dir, "abcde")
-    publish(page_dir)
+    stamp_version(page_dir)
     _move(page_dir, "e", "c-todo", "1i")
     _move(page_dir, "d", "c-todo", "1r")
     assert _todo_order(page_dir) == ["a", "e", "d", "b", "c"]
     _write_board(page_dir, "aebcd")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["a", "e", "d", "b", "c"]
 
 
@@ -1143,7 +1141,7 @@ def test_undo_reveals_a_hidden_move_where_the_user_left_it(page_dir):
     _drop_x_between_a_and_b(page_dir)
     move = _move(page_dir, "x", "c-todo", "4")
     _write_board(page_dir, "nabc", "x")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["n", "a", "b", "c", "x"]
     _undo(page_dir, move)
     assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
@@ -1153,11 +1151,11 @@ def test_undo_withdraws_one_move_and_leaves_the_other_cards(page_dir):
     """The user moved a after b, then b back between a and c. A version writes the
     column as a c b. Undoing b's move withdraws it, and a stays above c."""
     _write_board(page_dir, "abc")
-    publish(page_dir)
+    stamp_version(page_dir)
     _move(page_dir, "a", "c-todo", "2i")
     move = _move(page_dir, "b", "c-todo", "2r")
     _write_board(page_dir, "acb")
-    publish(page_dir)
+    stamp_version(page_dir)
     _undo(page_dir, move)
     assert _todo_order(page_dir) == ["a", "c", "b"]
 
@@ -1166,14 +1164,14 @@ def test_a_version_that_leaves_the_column_alone_keeps_the_users_order(page_dir):
     """The user moved a between b and c, then c between b and a. A version that
     changes only the heading leaves the column as the user arranged it."""
     _write_board(page_dir, "abc")
-    publish(page_dir)
+    stamp_version(page_dir)
     _move(page_dir, "a", "c-todo", "2i")
     _move(page_dir, "c", "c-todo", "29")
     assert _todo_order(page_dir) == ["b", "c", "a"]
     (page_dir / "index.html").write_text(
         (page_dir / "index.html").read_text().replace("<h2>Plan</h2>", "<h2>Plans</h2>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["b", "c", "a"]
 
 
@@ -1193,9 +1191,9 @@ def test_a_column_a_version_drops_and_restores_keeps_its_moves(page_dir):
             "</lf-column></lf-board></main>",
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     _write_board(page_dir, "abc", "x")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["a", "x", "b", "c"]
 
 
@@ -1206,9 +1204,9 @@ def test_a_drop_made_before_its_column_was_translated_is_refused(page_dir):
     door refuses it."""
     _drop_x_between_a_and_b(page_dir)
     _write_board(page_dir, "nabc", "x")
-    publish(page_dir)
+    stamp_version(page_dir)
     _write_board(page_dir, "abc", "x")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["a", "x", "b", "c"]
     with pytest.raises(events_model.EventRefused) as refused:
         _move(page_dir, "c", "c-todo", "19")
@@ -1219,7 +1217,7 @@ def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch
     """The user dropped x right after a. `page check --render` on a source that
     adds n above shows x right after a, as publishing that source then does: the
     check serves the candidate with the ranks putting it live translates."""
-    from leaf.pages.render_gate import command as render_command
+    from leaf.pages.render_check import command as render_command
     from leaf.pages.validation.command import check_page
 
     class Served(Exception):
@@ -1244,7 +1242,7 @@ def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch
         projection_model.AuthoredOrders.read(page.reading),
         page.projection,
     )["c-todo"]
-    publish(page_dir)
+    stamp_version(page_dir)
     assert shown == _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
 
 
@@ -1283,12 +1281,12 @@ def test_a_version_that_copies_the_board_shows_it_unchanged(page_dir):
     """The user moved a between b and c, then b to the end, so the board reads
     a c b. A version that writes exactly that shows it unchanged."""
     _write_board(page_dir, "abc")
-    publish(page_dir)
+    stamp_version(page_dir)
     _move(page_dir, "a", "c-todo", "2i")
     _move(page_dir, "b", "c-todo", "4")
     assert _todo_order(page_dir) == ["a", "c", "b"]
     _write_board(page_dir, "acb")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["a", "c", "b"]
 
 
@@ -1315,9 +1313,9 @@ def test_a_move_on_a_replaced_revision_lands_only_where_its_column_held(page_dir
     column, so the door refuses that move, with words for the user apart from the
     reason. A newer revision that left the column alone takes it."""
     _write_board(page_dir, "abc", "x")
-    publish(page_dir)
+    stamp_version(page_dir)
     _write_board(page_dir, "nabc", "x")
-    publish(page_dir)
+    stamp_version(page_dir)
     with pytest.raises(events_model.EventRefused) as refused:
         _move(page_dir, "x", "c-todo", "1i")
     stale = refused_on(refused.value)
@@ -1329,7 +1327,7 @@ def test_a_move_on_a_replaced_revision_lands_only_where_its_column_held(page_dir
     (page_dir / "index.html").write_text(
         (page_dir / "index.html").read_text().replace("<h2>Plan</h2>", "<h2>Plans</h2>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     _move(page_dir, "b", "c-done", "i", revision=2)
     assert _todo_order(page_dir) == ["n", "a", "x", "c"]
 
@@ -1358,7 +1356,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
         + '<p id="explanation"><strong>Keep</strong> <em>spaces</em>.</p></main>',
     )
     (page_dir / "index.html").write_text(markup)
-    publish(page_dir)
+    stamp_version(page_dir)
     actions = [
         ("g1", "add", {"option": "o-user", "text": "Try a canary."}),
         ("g1", "choose", {"value": ["o-user"]}),
@@ -1382,7 +1380,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
                 "author": "user",
                 "revision": 1,
                 "widget": widget,
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 **({} if word is None else {"answered": word}),
             },
@@ -1392,7 +1390,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
     active = page_dir / state["active"]["file"]
     assert active.read_text() == markup
     assert sorted(
-        (e["widget"], e["action"], json.dumps(e["detail"])) for e in state["state"]
+        (e["widget"], e["verb"], json.dumps(e["detail"])) for e in state["state"]
     ) == sorted((w, a, json.dumps(d)) for w, a, d in actions)
     assert folded(page_dir)["c-done"] == ["card-x", "card-y"]
 
@@ -1410,7 +1408,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
         "<strong>Preserve</strong>"
         in (page_dir / revised["active"]["file"]).read_text()
     )
-    assert {(e["widget"], e["action"]) for e in revised["state"]} >= {
+    assert {(e["widget"], e["verb"]) for e in revised["state"]} >= {
         ("g1", "choose"),
         ("summary", "edit"),
     }
@@ -1514,7 +1512,7 @@ def test_sample_templates_bind_the_parents_producer_sources(page_dir):
             "</template></lf-sample>",
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     page_data_model.cmd_data_set(page_dir, "builds", ["passing"])
     state = state_json(page_dir)
     assert read_page_data(page_dir)["sources"]["builds"]["value"] == ["passing"]
@@ -1531,7 +1529,7 @@ def test_sample_templates_bind_the_parents_producer_sources(page_dir):
 
 def test_thread_read_reads_message_construction(page_dir):
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
         {
@@ -1548,7 +1546,7 @@ def test_thread_read_reads_message_construction(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "route",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["second"]},
             "answered": True,
         },
@@ -1595,7 +1593,7 @@ def test_thread_read_reads_message_construction(page_dir):
 def test_version_descriptors_select_only_available_stamped_revisions():
     """Public history orders stamps and excludes a note whose revision is absent."""
     events = [
-        {"kind": "note", "version": revision, "revision": revision}
+        {"kind": "version", "version": revision, "revision": revision}
         for revision in (4, 2, 3, 1)
     ]
     assert files_model.version_descriptors(events, {1, 2, 3}) == [
@@ -2243,7 +2241,7 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
     assert refused_on(result.stdout).values["operation"] == "reply"
     assert events_model.read_events(page_dir) == before
     assert files_model.list_revisions(page_dir) == revisions
-    assert "c1" in delivery_model.current_responses(page_dir, before)
+    assert "c1" in delivery_model.current_answers(page_dir, before)
 
 
 def test_response_reference_selects_one_of_several_obligations(page_dir):
@@ -2295,7 +2293,7 @@ def test_response_reference_selects_one_of_several_obligations(page_dir):
     assert reply["responds"] == "c2"
 
 
-def test_response_address_survives_its_delivery_turn_closing(page_dir):
+def test_answer_address_survives_its_delivery_turn_closing(page_dir):
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "update it"},
@@ -2336,7 +2334,7 @@ def test_a_cli_write_is_admitted_through_the_browser_door(page_dir):
     whose gate is the record contract alone, and a report whose gate belongs to
     `event_contracts`. Both are refused in the writer's own voice.
     """
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "agent", "revision": 1, "text": "?"},
@@ -2355,7 +2353,7 @@ def test_a_cli_write_is_admitted_through_the_browser_door(page_dir):
     }
 
     assert [event["kind"] for event in events_model.read_events(page_dir)] == [
-        "note",
+        "version",
         "comment",
     ]
 
@@ -2492,7 +2490,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     pick = append_command(
         page_dir,
         {
@@ -2500,7 +2498,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
             "author": "user",
             "revision": files_model.latest_revision(page_dir),
             "widget": "g1",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-shim"]},
             "answered": True,
         },
@@ -2517,7 +2515,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         assert narrowed.exit_code == 0, narrowed.output
         reading = json.loads(narrowed.output)
         assert reading["widget"]["id"] == widget
-        assert [(r["widget"], r["action"]) for r in reading["state"]] == [
+        assert [(r["widget"], r["verb"]) for r in reading["state"]] == [
             ("g1", "choose")
         ]
     paged = run("page", "state", "g1", "--after", "1")
@@ -2547,7 +2545,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
             "author": "user",
             "revision": files_model.latest_revision(page_dir),
             "widget": "t-store",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["t-sqlite"]},
             "answered": True,
         },
@@ -2601,7 +2599,7 @@ def test_report_validates_at_the_door_and_stamps_identity(page_dir, monkeypatch)
     draft_report = _report(page_dir, "t-parser", "status", "value=review")
     assert draft_report.exit_code == 0, draft_report.output
 
-    publish(page_dir)
+    stamp_version(page_dir)
     reports_before = len(
         [
             event
@@ -2642,28 +2640,28 @@ def test_report_validates_at_the_door_and_stamps_identity(page_dir, monkeypatch)
     event: dict = events_model.read_events(page_dir)[-1]
     assert event["kind"] == "report" and event["author"] == "agent"
     assert (event["agent"], event["session"]) == ("Indexer", "worker-1")
-    assert event["widget"] == "t-parser" and event["action"] == "status"
+    assert event["widget"] == "t-parser" and event["verb"] == "status"
     assert event["detail"] == {"value": "review"} and event["revision"] == 1
 
     # A call prints the event it appended, whose coordinate is the one it moved.
     named = leaf("page", "report", page_dir, "t-parser", "status", "value=done")
     assert named.exit_code == 0, named.output
     printed = json.loads(named.output)
-    assert (printed["widget"], printed["action"]) == ("t-parser", "status")
+    assert (printed["widget"], printed["verb"]) == ("t-parser", "status")
     assert printed == events_model.read_events(page_dir)[-1]
 
 
 def test_stamp_and_report_choose_one_log_order(page_dir, monkeypatch):
     """Report revisioning and stamp-note calculation are one transaction each."""
     _tasks_version(page_dir, "active")
-    publish(page_dir)
+    stamp_version(page_dir)
     _tasks_version(page_dir, "review")
     at_commit = threading.Event()
     resume = threading.Event()
     original_append_record = transaction_model.PageTransaction._append_record
 
     def held_append_record(page, event):
-        if event.get("kind") == "note" and event.get("version") == 2:
+        if event.get("kind") == "version" and event.get("version") == 2:
             at_commit.set()
             assert resume.wait(timeout=STATED_TIMEOUT), (
                 "the report did not enter the publish gap"
@@ -2674,7 +2672,7 @@ def test_stamp_and_report_choose_one_log_order(page_dir, monkeypatch):
         transaction_model.PageTransaction, "_append_record", held_append_record
     )
     with ThreadPoolExecutor(max_workers=2) as executor:
-        publishing = executor.submit(publishing_model.cmd_stamp, page_dir, "absorb")
+        publishing = executor.submit(stamping_model.cmd_stamp, page_dir, "absorb")
         assert at_commit.wait(timeout=STATED_TIMEOUT), (
             "publish never reached its note commit"
         )
@@ -2701,7 +2699,7 @@ def test_stamp_and_report_choose_one_log_order(page_dir, monkeypatch):
 
     events = events_model.read_events(page_dir)
     report = [event for event in events if event["kind"] == "report"][-1]
-    note = [event for event in events if event["kind"] == "note"][-1]
+    note = [event for event in events if event["kind"] == "version"][-1]
     assert serialized, "publish calculated mutable log state outside its transaction"
     assert note["version"] == 2 and "settles" not in note
     assert report["revision"] == 2
@@ -2711,18 +2709,18 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
     monkeypatch, page_dir
 ):
     """The tab's state read activates a save without waiting on a stamp's check of
-    it, and a user's action can land meanwhile (`publishing` header). The stamp
+    it, and a user's action can land meanwhile (`stamping` header). The stamp
     then checks again against the log and revisions it publishes onto: it names
     the revision the read activated rather than publishing the source twice."""
     html = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     (page_dir / "index.html").write_text(html)
-    publish(page_dir)
+    stamp_version(page_dir)
     (page_dir / "index.html").write_text(
         html.replace("<title>t</title>", "<title>next</title>")
     )
     entered = threading.Event()
     release = threading.Event()
-    original = publishing_model.check_source
+    original = stamping_model.check_source
 
     def paused_check(*args, **kwargs):
         checked = original(*args, **kwargs)
@@ -2731,12 +2729,12 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
             assert release.wait(STATED_TIMEOUT), "the stamp's check was never released"
         return checked
 
-    monkeypatch.setattr(publishing_model, "check_source", paused_check)
+    monkeypatch.setattr(stamping_model, "check_source", paused_check)
     failures = []
 
     def run_stamp():
         try:
-            publishing_model.cmd_stamp(page_dir, "next")
+            stamping_model.cmd_stamp(page_dir, "next")
         except (AssertionError, Refused) as error:  # surface thread failures here
             failures.append(error)
 
@@ -2745,7 +2743,7 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
         "author": "user",
         "revision": 1,
         "widget": "choice",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["flag-first"]},
         "answered": True,
     }
@@ -2773,23 +2771,23 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
     ordered = [
         (event["kind"], event.get("version"), event.get("revision"))
         for event in events_model.read_events(page_dir)
-        if event["kind"] in {"note", "action"}
+        if event["kind"] in {"version", "action"}
     ]
     assert ordered == [
-        ("note", 1, 1),
+        ("version", 1, 1),
         ("action", None, 1),
-        ("note", 2, 2),
+        ("version", 2, 2),
     ]
 
 
 def test_stamp_checks_events_that_arrive_as_it_reads_the_log(monkeypatch, page_dir):
     """The checked source cannot take an id a concurrently admitted message owns."""
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", '<p id="arriving-message">New paragraph.</p></main>')
     )
-    original = publishing_model.read_events
+    original = stamping_model.read_events
     arrived = False
 
     def read_then_append(path):
@@ -2808,10 +2806,12 @@ def test_stamp_checks_events_that_arrive_as_it_reads_the_log(monkeypatch, page_d
             )
         return events
 
-    monkeypatch.setattr(publishing_model, "read_events", read_then_append)
+    monkeypatch.setattr(stamping_model, "read_events", read_then_append)
     with pytest.raises(Refused, match="arriving-message"):
-        publishing_model.cmd_stamp(page_dir, "next")
-    assert len([event for event in original(page_dir) if event["kind"] == "note"]) == 1
+        stamping_model.cmd_stamp(page_dir, "next")
+    assert (
+        len([event for event in original(page_dir) if event["kind"] == "version"]) == 1
+    )
 
 
 def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page_dir):
@@ -2819,16 +2819,16 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
     still gets its stamp: the last check runs under the transaction."""
     html = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     (page_dir / "index.html").write_text(html)
-    publish(page_dir)
+    stamp_version(page_dir)
     (page_dir / "index.html").write_text(
         html.replace("<title>t</title>", "<title>next</title>")
     )
-    original = publishing_model.check_source
+    original = stamping_model.check_source
     moved = []
 
     def moving_check(*args, **kwargs):
         checked = original(*args, **kwargs)
-        if len(moved) < publishing_model.UNLOCKED_CHECKS:
+        if len(moved) < stamping_model.UNLOCKED_CHECKS:
             moved.append(
                 append_command(
                     page_dir,
@@ -2837,7 +2837,7 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
                         "author": "user",
                         "revision": 1,
                         "widget": "choice",
-                        "action": "choose",
+                        "verb": "choose",
                         "detail": {"value": ["flag-first"]},
                         "answered": True,
                     },
@@ -2845,8 +2845,8 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
             )
         return checked
 
-    monkeypatch.setattr(publishing_model, "check_source", moving_check)
-    note = publishing_model.cmd_stamp(page_dir, "next")
+    monkeypatch.setattr(stamping_model, "check_source", moving_check)
+    note = stamping_model.cmd_stamp(page_dir, "next")
 
     assert (note["version"], note["revision"]) == (2, 2)
     assert note["seq"] > max(action["seq"] for action in moved)
@@ -2861,7 +2861,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + opts)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     state = state_json(page_dir)
     assert state["versions"] == [
         {"version": 1, "revision": 1, "url": "/versions/v1.html"}
@@ -2896,7 +2896,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "g1",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-shim"]},
             "answered": True,
         },
@@ -2907,7 +2907,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
         {
             "widget": "g1",
             "unit": "g1",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-shim"]},
             "revision": 1,
             "seq": 2,
@@ -2933,12 +2933,12 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "g1",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
     )
-    assert [item["action"] for item in state_json(page_dir)["state"]] == [
+    assert [item["verb"] for item in state_json(page_dir)["state"]] == [
         "answer",
         "choose",
     ]
@@ -3031,7 +3031,8 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     unbound = leaf("data", "set", page_dir, "package-guessed-name", input="[]")
     assert unbound.exit_code != 0
     assert (
-        "not bound by the page source, a version, or a thread widget" in unbound.output
+        "not bound by the saved source, a revision, or a thread widget"
+        in unbound.output
     )
     assert "pass --contract with one of" in unbound.output
 
@@ -3277,7 +3278,7 @@ def test_a_source_bound_only_by_reply_html_can_be_set(page_dir):
     version.write_text(
         re.sub(r"<lf-test-data[^>]*></lf-test-data>\n?", "", version.read_text())
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {
@@ -3329,7 +3330,7 @@ def test_thread_html_can_use_a_different_binding_from_a_page_source(page_dir):
         }
 
     declare_on_page(page_dir, declare)
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {
@@ -3452,7 +3453,7 @@ def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
         f"{opts}</section>"
     )
     (page_dir / "index.html").write_text(PAGE.replace("<h2>Plan</h2>", item))
-    publish(page_dir)
+    stamp_version(page_dir)
 
     state = state_json(page_dir)
     assert obligations_on_user(state) == [
@@ -3472,7 +3473,7 @@ def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
             "author": "user",
             "revision": 1,
             "widget": "g1",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-shim"]},
             "answered": True,
         },
@@ -3490,7 +3491,7 @@ def test_page_state_asks_a_question_whose_pick_only_the_markup_holds(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + opts)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert [item["id"] for item in obligations_on_user(state_json(page_dir))] == [
         "widget:g1"
     ]
@@ -3501,7 +3502,7 @@ def test_page_state_asks_a_question_whose_pick_only_the_markup_holds(page_dir):
             + opts.replace('<lf-options id="g1"', '<lf-options id="g1" settled'),
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert obligations_on_user(state_json(page_dir)) == []
 
 
@@ -3509,7 +3510,7 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
     """State stays flat as a thread grows; the exact-id event lookup owns its
     history while the append-only log remains the one copy of its prose."""
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     opened = append_carried_log_record(
         page_dir,
         {
@@ -3621,7 +3622,7 @@ def test_events_follow_prints_each_admitted_event_as_it_lands(page_dir, spawn):
     one another writer admits through the append door, `meaning` included, one line
     each and each as it lands. A stop from its consumer is the ordinary end."""
     _tasks_version(page_dir, "active")
-    publish(page_dir)
+    stamp_version(page_dir)
     follower = Follower(spawn, page_dir)
     before = events_model.read_events(page_dir)
     assert [follower.next() for _ in before] == before
@@ -3644,7 +3645,7 @@ def test_events_follow_resumes_after_the_last_seq_its_reader_saw(page_dir, spawn
     printed starts at the next event, whether that was admitted while it was away
     or after it came back."""
     _tasks_version(page_dir, "active")
-    publish(page_dir)
+    stamp_version(page_dir)
     seen = events_model.read_events(page_dir)[-1]["seq"]
     missed = comment(page_dir, "--text", "Written while nobody followed.")
     assert missed.exit_code == 0, missed.output
@@ -3665,7 +3666,7 @@ def test_events_follow_ends_when_its_log_is_replaced(page_dir, spawn):
     history under the wrong seqs, so the follower ends with the error a removed
     log gets rather than stalling or printing from there."""
     _tasks_version(page_dir, "active")
-    publish(page_dir)
+    stamp_version(page_dir)
     follower = Follower(spawn, page_dir)
     for _ in events_model.read_events(page_dir):
         follower.next()
@@ -3686,7 +3687,7 @@ def test_page_state_marks_a_users_suggestion(page_dir):
     verbatim, or declined with a reason. The delivery says so, and so does the
     thread's reading for a session that missed it, after a rewrite too."""
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     suggestion = append_carried_log_record(
         page_dir,
         {
@@ -3725,7 +3726,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
     """A widget in thread markup presents an obligation like one on the page; `until` holds a
     `multiple` group open across picks, and only the named verb closes it."""
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
         {
@@ -3755,7 +3756,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "gm",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["m-cap"]},
             "answered": False,
         },
@@ -3776,7 +3777,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "gm",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -3811,7 +3812,7 @@ def test_tasks_roll_up_explicit_requests_without_asking_themselves(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasks)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
 
     assert obligations_on_user(state_json(page_dir)) == [
         {
@@ -3842,7 +3843,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasks)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert obligations_on_user(state_json(page_dir)) == []
     rep = append_command(
         page_dir,
@@ -3852,7 +3853,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
             "agent": "worker",
             "revision": 1,
             "widget": "t-parser",
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "done"},
         },
     )
@@ -3863,7 +3864,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
             "id": rep["id"],
             "target": {"kind": "widget", "id": "t-parser"},
             "source": "report",
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "done"},
             "text": None,
             "ts": rep["ts"],
@@ -3888,7 +3889,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
     append_carried_log_record(
         page_dir,
         {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": 2,
             "revision": 2,
@@ -3902,7 +3903,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
             "id": rep["id"],
             "target": {"kind": "widget", "id": "t-parser"},
             "source": "report",
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "done"},
             "text": None,
             "ts": rep["ts"],
@@ -3926,7 +3927,7 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + task)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     tied = "2026-08-24T12:00:00-07:00"
     monkeypatch.setattr(events_model, "now_iso", lambda: tied)
     first = append_command(
@@ -3936,7 +3937,7 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
             "author": "agent",
             "revision": 1,
             "widget": "t-parser",
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "done"},
         },
     )
@@ -3947,7 +3948,7 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
             "author": "agent",
             "revision": 1,
             "widget": "t-parser",
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "done"},
         },
     )
@@ -3960,7 +3961,7 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
 
 
 def test_page_state_before_first_stamp(page_dir):
-    """An unstamped draft is still the live reading and has no public version."""
+    """An unstamped draft is still the live reading and has no stamped version."""
     state = state_json(page_dir)
     assert state["versions"] == []
     assert state["active"]["revision"] == 1
@@ -3985,7 +3986,7 @@ def test_a_quoted_obligation_does_not_hide_a_real_request_in_the_same_goal(page_
     (page_dir / "index.html").write_text(
         PAGE.replace("</section>", markup + "</section>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert obligations_on_user(state_json(page_dir)) == [
         {
             "id": "widget:real",
@@ -4012,7 +4013,7 @@ def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace("</section>", markup + "</section>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert state_json(page_dir)["obligations"] == []
     pick = append_command(
         page_dir,
@@ -4021,7 +4022,7 @@ def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "practice-policy",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["practice-a"]},
             "answered": True,
         },
@@ -4047,7 +4048,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
     version.write_text(
         PAGE.replace("</section>", command("active", True, "paste") + "</section>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert obligations_on_user(state_json(page_dir)) == [
         {
             "id": "widget:cargo",
@@ -4065,7 +4066,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "cargo",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "ledger_id,amount\n7,42"},
             "answered": True,
         },
@@ -4078,7 +4079,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
             command("active", False, "ledger_id,amount\n7,42") + "</section>",
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     assert obligations_on_user(state_json(page_dir)) == []
 
 
@@ -4155,8 +4156,8 @@ def _palette(theme, look, half):
 
 def test_the_series_palette_clears_the_floors_it_claims_to():
     """The theme's comment beside these tokens tells the next editor to check them rather
-    than look at them, and this test checks the series steps, as UNREAD_SYNTAX in the
-    render gate checks the syntax roles. A line chosen by eye can put two steps, such as
+    than look at them, and this test checks the series steps, as the render check's
+    UNREAD_SYNTAX checks the syntax roles. A line chosen by eye can put two steps, such as
     a blue and a plum, close enough under simulated deuteranopia to be one colour to a
     user who has no way to tell us.
 
@@ -4223,7 +4224,7 @@ def test_page_inspection_places_cards_among_identified_siblings(page_dir):
             "author": "user",
             "revision": initial["active"]["revision"],
             "widget": "reading-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "reading-a", "value": "reading-done", "rank": "0i"},
         },
     )
@@ -4307,7 +4308,7 @@ def test_page_state_skips_historical_revision_reads_for_history(page_dir, monkey
             "kind": "action",
             "author": "user",
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
             "revision": 1,
@@ -4471,16 +4472,18 @@ def withdrawn_after_three_versions(page_dir) -> Path:
 
 def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
     """A stamp that publishes the saved source names the new revision on its note,
-    which records what the version it replaces held (`replaced_versions`), as an
+    which records what the version it replaces held (`replaced_revisions`), as an
     activation does. Here the question the first version asked, which the stamped
     version settles without restating, so the obligation stands withdrawn."""
     source = PAGE.replace(PAGE_GROUP, ASKING)
     (page_dir / "index.html").write_text(source)
     assert revisioning_model.activate_source(page_dir).error is None
     (page_dir / "index.html").write_text(source.replace(ASKING, SETTLED))
-    publish(page_dir)
+    stamp_version(page_dir)
     [note] = [
-        event for event in events_model.read_events(page_dir) if event["kind"] == "note"
+        event
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "version"
     ]
     assert (note["revision"], note["replaced"]["asked"]) == (2, ["choice"])
     state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
@@ -4490,7 +4493,7 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
 
 
 def test_a_cold_work_reading_parses_the_live_version_alone(page_dir, monkeypatch):
-    """What earlier versions asked comes from the log (`replaced_versions`), so a new
+    """What earlier versions asked comes from the log (`replaced_revisions`), so a new
     process reads the page's obligations from the live version alone, however many
     versions came before. The withdrawn obligation is the control: only the first
     version asked."""
@@ -4538,7 +4541,7 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
 
 def test_data_bindings_read_replaced_versions_from_the_log(page_dir, monkeypatch):
     """A source only a replaced version bound keeps the contract that version bound
-    it under, which the log records of it (`replaced_versions.replaced_bindings`).
+    it under, which the log records of it (`replaced_revisions.replaced_bindings`).
     The live version owns the bindings it declares, nested samples in id spaces of
     their own, and a reading of them parses the live version alone."""
     declare_data_input(page_dir, "project-feed", {"type": "array"}, contract="rows")
@@ -4778,7 +4781,7 @@ def test_exact_markdown_body_retains_saved_whitespace_across_revision(page_dir, 
         )
 
     write("Original.")
-    publish(page_dir)
+    stamp_version(page_dir)
     append_command(
         page_dir,
         {
@@ -4786,7 +4789,7 @@ def test_exact_markdown_body_retains_saved_whitespace_across_revision(page_dir, 
             "author": "user",
             "revision": files_model.latest_revision(page_dir),
             "widget": "exact",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": source},
             "answered": bool(source),
         },
@@ -4795,9 +4798,7 @@ def test_exact_markdown_body_retains_saved_whitespace_across_revision(page_dir, 
     errors = check_source(page_dir, events_model.read_events(page_dir)).errors
     assert errors == []
     assert stamp(page_dir, "take in exact Markdown source").exit_code == 0
-    [edit] = [
-        item for item in state_json(page_dir)["state"] if item["action"] == "edit"
-    ]
+    [edit] = [item for item in state_json(page_dir)["state"] if item["verb"] == "edit"]
     assert edit["detail"] == {"value": source}
 
 
@@ -4808,7 +4809,7 @@ def test_revisions_change_decision_words_labels_and_defaults_without_retracting(
     live = OPTIONS.format(a="", b="", shim="Fastest to ship.", stage="Two.")
     source = page_dir / "index.html"
     source.write_text(PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live))
-    publish(page_dir)
+    stamp_version(page_dir)
     picked = append_command(
         page_dir,
         {
@@ -4816,7 +4817,7 @@ def test_revisions_change_decision_words_labels_and_defaults_without_retracting(
             "author": "user",
             "revision": 1,
             "widget": "g1",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-shim"]},
             "answered": True,
         },
@@ -4828,7 +4829,7 @@ def test_revisions_change_decision_words_labels_and_defaults_without_retracting(
     source.write_text(PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + edited))
     assert stamp(page_dir, "revise recommendation").exit_code == 0
     [current] = [
-        item for item in state_json(page_dir)["state"] if item["action"] == "choose"
+        item for item in state_json(page_dir)["state"] if item["verb"] == "choose"
     ]
     assert current["detail"] == {"value": ["o-shim"]}
     source.write_text(PAGE)
@@ -4852,7 +4853,7 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
             "<h2>Plan</h2>" + OPTIONS.format(a="", b="", shim="Fast.", stage="Two."),
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     picked = append_command(
         page_dir,
         {
@@ -4860,7 +4861,7 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
             "author": "user",
             "revision": 1,
             "widget": "g1",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["o-shim"]},
             "answered": True,
         },
@@ -4876,7 +4877,7 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
     log.write_text("\n".join(earlier) + "\n")
 
     reading = state_json(page_dir, "--all")
-    [current] = [item for item in reading["state"] if item["action"] == "choose"]
+    [current] = [item for item in reading["state"] if item["verb"] == "choose"]
     assert current["detail"] == {"value": ["o-shim"]}
     [item] = [
         item for item in reading["obligations"] if item["source"]["kind"] == "widget"
@@ -4889,14 +4890,12 @@ def test_revisions_change_edited_drafts_without_retracting_the_user_edit(page_di
     v2 = _decided(page_dir, "Ship the flag dark, then backfill.")
     v2("A new authored draft.")
     assert stamp(page_dir, "revise draft").exit_code == 0
-    [edit] = [
-        item for item in state_json(page_dir)["state"] if item["action"] == "edit"
-    ]
+    [edit] = [item for item in state_json(page_dir)["state"] if item["verb"] == "edit"]
     assert edit["detail"] == {"value": "Cut the flag; backfill first."}
     v2("Another authored draft.", attrs=" restated")
     assert stamp(page_dir, "explicitly retract edit").exit_code == 0
     assert not [
-        item for item in state_json(page_dir)["state"] if item["action"] == "edit"
+        item for item in state_json(page_dir)["state"] if item["verb"] == "edit"
     ]
 
 
@@ -4905,7 +4904,7 @@ def test_revisions_can_move_rewrite_or_remove_authored_generated_children(page_d
     live = OPTIONS.format(a="", b="", shim="Fastest to ship.", stage="Two.")
     source = page_dir / "index.html"
     source.write_text(PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live))
-    publish(page_dir)
+    stamp_version(page_dir)
     event: dict = append_command(
         page_dir,
         {
@@ -4913,7 +4912,7 @@ def test_revisions_can_move_rewrite_or_remove_authored_generated_children(page_d
             "author": "user",
             "revision": 1,
             "widget": "g1",
-            "action": "add",
+            "verb": "add",
             "detail": {"option": added, "text": "My route."},
             "answered": False,
         },
@@ -4956,7 +4955,7 @@ def test_transition_attributes_do_not_require_earned_or_first_version_retraction
 def test_revisions_drop_anchored_sections_and_relocate_lost_visual_parts(page_dir):
     source = page_dir / "index.html"
     source.write_text(FLOW_PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_command(
         page_dir,
         {

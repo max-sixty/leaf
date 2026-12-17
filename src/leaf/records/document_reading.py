@@ -2,8 +2,8 @@
 
 Browser state and agent inspection use the same retirement and obligation assembly.
 Callers supply the document's reading and events from their page transaction; this
-reading stores no derived state. What earlier versions asked comes from the log
-(`replaced_versions`). The retired passage view is the document reading's own
+reading stores no derived state. What earlier revisions asked comes from the log
+(`replaced_revisions`). The retired passage view is the document reading's own
 (`SourceReading.decided_passages`).
 """
 

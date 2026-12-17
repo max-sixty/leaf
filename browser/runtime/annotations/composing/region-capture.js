@@ -148,7 +148,7 @@ export function createRegionCapture({
     } catch (error) {
       standing.peek()?.cancel();
       getService(Errors).raiseError(
-        `Could not open area capture — ${describeFailure(error)}`,
+        `Area capture not opened — ${describeFailure(error)}`,
       );
     } finally {
       leavePageMode("region-capture");

@@ -38,7 +38,7 @@ from render_harness import (
 
 from browser.widgets import PLAYGROUND_PAGE
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -59,7 +59,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
         return [
             event["detail"]["values"]["title"]
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "tune"
+            if event.get("verb") == "tune"
         ]
 
     title.fill("Leaving note")
@@ -91,7 +91,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
             "kind": "action",
             "revision": events_model.read_events(serve.page_dir)[-1]["revision"],
             "widget": "card-playground",
-            "action": "tune",
+            "verb": "tune",
             "detail": {"values": values},
             "answered": False,
         },
@@ -290,7 +290,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     held = []
 
     def hold_choice(route):
-        if route.request.post_data_json.get("action") == "choose":
+        if route.request.post_data_json.get("verb") == "choose":
             held.append(route)
         else:
             route.continue_()
@@ -299,7 +299,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     with page.expect_request(
         lambda request: (
             "api/event" in request.url
-            and request.post_data_json.get("action") == "choose"
+            and request.post_data_json.get("verb") == "choose"
         )
     ):
         playground.get_by_role("button", name="Use these settings").evaluate(
@@ -316,7 +316,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     choice = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
-        if event.get("widget") == "query-config" and event.get("action") == "choose"
+        if event.get("widget") == "query-config" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"] == {
         "stream": "checkout",
@@ -347,7 +347,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
                 "kind": "action",
                 "revision": choice["revision"],
                 "widget": "query-config",
-                "action": verb,
+                "verb": verb,
                 "detail": detail,
                 # The choice in force answers it, the tune and the choice after it alike.
                 "answered": True,
@@ -381,7 +381,7 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     # A refused choice leaves the configuration the user sent in the controls, to
     # send again, while the earlier choice stays decided.
     def refuse_choice(route):
-        if route.request.post_data_json.get("action") != "choose":
+        if route.request.post_data_json.get("verb") != "choose":
             route.continue_()
             return
         route.fulfill(
@@ -703,7 +703,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     expect(preview).to_have_value("Release complete")
     round_trip(page)
     assert [
-        (event["action"], event["detail"]["values"])
+        (event["verb"], event["detail"]["values"])
         for event in events_model.read_events(serve.page_dir)[before:]
     ] == [("tune", {"radius": 10, "format": "strip"})]
     page.reload()

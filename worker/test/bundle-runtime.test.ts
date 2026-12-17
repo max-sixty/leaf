@@ -99,7 +99,7 @@ describe("published runtime bundle", () => {
         `export const state = { revision: "${revision}" };`,
       );
       expect(
-        await readFile(join(layer, "runtime", "transport", "layer-client.js"), "utf8"),
+        await readFile(join(layer, "runtime", "transport", "server-client.js"), "utf8"),
       ).toContain(revision);
     }
   });
@@ -160,7 +160,10 @@ describe("published runtime bundle", () => {
         await readFile(join(output, "runtime", "records", "media.js"), "utf8"),
       ).toBeTruthy();
       expect(
-        await readFile(join(output, "runtime", "transport", "layer-client.js"), "utf8"),
+        await readFile(
+          join(output, "runtime", "transport", "server-client.js"),
+          "utf8",
+        ),
       ).toBeTruthy();
       const verifier = await readFile(
         fileURLToPath(new URL("../../dev/leaf_dev/website.js", import.meta.url)),

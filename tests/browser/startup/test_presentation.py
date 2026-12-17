@@ -24,7 +24,7 @@ from render_harness import (
 from browser.startup import _hold_startup
 from leaf.records import page_data as page_data_model
 from leaf.serving import user_views as user_views_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import scroll_settled
 
 pytestmark = pytest.mark.shifts_unsurveyed

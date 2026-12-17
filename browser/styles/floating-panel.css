@@ -1613,7 +1613,7 @@
   }
   /* The versions share one end column, as wide as Compare or Showing, whichever is
      wider, each word set against the row's end (panel/versions-list.js, `versionsListView`).
-     A version's press spans the row, so its wash and the shown version's mark run
+     A version's press spans the row, so its wash and the shown revision's mark run
      across it; Compare stands over the press's end as a press of its own, and Showing
      lets a press on it through to the version's. The version's name, Compare and
      Showing stand on one baseline, as a row's name and end do (controls.css,
@@ -1681,7 +1681,7 @@
     justify-self: end;
     position: relative;
   }
-  /* Showing says which version the page shows, in the user's ink its row wears as the
+  /* Showing says which revision the page shows, in the user's ink its row wears as the
      user's location (controls.css); Compare stays a quiet press, a word (controls.css),
      whose words Showing's end on: its 10px padding and 1px border in. */
   .lf-fp-showing {

@@ -252,7 +252,7 @@ def build_resume(run: Run, page: Path) -> None:
     )
     admit(run, page, {"kind": "resolve", "thread": rerun})
     admit(run, page, {
-        "kind": "action", "revision": 2, "widget": "rollout", "action": "choose",
+        "kind": "action", "revision": 2, "widget": "rollout", "verb": "choose",
         "detail": {'value': ["opt-per-tenant"]}, "answered": True,
     })  # fmt: skip
     admit(run, page, {
@@ -293,7 +293,7 @@ def build_constructs(run: Run, page: Path) -> None:
         check=True,
     )
     admit(run, page, {
-        "kind": "action", "revision": 1, "widget": "release-note", "action": "edit",
+        "kind": "action", "revision": 1, "widget": "release-note", "verb": "edit",
         "detail": {'value': FIXTURE_INPUTS["constructs"]["draft"]}, "answered": True,
     })  # fmt: skip
     run.leaf("data", "set", str(page), "checkout-p95", input_text="231", check=True)
@@ -314,7 +314,7 @@ def build_board(run: Run, page: Path) -> None:
     for detail in FIXTURE_INPUTS["board"]["moves"]:
         admit(run, page, {
             "kind": "action", "revision": 1, "widget": "work-board",
-            "action": "move", "detail": detail,
+            "verb": "move", "detail": detail,
         })  # fmt: skip
     admit(run, page, {"kind": "undo", "undoes": read_events(page)[-1]["id"]})
 
@@ -503,7 +503,7 @@ def build_plan_resume(run: Run, page: Path) -> None:
         check=True,
     )  # fmt: skip
     admit(run, page, {
-        "kind": "action", "revision": 1, "widget": "first-region", "action": "choose",
+        "kind": "action", "revision": 1, "widget": "first-region", "verb": "choose",
         "detail": {"value": [inputs["choice"]]}, "answered": True,
     })  # fmt: skip
 

@@ -14,10 +14,10 @@ import pytest
 from interact_support import comment as open_thread
 from interact_support import (
     owed_answers,
-    publish,
     revision_root,
     running_http_server,
     served_state_error,
+    stamp_version,
     vendored_at_another_protocol,
 )
 
@@ -656,7 +656,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     published revision's edge tree; one that changes its page modules loads from
     the container. The adapter also stamps `Leaf-Body-SHA256` on live non-HEAD
     answers so the Worker can catch relay corruption."""
-    publish(page_dir)
+    stamp_version(page_dir)
     site = tmp_path / "site"
     published = site / "examples" / "decision"
     published.parent.mkdir(parents=True)

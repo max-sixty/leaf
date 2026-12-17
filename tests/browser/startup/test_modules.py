@@ -32,7 +32,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 from leaf_dev.example_data import named_source, patch_manifest

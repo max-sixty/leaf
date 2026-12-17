@@ -21,8 +21,8 @@ from playwright.sync_api import expect
 
 from leaf.commands import cli as cli_model
 from leaf.log import event_log
-from leaf.pages.render_gate.widget_quality import widget_findings
-from leaf.source.render_checks import wait_until_ready
+from leaf.pages.render_check.widget_quality import widget_findings
+from leaf.source.render_probes import wait_until_ready
 
 
 def keyed(tag: str, *, badged: bool) -> str:
@@ -230,7 +230,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
         lambda: [
             event["detail"]["values"]
             for event in event_log.read_events(serve.page_dir)
-            if event.get("action") == "tune"
+            if event.get("verb") == "tune"
         ],
         lambda tunes: tunes and tunes[-1]["tone"] == "bold",
         failure="the press on Bold was never recorded",

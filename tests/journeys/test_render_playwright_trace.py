@@ -33,7 +33,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, rendered, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 

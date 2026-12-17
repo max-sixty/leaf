@@ -12,7 +12,7 @@ from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.thread import cmd_resolve
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf_website import server as website_server
 
 
@@ -57,7 +57,7 @@ def test_a_turn_follower_releases_its_seat_before_continuing(page_dir, monkeypat
     def attach(target, event_id):
         assert "hosted-thread" not in harness.following_threads
         assert not any(
-            row["type"] == "turn_following_ended" for row in read_interactions(page_dir)
+            row["type"] == "turn_following_ended" for row in read_observations(page_dir)
         )
         continued.append((target, event_id))
         return "hosted-thread"
@@ -69,7 +69,7 @@ def test_a_turn_follower_releases_its_seat_before_continuing(page_dir, monkeypat
     assert continued == [(page_dir, "next-event")]
     [ended] = [
         row
-        for row in read_interactions(page_dir)
+        for row in read_observations(page_dir)
         if row["type"] == "turn_following_ended"
     ]
     assert ended["completed"] is True
@@ -220,7 +220,7 @@ def test_a_follower_that_faults_still_hands_the_page_on(page_dir, monkeypatch):
     assert "hosted-thread" not in harness.following_threads
     [ended] = [
         row
-        for row in read_interactions(page_dir)
+        for row in read_observations(page_dir)
         if row["type"] == "turn_following_ended"
     ]
     assert ended["completed"] is False

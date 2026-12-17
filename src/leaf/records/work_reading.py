@@ -60,7 +60,7 @@ class WorkReading:
 
     @cached_property
     def within(self) -> dict:
-        """The published page's containment, which every fold of the threads takes,
+        """The active revision's containment, which every fold of the threads takes,
         whichever revision's document this reading reads them beside."""
         if self._within is not None:
             return self._within
@@ -71,7 +71,7 @@ class WorkReading:
         revision shows it. That revision captured its thread widgets under its
         own registry, so their decisions, the obligations they answer and the attention those
         obligations give a thread are classified under it, as the page's own are. The threads
-        themselves fold as every reading of them does, under the published page's
+        themselves fold as every reading of them does, under the active revision's
         containment (`events.build_threads`)."""
         if page is self.page:
             return self

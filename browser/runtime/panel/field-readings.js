@@ -8,13 +8,13 @@
  * The agent's status is the page field's own words. Something of the user's takes their
  * place only while it answers or directs what the user is doing now, for as long as its
  * owner says it stands, which each reading's comment names. Where the user stands by a
- * choice that lasts until they undo it, an older version, a comparison or hidden
+ * choice that lasts until they undo it, an older revision, a comparison or hidden
  * annotations, leads the status instead (`lead`). The user asked for this for a walk's
  * position, so the agent's updates show while they read at its stop. Rejected: a walk's
- * position leading the status as a version does, which grows stale as the user reads on
- * from its stop and costs the status the end of its words. A mode such as Draw mode
- * is named in the row's mode chip beside its ✕ (floating-panel.js, `modeName`), not
- * in these words.
+ * position leading the status as a revision does, which grows stale as the user reads
+ * on from its stop and costs the status the end of its words. A mode such as Draw
+ * mode is named in the row's mode chip beside its ✕ (floating-panel.js, `modeName`),
+ * not in these words.
  *
  * What stands before a reading's words (`lead`) is where the user stands ("standing";
  * field-controller.ts, `standing`), or nothing. A notice takes nothing, since news often
@@ -53,7 +53,7 @@
  *   mode). The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
- *   else the page's own press, Open latest on an older version, Next On Me while On Me
+ *   else the page's own press, Open latest on an older revision, Next On Me while On Me
  *   lists anything, or Next thread while the thread walk has a stop on the page
  *   (field-controller.ts, `pagePress`); else Comment… and its key. In a
  *   thread, in a mode its Close; else the thread's own press (Reopen and R on a

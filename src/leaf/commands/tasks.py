@@ -1,7 +1,7 @@
 """The `leaf task` commands, the agent's work on a page: a to-do
 (`cmd_create`), updating an item's status (`cmd_status`: `running`, `active`,
 `later`, `on-hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
-`cmd_show` reads one to-do from the published page. Each write activates
+`cmd_show` reads one to-do from the active revision. Each write activates
 the saved source (`revisioning.activate_source`), then appends through the
 append door (`event_contracts`).
 
@@ -107,7 +107,7 @@ def take_in_hand(page, item: str, text: str, identity: dict) -> dict:
 
 def cmd_show(page_dir: Path, item: str) -> dict:
     """The same standing the page shows, even for a to-do opened in a reply."""
-    # A transaction would require write access and could finish a publication.
+    # A transaction would require write access and could finish an activation.
     for record in read_work(page_dir, read_events(page_dir)).records:
         if record["id"] == item and record["source"]["kind"] == "todo":
             return record

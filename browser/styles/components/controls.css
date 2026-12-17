@@ -2304,7 +2304,7 @@ input[data-lf-voice="leaf"]::placeholder {
   border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);
-  /* A row that is where the user is (`aria-current="location"`), as the version the
+  /* A row that is where the user is (`aria-current="location"`), as the revision the
      page shows is in Versions, wears the user's ink. */
   &[aria-current="location"] {
     border-inline-start-color: var(--lf-ok);

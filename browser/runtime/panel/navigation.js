@@ -151,7 +151,7 @@ export function hasThreadStops(get          )          {
 // upgrades), and each comment the user began and hasn't sent, by its draft's context
 // (records/drafts.js, the drafts list), placed at its passage or element, so the walk
 // reaches every draft Threads lists. A reply or a rewrite is its thread's, whose stop
-// opens the thread, a resolved one included. A comment whose subject this version no
+// opens the thread, a resolved one included. A comment whose subject this revision no
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
 // through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes

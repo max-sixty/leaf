@@ -10,7 +10,7 @@
 
    `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
    what waits on the user counted in front of the authored one (`tabTitle`), `<html>`'s
-   `lang` and `dir` as the version shown was written, and in a live sample whether it
+   `lang` and `dir` as the revision shown was written, and in a live sample whether it
    lays out as a block (`data-lf-sample-block`). The title goes into the authored
    `<title>`, which a revision leaves to the root, bringing its own title as data
    (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
@@ -21,7 +21,7 @@
    (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
    changes, so a value a page script set there stands until the head next changes: a
    revision, a change in what waits on the user (the count in the tab's title), or a
-   sample changing its layout. It takes the delivered version's and the settings
+   sample changing its layout. It takes the delivered revision's and the settings
    the sample's host offered with the port as its props (`DocumentProps`), and a
    revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
    (host/sample-child.ts), which hears the host for as long as it stands and tells the
@@ -146,7 +146,7 @@ import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
-import { LayerClient } from "./transport/layer-client.js";
+import { ServerClient } from "./transport/server-client.js";
 import { Notifications } from "./transport/notifications.js";
 import { Traffic } from "./transport/traffic.js";
 
@@ -398,7 +398,8 @@ const Authored = Schema.Struct({
 
 
 const DocumentMessage = UiSchema.TaggedEnum({
-  // The version shown says `authored`, as a revision drew it or a page script retitled it.
+  // The revision shown says `authored`, as a revision drew it or a page script retitled
+  // it.
   Revised: { authored: Authored },
   // What waits on the user now counts `waiting` (state/queue-api.js, `onUserCountAtom`).
   Counted: { waiting: Schema.Number },
@@ -614,7 +615,7 @@ const coreTelemetryLayer = Layer.mergeAll(
   LivePages.layer,
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
-const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
+const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,

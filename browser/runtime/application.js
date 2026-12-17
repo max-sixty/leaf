@@ -131,7 +131,7 @@ import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readPageSourceIndex,                     } from "./state/widget-output.js";
 import { sourceParentsOf,                    } from "./state/page-source.js";
-import { LayerClient,                     } from "./transport/layer-client.js";
+import { ServerClient,                     } from "./transport/server-client.js";
 
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
@@ -401,7 +401,7 @@ function createApplication({
       if (entry.event.kind === "edit")
         getService(Notifications).announce("Message edited");
     } catch (error) {
-      getService(LayerClient).reportPageError(error, "optimistic presentation");
+      getService(ServerClient).reportPageError(error, "optimistic presentation");
     } finally {
       getService(Delivery).drain();
     }
@@ -442,7 +442,7 @@ function createApplication({
     }
   };
   // The revision a visible tab showed, sent as the user leaves; the event door keeps a
-  // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
+  // send alive past its document (transport/server-client.js, `postEvent`). Nothing draws it ahead
   // of the answer.
   const appSinceSeenLayer = sinceSeenLayer({
     markSeen: (revision) =>
@@ -622,7 +622,7 @@ function createApplication({
     settleRejected: async (entry, state, cover) => {
       if (state)
         await receiveState(state).catch((error) =>
-          getService(LayerClient).reportCarried(
+          getService(ServerClient).reportCarried(
             error,
             "state in refused event response",
           ),

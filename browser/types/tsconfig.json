@@ -51,7 +51,7 @@
     "../runtime/lib/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
-    "../../src/leaf/source/render-checks/*.js",
+    "../../src/leaf/source/render-probes/*.js",
     "../../src/leaf/pages/static-export.js",
     "../../build/entries/**/*.mjs"
   ]

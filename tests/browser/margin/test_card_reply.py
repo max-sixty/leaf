@@ -54,7 +54,7 @@ from browser.margin import (
 )
 from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.rings import NAMED, ring_faults, rings_drawn
 
@@ -2545,7 +2545,7 @@ def test_an_answer_arriving_lifts_a_card_beside_its_words(browser, serve, repeat
             "author": "agent",
             "agent": "Codex",
             "parent": LONG_THREAD_ROOT["id"],
-            "text": "One shared geometry reading can simplify the render gate while "
+            "text": "One shared geometry reading can simplify the render check while "
             "individual tests keep their assertions. The experiment checks that "
             "taking those readings together still detects known faults. " * repeats,
         },

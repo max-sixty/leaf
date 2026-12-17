@@ -842,17 +842,32 @@ function sanitizeValues(
   return { values, pending };
 }
 
+const fieldDefaults = (fields: readonly Field[]): Configuration =>
+  Object.fromEntries(fields.map(({ name, initial }) => [name, initial]));
+
+const withFieldDefaults = (model: Model, fields: readonly Field[]): Configuration => ({
+  ...Object.fromEntries(
+    Object.entries(model.defaults).filter(([name]) =>
+      Object.hasOwn(model.editors, name),
+    ),
+  ),
+  ...fieldDefaults(fields),
+});
+
 function restore(
   model: Model,
   fields: readonly Field[],
   state: WidgetState | undefined,
   kept: Configuration,
 ): Model {
+  const defaults = withFieldDefaults(model, fields);
+  const defaultsChanged = !same(defaults, model.defaults);
   const tune = tuneValues(state);
   const drawn = configurationJSON(tune);
   const keptKey = configurationJSON(kept);
-  if (drawn === model.drawn && keptKey === model.keptKey) return model;
-  const recorded: Readonly<Record<string, unknown>> = tune ?? model.defaults;
+  if (!defaultsChanged && drawn === model.drawn && keptKey === model.keptKey)
+    return model;
+  const recorded: Readonly<Record<string, unknown>> = tune ?? defaults;
   // Adopt what another copy or a remount left in Kept when it differs from local unsent edits.
   const fromKept = keptKey !== model.keptKey && !same(unsentMap(model), kept);
   const candidate: Record<string, unknown> = { ...recorded };
@@ -862,9 +877,10 @@ function restore(
     candidate[name] = value;
     unsent.push(name);
   }
-  const { values, pending } = sanitizeValues(model.defaults, fields, candidate);
+  const { values, pending } = sanitizeValues(defaults, fields, candidate);
   return {
     ...model,
+    defaults,
     values,
     pending,
     unsent,
@@ -1683,9 +1699,7 @@ export const Playground = Html.component({
 }).make({
   init: ({ props }) => {
     const parsed = parseFormFromSource(props);
-    const defaults = Object.fromEntries(
-      parsed.fields.map(({ name, initial }) => [name, initial]),
-    );
+    const defaults = fieldDefaults(parsed.fields);
     const localValues = Object.fromEntries(
       parsed.dialogFields.map(({ name, initial }) => [name, initial]),
     );
@@ -1736,8 +1750,20 @@ export const Playground = Html.component({
       return $.evolve({ unsent }).run(...commands);
     },
     ReadTune: ($) => {
-      if (isExplore($.props)) return $;
       const parsed = parseFormFromSource($.props);
+      if (isExplore($.props)) {
+        const defaults = withFieldDefaults($.model, parsed.fields);
+        if (same(defaults, $.model.defaults)) return $;
+        const candidate = Object.fromEntries(
+          Object.entries($.model.values).filter(
+            ([name, value]) => !same(value, $.model.defaults[name]),
+          ),
+        );
+        return $.evolve({
+          defaults,
+          values: sanitizeValues(defaults, parsed.fields, candidate).values,
+        });
+      }
       const kept = keptUnsent($.props.kept);
       const adopted =
         configurationJSON(kept) !== $.model.keptKey && !same(unsentMap($.model), kept);
@@ -1908,6 +1934,7 @@ export const Playground = Html.component({
     Subscription.make(
       "PlaygroundTune",
       [
+        configurationJSON(fieldDefaults(parseFormFromSource(props).fields)),
         configurationJSON(tuneValues(props.state)),
         configurationJSON(keptUnsent(props.kept)),
         Boolean(props.state?.tune?.available),

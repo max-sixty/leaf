@@ -1091,7 +1091,7 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     do and cannot also fire the containing widget's command.
 
     A text box's bare keys still type there. The focused element's own rows remain nearer
-    so a draft can keep its specific Escape and a wired composer can send with Mod+Enter.
+    so a draft can keep its specific Escape and a wired anchored comment box can send with Mod+Enter.
     The text-entry scope then claims the characters and editing keys before an ancestor
     widget can see them. A radio's and a slider's navigation keys stay theirs inside a
     modal too, until the control declares a row of its own."""
@@ -2172,7 +2172,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         pick.focus()
         page.keyboard.press("c")
         expect(pick).to_have_value("cat")
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     # A letter that fell through to the page opened a box the next case must not meet.
     page.keyboard.press("Escape")
 
@@ -2239,19 +2239,23 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         # "comment on the" matches every destination this key has and would assert nothing
         # about which. The box names the radio by its label, as a screen reader does.
         page.keyboard.press("c")
-        expect(page.locator(".lf-composer")).to_be_visible()
-        expect(page.locator(".lf-composer")).to_contain_text("control · after")
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text(
+            "control · after"
+        )
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
         expect(page.locator("#flip")).to_be_focused()
 
     with subtests.test(case="a label for a radio names it in the box"):
         # The label whose `for` names the radio names it, as the label around one does.
         page.locator("#flop").focus()
         page.keyboard.press("c")
-        expect(page.locator(".lf-composer")).to_contain_text("control · before")
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text(
+            "control · before"
+        )
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
     with subtests.test(case="a text box takes every letter"):
         # Where every one of those letters is the user's. The line names none of them,
@@ -2460,7 +2464,7 @@ def test_escape_on_a_declaring_control_does_exactly_what_it_says(browser, serve)
 
 
 def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests):
-    """Closing a comment removes one layer: composer, then its authored subject.
+    """Closing a comment removes one layer: anchored comment box, then its authored subject.
     The same obligation is the parent when walking, focusing an option, or aiming at
     its heading; entry history cannot change its Escape route. Each case closes what it
     opened, so the cases share one page."""
@@ -2482,9 +2486,9 @@ def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests)
     for enter in (walk, option, aim):
         with subtests.test(entry=enter.__name__):
             enter()
-            expect(page.locator(".lf-composer")).to_be_visible()
+            expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
             page.keyboard.press("Escape")
-            expect(page.locator(".lf-composer")).to_be_hidden()
+            expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
             expect(item).to_be_focused()
             page.keyboard.press("Escape")
             assert page.evaluate("document.activeElement === document.body")

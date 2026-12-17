@@ -8,7 +8,7 @@
 
    - the box that writes a page comment;
    - each thread reply;
-   - the selection composer, including its anchor, mode and drawing;
+   - the anchored comment box, including its anchor, mode and drawing;
    - a thread's first message and replies;
    - the words a widget's verb will record, such as an `lf-draft` edit or an option
      written into `lf-options` (`widgetDraft`).
@@ -84,7 +84,7 @@
    generation the log admitted (`drafts.py`), so nothing here asks the log whether
    words were sent.
 
-   The selection composer keys drafts by anchor, not by one global composer slot. Its
+   The anchored comment box keys drafts by anchor, not by one global slot. Its
    record carries the anchor, mode, and last-touch time; startup reopens the most
    recently touched draft. Different passages may therefore hold independent
    unfinished comments.
@@ -343,7 +343,7 @@ const bothWords = (theirs         = "", mine         = "") =>
 // them, the draft becomes both (`bothWords`), with this document's payload if it has
 // one, else the server's: a new generation written over the server's, which every tab
 // then hears. Words alone decide whether to write one. A payload such as the selection
-// composer's, which records when it was last touched, differs between tabs whatever
+// anchored comment box's, which records when it was last touched, differs between tabs whatever
 // they hold, so letting it decide would have two tabs write over each other without
 // end.
 function adopt(
@@ -777,7 +777,7 @@ function heardWrite(
 // - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
 //   (`pageDraftContext`, listed under Drafts);
 // - `comment`: a comment on a passage or element, under its anchor's key
-//   (`composerCtx`), its record holding the anchor (`ComposerDraft`);
+//   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
@@ -785,7 +785,7 @@ function heardWrite(
 // record (`widgetDraft`).
 const PREFIX                            = {
   page: "page:",
-  comment: "composer:",
+  comment: "comment:",
   reply: "reply:",
   rewrite: "rewrite:",
 };
@@ -813,26 +813,26 @@ export const widgetDraft = (widget        , verb        ) => `widget:${verb}:${w
 
 
 
-// A passage comment's draft, as the selection composer (annotations/composing/selection.js)
-// keeps it. `composerCtx` is the key the draft is kept under, which
-// `createSelectionComposer` explains, and `composerPayload` is the record kept beside the
+// A passage comment's draft, as the anchored comment box (annotations/composing/selection.js)
+// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, which
+// `createAnchoredCommentBox` explains, and `anchoredCommentBoxPayload` is the record kept beside the
 // words, touched now. DRAFT_FORMAT identifies the record's complete current shape, which
-// `composerRecord` checks before restoring its box.
-export const composerCtx = (anchor                      ) =>
+// `anchoredCommentBoxRecord` checks before restoring its box.
+export const anchoredCommentBoxCtx = (anchor                      ) =>
   commentContext(anchorKey(anchor));
-export const composerPayload = (
-  fields                                           ,
-)                => ({
+export const anchoredCommentBoxPayload = (
+  fields                                                     ,
+)                          => ({
   format: DRAFT_FORMAT,
   ...fields,
   touched: Date.now(),
 });
-export function isComposerDraft(
+export function isAnchoredCommentBoxDraft(
   payload                           ,
-)                           {
+)                                     {
   return payload != null && "format" in payload && payload.format === DRAFT_FORMAT;
 }
-// The draft a comment the log holds on a passage was written in, as the composer keeps
+// The draft a comment the log holds on a passage was written in, as the anchored comment box keeps
 // it, which taking the comment back puts its words back in (records/undo.js).
 export const commentDraft = (comment
 
@@ -841,8 +841,8 @@ export const commentDraft = (comment
 
 
  ) => ({
-  ctx: composerCtx(comment.anchor),
-  payload: composerPayload({
+  ctx: anchoredCommentBoxCtx(comment.anchor),
+  payload: anchoredCommentBoxPayload({
     anchor: comment.anchor,
     revision: comment.revision ?? null,
     suggest: Boolean(comment.suggestion),
@@ -1065,7 +1065,7 @@ const LISTED = ["anchor", "suggest", "about", "drawing"];
 export const field = (payload                          , key        ) =>
   (payload                                       )?.[key];
 // Whether a draft holds the user's work: words, or a comment's drawing, which a
-// selection composer can hold with no words. Leaving asks over it and the drafts list
+// anchored comment box can hold with no words. Leaving asks over it and the drafts list
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record                    ) =>
   Boolean(record?.text.trim() || field(record?.payload, "drawing"));
@@ -1092,7 +1092,7 @@ function listDraft(ctx        ) {
             part: "comment",
             name: subject.name,
             context: ctx,
-            payload: record?.payload                                      ,
+            payload: record?.payload                                                ,
           }
         : {
             part: subject.part,

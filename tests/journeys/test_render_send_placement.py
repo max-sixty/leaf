@@ -298,7 +298,7 @@ def test_send_grows_thread_around_the_words(
       const editor = window.editorRoots.get(input).querySelector('.cm-content');
       window.beforeWords = rects(editor);
       window.beforePageScroll = scrollY;
-      const bar = document.querySelector('.lf-fab-bar');
+      const bar = document.querySelector('.lf-anchored-comment-box');
       const style = getComputedStyle(bar);
       const field = bar.querySelector('.lf-compose-field').getBoundingClientRect();
       const left = parseFloat(style.paddingLeft), right = parseFloat(style.paddingRight);
@@ -325,7 +325,7 @@ def test_send_grows_thread_around_the_words(
     }""")
     with sending(page, "comment"):
         if touch:
-            page.locator(".lf-fab-bar").get_by_role(
+            page.locator(".lf-anchored-comment-box").get_by_role(
                 "button", name="Comment", exact=True
             ).tap()
         else:

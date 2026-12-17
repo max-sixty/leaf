@@ -245,7 +245,9 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     assert lines.nth(2).evaluate("el => el.__callIdentity") is True
     assert page.evaluate("() => getSelection().toString()") == selected
     selection_field(page).click()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(f"“{selected}”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        f"“{selected}”"
+    )
     expect(page.locator(".lf-fab-input")).to_be_focused()
 
     page.keyboard.press("Escape")
@@ -319,7 +321,10 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     page.evaluate("() => getSelection().removeAllRanges()")
     lines.nth(2).click(modifiers=["Alt"])
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    write(page.locator(".lf-composer leaf-text"), "Review this added call.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Review this added call.",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     expect(first_thread_head(page, serve.page_dir)).to_have_text(

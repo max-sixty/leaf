@@ -117,7 +117,10 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
     expect(page.locator('[data-lf-mark~="pending"]')).to_have_attribute(
         "data-lf-part", "choice:hold"
     )
-    write(page.locator(".lf-composer leaf-text"), "What would holding cost us?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "What would holding cost us?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     assert [

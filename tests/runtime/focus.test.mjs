@@ -365,7 +365,7 @@ test("a placement takes an element of another window as an element", () => {
 });
 
 test("a placement on an element that draws no box stands the user on the first it draws", () => {
-  // A link to an author's `<section style="display: contents">`, or a composer closing
+  // A link to an author's `<section style="display: contents">`, or an anchored comment box closing
   // on a fact row of `dl.lf-facts`, names an element no engine will focus. The first
   // element it draws that takes focus, through any it holds laid out the same way and
   // past any hidden or disabled, is where its content starts.

@@ -1520,7 +1520,7 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
         }""",
         base64.b64encode(pixels).decode(),
     )
-    image = preview.locator(".lf-composer-media img")
+    image = preview.locator(".lf-compose-media img")
     expect(image).to_have_count(1)
     rendered(page)
     clearance = image.evaluate(
@@ -1534,7 +1534,7 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
           const ring = Math.max(0, ...worn.map(style =>
             -(parseFloat(style.top) || 0) + parseFloat(style.outlineWidth)
               + parseFloat(style.outlineOffset)));
-          const shelf = getComputedStyle(image.closest('.lf-composer-media'));
+          const shelf = getComputedStyle(image.closest('.lf-compose-media'));
           return {worn: worn.length, ring,
                   gap: parseFloat(shelf.getPropertyValue('--lf-media-gap')),
                   clear: field.getBoundingClientRect().top - ring
@@ -2254,7 +2254,7 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
     # The suite's paste reaches Chromium's editor alone.
     if engine == "browser":
         paste_image(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
-        expect(preview.locator(".lf-composer-media img")).to_have_count(1)
+        expect(preview.locator(".lf-compose-media img")).to_have_count(1)
         rendered(page)
         readings.append(read())
     for now in readings:
@@ -3502,7 +3502,7 @@ def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, s
     page.locator("#low").evaluate("el => el.scrollIntoView({block: 'end'})")
     rendered(page)
     page.locator("#low p").click(modifiers=["Alt"])
-    fab = page.locator(".lf-fab-bar leaf-text")
+    fab = page.locator(".lf-anchored-comment-box leaf-text")
     expect(fab).to_be_visible()
     write(fab, "Opening turn above the subject.")
     with sending(page, "opening comment"):
@@ -3570,7 +3570,7 @@ def test_live_agent_reply_cancels_in_flight_card_expansion_after_ack(browser, se
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
     page.locator("#h-how").click(modifiers=["Alt"])
-    fab = page.locator(".lf-fab-bar leaf-text")
+    fab = page.locator(".lf-anchored-comment-box leaf-text")
     expect(fab).to_be_visible()
     write(fab, "Opening comment.")
     rendered(page)

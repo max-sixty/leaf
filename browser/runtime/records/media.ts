@@ -1,7 +1,7 @@
 /* User-supplied media from draft to full-image inspection.
 
    The draft and event log keep one representation: ordinary Markdown naming immutable
-   page media. A composer projects appended generated image blocks as thumbnails beside
+   page media. A comment field projects appended generated image blocks as thumbnails beside
    its text field, then materializes the same Markdown again when its visible words
    change or Send reads the draft. Each appended block carries its own two-newline
    separator; removing that suffix preserves every newline the user wrote.
@@ -359,7 +359,7 @@ const imageOf = (from: Element) => {
 // Where `el` opens the viewer from: the page, or the one thread or draft it stands in,
 // so a thread drawn twice, on the page and in the panel, steps within the copy the
 // reader opened. A message's body reads as its writer's words, but stands in Leaf's.
-const DRAFT_MEDIA = ".lf-composer-media";
+const DRAFT_MEDIA = ".lf-compose-media";
 const surfaceOf = (el: Element) =>
   !inUi(el) && !closestAcross(el, MESSAGE_BODY)
     ? document
@@ -876,7 +876,7 @@ const KeepPlace = keepPlace("MediaViewer.place", viewerOpening, {
 // The viewer's keys, on its dialog: Escape closes it, as Close does, `z` zooms, and Left
 // and Right step while the image stands at its fit and pan it once enlarged, which
 // PhotoSwipe does with the native key.
-const VIEWER_KEYS = "image-preview";
+const VIEWER_KEYS = "image-viewer";
 const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
   scope: VIEWER_KEYS,
   stands: "around",

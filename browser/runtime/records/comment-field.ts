@@ -932,12 +932,12 @@ const SentPicture = Html.ref("CommentField.sentPicture", "p");
 const drawingItem = (h: H, { strokes, canvas, context, detail }: ShelfDrawing) =>
   h.span
     .key("drawing")
-    .class("lf-composer-media-item lf-composer-drawing")
+    .class("lf-compose-media-item lf-compose-drawing")
     .children(
       actionPress(
         h,
         "picture",
-        "lf-media-open lf-composer-media-open",
+        "lf-media-open lf-compose-media-open",
         undefined,
         { key: "drawing", name: "Inspect drawing", detail: [detail?.trim()] },
         (press) =>
@@ -973,7 +973,7 @@ const drawingItem = (h: H, { strokes, canvas, context, detail }: ShelfDrawing) =
       actionPress(
         h,
         "mark",
-        "lf-composer-drawing-undo",
+        "lf-compose-drawing-undo",
         "Undo last stroke",
         { key: "undo-stroke", action: "undo" },
         (press) =>
@@ -1011,7 +1011,7 @@ const mediaItem = (
   const open = actionPress(
     h,
     "picture",
-    sent ? "lf-media-open lf-message-media" : "lf-media-open lf-composer-media-open",
+    sent ? "lf-media-open lf-message-media" : "lf-media-open lf-compose-media-open",
     undefined,
     { key: `open:${key}`, name: "View image" },
     (press) =>
@@ -1027,7 +1027,7 @@ const mediaItem = (
   const remove = actionPress(
     h,
     "mark",
-    "lf-composer-media-remove",
+    "lf-compose-media-remove",
     numbered ? `Remove image, ${index + 1} of ${total}` : "Remove image",
     { key: `remove:${key}`, name: "Remove image", action: "remove" },
     (press) =>
@@ -1037,7 +1037,7 @@ const mediaItem = (
   );
   return (sent ? h.p.ref(SentPicture.at(String(index))) : h.span)
     .key(key)
-    .class("lf-composer-media-item")
+    .class("lf-compose-media-item")
     .children(open, remove);
 };
 
@@ -1045,7 +1045,7 @@ const mediaItem = (
 // attached image. Each shows itself rather than its transport and each comes off with
 // its own control, so nothing rides along with a comment unseen or beyond the user's
 // reach. The drawing also takes back its last stroke here: the route a pointer or a
-// finger has to that, wherever the composer stands. Each is keyed by what it shows, an
+// finger has to that, wherever the box stands. Each is keyed by what it shows, an
 // image by its picture and how many of the same came before it, so a picture coming or
 // going leaves the others' presses, and the focus on one, where they were.
 const shelf = (
@@ -1062,7 +1062,7 @@ const shelf = (
   };
   const media = paths.map((path) => scopedMediaUrl(path));
   const items = h.div
-    .class(sent ? "lf-msg-media" : "lf-composer-media")
+    .class(sent ? "lf-msg-media" : "lf-compose-media")
     .attr("role", "group")
     .attr("aria-label", "Attachments")
     .attr("hidden", drawing || media.length ? undefined : "")
@@ -1072,7 +1072,7 @@ const shelf = (
         mediaItem(h, url, index, media.length, sent, keyOf(url)),
       ),
     );
-  // A composer's shelf scrolls its attachments sideways (response.css); a rewrite's
+  // A comment field's shelf scrolls its attachments sideways (response.css); a rewrite's
   // holds them in flow.
   return sent ? items : items.pipe(asReadingRegion({ name: "" }));
 };

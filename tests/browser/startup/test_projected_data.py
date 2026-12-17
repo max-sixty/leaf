@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, executable_revision, live_url
 from render_cases_navigation import (
     _publish,
-    composer_quote,
+    anchored_comment_box_quote,
     data_projection_page,
     source_revision,
     value_digest,
@@ -89,7 +89,10 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     api.click(click_count=3)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Which readiness check is this?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Which readiness check is this?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
 
@@ -230,7 +233,10 @@ export default defineWidget('lf-feed', Feed);
     page = open_page(browser, url)
     page.locator('[data-lf-datum="a-1"]').click(click_count=3)
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Check this deployment.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Check this deployment.",
+    )
     with sending(page, "the keyed record comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     comment = next(
@@ -243,7 +249,7 @@ export default defineWidget('lf-feed', Feed);
 
     page.locator('[data-lf-datum="a-1"]').click(modifiers=["Alt"])
     page.keyboard.press("Tab")
-    reaction = page.locator('.lf-fab-bar .lf-react[data-lf-emoji="👍"]')
+    reaction = page.locator('.lf-anchored-comment-box .lf-react[data-lf-emoji="👍"]')
     expect(reaction).to_be_visible()
     with sending(page, "the record reaction"):
         reaction.click()
@@ -533,7 +539,10 @@ export default defineWidget('lf-derived', Derived);
 
     page.locator('[data-lf-datum="api"]').click(click_count=3)
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Which readiness check is this?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Which readiness check is this?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     comment = next(
@@ -679,10 +688,17 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     )
     assert bounds is not None
     select(page, (bounds["left"] + 1, bounds["y"]), (bounds["right"] - 1, bounds["y"]))
-    expect(page.locator("#lf-composer-quote")).to_have_text("“Original instructions.”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "“Original instructions.”"
+    )
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    assert composer_quote(page)["text"].strip("“”") == "Original instructions."
-    write(page.locator(".lf-composer leaf-text"), "Keep this exact source.")
+    assert (
+        anchored_comment_box_quote(page)["text"].strip("“”") == "Original instructions."
+    )
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Keep this exact source.",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     comment = next(

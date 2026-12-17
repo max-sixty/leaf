@@ -175,7 +175,10 @@ def test_an_untouched_and_an_emptied_reply_follow_live_revisions(browser, serve)
     select_words(page, "#p1")
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Follow this discussion.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Follow this discussion.",
+    )
     # The comment's own send in the wire before the log names it. Without that the read
     # below answers with the note the page opened on, and the reply this test is about is
     # looked for under an id no thread wears.
@@ -225,7 +228,7 @@ def editing_read(editor):
     "kind",
     [
         "authored",
-        "composer",
+        "anchored-comment-box",
         # The margin card's reply; the panel's open thread holds the same reply editor.
         "reply",
         # The comment box where a widget seats it, in an outlet of its own.
@@ -253,7 +256,7 @@ def test_executable_revision_preserves_each_editor_identity(browser, serve, kind
     else:
         page.locator("#passage").click(click_count=3)
         page.keyboard.press("c")
-        editor = page.locator(".lf-composer leaf-text")
+        editor = page.locator(".lf-anchored-comment-box-draft leaf-text")
         expect(editor).to_be_focused()
         if kind == "reply":
             write(editor, "A canonical root comment.")
@@ -427,7 +430,7 @@ def test_executable_revision_preserves_non_editor_thread_current_location(
     )
     assert captured is None
     replace_editing_document(page, serve)
-    expect(page.locator(".lf-composer leaf-text")).not_to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).not_to_be_visible()
     assert (
         page.evaluate("async()=> (await window.__lfCheckApi()).captureDraftEditing()")
         is None
@@ -480,15 +483,15 @@ def test_executable_revision_leaves_a_put_away_comment_shut(serve, browser):
     )
     page.locator("#passage").click(click_count=3)
     page.keyboard.press("c")
-    composer = page.locator(".lf-composer leaf-text")
-    write(composer, "Words put away for later.")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    write(anchored_comment_box, "Words put away for later.")
     page.keyboard.press("Escape")
-    if composer.is_visible():
+    if anchored_comment_box.is_visible():
         page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     page.evaluate("document.activeElement?.blur?.(); getSelection().removeAllRanges()")
     replace_editing_document(page, serve)
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -772,7 +775,9 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
     rendered(page)
     if change == "dragged-revision":
         before_drag = editor.bounding_box()
-        grip = page.locator(".lf-fab-bar > .lf-surface-grip").bounding_box()
+        grip = page.locator(
+            ".lf-anchored-comment-box > .lf-surface-grip"
+        ).bounding_box()
         x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
         page.mouse.move(x, y)
         page.mouse.down()
@@ -889,7 +894,7 @@ def test_revisiting_a_passage_recaptures_its_revision_without_losing_words(
     assert sent[0]["revision"] == 2
 
 
-def test_a_shared_composer_sends_the_revision_its_draft_last_aimed_at(
+def test_a_shared_anchored_comment_box_sends_the_revision_its_draft_last_aimed_at(
     browser, serve, one_user
 ):
     source = editing_revision_source("shared")

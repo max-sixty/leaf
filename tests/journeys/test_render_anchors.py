@@ -128,7 +128,7 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
                 clearTimeout(timer);
             }
         };
-        // The composer's field joins the page at its first open.
+        // The anchored comment box's field joins the page at its first open.
         const commentField = () => document.querySelector('.lf-fab-input');
         const commentOffered = () => commentField()?.checkVisibility({visibilityProperty: true});
         const speaks = el => {
@@ -210,9 +210,9 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
             }
             const painted = CSS.highlights.get('lf-pending');
             // The captured quote, read off the node whether or not the user can
-            // see it: the composer shows it only where the page has no mark to give,
+            // see it: the anchored comment box shows it only where the page has no mark to give,
             // which is the very case this loop is counting.
-            const quoted = document.getElementById('lf-composer-quote').textContent;
+            const quoted = document.getElementById('lf-anchored-comment-box-quote').textContent;
             if (!painted || ![...painted].map(r => r.toString()).join('').trim())
                 missed.push(quoted.slice(0, 70));
             // Inside what was selected, not merely somewhere: a matcher that finds
@@ -234,7 +234,7 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
                 }))
                 astray.push(quoted.slice(0, 70));
             // The next drag reads the Comment field's state afresh only once this
-            // selection's composer has closed; the rest of the page's rendering
+            // selection's anchored comment box has closed; the rest of the page's rendering
             // settles before that drag is read.
             sel.removeAllRanges();
             for (let i = 0; commentOffered() && i < 1000; i++) await tick();
@@ -791,18 +791,20 @@ diff --git a/README.md b/README.md
     expect(page.locator("[data-lf-aimed]").first).to_be_visible()
     page.keyboard.up("Alt")
     summary.click(modifiers=["Alt"])
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_contain_text("§ app.py · file")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        "§ app.py · file"
+    )
     expect(details).to_have_attribute("open", "")
     page.keyboard.press("Escape")
 
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).not_to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     datum_hint = added.evaluate(
         """line => {
           const box = line.getBoundingClientRect();
-          return [...document.querySelectorAll('.lf-target-picker-hint')]
+          return [...document.querySelectorAll('.lf-select-mode-hint')]
             .sort((left, right) => {
               const a = left.getBoundingClientRect(), b = right.getBoundingClientRect();
               return Math.hypot(a.left - box.left, a.top - box.top)
@@ -820,16 +822,22 @@ diff --git a/README.md b/README.md
     added.hover()
     expect(line_comment).to_be_visible()
     line_comment.click()
-    composer_outlet = page.locator(
+    anchored_comment_box_outlet = page.locator(
         f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_key}']"
     )
-    expect(composer_outlet.locator(".lf-fab-bar")).to_be_visible()
-    input_ = composer_outlet.locator(".lf-fab-input")
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_visible()
+    input_ = anchored_comment_box_outlet.locator(".lf-fab-input")
     expect(input_).to_be_focused()
     page.emulate_media(media="print")
-    expect(composer_outlet.locator(".lf-fab-bar")).to_be_hidden()
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_hidden()
     page.emulate_media(media="screen")
-    expect(composer_outlet.locator(".lf-fab-bar")).to_be_visible()
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_visible()
     input_.focus()
     write(input_, "Review the whole added line.")
     input_.evaluate("input => input.setSelectionRange(7, 16)")
@@ -847,17 +855,19 @@ diff --git a/README.md b/README.md
     # Folding the file away removes the inline outlet and withholds its seated
     # editor. The native draft and its words return when the file opens again.
     details.evaluate("element => { element.open = false; }")
-    expect(composer_outlet).to_have_count(0)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(anchored_comment_box_outlet).to_have_count(0)
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-fab-input")).to_have_js_property(
         "value", "Review the whole added line."
     )
     details.evaluate("element => { element.open = true; }")
-    expect(composer_outlet.locator(".lf-fab-bar")).to_be_visible()
-    expect(composer_outlet.locator(".lf-fab-input")).to_have_js_property(
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_visible()
+    expect(anchored_comment_box_outlet.locator(".lf-fab-input")).to_have_js_property(
         "value", "Review the whole added line."
     )
-    expect(composer_outlet.locator(".lf-fab-input")).to_be_focused()
+    expect(anchored_comment_box_outlet.locator(".lf-fab-input")).to_be_focused()
     with sending(page, "the comment returned to from the draft"):
         page.keyboard.press("ControlOrMeta+Enter")
     inline = page.locator("lf-diff .lf-diff-thread-outlet")
@@ -952,8 +962,10 @@ diff --git a/README.md b/README.md
         "endsAtTokenStart": True,
     }, selected
     open_selected_comment(page)
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_contain_text("“request.token.id”")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        "“request.token.id”"
+    )
     expect(page.locator(".lf-fab-input")).to_be_focused()
     write(page.locator(".lf-fab-input"), "Review this expression.")
     with sending(page, "the comment on the selected expression"):
@@ -1381,7 +1393,7 @@ from browser.test_render_anchors import (
     stranded_quotes,
 )
 from render_cases_navigation import (
-    composer_quote,
+    anchored_comment_box_quote,
     pending_text,
 )
 from render_harness import (
@@ -1449,7 +1461,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     def captured():
         expect(page.locator(".lf-fab-input")).to_be_visible()
-        quoted = composer_quote(page)["text"]
+        quoted = anchored_comment_box_quote(page)["text"]
         return quoted[1:-1]
 
     select(
@@ -1461,20 +1473,20 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     sentence_box = page.locator("#sentence").bounding_box()
     page.mouse.click(sentence_box["x"] - 40, sentence_box["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#sentence").scroll_into_view_if_needed()
     select(page, spot("#sentence", "words", 2), spot("#sentence", "stay", 2))
     assert captured() == "words stay"
 
     page.mouse.click(sentence_box["x"] - 40, sentence_box["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#nested").scroll_into_view_if_needed()
     select(page, spot("#nested", "Opening", 3), spot("#nested", "together", 4))
     assert captured() == ("Opening words Nested block. closing together")
 
     nested_box = page.locator("#nested").bounding_box()
     page.mouse.click(nested_box["x"] - 40, nested_box["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#p").scroll_into_view_if_needed()
     select(page, spot("#p", "paragraph", 4), spot("#p", "carrying", 4))
     assert captured() == "paragraph carrying"
@@ -1486,7 +1498,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
     # bar comes down in the press's own handler and the drag must not race it.
     beside = page.locator("#p").bounding_box()
     page.mouse.click(beside["x"] - 40, beside["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     assert pending_text(page) == ""
     select(page, spot("#p", "inside", 2), spot("#p", "it,", 1))
     assert captured() == "inside it"

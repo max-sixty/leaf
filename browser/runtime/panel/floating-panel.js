@@ -291,7 +291,10 @@ import {
   panelAnchoredAtom,
   setLeafHandlers,
 } from "./panel-trigger.js";
-import { commentSeat, composerOpen } from "../annotations/composing/comment-bar.js";
+import {
+  commentSeat,
+  anchoredCommentBoxOpen,
+} from "../annotations/composing/anchored-comment-box.js";
 
 import { statusEntryAtom } from "./page-status.js";
 
@@ -679,7 +682,7 @@ export function createFloatingPanel({
       // The row's More room mark stands while the draft runs long or while the non-thread
       // field is wide; search takes no draft and a thread view carries Expand in its head.
       long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
-      // Only the page field competes with the seated annotation composer. An open
+      // Only the page field competes with the seated anchored comment box. An open
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
@@ -853,7 +856,7 @@ export function createFloatingPanel({
   // panel and gives the field more lines (floating-panel.css), so the words
   // re-wrap because the user asked. It folds back when the field empties, a send included, or on a second
   // press. The user chose this over the panel widening by itself at the
-  // third line, which re-wraps every line under the caret; composers such as Open WebUI
+  // third line, which re-wraps every line under the caret; the message boxes of Open WebUI
   // and Zulip don't widen on their own either, and offer the same press once text is long.
   // Whether the draft in the field runs past three lines, read from the editor's own
   // height as the field's size changes.
@@ -913,7 +916,7 @@ export function createFloatingPanel({
     const anchored = get(panelAnchoredAtom);
     const search = activeSearch(state, get);
     const top = state.trail.at(-1);
-    const response = get(composerOpen.atom) && get(commentSeat) === "panel";
+    const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
     const inMode = modeSays(get) !== null;
     const canClose = !search && !inMode && !response;
     const folded = get(restAtom) === "mark" && !top && !search && !(anchored && inMode);
@@ -2073,7 +2076,7 @@ export function createFloatingPanel({
     searchPanel: {
       previous: shell("previous-match"),
       next: shell("next-match"),
-      // The page's search, asked for from outside the view (target-picker.js), takes the
+      // The page's search, asked for from outside the view (select-mode.js), takes the
       // field afresh, its words cleared, each time it is asked for, standing or not: the
       // view lands in the field once the page's name and prompt are drawn, so a reader
       // hearing the focus event learns which search opened (panel-view.js,
@@ -2157,7 +2160,7 @@ export function createFloatingPanel({
       };
     },
     // The anchored comment box opening in its home in the row (panel-view.js) clears
-    // the row for it, where the composer then takes the caret
+    // the row for it, where the anchored comment box then takes the caret
     // (annotations/composing/surface.js, `fabPositioned`).
     revealResponse: clearRow,
     // The thread whose row in Threads holds `under`, the element under the pointer, and

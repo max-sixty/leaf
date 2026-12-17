@@ -87,7 +87,10 @@ import { carriersOf } from "../readings/scroll-containers.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { barAnchor, composerDraft } from "./composing/comment-bar.js";
+import {
+  barAnchor,
+  anchoredCommentBoxDraft,
+} from "./composing/anchored-comment-box.js";
 import {
   contents,
   elementRef,
@@ -181,7 +184,7 @@ const markReadingAtom = Atom.make((get): MarkReading => {
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
-  const draft = composerDraft(get);
+  const draft = anchoredCommentBoxDraft(get);
   const resolved = draft.anchor ? pendingPlacement(get) : null;
   if (resolved) remember(resolved);
   const drafted = Boolean(resolved && resolved.status !== "outdated") && !draft.drawing;

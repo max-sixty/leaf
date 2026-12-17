@@ -30,9 +30,9 @@ def test_a_target_hint_opens_comment_and_a_reaction_leaves_only_its_thread_marke
     contour."""
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.type(hint_code(page, "#prose", 3))
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(bar.locator(".lf-fab-input")).to_be_focused()
     page.keyboard.press("Tab")
     reaction = bar.locator('.lf-react[data-lf-emoji="🎯"]')

@@ -1,4 +1,4 @@
-/* Native speech recognition for one composition session. The composer owns its words
+/* Native speech recognition for one composition session. The comment field owns its words
  * and presentation; this owner writes the recognizer's current reading until editing,
  * sending, closing or replacing that draft retires it. Stop accepts the browser's last
  * result, whereas cancel retires the recognizer before aborting it, so late callbacks
@@ -7,7 +7,7 @@
 
 import { labelWords } from "../lib/words.js";
 
-/** The browser recognition capability supplied by the composer, including prefixed implementations. */
+/** The browser recognition capability supplied by the comment field, including prefixed implementations. */
 type RecognitionAlternative = { transcript: string };
 type RecognitionResult = readonly [RecognitionAlternative, ...RecognitionAlternative[]];
 export type Recognition = {

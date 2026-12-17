@@ -596,7 +596,7 @@ def test_a_keyboard_send_reaches_send_while_the_stroke_still_owes_its_press(
 ):
     """Draw mode swallows the presses the user's own stroke still owes the page, so a
     stroke lifting over a control does not press that control as well. A keyboard
-    activation is not one of those presses: `Ctrl+Enter` in the composer the stroke just
+    activation is not one of those presses: `Ctrl+Enter` in the anchored comment box the stroke just
     opened is Send's own click, and it has to reach Send whatever the pointer did the
     moment before.
 
@@ -638,7 +638,7 @@ def test_a_keyboard_send_reaches_send_while_the_stroke_still_owes_its_press(
         }"""
     )
     page.mouse.up()
-    submit = page.locator(".lf-composer .lf-compose-submit")
+    submit = page.locator(".lf-anchored-comment-box-draft .lf-compose-submit")
     expect(submit).to_have_attribute("aria-disabled", "false")
     # Applying its answer waits on the held timers, so the trip ends at the answer.
     with sending(page, "the drawing the keyboard sent", until=delivered):
@@ -654,7 +654,7 @@ def test_a_margin_start_uses_the_addressable_element_alongside_it_as_context(
     browser, serve
 ):
     """Starting beside content keeps that horizontal item's semantic anchor, so opening
-    its composer or reflowing the page cannot separate the ink from what it marks."""
+    its anchored comment box or reflowing the page cannot separate the ink from what it marks."""
     page = open_page(browser, serve(TARGETS_PAGE))
     target = page.locator("#prose")
     box = target.bounding_box()
@@ -698,9 +698,9 @@ def test_a_margin_start_uses_the_addressable_element_alongside_it_as_context(
 
     expect(page.locator(".lf-fab-input")).to_be_focused()
     with sending(page, "the margin drawing"):
-        page.locator(".lf-composer .lf-compose-field .lf-compose-submit").evaluate(
-            "button => button.click()"
-        )
+        page.locator(
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
+        ).evaluate("button => button.click()")
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["anchor"] == {"element": "prose"}
     assert "text" not in event
@@ -1085,7 +1085,9 @@ def test_a_drawing_can_be_sent_without_words(browser, serve):
     expect(field).to_have_js_property("value", "")
     expect(field).to_be_focused()
     expect(
-        page.locator(".lf-composer .lf-compose-field .lf-compose-submit")
+        page.locator(
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
+        )
     ).to_have_attribute("aria-disabled", "false")
     with sending(page, "the drawing-only comment"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -1628,9 +1630,9 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
 
     expect(field).to_have_js_property("value", "")
     with sending(page, "the drawing beside the figure"):
-        page.locator(".lf-composer .lf-compose-field .lf-compose-submit").evaluate(
-            "button => button.click()"
-        )
+        page.locator(
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
+        ).evaluate("button => button.click()")
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"
     assert event["anchor"] == {"element": "fig"}

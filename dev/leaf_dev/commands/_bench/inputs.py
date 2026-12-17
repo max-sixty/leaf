@@ -127,7 +127,7 @@ MENU_ROWS = (
     ".lf-fp-leaf",
     ".lf-fp-controls .lf-fp-filters > button:first-child",
     '.lf-fp-item[data-lf-row="group:annotate"]',
-    '.lf-fp-item[data-lf-row="command:capture.region.open"]',
+    '.lf-fp-item[data-lf-row="command:capture.area.open"]',
 )
 # The number of the document `side_documents` shows, in the tab open now.
 SHOWN_DOCUMENT = """() => Number(document
@@ -658,7 +658,7 @@ def inspect_step(tab: Tab) -> None:
 
 
 def open_picker(tab: Tab) -> Goals:
-    """Enter Design mode as `enter_design` does, open the target picker (`s`), and stand
+    """Enter Design mode as `enter_design` does, open Select mode (`s`), and stand
     its walk on the last hint in view: on `side_documents`' pages, the last tab the side
     list shows, a part Design mode names inside the tabs widget."""
     enter_design(tab)
@@ -676,7 +676,7 @@ def pick_step(tab: Tab) -> None:
 
 
 def leave_picker(tab: Tab) -> None:
-    """Close the target picker, then leave Design mode."""
+    """Close Select mode, then leave Design mode."""
     tab.page.keyboard.press("Escape")
     design_key(tab)
 
@@ -721,7 +721,7 @@ def arm_go_to(tab: Tab) -> None:
     tab.page.keyboard.press("g")
 
 
-def leave_composer(tab: Tab) -> None:
+def leave_anchored_comment_box(tab: Tab) -> None:
     """Close the comment a press in Design mode opened, which holds no words and so
     leaves no draft, then leave Design mode."""
     tab.page.keyboard.press("Escape")
@@ -790,7 +790,7 @@ def write_comment(tab: Tab, nth: int = 0) -> Goals:
         "the selection was never marked",
     )
     tab.page.locator(".lf-fab-input").click()
-    tab.page.locator(".lf-composer leaf-text").focus()
+    tab.page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     tab.page.keyboard.insert_text(tab.words)
     return {
         "painted": ("message", tab.words),
@@ -813,7 +813,7 @@ def empty_draft(tab: Tab) -> Goals:
     draft: the drafts list gains it, and every reader of that list answers. The box
     opens once; each later sample empties it, which takes the draft out of the list
     again before the window opens."""
-    editor = tab.page.locator(".lf-composer leaf-text")
+    editor = tab.page.locator(".lf-anchored-comment-box-draft leaf-text")
     # Escape closes the box an earlier sample left and keeps its editor attached, hidden.
     if not editor.first.is_visible():
         write_comment(tab, nth=2)
@@ -822,7 +822,7 @@ def empty_draft(tab: Tab) -> Goals:
     tab.page.keyboard.press("Backspace")
     until(
         tab.page,
-        "() => document.activeElement?.closest('.lf-composer') != null",
+        "() => document.activeElement?.closest('.lf-anchored-comment-box-draft') != null",
         "the empty comment box never took the caret",
     )
     tab.quiet(600)
@@ -846,7 +846,7 @@ def aim_at_line(tab: Tab) -> Goals:
     assert box is not None
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(600)
-    return {"painted": ("composer", "patch")}
+    return {"painted": ("anchoredCommentBox", "patch")}
 
 
 def put_away_line_box(tab: Tab) -> None:
@@ -855,7 +855,7 @@ def put_away_line_box(tab: Tab) -> None:
     tab.page.keyboard.press("Escape")
     until(
         tab.page,
-        "() => !document.getElementById('patch').querySelector('.lf-fab-bar')",
+        "() => !document.getElementById('patch').querySelector('.lf-anchored-comment-box')",
         "the diff's comment box never closed",
     )
 
@@ -1383,7 +1383,12 @@ INPUTS: dict[str, Input] = {
         needs="[role=tab]",
     ),
     "part": Input(
-        press, 4, enter_design, leave=leave_composer, after=400, needs="[role=tab]"
+        press,
+        4,
+        enter_design,
+        leave=leave_anchored_comment_box,
+        after=400,
+        needs="[role=tab]",
     ),
     "hint": Input(
         hint_letter,

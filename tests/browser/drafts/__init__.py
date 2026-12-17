@@ -17,10 +17,10 @@ from render_harness import (
 
 
 def choose_comment_target(page, selector):
-    """Choose the exact element through the user's target picker."""
+    """Choose the exact element through Select mode, as the user does."""
     page.locator(selector).scroll_into_view_if_needed()
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).not_to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     page.locator(selector).click()
     expect(page.locator(".lf-fab-input")).to_be_focused()
 
@@ -50,7 +50,7 @@ def editing_reply_page(browser, serve, context=None):
     )
     page.locator("#passage").click(click_count=3)
     page.keyboard.press("c")
-    write(page.locator(".lf-composer leaf-text"), "An anchored root.")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "An anchored root.")
     page.keyboard.press("Control+Enter")
     round_trip(page)
     page.keyboard.press("c")

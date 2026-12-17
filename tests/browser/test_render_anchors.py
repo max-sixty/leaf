@@ -45,7 +45,7 @@ from render_cases_navigation import (
     TWO_COPIES_PAGE,
     _publish,
     address_code,
-    composer_quote,
+    anchored_comment_box_quote,
     mark_point,
     patch_value,
     pending_text,
@@ -209,9 +209,9 @@ def test_a_comment_box_follows_its_passage_and_resume_returns_the_writer(
     y = box["y"] + 10
     select(page, (box["x"] + 2, y), (box["x"] + 200, y))
     page.locator(".lf-fab-input").click()
-    field = page.locator(".lf-composer leaf-text")
+    field = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(field).to_be_focused()
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     page.mouse.wheel(0, 3000)
     page.wait_for_function(
         "() => document.querySelector('#triage-lede').getBoundingClientRect().bottom < 0"
@@ -228,7 +228,7 @@ def test_a_comment_box_follows_its_passage_and_resume_returns_the_writer(
     expect(field).to_be_focused()
     page.wait_for_function(
         """() => {
-          const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+          const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
           return bar.top >= 0 && bar.bottom <= innerHeight;
         }"""
     )
@@ -269,11 +269,14 @@ def test_a_widgets_attribute_takes_a_comment_like_any_other_passage(browser, ser
     )
     page.locator(".lf-fab-input").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-composer').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
     )
-    quoted = composer_quote(page)["text"]
+    quoted = anchored_comment_box_quote(page)["text"]
     assert quoted.strip("“”") == "In flight"
-    write(page.locator(".lf-composer leaf-text"), "this column's name is wrong")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "this column's name is wrong",
+    )
     with sending(page, "the comment on the card's column name"):
         page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
@@ -612,9 +615,12 @@ def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
     )
     page.dispatch_event("body", "mouseup")
     open_selected_comment(page)
-    expect(page.locator("#lf-composer-quote")).to_have_text(f"“{quote}”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(f"“{quote}”")
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Keep the question with its context.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Keep the question with its context.",
+    )
     with sending(page, "the comment across preserving containers"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_open_threads(page, 1)
@@ -699,9 +705,12 @@ def test_a_widgets_label_takes_a_comment_inside_the_control_it_labels(browser, s
     expect(page.locator("#p-feeders")).to_be_visible()
 
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    assert composer_quote(page)["text"].strip("“”") == "Heated bird bath"
-    write(page.locator(".lf-composer leaf-text"), "call it the bath, not the bird bath")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Heated bird bath"
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "call it the bath, not the bird bath",
+    )
     with sending(page, "the comment on the tab's name"):
         page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
@@ -746,9 +755,9 @@ def test_a_selection_around_a_targets_buttons_does_not_deaden_them(browser, serv
         steps=16,
     )
     expect(page.locator(".lf-fab-input")).to_be_visible()
-    # The drag crosses the suggestions' cells, so its words detach and the composer
+    # The drag crosses the suggestions' cells, so its words detach and the anchored comment box
     # shows them as a quote.
-    quote = composer_quote(page)
+    quote = anchored_comment_box_quote(page)
     assert quote["shown"] and "Refill" in quote["text"]
     assert "Refill" in page.evaluate("getSelection().toString()")
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
@@ -822,7 +831,7 @@ def test_the_comment_button_stands_on_no_control(browser, serve):
     ).click()
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
     expect(
-        page.locator(".lf-composer")
+        page.locator(".lf-anchored-comment-box-draft")
     ).to_be_hidden()  # the press decided, it didn't compose
     assert page.evaluate("getSelection().isCollapsed")
 
@@ -844,14 +853,14 @@ def test_a_suggestion_decided_by_its_address_dismisses_a_current_selection(
         (box["x"] + box["width"] - 8, box["y"] + box["height"] - 6),
         steps=16,
     )
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert not page.evaluate("getSelection().isCollapsed")
 
     page.keyboard.press("g")
     page.keyboard.type(address_code(page, "Margin entry", "sug-refill", "accept"))
 
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert page.evaluate("getSelection().isCollapsed")
 
 
@@ -939,20 +948,20 @@ def test_focusing_a_selected_comment_field_keeps_its_captured_passage(browser, s
     field.focus()
     expect(field).to_be_focused()
     assert page.evaluate("getSelection().isCollapsed")
-    expect(page.locator(".lf-composer")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "Keep this note")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Keep this note")
     page.locator(
         "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
     ).focus()
     page.locator("#replace").select_text()
     page.evaluate("getSelection().removeAllRanges()")
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator(".lf-composer leaf-text")).to_have_js_property(
-        "value", "Keep this note"
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(
+        page.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", "Keep this note")
 
 
-def test_the_floating_response_bar_has_one_compact_face(browser, serve):
+def test_the_floating_anchored_comment_box_has_one_compact_face(browser, serve):
     """The input-first field and the other responses it unfolds read as one floating
     surface.
 
@@ -1009,9 +1018,9 @@ def test_the_floating_response_bar_has_one_compact_face(browser, serve):
     rendered(page)
     raised = page.locator(".lf-fab-input").evaluate(family)
     page.keyboard.press("e")
-    expect(page.locator(".lf-fab-bar .lf-fab-suggest")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box .lf-fab-suggest")).to_be_visible()
     rendered(page)
-    adjacent = page.locator(".lf-fab-bar .lf-fab-suggest").evaluate(family)
+    adjacent = page.locator(".lf-anchored-comment-box .lf-fab-suggest").evaluate(family)
     assert raised == adjacent, (
         "the floating field and its other responses are drawn differently:\n  "
         + "\n  ".join(
@@ -1024,7 +1033,7 @@ def test_the_floating_response_bar_has_one_compact_face(browser, serve):
         f"the comment box is set in the document's font: {raised['font']}"
     )
     assert (
-        page.locator(".lf-fab-bar .lf-compose-field").evaluate(
+        page.locator(".lf-anchored-comment-box .lf-compose-field").evaluate(
             "el => getComputedStyle(el).boxShadow"
         )
         != "none"
@@ -1100,14 +1109,14 @@ def test_one_key_keeps_one_keyboard_face_across_the_page(browser, serve):
     assert "mono" in option["key"]["font-family"]
     assert option["emphasis"] == sequence["emphasis"]
 
-    # Target picker uses letters rather than digits, but it names the same physical
+    # Select mode uses letters rather than digits, but it names the same physical
     # keys. Closing the Go-to sequence and opening selection must not reveal a fourth face.
     page.keyboard.press("Escape")
     expect(page.locator(".lf-go-to-hints .lf-go-to-hint")).to_have_count(0)
     page.keyboard.press("s")
     # With the go-to surface gone, compare an available selection key with the option
     # and sequence's neutral state.
-    selection_key = '.lf-target-picker-hints .lf-target-picker-hint kbd[data-lf-sequence-step-state="neutral"]'
+    selection_key = '.lf-select-mode-hints .lf-select-mode-hint kbd[data-lf-sequence-step-state="neutral"]'
     hint = page.locator(selection_key).first
     expect(hint).to_be_visible()
     # A repaint can replace the hint layer between browser round trips. Read
@@ -1118,9 +1127,9 @@ def test_one_key_keeps_one_keyboard_face_across_the_page(browser, serve):
     assert hint_face["emphasis"] == option["emphasis"]
 
 
-def test_escape_then_s_on_a_panel_thread_opens_the_target_picker(browser, serve):
+def test_escape_then_s_on_a_panel_thread_opens_select_mode(browser, serve):
     """Pressing Escape and then `s` on a thread in the panel closes Go-to, opens the
-    target picker and puts the thread away. The browser delivers each key in a task of
+    Select mode and puts the thread away. The browser delivers each key in a task of
     its own, and Leaf answers a key in the microtasks at the end of that task, so the
     test sends `s` in the task after Escape.
 
@@ -1153,7 +1162,7 @@ def test_escape_then_s_on_a_panel_thread_opens_the_target_picker(browser, serve)
         }"""
     )
     expect(
-        page.locator(".lf-target-picker-hints .lf-target-picker-hint").first
+        page.locator(".lf-select-mode-hints .lf-select-mode-hint").first
     ).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
 
@@ -1218,7 +1227,7 @@ def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     # selection changed on a turn of its own.
     hold_selection(page, (para["left"] + 4, line), (para["left"] + 190, line), steps=12)
     # The selection saying it covers something is the fact this read wants, and the drag
-    # is still held, so there is no composer to wait on yet.
+    # is still held, so there is no anchored comment box to wait on yet.
     page.wait_for_function("() => getSelection().toString().length > 0")
     # Selectionchange can still be queued after the last mouse move. Give that event
     # its turn so the gesture remembers this endpoint before it leaves the document.
@@ -1226,21 +1235,21 @@ def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     covered = page.evaluate("() => getSelection().toString()")
     page.mouse.move(into["x"] + 40, into["y"] + into["height"] / 2, steps=20)
     page.mouse.up()
-    # The release restores the remembered range and raises the composer on it, so the box
+    # The release restores the remembered range and raises the anchored comment box on it, so the box
     # shown and its passage painted are the two facts the three readings below are
-    # taken from. Waiting out `deferSelectionUpdate`'s timer instead would read a composer
+    # taken from. Waiting out `deferSelectionUpdate`'s timer instead would read an anchored comment box
     # that may not be there yet and report it as a missing box.
     expect(page.locator(".lf-fab-input")).to_be_visible()
     wait_for_pending_mark(page)
 
     assert covered, "the drag selected nothing inside the document to come back to"
-    quote = composer_quote(page)["text"].strip("“”")
+    quote = anchored_comment_box_quote(page)["text"].strip("“”")
     assert len(quote) < 2 * len(covered), (
         f"the drag out of the document stored {len(quote)} characters as its passage"
     )
     document_words = page.evaluate("() => document.querySelector('main').textContent")
     assert quote and quote in " ".join(document_words.split()), (
-        f"the composer quotes something the document does not hold: {quote!r}"
+        f"the anchored comment box quotes something the document does not hold: {quote!r}"
     )
     # The three readings of one passage: what the box says it is about, what the page
     # paints, and what the field is called. A capture that ran past the document would
@@ -1265,13 +1274,13 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
         page.locator(block).click(click_count=3)
         page.locator(".lf-fab-input").click()
         page.wait_for_function(
-            "() => document.querySelector('.lf-composer').hasAttribute('data-lf-open')"
+            "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
         )
 
-    # Read off the composer's description of its own anchor, which is the captured quote
+    # Read off the anchored comment box's description of its own anchor, which is the captured quote
     # verbatim — the string that goes on to the panel, the file, and the export.
     compose_on("#p")  # authored across two source lines
-    wrapped = composer_quote(page)["text"]
+    wrapped = anchored_comment_box_quote(page)["text"]
     assert "\n" not in wrapped, f"the quote carries the source's line wrap: {wrapped!r}"
     page.keyboard.press("Escape")
 
@@ -1280,7 +1289,7 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
     # Iterating by code point, a character cut in half is left as a single unit in the
     # surrogate range; an intact one comes through as the pair it is.
     compose_on("#cap")
-    assert not page.evaluate("""() => [...document.getElementById('lf-composer-quote').textContent]
+    assert not page.evaluate("""() => [...document.getElementById('lf-anchored-comment-box-quote').textContent]
         .some(c => c.length === 1 && c.charCodeAt(0) >= 0xd800 && c.charCodeAt(0) <= 0xdfff)"""), (
         "the 400-character cap split a character in half"
     )
@@ -1295,10 +1304,13 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
     # outbox retries rather than settles, so its trip would sit out its whole deadline
     # instead of reporting what the user was told.
     #
-    # The composer prints the quote inside quotation marks; what it captured is what
+    # The anchored comment box prints the quote inside quotation marks; what it captured is what
     # lies within them, and that is what the file has to come back holding.
-    captured = composer_quote(page)["text"].strip("\u201c\u201d")
-    write(page.locator(".lf-composer leaf-text"), "a comment on the capped passage")
+    captured = anchored_comment_box_quote(page)["text"].strip("\u201c\u201d")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "a comment on the capped passage",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     wait_for(
         lambda: comment_ids(serve.page_dir),
@@ -1316,8 +1328,8 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
     assert [comment["anchor"]["quote"] for comment in comments] == [captured]
 
 
-def test_an_open_composer_does_not_eat_the_next_click(browser, serve):
-    """Clicks keep working while a composer is open. The composer comes down on the
+def test_an_open_anchored_comment_box_does_not_eat_the_next_click(browser, serve):
+    """Clicks keep working while an anchored comment box is open. The anchored comment box comes down on the
     document's mousedown, and anything that rewrites the page's marks there swaps out
     the node under the pointer between press and release — which is a click the
     browser never dispatches at all. So a thread's highlight stops opening its thread,
@@ -1338,12 +1350,12 @@ def test_an_open_composer_does_not_eat_the_next_click(browser, serve):
     told(page)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
 
-    # Open a composer on other text and type nothing, so the next mousedown outside it
+    # Open an anchored comment box on other text and type nothing, so the next mousedown outside it
     # is the one that takes it down.
     page.locator("#q").click(click_count=3)
     page.locator(".lf-fab-input").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-composer').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
     )
 
     # The click that selected #q also scrolled it into view. Bring the other passage
@@ -1354,18 +1366,18 @@ def test_an_open_composer_does_not_eat_the_next_click(browser, serve):
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
 
-    # And the composer's own mark belongs to no thread, so it opens nothing. Its first
+    # And the anchored comment box's own mark belongs to no thread, so it opens nothing. Its first
     # range runs up to the posted one, so this lands on the draft and nothing else.
     page.locator(".lf-margin-preview-close").click()
     page.locator("#p").click(click_count=3)
     page.locator(".lf-fab-input").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-composer').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
     )
     page.mouse.click(*mark_point(page, "lf-pending"))
     rendered(page)
     assert page.locator(PANEL).get_attribute("data-lf-open") is None, (
-        "clicking the composer's own highlight opened the panel, but it belongs to no thread"
+        "clicking the anchored comment box's own highlight opened the panel, but it belongs to no thread"
     )
 
 
@@ -2239,7 +2251,7 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
         "",
         '{"a": [1, 2, {"b": null}], "c": "<>&"}\n',
         "@@ -1 +1 @@\n-a <b>\n+c &d\n",
-        "TARGET_PICKER_SCOPE * FROM t WHERE a = 'x''y'; -- note\n",
+        "SELECT_MODE_SCOPE * FROM t WHERE a = 'x''y'; -- note\n",
         '<!doctype html>\n<a href="x?a=1&b=2">t &amp; u</a>\n',
     ]
     bad = page.evaluate(
@@ -3417,8 +3429,8 @@ def test_a_press_on_marked_words_in_design_mode_comments_on_their_block(browser,
     page.keyboard.press("l")
     expect_design_mode(page)
     page.mouse.click(*mark_point(page, "lf-mark"))
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_contain_text("design")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text("design")
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
 
@@ -3592,9 +3604,11 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
     fab = page.locator(".lf-fab-input")
     expect(fab).to_be_visible()
     fab.focus()
-    write(page.locator(".lf-composer leaf-text"), "is this idempotent?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "is this idempotent?"
+    )
     with sending(page, "the comment on the ambiguous passage"):
-        page.locator(".lf-composer button.lf-compose-submit").click()
+        page.locator(".lf-anchored-comment-box-draft button.lf-compose-submit").click()
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     # Sending leaves the user on the card, ready to read or reply again.
@@ -3671,9 +3685,12 @@ def test_a_removed_subject_keeps_its_thread_open_and_detached(browser, serve):
     open_selected_comment(page)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").focus()
-    write(page.locator(".lf-composer leaf-text"), "why is this section here?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "why is this section here?",
+    )
     with sending(page, "the comment on the section that leaves"):
-        page.locator(".lf-composer button.lf-compose-submit").click()
+        page.locator(".lf-anchored-comment-box-draft button.lf-compose-submit").click()
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
 
     d = serve.page_dir
@@ -3876,9 +3893,9 @@ def test_a_passage_longer_than_the_pattern_is_anchored_whole(browser, serve):
     )
     expect(page.locator(".lf-fab-input")).to_be_visible()
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
 
-    # The mark under the open composer is the selection, both ends of it — and on the
+    # The mark under the open anchored comment box is the selection, both ends of it — and on the
     # copy the user dragged, which only the stored neighbours can decide.
     on_the_selection = page.evaluate("""() => {
         const words = document.querySelector('#second').firstChild;
@@ -3899,7 +3916,7 @@ def test_a_passage_longer_than_the_pattern_is_anchored_whole(browser, serve):
     )
 
     # And the anchor that posts says the same thing, since the mark is drawn from it.
-    write(page.locator(".lf-composer leaf-text"), "The whole of it.")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "The whole of it.")
     with sending(page, "the comment on the dragged passage"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_open_threads(page, 1)
@@ -3922,7 +3939,7 @@ def test_a_selection_of_the_whole_page_still_finds_its_passage(browser, serve):
     mark but every mark, since one pass draws them. The bound is the pattern's, so the
     lead finds the candidates and the rest of the quote is walked from each; what this
     asks is that the passage is still found, on the pass that runs after the send as
-    much as on the one under the composer."""
+    much as on the one under the anchored comment box."""
     url = serve(CEILING_PAGE)
     page = open_page(browser, url)
     prose = page.evaluate("() => document.querySelector('main').textContent.length")
@@ -3931,14 +3948,16 @@ def test_a_selection_of_the_whole_page_still_finds_its_passage(browser, serve):
     page.keyboard.press("ControlOrMeta+a")
     expect(page.locator(".lf-fab-input")).to_be_visible()
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     painted = page.evaluate(
         "() => [...(CSS.highlights.get('lf-pending') ?? [])]"
         ".map((r) => r.toString()).join('').length"
     )
-    assert painted > 12000, f"the mark under the composer covers {painted} characters"
+    assert painted > 12000, (
+        f"the mark under the anchored comment box covers {painted} characters"
+    )
 
-    write(page.locator(".lf-composer leaf-text"), "All of it.")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "All of it.")
     with sending(page, "the comment on the whole page"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_open_threads(page, 1)
@@ -3969,8 +3988,8 @@ def test_select_all_on_a_page_with_a_shadow_widget_leaves_the_page_responsive(
     )
     page.evaluate("() => document.getElementById('late').stage()")
     page.locator("body").press("ControlOrMeta+a")
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         re.compile("words before the widget.*words it stages", re.DOTALL)
     )
 
@@ -3996,9 +4015,9 @@ def test_one_neighbour_is_not_enough_to_identify_a_revised_comment(browser, serv
         }""")
     assert selected is True, f"couldn't select the passage ({selected})"
     open_selected_comment(page)
-    write(page.locator(".lf-composer leaf-text"), "does this hold?")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "does this hold?")
     with sending(page, "the comment on the passage with one neighbour"):
-        page.locator(".lf-composer button.lf-compose-submit").click()
+        page.locator(".lf-anchored-comment-box-draft button.lf-compose-submit").click()
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
 
     d = serve.page_dir
@@ -4563,7 +4582,9 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     outlet = page.locator("lf-diff .lf-diff-file-thread-outlet")
     expect(outlet).to_have_count(1)
     expect(outlet.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator("#lf-composer-quote")).to_contain_text("§ app.py · file")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        "§ app.py · file"
+    )
     write(page.locator(".lf-fab-input"), "Review this file as a whole.")
     with sending(page, "the comment on the unloaded file"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -4673,10 +4694,12 @@ def test_a_drag_across_a_written_diff_line_is_the_passage_c_comments_on(browser,
     page.mouse.down()
     page.mouse.move(ends["x1"], ends["y"], steps=6)
     page.mouse.up()
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator("#lf-composer-quote")).to_contain_text("“request.token.id”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        "“request.token.id”"
+    )
     write(page.locator(".lf-fab-input"), "Review this expression.")
     with sending(page, "the comment on the dragged expression"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -6341,7 +6364,7 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, ser
 
 # What the page hears as it starts that it counts as the user's input
 # (dom/user-inputs.js), and where focus lands: startup reopens a saved draft only while
-# neither has moved (`recoverComposer` in leaf.js). Registered before the reload, so its
+# neither has moved (`recoverAnchoredCommentBox` in leaf.js). Registered before the reload, so its
 # listeners come before the count's.
 HEARD_AS_IT_STARTS = """(() => {
   const heard = (window.__lfHeard = []);
@@ -6394,7 +6417,7 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
           const {DRAFT_FORMAT} = await load('runtime/state/kernel-facts.js');
           const {anchorKey} = await load('runtime/base/anchor-coordinate.js');
           const anchor = {element: 'both', quote: 'match starts here and ends inside'};
-          saveDraft('composer:' + anchorKey(anchor), 'My draft words', {
+          saveDraft('comment:' + anchorKey(anchor), 'My draft words', {
             format: DRAFT_FORMAT, anchor, revision: 1, suggest: false, about: null,
             drawing: null, touched: Date.now(),
           });
@@ -6403,7 +6426,7 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     page.add_init_script(script=HEARD_AS_IT_STARTS)
     page.goto(page.url)
     try:
-        expect(page.locator(".lf-composer")).to_be_visible()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     except AssertionError as closed:
         heard = page.evaluate("() => window.__lfHeard")
         raise AssertionError(
@@ -6413,7 +6436,7 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     page.evaluate(
         """async () => {
           const api = await window.__lfCheckApi();
-          api.bringBackSurfaceOf(document.querySelector('.lf-fab-bar'), 'instant');
+          api.bringBackSurfaceOf(document.querySelector('.lf-anchored-comment-box'), 'instant');
         }"""
     )
     # The landing, and every pass it queued, has drawn.

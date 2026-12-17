@@ -1,10 +1,10 @@
-/* Compiled from change-walk.ts by build/typescript.mjs; edit that file. */ /* Comparison mode and the change walk: while comparing against an earlier version (a
+/* Compiled from change-walk.ts by build/typescript.mjs; edit that file. */ /* Changes and the change walk: while comparing against an earlier version (a
    Compare in Versions, which `g V v` presses, or the return notice's Show changes),
-   the page stands in Comparison mode, a mode like Draw and Design modes with a
+   the page stands in Changes, a mode like Draw and Design modes with a
    mode chip (`Changes`) and ✕ in the floating panel, and Escape's step at its place,
    after the panel's and the other modes' (dom/keyboard/key-reading.ts, `PLACES`).
 
-   Inside Comparison mode, `h` and Shift+`h` step through the changes the comparison
+   Inside Changes, `h` and Shift+`h` step through the changes the comparison
    marks (features/version.js, `comparisonChanges`), each a hunk of the block diff, in the page's
    order, coming round at either end. A diff reader's next and previous hunk, which
    is what the letter stands for.
@@ -88,7 +88,7 @@ const currentChange = (list                   , origin = currentLocationOrigin()
 // before the first `h` step. The changes are the comparison's (`about`), which the
 // panel's field says while it stands, "5 changes since v2" (field-controller.ts,
 // `standing`), so the field says the walk's place alone. Using the active base as
-// `target` keeps the walk standing across Comparison mode until the mode closes or
+// `target` keeps the walk standing across Changes until the mode closes or
 // switches base.
 const changeQualifier = () => {
   const base = readAtom(comparisonBaseAtom);
@@ -176,7 +176,7 @@ function step(dir      , targetIndex         ) {
   });
 }
 
-// Comparison mode's keys, standing while a base is chosen: the walk, which waits for the
+// Changes' keys, standing while a base is chosen: the walk, which waits for the
 // comparison's marks to match the base chosen, and the way out, Escape's step there and
 // the ✕ the panel names `Changes`.
 const comparisonKeys = Atom.make((get)                      => {
@@ -186,10 +186,10 @@ const comparisonKeys = Atom.make((get)                      => {
     selected === get(comparisonBaseAtom) ? "runs" : "pending";
   return [
     {
-      scope: "comparison-mode",
+      scope: "changes",
       stands: "page",
       title: "In Changes",
-      mode: { says: "Changes", exit: "comparison.mode.exit" },
+      mode: { says: "Changes", exit: "changes.exit" },
       rows: [
         ...CHANGE_WALK.map(({ command, key, title }) => ({
           command,
@@ -200,7 +200,7 @@ const comparisonKeys = Atom.make((get)                      => {
           travels: true,
         })),
         {
-          command: "comparison.mode.exit",
+          command: "changes.exit",
           title: "hide changes",
           keys: ["Escape"],
           does: "runs",
@@ -241,7 +241,7 @@ export const changeWalkLayer = Layer.effectDiscard(
 export function createChangeWalk() {
   declareKeys(comparisonKeys, (row, _scope, binding) => {
     sayRan(row, binding);
-    if (row.command === "comparison.mode.exit") return void endComparison();
+    if (row.command === "changes.exit") return void endComparison();
     const dir = CHANGE_WALK.find(({ command }) => command === row.command)?.dir;
     if (dir === undefined) return;
     if (comparisonChanges(readAtom).length) step(dir);

@@ -1147,7 +1147,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
             expect(target).to_have_attribute(*mark)
 
 
-def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
+def test_a_scroll_that_carries_the_anchored_comment_box_writes_nothing(browser, serve):
     """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""
     page = open_page(browser, serve(OBLIGATION_PAGE, events=[QUOTED_ON_OBLIGATION]))
@@ -1159,10 +1159,10 @@ def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
     box = words.bounding_box()
     y = box["y"] + 10
     select(page, (box["x"] + 2, y), (box["x"] + 120, y))
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("data-lf-plane", "page")
-    offset = """() => document.querySelector('.lf-fab-bar').getBoundingClientRect().top -
+    offset = """() => document.querySelector('.lf-anchored-comment-box').getBoundingClientRect().top -
       document.querySelector('#heater-p').getBoundingClientRect().top"""
     before = page.evaluate(offset)
     writes = scroll_writes(page, (-20, -20, 20, 20, 20))
@@ -1528,7 +1528,7 @@ def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, se
 def test_a_comment_or_card_in_a_panes_header_or_footer_stays_in_its_pane(
     browser, serve
 ):
-    """A composer or thread card opened on a target inside a bounded pane's header or
+    """An anchored comment box or thread card opened on a target inside a bounded pane's header or
     footer stays inside that pane rather than spilling over an adjacent pane, holds its
     spot when the pane's body scrolls, and is not cut at the pane's body edge."""
     source = leaf_page(
@@ -1566,7 +1566,7 @@ def test_a_comment_or_card_in_a_panes_header_or_footer_stays_in_its_pane(
 
     pane = page.locator("#review-pane").bounding_box()
     footer = page.locator("#review-pane > footer").bounding_box()
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     card = page.locator(".lf-margin-preview")
 
     def assert_in_pane(box):

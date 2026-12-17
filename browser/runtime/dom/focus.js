@@ -178,7 +178,7 @@ export function focusDestination(
 //
 // Whether the node shows its focus follows the input that led here. Left to guess,
 // the platform carries over the visibility of the focus being left, so a keyboard
-// route after a press would land unseen in Firefox, as a composer return does, and a
+// route after a press would land unseen in Firefox, as an anchored comment box return does, and a
 // press after a key would land ringed, as on the first reaction of a list a click
 // opens. A field that takes typing shows its focus however the user arrived, as the
 // platform's own rule has it. A press-led placement asks for unseen focus only where

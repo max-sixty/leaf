@@ -2079,7 +2079,7 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
         "failure reads off the list instead of costing"
     )
     page.mouse.up()
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
     assert not option.evaluate(picked), "selecting the option's evidence answered it"
 
@@ -2089,7 +2089,7 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
 
     # And the option's own words still answer it, which is what the card is for.
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#ro-column-p").click()
     expect(page.locator("#ro-column .lf-pick")).to_have_text("selected")
     round_trip(page)

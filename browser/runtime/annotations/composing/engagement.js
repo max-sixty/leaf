@@ -14,7 +14,7 @@ import { pageSelection, selectionAnchor } from "./capture.js";
 import { draftAt } from "../../records/comment-field.js";
 import { loadDraft } from "../../records/drafts.js";
 import { elementById } from "../../readings/passages.js";
-import { composerOpen } from "./comment-bar.js";
+import { anchoredCommentBoxOpen } from "./anchored-comment-box.js";
 
 
 // The words a text box holds: a comment box's draft, pictures included
@@ -27,7 +27,7 @@ const heldWords = (box         ) => {
 
 export function createEngagement({
   fabAnchorAt,
-  targetPickerOpen,
+  selectModeOpen,
 }
 
 
@@ -50,8 +50,9 @@ export function createEngagement({
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.element)));
     return (
-      ((readAtom(composerOpen.atom) || anchors.length > 0) && !keptPassages) ||
-      targetPickerOpen() ||
+      ((readAtom(anchoredCommentBoxOpen.atom) || anchors.length > 0) &&
+        !keptPassages) ||
+      selectModeOpen() ||
       dragHeld(readAtom) ||
       replyDraftsHold(retains) ||
       (active?.matches(TEXT_BOX) &&

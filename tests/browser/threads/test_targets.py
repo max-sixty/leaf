@@ -541,9 +541,11 @@ def test_a_whole_item_s_comment_stays_on_the_item_a_revision_rewords(browser, se
     url = serve(source)
     page = open_page(browser, live_url(url))
     select_words(page, "#item-54")
-    write(page.locator(".lf-composer leaf-text"), "sure, check this out")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "sure, check this out"
+    )
     with sending(page, "the comment on a whole item"):
-        page.locator(".lf-composer button.lf-compose-submit").click()
+        page.locator(".lf-anchored-comment-box-draft button.lf-compose-submit").click()
     told(page)
     d = serve.page_dir
     root = next(e for e in events_model.read_events(d) if e["kind"] == "comment")
@@ -590,9 +592,12 @@ def test_original_quoted_words_remain_readable_after_the_page_rewrites_them(
     select_words(page, "#passage")
     if touch:
         selection_field(page).tap()
-    write(page.locator(".lf-composer leaf-text"), "Please revisit this earlier plan.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Please revisit this earlier plan.",
+    )
     with sending(page, "the long passage comment"):
-        page.locator(".lf-composer button.lf-compose-submit").click()
+        page.locator(".lf-anchored-comment-box-draft button.lf-compose-submit").click()
     told(page)
     d = serve.page_dir
     root = next(e for e in events_model.read_events(d) if e["kind"] == "comment")
@@ -694,7 +699,10 @@ def test_a_long_quote_of_replaced_data_has_a_local_reading(browser, serve):
     page_data_model.cmd_data_set(serve.page_dir, "document", old)
     page = open_page(browser, live_url(url))
     select_words(page, "#source .lf-text-document-run > *")
-    write(page.locator(".lf-composer leaf-text"), "Does the manual review still apply?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Does the manual review still apply?",
+    )
     with sending(page, "the earlier data comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     told(page)
@@ -900,7 +908,8 @@ export default defineWidget('lf-quote-subject', QuoteSubject);
     page = open_page(browser, live_url(url))
     select_words(page, "#subject p")
     write(
-        page.locator(".lf-composer leaf-text"), "Does the original review still apply?"
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Does the original review still apply?",
     )
     with sending(page, "the subject quotation"):
         page.keyboard.press("ControlOrMeta+Enter")

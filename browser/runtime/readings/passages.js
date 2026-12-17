@@ -1691,7 +1691,7 @@ export const named = (get          , el                      )         => {
 // drains (`PageWalk`).
 //
 // Reported is not the same as read. The runtime's chrome lives in the same document —
-// the floating panel, its views, the composer — and repaints on nearly
+// the floating panel, its views, the anchored comment box — and repaints on nearly
 // every gesture: one drag-select release wrote 38 records, every one of them under
 // `.lf-ui`, and each would have bought a walk the reading never needed. Each such surface
 // is a Leaf surface (`LEAF_SURFACE`), in no document's reading (`readingDocument`), so its
@@ -2709,7 +2709,7 @@ export function watchPassageRoot(root            ) {
 // walk feeding each, against the one read that replaces them.
 //
 // A pass is not the bound, though, because the passes are frequent and the walk grows with
-// the page: the painter, the capture, the target picker and the selection surface each
+// the page: the painter, the capture, Select mode and the selection surface each
 // take one, and a drag-select takes one per pointer move. At a few thousand elements that
 // is the better part of a second apiece, which is a page that stutters while it is only
 // being read. So the walk keeps the reading until something it is built out of moves.

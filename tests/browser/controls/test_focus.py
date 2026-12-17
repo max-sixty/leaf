@@ -731,9 +731,11 @@ def test_a_closing_layer_hands_the_user_back_to_the_first_place_that_takes_them(
         )
 
 
-@pytest.mark.parametrize("new_composer", [False, True], ids=["control", "composer"])
+@pytest.mark.parametrize(
+    "new_anchored_comment_box", [False, True], ids=["control", "anchored-comment-box"]
+)
 def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
-    browser, serve, new_composer
+    browser, serve, new_anchored_comment_box
 ):
     """Taking a reaction back ends its response gesture before the log answers it."""
     source = leaf_page(
@@ -766,7 +768,7 @@ def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
     holding(page, held, 1, "the reaction withdrawal")
     page.locator("#later-control").click()
     current = page.locator("#later-control")
-    if new_composer:
+    if new_anchored_comment_box:
         page.keyboard.press("c")
         current = page.locator(".lf-fab-input")
         write(current, "Keep this newer draft")
@@ -778,7 +780,7 @@ def test_a_reaction_withdrawal_does_not_take_back_a_newer_place(
     expect(current).to_be_visible()
     expect(current).to_be_focused()
     assert page.evaluate("scrollY") == before
-    if new_composer:
+    if new_anchored_comment_box:
         expect(current).to_have_js_property("value", "Keep this newer draft")
     withdrawn = events_model.read_events(serve.page_dir)[-1]
     assert (withdrawn["kind"], withdrawn["undoes"]) == (

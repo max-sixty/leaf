@@ -52,7 +52,7 @@ that module's header:
   (static export waits on `pending-task`; page scripts that write code call `dressCode`).
 - Keyboard `?` lists only commands that work where it opened; Leaf dialogs are native
   modals (`records/dialog-opening.ts`); one Mount per enrolled root hears page layers.
-- Each surface draws a fresh comment bar (`annotations/composing/comment-bar.ts`).
+- Each surface draws a fresh anchored comment box (`annotations/composing/anchored-comment-box.ts`).
 - `leaf page check --render` checks once the tree draws with no busy widget and again
   one frame later.
 - Reloads keep exact place via `prepaint.ts` `lfCheckpoint` (typed words return into
@@ -131,8 +131,8 @@ Each document-pass stage goes in the PR that removes its last user.
   `CommentField` (`records/comment-field.ts`, the contract's home), keyed
   by its draft: the options group's Another option (through widget-api's
   `CommentField`), a thread's reply (`ReplyBox`, `records/thread/reply-box.ts`) in a card,
-  the panel and the primary reader's reply part, the panel's page box, the comment bar
-  (`annotations/composing/comment-bar.ts`) and a message's rewrite (`message-edit.ts`,
+  the panel and the primary reader's reply part, the panel's page box, the anchored comment box
+  (`annotations/composing/anchored-comment-box.ts`) and a message's rewrite (`message-edit.ts`,
   its Save in the message's head). The field reads its draft through `draftAtom`
   (#9702) and presents the draft's editing session through one Mount (`AttachEditor`),
   which `EditorSessions` (#9709, `records/editor-sessions.ts`) carries caret, history,
@@ -349,7 +349,7 @@ Each document-pass stage goes in the PR that removes its last user.
     the layer-returns lint cutover (`eslint.config.mjs`) with it. Retiring
     `withoutFocusEvents` may change synchronous arrival semantics; if it does, that goes
     to the maintainer.
-  - **C. Drawing and area capture**: a view draws the draft, the posted and the live
+  - **C. Drawing and Capture area**: a view draws the draft, the posted and the live
     ink; pointer capture is a `Layer.effect`; the area overlay is a view that lands focus
     in its draw. It deletes `drawingPaint`'s layer append and its paint in the thread
     stage, and the region selector's own, and shares A's answer on placement
@@ -373,7 +373,7 @@ Each document-pass stage goes in the PR that removes its last user.
   - **F, the rest**: deletes `closeLayer`, `closing`, `landingLayer`, `deferredLanding`,
     `layerLanding` and `withoutFocusIn`, cutting over the dialog opening (with the Page
     Map's, media's and command reference's landing callbacks), page inspection, the
-    layer stack, the target picker, the composing surface and the rail's four closes.
+    layer stack, Select mode, the composing surface and the rail's four closes.
     Tests: `controls/test_focus.py`, `margin/test_page_map.py`.
   - **G. The chrome slot** (within item 11): the document root's adoption of the chrome
     root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it (`page-status.ts`,
@@ -385,7 +385,7 @@ Each document-pass stage goes in the PR that removes its last user.
     its root.
   - _Test first:_ A window resize places chrome in the same frame; badge and legend work
     stays near the viewport; margin bars follow their block as it scrolls.
-  - The comment bar's collapsed buttons still use the native `title`, not the kit
+  - The anchored comment box's collapsed buttons still use the native `title`, not the kit
     Tooltip. Tab into Other responses counts as a keyboard step, so a tooltip on Suggest
     would take the first Escape that two test files expect to close Other responses;
     E settles which Escape closes what.
@@ -565,7 +565,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **3 (Previews):** Page Map, media viewer, kit `PreviewCard` and `Tooltip` (#9258, #9307).
 - **4 (Page readings):** `PageWalk`, `withSource`, `Reactivity` keys (#9342, #9424).
 - **5 (Thread outlets):** `records/thread/outlets.ts` (#9420).
-- **6 (Comment box):** fresh comment bar (#9567), refused reply returning words ahead
+- **6 (Comment box):** fresh anchored comment box (#9567), refused reply returning words ahead
   of subsequent typing (#9628), keyed draft atom (#9702), editing sessions (#9709),
   one `CommentField` for every box.
 - **7 (Focus & input counting):** `UserInputs` Layer, root node-focus preservation (#9427).

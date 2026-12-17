@@ -76,12 +76,15 @@ LATE_START = """(() => {
 })();"""
 
 # Each box, what opens it with the caret in its field, and its visible frame (`motion_frames.js`).
-COMPOSERS = {
+COMMENT_BOXES = {
     "card": {
         "box": ".lf-margin-preview",
         "ring": ".lf-margin-preview-card",
     },
-    "comment": {"box": ".lf-fab-bar", "ring": ".lf-fab-bar .lf-compose-field"},
+    "comment": {
+        "box": ".lf-anchored-comment-box",
+        "ring": ".lf-anchored-comment-box .lf-compose-field",
+    },
     "panel": {"box": ".lf-floating-panel", "ring": ".lf-fp-card"},
 }
 
@@ -104,35 +107,35 @@ EDITS = st.one_of(
 )
 
 
-def at_rest(page, composer):
+def at_rest(page, comment_box):
     """Wait until what the last input set moving in the box has stopped."""
     rendered(page)
-    wait_for_probe(page, "restingIn", COMPOSERS[composer]["box"])
+    wait_for_probe(page, "restingIn", COMMENT_BOXES[comment_box]["box"])
 
 
-def open_composer(page, composer):
-    if composer == "card":
+def open_comment_box(page, comment_box):
+    if comment_box == "card":
         page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
         text_field(page.locator(".lf-margin-preview"), name="Reply", exact=True).click()
-    elif composer == "comment":
+    elif comment_box == "comment":
         page.locator("#open").click(modifiers=["Alt"])
     else:
         page.locator(".lf-fp-field leaf-text").click()
-    return page.locator(f"{COMPOSERS[composer]['box']} leaf-text").first
+    return page.locator(f"{COMMENT_BOXES[comment_box]['box']} leaf-text").first
 
 
-def stand_foot(page, composer, gap):
+def stand_foot(page, comment_box, gap):
     """Scroll the page so the box beside the passage stands with its foot `gap` pixels
     above where the window's foot holds it, or held by that foot where `gap` is less
     than nothing. The panel stands at the window's foot whatever the page does."""
-    if composer == "panel":
+    if comment_box == "panel":
         return
 
     def foot(by):
         page.evaluate("by => document.scrollingElement.scrollBy(0, by)", by)
         scroll_settled(page)
-        at_rest(page, composer)
-        box = page.locator(COMPOSERS[composer]["box"]).bounding_box()
+        at_rest(page, comment_box)
+        box = page.locator(COMMENT_BOXES[comment_box]["box"]).bounding_box()
         return box["y"] + box["height"]
 
     page.locator("#open").evaluate("node => node.scrollIntoView({block: 'end'})")
@@ -209,7 +212,7 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
         suppress_health_check=[HealthCheck.too_slow],
     )
     @given(
-        composer=st.sampled_from(sorted(COMPOSERS)),
+        comment_box=st.sampled_from(sorted(COMMENT_BOXES)),
         gap=st.integers(-40, 120),
         draft=st.lists(st.lists(WORDS, max_size=12).map(" ".join), max_size=3).map(
             "\n".join
@@ -218,30 +221,32 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
         quick=st.booleans(),
     )
     @example(
-        composer="card",
+        comment_box="card",
         gap=10,
         draft="A first line.",
         edits=[("Shift+Enter",), ("Backspace", 1)],
         quick=False,
     )
     @example(
-        composer="comment",
+        comment_box="comment",
         gap=0,
         draft="A first line.\n",
         edits=[("Backspace", 1)],
         quick=False,
     )
-    def moves_one_way(composer, gap, draft, edits, quick):
+    def moves_one_way(comment_box, gap, draft, edits, quick):
         url = serve(LOW_PASSAGE_PAGE, events=[LONG_THREAD_ROOT])
         page = open_page(browser, url, init_script=MOTION_FRAMES)
         page.emulate_media(reduced_motion="no-preference")
         resized(page, 1440, 900)
-        field = open_composer(page, composer)
+        field = open_comment_box(page, comment_box)
         write(field, draft)
-        at_rest(page, composer)
-        stand_foot(page, composer, gap)
+        at_rest(page, comment_box)
+        stand_foot(page, comment_box, gap)
         field.focus()
-        page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
+        page.evaluate(
+            "parts => lfMotionFrames.begin(parts)", COMMENT_BOXES[comment_box]
+        )
         page.wait_for_function("() => lfMotionFrames.count() >= 2")
         marks = []
         for edit in edits:
@@ -258,8 +263,8 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
                 if quick:
                     rendered(page)
                 else:
-                    at_rest(page, composer)
-        at_rest(page, composer)
+                    at_rest(page, comment_box)
+        at_rest(page, comment_box)
         # A few frames at rest, where a part still moving vibrates.
         page.wait_for_function(
             "count => lfMotionFrames.count() >= count",
@@ -282,9 +287,9 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-@pytest.mark.parametrize("composer", sorted(COMPOSERS))
+@pytest.mark.parametrize("comment_box", sorted(COMMENT_BOXES))
 def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
-    composer, engine, request, serve
+    comment_box, engine, request, serve
 ):
     """A line a key takes away from among the words lands every word and every outer edge
     at its new place in the frame the key lands, with no tween, each part moving one way.
@@ -301,7 +306,7 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     )
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
-    field = open_composer(page, composer)
+    field = open_comment_box(page, comment_box)
     hold = "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
     release = (
         "() => { Element.prototype.animate = window.__lfAnimate;"
@@ -313,12 +318,14 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     def removal(scrolled=False):
         """Press Shift+Enter, then Backspace, recording the box, holding any animation
         the Backspace starts while a few frames are read."""
-        at_rest(page, composer)
-        page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
+        at_rest(page, comment_box)
+        page.evaluate(
+            "parts => lfMotionFrames.begin(parts)", COMMENT_BOXES[comment_box]
+        )
         page.wait_for_function(frames_past, arg=2)
         marks = [page.evaluate("() => lfMotionFrames.inputs()")]
         page.keyboard.press("Shift+Enter")
-        at_rest(page, composer)
+        at_rest(page, comment_box)
         if scrolled:
             # The line that takes the field to its cap goes unchecked: the field draws
             # the words after it a frame before its scroll takes them back up by what
@@ -334,7 +341,7 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
         page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
         assert page.evaluate("() => window.__lfHeld.length") == 0
         page.evaluate(release)
-        at_rest(page, composer)
+        at_rest(page, comment_box)
         if scrolled:
             assert field.evaluate("field => field.scrollHeight <= field.clientHeight")
         page.wait_for_function(frames_past, arg=page.evaluate(count) + 5)
@@ -365,7 +372,7 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Home")
     removal()
-    if composer != "panel":
+    if comment_box != "panel":
         return
     # As many lines as the field holds without scrolling, so one more takes it to its
     # cap, overflowing by less than the line.
@@ -385,15 +392,15 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
 )
 def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve):
     """Sending a reply moves every painted part of the box one way on each axis without
-    clipping an emptied-composer void at the scroller's foot or slicing the top turn under
-    the header when a tall composer collapses. In a capped panel, the card holds its cap
+    clipping an emptied box's void at the scroller's foot or slicing the top turn under
+    the header when a tall comment box collapses. In a capped panel, the card holds its cap
     so the panel's top stays put while the view expands into the room the emptied field
     freed. A motion whose start falls after the frame that first draws it still draws
     that frame at its first keyframe (`panel-late-start`)."""
-    composer = "card" if case == "card" else "panel"
+    comment_box = "card" if case == "card" else "panel"
     root = (
         LONG_THREAD_ROOT
-        if composer == "card"
+        if comment_box == "card"
         else {k: v for k, v in LONG_THREAD_ROOT.items() if k != "anchor"}
     )
     events = [root]
@@ -417,10 +424,10 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
     )
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
-    if composer == "card":
+    if comment_box == "card":
         page.locator("#open").evaluate("node => node.scrollIntoView({block: 'center'})")
         scroll_settled(page)
-        field = open_composer(page, "card")
+        field = open_comment_box(page, "card")
     else:
         open_threads(page)
         page.locator(".lf-fp-thread").first.click()
@@ -431,17 +438,17 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
     if case == "panel-more-room":
         page.locator(".lf-fp-head-expand").click()
         page.locator(".lf-floating-panel[data-lf-expanded]").wait_for()
-        at_rest(page, composer)
+        at_rest(page, comment_box)
         field.click()
-        # A tall composer collapsing to one line while sending a one-line trimmed reply
+        # A tall comment box collapsing to one line while sending a one-line trimmed reply
         # lowers the panel top without slicing the top turn under the header.
         write(field, "Short reply from expanded view.\n\n\n\n\n\n")
     else:
         write(field, "First reply line.\nSecond reply line.\nThird reply line.")
-    at_rest(page, composer)
+    at_rest(page, comment_box)
     count = "() => lfMotionFrames.count()"
     frames_past = "count => lfMotionFrames.count() >= count"
-    page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
+    page.evaluate("parts => lfMotionFrames.begin(parts)", COMMENT_BOXES[comment_box])
     page.wait_for_function(frames_past, arg=2)
     marks = [page.evaluate("() => lfMotionFrames.inputs()")]
     if case == "panel-late-start":
@@ -455,7 +462,7 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
             "() => __lfLate.held.length && lfMotionFrames.count() >= __lfLate.last + 2"
         )
         held_from, held_to = page.evaluate("() => __lfLate.release()")
-    at_rest(page, composer)
+    at_rest(page, comment_box)
     page.wait_for_function(frames_past, arg=page.evaluate(count) + 5)
     frames = page.evaluate("() => lfMotionFrames.end()")
     before = [frame for frame in frames if frame["inputs"] <= marks[0]]
@@ -513,13 +520,15 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
             field,
             "A wrapped draft long enough to take an extra line once the panel narrows back to rest width.",
         )
-        at_rest(page, composer)
-        page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
+        at_rest(page, comment_box)
+        page.evaluate(
+            "parts => lfMotionFrames.begin(parts)", COMMENT_BOXES[comment_box]
+        )
         page.wait_for_function(frames_past, arg=2)
         collapse_mark = page.evaluate("() => lfMotionFrames.inputs()")
         page.locator(".lf-fp-head-expand").click()
         page.locator(".lf-floating-panel:not([data-lf-expanded])").wait_for()
-        at_rest(page, composer)
+        at_rest(page, comment_box)
         page.wait_for_function(frames_past, arg=page.evaluate(count) + 5)
         collapse_frames = page.evaluate("() => lfMotionFrames.end()")
         collapse_before = [f for f in collapse_frames if f["inputs"] <= collapse_mark]

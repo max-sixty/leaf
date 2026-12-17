@@ -198,12 +198,14 @@ def test_leaving_a_comment_on_an_event_keeps_the_timeline_at_its_step(browser, s
     page.keyboard.down("Alt")
     label.click()
     page.keyboard.up("Alt")
-    composer = page.locator(".lf-composer")
-    expect(composer).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_contain_text("Job A: Reads balance")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
+    expect(anchored_comment_box).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        "Job A: Reads balance"
+    )
     expect(position).to_have_text("Step 6 of 6 · 5.2 s")
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     expect(page.locator('[data-lf-event="a-read"]')).to_be_focused()
     expect(position).to_have_text("Step 6 of 6 · 5.2 s")
 

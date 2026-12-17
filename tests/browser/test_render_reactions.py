@@ -116,7 +116,7 @@ def select_paragraph(page, selector):
 
 NEAREST_HINT = """(selector) => {
   const target = document.querySelector(selector).getBoundingClientRect();
-  return [...document.querySelectorAll('.lf-target-picker-hint')]
+  return [...document.querySelectorAll('.lf-select-mode-hint')]
     .sort((a, b) => {
       const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
       return Math.hypot(ar.left - target.left, ar.top - target.top)
@@ -134,7 +134,7 @@ def hint_code(page, selector, hints):
     no hint to be nearest to.
     """
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(hints)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(hints)
     return page.evaluate(NEAREST_HINT, selector)
 
 
@@ -200,7 +200,7 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     the gesture."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-store")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar.locator(".lf-fab-input")).to_be_visible()
     expect(bar.locator(".lf-fab-input")).not_to_be_focused()
@@ -321,7 +321,7 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     them again shows the emoji pressed, and pressing it takes the reaction back rather
     than putting on a second."""
     page = open_page(browser, live_url(serve(PANEL_PAGE)))
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     thumb = bar.locator('.lf-react[data-lf-emoji="👍"]')
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
@@ -355,7 +355,7 @@ def test_an_open_picker_shows_a_reaction_another_tab_puts_on(browser, serve):
     thumbs = []
     for page in (here, there):
         select_paragraph(page, "#how-store")
-        bar = page.locator(".lf-fab-bar")
+        bar = page.locator(".lf-anchored-comment-box")
         expect(bar).to_be_visible()
         page.evaluate(RELEASE_FOCUS)
         page.keyboard.press("e")
@@ -379,7 +379,7 @@ def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
     page.evaluate(RELEASE_FOCUS)
     page.keyboard.press("e")
 
-    surface = page.locator(".lf-fab-bar")
+    surface = page.locator(".lf-anchored-comment-box")
     expect(surface.locator(".lf-response-options")).to_be_visible()
     expect(surface.locator(".lf-react:visible")).to_have_count(6)
 
@@ -402,7 +402,7 @@ def test_comment_reaction_digits_stop_at_nine_for_a_larger_vocabulary(browser, s
     page.keyboard.press("c")
     page.keyboard.press("Tab")
 
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar.locator(".lf-react:visible")).to_have_count(11)
     # The options take focus on the frame after they open.
     expect(bar.locator(".lf-response-options :focus")).to_have_count(1)
@@ -513,7 +513,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     """
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar.locator(".lf-fab-input")).not_to_be_focused()
     page.keyboard.press("c")
@@ -572,7 +572,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
         "how-cap",
     )
     painted(page, ["how-cap"])
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     # The sentence behind the row, off the register: the reference's z row names the
     # reaction and the passage it stands on, where it promised a generic take-back before.
     # The row asks the dispatcher's predicate, and it is dead for as long as the send
@@ -603,7 +603,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     rendered(page)
     expect_panel_says(page, "Select something to react to", says=False)
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
 
     # Neither Threads nor the page comment adds an unanchored reaction target.
     open_threads(page)
@@ -618,7 +618,7 @@ def test_e_with_the_other_responses_open_moves_to_their_first_reaction(browser, 
     reacts."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     options = bar.locator(".lf-response-options")
     suggest = options.get_by_role("button", name="Suggest", exact=True)
     first = options.locator('.lf-react[data-lf-emoji="👍"]')
@@ -650,7 +650,7 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     the bar, puts them away before it closes the box, handing the user back to it."""
     page = open_page(request.getfixturevalue(engine), serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-fab-input")
     options = bar.locator(".lf-response-options")
     more = bar.get_by_role("button", name="Other responses", exact=True)
@@ -686,13 +686,13 @@ def test_tab_walks_through_the_other_responses_and_out_of_the_bar(browser, serve
     and hold the keyboard in the bar."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     options = bar.locator(".lf-response-options")
     page.keyboard.press("c")
     page.keyboard.press("Tab")
     expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
     inside = (
-        "() => document.activeElement.closest('.lf-fab-bar, .lf-response-options')"
+        "() => document.activeElement.closest('.lf-anchored-comment-box, .lf-response-options')"
         " !== null"
     )
     for _ in range(12):
@@ -831,7 +831,7 @@ def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serv
     expect(page.locator(MARGIN_RESPONSES)).to_have_count(0)
     # The empty box may rest beside the target focus stays on, where the margin has
     # room for it; no comment field stays open.
-    expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box:not([data-lf-rest])")).to_be_hidden()
 
 
 def test_putting_a_reaction_down_folds_back_only_the_cluster_it_unfolded(
@@ -923,11 +923,11 @@ def test_a_focused_response_choice_wears_the_layer_s_band(browser, serve):
     ring's ink (`--lf-ok`) states both schemes in one `light-dark()`."""
     page = open_page(browser, serve(PANEL_PAGE), color_scheme="dark")
     select_paragraph(page, "#how-cap")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
     page.keyboard.press("Tab")
     suggest = (
-        page.locator(".lf-fab-bar")
+        page.locator(".lf-anchored-comment-box")
         .get_by_role("button", name="Suggest", exact=True)
         .last
     )
@@ -957,7 +957,7 @@ def test_suggestion_picker_preserves_the_comment_draft(browser, serve, width):
     page = open_page(browser, serve(PANEL_PAGE))
     resized(page, width, 900)
     select_paragraph(page, "#how-cap")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-fab-input")
     write(field, "Keep this draft")
     original = field.element_handle()
@@ -991,7 +991,7 @@ def test_comment_more_keeps_the_field_when_suggest_is_the_only_secondary_respons
     field = page.locator(".lf-fab-input")
     write(field, "Keep this draft")
     page.keyboard.press("Tab")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar.locator(".lf-response-options")).to_be_visible()
     expect(field).to_be_visible()
     expect(field).to_have_js_property("value", "Keep this draft")
@@ -1036,7 +1036,7 @@ def test_the_response_field_grows_across_its_bar(browser, serve):
     which its reply box runs over to the card's sides."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-store")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-fab-input")
     expect(field).to_be_visible()
     shared_radius = button_radius(page)
@@ -1058,7 +1058,7 @@ def test_the_response_field_grows_across_its_bar(browser, serve):
 
     write(field, "\n".join(f"line {n}" for n in range(1, 80)))
     rendered(page)  # placeFab answers the input a frame later
-    room = page.evaluate(FLOAT_ROOM, ".lf-fab-bar")
+    room = page.evaluate(FLOAT_ROOM, ".lf-anchored-comment-box")
     bounds = bar.bounding_box()
     assert field.evaluate(FIELD_BOX)["scrolls"], bounds
     assert bounds and room["top"] <= bounds["y"], (room, bounds)
@@ -1126,10 +1126,10 @@ def test_a_reaction_on_a_visual_part_names_that_part(browser, serve):
     diagram = page.locator("#flow")
     start = diagram.locator('g[data-id="S"]')
     start.click(modifiers=["Alt"])
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
 
     page.keyboard.press("Tab")
-    surface = page.locator(".lf-fab-bar")
+    surface = page.locator(".lf-anchored-comment-box")
     expect(surface).to_be_visible()
     reaction = surface.locator('.lf-react[data-lf-emoji="🎯"]')
     reaction.focus()
@@ -1167,11 +1167,11 @@ def test_a_whole_visual_reaction_does_not_stand_on_one_of_its_parts(browser, ser
     )
     page = open_page(browser, url)
     page.locator('#flow g[data-id="S"]').click(modifiers=["Alt"])
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("Tab")
-    expect(page.locator('.lf-fab-bar .lf-react[data-lf-emoji="🎯"]')).to_have_attribute(
-        "aria-pressed", "false"
-    )
+    expect(
+        page.locator('.lf-anchored-comment-box .lf-react[data-lf-emoji="🎯"]')
+    ).to_have_attribute("aria-pressed", "false")
 
 
 def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_reflow(
@@ -1184,7 +1184,7 @@ def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_ref
         browser, serve(PART_DIAGRAM_PAGE.replace("graph LR", "graph TD", 1))
     )
     start = page.locator('#flow g[data-id="S"]')
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
 
     box = start.bounding_box()
     start.click(position={"x": 4, "y": box["height"] / 2}, modifiers=["Alt"])
@@ -1289,7 +1289,7 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
 
     start.click(modifiers=["Alt"])
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "aria-label", re.compile("Start request")
     )
     expect(page.get_by_role("button", name="Respond to Start request")).to_have_count(1)
@@ -1466,7 +1466,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     # Each press moves focus to an element beside which the empty box may rest where
     # the margin has room, as it does beside the slider at this width; a raised bar is
     # one that is not resting.
-    raised = page.locator(".lf-fab-bar:not([data-lf-rest])")
+    raised = page.locator(".lf-anchored-comment-box:not([data-lf-rest])")
     field = page.locator(".lf-fab-input")
 
     with subtests.test(picture="linked"):
@@ -1537,7 +1537,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
         (box["x"] + 2, box["y"] + box["height"] / 2),
         (box["x"] + box["width"] - 2, box["y"] + box["height"] / 2),
     )
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
 
     start = page.locator('#flow g[data-id="S"]')
     expect(start).not_to_have_attribute("role", "button")
@@ -1555,7 +1555,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
     assert page.evaluate("() => getSelection().toString().trim()") == ""
-    whole_bar = page.locator(".lf-fab-bar").bounding_box()
+    whole_bar = page.locator(".lf-anchored-comment-box").bounding_box()
     row = page.locator(".lf-fp-row").bounding_box()
     assert (
         whole_bar["x"] + whole_bar["width"] <= row["x"]
@@ -1568,7 +1568,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     )
     control.focus()
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     assert page.evaluate("() => getSelection().toString().trim()") == ""
     expect(page.locator(".lf-fab-input")).to_be_focused()
@@ -1576,7 +1576,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     # Escape hands the user back to the part itself, not the proxy they pressed, which
     # shows nothing of its own.
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
     expect(start).to_be_focused()
 
@@ -1603,7 +1603,7 @@ def test_one_semantic_visual_target_takes_one_proxy_and_hands_back_its_subject(
     )
     page = open_page(browser, serve(page_markup))
     controls = page.locator(".lf-visual-action")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     gallery = page.locator("#gallery")
     expect(controls).to_have_count(1)
 
@@ -1634,7 +1634,9 @@ def test_one_semantic_visual_target_takes_one_proxy_and_hands_back_its_subject(
         page.keyboard.press("Escape")
         # The empty box may rest beside the gallery where the margin has room; no
         # field stays open.
-        expect(page.locator(".lf-fab-bar:not([data-lf-rest])")).to_be_hidden()
+        expect(
+            page.locator(".lf-anchored-comment-box:not([data-lf-rest])")
+        ).to_be_hidden()
         expect(gallery).to_be_focused()
 
 
@@ -1643,7 +1645,7 @@ def test_a_drawing_names_its_proxies_and_keeps_its_place_among_the_page(browser,
     drawing names as its details, so a screen reader reaches them from it. Nothing
     stands beside the drawing: the page's `svg + p` rule still finds its paragraph and
     moves nothing. The proxies are no Tab stops, since from the chrome they would come
-    after the whole page; the target picker reaches the drawing from the keyboard."""
+    after the whole page; Select mode reaches the drawing from the keyboard."""
     page_markup = leaf_page(
         "picture gallery",
         """
@@ -2014,7 +2016,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     diagram = page.locator("#flow")
     scroller = diagram.locator(".lf-diagram-drawing")
     start = diagram.locator('g[data-id="S"]')
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     # Narrower than any layout of the flow, so the drawing laid out for it still
     # scrolls in its box. That drawing wraps the boxes' labels, and their controls keep
     # the words' spaces.
@@ -2041,7 +2043,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     assert moved > 0
     page.wait_for_function(
         """([was, beforeTarget]) => {
-          const now = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+          const now = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
           const box = document.querySelector('#flow g[data-id="S"]')
             .getBoundingClientRect();
           return Math.abs(now.left - was) > 1 && box.left < beforeTarget;
@@ -2123,14 +2125,14 @@ def test_dragging_a_diagram_label_keeps_the_passage_and_plain_click_dismisses_it
         steps=12,
     )
 
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     # The renderer may wrap the label across lines. The drag targets one visual line,
     # so the browser's native selection is the passage this gesture must keep.
     selected = " ".join(page.evaluate("() => getSelection().toString()").split())
     assert selected
     assert selected in pending_text(page)
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "aria-label", re.compile(re.escape(selected))
     )
 
@@ -2154,7 +2156,7 @@ def test_dragging_a_diagram_label_keeps_the_passage_and_plain_click_dismisses_it
     # surface stands down instead of retargeting to the visual.
     start.click()
     assert page.evaluate("() => getSelection().toString()") == ""
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
 
 
@@ -2186,7 +2188,7 @@ def test_the_response_surface_preserves_a_backward_drag(browser, serve):
         (box["left"] + 2, box["top"] + box["height"] / 2),
         steps=12,
     )
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     assert page.evaluate(
         """() => {
           const selection = getSelection();
@@ -2215,7 +2217,7 @@ def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
     expect(page.locator(".lf-response-options :focus")).to_have_count(1)
     page.keyboard.press("1")
     round_trip(page)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(part).to_be_focused()
     part.evaluate("node => { window.lfReturnedVisualTarget = node; }")
     page.evaluate(
@@ -2230,14 +2232,14 @@ def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
     )
 
 
-def test_a_selection_change_offers_a_visual_target_without_replacing_an_open_composer(
+def test_a_selection_change_offers_a_visual_target_without_replacing_an_open_anchored_comment_box(
     browser, serve
 ):
     """Selection changes can come from touch handles and browser commands without a
     mouseup or keyup in the page. They offer the new passage without silently moving
-    an open composer; an explicit Comment press moves it to that passage.
+    an open anchored comment box; an explicit Comment press moves it to that passage.
 
-    The user takes the page back while the composer's focus handoff is still in
+    The user takes the page back while the anchored comment box's focus handoff is still in
     flight, which is the state the press leaves behind: opening Comment marks the
     handoff at once and lands the focus on a later frame. Holding the page's frames
     keeps that gap open for the whole of the selection rather than leaving its width to
@@ -2262,7 +2264,7 @@ def test_a_selection_change_offers_a_visual_target_without_replacing_an_open_com
               selection.addRange(range);
             }"""
         )
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(selection_field(page)).to_be_visible()
     expect(bar).to_have_attribute("aria-label", re.compile("Start request"))
     expect(bar).to_be_visible()
@@ -3079,7 +3081,7 @@ def test_escape_clears_selection_and_keeps_actions_dismissed(browser, serve):
     half of the same press must not immediately raise the bar again."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-store")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     bar.locator("button[data-lf-offer], [data-lf-offer][tabindex]").first.focus()
 

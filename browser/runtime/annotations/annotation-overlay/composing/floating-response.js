@@ -1,7 +1,7 @@
 /* Compiled from floating-response.ts by build/typescript.mjs; edit that file. */ /* Floating presentation of the comment box, for as long as the floating comment box stands.
 
    Composition owns its durable target and native editor; the bar the floating home draws
-   (annotations/composing/comment-bar.js) makes one of these as it stands and lets it go
+   (annotations/composing/anchored-comment-box.js) makes one of these as it stands and lets it go
    as it goes (`unmount`). This owner chooses its initial
    side, measure and CSS attachment. Each scroll around its words solves the box again,
    as it does the card, so the room's edges can hold it in (`scroll-held-in`). Beside
@@ -105,7 +105,7 @@ import {
 
 
 export function createFloatingResponsePlacement({
-  bar: fabBar,
+  bar: boxElement,
   response,
   positioned,
   dismiss,
@@ -120,13 +120,13 @@ export function createFloatingResponsePlacement({
   const fabPlacement = commentPlacement();
   let fabPositionFrame = 0;
   // Whether the bar the user has is waiting out of view for room to stand
-  // (withholdFab), which the composer's scope and the selection's rung read through
+  // (withholdFab), which the anchored comment box's scope and the selection's rung read through
   // `get` (`withheld`), and where it takes them back to when it stands again.
   const fabWithheld = createStateAtom(false);
   let fabWithheldFocus                                      = null;
   // What invalidates the placement, a scroll included, invalidates the attachment too.
   const fabPosition = floatingPlacement({
-    floating: fabBar,
+    floating: boxElement,
     update: () => {
       nativeAttachment = false;
       scheduleFabPosition();
@@ -157,7 +157,7 @@ export function createFloatingResponsePlacement({
   // Carried by its grip, the box stands where the user drops it, relative to its
   // passage, and its card opens there on Send.
   const carry = surfaceGrip({
-    surface: fabBar,
+    surface: boxElement,
     bounds: () => commentBoundary({ context: fabContext }),
     dropped(box) {
       if (!response.anchor || !response.floating) return;
@@ -170,7 +170,7 @@ export function createFloatingResponsePlacement({
       placeFab();
     },
   });
-  fabBar.append(carry.grip);
+  boxElement.append(carry.grip);
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
   const fabField = () => response.composition()?.field ?? null;
@@ -196,9 +196,9 @@ export function createFloatingResponsePlacement({
       );
     const drawn = fabField();
     if (!drawn) return null;
-    const bar = shown(fabBar.getBoundingClientRect());
+    const bar = shown(boxElement.getBoundingClientRect());
     const field = shown(drawn.getBoundingClientRect());
-    const style = getComputedStyle(fabBar);
+    const style = getComputedStyle(boxElement);
     const scaleX = bar.width / parseFloat(style.width);
     const scaleY = bar.height / parseFloat(style.height);
     const left = parseFloat(style.paddingLeft);
@@ -235,7 +235,7 @@ export function createFloatingResponsePlacement({
   // paint. Withholding requires only the current controls to fit, so they may borrow the
   // transparent footer reserved for the future card when space is short.
   const nativeRowEnd = () => {
-    const style = getComputedStyle(fabBar);
+    const style = getComputedStyle(boxElement);
     const rows = style.gridTemplateRows.split(" ").map(parseFloat);
     return Math.round(
       rows.reduce((height, row) => height + row, 0) +
@@ -262,11 +262,11 @@ export function createFloatingResponsePlacement({
     if (!placement.startsWith("top")) return () => "bottom";
     const shelf = response
       .composition()
-      ?.frame.querySelector(":scope > leaf-composition-field > .lf-composer-media");
+      ?.frame.querySelector(":scope > leaf-composition-field > .lf-compose-media");
     const height = shelf instanceof HTMLElement ? shelf.offsetHeight : 0;
     const frame = {
-      height: fabBar.offsetHeight,
-      top: parseFloat(getComputedStyle(fabBar).paddingTop),
+      height: boxElement.offsetHeight,
+      top: parseFloat(getComputedStyle(boxElement).paddingTop),
     };
     return (box                 ) => {
       if (!height || !frame.height) return "top";
@@ -295,10 +295,10 @@ export function createFloatingResponsePlacement({
     fabContext = null;
     windowPosture = false;
     fabPlacement.forget();
-    fabBar.removeAttribute("data-lf-placement");
-    fabBar.removeAttribute("data-lf-media-side");
+    boxElement.removeAttribute("data-lf-placement");
+    boxElement.removeAttribute("data-lf-media-side");
     for (const property of ["--lf-float-w", "--lf-float-h"])
-      fabBar.style.removeProperty(property);
+      boxElement.style.removeProperty(property);
   }
 
   function scheduleFabPosition() {
@@ -306,7 +306,7 @@ export function createFloatingResponsePlacement({
       fabPositionFrame ||
       !response.anchor ||
       !response.floating ||
-      fabBar.hasAttribute("data-lf-carried")
+      boxElement.hasAttribute("data-lf-carried")
     )
       return;
     fabPositionFrame = nextRender(() => {
@@ -336,7 +336,7 @@ export function createFloatingResponsePlacement({
       const sizes = sizeObserver((entries) => {
         if (
           response.open &&
-          fabBar.hasAttribute("data-lf-placement") &&
+          boxElement.hasAttribute("data-lf-placement") &&
           entries.every(({ target }) => target === floating)
         ) {
           nativeAttachment = false;
@@ -443,7 +443,7 @@ export function createFloatingResponsePlacement({
       // keep the field beside it; an ordinary selection collapse still returns null and
       // lets updateFab dismiss the response surface.
       // The reactions palette temporarily owns focus and may itself be re-seated during
-      // a responsive layout change. The open composer is the durable proof that this
+      // a responsive layout change. The open anchored comment box is the durable proof that this
       // captured passage still belongs to the response transaction; native selection is
       // no longer available once the field took focus.
       if (!response.open && !response.captured) return null;
@@ -545,9 +545,9 @@ export function createFloatingResponsePlacement({
         response.open || response.rests
           ? Math.min(available, cardMeasure())
           : available;
-      fabBar.style.setProperty("--lf-float-w", roomPx(Math.max(0, room)));
-      if (Math.ceil(fabBar.offsetWidth) > Math.ceil(room))
-        fabBar.style.setProperty(
+      boxElement.style.setProperty("--lf-float-w", roomPx(Math.max(0, room)));
+      if (Math.ceil(boxElement.offsetWidth) > Math.ceil(room))
+        boxElement.style.setProperty(
           "--lf-float-w",
           roomPx(Math.max(0, boundary.width / scale)),
         );
@@ -559,7 +559,7 @@ export function createFloatingResponsePlacement({
     // must, and once it fills the window scrolls its own words.
     const setHeight = (room                    , scale        ) => {
       if (!response.open) return;
-      fabBar.style.setProperty(
+      boxElement.style.setProperty(
         "--lf-float-h",
         roomPx(Math.max(0, room.height / scale)),
       );
@@ -609,11 +609,11 @@ export function createFloatingResponsePlacement({
             if (!stillCurrent()) return;
             setWidth(width, scale.x);
             setHeight(room, scale.y);
-            const frame = fabBar.getBoundingClientRect();
+            const frame = boxElement.getBoundingClientRect();
             if (
               Math.ceil(frame.width) > Math.ceil(room.width) ||
               Math.ceil(frame.height) > Math.ceil(room.height) ||
-              (response.open && nativeRowEnd() > fabBar.clientHeight)
+              (response.open && nativeRowEnd() > boxElement.clientHeight)
             )
               withholdFab();
           },
@@ -634,9 +634,9 @@ export function createFloatingResponsePlacement({
         // it only where an edge takes it in or lets it go. A drag the grip carried ends
         // where the placement stands the box.
         const hang = mediaSide(position.placement, boundary);
-        keeps(fabBar, "data-lf-placement", position.placement);
+        keeps(boxElement, "data-lf-placement", position.placement);
         fabPosition.stand(position);
-        keeps(fabBar, "data-lf-media-side", hang(fabPosition.clientBox(position)));
+        keeps(boxElement, "data-lf-media-side", hang(fabPosition.clientBox(position)));
         carry.placed();
         nativeAttachment = response.open && fabPosition.follows();
         positioned(true);
@@ -653,7 +653,7 @@ export function createFloatingResponsePlacement({
   // Withholds the bar while the usable window cannot contain it, keeping its draft,
   // anchor, side, and caret. Hiding a focused bar drops focus to nowhere, so it keeps
   // the user's place (`holdFocus`) and returns focus when room comes back, unless they
-  // focused something else meanwhile. While the bar waits, its composer scope and
+  // focused something else meanwhile. While the bar waits, the anchored comment box's scope and
   // selection rung stand down; `c` brings it back.
   function withholdFab() {
     // Keep the target watch and its native frame: hiding retires the solve, not the
@@ -662,15 +662,15 @@ export function createFloatingResponsePlacement({
     fabPosition.supersede();
     if (fabWithheld.peek()) return;
     fabWithheld.set(true);
-    const held = holdFocus(fabBar);
-    closeLayer(() => fabBar.toggleAttribute("data-lf-withheld", true));
+    const held = holdFocus(boxElement);
+    closeLayer(() => boxElement.toggleAttribute("data-lf-withheld", true));
     fabWithheldFocus = held;
   }
   // The bar is in view again, by whichever placement put it there.
   function stoodAgain() {
     if (!fabWithheld.peek()) return;
     fabWithheld.set(false);
-    fabBar.removeAttribute("data-lf-withheld");
+    boxElement.removeAttribute("data-lf-withheld");
     const returning = fabWithheldFocus;
     fabWithheldFocus = null;
     returning?.();
@@ -694,7 +694,7 @@ export function createFloatingResponsePlacement({
     // Floating, the box is carried away with its passage and comes back with it, by the
     // passage's first line, which a block taller than the window would not bring back;
     // inline, it is in flow and the browser's own reveals reach it.
-    undeclare = declareOffFlowSurface(fabBar, {
+    undeclare = declareOffFlowSurface(boxElement, {
       floats: () => Boolean(response.anchor && response.floating),
       away: () => fabWithheld.peek(),
       box: fabField,
@@ -724,10 +724,10 @@ export function createFloatingResponsePlacement({
       fabContext = null;
       windowPosture = false;
       fabWithheld.set(false);
-      fabBar.removeAttribute("data-lf-withheld");
+      boxElement.removeAttribute("data-lf-withheld");
       fabWithheldFocus = null;
     },
-    ready: () => fabBar.hasAttribute("data-lf-placement") && !fabWithheld.peek(),
+    ready: () => boxElement.hasAttribute("data-lf-placement") && !fabWithheld.peek(),
     mount,
     // The bar goes, and everything that followed it with it.
     unmount: () => {

@@ -694,7 +694,7 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     control with nothing left to do gives it up along with the face it wore while it was
     live. The face is read as that change and not as the layer's own `.55`, for the
     reason the ring below is: a control is free to dress its own spent state and outrank
-    the floor, and the composer's submit does — an empty Send trades an accent disc for a
+    the floor, and the anchored comment box's submit does — an empty Send trades an accent disc for a
     muted ring on paper at full opacity, so that a field with nothing in it reads as
     quiet rather than as broken. Pinning the number would pin whichever of the two
     happened to be on this page. The badges are

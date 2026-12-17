@@ -23,7 +23,9 @@ REGISTRY = {
 }
 
 
-def _widget_source(*, guard_exhibit: bool = True, wire_composer: bool = True) -> str:
+def _widget_source(
+    *, guard_exhibit: bool = True, wire_anchored_comment_box: bool = True
+) -> str:
     exhibit_branch = (
         """if (h.props.exhibit) {
       return drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []), h.span.attr("data-lf-gen", "1").children("Approved")));
@@ -33,7 +35,7 @@ def _widget_source(*, guard_exhibit: bool = True, wire_composer: bool = True) ->
     )
     comment_handler = (
         "$.run(ComposeThread.make({}).pipe(Command.asNoop))"
-        if wire_composer
+        if wire_anchored_comment_box
         else "$.model"
     )
     return f"""import {{ Command, Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
@@ -103,13 +105,18 @@ export default defineWidget("lf-check-item", CheckItem);
 """
 
 
-def _build_sample(tmp_path, *, guard_exhibit: bool = True, wire_composer: bool = True):
+def _build_sample(
+    tmp_path, *, guard_exhibit: bool = True, wire_anchored_comment_box: bool = True
+):
     work = tmp_path / "sample"
     kit = work / "triage-kit"
     (kit / "widgets").mkdir(parents=True)
     (kit / "registry.json").write_text(json.dumps(REGISTRY))
     (kit / "widgets" / "lf-check-item.js").write_text(
-        _widget_source(guard_exhibit=guard_exhibit, wire_composer=wire_composer)
+        _widget_source(
+            guard_exhibit=guard_exhibit,
+            wire_anchored_comment_box=wire_anchored_comment_box,
+        )
     )
     page = work / "page"
     state = work / "state"
@@ -153,7 +160,11 @@ def test_widget_review_surface_passes_clean_and_rejects_vacuous_failures(tmp_pat
     assert not unexhibited["pass"], unexhibited
     assert "pressable controls" in unexhibited["reason"]
 
-    # With a no-op Comment button, idle hidden composer nodes in the DOM must not pass.
-    no_composer = _grade(_build_sample(tmp_path / "no-composer", wire_composer=False))
-    assert not no_composer["pass"], no_composer
-    assert "visible Leaf composer" in no_composer["reason"]
+    # With a no-op Comment button, idle hidden anchored comment box nodes in the DOM must not pass.
+    no_anchored_comment_box = _grade(
+        _build_sample(
+            tmp_path / "no-anchored-comment-box", wire_anchored_comment_box=False
+        )
+    )
+    assert not no_anchored_comment_box["pass"], no_anchored_comment_box
+    assert "visible Leaf anchored comment box" in no_anchored_comment_box["reason"]

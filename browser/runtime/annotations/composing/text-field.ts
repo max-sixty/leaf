@@ -1,6 +1,6 @@
 /* The runtime's text field: a Markdown editor that presents itself as a textarea.
  *
- * Every composer the runtime builds is a `leaf-text`. Inside a closed shadow root it
+ * Every comment field the runtime builds is a `leaf-text`. Inside a closed shadow root it
  * runs CodeMirror over the draft's exact source, and draws that source the way a sent
  * message will read: inline code in code type, emphasis and strong in their weights, a
  * link as a link, a heading in bold, a quote and a list item at the message's insets at
@@ -166,7 +166,7 @@
  * such as an option's title, holds one line: Shift+Enter inserts nothing, a line break
  * pasted or inserted any other way becomes a space, and its owner reserves Return. Mod+Z
  * and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
- * for what its draft holds beside them (`record`), such as a composer's drawing, each
+ * for what its draft holds beside them (`record`), such as an anchored comment box's drawing, each
  * taken back or redone in the order it was made.
  *
  * A key typed in the field stops at the host once the editor and Leaf's key dispatcher

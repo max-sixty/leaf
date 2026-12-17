@@ -206,7 +206,7 @@ function fieldEditor(
       // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
       // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
       // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin in
-      // a file draft (`!message`) and moves focus back in message composers.
+      // a file draft (`!message`) and moves focus back in message boxes.
       {
         key: "Tab",
         run: nest(true),

@@ -1,4 +1,4 @@
-"""The comment composer's contents and recovery: the smallest message, pasted pictures
+"""The anchored comment box's contents and recovery: the smallest message, pasted pictures
 and uploads, what Return and Shift+Return do, and Resume writing."""
 
 import base64
@@ -53,22 +53,22 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 @pytest.mark.watch_shifts
-def test_a_single_space_is_message_content_in_every_composer(browser, serve):
+def test_a_single_space_is_message_content_in_every_comment_box(browser, serve):
     """The shared field and both drawing-aware variants admit the smallest message,
     each box sending in turn on one page: an open thread's reply and the page comment,
-    both in the panel's field, and the passage composer.
+    both in the panel's field, and the anchored comment box.
 
-    The composer sends from the one press the shared field dresses, and that press paints
+    The anchored comment box sends from the one press the shared field dresses, and that press paints
     nothing of its own: at rest the accent glyph is the whole of what a user sees, and
     the disc behind it stays clear until it takes the accent tint under the pointer.
     """
     page = open_page(browser, serve(LONG_PAGE, comments=True))
-    for box in ("reply", "general", "composer"):
-        if box == "composer":
+    for box in ("reply", "general", "anchored-comment-box"):
+        if box == "anchored-comment-box":
             select_words(page, "#p0")
             expect(page.locator(".lf-fab-input")).to_be_visible()
             page.keyboard.press("c")
-            surface = page.locator(".lf-composer")
+            surface = page.locator(".lf-anchored-comment-box-draft")
         elif box == "general":
             page_comment(page)
             surface = page.locator(".lf-fp-field")
@@ -81,7 +81,7 @@ def test_a_single_space_is_message_content_in_every_composer(browser, serve):
         send = surface.locator(".lf-compose-submit")
         write(field, " ")
         expect(send).to_have_attribute("aria-disabled", "false")
-        if box != "composer":
+        if box != "anchored-comment-box":
             # The panel's field shows Send only once its words hold more than space
             # (panel/floating-panel.js, `typing`), so its keys send the space.
             with sending(page, f"the {box} message"):
@@ -167,7 +167,7 @@ def test_words_typed_over_formatted_words_replace_them_in_firefox(
 
 
 def test_a_draft_the_chrome_stands_down_says_so_and_keeps_an_address(browser, serve):
-    """A press on the chrome takes the composer off screen and keeps the words, and for
+    """A press on the chrome takes the anchored comment box off screen and keeps the words, and for
     a long time that was the whole of it: the bar went, the mark went, no notice and no
     dialog said anything, and the only way back was returning to that version and
     reselecting that exact passage. Words a user cannot find again are words they have
@@ -188,7 +188,7 @@ def test_a_draft_the_chrome_stands_down_says_so_and_keeps_an_address(browser, se
 
     def put_away(gesture):
         gesture()
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
         assert pending_text(page) == "", "a box off screen left its passage marked"
         expect_panel_says(page, "Draft kept")
         press = field_press(page)
@@ -198,7 +198,7 @@ def test_a_draft_the_chrome_stands_down_says_so_and_keeps_an_address(browser, se
         return press
 
     def came_back():
-        expect(page.locator(".lf-composer")).to_be_visible()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
         expect(page.locator(".lf-fab-input")).to_be_focused()
         expect(page.locator(".lf-fab-input")).to_have_js_property("value", kept)
         assert pending_text(page), "the box came back on nothing"
@@ -211,10 +211,10 @@ def test_a_draft_the_chrome_stands_down_says_so_and_keeps_an_address(browser, se
     came_back()
 
 
-def test_picture_paste_belongs_to_the_composer_not_the_shared_text_field(
+def test_picture_paste_belongs_to_the_anchored_comment_box_not_the_shared_text_field(
     browser, serve
 ):
-    """A direct editor pastes text; a composer takes pictures before text insertion."""
+    """A direct editor pastes text; an anchored comment box takes pictures before text insertion."""
     page = open_page(
         browser,
         serve(
@@ -266,26 +266,26 @@ def test_picture_paste_belongs_to_the_composer_not_the_shared_text_field(
         press_draft_control(page, "cancel", "text-only")
 
         compose(page, "#passage")
-        composer = page.locator(".lf-fab-input")
-        write(composer, "Keep WORD tail")
+        anchored_comment_box = page.locator(".lf-fab-input")
+        write(anchored_comment_box, "Keep WORD tail")
         with page.expect_response(lambda response: response.url.endswith("/api/media")):
-            paste(composer, "Pasted words", True)
-        expect(page.locator(".lf-composer-media img")).to_have_count(1)
-        expect(composer).to_have_js_property("value", "Keep WORD tail")
+            paste(anchored_comment_box, "Pasted words", True)
+        expect(page.locator(".lf-compose-media img")).to_have_count(1)
+        expect(anchored_comment_box).to_have_js_property("value", "Keep WORD tail")
         # Editing another surface chooses it; attachment removal is an edit that
-        # chooses this composer again even though focusing it alone did not.
+        # chooses this anchored comment box again even though focusing it alone did not.
         page.keyboard.press("Escape")
         draft_control(page, "edit", "text-only").click()
         write(editor, "A later document edit")
         press_draft_control(page, "cancel", "text-only")
         compose(page, "#passage")
         page.get_by_role("button", name="Remove image", exact=True).click()
-        expect(page.locator(".lf-composer-media img")).to_have_count(0)
+        expect(page.locator(".lf-compose-media img")).to_have_count(0)
         page.locator("h1").click()
         page.keyboard.press("g")
         page.keyboard.press("i")
-        expect(composer).to_be_focused()
-        expect(composer).to_have_js_property("value", "Keep WORD tail")
+        expect(anchored_comment_box).to_be_focused()
+        expect(anchored_comment_box).to_have_js_property("value", "Keep WORD tail")
     finally:
         page.evaluate("""async () => {
           const previous=window.clipboardBeforePasteTest;
@@ -340,7 +340,7 @@ def test_image_upload_completion_preserves_the_readers_focus_and_scroll(
     page.evaluate("window.uploadFocus = document.activeElement")
     held.pop().continue_()
     expect(box).not_to_have_attribute("aria-busy", "true")
-    expect(page.locator(".lf-composer-media img")).to_have_count(1)
+    expect(page.locator(".lf-compose-media img")).to_have_count(1)
     assert page.evaluate("scrollY") == before
     assert page.evaluate("document.activeElement === window.uploadFocus")
 
@@ -355,7 +355,7 @@ def test_the_page_settles_only_once_the_uploaded_picture_stands_in_the_shelf(
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         held.pop().continue_()
     rendered(page)
-    assert page.locator(".lf-composer-media img").count() == 1
+    assert page.locator(".lf-compose-media img").count() == 1
 
 
 def test_a_box_takes_no_words_while_its_picture_uploads(browser, serve):
@@ -381,10 +381,10 @@ def test_a_picture_still_uploading_stays_out_of_the_next_passages_draft(browser,
     compose(page, "#p1")
     held.pop().continue_()
     expect(box).not_to_have_attribute("aria-busy", "true")
-    expect(page.locator(".lf-composer-media img")).to_have_count(0)
-    # The error is about the composer, so it stands over the box the paste was made in,
+    expect(page.locator(".lf-compose-media img")).to_have_count(0)
+    # The error is about the anchored comment box, so it stands over the box the paste was made in,
     # and waits in the leaf's menu once the user writes there.
-    cover = page.locator(".lf-fab-bar .lf-compose-error")
+    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_have_text(
         "Image not added — the comment moved before it finished uploading"
     )
@@ -415,17 +415,17 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
         page.locator(".lf-fab-input"),
         (example_media() / "051bee487bfb5d13.png").read_bytes(),
     )
-    shelf = page.locator(".lf-composer .lf-composer-media")
+    shelf = page.locator(".lf-anchored-comment-box-draft .lf-compose-media")
     expect(shelf.locator("img")).to_be_visible()
 
     # Put away: the picture is words enough to keep, and to be told about.
     open_threads(page)
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect_panel_says(page, "Draft kept")
     assert "writing.resume" in available_commands(page)
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_have_js_property("value", "")
     expect(shelf.locator("img")).to_be_visible()
 
@@ -444,7 +444,7 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
     }""")
     with sending(page, "the image-only comment"):
         page.keyboard.press("ControlOrMeta+Enter")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert events_model.read_events(serve.page_dir)[-1]["text"] == image_markdown
     said = page.evaluate("window.__said")
     assert not [words for words in said if "Draft kept" in words], said
@@ -761,7 +761,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
 
 
 @pytest.mark.parametrize("keyboard", ["desktop", "touch", "android"])
-def test_composer_return_edits_or_sends_according_to_its_keyboard(
+def test_anchored_comment_box_return_edits_or_sends_according_to_its_keyboard(
     browser, serve, keyboard
 ):
     """Mobile Return keeps a source newline, including Android's EditContext path."""

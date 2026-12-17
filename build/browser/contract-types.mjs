@@ -243,7 +243,7 @@ export async function protocolSchemas(root) {
     served: await read("src/leaf/serving/served_state/state.schema.json"),
     verb: references["leaf:verb"],
     widget,
-    // The composer's draft (`$events.draft`) beside the `state.Record`s.
+    // The anchored comment box's draft (`$events.draft`) beside the `state.Record`s.
     records: {
       ...records,
       draft: {

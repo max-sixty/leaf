@@ -220,8 +220,8 @@ def test_a_failed_concurrent_question_send_keeps_the_accepted_attempt(
     expect(second_say.locator("leaf-text")).to_have_js_property("value", "")
 
 
-def test_two_passages_hold_two_composer_drafts(browser, serve, one_user):
-    """One key for the composer was enough while a draft died with its tab; shared, it
+def test_two_passages_hold_two_anchored_comment_box_drafts(browser, serve, one_user):
+    """One key for the anchored comment box was enough while a draft died with its tab; shared, it
     is a draft on one passage overwriting the words being typed on another. The key is
     the anchor, so the two coexist — and the record says when it was touched, which is
     what a tab arriving to both of them reopens on."""
@@ -233,12 +233,18 @@ def test_two_passages_hold_two_composer_drafts(browser, serve, one_user):
     late = "And this one repeats it."
     compose(first, "#p3", early)
     compose(second, "#p9", late)
-    expect(first.locator(".lf-composer leaf-text")).to_have_js_property("value", early)
-    expect(second.locator(".lf-composer leaf-text")).to_have_js_property("value", late)
+    expect(
+        first.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", early)
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", late)
 
-    # A tab arriving now: one composer, on the passage touched last.
+    # A tab arriving now: one anchored comment box, on the passage touched last.
     third = open_page(browser, url, context=one_user)
-    expect(third.locator(".lf-composer leaf-text")).to_have_js_property("value", late)
+    expect(
+        third.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", late)
 
 
 def test_executable_revision_does_not_restore_a_new_draft_generation(browser, serve):
@@ -262,7 +268,7 @@ def test_executable_revision_does_not_restore_a_new_draft_generation(browser, se
     assert arrived["context"] == editing["context"]
     assert arrived["attempt"] == attempt
     assert arrived["words"] == editing["words"]
-    expect(page.locator(".lf-composer leaf-text")).not_to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).not_to_be_visible()
     actual = stored_draft(page, editing["context"])
     assert actual is not None
     assert actual["attempt"] == attempt
@@ -368,7 +374,7 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
     held[0].continue_()
     page.unroute("**/api/state")
     wait_until_ready(page)
-    # The composer stays shut, so its box is not on the page to hold focus.
+    # The anchored comment box stays shut, so its box is not on the page to hold focus.
     expect(page.locator("leaf-text:focus")).to_have_count(0)
     page.keyboard.press("g")
     page.keyboard.press("i")

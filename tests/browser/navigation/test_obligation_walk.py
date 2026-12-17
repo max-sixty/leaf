@@ -1701,7 +1701,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
         media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
     )
     page = open_page(browser, url)
-    composer = page.locator(".lf-composer")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
 
     def comment_after_flipping(shot_id):
         comparison = page.locator(f"#{shot_id} .lf-shotcomparison")
@@ -1709,27 +1709,27 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
         box = comparison.bounding_box()
         page.mouse.click(box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)
         page.keyboard.press("c")
-        expect(composer).to_be_visible()
+        expect(anchored_comment_box).to_be_visible()
 
     page.keyboard.press("m")
     expect(page.locator("#count-ask")).to_be_focused()
     comment_after_flipping("count-shot")
-    expect(composer).to_contain_text("group · Show the card count?")
+    expect(anchored_comment_box).to_contain_text("group · Show the card count?")
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     # Answered, the frame still holds what the question is about.
     option = page.locator("#count-keep")
     option.click()
     expect(option).to_have_attribute("selected", "")
     comment_after_flipping("count-shot")
-    expect(composer).to_contain_text("group · Show the card count?")
+    expect(anchored_comment_box).to_contain_text("group · Show the card count?")
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     comment_after_flipping("loose-shot")
-    expect(composer).to_contain_text("shot")
-    expect(composer).not_to_contain_text("question")
+    expect(anchored_comment_box).to_contain_text("shot")
+    expect(anchored_comment_box).not_to_contain_text("question")
 
 
 def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(

@@ -20,7 +20,7 @@ import {
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
 import { createRegionSelector } from "/runtime/annotations/composing/region-selector.js";
-import { createRegionCapture } from "/runtime/annotations/composing/region-capture.js";
+import { createCaptureArea } from "/runtime/annotations/composing/capture-area.js";
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
 import { createPassageSelection } from "/runtime/annotations/composing/capture.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -117,17 +117,17 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
 test("the area selector's keys follow the area and its end", (t) => {
   const selector = createRegionSelector({
     visibleTargets: () => [],
-    openComposerWithMedia() {},
+    openAnchoredCommentBoxWithMedia() {},
   });
   const atom = Atom.make((get) =>
-    ["capture.region.attach", "capture.region.move", "capture.region.cancel"].map(
+    ["capture.area.attach", "capture.area.move", "capture.area.cancel"].map(
       (command) => selector.keys(get).find((row) => row.command === command)?.does,
     ),
   );
   t.after(registry.mount(atom));
   assert.deepEqual(read(atom), ["unavailable", "runs", "runs"]);
   // An arrow key with no area asks for the preset one.
-  selector.press("capture.region.move", "ArrowLeft");
+  selector.press("capture.area.move", "ArrowLeft");
   assert.deepEqual(read(atom), ["runs", "runs", "runs"]);
   selector.cancel({ restore: false });
   assert.deepEqual(read(atom), ["unavailable", "unavailable", "unavailable"]);
@@ -183,25 +183,25 @@ test("Restore selection follows the first passage remembered", () => {
 
 test("Capture area's door and scope follow the capture under way", async (t) => {
   const keys = await keyboard(t);
-  createRegionCapture({
+  createCaptureArea({
     refreshCrosshair() {},
     visibleTargets: () => [],
-    openComposerWithMedia() {},
+    openAnchoredCommentBoxWithMedia() {},
   });
   setAnchoringReady(true);
   t.after(() => setAnchoringReady(false));
   const door = () =>
     read(OutsideScopes.atom)
       .flatMap(({ rows }) => rows)
-      .find(({ command }) => command === "capture.region.open")?.does;
-  assert.deepEqual([door(), reported("region-capture")], ["runs", undefined]);
-  await keys.ask("page", "capture.region.open");
+      .find(({ command }) => command === "capture.area.open")?.does;
+  assert.deepEqual([door(), reported("capture-area")], ["runs", undefined]);
+  await keys.ask("page", "capture.area.open");
   assert.equal(door(), "unavailable", "a capture under way closes the door");
   // The selector loads, and its scope stands, until the capture ends.
-  for (let wait = 0; wait < 50 && !reported("region-capture"); wait++) await settled();
-  assert.equal(reported("region-capture")?.claims, "all");
-  assert.equal(keys.closes(), "capture.region.cancel");
+  for (let wait = 0; wait < 50 && !reported("capture-area"); wait++) await settled();
+  assert.equal(reported("capture-area")?.claims, "all");
+  assert.equal(keys.closes(), "capture.area.cancel");
   await keys.press("Escape");
-  for (let wait = 0; wait < 50 && reported("region-capture"); wait++) await settled();
-  assert.deepEqual([door(), reported("region-capture")], ["runs", undefined]);
+  for (let wait = 0; wait < 50 && reported("capture-area"); wait++) await settled();
+  assert.deepEqual([door(), reported("capture-area")], ["runs", undefined]);
 });

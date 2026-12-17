@@ -72,8 +72,8 @@
  * identities.
  *
  * Thread outlets. Each line or file with a non-outdated thread or active exact comment
- * composer renders a section holding `ThreadCards(h, { key, props: { datum } })` from
- * `/runtime/threads.js`. Unmounting a seat rescues any active composer or live reply
+ * anchored comment box renders a section holding `ThreadCards(h, { key, props: { datum } })` from
+ * `/runtime/threads.js`. Unmounting a seat rescues any active anchored comment box or live reply
  * editor synchronously before DOM removal so focus, caret, and unsent words survive
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
@@ -2265,7 +2265,7 @@ function lineRow(
 }
 
 // An outlet seating a datum's inline threads and comment box via `ThreadCards`
-// (`/runtime/threads.js`), rescuing any active composer or live reply synchronously
+// (`/runtime/threads.js`), rescuing any active anchored comment box or live reply synchronously
 // before DOM removal.
 function threadOutlet(h: H, key: string) {
   const file = readDiffCoordinate(key)?.file === true;

@@ -116,7 +116,7 @@ def id_errors(parser) -> list[Finding]:
     # the thread first; authoring is the one moment the fix costs nothing.
     if parser.spaced_ids:
         errors.append(Finding("spaced-ids", values={"ids": parser.spaced_ids}))
-    # leaf.js coins document ids under `lf-` (`lf-composer-quote`) and points ARIA at
+    # leaf.js coins document ids under `lf-` (`lf-anchored-comment-box-quote`) and points ARIA at
     # them, so an authored id there redirects the reference to the page.
     if parser.reserved_ids:
         errors.append(Finding("reserved-ids", values={"ids": parser.reserved_ids}))

@@ -357,7 +357,7 @@ def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser,
     code_line = page.locator('lf-diff#code [data-lf-datum=\'["src/app.py","new",1]\']')
     code_line.hover()
     page.locator("lf-diff#code .lf-diff-line-comment").last.click()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
 
 
 # Scrolls the box with the given id 400px down and reads how far below the top of its
@@ -547,11 +547,11 @@ def test_a_file_s_comment_opens_inline_where_the_file_ends_below_the_window(
     )
     resized(page, 1200, 700)
     page.locator("lf-diff .lf-diff-file-comment").click()
-    composer = page.locator(
-        'lf-diff .lf-fab-bar[data-lf-presentation="inline"] .lf-composer[data-lf-open]'
+    anchored_comment_box = page.locator(
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft[data-lf-open]'
     )
-    expect(composer).to_have_count(1)
-    field = composer.locator("leaf-text")
+    expect(anchored_comment_box).to_have_count(1)
+    field = anchored_comment_box.locator("leaf-text")
     expect(field).to_be_focused()
     expect(field).to_be_in_viewport()
 
@@ -748,14 +748,14 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
     expect(line).to_have_count(1)
     expect(page.locator("lf-diff .lf-diff-line-comment")).to_have_count(2)
     file.locator(".lf-diff-file-comment").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "File note")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "File note")
     with sending(page, "inline file comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     line.hover()
     press = page.locator("lf-diff .lf-diff-line-comment").last
     press.click()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     # The line's draft wears its 1.5px pending brackets inside the line's edges, and the
     # press's + stands clear of that band.
     expect(line).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
@@ -773,7 +773,7 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
         }"""
     )
     assert min(plus) >= -band["offset"], (plus, band)
-    write(page.locator(".lf-composer leaf-text"), "Line note")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Line note")
     with sending(page, "inline line comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     comments = [
@@ -1612,7 +1612,9 @@ def test_a_diff_refresh_leaves_an_inline_reply_to_its_thread_owner(
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", value(patch))
     page = open_page(browser, url)
     page.get_by_role("button", name="Comment on a.py · new line 1", exact=True).click()
-    write(page.locator(".lf-composer leaf-text"), "Please clarify this.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "Please clarify this."
+    )
     with sending(page, "a line comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     reply = page.locator("lf-diff .lf-diff-thread-outlet .lf-thread-reply leaf-text")
@@ -1742,7 +1744,7 @@ def test_a_diff_row_fills_to_the_end_of_its_line_and_to_the_end_of_a_narrow_box(
     )
     selection_field(page).click()
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "A remark of the ordinary length a reviewer writes, long enough that the line it "
         "would make unwrapped runs well past the longest line in this file, which is the "
         "whole of what the column is supposed to be measuring.",

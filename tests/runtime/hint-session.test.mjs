@@ -2,7 +2,7 @@
    Enter and Escape do to an armed map, and when the map is read again.
 
    Each case arms a session over a scene of links the test states, the way a caller
-   (go-to-sequence.js, target-picker.js) does: `read` names the links in view that
+   (go-to-sequence.js, select-mode.js) does: `read` names the links in view that
    nothing covers, each with its code and its box, and `layout` puts a chip on each. The
    walk's rows stand in a scope of the case's own, which the keyboard the document's root
    hosts reads, and its press hands them back to the session, as each caller's does. A

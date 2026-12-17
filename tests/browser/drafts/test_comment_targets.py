@@ -226,7 +226,7 @@ def test_an_unsent_comment_stays_with_its_passage_when_another_is_selected(
     expect(field).to_have_js_property("value", "")
     expect(field).not_to_be_focused()
     composed = [
-        context for context in stored_drafts(page) if context.startswith("composer:")
+        context for context in stored_drafts(page) if context.startswith("comment:")
     ]
     assert len(composed) == 1
 
@@ -267,7 +267,7 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     rendered(page)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile("^bottom")
     )
     earlier = page.locator(".lf-fab-input")
@@ -335,7 +335,7 @@ def test_an_explicit_target_does_not_overwrite_its_existing_draft(
     Two passages may already hold independent work. Choosing the second from the first
     tab should therefore reopen the draft at the chosen destination and leave the source
     draft where it was, rather than tombstoning the source and replacing the destination.
-    The target picker is the real explicit gesture.
+    Select mode is the real explicit gesture.
     """
     url = serve(
         leaf_page(
@@ -364,7 +364,7 @@ def test_an_explicit_target_does_not_overwrite_its_existing_draft(
     write(second.locator(".lf-fab-input"), destination)
 
     first.keyboard.press("Escape")
-    expect(first.locator(".lf-composer")).to_be_hidden()
+    expect(first.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     choose_comment_target(first, "#p9")
     expect(first.locator(".lf-fab-input")).to_have_js_property("value", destination)
 
@@ -899,7 +899,7 @@ def test_changed_datum_words_keep_the_draft_on_that_datum(browser, serve):
     page.locator("#subject").evaluate("el => el.show('Changed datum words.')")
     rendered(page)
     expect(field).to_be_focused()
-    attachment = page.locator(".lf-fab-bar").evaluate("""bar => {
+    attachment = page.locator(".lf-anchored-comment-box").evaluate("""bar => {
       let frame = bar;
       while (getComputedStyle(frame).positionAnchor === 'auto') frame=frame.parentElement;
       return {name: getComputedStyle(frame).positionAnchor,
@@ -917,7 +917,7 @@ def test_a_mirrored_datum_retarget_does_not_reopen_a_dismissed_response(
     write(first.locator(".lf-fab-input"), "A shared identified subject.")
     first.keyboard.press("Escape")
     first.mouse.click(5, 600)
-    expect(first.locator(".lf-fab-bar")).not_to_be_visible()
+    expect(first.locator(".lf-anchored-comment-box")).not_to_be_visible()
     second = open_page(browser, url, context=one_user)
     second.keyboard.press("Escape")
     second.locator("#subject").evaluate(
@@ -928,4 +928,4 @@ def test_a_mirrored_datum_retarget_does_not_reopen_a_dismissed_response(
     words = "This rendering is now the shared draft's subject."
     write(second.locator(".lf-fab-input"), words)
     expect(first.locator(".lf-fab-input")).to_have_js_property("value", words)
-    expect(first.locator(".lf-fab-bar")).not_to_be_visible()
+    expect(first.locator(".lf-anchored-comment-box")).not_to_be_visible()

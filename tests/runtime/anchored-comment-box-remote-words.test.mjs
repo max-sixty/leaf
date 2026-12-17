@@ -1,8 +1,8 @@
 /* What another tab's change to the draft an open comment box shows costs the page's
    threads, heard as a look hears it, by reading `/api/drafts` (records/drafts.js,
-   `hearReading`; annotations/composing/selection.js, `watchComposer`): the threads read
-   the box's draft (`composerDraft`) and the drafts list, and paint once where the change
-   moves either, such as the box's drawing, and not for its words alone. The composer
+   `hearReading`; annotations/composing/selection.js, `watchAnchoredCommentBox`): the threads read
+   the box's draft (`anchoredCommentBoxDraft`) and the drafts list, and paint once where the change
+   moves either, such as the box's drawing, and not for its words alone. The anchored comment box
    asks them for no paint of its own. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -23,10 +23,11 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
-const { Drafts, composerCtx, composerPayload, draftsAtom } =
+const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
-const { composerDraft } = await import("/runtime/annotations/composing/comment-bar.js");
+const { anchoredCommentBoxDraft } =
+  await import("/runtime/annotations/composing/anchored-comment-box.js");
 const { documentStage } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose reading holds the
@@ -36,7 +37,7 @@ let paints = [];
 const threads = documentStage({
   region: "thread",
   reading: (get) => {
-    const draft = composerDraft(get);
+    const draft = anchoredCommentBoxDraft(get);
     return {
       open: draft.open,
       anchor: draft.anchor,
@@ -47,11 +48,11 @@ const threads = documentStage({
   },
   paint: (value) => void paints.push(value.drawing),
 });
-// A composer whose page answers nothing and counts each time the composer asks the
+// An anchored comment box whose page answers nothing and counts each time the anchored comment box asks the
 // threads to paint, which it never should for a draft: each paint counted is one the
 // presenter's own reading claimed.
 let asked = 0;
-const composer = selection.createSelectionComposer(
+const anchoredCommentBox = selection.createAnchoredCommentBox(
   new Proxy(
     { refreshThread: () => void (asked += 1) },
     { get: (given, key) => given[key] ?? (() => null) },
@@ -71,7 +72,7 @@ const elsewhere = async (drafts) => {
         {
           attempt: `elsewhere-${version}`,
           text: words,
-          payload: composerPayload({
+          payload: anchoredCommentBoxPayload({
             anchor,
             revision: 1,
             suggest: false,
@@ -90,8 +91,8 @@ const elsewhere = async (drafts) => {
 
 test("words another tab types in an open comment paint no thread; a stroke or the box closing paints them once", async () => {
   const anchor = { element: "remote-words" };
-  composer.openComposer(anchor, "Words");
-  const ctx = composerCtx(anchor);
+  anchoredCommentBox.openAnchoredCommentBox(anchor, "Words");
+  const ctx = anchoredCommentBoxCtx(anchor);
   await elsewhere({ [ctx]: { words: "Words", anchor } });
   // The threads as the page drew them, following what that paint read.
   await threads.present();
@@ -107,12 +108,12 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   const other = { element: "remote-other" };
   await elsewhere({
     [ctx]: { words: "Words....", anchor, drawing: stroke(2) },
-    [composerCtx(other)]: { words: "Elsewhere", anchor: other },
+    [anchoredCommentBoxCtx(other)]: { words: "Elsewhere", anchor: other },
   });
   assert.deepEqual(paints, [stroke(2)]);
   // The box going down takes its mark off the page's threads, which paint once.
   paints = [];
-  composer.hideComposer();
+  anchoredCommentBox.hideAnchoredCommentBox();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(paints, [stroke(2)]);
   assert.equal(asked, 0);

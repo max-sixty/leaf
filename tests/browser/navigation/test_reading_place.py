@@ -1809,7 +1809,7 @@ def _select_remembered_backwards(page):
         return {left: box.left, right: box.right, y: box.top + box.height / 2};
     }""")
     select(page, (box["right"] - 1, box["y"]), (box["left"], box["y"]))
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.wait_for_function(
         "() => getSelection().toString() === "
         "'The amber passage keeps its own identity.'"
@@ -2737,7 +2737,7 @@ def test_restore_selection_reveals_a_filtered_diff_datum(browser, serve):
     page.mouse.dblclick(point["x"], point["y"])
     selected = page.evaluate("() => getSelection().toString()")
     assert selected
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("Escape")
     search = page.locator('lf-diff input[name="diff-search"]')
     write(search, "Dockerfile")
@@ -2774,7 +2774,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     expect(line).to_contain_text("amber")
     point = word_point(line, "amber")
     page.mouse.dblclick(point["x"], point["y"])
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("Escape")
     page.locator("lf-diff summary").click()
     # Evidence admission precedes listing; delay the textual drawing that selection

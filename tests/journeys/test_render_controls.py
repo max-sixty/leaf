@@ -495,7 +495,7 @@ RING_EXAMPLE_FILES = {
 # control or one of its ancestors. Mark the exact carrier before reading the composed
 # paint so an unrelated ring drawn by the same rule cannot credit the sample.
 RING_REMOTE_CARRIER = {
-    ".lf-key-hint.lf-current": ".lf-target-picker-hint.lf-current",
+    ".lf-key-hint.lf-current": ".lf-select-mode-hint.lf-current",
     # A pane draws its focused body's band inset over the body's cell (base.css).
     "[data-lf-reading-role=pane]": '[data-lf-reading-role="pane"]:has(> :focus)',
 }
@@ -504,7 +504,7 @@ RING_REMOTE_CARRIER = {
 # A surface must open before its sample can count.
 RING_SCOPE_SURFACE = {
     "an inline response": (
-        'lf-diff .lf-fab-bar[data-lf-presentation="inline"] .lf-composer[data-lf-open]'
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft[data-lf-open]'
     ),
     "the Threads view": '.lf-floating-panel[data-lf-open="threads"]',
     "a resolved thread": PANEL_THREAD,
@@ -516,8 +516,8 @@ RING_SCOPE_SURFACE = {
     # Each is the mode's own state rather than a box that merely exists: the chips are
     # rebuilt from nothing on every open, and the bar is in the document from the first
     # frame and shows only for an anchor.
-    "target hints": ".lf-target-picker-hint.lf-current",
-    "the comment box": ".lf-fab-bar .lf-composer[data-lf-open]",
+    "target hints": ".lf-select-mode-hint.lf-current",
+    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
     "On Me": '.lf-floating-panel[data-lf-open="queue"]',
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',

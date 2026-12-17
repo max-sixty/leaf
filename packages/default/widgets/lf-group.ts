@@ -3,7 +3,11 @@
  * at its top-right corner when the group stands live on the page with an `id` and opens
  * with a visible heading (`h1`–`h6` or `<hgroup>` containing one). Heading-less groups
  * named by `label` leave the top-right corner to their first child (such as a nested
- * `lf-group` or `<pre>`). */
+ * `lf-group` or `<pre>`).
+ *
+ * TODO(2026-12-16): This whole group-controls / region-undo area needs a review and
+ * rationalization across `lf-group`, `records/undo.ts`, `TakeBack`, and per-widget undo
+ * controls. */
 import {
   Atom,
   AtomRegistry,

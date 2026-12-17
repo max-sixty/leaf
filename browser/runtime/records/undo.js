@@ -613,6 +613,10 @@ const local = (get          ) => newestDiscard(get) ?? travelling(get);
 // The gesture the next press takes.
 const next = (get          ) => local(get) ?? head(get);
 
+// TODO(2026-12-16): This whole region-undo / group-corner-controls area needs a review
+// and rationalization — reconciling region-scoped `readUndo` / `TakeBack`, per-widget
+// undo controls, `lf-group`'s corner toolbar, and the projection/obligation retirement
+// checks below into one simpler model.
 const hostAvailablePart = selectPart((root) => root.effective.hostAvailable);
 const projectionPart = selectPart((root) => root.effective.projection);
 const obligationsByIdPart = selectPart((root) => root.effective.obligations.byId);

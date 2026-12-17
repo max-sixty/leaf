@@ -301,7 +301,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
             const event = String(input).endsWith('/api/event') && init?.body
               ? JSON.parse(init.body) : null;
             if (window.lfFailDraft &&
-                event?.kind === 'action' && event.action === 'edit')
+                event?.kind === 'action' && event.verb === 'edit')
               return Promise.resolve(new Response('offline', {status: 503}));
             return window.lfActualFetch(input, init);
           };

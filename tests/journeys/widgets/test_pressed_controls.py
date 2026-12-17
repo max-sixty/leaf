@@ -109,7 +109,7 @@ UNRESOLVED = """async () => {
     location.href);
   const api = await import(new URL('runtime/check-api.js', boot));
   const unsent = (event) => event.kind === 'action' &&
-    api.declarationFor(document.getElementById(event.widget))?.verbs?.[event.action]
+    api.declarationFor(document.getElementById(event.widget))?.verbs?.[event.verb]
       ?.unsent === true;
   return api.readApplication().unresolved.map(({ event }) =>
     [event.attempt, event.kind, unsent(event)]);

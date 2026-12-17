@@ -96,7 +96,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
           window.fetch = (input, init) => {
             const event = String(input).endsWith('/api/event') && init?.body
               ? JSON.parse(init.body) : null;
-            if (held && event?.kind === 'action' && event.action === 'edit') {
+            if (held && event?.kind === 'action' && event.verb === 'edit') {
               return new Promise((resolve, reject) => {
                 window.releaseDraftSend = () => {
                   held = false;

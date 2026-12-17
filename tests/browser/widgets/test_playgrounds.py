@@ -3449,3 +3449,88 @@ def test_narrow_rail_column_flex_aside_scrolls_vertically_without_wrapping(
     for child in reading["children"]:
         assert abs(child["left"] - reading["contentLeft"]) <= 1, (child, reading)
         assert child["right"] <= reading["asideRight"] + 1, (child, reading)
+
+
+def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, serve):
+    """Below `44rem`, a stacked `controls="rail"` playground separates its deck, Preview
+    bar, and stage with `row-gap` without adding a top margin; at `>= 44rem` it returns
+    to single margins without doubling gaps. A neutral Preview radio thumb stays distinct
+    from its track, and under a coarse pointer a short radio capsule centers its label
+    inside its 44 px tap target."""
+    source = leaf_page(
+        "Stacked rail spacing",
+        """<lf-group id="rail-gap-ask" label="Tune notice">
+  <lf-playground id="rail-gap-pg" controls="rail" data-width="available">
+    <aside>
+      <fieldset id="radius-field">
+        <legend>Radius</legend>
+        <label id="r-8"><input type="radio" name="radius" value="8" checked /><span>8</span></label>
+        <label id="r-16"><input type="radio" name="radius" value="16" /><span>16</span></label>
+      </fieldset>
+    </aside>
+    <form method="dialog" id="preview-bar">
+      <fieldset id="scene-field">
+        <legend>Scene</legend>
+        <label><input type="radio" name="scene" value="light" checked /><span>Light</span></label>
+      </fieldset>
+    </form>
+    <div id="stage-a"><p>Stage A</p></div>
+    <div id="stage-b"><p>Stage B</p></div>
+    <lf-playground-output>Use radius <output for="radius"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 390, 844)
+    pg = page.locator("#rail-gap-pg")
+
+    stacked = pg.evaluate("""pg => {
+      const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-sp-3'));
+      const b = s => pg.querySelector(s).getBoundingClientRect();
+      const pr = pg.getBoundingClientRect();
+      const c = b(':scope > .lf-playground-controls');
+      const f = b('#preview-bar');
+      const a = b('#stage-a');
+      const sb = b('#stage-b');
+      const sceneLbl = pg.querySelector('#scene-field label');
+      const sceneThumbBg = getComputedStyle(sceneLbl, '::before').backgroundColor;
+      const sceneTrackBg = getComputedStyle(sceneLbl).backgroundColor;
+      return { gap, top: c.top - pr.top, cToF: f.top - c.bottom, fToA: a.top - f.bottom, aToB: sb.top - a.bottom, sceneThumbBg, sceneTrackBg };
+    }""")
+    assert stacked["gap"] > 0, stacked
+    assert stacked["sceneThumbBg"] != stacked["sceneTrackBg"], stacked
+    assert stacked["top"] == pytest.approx(0, abs=1), stacked
+    assert stacked["cToF"] == pytest.approx(stacked["gap"], abs=1), stacked
+    assert stacked["fToA"] == pytest.approx(stacked["gap"], abs=1), stacked
+    assert stacked["aToB"] == pytest.approx(stacked["gap"], abs=1), stacked
+
+    # At >= 44rem, two-column rail layout swaps back to margins with no doubled gap.
+    resized(page, 900, 600)
+    wide = pg.evaluate("""pg => {
+      const b = s => pg.querySelector(s).getBoundingClientRect();
+      const f = b('#preview-bar');
+      const a = b('#stage-a');
+      const sb = b('#stage-b');
+      const c = b(':scope > .lf-playground-controls');
+      return { fToA: a.top - f.bottom, fToC: c.top - f.bottom, aToB: sb.top - a.bottom, beside: c.left >= a.right - 1 };
+    }""")
+    assert wide["beside"], wide
+    assert wide["fToA"] == pytest.approx(stacked["gap"], abs=1), wide
+    assert wide["fToC"] == pytest.approx(stacked["gap"], abs=1), wide
+    assert wide["aToB"] == pytest.approx(stacked["gap"], abs=1), wide
+
+    # Under a coarse pointer, a narrow capsule centers its digit horizontally.
+    with under_a_finger(page):
+        resized(page, 390, 844)
+        touch = pg.evaluate("""pg => {
+          const r8 = pg.querySelector('#r-8');
+          const r8Span = r8.querySelector('span').getBoundingClientRect();
+          const r8Box = r8.getBoundingClientRect();
+          return {
+            r8Width: r8Box.width,
+            r8LeftPad: r8Span.left - r8Box.left,
+            r8RightPad: r8Box.right - r8Span.right,
+          };
+        }""")
+        assert touch["r8Width"] >= 44, touch
+        assert touch["r8LeftPad"] == pytest.approx(touch["r8RightPad"], abs=1.5), touch

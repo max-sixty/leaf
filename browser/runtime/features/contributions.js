@@ -115,7 +115,8 @@ export function registerContribution({
   const owner = text(key);
   if (!owner) throw new TypeError("A contribution needs a key");
   // A target is an element or a function returning the one that anchors the action
-  // now; consumers call it each time, so a function target follows its live anchor.
+  // now. Consumers call it each time they read the contributions, which they read again
+  // only on a change to them, so a function whose answer moves publishes it (`update`).
   const targetOf = typeof target === "function" ? target : () => target;
   const sourceOf =
     source === target ? targetOf : typeof source === "function" ? source : () => source;

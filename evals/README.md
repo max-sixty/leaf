@@ -493,3 +493,27 @@ Benchmark runs are live-model development experiments, not release gates. Run a
 selected case when changing its behavior, inspect its saved pages and judge evidence,
 and repair mistakes in that loop. The tests of the eval wiring call no model and live
 in `dev/tests/` (`dev/AGENTS.md`, "Tests", says how to run them).
+
+### Pair-judge calibration
+
+Antigravity-only runs and `--from` regrades of Antigravity-only samples use the
+Antigravity judge (`JUDGE_MODELS["antigravity"]`, Gemini) by default, so routine pair
+and live grading spends Antigravity quota instead of Codex quota. On single-turn
+Leaf-vs-HTML `--judge pair` runs, the Antigravity judge takes roughly 3× the wall-clock
+time and grading tokens of the Codex judge (`JUDGE_MODELS["codex"]`) and favors plain
+HTML more often, with fewer Leaf wins and splits.
+
+The pair rubrics in `evals/workflows/regrade.yaml` instruct judges not to excuse any
+fixed or sticky bar, floating panel, or overlay as outside the author's work. Under
+those rubrics, the Antigravity judge flags Leaf's floating chrome far more often than the
+Codex judge, including the unfolded floating panel showing "Not on this page right now"
+on unheld single-turn `layout-column` pages. Both judges test reload persistence on
+decision pages; when plain HTML loses state on reload, the Antigravity judge can still
+pick HTML on layout and chrome, while the Codex judge can pick Leaf on persistence. On
+split pairs, the two judges lean toward opposite presentation positions (Page A for the
+Antigravity judge, Page B for the Codex judge).
+
+Keep both presentation orders when running `--judge pair`. When `antigravity` is the
+default judge, re-run Leaf losses with `--judge-harness codex` before acting on them.
+That cross-check grades faster and uses a second model family while spending Codex quota
+only on the re-checked pairs.

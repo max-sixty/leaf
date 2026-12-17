@@ -4188,7 +4188,11 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     command reference's (panel/page-keys/command-reference.js), and Enter in Menu's and
     Threads' (panel/panel-view.js); ↑ and ↓ between the reference's rows are rows of its
     results' scope. The media viewer lets PhotoSwipe's own `keydown` hook pan the image
-    the user is in (records/media.js), and answers no command there. Another is how
+    the user is in (records/media.js), and answers no command there. The file tree's
+    capture listener (packages/file-tree/widgets/lf-file-tree.js) observes Enter while
+    `@pierre/trees`'s search is open because Trees selects the match and stops
+    propagation inside its shadow root without clicking the row, keeping search text
+    and focus in the field. Another is how
     every drift the keyboard replaced began — a `keydown` beside a display list, the two
     of them free to disagree about which keys the widget answers."""
     sources = [
@@ -4217,6 +4221,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "command-reference.js": 1,
         "panel-view.js": 1,
         "media.js": 1,
+        "lf-file-tree.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
         "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "

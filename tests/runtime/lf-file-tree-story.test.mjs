@@ -1,13 +1,15 @@
 /* The file tree's update as stories (`Story`, effect/ui/testing): what opening a file
    asks of Leaf and which closed folders the Model holds for the tab, with no page or
    Trees behind it; and, on an element, which folds the tab keeps across a new file
-   list, a departure and a return. Trees' rows, search and folds on a page are the
-   browser suite's. */
+   list, a departure and a return, plus search-Enter and closed-search navigation
+   dispatch. Trees' rows, search and folds on a page are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Kept, Navigate } from "/runtime/effect-widget.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { PageNavigation } from "/runtime/host/app-services.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -92,14 +94,14 @@ test("the folders the reader closed are kept for the tab, and none closed keeps 
   story({ kept: { closed: "src/" } }, (s) => assert.deepEqual(s.model.closed, []));
 });
 
-test("the tab keeps only the folders the reader closed, through new file lists and a return", async () => {
-  const task = () => new Promise((resolve) => setTimeout(resolve));
-  const settle = async () => {
-    await afterDraw(() => {});
-    for (let turn = 0; turn < 5; turn++) await task();
-    await afterDraw(() => {});
-  };
-  let dataSeq = 0;
+const task = () => new Promise((resolve) => setTimeout(resolve));
+const settle = async () => {
+  await afterDraw(() => {});
+  for (let turn = 0; turn < 5; turn++) await task();
+  await afterDraw(() => {});
+};
+let dataSeq = 0;
+const adoptFileTree = () =>
   adoptRegistry({
     "lf-file-tree": {
       inputs: {
@@ -109,35 +111,44 @@ test("the tab keeps only the folders the reader closed, through new file lists a
     $modules: { "lf-file-tree": true },
     $data: { contracts: { "file-list": {} } },
   });
-  const setFiles = async (value) => {
-    acceptData(
-      {
-        version: `file-tree-${++dataSeq}`,
-        sources: {
-          "tree-files": {
-            contract: "file-list",
-            revision: `rev-${dataSeq}`,
-            value,
-          },
+const setFiles = async (value) => {
+  acceptData(
+    {
+      version: `file-tree-${++dataSeq}`,
+      sources: {
+        "tree-files": {
+          contract: "file-list",
+          revision: `rev-${dataSeq}`,
+          value,
         },
       },
-      dataSeq,
-    );
-    await notifyDataSubscribers();
+    },
+    dataSeq,
+  );
+  await notifyDataSubscribers();
+};
+/** @param {string} [id] @param {string} [attrs] */
+const mountTreeWidget = (id = "returning-files", attrs = "") => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<lf-file-tree id="${id}" source="tree-files"${attrs}></lf-file-tree>`;
+  const tree = mountTree(host, walkSource(tpl.content));
+  return {
+    host,
+    tree,
+    element: () => /** @type {HTMLElement} */ (host.querySelector("lf-file-tree")),
   };
-  const mountTreeWidget = () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const tpl = document.createElement("template");
-    tpl.innerHTML =
-      '<lf-file-tree id="returning-files" source="tree-files"></lf-file-tree>';
-    const tree = mountTree(host, walkSource(tpl.content));
-    return {
-      host,
-      tree,
-      element: () => /** @type {HTMLElement} */ (host.querySelector("lf-file-tree")),
-    };
-  };
+};
+/** @param {Element | ShadowRoot} root @param {string} selector @returns {HTMLElement[]} */
+const deepAll = (root, selector) =>
+  [...root.querySelectorAll("*")].flatMap((node) => [
+    ...(node.matches(selector) ? [/** @type {HTMLElement} */ (node)] : []),
+    ...(node.shadowRoot ? deepAll(node.shadowRoot, selector) : []),
+  ]);
+
+test("the tab keeps only the folders the reader closed, through new file lists and a return", async () => {
+  adoptFileTree();
   /** @param {string[]} paths */
   const listing = (...paths) => ({ files: paths.map((path) => ({ path })) });
   const all = listing("src/a/x.py", "src/b/z.py", "docs/guide.md", "README.md");
@@ -149,15 +160,11 @@ test("the tab keeps only the folders the reader closed, through new file lists a
         readKeptMembers(readAtom, "returning-files", ["closed"]).closed ?? []
       ),
     ].sort();
-  /** @param {Element | ShadowRoot} root @returns {HTMLElement[]} */
-  const rows = (root) =>
-    [...root.querySelectorAll("*")].flatMap((node) => [
-      ...(node.matches('[role="treeitem"]') ? [/** @type {HTMLElement} */ (node)] : []),
-      ...(node.shadowRoot ? rows(node.shadowRoot) : []),
-    ]);
   /** @param {string} name */
   const row = (name) =>
-    rows(mounted.element()).find((item) => item.getAttribute("aria-label") === name);
+    deepAll(mounted.element(), '[role="treeitem"]').find(
+      (item) => item.getAttribute("aria-label") === name,
+    );
   /** @param {string} name */
   const fold = async (name) => {
     row(name)?.dispatchEvent(
@@ -215,4 +222,84 @@ test("the tab keeps only the folders the reader closed, through new file lists a
     mounted.tree.close();
     mounted.host.remove();
   }
+});
+
+test("search Enter skips a keyed directory and guarded presses, and closed-search Enter opens once", async (t) => {
+  /** @type {string[]} */
+  const opened = [];
+  t.after(
+    provideDocumentLayer(
+      document,
+      Layer.succeed(
+        PageNavigation,
+        /** @type {any} */ ({
+          navigateToDatum: (_who, _ref, datum) => {
+            opened.push(datum);
+            return Promise.resolve(true);
+          },
+        }),
+      ),
+    ),
+  );
+  adoptFileTree();
+  await setFiles({
+    files: [
+      { path: "src/", key: "src-dir" },
+      { path: "src/a.py", key: "a" },
+      { path: "tests/b.py", key: "b" },
+    ],
+  });
+  const mounted = mountTreeWidget("enter-files", ' for="viewer"');
+  t.after(() => {
+    mounted.tree.close();
+    mounted.host.remove();
+  });
+  await settle();
+  const input = /** @type {HTMLInputElement} */ (
+    deepAll(mounted.element(), "input")[0]
+  );
+  const type = async (value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    await settle();
+  };
+  const key = async (target, name, init = {}) => {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: name,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+    await settle();
+  };
+
+  await type("a");
+  await key(input, "Enter");
+  await key(input, "Enter", { repeat: true });
+  await key(input, "Enter", { metaKey: true });
+  await key(input, "Enter", { isComposing: true });
+  assert.deepEqual(opened, ["a"]);
+
+  await type("src");
+  await key(input, "ArrowDown");
+  assert.match(input.getAttribute("aria-activedescendant") ?? "", /src%2F$/);
+  await key(input, "Enter");
+  assert.deepEqual(opened, ["a"]);
+
+  await key(input, "Escape");
+  const target = /** @type {HTMLElement} */ (
+    deepAll(mounted.element(), '[role="treeitem"]').find(
+      (item) => item.getAttribute("aria-label") === "b.py",
+    )
+  );
+  target.focus();
+  await settle();
+  assert.equal(target.getAttribute("tabindex"), "0");
+  await key(target, "Enter");
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+  await settle();
+  assert.deepEqual(opened, ["a", "b"]);
 });

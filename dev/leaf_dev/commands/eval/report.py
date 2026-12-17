@@ -438,8 +438,22 @@ def comparison_screens(
     return f'<div id="{anchor}-widths" class="comparison-views">{"".join(views)}</div>'
 
 
+def pair_label(number: int, pair: dict | None) -> str:
+    if not pair:
+        return f"Pair {number}"
+    return f"Pair {pair['pair']}" + (f" · {pair['persona']}" if pair["persona"] else "")
+
+
 def pair_section(
-    page: Path, subject: str, n: int, pair: dict | None, x, y, labels: dict[str, str]
+    page: Path,
+    subject: str,
+    n: int,
+    pair: dict | None,
+    x,
+    y,
+    labels: dict[str, str],
+    *,
+    display_number: int | None = None,
 ) -> str:
     sid = f"{subject}-pair-{n}"
     columns = [(labels[c], c, s) for c, s in (x, y)]
@@ -490,8 +504,9 @@ def pair_section(
             )
             + f"</div>{reasons(pair)}"
         )
+    shown_number = n if display_number is None else display_number
     return (
-        f'<section id="{sid}"><h3>Pair {n}: {escape(heading)}</h3>'
+        f'<section id="{sid}"><h3>{escape(pair_label(shown_number, pair))}: {escape(heading)}</h3>'
         f"{notes}"
         f"{comparison_screens(page, sid, [(label, sample) for label, _, sample in columns])}"
         f"{earlier}"
@@ -1030,14 +1045,14 @@ def task_section(
         ]
         if len(selected) != 2:
             pair_sections.append(
-                f"<p>Pair {number}: saved samples unavailable; {escape(verdict_line(pair, labels))}.</p>"
+                f"<p>{escape(pair_label(number, pair))}: saved samples unavailable; {escape(verdict_line(pair, labels))}.</p>"
             )
             continue
         try:
             saved_comparison([sample for _, sample in selected])
         except ValueError as error:
             pair_sections.append(
-                f"<p>Pair {number}: {escape(str(error))} The recorded judgment is retained in the raw results.</p>"
+                f"<p>{escape(pair_label(number, pair))}: {escape(str(error))} The recorded judgment is retained in the raw results.</p>"
             )
             continue
         pair_sections.append(
@@ -1059,7 +1074,8 @@ def task_section(
             for x, y in zip(left, right, strict=False):
                 if (x, y) not in matches:
                     matches.append((x, y))
-        for number, (x, y) in enumerate(matches, len(judged) + 1):
+        next_pair = max((p["pair"] for p in judged), default=0) + 1
+        for offset, (x, y) in enumerate(matches):
             try:
                 saved_comparison([x, y])
             except (KeyError, ValueError):
@@ -1068,11 +1084,12 @@ def task_section(
                 pair_section(
                     page,
                     task_anchor(subject),
-                    number,
+                    len(judged) + 1 + offset,
                     None,
                     (first, x),
                     (second, y),
                     labels,
+                    display_number=next_pair + offset,
                 )
             )
         if len(xs) != len(ys):
@@ -1104,8 +1121,13 @@ def task_section(
         )
         for index, (column, arm) in enumerate(columns.items(), 1)
     )
+    pair_heading = (
+        "Pairwise judgments (per pair and persona)"
+        if any(p["persona"] for p in judged)
+        else "Pairwise judgments"
+    )
     pair_notes = (
-        "<p>Pairwise judgments: " + escape(outcome(subject, judged, labels)) + "</p>"
+        f"<p>{pair_heading}: {escape(outcome(subject, judged, labels))}</p>"
         if judged
         else ""
     )
@@ -1212,15 +1234,21 @@ def by_column(verdict: dict | None, columns: dict[str, str]) -> dict | None:
 
 
 def pair_records(runs: tuple[Path, ...]) -> list[tuple[Path, dict]]:
-    """Each saved pair's two presentation-order judgments from `eval run --judge pair`
-    runs, with the results file holding them, once per Promptfoo repetition. A
-    winner counts only where both completed orders name it."""
+    """Each saved pair's two presentation-order judgments per persona from
+    `eval run --judge pair` runs, with the results file holding them, once per
+    Promptfoo repetition. A winner counts only where both completed orders name it."""
     pairs: dict[tuple, dict] = {}
     for run, result, recorded in judgments(runs, "pair"):
         test = result["testCase"]["metadata"]
+        persona = test.get("persona")
         pair = pairs.setdefault(
-            (run, test["subject"], test["pair"], result.get("repeatIndex", 0)),
-            {"subject": test["subject"], "pair": test["pair"], "orders": {}},
+            (run, test["subject"], test["pair"], persona, result.get("repeatIndex", 0)),
+            {
+                "subject": test["subject"],
+                "pair": test["pair"],
+                "persona": persona,
+                "orders": {},
+            },
         )
         pair["samples"] = {
             ref["column"]: ref["sample"]
@@ -1290,7 +1318,14 @@ def judge_preferences(
                 html_uses[sample["work"].resolve()].add(
                     json.dumps(pair["samples"], sort_keys=True)
                 )
-    for source, pair in sorted(records, key=lambda record: record[1]["subject"]):
+    for source, pair in sorted(
+        records,
+        key=lambda record: (
+            record[1]["subject"],
+            record[1]["pair"],
+            record[1]["persona"] or "",
+        ),
+    ):
         subject = pair["subject"]
         members_by_column = participants(pair)
         conditions = [condition for condition, _ in members_by_column.values()]
@@ -1336,15 +1371,23 @@ def judge_preferences(
             )
             outcomes.append(escape(category))
             if format_pair:
-                points.append({"task": subject, "category": category, "order": number})
+                points.append(
+                    {
+                        "task": subject,
+                        "category": category,
+                        "order": number,
+                        "persona": pair["persona"] or "—",
+                    }
+                )
         rows.append(
-            f'<tr><th scope="row">{escape(subject)}</th><td>{"<br>".join(samples_text)}</td>'
+            f'<tr><th scope="row">{escape(subject)}</th><td>{escape(pair["persona"] or "—")}</td><td>{"<br>".join(samples_text)}</td>'
             + "".join(f"<td>{outcome}</td>" for outcome in outcomes)
             + f"<td>{linked_file(page, source, output_url, 'Native pair ' + str(pair['pair']))}</td></tr>"
         )
     chart = "<p>No completed Plain HTML/Leaf pair judgments are available to plot.</p>"
     if points:
         plotted_subjects = sorted({point["task"] for point in points})
+        personas = sorted({point["persona"] for point in points})
         options = r"""({
           ariaLabel: "Overall Plain HTML versus Leaf preferences for both presentation orders, on five ordinal categories. Exact outcomes and sources follow in the table.",
           marginLeft: width < 650 ? 110 : 155, marginRight: 25,
@@ -1353,16 +1396,24 @@ def judge_preferences(
             tickFormat: d => width < 650 ? d.replace(" ", "\n") : d},
           y: {type: "point", domain: $TASKS, label: null,
             tickFormat: d => d.replaceAll("-", width < 650 ? "\n" : " ")},
+          color: {legend: $LEGEND, domain: $PERSONAS},
           marks: [
             Plot.ruleX(["Tie"], {stroke: "var(--lf-rule)"}),
-            Plot.dot($POINTS.filter(d => d.order === 1), {x: "category", y: "task", fill: "var(--lf-series-1)", r: 5, dy: -5}),
-            Plot.dot($POINTS.filter(d => d.order === 2), {x: "category", y: "task", fill: "var(--lf-series-1)", r: 5, dy: 5})
+            ...$PERSONAS.flatMap((persona, index) => [1, 2].map(order =>
+              Plot.dot($POINTS.filter(d => d.persona === persona && d.order === order), {
+                x: "category", y: "task", fill: "persona", r: 4,
+                dx: (index - ($PERSONAS.length - 1) / 2) * 10,
+                dy: order === 1 ? -5 : 5,
+              })
+            ))
           ]
         })"""
         values = {
             "CATEGORIES": categories,
             "TASKS": plotted_subjects,
             "POINTS": points,
+            "PERSONAS": personas,
+            "LEGEND": personas != ["—"],
         }
         options = Template(options).substitute(
             {key: json.dumps(value) for key, value in values.items()}
@@ -1370,9 +1421,9 @@ def judge_preferences(
         chart = f'<lf-chart id="format-preferences" data-height="{max(300, len(plotted_subjects) * 44 + 100)}"><pre>{escape(options)}</pre></lf-chart>'
     return (
         '<lf-tab id="judge-preferences" label="Judge preferences" group="Overview"><section id="preference-overview"><h2>Leaf and Plain HTML: judge preferences</h2>'
-        '<p>The five categories are ordinal judgments, not continuous quality scores. Each dot is one completed presentation-order judgment; two orders are not two author replications. Only Plain HTML/Leaf pairs appear on this axis, and the comparisons are unordered. Absolute quality grades remain in the <a href="#scores">output index</a>.</p>'
+        '<p>The five categories are ordinal judgments, not continuous quality scores. Each dot is one completed presentation-order judgment; multiple orders or judge personas are not separate author replications. Only Plain HTML/Leaf pairs appear on this axis, and the comparisons are unordered. Absolute quality grades remain in the <a href="#scores">output index</a>.</p>'
         + chart
-        + '<details open><summary>Exact native outcomes and sources</summary><table id="preference-outcomes"><thead><tr><th scope="col">Task</th><th scope="col">Saved samples</th><th scope="col">Order 1</th><th scope="col">Order 2</th><th scope="col">Source</th></tr></thead><tbody>'
+        + '<details open><summary>Exact native outcomes and sources</summary><table id="preference-outcomes"><thead><tr><th scope="col">Task</th><th scope="col">Persona</th><th scope="col">Saved samples</th><th scope="col">Order 1</th><th scope="col">Order 2</th><th scope="col">Source</th></tr></thead><tbody>'
         + "".join(rows)
         + "</tbody></table></details></section>"
         + "</lf-tab>"

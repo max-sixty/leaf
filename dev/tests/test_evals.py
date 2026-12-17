@@ -880,14 +880,38 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         )
         return judging, results
 
-    # Each pair is judged in both presentation orders, and the report counts a
-    # winner both orders name, by column. The author that did not complete keeps
-    # its place, and its pair is unscored.
+    # Each pair is judged under every persona in both presentation orders, and the
+    # report counts a winner both orders name, by column. The author that did not
+    # complete keeps its place, and its pair is unscored.
+    personas = list(regrade.DEFINITION["personas"])
+    assert len(personas) >= 2
     judging, results = graded("pair", {})
     assert [
         [reference["column"] for reference in result["testCase"]["metadata"]["saved"]]
         for result in results
-    ] == [[base, head], [head, base]] * 2
+    ] == [[base, head], [head, base]] * (2 * len(personas))
+    assert [
+        (
+            result["testCase"]["description"],
+            result["testCase"]["metadata"]["persona"],
+            result["testCase"]["metadata"]["order"],
+            result["testCase"]["assert"][0]["config"]["persona"],
+        )
+        for result in results[: 2 * len(personas)]
+    ] == [
+        (
+            f"document-live-status · pair 1 · {persona} · order {order}",
+            persona,
+            order,
+            persona,
+        )
+        for persona in personas
+        for order in (1, 2)
+    ]
+    for index, persona in enumerate(personas):
+        assert judged[index * 2][1].startswith(
+            f"{regrade.DEFINITION['personas'][persona]}\n\nYou are judging two web pages"
+        )
     assert head in results[1]["gradingResult"]["componentResults"][0]["reason"]
     assert judged[0][0] == {
         f"{position}{suffix}"
@@ -897,11 +921,26 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert {"evidence", "decisions", "layout", "comment", "applied", "overall"} <= (
         judged[0][2]
     )
-    (source, pair), (_, unscored) = eval_report.pair_records((judging,))
-    assert source == judging / "results.json"
-    assert pair["status"] == "complete" and pair["winner"] == head
-    assert pair["orders"][1]["defects"] == {base: ["Clipped table"], head: []}
-    assert unscored["status"] == "unscored" and unscored["orders"] == [None, None]
+    records = eval_report.pair_records((judging,))
+    assert len(records) == 2 * len(personas)
+    scored = [
+        pair
+        for source, pair in records
+        if pair["pair"] == 1 and source == judging / "results.json"
+    ]
+    unscored = [pair for _, pair in records if pair["pair"] == 2]
+    assert [pair["persona"] for pair in scored] == personas
+    assert all(
+        pair["status"] == "complete"
+        and pair["winner"] == head
+        and pair["orders"][1]["defects"] == {base: ["Clipped table"], head: []}
+        for pair in scored
+    )
+    assert [pair["persona"] for pair in unscored] == personas
+    assert all(
+        pair["status"] == "unscored" and pair["orders"] == [None, None]
+        for pair in unscored
+    )
     assert eval_report.run_samples((judging,)) == {}
 
     judging, _ = graded("discovery", {"focus": "Investigate long decision premises"})
@@ -940,11 +979,134 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         )
         judging, _ = graded("pair", {}, source=variant, tag=f"{tag}-judged")
         schemas = [props for _, _, props in judged[before:]]
-        assert schemas and all(
-            expected <= props and not (excluded & props) for props in schemas
+        assert len(schemas) == 2 * len(personas)
+        assert all(expected <= props and not (excluded & props) for props in schemas)
+        if tag == "pair-single":
+            assert judged[before][1].startswith(
+                f"{regrade.DEFINITION['personas'][personas[0]]}\n\nYou are judging two single-turn"
+            )
+        variant_scored = [
+            pair
+            for _, pair in eval_report.pair_records((judging,))
+            if pair["pair"] == 1
+        ]
+        assert [pair["persona"] for pair in variant_scored] == personas
+        assert all(
+            pair["status"] == "complete" and pair["winner"] == head
+            for pair in variant_scored
         )
-        (_, variant_pair), _ = eval_report.pair_records((judging,))
-        assert variant_pair["status"] == "complete" and variant_pair["winner"] == head
+
+
+def test_pair_report_separates_personas(tmp_path):
+    """`report` groups pair verdicts by persona (keeping legacy `None`), renders sorted
+    chart personas with `"—"` for legacy rows, and numbers unjudged pairs after the max
+    judged pair number rather than the persona-expanded row count."""
+    from html import unescape
+
+    import turbohtml
+
+    from leaf_dev.commands.eval import report as eval_report
+
+    def row(persona: str | None, order: int, winner: str) -> dict:
+        refs = [
+            {"column": c, "sample": f"{c}-0"}
+            for c in (("html", "leaf") if order == 1 else ("leaf", "html"))
+        ]
+        meta = {
+            "judgment": "pair",
+            "subject": "triage",
+            "pair": 1,
+            "order": order,
+            "saved": refs,
+        } | ({"persona": persona} if persona is not None else {})
+        out = {
+            "status": "complete",
+            "overall": "A" if refs[0]["column"] == winner else "B",
+            "margin": "clear",
+            "defects_A": [],
+            "defects_B": [],
+            "reason": winner,
+        }
+        return {
+            "id": f"{persona}-{order}",
+            "testCase": {"metadata": meta},
+            "gradingResult": {
+                "componentResults": [{"metadata": {"judge": {"output": out}}}]
+            },
+        }
+
+    judging = tmp_path / "judging"
+    judging.mkdir()
+    cases = [("low-ceremony", "leaf"), ("clarity-first", "html"), (None, "leaf")]
+    (judging / "results.json").write_text(
+        json.dumps(
+            {"results": {"results": [row(p, o, w) for p, w in cases for o in (1, 2)]}}
+        )
+    )
+    records = eval_report.pair_records((judging,))
+    assert {(r["persona"], r["status"], r["winner"]) for _, r in records} == {
+        (p, "complete", w) for p, w in cases
+    }
+
+    page = tmp_path / "report"
+    page.mkdir()
+    found = {
+        "triage": {
+            c: [
+                {
+                    "sample": f"{c}-0",
+                    "identity": c * 4,
+                    "work": tmp_path / c,
+                    "diagnostics": {"condition": c},
+                }
+            ]
+            for c in ("html", "leaf")
+        }
+    }
+    mixed_html = eval_report.judge_preferences(page, records, found, None)
+    assert [
+        tuple(cell.text for cell in tr.select("th, td"))[:2]
+        for tr in turbohtml.parse_fragment(mixed_html, context="main").select(
+            "#preference-outcomes tbody tr"
+        )
+    ] == [("triage", "—"), ("triage", "clarity-first"), ("triage", "low-ceremony")]
+    assert (
+        f"legend: true, domain: {json.dumps(['clarity-first', 'low-ceremony', '—'])}"
+        in unescape(mixed_html)
+    )
+    legacy_html = eval_report.judge_preferences(
+        page, [r for r in records if r[1]["persona"] is None], found, None
+    )
+    assert f"legend: false, domain: {json.dumps(['—'])}" in unescape(legacy_html)
+
+    assert (
+        eval_report.pair_label(3, {"pair": 1, "persona": "clarity-first"}),
+        eval_report.pair_label(3, {"pair": 1, "persona": None}),
+        eval_report.pair_label(2, None),
+    ) == ("Pair 1 · clarity-first", "Pair 1", "Pair 2")
+    columns = run_samples((saved_run(tmp_path / "saved"),))["document-live-status"]
+    judged = [
+        {
+            "subject": "document-live-status",
+            "pair": 1,
+            "persona": p,
+            "samples": {
+                c: f"document-{c.split('/')[1]}-{i}"
+                for i, c in enumerate(sorted(columns))
+            },
+            "orders": [None, None],
+            "status": "unscored",
+            "winner": None,
+        }
+        for p in ("clarity-first", "low-ceremony")
+    ]
+    task_html = eval_report.task_section(page, "document-live-status", columns, judged)
+    anchor = eval_report.task_anchor("document-live-status")
+    assert "Pairwise judgments (per pair and persona):" in task_html
+    assert (
+        f'<section id="{anchor}-pair-3"><h3>Pair 2: Compare the outputs</h3>'
+        in task_html
+    )
 
 
 def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatch):

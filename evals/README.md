@@ -150,12 +150,14 @@ rendered together, each output appears once for each grading.
 
 `--judge pair` compares two provider columns of the saved runs, pairing each
 task's Nth sample in one column with its Nth in the other, in the order the runs
-and their results list them. Each pair is judged in both presentation orders, as
-two tests in a column named for both. A winner is counted only when both completed
-live judgments name it. Decision controls are judged on the latest saved version
-before the decision; final evidence, layout, comment responses and recorded
-decisions are judged on the final revision. Both use the sample's original
-runtime. Each sample captures its task inputs, author phase order, comparison
+and their results list them. Each pair is judged under every reader persona in
+`evals/workflows/regrade.yaml` (`personas:`) and in both presentation orders, as
+two tests per persona in a column named for both providers (pass Promptfoo's
+`--filter-metadata persona=NAME` to run a single persona). A winner is counted
+for a pair and persona only when both completed live judgments name it.
+Decision controls are judged on the latest saved version before the decision;
+final evidence, layout, comment responses and recorded decisions are judged on
+the final revision. Both use the sample's original runtime. Each sample captures its task inputs, author phase order, comparison
 phase roles and viewports before authoring in `comparison.json` and returned
 diagnostics. Saved inputs remain authoritative if the catalog changes; the judge
 methodology comes from the current checkout. Unlike task inputs fail the test.

@@ -72,6 +72,7 @@ from leaf_dev.arms import (
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition
 from leaf_dev.eval_records import run_samples
+from leaf_dev.regrade import DEFINITION as REGRADE
 from leaf_dev.regrade import REPLAY, judgment
 from leaf_dev.screenshot_judge import screenshot_judge
 from leaf_dev.sessions import WORKFLOW_LIMIT
@@ -597,29 +598,32 @@ def saved_config(
     if judge == "pair":
         for subject, (first, x), (second, y), number in saved_pairs(selected):
             orders = (((first, x), (second, y)), ((second, y), (first, x)))
-            for order, members in enumerate(orders, 1):
-                tests.append(
-                    {
-                        "description": f"{subject} · pair {number} · order {order}",
-                        "vars": x["result"]["testCase"]["vars"],
-                        "assert": [
-                            judgment(
-                                "pair",
-                                evidence,
-                                harness=effective_judge,
-                                model=model,
-                            )
-                        ],
-                        "providers": [f"{first} vs {second}"],
-                        "metadata": {
-                            "judgment": "pair",
-                            "subject": subject,
-                            "pair": number,
-                            "order": order,
-                            "saved": [saved(s, column) for column, s in members],
-                        },
-                    }
-                )
+            for persona in REGRADE["personas"]:
+                for order, members in enumerate(orders, 1):
+                    tests.append(
+                        {
+                            "description": f"{subject} · pair {number} · {persona} · order {order}",
+                            "vars": x["result"]["testCase"]["vars"],
+                            "assert": [
+                                judgment(
+                                    "pair",
+                                    evidence,
+                                    harness=effective_judge,
+                                    model=model,
+                                    persona=persona,
+                                )
+                            ],
+                            "providers": [f"{first} vs {second}"],
+                            "metadata": {
+                                "judgment": "pair",
+                                "subject": subject,
+                                "pair": number,
+                                "persona": persona,
+                                "order": order,
+                                "saved": [saved(s, column) for column, s in members],
+                            },
+                        }
+                    )
     else:
         # An agent rubric's judge may read only the screenshots of the sample's run.
         judges = cache(

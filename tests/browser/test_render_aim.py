@@ -4436,7 +4436,7 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     page, words = _open_attachment_draft(
         browser, serve(COMPOSER_ATTACHMENT_PAGE), "#bg-contents a[href='#first']"
     )
-    context = 'composer:[["section","bg-contents"]]'
+    context = 'composer:[["element","bg-contents"]]'
     assert stored_draft_text(page, context) == words
     resized(page, 480, 900)
     rendered(page)

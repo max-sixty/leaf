@@ -498,7 +498,7 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
     taken = create("deploy-order", "event:nope")
     assert taken.exit_code == 0, taken.output
     assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
-        "§ deploy-order drew no part 'event:nope' when the page was last checked,"
+        "#deploy-order drew no part 'event:nope' when the page was last checked,"
         " so the thread stands on the whole visual until the visual draws that part;"
         " it drew event:deploy-compile"
     ]

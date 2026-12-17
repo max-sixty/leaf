@@ -80,7 +80,7 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     events = events_model.read_events(serve.page_dir)
     assert next(event for event in events if event["kind"] == "comment")["anchor"] == {
         "element": "sort-film",
-        "visual": "moment:random:7:0",
+        "part": "moment:random:7:0",
     }
 
     page.get_by_role("button", name="Close thread card").click()

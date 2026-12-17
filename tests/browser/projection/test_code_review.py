@@ -733,7 +733,7 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
     )
     words = "reach a reader who has only that text and the files it points to."
     assert {
-        key: comment["anchor"].get(key) for key in ("section", "from", "datum", "quote")
+        key: comment["anchor"].get(key) for key in ("element", "from", "datum", "quote")
     } == {"element": "patch", "from": first, "datum": last, "quote": words}
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     assert page.evaluate("() => [...CSS.highlights.get('lf-mark')].map(String)") == [

@@ -210,7 +210,7 @@ def test_a_margin_reply_stands_on_its_cards_face(browser, serve, scheme):
             reply.click()
             expect(reply).to_be_focused()
         elif state == "outside":
-            preview.get_by_role("button", name="Dismiss thread").focus()
+            preview.get_by_role("button", name="Close thread card").focus()
         alpha = face.evaluate("""node => {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 1;

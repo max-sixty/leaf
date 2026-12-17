@@ -186,7 +186,7 @@ Each document-pass stage goes in the PR that removes its last user.
   native scrolling stay in the layout, which writes where each frame and carrier stands
   on the box the rail draws for it (`standHome`), and a pass is laid out
   (`lf-margin-layout`) once the rail has drawn any homes it published. A row draws every control it holds, a
-  contributed one included (`PresentControl`), and one Mount per row registers it with
+  contributed one included (`contributedControl`), and one Mount per row registers it with
   layout and roving. Which options stand open is a reading (`openOptions`); the card
   follows its thread from a host service in the chrome's layer (`followCard`); a gesture
   whose own draw puts its target up posts a landing that only its row reads and runs

@@ -53,10 +53,28 @@ import { declarationFor } from "../state/registry.js";
 import { questionScope } from "../state/obligations/source.js";
 import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
 import { wordsText } from "../base/voice.js";
-import type { ContributionEntry, EntryInput } from "../base/contribution-model.js";
-import type { ContributionSource, ContributionSurface } from "./contributions.js";
+import type {
+  ContributionEntry,
+  EntryInput,
+  OwnedEntry,
+} from "../base/contribution-model.js";
+import type {
+  ContributionOffer,
+  ContributionSource,
+  ContributionSurface,
+} from "./contributions.js";
 import type { Workflow } from "../../types/domain.js";
-import { Component, Effect, Schema, Stream, type Html } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Mount,
+  Schema,
+  Stream,
+  type Html,
+  type Renderer,
+} from "/vendor/effect-ui.js";
+import { offerAttributes, pressAttributes } from "../lib/controls.js";
+import { actionClass } from "../lib/control-faces.js";
 
 type Entry = ContributionEntry;
 type PresentedEntry = Entry & { owner?: string };
@@ -679,6 +697,110 @@ export const standContributionControl = <A>(
     }),
   ).pipe(Effect.ensuring(Effect.sync(release)), Effect.as(Component.noop));
 };
+
+// The Mount on a contributed control a surface's view draws (`contributedControl`): the
+// contribution owner's host attributes and the receipt the surface shows on it, before
+// the draw commits so a landing in that draw finds them, and the control standing as
+// the surface's for its entry while it is drawn.
+const PresentControl = Mount.make(
+  "ContributedControl",
+  {
+    args: {
+      surface: Schema.Literals(["margin", "map", "inline"]),
+      // The contribution's offer as its latest reading publishes it, a new one for
+      // each reading and each registration.
+      offer: ContributionValue,
+      record: ContributionValue,
+      receipt: Schema.NullOr(ContributionValue),
+      related: Schema.Array(Schema.String),
+    },
+    beforeCommit: true,
+  },
+  (control: HTMLElement, first, changes) =>
+    standContributionControl(first.surface, control, changes, (args) => {
+      const record = args.record as OwnedEntry;
+      presentContributionHost(control, record, { relatedControlIds: args.related });
+      presentContributionReceipts(control, args.receipt as Workflow | null, false);
+      return { offered: (args.offer as ContributionOffer).source(), key: record.key };
+    }),
+);
+
+/** A press's marks without its offer, which the contribution owner writes on an
+ *  entry's control with the rest of its host attributes (`presentContributionHost`). */
+export const withoutOffer = ({
+  "data-lf-offer": _offer,
+  ...marks
+}: Record<string, string>) => marks;
+
+/** A contributed control as a surface's view draws it, keyed by `id` among the
+ *  surface's controls: a status, which nothing presses, a span, and any other entry a
+ *  button the surface hears pressed (`pressed`) and finds by `ref`, each wearing the
+ *  entry's role, its face (`entryFace`) and the receipt the surface shows for it, and
+ *  standing as the surface's control for the entry while it is drawn. A disclosure among
+ *  the contribution's entries names the elements of those it relates to that the
+ *  surface draws (`related`, an entry's element id, or null where the surface doesn't
+ *  draw it). The surface adds the rest of what it puts on the control (`attrs`, and a
+ *  `focusin` it hears). */
+export function contributedControl<Msg>(
+  h: Html.H<Msg>,
+  {
+    surface,
+    offer,
+    record,
+    receipt,
+    id,
+    attrs,
+    related,
+    ref,
+    pressed,
+    focusin,
+  }: {
+    surface: Surface;
+    offer: ContributionOffer;
+    record: OwnedEntry;
+    receipt: Workflow | null;
+    id: string;
+    attrs: Readonly<Record<string, string | undefined>>;
+    related: (entry: { owner: string; key: string }) => string | null;
+    ref: Renderer.Ref<HTMLButtonElement>;
+    pressed: Msg;
+    focusin?: Msg | undefined;
+  },
+) {
+  const present = PresentControl({
+    surface,
+    offer,
+    record,
+    receipt,
+    related:
+      record.relation?.kind === "entries"
+        ? record.relation.keys.flatMap(
+            (key) => related({ owner: record.owner, key }) ?? [],
+          )
+        : [],
+  });
+  const face = entryFace(h, record);
+  if (contributionHostTag(record) === "span") {
+    const span = h.span
+      .key(id)
+      .attrs(
+        withoutOffer(offerAttributes("span", actionClass("entry", "lf-margin-entry"))),
+      )
+      .attrs(attrs);
+    return (focusin === undefined ? span : span.on("focusin", focusin))
+      .onMount(present)
+      .children(face);
+  }
+  const button = h.button
+    .key(id)
+    .ref(ref)
+    .attrs(withoutOffer(pressAttributes("entry", "lf-margin-entry")))
+    .attrs(attrs);
+  return (focusin === undefined ? button : button.on("focusin", focusin))
+    .on("click", pressed)
+    .onMount(present)
+    .children(face);
+}
 
 /** Whether the user the change dropped from `node`, a contributed control, is placed by
  *  its contribution: a focus asked for it, or the control that went handing them on

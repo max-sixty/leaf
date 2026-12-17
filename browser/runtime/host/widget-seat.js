@@ -98,7 +98,10 @@ import {
 import { FinishDrawing } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { SeatFeature } from "../readings/seat.js";
-import { InlineContributions } from "../features/inline-contributions.js";
+import {
+  InlineContributions,
+  inlineGroupKey,
+} from "../features/inline-contributions.js";
 import { seatTripsLayer, WidgetReveal } from "../readings/widget-reveals.js";
 import {
   DrawingScope,
@@ -1323,7 +1326,7 @@ const Seat = Html.component({
           seat,
           InlineContributions(h, {
             key: "contributions",
-            props: { node: h.props.node, drawing },
+            props: { seat: inlineGroupKey(drawing, h.props.node.key) },
           }),
         ])
       : seat;

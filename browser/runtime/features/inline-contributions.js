@@ -20,7 +20,6 @@ import {
   Component,
   Effect,
   Html,
-  Mount,
   Option,
   Renderer,
   Schema,
@@ -32,21 +31,12 @@ import { compareContributions, spokenSubject } from "../base/contribution-model.
 import { drawnFrom, inChrome, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { contents } from "../lib/effect-helpers.js";
-import { pressAttributes, offerAttributes } from "../lib/controls.js";
-import { actionClass } from "../lib/control-faces.js";
-import { SourceElementRef } from "../readings/seat.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import {
-  contributionHostTag,
-  entryFace,
-  presentContributionHost,
-  presentContributionReceipts,
+  contributedControl,
   pressContributionControl,
-  standContributionControl,
-  ContributionValue,
 } from "./contribution-controls.js";
-
 
 
 // What one widget's group draws: the widget, as the margin names a target
@@ -58,11 +48,12 @@ import {
 
 
 
-// The key of one widget as one drawing of a message drew it: the drawing, and the
-// widget's Source.
-const seatKey = (drawing        , node        ) => JSON.stringify([drawing, node]);
+/** The key of one widget as one drawing of a message drew it, by the drawing and the
+ *  key of the widget's Source, which its group is drawn for (`InlineContributions`). */
+export const inlineGroupKey = (drawing        , node        ) =>
+  JSON.stringify([drawing, node]);
 
-// Every widget's group, by `seatKey`: the contributions showing an entry whose target
+// Every widget's group, by `inlineGroupKey`: the contributions showing an entry whose target
 // stands in a Thread, each under the widget its source is, those that stand before the
 // rest (`side`) first.
 const seatsAtom = Atom.make((get) => {
@@ -83,7 +74,7 @@ const seatsAtom = Atom.make((get) => {
       !offered.reading.entries.some((entry) => entry.visible)
     )
       continue;
-    const key = seatKey(drawing, node.key);
+    const key = inlineGroupKey(drawing, node.key);
     const seat = grouped.get(key) ?? { widget, offers: [] };
     seat.offers.push(offered);
     grouped.set(key, seat);
@@ -113,7 +104,7 @@ const sameSeat = (a             , b             ) =>
     a.offers.length === b.offers.length &&
     a.offers.every((offer, index) => offer === b.offers[index]));
 
-// One widget's group, by `seatKey`, read again only where it changes.
+// One widget's group, by `inlineGroupKey`, read again only where it changes.
 const seated = Atom.family((key        ) =>
   Atom.make((get) => get(seatsAtom).get(key) ?? null).pipe(Atom.withEquality(sameSeat)),
 );
@@ -127,28 +118,6 @@ const controlId = (record                                ) =>
   JSON.stringify([record.owner, record.key]);
 
 const ControlRef = Html.ref("InlineContributions.control", "button");
-
-// The contribution owner's host attributes and receipt on a control, before the draw
-// commits so a landing in that draw finds them, and the control standing as the
-// contribution's inline control for its entry while it is drawn.
-const PresentControl = Mount.make(
-  "InlineContributions.control",
-  {
-    args: {
-      offer: ContributionValue,
-      record: ContributionValue,
-      related: Schema.Array(Schema.String),
-    },
-    beforeCommit: true,
-  },
-  (control             , _first, changes) =>
-    standContributionControl("inline", control, changes, (args) => {
-      const record = args.record              ;
-      presentContributionHost(control, record, { relatedControlIds: args.related });
-      presentContributionReceipts(control, record.workflowReceipt, false);
-      return { offered: (args.offer                     ).source(), key: record.key };
-    }),
-);
 
 // A press on a control: its contribution's activation, with the node pressed.
 const Press = Command.make(
@@ -166,16 +135,16 @@ const Press = Command.make(
 const Message = UiSchema.TaggedEnum({ Pressed: { id: Schema.String } });
 
 /** The group of controls a widget in a thread message draws right after itself, for the
- *  widget `node` as the drawing `drawing` drew it. */
+ *  widget as one drawing of the message drew it (`seat`, `inlineGroupKey`). */
 export const InlineContributions = Html.component({
   name: "InlineContributions",
-  props: Schema.Struct({ node: SourceElementRef, drawing: Schema.String }),
+  props: Schema.Struct({ seat: Schema.String }),
   model: Schema.Null,
   message: Message,
   reads: {
     seat: {
       provider: Seated,
-      select: (_model, props) => seatKey(props.drawing, props.node.key),
+      select: (_model, props) => props.seat,
     },
   },
 }).make({
@@ -184,7 +153,7 @@ export const InlineContributions = Html.component({
   view: (h) => {
     const seat = h.reads.seat;
     if (!seat) return contents(h, []);
-    const key = seatKey(h.props.drawing, h.props.node.key);
+    const key = h.props.seat;
     const drawn = seat.offers.flatMap((offer) =>
       offer.reading.entries
         .filter((entry) => entry.visible)
@@ -202,36 +171,18 @@ export const InlineContributions = Html.component({
       .children(
         drawn.map(({ offer, record }) => {
           const id = controlId(record);
-          const present = PresentControl({
+          return contributedControl(h, {
+            surface: "inline",
             offer,
             record,
-            // The entries it relates to that the group draws.
-            related:
-              record.relation?.kind === "entries"
-                ? record.relation.keys
-                    .map((related) => ({ owner: record.owner, key: related }))
-                    .filter((related) => shown.has(controlId(related)))
-                    .map((related) => controlDomId(key, related))
-                : [],
+            receipt: record.workflowReceipt ?? null,
+            id,
+            attrs: { id: controlDomId(key, record) },
+            related: (entry) =>
+              shown.has(controlId(entry)) ? controlDomId(key, entry) : null,
+            ref: ControlRef.at(id),
+            pressed: Message.Pressed({ id }),
           });
-          const face = entryFace(h, record);
-          const attrs = { id: controlDomId(key, record) };
-          // A status presses nothing.
-          return contributionHostTag(record) === "span"
-            ? h.span
-                .key(id)
-                .attrs(offerAttributes("span", actionClass("entry", "lf-margin-entry")))
-                .attrs(attrs)
-                .onMount(present)
-                .children(face)
-            : h.button
-                .key(id)
-                .ref(ControlRef.at(id))
-                .attrs(pressAttributes("entry", "lf-margin-entry"))
-                .attrs(attrs)
-                .on("click", Message.Pressed({ id }))
-                .onMount(present)
-                .children(face);
         }),
       );
   },

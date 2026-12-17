@@ -51,8 +51,8 @@ def _refreshes_restate_no_margin_name(page, population):
     the reading a same-value predicate cannot take, because each leg differs from
     the value before it. Both are records a reader rebuilds from.
 
-    Every row lives in the margin layer, whatever it holds, and `features/inline-contributions.js`
-    builds another host in place wherever an offer's target stands in chrome. So
+    Every row lives in the margin layer, whatever it holds, and a widget in a thread
+    message draws its contributions' group beside it (`features/inline-contributions.js`). So
     the watch is rooted at the layer, the Map door, the inline hosts, and the page's
     boxes. The reach is asserted the way the
     population is: a run where rows stood somewhere the watch does not reach would
@@ -478,6 +478,33 @@ def test_a_contributed_control_in_a_message_keeps_its_node_through_its_changes(
     expect(action_a).to_have_count(1)
     assert action_a.evaluate("node => node === window.lfInlineA")
     expect(action_a).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_press_on_a_message_widget_s_control_lands_only_where_it_asks(
+    request, serve, engine
+):
+    """Accept on a suggestion in a thread message puts the user on its Undo, and Undo
+    puts them back on Accept, through nothing else: the panel that holds the message
+    leaves a user the suggestion places to it, so a listener to focus hears only the
+    control the suggestion asks for."""
+    page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
+    open_message_widget(page, serve)
+    group = page.locator('.lf-fp-view [data-lf-margin-for="sug-m"]')
+    group.locator('[data-lf-margin-entry-key="accept"]').focus()
+    page.evaluate(
+        """() => {
+          window.lfArrivals = [];
+          document.addEventListener('focusin', (event) => window.lfArrivals.push(
+            event.target.dataset?.lfMarginEntryKey ?? event.target.localName), true);
+        }"""
+    )
+    page.keyboard.press("Enter")
+    expect(group.locator('[data-lf-margin-entry-key="undo"]')).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(group.locator('[data-lf-margin-entry-key="accept"]')).to_be_focused()
+    rendered(page)
+    assert page.evaluate("() => window.lfArrivals") == ["undo", "accept"]
 
 
 # A page whose `mover` contribution, with a widget in a thread message as its source,

@@ -43,6 +43,14 @@ from leaf_dev.traces import observed_sum, trace_result, trace_summary
 
 PREFERENCE = definition("eval")["preference"]
 JUDGING_LIMIT = 20 * 60
+# Eval-only panel hide for judge contexts (evals/README.md); leaves page files untouched.
+HIDE_PANEL_SCRIPT = (
+    "(() => {\n"
+    "  const sheet = new CSSStyleSheet();\n"
+    '  sheet.replaceSync("html[data-lf-live] .lf-floating-panel { display: none !important; }");\n'
+    "  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];\n"
+    "})();\n"
+)
 
 
 def is_leaf(condition: str) -> bool:
@@ -288,6 +296,7 @@ def judge_pages(
     handovers: dict[str, dict | None] | None = None,
     harness: str = CodexHarness.name,
     model: str | None = None,
+    hide_panel: bool = False,
 ) -> dict:
     """Give an isolated agent disposable live pages and a browser CLI.
 
@@ -300,22 +309,21 @@ def judge_pages(
     try:
         evidence.mkdir(parents=True, exist_ok=True)
         with scratch() as cwd, ExitStack() as stack:
+            browser_options: dict = {
+                "launchOptions": {
+                    "executablePath": shell_executable(),
+                    # The judge's inherited sandbox already covers Chromium;
+                    # macOS refuses Chromium's nested sandbox initialization.
+                    "chromiumSandbox": False,
+                },
+                "contextOptions": {"permissions": CLIPBOARD_PERMISSIONS},
+            }
+            if hide_panel:
+                init_script = cwd / "browser-init.js"
+                init_script.write_text(HIDE_PANEL_SCRIPT)
+                browser_options["initScript"] = [str(init_script)]
             browser_config = cwd / "browser.json"
-            browser_config.write_text(
-                json.dumps(
-                    {
-                        "browser": {
-                            "launchOptions": {
-                                "executablePath": shell_executable(),
-                                # The judge's inherited sandbox already covers Chromium;
-                                # macOS refuses Chromium's nested sandbox initialization.
-                                "chromiumSandbox": False,
-                            },
-                            "contextOptions": {"permissions": CLIPBOARD_PERMISSIONS},
-                        }
-                    }
-                )
-            )
+            browser_config.write_text(json.dumps({"browser": browser_options}))
             sockets = stack.enter_context(
                 tempfile.TemporaryDirectory(prefix="leaf-pw-", dir="/tmp")
             )

@@ -810,10 +810,19 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     judged = []
 
     def judge(
-        pages, widths, prompt, schema, evidence, *, handovers, harness=None, model=None
+        pages,
+        widths,
+        prompt,
+        schema,
+        evidence,
+        *,
+        handovers,
+        harness=None,
+        model=None,
+        hide_panel=False,
     ):
         assert evidence.parent == tmp_path / "out" / "judgments"
-        judged.append((set(pages), prompt, set(schema["properties"])))
+        judged.append((set(pages), prompt, set(schema["properties"]), hide_panel))
         if "overall" not in schema["properties"]:
             return {
                 "output": {
@@ -897,6 +906,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert {"evidence", "decisions", "layout", "comment", "applied", "overall"} <= (
         judged[0][2]
     )
+    assert all(not hide for _, _, _, hide in judged)
     (source, pair), (_, unscored) = eval_report.pair_records((judging,))
     assert source == judging / "results.json"
     assert pair["status"] == "complete" and pair["winner"] == head
@@ -904,27 +914,40 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert unscored["status"] == "unscored" and unscored["orders"] == [None, None]
     assert eval_report.run_samples((judging,)) == {}
 
+    before = len(judged)
     judging, _ = graded("discovery", {"focus": "Investigate long decision premises"})
-    pages, prompt, _ = judged[-1]
+    pages, prompt, _, _ = judged[-1]
     assert pages == {"page", "page_before_decision", "page_before_revision"}
     assert "Investigate long decision premises" in prompt
+    assert all(not hide for _, _, _, hide in judged[before:])
     section = eval_report.discovery_section(tmp_path / "report", (judging,))
     assert section.count("Desktop navigation.") == 3
 
-    # Single-turn authoring runs select `pair_single`, while multi-turn runs
-    # without a decision still keep `pair`; both reach `eval report`.
-    for tag, author_phases, expected, excluded in (
+    # Only single-turn runs without a decision select `pair_single` and hide the panel.
+    for tag, author_phases, decision_task, expected, excluded, hides in (
         (
             "pair-single",
             [1],
+            None,
             {"evidence", "hierarchy", "interaction", "proportion", "overall"},
             {"comment", "applied"},
+            True,
         ),
         (
             "pair-two-turn-no-decision",
             [1, 2],
+            None,
             {"evidence", "decisions", "layout", "comment", "applied", "overall"},
             {"hierarchy", "proportion"},
+            False,
+        ),
+        (
+            "pair-single-decision",
+            [1],
+            "Pick one.",
+            {"evidence", "decisions", "layout", "comment", "applied", "overall"},
+            {"hierarchy", "proportion"},
+            False,
         ),
     ):
         before = len(judged)
@@ -932,16 +955,17 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
             tmp_path / tag,
             comparison={
                 "brief": "Build a quick dashboard.",
-                "decision_task": None,
+                "decision_task": decision_task,
                 "phases": {"": str(author_phases[-1])},
                 "author_phases": author_phases,
                 "widths": {"desktop": [1280, 800]},
             },
         )
         judging, _ = graded("pair", {}, source=variant, tag=f"{tag}-judged")
-        schemas = [props for _, _, props in judged[before:]]
-        assert schemas and all(
-            expected <= props and not (excluded & props) for props in schemas
+        calls = judged[before:]
+        assert calls and all(
+            expected <= props and not (excluded & props) and hide is hides
+            for _, _, props, hide in calls
         )
         (_, variant_pair), _ = eval_report.pair_records((judging,))
         assert variant_pair["status"] == "complete" and variant_pair["winner"] == head
@@ -2527,3 +2551,70 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     assert delivered["metadata"]["texts"]["2"] == ""
     assert delivered["metadata"]["texts"]["3"] == "👍"
     assert all(delivered["metadata"]["checks"][f"replied-{i}"] for i in (1, 2, 3))
+
+
+def test_judge_pages_hides_leaf_panel_via_init_script(tmp_path, monkeypatch):
+    import shlex
+
+    from leaf_dev import ROOT, eval_pages
+
+    leaf_page, html_page = tmp_path / "leaf", tmp_path / "html"
+    arms.run_leaf(ROOT, tmp_path / "state", "page", "init", str(leaf_page), check=True)
+    (leaf_page / "index.html").write_text(
+        "<!doctype html><html><head><title>L</title></head>"
+        '<body><main class="layout-column"><h1 id="h">Hi</h1></main></body></html>'
+    )
+    html_page.mkdir()
+    (html_page / "index.html").write_text(
+        '<!doctype html><div class="lf-floating-panel">Keep</div>'
+        "<script>const sheet = 1; window.__ok = sheet;</script>"
+    )
+    pages = {
+        "leaf": {"page": leaf_page, "payload": ROOT, "condition": "leaf"},
+        "html": {"page": html_page, "payload": ROOT, "condition": "html"},
+    }
+    read_panel = (
+        "() => new Promise((r) => {"
+        " const f = () => { const e = document.querySelector('.lf-floating-panel');"
+        " return e && (r({d: getComputedStyle(e).display, ok: window.__ok ?? null}), 1); };"
+        " if (!f()) new MutationObserver((_, o) => f() && o.disconnect())"
+        ".observe(document.documentElement, {childList: true, subtree: true}); })"
+    )
+    observed: dict = {}
+
+    def fake_agent(cwd, instructions, *_a, env, **_kw):
+        cfg = json.loads((cwd / "browser.json").read_text())["browser"]
+        observed["cfg"] = cfg
+        if "initScript" in cfg:
+            assert Path(cfg["initScript"][0]).is_file()
+            prefix = "Use this browser CLI: "
+            cmd = shlex.split(instructions.splitlines()[1].removeprefix(prefix))
+            urls = json.loads(instructions.split("Pages:\n", 1)[1].splitlines()[0])
+
+            def run(*args: str) -> str:
+                return subprocess.run(
+                    [*cmd, "-s=p", *args],
+                    cwd=cwd,
+                    env=arms.environment(**env),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout
+
+            run("open", urls["leaf"], "--config", str(cwd / "browser.json"))
+            for key in ("leaf", "html"):
+                if key == "html":
+                    run("goto", urls[key])
+                out = run("eval", read_panel).split("### Result\n", 1)[1]
+                observed[key] = json.loads(out.split("\n### ", 1)[0])
+        raise RuntimeError("probed")
+
+    monkeypatch.setattr(eval_pages, "run_agent", fake_agent)
+    for name, hide in (("on", True), ("off", False)):
+        res = eval_pages.judge_pages(
+            pages, {}, "Check.", {}, tmp_path / name, hide_panel=hide
+        )
+        assert res["error"] == "probed"
+    assert observed["leaf"]["d"] == "none"
+    assert observed["html"] == {"d": "block", "ok": 1}
+    assert "initScript" not in observed["cfg"]

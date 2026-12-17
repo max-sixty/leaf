@@ -16,10 +16,12 @@
  * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
- * so a stray back swipe sends a turn as a stray tap does (Max's decision). Discard has
- * no key, and ⌘Z takes a discard back (records/undo.js). An editor opened again on the
- * words the last one closed on, as after a save, goes on with its undo history, so ⌘Z
- * there walks back the typing that made them.
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). Saving changed
+ * words shows a brief green Save icon (`SAVED_MS`) in the corner — alone when the toolbar
+ * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
+ * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
+ * editor opened again on the words the last one closed on, as after a save, goes on with
+ * its undo history, so ⌘Z there walks back the typing that made them.
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, gives its keys from its view
@@ -89,6 +91,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { iconSvg } from "/runtime/lib/icon-paths.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -119,6 +122,8 @@ type Tool = typeof Tool.Type;
 // How long typing in the editor rests before the `text` output takes its words, in ms,
 // the pause a file editor waits before it saves.
 const PAUSE = 500;
+// How long the corner Save icon shows after a changed edit exits, in ms.
+const SAVED_MS = 1200;
 const EDIT_MOD_HINT = MAC ? "Or ⌘-click text" : "Or Ctrl-click text";
 const hasEditModifier = (event: {
   metaKey?: boolean;
@@ -152,6 +157,8 @@ const DraftModel = Schema.Struct({
   // The words a save in flight sends, which the `text` output holds meanwhile.
   submitted: Schema.NullOr(Schema.String),
   failed: Schema.Boolean,
+  // Brief confirmation after a changed edit exits; cleared by `ClearSaved`, refusal, or reopen.
+  confirming: Schema.Boolean,
   typing: Schema.Boolean,
   pointed: Schema.Boolean,
   // A pointer that isn't a finger over the draft's prose (`hovering`), and the edit
@@ -204,6 +211,7 @@ const DraftMessage = UiSchema.TaggedEnum({
     focused: Schema.Boolean,
   },
   CompletedSave: {},
+  ClearedSaved: {},
   PressedCopy: {},
   RefusedSave: {},
   // A press of a toolbar mark, by pointer or key.
@@ -599,6 +607,10 @@ const RestOnTools = Mount.makeStream(
 export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, () =>
   Effect.sleep(PAUSE).pipe(Effect.as(DraftMessage.RestedTyping())),
 );
+// Clears the post-save corner icon after `SAVED_MS`; a newer save restarts the timer.
+export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, () =>
+  Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
+);
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
 const SaveEdit = Command.make(
@@ -883,6 +895,7 @@ function openEditor($: DraftStep, text: string, at: Caret | null, arrive: boolea
     text,
     opened: text,
     held: text,
+    confirming: false,
     hovering: false,
     armed: false,
     fold: null,
@@ -926,6 +939,7 @@ export const Draft = Html.component({
       held: pending,
       submitted: null,
       failed: false,
+      confirming: false,
       typing: false,
       pointed: false,
       hovering: false,
@@ -996,11 +1010,12 @@ export const Draft = Html.component({
     },
     StartedSave: ($, { text, attempt, focused }) =>
       closeEditor(
-        $.evolve({ submitted: text, failed: false }),
+        $.evolve({ submitted: text, failed: false, confirming: true }),
         focused,
         null,
         text,
       ).run(
+        ClearSaved.make(),
         RecordAction.make({
           verb: "edit",
           detail: { value: text },
@@ -1015,8 +1030,9 @@ export const Draft = Html.component({
         ),
       ),
     CompletedSave: ($) => $.evolve({ submitted: null }),
+    ClearedSaved: ($) => $.evolve({ confirming: false }),
     PressedCopy: ($) => $.run(pressCopy()),
-    RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
+    RefusedSave: ($) => $.evolve({ submitted: null, failed: true, confirming: false }),
   },
   subscriptions: ({ model, props }) =>
     props.exhibit ? [] : draftSubscriptions(model, props.id ?? ""),
@@ -1027,7 +1043,17 @@ export const Draft = Html.component({
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
     if (h.props.exhibit) return drawRoot(h, (root) => root.children(body));
-    const { editing, opened, submitted, failed, typing, pointed, armed, fold } = model;
+    const {
+      editing,
+      opened,
+      submitted,
+      failed,
+      confirming,
+      typing,
+      pointed,
+      armed,
+      fold,
+    } = model;
     const id = h.props.id ?? "";
     return withKeys(h, draftKeys(model, available), (keys) =>
       withKeys(h, copyKeys(editing), (copying) =>
@@ -1069,8 +1095,14 @@ export const Draft = Html.component({
                       within ? undefined : DraftMessage.LeftEditor(),
                     )
                 : null,
-              // A refused save's status stands in the toolbar, before its marks, so saying
-              // it moves no words either.
+              // Its own element, so its fade-out never shows Edit and Copy.
+              h.span
+                .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
+                .attr("data-lf-runtime", "")
+                .attr("data-lf-shown", confirming ? "" : undefined)
+                .children(iconSvg(h, "save", "lf-action-icon")),
+              // A refused save's status (and brief saved icon while the toolbar shows)
+              // stands in the toolbar, before its marks, so saying it moves no words.
               h.div
                 .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
                 .onMount(RestOnTools({ typing: editing && typing }))
@@ -1079,6 +1111,11 @@ export const Draft = Html.component({
                 .attr("data-lf-typing", typing ? "" : undefined)
                 .attr("data-lf-pointed", pointed ? "" : undefined)
                 .children(
+                  confirming
+                    ? h.span
+                        .attrs(offerAttributes("span", "lf-draft-saved"))
+                        .children(iconSvg(h, "save", "lf-action-icon"))
+                    : null,
                   h.span
                     .attrs(offerAttributes("span", "lf-draft-status"))
                     .attr("role", "status")

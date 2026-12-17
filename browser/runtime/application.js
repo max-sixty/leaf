@@ -73,12 +73,8 @@ import {
   annotationInventory,
   createItemActs,
 } from "./features/annotation-inventory.js";
-import { createInlineContributions } from "./features/inline-contributions.js";
-import {
-  contributionEntries,
-  presentingContributions,
-  watchContributions,
-} from "./features/contributions.js";
+import { contributionEntries } from "./features/contributions.js";
+import { onPaper } from "./lib/paper.js";
 import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
@@ -534,28 +530,26 @@ function createApplication({
     goToObligation: (record) => queueWalk.goToObligation(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
-  const inlineContributions = createInlineContributions(annotations);
   const marginBars = createMarginBars();
   // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
   // inventory (features/annotation-inventory.js), where what the thread pass decides
   // about each thread reaches it; and the settlements, which take words, and the room
   // round them, off the page. A draw reads each as it stands, as the reading does.
-  const annotationReading = (get          ) => ({
-    inventory: get(annotations.atom),
-    settled: settlementsWith(get),
-  });
+  // Print hides contributed controls and cannot supply their visibility reading, so the
+  // pass reads nothing while the page is on paper (lib/paper.js), and its return to the
+  // screen draws it again.
+  const annotationReading = (get          ) =>
+    get(onPaper)
+      ? null
+      : {
+          inventory: get(annotations.atom),
+          settled: settlementsWith(get),
+        };
 
-  // Print hides contributed controls and cannot supply their visibility reading.
-  // Refuse the annotation pass whole until the document returns to screen media.
-  const onPaper = matchMedia("print");
   // What follows the annotations beside the margin's rail, which the margin's chrome
-  // draws itself (annotations/annotation-overlay/margin-rail.js): the bars, inline
-  // contributions and the reaction offer, which follow it on a page that draws its own
-  // annotations too. A contribution's change draws through the presenter (below).
+  // draws itself (annotations/annotation-overlay/margin-rail.js): the bars and the
+  // reaction offer, which follow it on a page that draws its own annotations too.
   const paintAnnotations = ({ inventory }                   ) => {
-    if (onPaper.matches) return;
-    presentingContributions();
-    inlineContributions.present();
     marginBars.work(inventory);
     reactions.marginPainted();
   };
@@ -566,14 +560,6 @@ function createApplication({
       paint: paintAnnotations,
     });
     void presentation.present();
-    // A pass on paper draws nothing, so the return to screen draws through the
-    // presenter.
-    onPaper.addEventListener("change", () => {
-      if (!onPaper.matches) void presentation.present();
-    });
-    // A contribution's change draws through the annotations presenter, so a press
-    // paints the inline seats once, on its presentation pass in the press's task.
-    watchContributions(() => void presentation.present());
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,

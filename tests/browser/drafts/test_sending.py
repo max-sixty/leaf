@@ -3,6 +3,7 @@ and drafts, a refusal or an undo returning the words, and the spoken acknowledge
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from interact_support import add_test_widget, append_carried_log_record
@@ -176,6 +177,39 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
         {"value": "Keep the revised unsent words."},
     ]
     consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_draft_save_shows_a_brief_corner_save_icon_on_exit(browser, serve):
+    """Exiting a changed draft shows the lone corner Save icon while the toolbar is
+    hidden, swaps it into the toolbar when hovered, and clears it after 1.2 s."""
+    page = open_page(browser, serve(JOURNEY_V1))
+    draft = page.locator("#draft-ops")
+    heading = page.locator("h1")
+    chip = draft.locator(":scope > .lf-draft-saved")
+    inline = draft.locator(".lf-draft-tools > .lf-draft-saved")
+
+    draft_control(page, "edit", "draft-ops").click()
+    write(draft.locator("leaf-text"), "Updated ops note.")
+    # Freeze the timer so a slow host cannot expire the 1.2 s window before the assertions run.
+    page.clock.install()
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    heading.click()
+    expect(draft.locator("leaf-text")).to_have_count(0)
+    expect(chip).to_have_attribute("data-lf-shown", "")
+    expect(chip).to_be_visible()
+    expect(chip.locator('svg[data-lf-icon="save"]')).to_have_count(1)
+    expect(inline).to_be_hidden()
+
+    draft.hover()
+    expect(chip).to_be_hidden()
+    expect(inline).to_be_visible()
+    expect(inline.locator('svg[data-lf-icon="save"]')).to_have_count(1)
+
+    heading.hover()
+    page.clock.run_for(1250)
+    expect(chip).not_to_have_attribute("data-lf-shown", "")
+    expect(inline).to_have_count(0)
+    page.clock.resume()
 
 
 def test_a_held_general_send_preserves_a_newer_exact_draft(browser, serve):

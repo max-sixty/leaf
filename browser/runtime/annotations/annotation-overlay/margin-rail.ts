@@ -15,9 +15,10 @@
    The rail draws every control in a row, faces included (`entryFace`): the marker, More,
    the options group, each reading the options hold, the spill, and each contributed
    control. The contribution owner writes their host attributes and receipts from one
-   Mount on each (`PresentEntry`, `PresentControl`), as the Page Map's rows take theirs,
-   and a contributed control stands as the margin's control for its entry while it is
-   drawn (features/contribution-controls.js, `trackContributionControl`).
+   Mount on each (`PresentEntry`, and for a contributed control the one every surface
+   draws, features/contribution-controls.js, `contributedControl`), as the Page Map's
+   rows take theirs, and a contributed control stands as the margin's control for its
+   entry while it is drawn.
 
    The view decides every landing in the rail, in the draw that shows its target:
    - A gesture that names where the user goes, and whose own draw puts that control up,
@@ -54,13 +55,13 @@ import {
   spokenSubject,
 } from "../../base/contribution-model.js";
 import {
-  contributionHostTag,
+  contributedControl,
   contributionTakesUserFrom,
+  withoutOffer,
   entryFace,
   presentContributionHost,
   presentContributionReceipts,
-  trackContributionControl,
-  untrackContributionControl,
+  ContributionValue,
 } from "../../features/contribution-controls.js";
 import {
   awaitingUser,
@@ -97,10 +98,7 @@ import type {
   AnnotationItem as Item,
   ReadingChoice as Choice,
 } from "../../features/margin-model.js";
-import type {
-  ContributionOffer,
-  ContributionSource,
-} from "../../features/contributions.js";
+import type { ContributionOffer } from "../../features/contributions.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { View } from "effect/ui";
 
@@ -333,16 +331,10 @@ function relation(choice: Choice | null | undefined, opens: boolean) {
 // The marks of one of the rail's own entries: its role's face, Leaf's generated mark and
 // the class every margin entry wears. The contribution owner writes its offer, role
 // and tab stop with the rest of its host attributes (`PresentEntry`).
-const withoutOffer = ({ "data-lf-offer": _offer, ...marks }: Record<string, string>) =>
-  marks;
 const readingAttributes = (className: string) =>
   withoutOffer(
     offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`),
   );
-
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null;
-const Declared = Schema.declare(isObject);
 
 // The user's place in the row, as its controls' focus moves (`Entered`): the control and
 // where it stood, which tells an option the draw dropped from the primary it took.
@@ -419,11 +411,11 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       args: {
         entry: Schema.String,
         id: Schema.String,
-        record: Declared,
+        record: ContributionValue,
         writesSeat: Schema.Boolean,
         // The receipt and turn a reading shows, where it shows them.
         receipts: Schema.Boolean,
-        receipt: Schema.NullOr(Declared),
+        receipt: Schema.NullOr(ContributionValue),
         awaitsUser: Schema.Boolean,
         agent: Schema.String,
       },
@@ -451,43 +443,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         ),
         Effect.as(Component.noop),
       );
-    },
-  );
-
-  // A contributed control the row draws: the contribution owner's host attributes and
-  // receipt on it, before the draw commits so a landing in that draw finds them, and the
-  // control standing as the margin's for its entry while it is drawn.
-  const PresentControl = Mount.make(
-    "MarginRow.control",
-    {
-      args: {
-        // The contribution's offer as its latest reading publishes it, a new one for
-        // each reading and each registration.
-        offer: Declared,
-        record: Declared,
-        receipt: Schema.NullOr(Declared),
-        related: Schema.Array(Schema.String),
-      },
-      beforeCommit: true,
-    },
-    (control: HTMLElement, _first, changes) => {
-      let tracked: { offered: ContributionSource; key: string } | null = null;
-      const untrack = () => {
-        if (tracked)
-          untrackContributionControl(tracked.offered, "margin", tracked.key, control);
-        tracked = null;
-      };
-      return Stream.runForEach(changes, (args) =>
-        Effect.sync(() => {
-          const offered = (args.offer as ContributionOffer).source();
-          const record = args.record as ContributionEntry & { owner: string };
-          if (tracked?.offered !== offered || tracked.key !== record.key) untrack();
-          presentContributionHost(control, record, { relatedControlIds: args.related });
-          presentContributionReceipts(control, args.receipt as Workflow | null, false);
-          trackContributionControl(offered, "margin", record.key, control);
-          tracked = { offered, key: record.key };
-        }),
-      ).pipe(Effect.ensuring(Effect.sync(untrack)), Effect.as(Component.noop));
     },
   );
 
@@ -761,43 +716,24 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       ) => {
         const { record } = item;
         const id = controlId(record);
-        const tag = contributionHostTag(record);
-        const attrs = {
-          id: controlDomId(key, record),
-          "data-lf-margin-entry-primary": primary ? "" : undefined,
-        };
-        const present = PresentControl({
+        // A status presses nothing, so nothing lands on it either.
+        return contributedControl(h, {
+          surface: "margin",
           offer: item.offered,
           record,
           receipt: item.receipt ?? null,
+          id,
+          attrs: {
+            id: controlDomId(key, record),
+            "data-lf-margin-entry-primary": primary ? "" : undefined,
+          },
           // The entries it relates to that this row draws, not one spilled to the Page Map.
-          related:
-            record.relation?.kind === "entries"
-              ? record.relation.keys
-                  .map((related) => ({ owner: record.owner, key: related }))
-                  .filter((related) => drawnIds.has(controlId(related)))
-                  .map((related) => controlDomId(key, related))
-              : [],
+          related: (entry) =>
+            drawnIds.has(controlId(entry)) ? controlDomId(key, entry) : null,
+          ref: ControlRef.at(id),
+          pressed: RowMessage.PressedControl({ id }),
+          focusin: entered(id, where),
         });
-        const face = entryFace(h, record);
-        // A status presses nothing, so nothing lands on it either.
-        return tag === "span"
-          ? h.span
-              .key(id)
-              .attrs(offerAttributes("span", actionClass("entry", "lf-margin-entry")))
-              .attrs(attrs)
-              .on("focusin", entered(id, where))
-              .onMount(present)
-              .children(face)
-          : h.button
-              .key(id)
-              .ref(ControlRef.at(id))
-              .attrs(pressAttributes("entry", "lf-margin-entry"))
-              .attrs(attrs)
-              .on("focusin", entered(id, where))
-              .on("click", RowMessage.PressedControl({ id }))
-              .onMount(present)
-              .children(face);
       };
       const notice = (item: NoticeItem) =>
         h.span

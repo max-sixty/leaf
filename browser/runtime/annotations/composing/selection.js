@@ -1,17 +1,17 @@
 /* Compiled from selection.ts by build/typescript.mjs; edit that file. */ /* The anchored comment box's draft on a passage. It sets the state the
-   bar draws from, which anchored-comment-box.js keeps.
+   box draws from, which anchored-comment-box.js keeps.
 
-   The comment box is the bar a selection or a chosen target raises, which the surface it
+   The comment box is the box a selection or a chosen target raises, which the surface it
    stands on draws (anchored-comment-box.js, `AnchoredCommentBox`): floating beside its target, or in the
    outlet a widget offers for it (records/thread/outlets.js, `anchoredCommentBoxOutlet`). The box
-   can change surface while the user types, and each surface draws a fresh bar, since
+   can change surface while the user types, and each surface draws a fresh box, since
    Effect UI places a node only in the view that draws it and a widget draws its own
-   outlet (the maintainer's pick). One bar stands at a time (`commentBox`). The box's
-   words are the draft of the passage it stands on, which the bar's field shows and
+   outlet (the maintainer's pick). One box stands at a time (`commentBox`). The box's
+   words are the draft of the passage it stands on, which the box's field shows and
    writes (records/comment-field.js); what a move keeps besides lives in the comment's editing
    session (records/editor-sessions.js), which the anchored comment box keeps for the page's life,
    whatever passage the box stands on: the caret and undo history the box that went
-   held, an image still uploading and a dictation, which the next bar's field takes up,
+   held, an image still uploading and a dictation, which the next box's field takes up,
    and whether the user was writing in it, which takes them into that field
    (`standBox`). Text an input method is composing as the box moves stays as typed,
    and the user converts it again.
@@ -21,8 +21,8 @@
    selection in place. Its `.lf-anchored-comment-box-draft` wrapper draws nothing: seated in a widget it is
    `display: contents`, and floating it is the box holding what moves as the field
    changes size (annotation-chrome.css), and only the field's frame draws. Whether it is
-   open (`anchoredCommentBoxOpen`) the bar draws as `data-lf-open`; the shared response
-   stylesheet derives its field and bar's visible shape from that and the surface's
+   open (`anchoredCommentBoxOpen`) the box draws as `data-lf-open`; the shared response
+   stylesheet derives its field and box's visible shape from that and the surface's
    target-only state.
    Reopening the same passage resumes its words, seed, and modes; omitted modes
    initialize only a new passage, while explicit options restore a stored record.
@@ -37,9 +37,9 @@
    the box first, so those hide silently.
 
    The response surface (annotations/composing/surface.js) constructs the command owner
-   with its bar's commands and boot's travel, delivery, and repaint capabilities.
-   Importing this module exposes only the state the bar draws and live draft readings;
-   each bar's field stands as the bar draws it (`standBox`), once those owners exist. */
+   with the box's commands and boot's travel, delivery, and repaint capabilities.
+   Importing this module exposes only the state the box draws and live draft readings;
+   each box's field stands as the box draws it (`standBox`), once those owners exist. */
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 
 import {
@@ -116,9 +116,9 @@ import {
 // outlet; opening it never changes the field's size or position.
 //
 // The ⋯ stands beside Dictate only while the field is empty, and the draft's first
-// word takes its place, so the field spans the bar in every state and nothing moves
+// word takes its place, so the field spans the box in every state and nothing moves
 // as the user starts typing (response.css). Max chose this over a
-// bordered button beside the field, which keeps part of the bar from the words
+// bordered button beside the field, which keeps part of the box from the words
 // and ends a sent card's message short of its Reply field, over hiding that button
 // at the first key, which widens the field under the caret, and over no button at
 // all, which leaves a mouse or finger no way to Suggest or a reaction. Rejected too: a
@@ -169,7 +169,7 @@ import {
 
 
 
-/** A bar's comment box as it stands (anchored-comment-box.js, `StandBox`): the bar, its field's
+/** A box as it stands (anchored-comment-box.js, `StandBox`): its element, its field's
  *  editor, and Other responses' trigger, which stands in the field beside the words. */
 
 
@@ -198,16 +198,16 @@ export function createAnchoredCommentBox({
   fieldBlurred,
   openPageThread,
   anchorTravelAt,
-  fabAnchorAt,
-  fabPointAt,
-  fabFrameAt,
-  fabPositioned,
-  beginFabFocus,
-  endFabFocus,
-  landFabFocus,
-  showFab,
-  letGoOfFab,
-  takeDownFab,
+  boxAnchorAt,
+  boxPointAt,
+  boxFrameAt,
+  boxPositioned,
+  beginBoxFocus,
+  endBoxFocus,
+  landBoxFocus,
+  showBox,
+  letGoOfBox,
+  takeDownBox,
   createComment,
   refreshThread,
   drawingEdits,
@@ -231,7 +231,7 @@ export function createAnchoredCommentBox({
   // the first box it stands (`standBox`).
   const sessions = () => getService(EditorSessions);
   let keptSession                      = null;
-  // The comment's words: the draft of the passage the box stands on, which the bar's
+  // The comment's words: the draft of the passage the box stands on, which the box's
   // field shows and writes (records/comment-field.js), whether or not a box stands, so a moment
   // with no box, as within the draw that moves the box, reads what the next box shows.
   const anchoredCommentBoxDraftCtx = () => anchoredCommentBoxCtx(pendingAnchor.peek());
@@ -393,7 +393,7 @@ export function createAnchoredCommentBox({
     !syncAnchoredCommentBox.empty(get) || Boolean(get(pendingDrawing.atom));
 
   // The anchored comment box's suggest mode as the box says it: the offer of it and the button label
-  // the bar draws (anchored-comment-box.js), and the placeholder and send the box's wiring paints
+  // the box draws (anchored-comment-box.js), and the placeholder and send the box's wiring paints
   // from its hint, which `syncSuggestMode` asks for, so the four paths that set that state
   // (toggle, open, close, another tab's keystroke) can't each restate half of it.
   function syncSuggestMode() {
@@ -423,7 +423,7 @@ export function createAnchoredCommentBox({
     get(optionsOpen.atom) !== null;
 
   // Other responses opening on the choice `focus` names, the first that stands or the
-  // first reaction, by the input `method` names, or closing, which the bar's popover
+  // first reaction, by the input `method` names, or closing, which the box's popover
   // follows (anchored-comment-box.ts). While they stand open, their own `e` moves the user to the
   // first reaction.
   function setResponseOptions(
@@ -438,17 +438,18 @@ export function createAnchoredCommentBox({
   }
   const closeResponseOptions = () => setResponseOptions(false);
   // Focus going somewhere outside Other responses, as the kit's popover reports it
-  // (anchored-comment-box.ts): they stay open while the user is in the bar, back in its field, and
-  // close as focus leaves the bar. The close is the kit's focus-out, so it leaves the user
+  // (anchored-comment-box.ts): they stay open while the user is in the box, back in its field, and
+  // close as focus leaves the box. The close is the kit's focus-out, so it leaves the user
   // where focus went rather than handing them back to the field.
   const leaveResponseOptions = (get          ) => {
-    if (!currentLocationIn(get, commentBox(get)?.bar ?? null)) closeResponseOptions();
+    if (!currentLocationIn(get, commentBox(get)?.element ?? null))
+      closeResponseOptions();
   };
 
   const toggleOptions = (method                        = "keyboard") =>
     setResponseOptions(!responseOptionsAreOpen(), { method });
 
-  function syncResponseOptions(anchor                = fabAnchorAt(readAtom)) {
+  function syncResponseOptions(anchor                = boxAnchorAt(readAtom)) {
     suggestOffered.set(
       Boolean(
         anchor?.quote &&
@@ -467,7 +468,7 @@ export function createAnchoredCommentBox({
   // a guard testing for one of them ran on every mousedown in the page and swallowed the
   // click. The page's threads follow it (`anchoredCommentBoxDraft`), so the mark and the box are up
   // together.
-  function showAnchoredCommentBox(open         ) {
+  function setOpen(open         ) {
     if (!open) syncAnchoredCommentBox.cancelDictation();
     // Hiding keeps the words and says so: a hide that says nothing lets a press on the
     // chrome take the box off screen with the user's sentence in it and leaves no sign the
@@ -524,7 +525,7 @@ export function createAnchoredCommentBox({
   // A new passage defaults to the mode current at the open — an anchored comment box opened in
   // design mode is about design — and a restored draft passes its saved modes. A pointing
   // gesture passes the row inside the target it landed on (`point`, readings/pointed-place.js),
-  // or null; a route that names no point leaves the bar where it stands on this anchor.
+  // or null; a route that names no point leaves the box where it stands on this anchor.
   function openAnchoredCommentBox(
     anchor               ,
     text                           ,
@@ -587,19 +588,19 @@ export function createAnchoredCommentBox({
     // Chromium may collapse the native page Selection before dispatching the field's
     // focus event. Mark the handoff before showing the surface so that an intermediate
     // selectionchange cannot dismiss the durable passage this anchored comment box is opening on.
-    const handoff = focus ? beginFabFocus() : null;
-    if (!focus) endFabFocus();
-    showAnchoredCommentBox(true);
-    showFab(anchor, { point, reveal: true });
-    // The suggest mode renders against the bar once it stands on this anchor with the box
-    // open: rendered before, its response choices would follow the bar's previous
-    // anchor and flip as the bar arrived.
+    const handoff = focus ? beginBoxFocus() : null;
+    if (!focus) endBoxFocus();
+    setOpen(true);
+    showBox(anchor, { point, reveal: true });
+    // The suggest mode renders against the box once it stands on this anchor with the box
+    // open: rendered before, its response choices would follow the box's previous
+    // anchor and flip as the box arrived.
     syncSuggestMode();
     // The landing waits on the placement this open is about to ask for, so it is set up
     // after the surface is shown rather than against the previous anchor's placement.
     if (handoff) {
       const focusEpoch = anchoredCommentBoxEpoch;
-      void landFabFocus(
+      void landBoxFocus(
         handoff,
         pendingAnchor.peek(),
         () => focusEpoch === anchoredCommentBoxEpoch,
@@ -612,7 +613,7 @@ export function createAnchoredCommentBox({
       // The stroke that opens the box is the draft's first change.
       recordDrawing(anchor || null, stood, pendingDrawing.peek());
       saveAnchoredCommentBoxDraft();
-      // The box on the drawing's draft stands as the bar draws it, after this.
+      // The box on the drawing's draft stands as the box draws it, after this.
       rememberWriting(null, ctx);
     }
   }
@@ -656,7 +657,7 @@ export function createAnchoredCommentBox({
         // Another tab's drawing is where the box's history stands, not a step in it;
         // its words start the history afresh as the box shows them (records/comment-field.js).
         if (redrawn) syncAnchoredCommentBox.arrive();
-        if (retargeted && anchoredCommentBoxOpen.peek()) showFab(pendingAnchor.peek());
+        if (retargeted && anchoredCommentBoxOpen.peek()) showBox(pendingAnchor.peek());
         syncSuggestMode();
       },
       { resume: () => anchoredCommentBoxDestination(ctx) },
@@ -664,10 +665,10 @@ export function createAnchoredCommentBox({
   }
   // Hiding keeps the draft and closing discards it, but the mark goes down with the box
   // either way: a marked passage with no anchored comment box on screen points at nothing.
-  const hideAnchoredCommentBox = () => showAnchoredCommentBox(false);
+  const closeBox = () => setOpen(false);
   function leaveAnchoredCommentBox(discard         ) {
     // The anchored comment box stops following its draft before discarding it. Otherwise it would
-    // hear its own discard as a settlement (`settleAnchoredCommentBox`) and let go of the bar
+    // hear its own discard as a settlement (`settleAnchoredCommentBox`) and let go of the box
     // while this call is still taking it down.
     anchoredCommentBoxWatch?.();
     anchoredCommentBoxWatch = null;
@@ -680,7 +681,7 @@ export function createAnchoredCommentBox({
     pendingDrawing.set(null);
     syncAnchoredCommentBox.arrive();
     syncSuggestMode(); // after the state it renders, which is now all of it
-    hideAnchoredCommentBox();
+    closeBox();
   }
   // `c` taking the user into a thread's reply leaves the anchored comment box's passage. Its draft
   // stays there (records/drafts.js, `draftSubject`), and the box going down says so where it
@@ -691,7 +692,7 @@ export function createAnchoredCommentBox({
     const kept = anchoredCommentBoxOpen.peek() && anchoredCommentBoxHolds();
     anchoredCommentBoxEpoch += 1;
     leaveAnchoredCommentBox(false);
-    showFab(null);
+    showBox(null);
     if (kept) noticeDraftKept();
   }
   // This tab's send, while it settles the anchored comment box it sends from (`send` below).
@@ -700,22 +701,22 @@ export function createAnchoredCommentBox({
   // dropped it: the words are somewhere else now, or on their way back.
   function settleAnchoredCommentBox() {
     leaveAnchoredCommentBox(false);
-    // A send lands the user itself, on the conversation it opens, so the bar it takes
+    // A send lands the user itself, on the conversation it opens, so the box it takes
     // down lets go of no one first. Letting go reads the page's reading place, which
     // the first read after a change measures across the whole page (readings/reading-place.js,
     // `runsIn`), only for the send to move the user on.
     if (sending) {
-      sending.letGo = takeDownFab();
+      sending.letGo = takeDownBox();
       return;
     }
     // Settlement may arrive after Escape has already started another keyboard gesture.
-    // Move focus only when it still belongs to the field this settlement hid; showFab's
+    // Move focus only when it still belongs to the field this settlement hid; showBox's
     // page return makes that distinction from a later focus elsewhere.
-    letGoOfFab();
+    letGoOfBox();
   }
 
   // The comment box's Comment action returns to this same compact field on the anchor
-  // the bar is carrying. It remains a button only while the choices are visible.
+  // the box is carrying. It remains a button only while the choices are visible.
 
   // The one place a stored anchored comment box record becomes an open box. Startup reopens the most
   // recently touched draft through it, and the address below returns to that same record
@@ -749,21 +750,21 @@ export function createAnchoredCommentBox({
       },
       open: () => {
         openDraft(anchoredCommentBoxRecord(ctx), { focus: false });
-        const handoff = beginFabFocus();
-        return () => endFabFocus(handoff);
+        const handoff = beginBoxFocus();
+        return () => endBoxFocus(handoff);
       },
-      present: fabPositioned,
+      present: boxPositioned,
     };
   }
   registerDraftHost(ANCHORED_COMMENT_BOX_KEY, {
     destination: anchoredCommentBoxDestination,
   });
 
-  // What the bar's field says and does (anchored-comment-box.js, `field`): its words go to the
+  // What the box's field says and does (anchored-comment-box.js, `field`): its words go to the
   // passage's draft as the user writes them, with its mode, anchor and drawing; its
   // shelf's drawing presses act on that draft's drawing, and taking the drawing off
   // returns the user to the words; and a send posts the comment, the second send's
-  // holding the widget it is about while its thread is open (`fabHoldAt`). Its
+  // holding the widget it is about while its thread is open (`boxHoldAt`). Its
   // dictation is the comment's, so it keeps listening as the box moves.
   const saveComment = (value        ) => saveAnchoredCommentBoxDraft(value);
   const undoStroke = () => {
@@ -784,13 +785,13 @@ export function createAnchoredCommentBox({
     const drawing = held && sentDrawing(structuredClone(held));
     // The accepted comment becomes a thread, drawn as a card beside the passage unless
     // Threads is open. The new card stands where the field did (`origin`).
-    const origin = fabFrameAt();
-    const point = fabPointAt();
+    const origin = boxFrameAt();
+    const point = boxPointAt();
     const epoch = anchoredCommentBoxEpoch;
     const currentIntent = retainUserIntent();
     // A send that lands the user nowhere, its conversation unshown or a later
-    // gesture taking over, lets them go from the bar it took down as the
-    // settlement would have (`takeDownFab`).
+    // gesture taking over, lets them go from the box it took down as the
+    // settlement would have (`takeDownBox`).
     const settling                                    = { letGo: null };
     sending = settling;
     const landElsewhere = () => settling.letGo?.();
@@ -870,7 +871,7 @@ export function createAnchoredCommentBox({
     landElsewhere();
   }
 
-  // A bar's comment box stands (anchored-comment-box.js, `StandBox`): its field shows the
+  // A box stands (anchored-comment-box.js, `StandBox`): its field shows the
   // passage's draft, and, as it presents the comment's session, takes up the caret, undo
   // history, upload and dictation the last box held (records/editor-sessions.js),
   // which the anchored comment box keeps for the page's life; and the user goes on writing in it
@@ -888,8 +889,8 @@ export function createAnchoredCommentBox({
     // lands, ends their writing here, so a later box takes no focus from where they went.
     if (writing && anchoredCommentBoxOpen.peek()) {
       const epoch = anchoredCommentBoxEpoch;
-      void landFabFocus(
-        beginFabFocus(),
+      void landBoxFocus(
+        beginBoxFocus(),
         pendingAnchor.peek(),
         () => epoch === anchoredCommentBoxEpoch,
       ).then((landed) => {
@@ -903,11 +904,11 @@ export function createAnchoredCommentBox({
     };
   }
 
-  // The bar's own presses (anchored-comment-box.js): Comment opens the box on the target the bar
+  // The box's own presses (anchored-comment-box.js): Comment opens the box on the target the box
   // stands for, Suggest turns the draft to replacement text and back, and Other
   // responses closing as the platform closes a popover leaves them closed.
   const pressComment = () => {
-    const anchor = fabAnchorAt(readAtom);
+    const anchor = boxAnchorAt(readAtom);
     if (anchor) openAnchoredCommentBox(anchor, "");
   };
   const pressSuggest = () => {
@@ -943,7 +944,7 @@ export function createAnchoredCommentBox({
     leaveResponseOptions,
     openAnchoredCommentBox,
     openAnchoredCommentBoxWithMedia,
-    hideAnchoredCommentBox,
+    closeBox,
     leaveForThread,
     openDraft,
     pressComment,

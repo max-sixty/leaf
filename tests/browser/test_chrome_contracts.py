@@ -237,7 +237,7 @@ def test_a_compact_comment_keeps_no_room_for_send_under_a_mouse(browser, serve):
     )
     resized(page, 346, 900)
     page.locator("#passage").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
 
     def resting_box():
@@ -288,7 +288,7 @@ def test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome(
         lambda: root.evaluate("html => html.style.setProperty('--lf-test-probe', '1')")
     )
     page.locator("#p1").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(root).to_have_attribute("data-lf-floating-editor", "")
     # Tab leaves the field for the bar's next control.
@@ -649,7 +649,7 @@ def test_writing_in_a_comment_box_over_the_window_foot_moves_no_words(
     words.evaluate("n => scrollBy(0, n.getBoundingClientRect().top - 740)")
     rendered(page)
     words.click(modifiers=["Alt"], position={"x": 40, "y": 8})
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     rendered(page)
     scrolled = page.evaluate("scrollY")
@@ -762,7 +762,7 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     rendered(page)
     if surface == "anchored-comment-box":
         words.click(modifiers=["Alt"], position={"x": 40, "y": 8})
-        box = page.locator(".lf-fab-input")
+        box = page.locator(".lf-response-control")
     elif surface == "card":
         page.locator('[data-lf-margin-for="p40"] .lf-margin-marker').click()
         box = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
@@ -835,7 +835,7 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
     # Wider right margin at 1200px seats the anchored comment box beside prose, narrowing max-width.
     resized(page, 1440, 900)
     page.locator("#passage").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
 
     with subtests.test("a caret at a line's end paints inside the field"):
@@ -1066,7 +1066,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     }""")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     # A finger's selection is quoted in the panel's field, a tap on which comments on
     # it.
     comment = selection_field(page)
@@ -1074,7 +1074,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     assert box and 0 <= box["y"] < page.evaluate("innerHeight"), box
     before_scroll = page.evaluate("scrollY")
     comment.tap()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     placed = page.evaluate("""() => {
       const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
       const paragraph = document.getElementById('p6').getBoundingClientRect();
@@ -1851,7 +1851,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     }""")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_hidden()
     # The panel's field quotes the selection, where the finger that made it finds it,
     # and the leaf keeps its place; the leaf's menu stays shut.

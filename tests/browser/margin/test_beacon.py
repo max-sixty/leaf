@@ -70,7 +70,7 @@ def test_the_beacon_stands_once_the_comment_box_s_field_leaves_the_window(
     page = open_page(request.getfixturevalue(engine), serve(PAGE))
     resized(page, 1440, 800)
     page.locator("#early").click(modifiers=["Alt"], position={"x": 40, "y": 8})
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     beacon = page.locator(BEACON)
     expect(beacon).to_be_hidden()
 

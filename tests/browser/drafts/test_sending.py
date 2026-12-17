@@ -304,7 +304,7 @@ def test_a_refused_selection_comment_reopens_its_words_while_the_send_owns_inten
     compose(page, "#p3", words)
     page.keyboard.press("Enter")
     holding(page, held, 1, "the selection comment")
-    expect(page.locator(".lf-fab-input")).not_to_be_visible()
+    expect(page.locator(".lf-response-control")).not_to_be_visible()
 
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
@@ -317,7 +317,7 @@ def test_a_refused_selection_comment_reopens_its_words_while_the_send_owns_inten
                 "final": True,
             },
         )
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", words)
     # The box is back with the words, so the refusal names no address for them. It is
@@ -363,7 +363,7 @@ def test_a_refused_detached_comment_reopens_beside_its_words(held_events, serve)
     page = open_page(browser, serve(FENCED_PAGE))
     words = "Why this colour?"
     compose(page, "#p", words)
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     before = box.bounding_box()
     page.keyboard.press("Enter")
     holding(page, held, 1, "the detached comment")
@@ -416,7 +416,7 @@ def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve
     page.keyboard.press("Enter")
     holding(page, held, 1, "the selection comment")
     refuse(page, held)
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     expect(cover).to_have_text("Comment not saved — refused before append")
@@ -522,7 +522,7 @@ def test_a_refused_selection_comment_written_past_is_where_resume_writing_goes(
     # The field holds the later words, so it cannot say an error about nothing in
     # particular: the refusal waits in the leaf's menu, its dot on the leaf.
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).not_to_be_visible()
+    expect(page.locator(".lf-response-control")).not_to_be_visible()
 
     expect_error_waits_in_menu(
         page,
@@ -530,8 +530,8 @@ def test_a_refused_selection_comment_written_past_is_where_resume_writing_goes(
         press="Resume writing",
         run=True,
     )
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_js_property("value", words)
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
     assert stored_draft_text(page, "general") == later
     consume_browser_errors(page, http_error_console(400))
 
@@ -964,7 +964,7 @@ def test_a_refused_anchored_comments_reply_comes_back_with_its_resend(
     page.locator("h1").click()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", parent)
     page.keyboard.press("Enter")
@@ -1258,8 +1258,8 @@ def test_a_held_comment_send_leaves_a_later_reply_box_focused(browser, serve):
     )
     page = open_page(browser, url)
     select_words(page, "#p3")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "The earlier comment in flight.",
@@ -1311,8 +1311,8 @@ def test_a_held_comment_send_leaves_the_passage_picked_out_behind_it(
     browser, held = held_events
     page = open_page(browser, serve(NOTED_PAGE))
     select_words(page, "#p2")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "The first remark.")
 
     page.keyboard.press("ControlOrMeta+Enter")
@@ -1323,9 +1323,9 @@ def test_a_held_comment_send_leaves_the_passage_picked_out_behind_it(
     # The user picks out their next passage while the first send is still in the wire.
     passage = " ".join(page.locator("#p1").inner_text().split())
     select_words(page, "#p1")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_have_js_property("value", "")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_have_js_property("value", "")
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
 
     held.pop(0).continue_()
     page.unroute("**/api/event")
@@ -1345,7 +1345,7 @@ def test_a_held_comment_send_leaves_the_passage_picked_out_behind_it(
     assert pending_text(page) == passage, (
         "the send's landing lost the passage the user had picked out"
     )
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert anchored_comment_box_quote(page)["text"].strip("“”") == passage
 
@@ -1361,7 +1361,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
 
     # Leave the sending field, then use the keyboard Comment path on p2.
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     page.keyboard.press("s")
     expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     target_code = page.evaluate(
@@ -1374,7 +1374,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
         }"""
     )
     page.keyboard.type(target_code)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator("#p2")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
@@ -1392,7 +1392,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ] == ["The first remark."]
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     expect(page.locator("#p2")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
@@ -1546,7 +1546,7 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
     page.keyboard.press("g")
     page.keyboard.press("i")
     box = page.locator(
-        ".lf-fab-input" if gesture == "comment" else ".lf-msg-editor leaf-text"
+        ".lf-response-control" if gesture == "comment" else ".lf-msg-editor leaf-text"
     )
     expect(box).to_be_focused()
     expect(box).to_have_js_property(

@@ -1837,7 +1837,7 @@ def test_a_closed_gloss_s_explanation_is_no_part_of_its_sentence(browser, serve)
     intro = page.locator("#intro")
     start, end = word_point(intro, "static"), word_point(intro, "file")
     select(page, (start["x"], start["y"]), (end["x"], end["y"]))
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         re.compile(rf"^“{sentence}\.?”$")
     )

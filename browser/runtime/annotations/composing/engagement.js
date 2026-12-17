@@ -26,7 +26,7 @@ const heldWords = (box         ) => {
 };
 
 export function createEngagement({
-  fabAnchorAt,
+  boxAnchorAt,
   selectModeOpen,
 }
 
@@ -43,7 +43,7 @@ export function createEngagement({
     const active = focused(readAtom);
     const replyDraft = replyCompositionHasDraft(active);
     const selection = pageSelection();
-    const anchors = [fabAnchorAt(), selection && selectionAnchor(selection)].filter(
+    const anchors = [boxAnchorAt(), selection && selectionAnchor(selection)].filter(
       (anchor) => anchor !== null,
     );
     const keptPassages =

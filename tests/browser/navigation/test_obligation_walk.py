@@ -1502,7 +1502,7 @@ def test_walking_to_an_obligation_shows_its_discussion_clear_of_its_choices(
     expect(page.locator("#cache-disk")).to_have_attribute("selected", "")
     page.keyboard.press("c")
     expect(thread.locator("leaf-text")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 def test_walking_to_an_obligation_on_a_phone_continues_its_discussion_in_the_panel(
@@ -1526,7 +1526,7 @@ def test_walking_to_an_obligation_on_a_phone_continues_its_discussion_in_the_pan
     thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     expect(thread).to_be_visible()
     expect(panel_field(page)).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
 @pytest.mark.parametrize("family", ["decision", "suggestion"])

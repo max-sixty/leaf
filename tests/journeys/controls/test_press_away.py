@@ -19,7 +19,7 @@ def test_a_press_away_puts_the_anchored_comment_box_away(browser, serve):
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
     # Selecting the words typed in its field past its edge leaves it standing.
-    drag(page, centre(bar.locator(".lf-fab-input")), outside)
+    drag(page, centre(bar.locator(".lf-response-control")), outside)
     expect(bar).to_be_visible()
     tap(page, outside)
     expect(bar).to_be_hidden()

@@ -2,31 +2,31 @@
    page beside its target (document-root.ts, `ChromeRoot`), in the floating panel's row on
    a page that draws its own annotations (panel/panel-view.ts), or in the outlet a widget
    offers for its target (threads.ts, `ThreadCards`), which the comment's seat names
-   (`commentSeatAtom`). One surface draws the bar at a time, and a surface the box comes
+   (`commentSeatAtom`). One surface draws the box at a time, and a surface the box comes
    to draws it afresh: Effect UI places a node only in the view that draws it, and a
    widget draws its own outlet (the maintainer's pick).
 
-   The bar draws what the comment holds, which this module keeps as state atoms, each
+   The box draws what the comment holds, which this module keeps as state atoms, each
    set by the one module that decides it: the anchored comment box (selection.js), the response
    surface (surface.js) or the reactions (reactions.js). It holds whether the box stands
    for a target, and only for its target before Comment opens; what it answers; the face
    it rests with beside the target `c` would open it on; the quote its field is
    described by; Suggest and the reactions under Other responses, and whether they stand
-   open. The views that draw a bar read only this module, so they load none of the
+   open. The views that draw a box read only this module, so they load none of the
    anchored comment box's behavior. Its presses are the surface's to act on (`CommentBox`).
 
-   What the bar holds of the user's own lives in the comment's session (selection.js,
-   `standBox`): the field each bar wires as it stands takes up the words, caret and undo
+   What the box holds of the user's own lives in the comment's session (selection.js,
+   `standBox`): the field each box wires as it stands takes up the words, caret and undo
    history the last held, and the user with them where they were writing there
    (records/comment-field.js, `CommentField`). The floating comment box's placement is the
-   overlay's, made for that bar as it stands and let go as it goes (`FloatingPlace`).
+   overlay's, made for that box as it stands and let go as it goes (`FloatingPlace`).
 
    Other responses are the kit's `Popover` (effect/ui/kit) over the field's end, opened
    from the ⋯ in the field, Tab in it, or `e`, as the anchored comment box says (selection.ts,
    `setResponseOptions`). The ⋯ names the options it controls, so the kit takes a press on
    it as its trigger's, and the field is where the kit hands focus back as they close.
    They stay open while the user goes back to the field, and close on a press outside
-   them, on Escape from anywhere in the bar, and as focus leaves the bar. */
+   them, on Escape from anywhere in the box, and as focus leaves the box. */
 import {
   AtomRegistry,
   Command,
@@ -100,8 +100,8 @@ export const COMMENT_SESSION = commentContext("");
 // What the comment holds
 // ---------------------------------------------------------------------------
 
-/** The ids of the bar's Other responses and of the quote its field is described by,
- *  which only one bar stands at a time to wear. */
+/** The ids of the box's Other responses and of the quote its field is described by,
+ *  which only one box stands at a time to wear. */
 const RESPONSE_OPTIONS = "lf-response-options";
 const ANCHORED_COMMENT_BOX_DRAFT = "lf-anchored-comment-box-draft";
 /** The id of the field the user writes the comment in, which Other responses stand
@@ -111,7 +111,7 @@ const ANCHORED_COMMENT_BOX_QUOTE = "lf-anchored-comment-box-quote";
 
 // What the page's threads draw of the comment box (`anchoredCommentBoxDraft`): whether it is
 // open, where it stands, what it is about and its drawing. Each is a state atom, which
-// its readers follow: the bar, the threads' presenter and the keys whose rows it
+// its readers follow: the box, the threads' presenter and the keys whose rows it
 // decides. The anchored comment box alone sets them (selection.js). A stored draft read again, as
 // another tab's write is, holds new objects for the same anchor and drawing, so those
 // two compare by content (`alike`), and words alone change none of them.
@@ -134,23 +134,23 @@ export const anchoredCommentBoxDraft = (get          )              => ({
   drawing: get(pendingDrawing.atom),
 });
 
-// What the bar draws besides its draft, each a state atom its one writer sets: the
-// target the bar stands for, open or not, which the response surface sets (surface.js),
+// What the box draws besides its draft, each a state atom its one writer sets: the
+// target the box stands for, open or not, which the response surface sets (surface.js),
 // compared by content as the draft's anchor is; whether the draft suggests replacement
 // text rather than comments, whether Suggest is offered, and whether Other responses
 // stands open, with the choice it opens on, which the anchored comment box sets (selection.js); the
 // plane its target paints in, which the surface sets. Its resting face and its reactions it derives from what their
 // owners hold here (`restingOn`, `reactionCommands`, `marginRaise`).
-export const barAnchor = createStateAtom               (null, { equals: alike });
+export const boxAnchor = createStateAtom               (null, { equals: alike });
 export const suggesting = createStateAtom(false);
 export const suggestOffered = createStateAtom(false);
 export const optionsOpen = createStateAtom                    (null);
 // The commands the page's reactions post and take back by, once the page offers them,
-// which the reactions hold (reactions.js, `buildReactBar`): the bar offers reactions
+// which the reactions hold (reactions.js, `buildReactBox`): the box offers reactions
 // while they stand.
 export const reactionCommands = createStateAtom                         (null);
-// Whether the anchored comment box stands, once the response surface that acts for the bar has
-// mounted (surface.js), so a surface draws no bar before something can act on it.
+// Whether the anchored comment box stands, once the response surface that acts for the box has
+// mounted (surface.js), so a surface draws no box before something can act on it.
 export const anchoredCommentBoxStands = createStateAtom(false);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
 // the id each element wears, which the anchored comment box keeps for as long as the box stays
@@ -158,13 +158,13 @@ export const anchoredCommentBoxStands = createStateAtom(false);
 export const refusedSeats = createStateAtom                     (new Set());
 
 // The target the box rests beside, the one `c` would open it on, which the response
-// surface decides (surface.js, `restFab`).
+// surface decides (surface.js, `letBoxRest`).
 export const restingOn = createStateAtom                      (null);
-// The plane the bar's target paints in, which the surface sets as the bar comes to a
-// target (surface.js, `showFab`, `restFab`).
-export const barPlane = createStateAtom                          (null);
+// The plane the box's target paints in, which the surface sets as the box comes to a
+// target (surface.js, `showBox`, `letBoxRest`).
+export const boxPlane = createStateAtom                          (null);
 // How the margin lets go of the reactions it raised for the target, while it holds them
-// raised (reactions.js), which the bar stands aside for; `land` names the control the
+// raised (reactions.js), which the box stands aside for; `land` names the control the
 // raise covered that the user goes back to once the margin draws it again.
 export const marginRaise = createStateAtom
 
@@ -175,14 +175,14 @@ export const marginRaise = createStateAtom
  *  (records/thread/outlets.js, `anchoredCommentBoxOutlet`), which draws the box; null where none
  *  does, and the box floats, or stands in the floating panel's row. */
 export const commentSeatAtom = Atom.make((get) => {
-  const anchor = get(anchoredCommentBoxOpen.atom) ? get(barAnchor.atom) : null;
+  const anchor = get(anchoredCommentBoxOpen.atom) ? get(boxAnchor.atom) : null;
   const offer = anchor
     ? anchoredCommentBoxOutlet(get, { anchor, about: get(pendingAbout.atom) })
     : null;
   return offer && !get(refusedSeats.atom).has(offer.outlet) ? offer : null;
 }).pipe(Atom.withEquality(alike));
 
-// Whether a thread stands on the bar's target, both read from the page as it stands. A
+// Whether a thread stands on the box's target, both read from the page as it stands. A
 // quote stands only on the words it resolves to, so an edit beside them, which changes
 // the context its anchor recorded, leaves its emoji pressed there, and a quote that
 // resolves nowhere stands nowhere. Any other target stands by its anchor's record.
@@ -199,22 +199,22 @@ const standsOn = (anchor        ) => {
     words.length > 0 &&
     sameSegments(words, wordsOf(its));
 };
-/** The name of what `anchor` points at, as the bar says it, read through `get`, without
+/** The name of what `anchor` points at, as the box says it, read through `get`, without
  *  the section sign a heading's name starts with. */
 const targetName = (get          , anchor        , about               ) =>
   inlineText(anchorLabelWith(get, anchor, about)).replace(/^§\s*/, "");
-/** Other responses on the bar's target, read through `get`: whether any stands, Suggest
+/** Other responses on the box's target, read through `get`: whether any stands, Suggest
  *  where the anchored comment box offers it or a reaction once the page offers them, and whether
  *  they would open now, which takes a target. */
 export const responseOffer = (get          ) => {
   const stands =
     get(suggestOffered.atom) ||
     (get(reactionCommands.atom) !== null && reactionEmoji().length > 0);
-  return { stands, opens: stands && get(barAnchor.atom) !== null };
+  return { stands, opens: stands && get(boxAnchor.atom) !== null };
 };
-/** The bar's chips on `anchor`, read through `get`: every reaction the page offers, each
+/** The box's chips on `anchor`, read through `get`: every reaction the page offers, each
  *  in force where it stands on the target, as a reply's strip wears them. */
-export const barChoices = (get          , anchor               ) =>
+export const boxChoices = (get          , anchor               ) =>
   emojiChoices(
     reactionEmoji(),
     anchor && reactionAvailable(get)
@@ -223,7 +223,7 @@ export const barChoices = (get          , anchor               ) =>
   );
 
 // ---------------------------------------------------------------------------
-// What the bar draws
+// What the box draws
 // ---------------------------------------------------------------------------
 
 const Does = Schema.Literals(["pending", "runs", "unavailable"]);
@@ -235,15 +235,15 @@ const OptionsOpen = Schema.Struct({
   method: Schema.Literals(["keyboard", "mouse", "touch", "pen"]),
 });
 
-const BarReading = Schema.Struct({
-  // What the bar answers, as its group names it, and whether a target stands with the
+const BoxReading = Schema.Struct({
+  // What the box answers, as its group names it, and whether a target stands with the
   // anchored comment box closed, so only its target is chosen and Comment is the press.
   label: Schema.String,
   targetOnly: Schema.Boolean,
   open: Schema.Boolean,
-  // The plane the bar paints in, its target's.
+  // The plane the box paints in, its target's.
   plane: Schema.NullOr(Schema.Literals(["chrome", "page"])),
-  // The face the box rests with (surface.js, `restFab`).
+  // The face the box rests with (surface.js, `letBoxRest`).
   rest: Schema.NullOr(
     Schema.Struct({ label: Schema.String, words: InlineSchema, key: Schema.String }),
   ),
@@ -309,9 +309,9 @@ const restFace = (get          ) => {
     key,
   };
 };
-const readBar = (get          )             => {
+const readBox = (get          )             => {
   const offer = responseOffer(get);
-  const anchor = get(barAnchor.atom);
+  const anchor = get(boxAnchor.atom);
   const draft = anchoredCommentBoxDraft(get);
   const open = draft.open;
   const label = anchor ? targetName(get, anchor, draft.about) : "";
@@ -332,7 +332,7 @@ const readBar = (get          )             => {
     label: label ? `Respond to ${label}` : "Respond",
     targetOnly: Boolean(anchor && !open),
     open,
-    plane: get(barPlane.atom),
+    plane: get(boxPlane.atom),
     rest: restFace(get),
     quote: { words: quoted, quiet: !quoted || (located && !draft.about) },
     suggest: { offered: get(suggestOffered.atom), suggesting: get(suggesting.atom) },
@@ -341,7 +341,7 @@ const readBar = (get          )             => {
     reactions: get(reactionCommands.atom)
       ? {
           does: !settled ? "pending" : available ? "runs" : "unavailable",
-          chips: barChoices(get, anchor).map(({ emoji, inForce }) => ({
+          chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
           })),
@@ -368,7 +368,7 @@ const readBar = (get          )             => {
     },
   };
 };
-const barAtom = Atom.make(readBar).pipe(Atom.withEquality(Equal.equals));
+const boxAtom = Atom.make(readBox).pipe(Atom.withEquality(Equal.equals));
 
 // The comment's drawing as its field's shelf draws it: a thumbnail of the ink over the
 // page behind it, made once for each drawing and target (drawing-context.js,
@@ -392,9 +392,9 @@ const drawingShelf = Atom.make((get)                      => {
   return made;
 });
 const DrawingShelf = UiAtom.share(drawingShelf, { name: "AnchoredCommentBox.drawing" });
-const AnchoredCommentBoxReading = UiAtom.share(barAtom, {
+const AnchoredCommentBoxReading = UiAtom.share(boxAtom, {
   name: "AnchoredCommentBox",
-  schema: BarReading,
+  schema: BoxReading,
 });
 
 // The comment box's home, where it stands while no outlet takes it, by the document's
@@ -407,7 +407,7 @@ const home = offlineInteractive
     : "panel";
 
 /** Where the comment box stands: in the outlet whose element wears this id
- *  (`commentSeatAtom`), which draws the bar (threads.ts, `ThreadCards`), else at its
+ *  (`commentSeatAtom`), which draws the box (threads.ts, `ThreadCards`), else at its
  *  home, `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"`
  *  (panel/panel-view.ts), or nowhere, before the anchored comment box stands. */
 export const commentSeat = Atom.make((get) =>
@@ -419,12 +419,12 @@ export const CommentSeat = UiAtom.share(commentSeat, {
 });
 
 // ---------------------------------------------------------------------------
-// What the bar acts by
+// What the box acts by
 // ---------------------------------------------------------------------------
 
-/** What the bars act by, which the application provides from the response surface
- *  (surface.js, `bar`) and the reactions (reactions.js, `reactOnBar`): a bar's field
- *  standing, the floating comment box's placement, and the bar's presses. */
+/** What the boxes act by, which the application provides from the response surface
+ *  (surface.js, `box`) and the reactions (reactions.js, `reactOnBox`): a box's field
+ *  standing, the floating comment box's placement, and the box's presses. */
 export class CommentBox extends Context.Service
 
 
@@ -465,10 +465,10 @@ const Press = Schema.Literals([
   "undo-stroke",
   "remove-drawing",
 ]);
-class PressBar extends Command.Service          ()("AnchoredCommentBox.press", {
+class PressBox extends Command.Service          ()("AnchoredCommentBox.press", {
   args: { press: Press, words: Schema.String },
 }) {}
-const pressLayer = PressBar.toLayer(
+const pressLayer = PressBox.toLayer(
   Effect.gen(function* () {
     const box = yield* CommentBox;
     const registry = yield* AtomRegistry.AtomRegistry;
@@ -491,10 +491,10 @@ const pressLayer = PressBar.toLayer(
   }),
 );
 const pressing = (press                   , words = "") =>
-  PressBar.make({ press, words });
+  PressBox.make({ press, words });
 
 // ---------------------------------------------------------------------------
-// The bar's own nodes
+// The box's own nodes
 // ---------------------------------------------------------------------------
 
 // The box's field stands in its `.lf-anchored-comment-box-draft` wrapper while the box is open: the
@@ -507,30 +507,28 @@ const pressing = (press                   , words = "") =>
 const StandBox = Mount.make(
   "AnchoredCommentBox.standBox",
   { args: { inline: Schema.Boolean, draft: Schema.NullOr(Schema.String) } },
-  (anchoredCommentBox             , args, changes) =>
+  (wrapper             , args, changes) =>
     Effect.gen(function* () {
       const box = yield* CommentBox;
-      const bar =
-        anchoredCommentBox.closest             (".lf-anchored-comment-box") ??
-        anchoredCommentBox;
-      if (args.inline && !box.admits(bar)) {
-        box.refuseSeat(bar);
+      const element =
+        wrapper.closest             (".lf-anchored-comment-box") ?? wrapper;
+      if (args.inline && !box.admits(element)) {
+        box.refuseSeat(element);
         return Component.noop;
       }
       let stood                                            = null;
       const stand = (draft               ) => {
         const input = draft
-          ? anchoredCommentBox.querySelector                                  (
+          ? wrapper.querySelector                                  (
               `:scope ${COMMENT_FIELD_EDITOR}`,
             )
           : null;
-        const trigger =
-          anchoredCommentBox.querySelector             (".lf-response-trigger");
+        const trigger = wrapper.querySelector             (".lf-response-trigger");
         if (stood?.input === input) return;
         stood?.go();
         stood = null;
         if (!input || !trigger) return;
-        const { placed, go } = box.standBox({ bar, input, trigger }, args.inline);
+        const { placed, go } = box.standBox({ element, input, trigger }, args.inline);
         stood = { input, go };
         placed();
       };
@@ -543,7 +541,7 @@ const StandBox = Mount.make(
 const COMMENT_FIELD_EDITOR = "leaf-text";
 
 // The comment's field (records/comment-field.js), keyed by the passage's draft, in the comment's
-// editing session, which the anchored comment box keeps for the page's life, so the field each bar
+// editing session, which the anchored comment box keeps for the page's life, so the field each box
 // draws takes up the caret and history the last held (selection.js, `standBox`): what
 // the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
 // beside its words, which follows whether its options stand, would open, and stand
@@ -551,40 +549,40 @@ const COMMENT_FIELD_EDITOR = "leaf-text";
 // (`COMMENT_FIELD`, Dialog's `finalFocus`), described by the quote it is about.
 const field = (
   h   ,
-  bar            ,
+  box            ,
   drawing                     ,
   ring                 ,
 ) =>
   CommentField(h, {
-    key: bar.field.draft,
+    key: box.field.draft,
     props: {
-      draft: bar.field.draft,
+      draft: box.field.draft,
       session: COMMENT_SESSION,
       // A floating comment box rings its box over it; one in a row or an outlet rings the
       // editor alone (`.lf-response-control`).
       ring,
       name: "comment",
-      label: bar.field.label,
-      hint: bar.field.hint,
-      sends: bar.field.sends,
-      refusesMedia: bar.field.refusesMedia,
-      alternate: bar.field.alternate,
+      label: box.field.label,
+      hint: box.field.hint,
+      sends: box.field.sends,
+      refusesMedia: box.field.refusesMedia,
+      alternate: box.field.alternate,
       drawing,
       marks: {
         id: COMMENT_FIELD,
-        class: "lf-ui lf-response-control lf-fab-input",
+        class: "lf-ui lf-response-control",
         "aria-describedby": ANCHORED_COMMENT_BOX_QUOTE,
         "data-final-focus": RESPONSE_OPTIONS,
       },
     },
     onEmit: {
-      Edited: ({ value }) => BarMessage.Edited({ value }),
-      RequestedSend: ({ raw, alternate }) => BarMessage.Sending({ raw, alternate }),
+      Edited: ({ value }) => BoxMessage.Edited({ value }),
+      RequestedSend: ({ raw, alternate }) => BoxMessage.Sending({ raw, alternate }),
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,
-      RequestedUndoStroke: () => BarMessage.UndidStroke(),
-      RequestedRemoveDrawing: () => BarMessage.RemovedDrawing(),
+      RequestedUndoStroke: () => BoxMessage.UndidStroke(),
+      RequestedRemoveDrawing: () => BoxMessage.RemovedDrawing(),
     },
     slots: {
       trailing: actionPress(
@@ -599,13 +597,13 @@ const field = (
             // The kit's popover takes a press on the control naming it as its
             // trigger's, not a press outside it.
             .attr("aria-controls", RESPONSE_OPTIONS)
-            .attr("aria-expanded", bar.optionsOpen !== null ? "true" : "false")
-            .attr("hidden", bar.trigger.hidden ? "" : undefined)
-            .attr("aria-disabled", bar.trigger.disabled ? "true" : undefined)
+            .attr("aria-expanded", box.optionsOpen !== null ? "true" : "false")
+            .attr("hidden", box.trigger.hidden ? "" : undefined)
+            .attr("aria-disabled", box.trigger.disabled ? "true" : undefined)
             .on(
               "click",
               ({ pointerType }) =>
-                BarMessage.PressedTrigger({
+                BoxMessage.PressedTrigger({
                   method:
                     pointerType === ""
                       ? "keyboard"
@@ -620,22 +618,25 @@ const field = (
   });
 
 // The floating comment box, which the overlay places beside its target while it stands.
-const FloatingPlace = Mount.make("AnchoredCommentBox.float", {}, (bar             ) =>
-  Effect.gen(function* () {
-    const box = yield* CommentBox;
-    yield* Effect.acquireRelease(
-      Effect.sync(() => box.floatBar(bar)),
-      (letGo) => Effect.sync(letGo),
-    );
-    return Component.noop;
-  }),
+const FloatingPlace = Mount.make(
+  "AnchoredCommentBox.float",
+  {},
+  (element             ) =>
+    Effect.gen(function* () {
+      const box = yield* CommentBox;
+      yield* Effect.acquireRelease(
+        Effect.sync(() => box.floatBox(element)),
+        (letGo) => Effect.sync(letGo),
+      );
+      return Component.noop;
+    }),
 );
 
 // ---------------------------------------------------------------------------
-// The bar
+// The box
 // ---------------------------------------------------------------------------
 
-const BarMessage = UiSchema.TaggedEnum({
+const BoxMessage = UiSchema.TaggedEnum({
   PressedComment: {},
   PressedRest: {},
   PressedSuggest: {},
@@ -663,7 +664,7 @@ const keepsFocus = { preventDefault: "always" }         ;
 
 
 
-// The bar's presses share one control grammar of their own: the field's type, border,
+// The box's presses share one control grammar of their own: the field's type, border,
 // height and floating elevation, without claiming to be target-margin entries, so
 // Comment, Suggest and the reactions change vocabulary without each inventing a button
 // shape (lib/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own
@@ -727,11 +728,11 @@ const StepOption = Command.make(
 );
 
 // The keys of Other responses while they stand open. Escape closes them from anywhere
-// in the bar, over whatever the user is in. A choice's keys work while focus is on one,
+// in the box, over whatever the user is in. A choice's keys work while focus is on one,
 // in the scope the list names, so they stand ahead of neither the field's send nor its
 // typing: digits react, `e` moves to the first reaction, as it opens the options on it,
 // arrows step, and Enter and Space press the choice, as the browser presses a button. Tab is the browser's: it walks the field and the choices in
-// their order and on out of the bar, which closes them.
+// their order and on out of the box, which closes them.
 const OPTIONS_TITLE = "With other responses open";
 const optionKeys = (h   , reactions                         ) => {
   const count = Math.min(reactions?.chips.length ?? 0, 9);
@@ -774,7 +775,7 @@ const optionKeys = (h   , reactions                         ) => {
     { command: "response.activate", keys: PRESS, title: "choose", does: "browser" },
   ];
   const pressed = ({ command, binding }                                             ) =>
-    BarMessage.PressedOptionKey({ command, binding });
+    BoxMessage.PressedOptionKey({ command, binding });
   return [
     KeyScopeRows(h, {
       key: "options-keys",
@@ -820,8 +821,8 @@ const AnchoredCommentBoxNoDeps = Html.component({
   name: "leaf/AnchoredCommentBox",
   props: Schema.Struct({ surface: Schema.Literals(["floating", "panel", "inline"]) }),
   model: Schema.Null,
-  message: BarMessage,
-  reads: { bar: AnchoredCommentBoxReading, drawing: DrawingShelf },
+  message: BoxMessage,
+  reads: { box: AnchoredCommentBoxReading, drawing: DrawingShelf },
 }).make({
   init: () => null,
   update: {
@@ -833,7 +834,7 @@ const AnchoredCommentBoxNoDeps = Html.component({
     LeftOptions: ($) => $.run(pressing("leave-options")),
     // Other responses open by the ⋯ only where they would (`responseOffer`).
     PressedTrigger: ($, { method }) =>
-      $.reads.bar.trigger.disabled ? $.model : $.run(pressing("options", method)),
+      $.reads.box.trigger.disabled ? $.model : $.run(pressing("options", method)),
     Edited: ($, { value }) => $.run(pressing("save", value)),
     Sending: ($, { raw, alternate }) =>
       $.run(pressing(alternate ? "alternate" : "send", raw)),
@@ -848,55 +849,55 @@ const AnchoredCommentBoxNoDeps = Html.component({
         return $.run(HtmlCommand.focus(FirstReactionRef, noop));
       const chip =
         command === "response.reaction.choose" &&
-        $.reads.bar.reactions?.chips[Number(binding) - 1];
+        $.reads.box.reactions?.chips[Number(binding) - 1];
       return chip ? $.run(pressing("react", chip.emoji)) : $.model;
     },
   },
   view: (h) => {
     const { surface } = h.props;
     const inline = surface === "inline";
-    const bar = h.reads.bar;
-    const { reactions } = bar;
-    const restLabel = bar.rest?.label ?? "";
+    const box = h.reads.box;
+    const { reactions } = box;
+    const restLabel = box.rest?.label ?? "";
     const shell = h.div
       .class("lf-ui lf-anchored-comment-box lf-target-paint")
       // Leaf's own where it stands in a widget (readings/passages.js, `leafSurface`).
       .attr("data-lf-runtime", "")
       .attr("role", "group")
-      .attr("aria-label", bar.label)
-      // The anchored comment box's place, whose keys work wherever the user is in the bar
+      .attr("aria-label", box.label)
+      // The anchored comment box's place, whose keys work wherever the user is in the box
       // (surface.js, `anchoredCommentBoxKeys`).
       .attr(KEY_SCOPE, "comment-box")
       // A public part a theme restyles (`layer.chrome_restyle`), its ground inside it.
       .attr("part", "comment-box")
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", surface === "floating" ? undefined : "inline")
-      .attr("data-lf-target-only", bar.targetOnly ? "" : undefined)
-      .attr("data-lf-paint-plane", bar.plane ?? undefined)
-      .attr("data-lf-rest", bar.rest ? "" : undefined)
-      .attr("data-lf-margin-raised", bar.raised ? "1" : undefined);
+      .attr("data-lf-target-only", box.targetOnly ? "" : undefined)
+      .attr("data-lf-paint-plane", box.plane ?? undefined)
+      .attr("data-lf-rest", box.rest ? "" : undefined)
+      .attr("data-lf-margin-raised", box.raised ? "1" : undefined);
     return (surface === "floating" ? shell.onMount(FloatingPlace({})) : shell).children(
       h.div
         .key("draft")
         .class("lf-ui lf-anchored-comment-box-draft")
         .attr("id", ANCHORED_COMMENT_BOX_DRAFT)
-        .attr("data-lf-open", bar.open ? "" : undefined)
-        .onMount(StandBox({ inline, draft: bar.open ? bar.field.draft : null }))
+        .attr("data-lf-open", box.open ? "" : undefined)
+        .onMount(StandBox({ inline, draft: box.open ? box.field.draft : null }))
         .children(
           // Never shown: the words the field's description reads (`field`). lf-ui on
           // the element itself, since "which section is this in" is asked as
           // `[id]:not(.lf-ui)` of the element rather than of its ancestors.
           h.blockquote
             .key("quote")
-            .class(bar.quote.quiet ? "lf-ui lf-quiet" : "lf-ui")
+            .class(box.quote.quiet ? "lf-ui lf-quiet" : "lf-ui")
             .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
             .attr("hidden", "")
-            .children(bar.quote.words),
-          bar.drawn
-            ? field(h, bar, h.reads.drawing, surface === "floating" ? "over" : "self")
+            .children(box.quote.words),
+          box.drawn
+            ? field(h, box, h.reads.drawing, surface === "floating" ? "over" : "self")
             : null,
         ),
-      responsePress(h, "lf-fab", {
+      responsePress(h, "lf-anchored-comment-box-comment", {
         action: "comment",
         label: "Comment",
         collapse: false,
@@ -905,41 +906,41 @@ const AnchoredCommentBoxNoDeps = Html.component({
         .key("comment")
         .attr("id", "lf-comment-button")
         .attr("aria-expanded", "false")
-        .on("click", BarMessage.PressedComment()),
-      // The field's face while the box rests (surface.js, `restFab`). `c` is its keyboard
+        .on("click", BoxMessage.PressedComment()),
+      // The field's face while the box rests (surface.js, `letBoxRest`). `c` is its keyboard
       // route, and the box goes with the focus Tab would take to it, so Tab skips it, and
       // a press on it leaves focus on its target until the press opens the field.
       h.button
         .key("rest")
-        .attrs(pressAttributes("response", "lf-fab-rest"))
+        .attrs(pressAttributes("response", "lf-anchored-comment-box-rest"))
         .attr("tabindex", "-1")
         .attr("aria-description", restLabel ? `Comment on ${restLabel}` : undefined)
         .on("mousedown", () => undefined, keepsFocus)
-        .on("click", BarMessage.PressedRest())
+        .on("click", BoxMessage.PressedRest())
         .onMount(TitleWhereCut({}))
         .children(
-          bar.rest
+          box.rest
             ? h.span
                 .class("lf-compose-placeholder")
-                .attr("data-lf-words", bar.rest.words ? "" : undefined)
+                .attr("data-lf-words", box.rest.words ? "" : undefined)
                 .children(
                   h.span
                     .class("lf-compose-placeholder-words")
                     .children(
-                      bar.rest.words ? drawInline(h, bar.rest.words) : COMMENT_HINT,
+                      box.rest.words ? drawInline(h, box.rest.words) : COMMENT_HINT,
                     ),
                   h.kbd
                     .class("lf-key-badge")
                     .attr("aria-hidden", "true")
-                    .children(bar.rest.key),
+                    .children(box.rest.key),
                 )
             : null,
         ),
       Popover(h, {
         key: "options",
         props: {
-          open: bar.optionsOpen !== null,
-          openMethod: bar.optionsOpen?.method ?? null,
+          open: box.optionsOpen !== null,
+          openMethod: box.optionsOpen?.method ?? null,
           id: RESPONSE_OPTIONS,
           // Over the field's end, where the ⋯ stands while the field is empty and its
           // words stand once they have taken the ⋯'s place.
@@ -952,12 +953,12 @@ const AnchoredCommentBoxNoDeps = Html.component({
         },
         onEmit: {
           RequestedOpen: () => undefined,
-          // The options stay open while the user goes back to the bar's field, and go as
-          // focus leaves the bar (selection.ts, `leaveResponseOptions`).
+          // The options stay open while the user goes back to the box's field, and go as
+          // focus leaves the box (selection.ts, `leaveResponseOptions`).
           RequestedClose: ({ reason }) =>
             reason === "focus-out"
-              ? BarMessage.LeftOptions()
-              : BarMessage.ClosedOptions(),
+              ? BoxMessage.LeftOptions()
+              : BoxMessage.ClosedOptions(),
           Settled: () => undefined,
         },
         view: (popover) =>
@@ -973,14 +974,14 @@ const AnchoredCommentBoxNoDeps = Html.component({
                 )
                 .children(
                   optionKeys(h, reactions),
-                  responsePress(h, "lf-fab-suggest", {
-                    action: bar.suggest.suggesting ? "comment" : "suggest",
-                    label: bar.suggest.suggesting ? "Comment" : "Suggest",
+                  responsePress(h, "lf-anchored-comment-box-suggest", {
+                    action: box.suggest.suggesting ? "comment" : "suggest",
+                    label: box.suggest.suggesting ? "Comment" : "Suggest",
                     collapse: true,
                   })
                     .key("suggest")
-                    .attr("hidden", bar.suggest.offered ? undefined : "")
-                    .on("click", BarMessage.PressedSuggest()),
+                    .attr("hidden", box.suggest.offered ? undefined : "")
+                    .on("click", BoxMessage.PressedSuggest()),
                   reactions
                     ? h.span
                         .key("reactions")
@@ -1002,12 +1003,12 @@ const AnchoredCommentBoxNoDeps = Html.component({
                                 reactions.does === "runs" ? undefined : "true",
                               )
                               .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
-                              .on("click", BarMessage.PressedReaction({ emoji }));
+                              .on("click", BoxMessage.PressedReaction({ emoji }));
                             if (at > 0) return chip;
                             // `e` opens the options on their first reaction, and moves
                             // the user there while they stand open.
                             const first = chip.ref(FirstReactionRef);
-                            return bar.optionsOpen?.focus === "reaction"
+                            return box.optionsOpen?.focus === "reaction"
                               ? popover.initialFocus(first)
                               : first;
                           }),
@@ -1016,7 +1017,7 @@ const AnchoredCommentBoxNoDeps = Html.component({
                               key: `keys:${emoji}`,
                               props: { scope: reactionScope(emoji, reactions.does) },
                               onEmit: {
-                                Pressed: () => BarMessage.PressedReaction({ emoji }),
+                                Pressed: () => BoxMessage.PressedReaction({ emoji }),
                               },
                             }),
                           ),

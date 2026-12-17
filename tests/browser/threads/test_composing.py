@@ -357,7 +357,7 @@ def test_contextual_messages_share_text_spacing_through_send_and_reopen(
     )
     resized(page, 1440, 900)
     page.locator("#target").click(modifiers=["Alt"])
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     box.click()
     text = "First paragraph.\nIts second line.  \nIts third line.\n\nSecond paragraph.\n\n# A heading"
     write(box, text)

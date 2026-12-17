@@ -61,7 +61,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
     expect(target).not_to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     assert target.get_attribute("selected") is None
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "This bend is the part I mean.")
     with sending(page, "the drawing comment"):
@@ -167,10 +167,10 @@ def test_an_anchored_drawing_draft_repaints_in_another_tab(browser, serve, one_u
 
     # The other tab's stroke is the draft this box takes up, not a step its ⌘Z takes
     # back.
-    remote.locator(".lf-fab-input").focus()
+    remote.locator(".lf-response-control").focus()
     remote.keyboard.press("ControlOrMeta+z")
     remote.keyboard.type("y")
-    expect(remote.locator(".lf-fab-input")).to_have_js_property("value", "y")
+    expect(remote.locator(".lf-response-control")).to_have_js_property("value", "y")
     expect(remote_path).to_have_attribute("d", re.compile(r"^M[^M]*M[^M]*$"))
 
     # With its box moved to another drawing, the prose drawing is parked and its own
@@ -200,7 +200,7 @@ def test_a_drawing_takes_back_its_strokes_and_comes_off_its_comment(browser, ser
     tile = page.get_by_role("button", name=re.compile(r"^Inspect drawing,"))
     pending = page.locator(".lf-drawing-pending path")
     parked = page.locator(".lf-drawing-parked path")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     other = ((0.3, 0.3), (0.5, 0.7), (0.7, 0.3))
 
     # The stroke that opens the box is the draft's first change, and the box's to take
@@ -346,7 +346,7 @@ def test_strokes_join_one_drawing_until_it_is_sent_and_escape_leaves(browser, se
     pending = page.locator(".lf-drawing-pending path")
     parked = page.locator(".lf-drawing-parked path")
     expect(pending).to_have_count(1)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
 

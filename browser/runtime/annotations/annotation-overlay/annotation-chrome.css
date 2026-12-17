@@ -199,7 +199,8 @@
     background: var(--lf-card);
     box-shadow: var(--lf-raise-1);
   }
-  .lf-anchored-comment-box:not([data-lf-presentation="inline"]) leaf-text.lf-fab-input {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    leaf-text.lf-response-control {
     min-height: 0;
     border: 0;
     background: transparent;
@@ -210,7 +211,7 @@
      surfaces.css): its ring stands one band inside its edge, in place of its border,
      over any error cover that reaches its edge. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    .lf-compose-field:has(> leaf-text.lf-fab-input:focus) {
+    .lf-compose-field:has(> leaf-text.lf-response-control:focus) {
     border-color: var(--lf-card);
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -224,11 +225,11 @@
     inset: 0;
     border-radius: calc(var(--lf-r-l) - 1px);
   }
-  /* The box at rest beside a target (annotations/composing/surface.js, `restFab`) wears the field's
+  /* The box at rest beside a target (annotations/composing/surface.js, `letBoxRest`) wears the field's
      face in the field's cell of the same frame, so opening it empty moves nothing; kept
      words it cuts short wrap once it opens, and its key's room goes. The user
      doesn't carry it, so it shows no grip. */
-  .lf-anchored-comment-box > .lf-fab-rest {
+  .lf-anchored-comment-box > .lf-anchored-comment-box-rest {
     grid-column: 1;
     grid-row: 1;
     align-self: stretch;
@@ -239,14 +240,14 @@
   }
   /* Its words in the empty field's ink and Leaf's italic, cut short within the box,
      where its key stays whole. */
-  .lf-fab-rest > .lf-compose-placeholder {
+  .lf-anchored-comment-box-rest > .lf-compose-placeholder {
     min-width: 0;
     color: var(--lf-muted);
     font-style: italic;
   }
   /* A kept draft's words in their place, in the ink and face the open box writes them
      in. */
-  .lf-fab-rest > .lf-compose-placeholder[data-lf-words] {
+  .lf-anchored-comment-box-rest > .lf-compose-placeholder[data-lf-words] {
     color: var(--lf-ink);
     font-style: normal;
   }
@@ -579,7 +580,8 @@
      Deliberate visual tradeoff: this pale thumb falls below WCAG's usual 3:1
      contrast guidance for custom controls, chosen to keep the card's chrome quiet.
      Native scrolling, hiding, and hover widening remain browser-controlled. */
-  .lf-anchored-comment-box:not([data-lf-presentation="inline"]) leaf-text.lf-fab-input,
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
+    leaf-text.lf-response-control,
   .lf-margin-thread .lf-thread-transcript {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)) transparent;

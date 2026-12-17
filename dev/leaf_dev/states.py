@@ -376,7 +376,7 @@ def paste_screenshot(page: Page, field: Locator) -> None:
 def drawing_photo_comment(page: Page) -> None:
     """Drawing and photo removal together in the same draft attachment shelf."""
     drawing_comment(page)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.focus()
     paste_screenshot(page, field)
 
@@ -1692,7 +1692,7 @@ def seat_comment_box(page: Page) -> None:
     control = goal.locator(".atlas-task-comment")
     control.scroll_into_view_if_needed()
     control.click()
-    box = goal.locator(".atlas-task-threads .lf-fab-input")
+    box = goal.locator(".atlas-task-threads .lf-response-control")
     expect(box).to_be_focused()
     page.keyboard.insert_text(LONG_DRAFT)
     page.mouse.move(0, 0)
@@ -1748,7 +1748,7 @@ def panel_resolved_thread(page: Page) -> None:
 def panel_draft_kept(page: Page) -> None:
     """The panel's row while a comment the user put away waits unsent and no thread
     has news, so the row's end wears the dot for a kept draft."""
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     page.locator("#race-lede").click(modifiers=["Alt"])
     expect(field).to_be_focused()
     page.keyboard.type("Say which write wins before the timeline.")
@@ -2097,7 +2097,7 @@ def threads_scrolled(page: Page) -> None:
 def threads_drafts(page: Page) -> None:
     """Threads while the user has left comments on two passages and a reply unsent:
     Drafts lists each by its words and what it is about, over the threads."""
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     page.locator("#off-lede").click(modifiers=["Alt"])
     expect(field).to_be_focused()
     page.keyboard.type("Lead with the decision, then the evidence.")
@@ -2474,7 +2474,7 @@ def anchored_comment_box_resting(page: Page) -> None:
 def anchored_comment_box_empty(page: Page) -> None:
     """An empty comment on a passage selected by pointer, with its field focused."""
     anchored_comment_box_resting(page)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
 
 
@@ -2570,10 +2570,10 @@ def anchored_comment_box_scrolling(page: Page) -> None:
     anchored_comment_box_empty(page)
     page.keyboard.insert_text((LONG_DRAFT + "\n\n") * 8)
     page.wait_for_function("""() => {
-      const field = document.querySelector('.lf-fab-input');
+      const field = document.querySelector('.lf-response-control');
       return field.scrollHeight > field.clientHeight;
     }""")
-    page.locator(".lf-fab-input").hover()
+    page.locator(".lf-response-control").hover()
 
 
 def anchored_comment_box_sent(page: Page) -> None:
@@ -2596,7 +2596,7 @@ def anchored_comment_box_sent_zoomed(page: Page) -> None:
     """A short sent comment at fractional zoom keeps its one line."""
     page.evaluate("document.documentElement.style.zoom = '1.1'")
     page.locator("#plan-lede").click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.insert_text(
         "better; is there a way of shortening? or maybe we just remove it??"
     )
@@ -2986,7 +2986,7 @@ def wide_passage(page: Page) -> None:
     page.keyboard.press("/")
     page.keyboard.insert_text('"keep the active card"')
     page.keyboard.press("Enter")
-    page.locator(".lf-fab-input").wait_for(state="visible")
+    page.locator(".lf-response-control").wait_for(state="visible")
 
 
 def multiline_passage(page: Page) -> None:
@@ -3012,7 +3012,7 @@ def multiline_passage(page: Page) -> None:
     page.mouse.down()
     page.mouse.move(last["right"] - 1, last["top"] + last["height"] / 2, steps=8)
     page.mouse.up()
-    page.locator(".lf-fab-input").wait_for(state="visible")
+    page.locator(".lf-response-control").wait_for(state="visible")
 
 
 def code_copy_by_pointer(page: Page) -> None:
@@ -3151,7 +3151,7 @@ def diff_line_comment(page: Page) -> None:
     )
     number.locator("..").hover()
     number.click()
-    box = page.locator("#dfg-lines .lf-diff-thread-outlet .lf-fab-input")
+    box = page.locator("#dfg-lines .lf-diff-thread-outlet .lf-response-control")
     expect(box).to_be_focused()
     page.keyboard.insert_text(LONG_DRAFT)
     page.mouse.move(0, 0)
@@ -3185,7 +3185,7 @@ def diff_line_anchored_comment_box(page: Page) -> None:
     comment = diff.locator(".lf-diff-line-comment").first
     comment.locator("..").hover()
     comment.click()
-    expect(diff.locator(".lf-fab-input")).to_be_visible()
+    expect(diff.locator(".lf-response-control")).to_be_visible()
 
 
 def code_source_by_touch(page: Page) -> None:
@@ -3282,7 +3282,7 @@ def plan_marks_draft(page: Page) -> None:
     page.mouse.down()
     page.mouse.move(box["x"] + 200, box["y"] + 10, steps=8)
     page.mouse.up()
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.insert_text("Say what this rests on")
 
 

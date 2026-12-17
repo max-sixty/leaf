@@ -191,7 +191,7 @@ leaf-composition-field,
   max-height: round(down, 100%, 1lh);
   overflow: hidden;
 }
-.lf-compose-field > leaf-text:not(.lf-fab-input) {
+.lf-compose-field > leaf-text:not(.lf-response-control) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -201,7 +201,8 @@ leaf-composition-field,
 /* The words keep room at their end for the field's own action where the field holds it.
    A rewrite's Save stands at its message's head (`submitIn`), so its words take the
    whole line. */
-.lf-compose-field:where(:has(> .lf-compose-submit)) > leaf-text:not(.lf-fab-input) {
+.lf-compose-field:where(:has(> .lf-compose-submit))
+  > leaf-text:not(.lf-response-control) {
   --lf-field-end-room: calc(
     var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
   );
@@ -241,7 +242,7 @@ leaf-composition-field,
   .lf-compose-field:where(:has(> .lf-compose-submit)):where(
       :not(:has(> leaf-text[one-line]))
     )
-    > leaf-text:not(.lf-fab-input) {
+    > leaf-text:not(.lf-response-control) {
     --lf-field-end-room: 0px;
     --lf-field-corner: calc(
       var(--lf-icon-action-hit) +
@@ -255,7 +256,7 @@ leaf-composition-field,
   .lf-compose-field:where(:not([data-lf-words]):has(> .lf-compose-submit)):where(
       :not(:has(> leaf-text[one-line]))
     )
-    > leaf-text:not(.lf-fab-input) {
+    > leaf-text:not(.lf-response-control) {
     --lf-field-end-room: calc(
       var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
     );
@@ -749,7 +750,7 @@ leaf-composition-field,
   [data-lf-thread-surface] {
     --lf-comment-text-end: var(--lf-thread-text-inset);
   }
-  leaf-text.lf-fab-input {
+  leaf-text.lf-response-control {
     --lf-field-corner: calc(
       var(--lf-icon-action-hit) +
         var(--lf-compose-action-end, var(--lf-compose-action-inset))
@@ -898,7 +899,7 @@ leaf-composition-field,
      the editor's scrollport; its content-sized editor keeps native caret reveals. Its
      words end where Send's room starts, or under a mouse, where Send takes only a free
      corner, as far from the field's end as they start from its start. */
-leaf-text.lf-fab-input {
+leaf-text.lf-response-control {
   display: none;
   width: 100%;
   min-width: 0;
@@ -906,7 +907,7 @@ leaf-text.lf-fab-input {
   overflow-y: auto;
 }
 @media (hover: hover) and (pointer: fine) {
-  leaf-text.lf-fab-input {
+  leaf-text.lf-response-control {
     padding-inline-end: var(--lf-compose-pad-inline-start);
   }
 }
@@ -928,7 +929,7 @@ leaf-text.lf-fab-input {
 }
 .lf-anchored-comment-box
   .lf-compose-field:not([data-lf-words]):has(> .lf-response-trigger:not([hidden]))
-  > leaf-text.lf-fab-input {
+  > leaf-text.lf-response-control {
   padding-inline-end: calc(var(--lf-compose-send-end) + var(--lf-icon-action-hit));
 }
 .lf-response-action-glyph {
@@ -937,8 +938,8 @@ leaf-text.lf-fab-input {
 .lf-response-action-space {
   white-space: pre;
 }
-.lf-anchored-comment-box:not([data-lf-target-only]) > .lf-fab,
-.lf-anchored-comment-box:not([data-lf-rest]) > .lf-fab-rest {
+.lf-anchored-comment-box:not([data-lf-target-only]) > .lf-anchored-comment-box-comment,
+.lf-anchored-comment-box:not([data-lf-rest]) > .lf-anchored-comment-box-rest {
   display: none;
 }
 /* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
@@ -983,7 +984,7 @@ leaf-text.lf-fab-input {
 .lf-anchored-comment-box-draft[data-lf-open] {
   display: contents;
 }
-.lf-anchored-comment-box-draft[data-lf-open] leaf-text.lf-fab-input {
+.lf-anchored-comment-box-draft[data-lf-open] leaf-text.lf-response-control {
   display: grid;
 }
 /* The target-only control and its open anchored comment box are the bar's two presentations.
@@ -1022,7 +1023,7 @@ leaf-text.lf-fab-input {
 .lf-anchored-comment-box[data-lf-presentation="inline"] *::after {
   box-sizing: inherit;
 }
-.lf-anchored-comment-box[data-lf-presentation="inline"] leaf-text.lf-fab-input {
+.lf-anchored-comment-box[data-lf-presentation="inline"] leaf-text.lf-response-control {
   max-width: none;
   max-height: 50vh;
   margin: 0;

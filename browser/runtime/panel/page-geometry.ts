@@ -38,14 +38,14 @@ export function createPageGeometry({
   refreshAim,
   shiftDrawings,
   activeActionAnchor,
-  refreshActionBar,
+  refreshBox,
   scheduleMarginCardPosition,
   syncReactLayout,
 }: {
   refreshAim?: (() => unknown) | undefined;
   shiftDrawings: () => unknown;
   activeActionAnchor: () => Anchor | null;
-  refreshActionBar: () => unknown;
+  refreshBox: () => unknown;
   scheduleMarginCardPosition?: (() => unknown) | undefined;
   syncReactLayout: () => boolean;
 }) {
@@ -63,14 +63,14 @@ export function createPageGeometry({
     }
     scheduleMarginCardPosition?.();
     if (syncReactLayout()) return;
-    refreshActionBar();
+    refreshBox();
   }
 
   function queueActionPlacement() {
     if (actionFrame) return;
     actionFrame = nextRender(() => {
       actionFrame = 0;
-      if (!syncReactLayout()) refreshActionBar();
+      if (!syncReactLayout()) refreshBox();
     });
   }
 

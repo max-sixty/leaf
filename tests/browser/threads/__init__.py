@@ -595,7 +595,7 @@ def pressed_send_surface(browser, serve, surface):
         page.get_by_role(
             "button", name="Comment on app.py · new line 1", exact=True
         ).click()
-        box = page.locator(".lf-fab-input")
+        box = page.locator(".lf-response-control")
         send = page.locator(".lf-anchored-comment-box-draft .lf-compose-submit")
         after = page.locator("lf-diff .lf-page-thread")
         reply = after.locator(".lf-thread-reply leaf-text")
@@ -619,7 +619,7 @@ def pressed_send_surface(browser, serve, surface):
             if surface == "anchored-comment-box-panel":
                 open_threads(page)
             page.locator("#how-cap").click(click_count=3)
-            page.locator(".lf-fab-input").click()
+            page.locator(".lf-response-control").click()
             holder = page.locator(".lf-anchored-comment-box-draft")
             box = holder.locator("leaf-text")
         else:

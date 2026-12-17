@@ -38,7 +38,7 @@ export function createPageGeometry({
   refreshAim,
   shiftDrawings,
   activeActionAnchor,
-  refreshActionBar,
+  refreshBox,
   scheduleMarginCardPosition,
   syncReactLayout,
 }
@@ -63,14 +63,14 @@ export function createPageGeometry({
     }
     scheduleMarginCardPosition?.();
     if (syncReactLayout()) return;
-    refreshActionBar();
+    refreshBox();
   }
 
   function queueActionPlacement() {
     if (actionFrame) return;
     actionFrame = nextRender(() => {
       actionFrame = 0;
-      if (!syncReactLayout()) refreshActionBar();
+      if (!syncReactLayout()) refreshBox();
     });
   }
 

@@ -58,7 +58,7 @@ def test_page_round_trip(browser, serve):
     }""")
     expect(selection_field(page)).to_be_visible()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.wait_for_selector(".lf-anchored-comment-box-draft", state="visible")
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"), "Is 0041 idempotent?"

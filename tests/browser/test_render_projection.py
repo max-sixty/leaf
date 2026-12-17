@@ -248,7 +248,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         f"“{selected}”"
     )
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
     page.keyboard.press("Escape")
     expect(page.locator("#patch [data-line-type]")).to_have_count(0)
@@ -320,7 +320,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 
     page.evaluate("() => getSelection().removeAllRanges()")
     lines.nth(2).click(modifiers=["Alt"])
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Review this added call.",
@@ -474,7 +474,9 @@ def test_atlas_send_and_pause_is_one_thread_fold(browser, serve):
     goal = page.locator("#goal-parser")
     seat = goal.locator(".atlas-task-threads")
     goal.locator(".atlas-task-comment").click()
-    write(seat.locator(".lf-fab-input"), "Finish the current hunk, then park here.")
+    write(
+        seat.locator(".lf-response-control"), "Finish the current hunk, then park here."
+    )
     with sending(page, "the held send"):
         seat.get_by_role("button", name="Send & pause", exact=True).click()
     # Leaf says what the press did beyond a comment, in words that hold for any widget.

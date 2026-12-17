@@ -176,7 +176,7 @@ def test_a_sent_comment_s_card_stays_put_until_its_title_comes(browser, serve, r
     page = open_page(browser, serve(PANEL_PAGE))
     resized(page, 1440, 900)
     page.locator("#how-store").click(modifiers=["Alt"], position={"x": 30, "y": 8})
-    expect(page.locator(".lf-fab-input")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_be_visible()
     page.keyboard.insert_text("Is the workshop room accessible?")
     rendered(page)
     page.keyboard.press("Enter")
@@ -1430,7 +1430,7 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     resized(page, width, height)
     page.locator("#p1").click(click_count=3)
     bar = page.locator(".lf-anchored-comment-box")
-    field = bar.locator(".lf-fab-input")
+    field = bar.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
@@ -1450,7 +1450,7 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     assert bounds["top"] >= 6
     assert bounds["bottom"] <= height - 8
     parts = bar.locator(
-        ".lf-compose-field, .lf-fab-input, .lf-compose-submit, "
+        ".lf-compose-field, .lf-response-control, .lf-compose-submit, "
         ".lf-response-options, .lf-response-action:visible"
     ).evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().toJSON())")
     for part in parts:
@@ -1547,7 +1547,7 @@ def test_a_dropped_surface_keeps_its_box_until_placement_commits(
         select_words(page, "#how-cap")
         page.keyboard.press("c")
         holder = page.locator(".lf-anchored-comment-box")
-        expect(holder.locator(".lf-fab-input")).to_be_focused()
+        expect(holder.locator(".lf-response-control")).to_be_focused()
     grip = holder.locator(":scope > .lf-surface-grip")
     box = grip.bounding_box()
     x, y = box["x"] + 25, box["y"] + (6 if surface == "card" else 2)
@@ -1652,7 +1652,7 @@ def test_a_zoomed_floating_draft_and_sent_comment_fit_a_narrow_window(browser, s
     page.locator("#p1").click(click_count=3)
     page.keyboard.press("c")
     bar = page.locator(".lf-anchored-comment-box")
-    field = bar.locator(".lf-fab-input")
+    field = bar.locator(".lf-response-control")
     expect(field).to_be_focused()
     content = "better; is there a way of shortening? or maybe we just remove it??"
     page.keyboard.insert_text(content)
@@ -1663,7 +1663,7 @@ def test_a_zoomed_floating_draft_and_sent_comment_fit_a_narrow_window(browser, s
     bounds = bar.bounding_box()
     assert 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= width + 0.1, bounds
     for part in bar.locator(
-        ".lf-compose-field, .lf-fab-input, .lf-compose-submit"
+        ".lf-compose-field, .lf-response-control, .lf-compose-submit"
     ).all():
         box = part.bounding_box()
         assert bounds["x"] <= box["x"] and box["x"] + box["width"] <= (
@@ -1702,7 +1702,7 @@ def test_a_scaled_floating_draft_keeps_its_room_when_its_passage_scrolls_away(
     resized(page, 390, 620)
     page.locator("#p1").click(click_count=3)
     bar = page.locator(".lf-anchored-comment-box")
-    field = bar.locator(".lf-fab-input")
+    field = bar.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     content = "\n".join(

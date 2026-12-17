@@ -655,7 +655,7 @@ export function createGoToSequence({
   // Controls across the page, widgets and Leaf chrome share the canonical native/ARIA
   // press vocabulary (`DIRECT_PRESSES`) beside declared `PRESSABLE` hosts, excluding text
   // fields (owned by `Field`, so read-only text boxes never fall through here) and gutter
-  // line buttons (which stand for diff lines owned by the target picker, control-faces.js).
+  // line buttons (which stand for diff lines owned by Select mode, control-faces.js).
   const gutterClass = actionClass("gutter");
   const controls = ()                =>
     pageQueryAll(`${DIRECT_PRESSES}, ${PRESSABLE}, ${MEDIA_ZOOM_IMAGE}`).filter(
@@ -664,7 +664,7 @@ export function createGoToSequence({
         !control.classList.contains(gutterClass) &&
         !typesText(control),
     );
-  // Editable text fields — thread reply boxes, composers, search fields and authored
+  // Editable text fields — thread reply boxes, the anchored comment box, search fields and authored
   // inputs — read from the canonical `typesText` contract, excluding nested
   // contenteditable descendants and read-only fields, so Go-to can land the caret
   // directly in a reply or filter box. A wired Leaf field temporarily closed by a

@@ -978,7 +978,7 @@ input[data-lf-voice="leaf"]::placeholder {
   justify-content: normal;
 }
 /* A symbol in the accent's tone (`data-lf-tone`) is the commit of what it stands in,
-   such as the composer's Send and a rewrite's Save, and keeps the accent under the
+   such as the anchored comment box's Send and a rewrite's Save, and keeps the accent under the
    pointer; disabled, it takes the quiet ink. */
 .lf-icon-action[data-lf-tone="accent"]:not(:disabled, [aria-disabled="true"]) {
   color: var(--lf-accent);
@@ -1031,12 +1031,12 @@ input[data-lf-voice="leaf"]::placeholder {
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
    own ink, whose state shows on a disc behind it, a square of the face (its
-   `::before`), while its box stays clear: the composer's Send and Dictate, the passage
-   composer's Other responses, and a thread's Resolve and Reopen. The disc is clear at
+   `::before`), while its box stays clear: the anchored comment box's Send, Dictate and
+   Other responses, and a thread's Resolve and Reopen. The disc is clear at
    rest and takes its tint under a pointer or visible focus, or while what the press
    opens shows, as a symbol's chip does; a toggle on (Dictate listening) shows it in
    the accent. Its ink is its tone (`data-lf-tone`): the quiet ink by default
-   (Dictate, Other responses), the accent for the composer's commit (Send), the full
+   (Dictate, Other responses), the accent for the anchored comment box's commit (Send), the full
    ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at rest,
    so the press shows on hover as a deeper disc), and the danger tone for a dictation
    that failed. Reopen's disc wears a neutral hairline edge on its chip tint. The tint is the
@@ -1044,7 +1044,7 @@ input[data-lf-voice="leaf"]::placeholder {
    hovered Resolve from looking already done. A press disabled keeps the quiet ink.
 
    A disc stands on the ground its holder gives it (`--lf-disc-ground`), none by
-   default: a composer whose words run under Send gives its paper, so Send covers the
+   default: an anchored comment box whose words run under Send gives its paper, so Send covers the
    words, and the letters before it fade into that ground (response.css seats the fade,
    its `::after`); a holder that lights the disc before the press takes a pointer gives
    its rest a tint (`--lf-disc-rest`). */

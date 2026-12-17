@@ -312,7 +312,7 @@ Each document-pass stage goes in the PR that removes its last user.
   print-to-screen redraw (`application.ts`'s `onPaper` presenter, the rail's print hold
   in `margin-projection.ts`). Move reactions and
   selection options onto kit `Popover`, remaining chrome surfaces (`drawing-*`,
-  `region-capture`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
+  `capture-area`, `writing-beacon`, `surface-grip`, `floating.ts`, `dom/page-modes.ts`
   provider), and retire focus suppression counters (`dom/focus-layers.ts`, `dom/focus.ts`:
   `closing`, `landingLayer`, `deferredLanding`, `withoutFocusIn`, `withoutFocusEvents`)
   as their last callers leave, landing focus via the fold's close order or native dialog

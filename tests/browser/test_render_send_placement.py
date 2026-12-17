@@ -2602,7 +2602,7 @@ def test_a_send_in_the_task_that_scrolls_the_page_opens_the_card_where_the_box_s
     expect(bar).to_have_attribute("data-lf-plane", "page")
     before = page.evaluate(RECT, ".lf-fab-bar")
     words = page.evaluate(RECT, "#subject")
-    # Enter scrolls the page, and the composer's own handler sends in that same task,
+    # Enter scrolls the page, and the anchored comment box's own handler sends in that same task,
     # with no frame drawn between them.
     page.evaluate("""() => addEventListener('keydown', (event) => {
       if (event.key === 'Enter') scrollBy({top: 120, behavior: 'instant'});
@@ -2638,7 +2638,7 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     bar = page.locator(".lf-fab-bar")
     inp = page.locator(".lf-fab-input")
 
-    # Place a tall block 195px down in a 735x900 window so the composer opens above
+    # Place a tall block 195px down in a 735x900 window so the anchored comment box opens above
     # it in the page plane with ~10px of headroom below the window's 8px top margin.
     resized(page, 735, 900)
     page.locator("#subject").evaluate(

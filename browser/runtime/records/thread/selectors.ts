@@ -144,4 +144,4 @@ export function messageHolding(id: string) {
 
 /** The mark on the row of a widget's thread outlet the comment box stands in
  *  (threads.ts, `ThreadCards`). */
-export const COMPOSER_ROW = "data-lf-composer-row";
+export const ANCHORED_COMMENT_BOX_ROW = "data-lf-anchored-comment-box-row";

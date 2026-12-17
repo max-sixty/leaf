@@ -1393,7 +1393,7 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
 
     The names Leaf writes without its prefix are a library's, on an element Leaf draws
     for that library to read or style: Pierre's row attributes on lf-diff's own rows,
-    the class markdown-it gives a task item's checkbox, which the composer's editor
+    the class markdown-it gives a task item's checkbox, which the comment field's editor
     draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds
     where to return focus, on the comment field.
 

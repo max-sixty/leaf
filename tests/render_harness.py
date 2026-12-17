@@ -13,7 +13,7 @@ asserts such failures as:
     scrollbars in the same few pixels at the window's right edge;
   - a text box sized by script that shrinks itself to re-measure, and so flashes a
     scrollbar on every keystroke;
-  - the passage under the open composer going unmarked, because focusing the box
+  - the passage under the open anchored comment box going unmarked, because focusing the box
     drops the browser's own selection and nothing draws it back.
 
 One journey test walks the loop the product is — select a passage, comment on
@@ -328,7 +328,7 @@ them has a break in what the user sees and none in what the document holds.</p>
 shadow index is ready we set up the comparison job and roll back the old one.</p>
 <p id="cap">{long}&#128512;</p>
 {filler}
-<p id="q">A passage far enough down the page that a composer opened on it leaves the
+<p id="q">A passage far enough down the page that an anchored comment box opened on it leaves the
 first paragraph uncovered, which is what lets a test click a highlight up there.</p>
 <figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img"
 aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"
@@ -2383,7 +2383,7 @@ def field_press(page):
 
 def mode_exit(page):
     """The ✕ in the panel's row, before the leaf, that ends the mode standing, such as
-    Draw mode or the target picker, named by its `aria-label`, beside the mode chip that
+    Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
     names the mode (panel/floating-panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
@@ -2739,7 +2739,7 @@ def expect_error_waits_in_menu(page, message, *, press=None, run=False):
     there, or none; the menu is put away again, by that press where `run` is set.
 
     That is where an error waits that the panel's field cannot say (transport/errors.js): one
-    about a box outside the panel, such as a passage's composer, or about nothing while
+    about a box outside the panel, such as a passage's anchored comment box, or about nothing while
     the field holds words."""
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
     panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()

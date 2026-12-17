@@ -46,7 +46,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 from browser.test_render_aim import (
     AIM_PRESS_CASES,
-    COMPOSER_ATTACHMENT_PAGE,
+    ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE,
     _draft_in_view,
     _open_attachment_draft,
     open_compact_comment,
@@ -119,13 +119,13 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
     Holding ⌥ outlines what a click would take, which is a promise about the next press.
     A runtime that reads that press on the way back up, after every handler out on the
     page has already had it, keeps the promise and does something else besides:
-    ⌥-clicking an option card opens the composer *and* picks the option, sending Claude a
+    ⌥-clicking an option card opens the anchored comment box *and* picks the option, sending Claude a
     decision the user never made, while ⌥-clicking a tab's name aims at the widget and
-    switches the panel under it. Neither shows in the composer, which opens either way.
+    switches the panel under it. Neither shows in the anchored comment box, which opens either way.
 
-    So both halves are asserted together — the composer opens on the item that was
+    So both halves are asserted together — the anchored comment box opens on the item that was
     outlined, the press does not focus the control beneath it, and the page's markup
-    is as it was after the composer closes. The capture mechanism is layer-wide;
+    is as it was after the anchored comment box closes. The capture mechanism is layer-wide;
     these pages stand for their distinct downstream paths rather than every repetition
     of those paths.
     `required_paths` keeps that causal selection honest when an example changes.
@@ -223,7 +223,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
         assert not page.evaluate(FOCUS_IN_PAGE), (
             f"⌥-clicking {label} in {case_name} focused the control under the aim"
         )
-        composer = page.locator(".lf-composer")
+        anchored_comment_box = page.locator(".lf-anchored-comment-box")
         bar = page.locator(".lf-fab-bar")
         if "suggestion control" in target_paths and promised:
             # A suggestion's ✓ Accept stands in the margin layer over the page, and a
@@ -234,7 +234,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             # Nothing outlined is nothing to aim at — no item encloses this point — and an
             # armed press then acts on nothing rather than falling back to the page.
             expect(bar).to_be_hidden()
-            expect(composer).to_be_hidden()
+            expect(anchored_comment_box).to_be_hidden()
         else:
             # The sequence promised Comment, so the press focuses its compact field.
             open_compact_comment(page)
@@ -250,7 +250,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             # And the promise is kept where the user can see it kept. An outline needs
             # a box, and an item that draws none — every suggestion is display: contents —
             # would take the mark to 0x0 at the document's origin, showing nothing. The
-            # composer places itself off this same record, so it would go to the top of
+            # anchored comment box places itself off this same record, so it would go to the top of
             # the window along with it, beside a passage it is no longer beside.
             unshown = page.evaluate(
                 """() => [...document.querySelectorAll('[data-lf-mark~=pending]')]
@@ -260,14 +260,14 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             )
             assert not unshown, (
                 f"⌥-clicking {label} in {case_name} outlined {unshown}, which draws "
-                "no box, so the promise is invisible and the composer stands off a rect "
+                "no box, so the promise is invisible and the anchored comment box stands off a rect "
                 "at the top of the document"
             )
-            # Put the composer away before reading the page back: its own passage wears
+            # Put the anchored comment box away before reading the page back: its own passage wears
             # the outline, which is the one mark an aim is supposed to leave.
             page.keyboard.press("Escape")
-            expect(composer).to_be_hidden()
-            # Closing the composer may hand focus back to its page subject. Release
+            expect(anchored_comment_box).to_be_hidden()
+            # Closing the anchored comment box may hand focus back to its page subject. Release
             # that focus before comparing markup, which can carry focus-only badges.
             page.evaluate("() => document.activeElement.blur()")
             rendered(page)
@@ -307,7 +307,7 @@ def test_design_mode_comments_on_a_margin_action_without_performing_it(browser, 
 
     Margin actions stand beside the readable column rather than inside the widget they
     act on. Design mode still has to name the underlying widget and take the pointer
-    press before the action starts; otherwise Accept sends while the composer opens
+    press before the action starts; otherwise Accept sends while the anchored comment box opens
     nowhere.
     """
     page = open_page(browser, serve(SUGGESTION_PAGE))
@@ -324,8 +324,8 @@ def test_design_mode_comments_on_a_margin_action_without_performing_it(browser, 
     )
     accept.click()
 
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         re.compile(r"^design · Accept .* · lf-suggestion · sug-refill$")
     )
     assert page.locator("#sug-refill").get_attribute("aria-busy") is None, (
@@ -375,49 +375,63 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
 
     state = page.locator('#life g[data-id="Queued"]')
     aim(state)
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Queued")
-    write(page.locator(".lf-composer leaf-text"), "how long does it sit here")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · Queued"
+    )
+    write(
+        page.locator(".lf-anchored-comment-box leaf-text"), "how long does it sit here"
+    )
     with sending(page, "the state comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#life", 1)
 
     # A box inside the composite state, declared in its own right.
     aim(page.locator('#life g[data-id="Build"]'))
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Build")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · Build"
+    )
     page.keyboard.press("Escape")
 
     aim(page.locator('#life g[data-id="Working"]'), position={"x": 6, "y": 6})
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Working")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · Working"
+    )
     page.keyboard.press("Escape")
 
     entity = page.locator('#shape g[data-id="RUNNER"]')
     aim(entity)
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · RUNNER")
-    write(page.locator(".lf-composer leaf-text"), "one runner or many")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · RUNNER"
+    )
+    write(page.locator(".lf-anchored-comment-box leaf-text"), "one runner or many")
     with sending(page, "the entity comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#shape", 1)
 
     # A node's label is the words the box shows.
     aim(page.locator('#path g[data-id="A"]'))
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · Bold and plain"
     )
-    write(page.locator(".lf-composer leaf-text"), "explain this step")
+    write(page.locator(".lf-anchored-comment-box leaf-text"), "explain this step")
     with sending(page, "the flowchart comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#path", 1)
 
     aim(page.locator('#exchange g[data-id="User"]:not(.pele-actor-footer)'))
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · User")
-    write(page.locator(".lf-composer leaf-text"), "who starts the exchange")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · User"
+    )
+    write(page.locator(".lf-anchored-comment-box leaf-text"), "who starts the exchange")
     with sending(page, "the participant comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#exchange", 1)
 
     aim(page.locator('#model g[data-id="Job"]'))
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Job")
-    write(page.locator(".lf-composer leaf-text"), "which job owns this")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · Job"
+    )
+    write(page.locator(".lf-anchored-comment-box leaf-text"), "which job owns this")
     with sending(page, "the class comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#model", 1)
@@ -480,7 +494,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
 def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
     browser, serve, reply
 ):
-    url = serve(COMPOSER_ATTACHMENT_PAGE)
+    url = serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE)
     contents = "#bg-contents a[href='#first']"
     for target in ("#ordinary", contents):
         page, words = _open_attachment_draft(browser, url, target)
@@ -537,7 +551,7 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
 
 
 def test_resume_reveals_an_open_draft_when_its_existing_subject_hides(browser, serve):
-    url = serve(COMPOSER_ATTACHMENT_PAGE)
+    url = serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE)
     cases = (
         (
             "disclosure",

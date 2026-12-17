@@ -21,7 +21,7 @@ from render_cases_interaction import (
     live_url,
 )
 from render_cases_layout import unfolded_button
-from render_cases_navigation import actions, composer_quote, painted
+from render_cases_navigation import actions, anchored_comment_box_quote, painted
 from render_harness import (
     EXAMPLE_PACKAGES,
     consume_browser_errors,
@@ -763,10 +763,13 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     page.keyboard.press("c")
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    page.wait_for_selector(".lf-composer", state="visible")
-    quoted = composer_quote(page)["text"]
+    page.wait_for_selector(".lf-anchored-comment-box", state="visible")
+    quoted = anchored_comment_box_quote(page)["text"]
     assert quoted.strip("“”") == "Refill a feeder when its camera shows it half-empty."
-    write(page.locator(".lf-composer leaf-text"), "Half-empty by whose reading?")
+    write(
+        page.locator(".lf-anchored-comment-box leaf-text"),
+        "Half-empty by whose reading?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
 
     inline = page.locator(".lf-margin-thread")

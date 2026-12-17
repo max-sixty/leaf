@@ -26,7 +26,7 @@
     --lf-fp-faint: color-mix(in srgb, var(--lf-ink) 8%, transparent);
     --lf-fp-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
     /* What the panel raises, its corner marks and attached pictures, meets its ground
-       (controls.css, `data-lf-corner`; response.css, `.lf-composer-media`). */
+       (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
     --lf-ground: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
     /* The leaf's tile: square, and as tall as a row of one line, so folding and
@@ -568,12 +568,12 @@
     anchor-name: --lf-fp-field;
   }
   .lf-floating-panel[data-lf-open]:not([data-lf-search])
-    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-composer-media:not([hidden])) {
+    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-compose-media:not([hidden])) {
     margin-block-start: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
      so the offsets take that padding back. */
-  :is(.lf-fp-field, .lf-fp-response) .lf-composer-media:not([hidden]) {
+  :is(.lf-fp-field, .lf-fp-response) .lf-compose-media:not([hidden]) {
     position: fixed;
     position-anchor: --lf-fp-row;
     bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));
@@ -583,7 +583,7 @@
     margin: 0;
   }
   /* The anchored comment box on a page drawing its own annotations, standing in the
-     field's place while its composer is open and no view is open above the row
+     field's place while its anchored comment box is open and no view is open above the row
      (panel/floating-panel.js, `responseSeat`). While the field offers words selected on the
      page (`data-lf-offers`), the field stands there instead, so the finger that selected
      them has its route to them, and the box comes back with its draft once they go. */
@@ -594,12 +594,16 @@
     align-self: center;
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
-    .lf-fp-row:has(> .lf-fp-response > .lf-fab-bar > .lf-composer[data-lf-open])
+    .lf-fp-row:has(
+      > .lf-fp-response > .lf-fab-bar > .lf-anchored-comment-box[data-lf-open]
+    )
     > .lf-fp-field {
     display: none;
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
-    .lf-fp-row:has(> .lf-fp-response > .lf-fab-bar > .lf-composer[data-lf-open])
+    .lf-fp-row:has(
+      > .lf-fp-response > .lf-fab-bar > .lf-anchored-comment-box[data-lf-open]
+    )
     > .lf-fp-response {
     display: block;
   }
@@ -1003,7 +1007,7 @@
     padding: 0;
   }
   /* The field keeps the corner's room exactly while a press shows there, which the
-     composer decides: Dictate while the user writes in the empty field, Send while it
+     anchored comment box decides: Dictate while the user writes in the empty field, Send while it
      holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
      such as Reply or Next On Me and its key, stands only while neither shows, so it
      stands as far from the leaf in a thread as on the page. */
@@ -1013,7 +1017,7 @@
     --lf-field-end-room: calc(var(--lf-fp-corner) - 6px);
   }
   /* Under a mouse, once the field holds words they run the whole line and Send takes
-     its corner only while the row beside it leaves it free, as in every composer
+     its corner only while the row beside it leaves it free, as in every comment box
      (response.css, `:state(corner-taken)`). Send is then as tall as the row it stands
      beside, centred on the field's last line, so over the words it stands clear of
      the row above. The empty field keeps the room while Dictate stands in it. */

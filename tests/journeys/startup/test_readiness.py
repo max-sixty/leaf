@@ -67,7 +67,7 @@ def test_a_reload_the_user_asks_for_after_moving_on_returns_where_they_went(
 def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
     browser, serve, view, address
 ):
-    """Leaf defers a runtime reload while focus sits inside a reply composer, then
+    """Leaf defers a runtime reload while focus sits inside a reply box, then
     reloads once focus leaves and lands from the entry's checkpoint as the user's own
     reload does: the open thread (card or panel), the reply draft and an opened
     disclosure come back, and a scrolled box's offset, which no reload keeps, doesn't

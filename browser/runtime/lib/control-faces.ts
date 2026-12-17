@@ -19,7 +19,7 @@
      any state, since its badges stand over its top edge. One that commits what it stands in, as Send and a rewrite's Save do, is in the
      accent (`data-lf-tone="accent"`). A disc (`data-lf-disc`) is drawn in its
      action's own ink (`data-lf-tone`: `accent`, `ink`, `positive` or `negative`) and
-     shows its state on a disc behind the glyph rather than a chip, as the composer's
+     shows its state on a disc behind the glyph rather than a chip, as the anchored comment box's
      Send and Dictate and a thread's Resolve and Reopen do. One seated inside a
      page-owned box (`data-lf-seated`), as the panel's leaf is inside
      `<lf-panel-trigger>`, inherits its seat's corner radius so its focus ring follows
@@ -82,7 +82,7 @@
      box rests (`data-lf-rest` on its bar) wears the corner of the card it becomes.
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its
      line, as a diff's do: the number in the code's muted ink, a + before it under
-     the keys. The keys reach its line through the target picker, so Go-to gives it
+     the keys. The keys reach its line through Select mode, so Go-to gives it
      no chip of its own (panel/page-keys/go-to-sequence.js).
    - `picture`: a picture that opens larger in the media viewer, a message's or a
      draft's, whose face is the picture itself, unframed, under a magnifier. One that

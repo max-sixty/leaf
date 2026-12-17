@@ -1,4 +1,4 @@
-"""One anchored response picker preserves the composer across every seat and input route."""
+"""One anchored response picker preserves the anchored comment box across every seat and input route."""
 
 import pytest
 from playwright.sync_api import expect
@@ -103,7 +103,7 @@ def test_response_picker_keeps_the_comment_in_place(
     assert picker["y"] + picker["height"] <= trigger.bounding_box()["y"] + 1, picker
     assert picker["x"] >= 0 and picker["x"] + picker["width"] <= width, picker
     # On every seat the options stand just over the field, across from it: an inline
-    # bar's composer draws no box of its own to stand them against.
+    # bar's anchored comment box draws no box of its own to stand them against.
     box = field.bounding_box()
     foot = picker["y"] + picker["height"]
     assert box["y"] - 12 <= foot <= box["y"] + 1, (picker, box)

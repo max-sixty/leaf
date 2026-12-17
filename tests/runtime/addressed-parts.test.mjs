@@ -283,7 +283,7 @@ test("a node of a visual stands for the part the visual names for it", () => {
   assert.deepEqual(aimed?.anchor, { element: "plot", part: "point:a" });
   assert.equal(aimed?.element, ring);
   // Focus on the plot takes the point the plot stands on, while the plot read as one
-  // element, as the target picker reads it, stays whole.
+  // element, as Select mode reads it, stays whole.
   assert.deepEqual(focusTargetAt(element)?.anchor, {
     element: "plot",
     part: "point:a",

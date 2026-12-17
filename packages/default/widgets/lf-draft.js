@@ -550,7 +550,7 @@ const HostDraft = Mount.makeStream(
     ),
 );
 
-// The toolbar takes presses once the pointer has rested on it, as the composer's Send
+// The toolbar takes presses once the pointer has rested on it, as the anchored comment box's Send
 // does (records/field-frame.js, `ArmSend`), so a press aimed at the words under it
 // reaches them. It hears the pointer over the draft it stands in, which typing hides it
 // over (draft.css), and the words typed there, which put it away until the pointer
@@ -914,7 +914,7 @@ export const Draft = Html.component({
 }).make({
   // An unsent edit the draft store holds opens the editor on it as the draft first
   // draws, so the first `text` the draft holds is already its words: the user typed
-  // them and never got them sent, so they survive as the composer's drafts do.
+  // them and never got them sent, so they survive as the anchored comment box's drafts do.
   init: ($) => {
     const pending = $.props.exhibit
       ? null

@@ -1105,7 +1105,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
             family: cs(panel).fontFamily,
             color: cs(panel).color,
             corner: cs(panel.querySelector('.lf-fp-card')).borderTopLeftRadius,
-            composer: cs(document.querySelector('[part~="comment-box"]')).letterSpacing,
+            anchoredCommentBox: cs(document.querySelector('[part~="comment-box"]')).letterSpacing,
             font: cs(document.querySelector('[part~="comment-box"]'))
                 .getPropertyValue('--lf-font-message').trim().split(' ').at(-1),
             card: cs(document.querySelector('.lf-chrome [part~="card"]'))
@@ -1122,7 +1122,7 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
         "family": "cursive",
         "color": "rgb(1, 2, 3)",
         "corner": "0px",
-        "composer": "3px",
+        "anchoredCommentBox": "3px",
         "font": "monospace",
         "card": "5px",
         "parts": sorted(re.findall(r"^\| `([a-z-]+)` ", section, re.M)),
@@ -1140,7 +1140,7 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
     theme, `--lf-ok-wash` mixes against achromatic lightness so picked controls stay
     green, `ui`'s `--lf-code-inline-bg: none` still reaches the panel, and role tokens
     on `[part~="comment-box"]` also derive `--lf-font-message` and `--lf-r-s` on the
-    inline composer seated inside the panel while keeping the panel's tinted surface."""
+    inline anchored comment box seated inside the panel while keeping the panel's tinted surface."""
     url = serve(
         leaf_page(
             "Tinted panel",
@@ -1213,11 +1213,11 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
 
     select_words(page, "#lede")
     page.keyboard.press("c")
-    inline_composer = page.locator(
+    inline_anchored_comment_box = page.locator(
         '.lf-fp-response [part~="comment-box"][data-lf-presentation="inline"]'
     )
-    expect(inline_composer).to_be_visible()
-    composer_tokens = inline_composer.evaluate("""el => {
+    expect(inline_anchored_comment_box).to_be_visible()
+    anchored_comment_box_tokens = inline_anchored_comment_box.evaluate("""el => {
         const cs = getComputedStyle(el);
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 1;
@@ -1233,10 +1233,14 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
             cardRgb: [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)],
         };
     }""")
-    assert composer_tokens["font"] == "monospace", composer_tokens
-    assert composer_tokens["rSmall"] == "calc(20px / 2)", composer_tokens
-    c_r, c_g, c_b = composer_tokens["cardRgb"]
-    assert c_b > c_r > c_g, composer_tokens
+    assert anchored_comment_box_tokens["font"] == "monospace", (
+        anchored_comment_box_tokens
+    )
+    assert anchored_comment_box_tokens["rSmall"] == "calc(20px / 2)", (
+        anchored_comment_box_tokens
+    )
+    c_r, c_g, c_b = anchored_comment_box_tokens["cardRgb"]
+    assert c_b > c_r > c_g, anchored_comment_box_tokens
 
 
 def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
@@ -1431,7 +1435,7 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     field.click()
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     paste_image(field, pixels)
-    expect(bar.locator(".lf-composer-media img")).to_be_visible()
+    expect(bar.locator(".lf-compose-media img")).to_be_visible()
     content = "\n".join(
         f"Line {n}: the draft shares room with its picture and response choices."
         for n in range(80)
@@ -1463,7 +1467,7 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     resized(page, width, height)
     expect(field).to_be_visible()
     expect(field).to_have_js_property("value", content)
-    expect(bar.locator(".lf-composer-media img")).to_be_visible()
+    expect(bar.locator(".lf-compose-media img")).to_be_visible()
     expect(bar.locator(".lf-react:visible")).to_have_count(6)
 
 
@@ -1522,7 +1526,7 @@ def test_a_zoomed_window_places_floating_surfaces_by_their_held_edges(browser, s
         )
 
 
-@pytest.mark.parametrize("surface", ["card", "composer"])
+@pytest.mark.parametrize("surface", ["card", "anchored-comment-box"])
 def test_a_dropped_surface_keeps_its_box_until_placement_commits(
     browser, serve, surface
 ):

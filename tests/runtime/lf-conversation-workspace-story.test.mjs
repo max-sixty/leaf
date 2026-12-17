@@ -5,7 +5,7 @@ import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { ThreadAction } from "/runtime/threads.js";
 import {
-  ConversationComposer,
+  ConversationBox,
   ConversationWorkspace,
   readerOutlets,
 } from "../../examples/developer/feature-gallery.page/widgets/lf-conversation-workspace.js";
@@ -46,7 +46,7 @@ test("Feed stays selected for a reveal of a message or reply", () =>
 
 test("a refused conversation restores its text unless the user wrote a new draft", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ConversationComposer, {});
+    const story = yield* Story.make(ConversationBox, {});
     const send = () => {
       story.send({ _tag: "TypedConversation", text: "My comment" });
       story

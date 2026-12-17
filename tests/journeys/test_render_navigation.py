@@ -460,7 +460,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert was["onScreen"], "the control needs the card visible to begin with"
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     assert page.evaluate(seen, scroller)["left"] == was["left"], (
         "the page moved under a user who could already see the card"
     )
@@ -482,7 +482,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert 0 < was["visible"] < was["width"] / 4, was
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     now = page.evaluate(seen, scroller)
     assert now == was
     page.close()
@@ -501,7 +501,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     )
     page.keyboard.press("c")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     assert not page.evaluate(seen, scroller)["onScreen"], (
         "the press took the board from where the user scrolled it"
     )
@@ -572,9 +572,9 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
-    reference.locator('[role=option][data-lf-command="target.picker.open"]').click()
+    reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
     rendered(page)
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     expect(page.locator(".lf-live")).not_to_contain_text("type one of")
     page.keyboard.press("a")
     expect(page.locator(".lf-fab-input")).to_be_hidden()
@@ -637,9 +637,9 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.locator("body").focus()
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
-    reference.locator('[role=option][data-lf-command="target.picker.open"]').click()
+    reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
     rendered(page)
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     page.keyboard.press("Escape")
 
 

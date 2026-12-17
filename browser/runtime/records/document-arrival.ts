@@ -1,6 +1,6 @@
 /* Document-arrival precedence: one pure decision for what places the page when a
    document loads, shared by session history, revision continuity, fragment aiming,
-   thread links, waiting-draft recovery and saved-composer recovery.
+   thread links, waiting-draft recovery and saved anchored comment box recovery.
 
    The browser reports how the document arrived through two APIs that spell the same
    three kinds differently: `navigation.activation.navigationType` ("push" | "replace" |
@@ -21,10 +21,10 @@
      it (`restoresSavedView(aimedAt, currentRevision)`); an "Updated to ..." notice is
      shown only when `savedView` came from an earlier revision
      (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
-     arrival—and no saved composer reopened—an element marked with HTML `autofocus`
+     arrival—and no saved anchored comment box reopened—an element marked with HTML `autofocus`
      receives default arrival focus (`landsAutofocus`).
    - Any online arrival where neither an entry record nor a thread URL claims the
-     arrival allows a saved selection composer to reopen (`opensSavedComposer`). */
+     arrival allows a saved anchored comment box to reopen (`opensSavedAnchoredCommentBox`). */
 
 export type NavigationKind = "navigate" | "reload" | "traverse";
 
@@ -45,7 +45,7 @@ type DocumentArrivalInput = {
 
 type DocumentArrival = {
   readonly thread: ThreadArrival;
-  readonly opensSavedComposer: boolean;
+  readonly opensSavedAnchoredCommentBox: boolean;
   readonly aimsFragment: boolean;
   readonly showsUpdatedNotice: (currentRevision: number | null) => boolean;
   readonly restoresSavedView: (
@@ -108,7 +108,7 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
             id: input.threadId,
             besideFragment: input.hasFragmentTarget,
           };
-  const opensSavedComposer =
+  const opensSavedAnchoredCommentBox =
     !input.offline && !activeEntryRecord && thread.kind === "none";
   const aimsFragment = fresh;
   const showsUpdatedNotice = (currentRevision: number | null) =>
@@ -136,7 +136,7 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
 
   return {
     thread,
-    opensSavedComposer,
+    opensSavedAnchoredCommentBox,
     aimsFragment,
     showsUpdatedNotice,
     restoresSavedView,

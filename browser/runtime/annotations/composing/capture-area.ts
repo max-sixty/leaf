@@ -1,4 +1,4 @@
-/* Area capture is a bounded targeting mode. It stands, with its chip in the panel and its
+/* Capture area is a bounded targeting mode. It stands, with its chip in the panel and its
  * overlay, in the task of the press that opens it, so the selector loads with the page;
  * the rasterizer loads on demand (host/page-image.js).
  * Its own pointer/touch listeners claim page input, while the shared page-mode slot
@@ -26,10 +26,10 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 import { createRegionSelector, type RegionSelectorOptions } from "./region-selector.js";
 import type { PressRecords } from "../../dom/press.js";
 
-export function createRegionCapture({
+export function createCaptureArea({
   refreshCrosshair,
   visibleTargets,
-  openComposerWithMedia,
+  openAnchoredCommentBoxWithMedia,
 }: Omit<RegionSelectorOptions, "returnTo"> & {
   refreshCrosshair: () => void;
 }) {
@@ -117,7 +117,7 @@ export function createRegionCapture({
       node !== document.body &&
       !closestAcross(
         node,
-        ".lf-floating-panel, .lf-command-reference, .lf-region-capture",
+        ".lf-floating-panel, .lf-command-reference, .lf-capture-area",
       )
     )
       selector.cancel({ restore: false });
@@ -127,7 +127,7 @@ export function createRegionCapture({
   // a capture stands over whatever the user is in until it attaches or is put away.
   const open = async () => {
     // Nest inside Design mode so capture keeps Design mode's target set and design intent.
-    enterPageMode("region-capture", () => standing.peek()?.cancel({ restore: false }), {
+    enterPageMode("capture-area", () => standing.peek()?.cancel({ restore: false }), {
       nestIn: "design",
     });
     opening.set(true);
@@ -135,27 +135,27 @@ export function createRegionCapture({
     try {
       const selector = createRegionSelector({
         visibleTargets,
-        openComposerWithMedia,
+        openAnchoredCommentBoxWithMedia,
       });
       standing.set(selector);
       document.addEventListener("touchstart", claimTouch, {
         capture: true,
         passive: false,
       });
-      document.documentElement.setAttribute("data-lf-region-capture", "");
+      document.documentElement.setAttribute("data-lf-capture-area", "");
       refreshCrosshair();
       await selector.done;
     } catch (error) {
       standing.peek()?.cancel();
       getService(Errors).raiseError(
-        `Area capture not opened — ${describeFailure(error)}`,
+        `Capture area not opened — ${describeFailure(error)}`,
       );
     } finally {
-      leavePageMode("region-capture");
+      leavePageMode("capture-area");
       document.removeEventListener("touchstart", claimTouch, true);
       standing.set(null);
       opening.set(false);
-      document.documentElement.removeAttribute("data-lf-region-capture");
+      document.documentElement.removeAttribute("data-lf-capture-area");
       refreshCrosshair();
       repaint();
     }
@@ -169,7 +169,7 @@ export function createRegionCapture({
         title: null,
         rows: [
           {
-            command: "capture.region.open",
+            command: "capture.area.open",
             title: "Capture area",
             keys: [],
             touch: { words: "Capture area", group: "annotate", retains: true },
@@ -184,11 +184,11 @@ export function createRegionCapture({
         ? [
             door,
             {
-              scope: "region-capture",
+              scope: "capture-area",
               stands: "over",
               title: "Drag an area to capture",
               claims: "all",
-              mode: { says: "Capture", exit: "capture.region.cancel" },
+              mode: { says: "Capture", exit: "capture.area.cancel" },
               rows: selector.keys(get),
             },
           ]
@@ -196,7 +196,7 @@ export function createRegionCapture({
     }).pipe(Atom.withEquality(Equal.equals)),
     (row, _scope, binding) => {
       if (row.does !== "runs") return;
-      if (row.command === "capture.region.open") void open();
+      if (row.command === "capture.area.open") void open();
       else standing.peek()?.press(row.command, binding ?? row.keys[0] ?? "");
       sayRan(row, binding);
     },

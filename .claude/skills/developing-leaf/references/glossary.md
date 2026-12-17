@@ -101,7 +101,7 @@ Name an update's kind when it is known: a **comment**, **reply**, **choice**, or
 worker's news is a **report**, and the agent's interim thread message is a **progress
 message**. Update counts don't include revisions. When the kind is known, say **answer**
 or **reply** rather than *response*; On *agent* lists an update's task a reply answers
-as **Reply** and a page press's as **Answer**. Undo keeps its name regardless of which widget action it
+as **Reply**, and the task a press on a page widget opens as **Answer**. Undo keeps its name regardless of which widget action it
 takes back.
 
 **Not on this page right now** means no agent session holds the page, in the panel's
@@ -125,7 +125,7 @@ records' standing.
 | **Message question** | A question an agent message asks in words; id `message:<id>` of the message that first asked it | `question` on a `comment` or `reply` | `source.kind: "message"` | `--question [ID]`, which declares the user's move; an ID asks one again | **Reply** | |
 | **Task** | What the agent owes: work an update of the user's or the agent's own promise opened, under the id of the event that opened it, which `leaf task` acts on | `start`, `task_status` | `tasks`, `Task`; a row's `kind: "task"` | `leaf task`, `tasks` in `page state` | **On Claude** | *obligation*, *to-do*, *owed update*, *owed page action*, *item* |
 | **Update's task** | A task an update the user handed over opened; id the update's event id. The answer to the update settles it | the user's event | `source.kind: "update"` | `thread reply <answer.ref>` | **Reply** | *owed update*, *`update:`* |
-| **Page press** | A user's action on a page widget that answers its question; the task it opens is settled by `done` rather than a reply | `action`; `task_status` with `done` | `answer.kind: "status"` | `task status PAGE ID done` | **Answer** | *owed page action*, *owed page update* |
+| **Press on a page widget** | A user's action on a page widget that answers its question; the task it opens is settled by `done` rather than a reply | `action`; `task_status` with `done` | `answer.kind: "status"` | `task status PAGE ID done` | **Answer** | *owed page action*, *owed page update* |
 | **Promise** | A task the agent opened of its own accord, owed until it ends | `task`; a `reply`'s `task` | `source.kind: "promise"` | `task create`, `--task TITLE` | **Still to do**, **Later**, **Waiting on …** | *to-do*, *`todo`* |
 | **Answers owed** | The answers the agent owes on its open update tasks, each with the operation that gives it | | `activity.answers` | `activity.answers` in `page state` | | *`activity.obligations`* |
 | **On list** | On Me, the open questions on the user and the tasks handed back to them, or On *agent*, the agent's open tasks | | `on_lists.on_user`, `on_lists.on_agent` | `on_user`, `on_agent` | **On Me**, **On Claude** | *queue*, *`queues`*, *Tasks* |

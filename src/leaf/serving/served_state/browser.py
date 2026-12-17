@@ -151,7 +151,7 @@ def browser_state(
             {**record, "answered": answered(record)}
             for record in viewed.questions["all"]
         ]
-        tasks = [{**record, "answered": answered(record)} for record in work.records]
+        tasks = [{**record, "answered": answered(record)} for record in work.tasks]
         records = [*questions, *tasks]
         _apply_thread_leading(records, thread["threads"], threads, workflows)
         documents[revision] = reading
@@ -184,7 +184,7 @@ def browser_state(
             else []
         ),
         "views": views,
-        "plan": durable.plan(work.records),
+        "plan": durable.plan(work.tasks),
         "thread_memberships": {
             identity: threads
             for identity, threads in thread_memberships(

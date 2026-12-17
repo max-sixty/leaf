@@ -64,7 +64,7 @@ export { langForPath } from "./state/registry.js";
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
 export { readPageSource } from "./state/page-source.js";
-// `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
+// `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or a
 // question, preserving safe inline markup (`lib/inline.js`).
 export { nameOf } from "./panel/names.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a

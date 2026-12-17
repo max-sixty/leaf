@@ -23,7 +23,7 @@
    questions as the margin does: here, `readThreads(get, document.body)` (each thread's
    `id`, `title`, `resolved`, `unread` and `leading.next_actor`, and `places`) and
    `OpenThread`; in widget-api.js, `readWork(get, document.body)` (`user` and
-   `places`) and `frameFor`; in effect-widget.js, `Navigate` to an
+   `places`) and `frameFor`; in effect-widget.js, `Navigate` to a
    question. Leaf adds no name that only a fuller margin would need, such as a
    thread's words as live Ranges or a key that puts a package widget on every page,
    until someone builds a package that draws a fuller margin. */

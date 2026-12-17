@@ -1,5 +1,5 @@
 /* What a widget says of its question: whether a gesture of it leaves the question
-   answered (`widgetAnswered`), the word the gesture carries to the log, and the words an
+   answered (`widgetAnswered`), the word the gesture carries to the log, and the words a
    question's canonical answer is shown in. The wording is presentation only:
    membership, typed values and completion come from the application publication.
    A widget family formats answerWords(value, element, state, get); prose uses its typed text

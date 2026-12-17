@@ -7,7 +7,7 @@
    step Escape takes at the page's place (dom/keyboard/key-reading.ts, `PLACES`), after
    every surface, mode and selection standing beside it has had its turn.
 
-   That step depends on where the user is, one at a time: letting go of a thread, an
+   That step depends on where the user is, one at a time: letting go of a thread, a
    question or a control of the page's, which waits for the page's own listeners
    (`last`), since a popup of the page's may close on the same Escape and keep focus on its
    trigger; back to the page from Leaf's chrome; and, in a live sample or an embedded page

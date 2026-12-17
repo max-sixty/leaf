@@ -107,7 +107,7 @@ def cmd_show(page_dir: Path, item: str) -> dict:
     """The same standing the page shows, for an update's task or a promise, even one
     opened in a reply."""
     # A transaction would require write access and could finish an activation.
-    for record in read_work(page_dir, read_events(page_dir)).records:
+    for record in read_work(page_dir, read_events(page_dir)).tasks:
         if record["id"] == item:
             return record
     raise Rejected([Finding("unknown-task", values={"task": item})])

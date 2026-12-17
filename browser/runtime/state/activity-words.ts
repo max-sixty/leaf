@@ -216,7 +216,7 @@ function statusWords({
         saved,
       ],
     ];
-  // Away is only worth a nudge once an owed update is stranded, which makes the
+  // Away is only worth a nudge once an update's task is stranded, which makes the
   // page's next move the user's (`activity.py`): the session's next turn picks up
   // whatever it finds, and Leaf messages a harness it can reach once it has seen the
   // turn end.

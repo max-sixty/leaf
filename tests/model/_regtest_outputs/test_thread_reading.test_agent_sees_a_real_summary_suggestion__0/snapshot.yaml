@@ -1,7 +1,7 @@
 # The summary hint from real thread events and the delivery an explicit wait prints.
 
 delivery:
-  format: leaf-delivery/79
+  format: leaf-delivery/80
   id: <delivery>
   created_at: <time>
   ack: required
@@ -75,8 +75,8 @@ delivery:
           reply.md`: what changed and where it shows, in a sentence or two (or answer
           at once if no work is needed). The reply checks your saved source and
           activates it before posting. The declaration says whose turn your answer
-          leaves, which completing what was asked doesn't settle. `--question`
-          when it is the user's (a decision, something to try or review before deciding,
+          leaves, which completing what was asked doesn't settle. `--question` when
+          it is the user's (a decision, something to try or review before deciding,
           or an answer or permission) — puts the reply on On Me even where the decision
           itself is already there. When choices are listable, put them in an asking
           widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per

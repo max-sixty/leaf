@@ -615,7 +615,7 @@ export function createOnListWalk({
   // thread asks them (`questionAsked`, records/current-target.js), else the innermost of the
   // list's questions holding their place, as `questionHolding` reads questions,
   // or the innermost widget an action was handed back on, in page order the last that holds
-  // them. A thread drawn beside their place, such as the card a thread about an
+  // them. A thread drawn beside their place, such as the card a thread about a
   // question opens, is not one they are in, so a thread stop of its own is the next
   // one along from the question, and from the thread's target the press arrives at
   // it. `origin` names the user's place unless a walk supplies its own starting point;
@@ -753,10 +753,10 @@ export function createOnListWalk({
     if (!stops.list.length) return null;
     const origin = currentLocationOrigin();
     const current = currentLocationStop(stops, origin);
-    const onObligation =
+    const onQuestion =
       Boolean(origin && questionIn(readAtom, origin.node)) &&
       (!region || Boolean(origin?.place && under(origin.place, region)));
-    if (!current && !onObligation && !walkCursorHolds("queue")) return null;
+    if (!current && !onQuestion && !walkCursorHolds("queue")) return null;
     const index = current
       ? stops.list.findIndex((stop) => stop.key === current.key)
       : -1;
@@ -794,7 +794,7 @@ export function createOnListWalk({
       stops: list,
       identity: (stop) => stop.key,
       ...(explicitOrigin ? { origin: explicitOrigin } : {}),
-      // Standing in a stop is not being where its arrival puts the user, as on an
+      // Standing in a stop is not being where its arrival puts the user, as on a
       // question's Done, or in the panel holding the stop's place, so even the only
       // stop is arrived at again rather than stayed on.
       resolveSettled: (origin) => ({

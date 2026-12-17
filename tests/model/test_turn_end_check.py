@@ -306,7 +306,7 @@ def test_an_ask_quoting_a_sentence_round_a_gloss_from_the_fork_s_text_places(
 def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, capsys):
     """Where the fork's message holds a choice of the answers the agent's reply
     offered, as `threads.md` has the agent ask ("Ask for a pick"), Leaf posts it as
-    the agent's command would, so the choice draws and asks in place of an
+    the agent's command would, so the choice draws and asks in place of a
     question: it waits on the user On Me until they pick, and a reply in words
     doesn't answer it. The agent hears the choice it now owns, and the next fork sees
     it On Me."""
@@ -639,7 +639,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     # What it asks follows the guidance the agent reads, each paragraph sent whole.
     rule, *rest = instructions_model.guidance(turn_end_check_model.GUIDANCE)
     assert rule.startswith("The user's **On Me** list holds everything waiting on them")
-    assert rule.endswith("is not a question.")
+    assert rule.endswith("doesn't belong there.")
     assert f"## Leaf's guidance for asking\n\n{rule}\n\n" in prompt
     assert all(paragraph in prompt for paragraph in rest)
     # How a message reads is the writer's to follow, not the fork's.

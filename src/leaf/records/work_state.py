@@ -22,14 +22,15 @@ from leaf.records.work_reading import WorkReading, page_work
 
 
 class WorkState(NamedTuple):
-    """`records` are the tasks, which only the page's log and claim decide,
-    standing as `activity` reads them: each update's, and each promise, open or
-    ended. A view adds the questions its own document and frozen threads ask."""
+    """`tasks` are what only the page's log and claim decide, standing as `activity`
+    reads them: each update's task, and each promise, open or ended. A view adds the
+    questions its own document and frozen threads ask. `answers` are the answers the
+    agent owes on the open update tasks (`activity.canonical_activity`)."""
 
     durable: WorkReading
     activity: dict
     workflows: list[dict]
-    records: list[dict]
+    tasks: list[dict]
     presence: dict
     # The claimant's turn as activity reads it (`activity.claimant_turn`), used to
     # check whether saved source edits have been handed over (`activity.source_handed_over`).

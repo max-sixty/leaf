@@ -8,7 +8,7 @@
    A presentation can represent its source target in authored flow or chrome, as its
    owner declares with `declareSide`: a margin cluster or thread card, a details shelf's
    note, a floating panel's thread target, or an On card's question. A control inside
-   such a presentation resolves through that declaration unless it belongs to an
+   such a presentation resolves through that declaration unless it belongs to a
    question of its own. Unclaimed chrome, including the panel's row, menu and lists,
    has no page target; a comment from there addresses the whole page.
 
@@ -203,7 +203,7 @@ export const questionIn = (get: AtomRead, node: Node | null | undefined) =>
 
 // The question a thread asks the user at `node`, where `node` is in a view of the thread
 // outside any question drawn there: the first still open of those drawn in the agent's
-// latest message in it. A thread and the question it asks are one target, as an
+// latest message in it. A thread and the question it asks are one target, as a
 // question and the thread about it are, and the question comes before the question
 // the thread is about: it is what the thread asks of the user now, drawn where they are
 // reading, while the question stands on the page, where they answer it. A message

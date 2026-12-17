@@ -107,7 +107,7 @@ export function createQuestionView({
     item
       ? questionPlace(item, (get ?? readAtom)(workAtom), scope, get).node
       : null;
-  const hasObligation = (items: readonly Item[], candidate: Item | null) =>
+  const hasRecord = (items: readonly Item[], candidate: Item | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
     new Set(readWork(readAtom).unanswered.map(({ id }) => id));
@@ -337,7 +337,7 @@ export function createQuestionView({
   }
 
   // The user's current location on a question, said in terms a replaced document can still answer.
-  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but an
+  // Focus on an unnamed control does not cross a document replacement (records/carry.js), but a
   // question is not unnamed. Its id is a declared identity that the inventory, the On
   // panel's rows, and the walk already resolve against whichever document is current,
   // so a user working a question when a revision lands is put back on the same question rather
@@ -453,7 +453,7 @@ export function createQuestionView({
     from: Element | null = null,
   ) {
     const mayArrive = retainUserIntent({
-      available: () => hasObligation(readWork(readAtom).all, next),
+      available: () => hasRecord(readWork(readAtom).all, next),
     });
     // Materializing a question can yield before its destination opens a narrowed thread.
     // The arrival is this walk's deferred invocation; its returned tail is separate.

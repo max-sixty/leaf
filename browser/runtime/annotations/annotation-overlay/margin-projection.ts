@@ -23,7 +23,7 @@
    A card accompanies the page target the user arrives at (records/current-target.js,
    `arrivalOf`), a question included: `m` lands
    on a question and its discussion opens beside it, clear of its options. Keeping the card
-   shut while the user works a question was tried and rejected, since the user walks to an
+   shut while the user works a question was tried and rejected, since the user walks to a
    question to read its discussion with it. followCurrentLocation and the
    shared keyboard ladder decide when that relationship ends. It is margin chrome:
    target, cluster and card are one place. Being elsewhere on the page, releasing the target,

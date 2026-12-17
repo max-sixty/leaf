@@ -5186,7 +5186,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "--title",
         "Merge the release",
         "--status",
-        "on-hold",
+        "on_hold",
         "--text",
         "its review",
     )

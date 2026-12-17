@@ -1,4 +1,4 @@
-/* The questions the page holds or a region of it holds, the mechanical placement of an
+/* The questions the page holds or a region of it holds, the mechanical placement of a
    question in the current document, and the one rule for which questions a region
    holds.
 

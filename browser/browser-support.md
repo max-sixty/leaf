@@ -999,7 +999,7 @@ handler and an `overflow-anchor: none` animation cancelled in it, as Leaf's
 `holdBox` does. PageDown with no glide passed too. On Linux the bare page passed every copy, and
 Leaf's cases passed 48 of 48 even under `--cpu-throttle 8`.
 
-In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to an
+In Leaf, PageDown pressed while a walk glides, `t` to a thread card or `m` to a
 question, lands the glide (dom/scrolling.ts, `landForKey`) and leaves the key to
 the browser. On that runner
 Chromium dropped the step in 3 to 10 of 108 such presses in each dispatch. The

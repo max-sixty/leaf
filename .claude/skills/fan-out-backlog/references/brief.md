@@ -47,14 +47,9 @@ The other agents and Max's own sessions share this Mac (18 cores).
 
 - Choose a `-k` selection from what your change can affect, not from your new
   test's name: grep `tests/` for the selectors, attributes, widget names and
-  viewport widths you changed, and include every test that reads them. A narrow
-  `-k` has let red tests through review before. Confirm the selection actually
-  ran the tests you meant (the count in pytest's summary).
-- Run only the tests that cover what you change: named test files or `-k` selections,
-  plus `pnpm run test:runtime` when you touch `browser/runtime` and `pnpm run check`
-  when you touch `browser/types/`, `worker/src/`, or the bundle lock. Never run
-  `uv run pytest tests`, a whole browser test directory, `--run-main`,
-  `--run-nightly`, `tests/browser` or `tests/journeys` as a whole.
+  viewport widths you changed, and include every test that reads them. Confirm the
+  selection actually ran the tests you meant (the count in pytest's summary).
+- Run only the checks `tests/AGENTS.md` selects for what you change.
 - Before a browser test run or probe batch, read `sysctl -n vm.loadavg`. If the
   one-minute load is above 36, wait a minute and check again (at most 10 minutes),
   then run anyway with `-n 2` or less. Don't use `taskpolicy -b` for browser tests:

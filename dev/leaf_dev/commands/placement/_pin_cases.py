@@ -510,7 +510,7 @@ READING = """async (anchors) => {
   };
   const boxes = (el, rects) => [...rects].map((r) => clipped(el, r)).filter(Boolean);
   const quoted = QUOTE_RANGE;
-  const target = document.getElementById(anchors[0].section);
+  const target = document.getElementById(anchors[0].element);
   const box = target.closest('.pin-case');
   // Near the window's top, with room above the case for a pin seated over it; a case taller
   // than the window is scrolled to its first passage instead, mid-window.

@@ -84,6 +84,7 @@ lf-sample {
   display: table;
   table-layout: fixed;
   width: 100%;
+  align-self: start;
   box-sizing: border-box;
   margin: 18px 0;
   padding-left: var(--lf-sp-4);

@@ -7,24 +7,21 @@
  * what the judge's call cost.
  */
 import { JUDGE_MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask } from "../../dev/leaf_dev/claude_ask.mjs";
+import { ask, evalJudgeHarness } from "../../dev/leaf_dev/ask.mjs";
 
 const SYSTEM =
   "You grade one answer against a rubric. Read the situation, the answer and the rubric. Reply with exactly one line: PASS or FAIL, then a dash and at most 15 words of reason. Grade what the answer does, not how well it argues.";
 
 export default async function grade(output, context) {
   const { text, ask: question } = context.vars;
+  const harness = evalJudgeHarness();
   const verdict = await ask({
-    model: JUDGE_MODELS["claude-code"],
+    harness,
+    model: JUDGE_MODELS[harness],
     system: SYSTEM,
-    content: [
-      {
-        type: "text",
-        text: `Situation:\n${text}\n\nQuestion: ${question}\n\nAnswer:\n${output}\n\nRubric: ${context.test.metadata.rubric}`,
-      },
-    ],
+    prompt: `Situation:\n${text}\n\nQuestion: ${question}\n\nAnswer:\n${output}\n\nRubric: ${context.test.metadata.rubric}`,
   });
-  const reason = verdict.text.trim();
+  const reason = verdict.output.trim();
   // The judge sometimes wraps its verdict in Markdown, as `**PASS**`.
   const pass = reason
     .replace(/^[^A-Za-z]+/, "")

@@ -1669,7 +1669,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 token=None,
                 data=json.dumps(
                     {
-                        "session": "a" * 32,
+                        "tab": "a" * 32,
                         "entries": [browser_observation("checkpoint")],
                     }
                 ).encode(),
@@ -1684,7 +1684,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 .read_text()
                 .splitlines(),
             )
-            if row.get("session") == "a" * 32
+            if row.get("tab") == "a" * 32
         )
         assert routed_trace["page"] == first.removeprefix(origin)
         assert fetch(origin + "/api/state", token=None)[0] == 401
@@ -1697,7 +1697,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 token=None,
                 data=json.dumps(
                     {
-                        "session": "b" * 32,
+                        "tab": "b" * 32,
                         "entries": [browser_observation("checkpoint")],
                     }
                 ).encode(),
@@ -1733,7 +1733,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 .read_text()
                 .splitlines(),
             )
-            if row.get("session") == "b" * 32
+            if row.get("tab") == "b" * 32
         )
         assert (
             nested_trace["page"]

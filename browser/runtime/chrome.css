@@ -27,7 +27,7 @@
    A page's bounded block pads nothing at its sides, so it cuts a ring there
    (tokens.css, "Where it stands").
 
-   The comment box (`.lf-fab-bar`): its field (`.lf-response-control`) and every
+   The comment box (`.lf-anchored-comment-box`): its field (`.lf-response-control`) and every
    choice (the response face, controls.css) stand on one baseline with one type,
    border, corner and elevation; the bar keeps its DOM owner and accessible name while
    its contents change. */
@@ -333,7 +333,7 @@ html[data-lf-draw-mode] {
      room the card's transcript keeps above its turns (`--lf-card-line`, surfaces.css),
      and the first message's head row and the gap under it, and below it the last
      message's half-gap and the card's reply row less that padding. */
-  :is(.lf-fab-bar, .lf-margin-preview) {
+  :is(.lf-anchored-comment-box, .lf-margin-preview) {
     --lf-comment-frame-top: calc(
       var(--lf-card-line) + var(--lf-msg-head-height) + var(--lf-msg-body-gap)
     );

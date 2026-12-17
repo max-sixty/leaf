@@ -251,7 +251,7 @@ def comment_on_passage(
             if not window.touch:
                 view.dispatch_event("body", "mouseup")
             press(view.locator('.lf-fp-field leaf-text[data-lf-says="selection"]'))
-            box = view.locator(".lf-anchored-comment-box leaf-text")
+            box = view.locator(".lf-anchored-comment-box-draft leaf-text")
         else:
             box = view.locator(".lf-fp-field leaf-text")
             press(box)

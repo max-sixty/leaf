@@ -701,7 +701,7 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
     expect(field).to_be_visible()
     field.click()
     rendered(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     before = (bar.bounding_box(), field.bounding_box())
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
 
@@ -711,7 +711,7 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
     paste_image(field, pixels, count=pasted)
 
     expect(field).to_have_js_property("value", "")
-    shelf = page.locator(".lf-fab-bar .lf-compose-media")
+    shelf = page.locator(".lf-anchored-comment-box .lf-compose-media")
     expect(shelf.locator("img")).to_have_count(pasted)
     rendered(page)
     assert (bar.bounding_box(), field.bounding_box()) == before
@@ -740,7 +740,7 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
         "buttons => buttons.map(button => button.getAttribute('aria-label'))"
     ) == [f"View image, {n} of {kept}" for n in range(1, kept + 1)]
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     page.locator("#p1").click(click_count=3)
     expect(field).to_be_visible()
     field.click()
@@ -762,7 +762,7 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
     assert (
         sent["text"].splitlines() == "\n\n".join([image_markdown] * kept).splitlines()
     )
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
 @pytest.mark.parametrize(
@@ -807,17 +807,19 @@ def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
     remove = page.get_by_role("button", name="Remove image", exact=True)
     expect(remove).to_be_visible()
     rendered(page)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(f"^{placement}")
     )
-    box = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
+    box = page.locator(".lf-anchored-comment-box .lf-compose-field").bounding_box()
     mark = remove.bounding_box()
     x = mark["x"] + mark["width"] / 2
     y = box["y"] + box["height"] - 3 if placement == "bottom" else box["y"] + 3
     assert box["x"] < x < box["x"] + box["width"], (box, mark)
     page.touchscreen.tap(x, y)
     rendered(page)
-    expect(page.locator(".lf-fab-bar .lf-compose-media img")).to_have_count(1)
+    expect(
+        page.locator(".lf-anchored-comment-box .lf-compose-media img")
+    ).to_have_count(1)
     expect(field).to_be_focused()
 
 
@@ -842,7 +844,7 @@ def test_a_box_held_at_the_window_s_top_hangs_its_pictures_inside_the_window(
         field.click()
         paste_image(field, solid_png(240, 160, (64, 64, 64)))
     assert page.evaluate("scrollY") == 0
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", "top-start")
     shelf = bar.locator(".lf-compose-media")
     controls = shelf.get_by_role("button")
@@ -1081,7 +1083,7 @@ def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):
           { subject: document.querySelector('.lf-fab-input')
               .closest('[data-lf-draft]').dataset.lfDraft })"""
     )
-    cover = page.locator(".lf-fab-bar .lf-compose-error")
+    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_be_visible()
     page.keyboard.press("Escape")
     expect(box).to_be_hidden()
@@ -1142,7 +1144,7 @@ def test_capture_area_anchors_the_page_as_it_stands_at_confirmation(
         page.mouse.up()
     expect(surface).to_be_hidden()
     expect(page.locator(".lf-compose-media-item img")).to_be_visible()
-    field = page.locator(".lf-fab-bar leaf-text")
+    field = page.locator(".lf-anchored-comment-box leaf-text")
     expect(field).to_be_focused()
     with sending(page, "the capture of the current page target"):
         field.press("ControlOrMeta+Enter")

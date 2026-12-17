@@ -1616,7 +1616,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     page.keyboard.type(code)
     expect(quote).to_have_text("\u00a7 chart \u00b7 x axis, week")
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     aimed = page.locator("[data-lf-aimed]")
     for shown, words, visual in (
         (
@@ -1685,7 +1685,7 @@ def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, s
     expect(page.locator(PREVIEW)).to_be_hidden()
     expect(chart.locator(".lf-chart-at")).to_be_hidden()
     page.keyboard.press("c")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(quote).not_to_have_text(re.compile("week"))
 
 
@@ -1864,7 +1864,7 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, s
     page = open_page(browser, url)
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
-    anchored_comment_box = page.locator(".lf-anchored-comment-box")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     quote = page.locator("#lf-anchored-comment-box-quote")
     page.locator("#before").focus()
     page.keyboard.press("Tab")
@@ -1945,10 +1945,10 @@ def test_leaving_a_pointed_comment_hands_focus_to_its_point(browser, serve):
     page.keyboard.down("Alt")
     page.mouse.click(x, y)
     page.keyboard.up("Alt")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.mouse.move(2, 2)
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect(chart).to_be_focused()
     _stands_on(page, chart, "week 3", 2)
 
@@ -2014,7 +2014,7 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
         ".lf-thread-reply leaf-text"
     )
     expect(reply).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
 def _c_title_names_the_thread(page, on_thread):
@@ -2088,7 +2088,7 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
     _c_title_names_the_thread(page, True)
     page.keyboard.press("c")
     expect(page.locator(".lf-page-thread .lf-thread-reply leaf-text")).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
 def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):

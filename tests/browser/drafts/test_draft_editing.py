@@ -113,7 +113,7 @@ def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
     editor = page.locator("#draft-ops leaf-text")
     expect(editor).to_have_count(0)
     assert page.evaluate("() => getSelection().toString().trim()") == "migration"
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
 
     pencil = draft_control(page, "edit", "draft-ops")
     pencil.click()

@@ -54,7 +54,7 @@ def test_response_reaction_controls_wait_for_history(browser, serve, route):
     holding(page, held, 1, "the first private-state read")
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     select_words(page, "#said")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
     expect(page.locator(".lf-fab-input")).to_be_focused()
     page.keyboard.press("Tab")

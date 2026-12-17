@@ -639,7 +639,7 @@ def test_a_seat_s_boxes_break_their_lines_where_their_messages_will(
         page.locator("#patch").get_by_role(
             "button", name="Comment on app.py · new line 1", exact=True
         ).click()
-        field = page.locator("#patch .lf-fab-bar leaf-text")
+        field = page.locator("#patch .lf-anchored-comment-box leaf-text")
     else:
         field = page.locator(
             f'#patch .lf-page-thread[data-lf-thread="{root}"]'
@@ -1422,14 +1422,14 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
             """<style>
               div.lf-chrome { position:fixed; inset:0; width:auto; height:auto;
                 pointer-events:none; transform:scale(1.2); transform-origin:0 0; }
-              .lf-fab-bar, .lf-margin-preview { zoom:1.2; }
+              .lf-anchored-comment-box, .lf-margin-preview { zoom:1.2; }
             </style></head>""",
         )
     page = open_page(browser, serve(source))
     width, height = (315, 450) if scaled else (390, 300)
     resized(page, width, height)
     page.locator("#p1").click(click_count=3)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-fab-input")
     expect(field).to_be_visible()
     field.click()
@@ -1546,7 +1546,7 @@ def test_a_dropped_surface_keeps_its_box_until_placement_commits(
     else:
         select_words(page, "#how-cap")
         page.keyboard.press("c")
-        holder = page.locator(".lf-fab-bar")
+        holder = page.locator(".lf-anchored-comment-box")
         expect(holder.locator(".lf-fab-input")).to_be_focused()
     grip = holder.locator(":scope > .lf-surface-grip")
     box = grip.bounding_box()
@@ -1651,7 +1651,7 @@ def test_a_zoomed_floating_draft_and_sent_comment_fit_a_narrow_window(browser, s
     one_frame(page)
     page.locator("#p1").click(click_count=3)
     page.keyboard.press("c")
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-fab-input")
     expect(field).to_be_focused()
     content = "better; is there a way of shortening? or maybe we just remove it??"
@@ -1690,7 +1690,7 @@ def test_a_scaled_floating_draft_keeps_its_room_when_its_passage_scrolls_away(
 ):
     """A scaled draft keeps its allocation and native editor until Resume reveals it."""
     page = open_page(browser, serve(LONG_PAGE))
-    page.locator(".lf-fab-bar").evaluate(
+    page.locator(".lf-anchored-comment-box").evaluate(
         """bar => {
           const holder = document.createElement('div');
           holder.style.cssText = 'position:fixed;inset:0;pointer-events:none;'
@@ -1701,7 +1701,7 @@ def test_a_scaled_floating_draft_keeps_its_room_when_its_passage_scrolls_away(
     )
     resized(page, 390, 620)
     page.locator("#p1").click(click_count=3)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-fab-input")
     expect(field).to_be_visible()
     field.click()

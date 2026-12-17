@@ -81,7 +81,10 @@ COMMENT_BOXES = {
         "box": ".lf-margin-preview",
         "ring": ".lf-margin-preview-card",
     },
-    "comment": {"box": ".lf-fab-bar", "ring": ".lf-fab-bar .lf-compose-field"},
+    "comment": {
+        "box": ".lf-anchored-comment-box",
+        "ring": ".lf-anchored-comment-box .lf-compose-field",
+    },
     "panel": {"box": ".lf-floating-panel", "ring": ".lf-fp-card"},
 }
 

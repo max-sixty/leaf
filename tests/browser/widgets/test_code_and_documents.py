@@ -151,12 +151,15 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 
     preview.click()
     document.get_by_role("cell", name="Outcome").click(modifiers=["Alt"])
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "Is this row ready?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "Is this row ready?"
+    )
     with sending(page, "the comment on the row"):
         page.keyboard.press("ControlOrMeta+Enter")
     document.get_by_role("columnheader", name="Name").click(modifiers=["Alt"])
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"), "Is this whole table right?"
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Is this whole table right?",
     )
     with sending(page, "the comment on the table"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -196,7 +199,7 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     row.scroll_into_view_if_needed()
     rendered(page)
     row.get_by_role("cell").first.click(modifiers=["Alt"])
-    field = page.locator(".lf-anchored-comment-box leaf-text")
+    field = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(field).to_be_focused()
     rendered(page)
     at, box = row.bounding_box(), field.bounding_box()
@@ -287,7 +290,7 @@ def test_a_picture_in_a_markdown_preview_is_a_target_named_by_its_path(browser, 
     for name in ("A chart", "The same chart"):
         page.locator("#document").get_by_role("img", name=name).click(modifiers=["Alt"])
         write(
-            page.locator(".lf-anchored-comment-box leaf-text"),
+            page.locator(".lf-anchored-comment-box-draft leaf-text"),
             f"Is {name.lower()} right?",
         )
         with sending(page, f"the comment on {name.lower()}"):
@@ -521,7 +524,8 @@ def test_travel_to_a_comment_past_a_document_s_bound_scrolls_to_it(browser, serv
     words.scroll_into_view_if_needed()
     select_words(page, "#rules p:nth-of-type(38)")
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"), "Does this one still hold?"
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Does this one still hold?",
     )
     with sending(page, "the comment on a late paragraph"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -1619,7 +1623,7 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     assert captured["anchor"]["source"] == "html-text"
     assert captured["anchor"]["datum"] == "source"
     page.keyboard.press("c")
-    anchored_comment_box = page.locator(".lf-anchored-comment-box leaf-text")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(anchored_comment_box).to_be_focused()
     write(anchored_comment_box, "Comment captured while the preview loads.")
     held[0].fulfill(

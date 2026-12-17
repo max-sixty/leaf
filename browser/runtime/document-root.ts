@@ -111,7 +111,10 @@ import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, annotationMode, runtime } from "./state/context.js";
-import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
+import {
+  AnchoredCommentBox,
+  CommentSeat,
+} from "./annotations/composing/anchored-comment-box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -311,12 +314,12 @@ export const ChromeRoot = Html.component({
       .onMount(KeepChromeKeys())
       .children(
         // The comment box floats over the page beside its target while no widget's
-        // outlet draws it (annotations/composing/comment-bar.js); a page that draws its
+        // outlet draws it (annotations/composing/anchored-comment-box.js); a page that draws its
         // own annotations stands it in the floating panel's row instead. It stands
         // ahead of the imperative chrome, as the box Tab leaves for the page behind it
         // and the panel after it.
         h.reads.comment === "floating"
-          ? CommentBar(h, { key: "comment", props: { surface: "floating" } })
+          ? AnchoredCommentBox(h, { key: "comment", props: { surface: "floating" } })
           : null,
         // The margin's chrome, its thread card, which the overlay draws on a page whose
         // annotations it presents (annotations/margin-chrome.js), ahead of the

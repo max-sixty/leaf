@@ -175,4 +175,4 @@ def test_a_framed_page_moves_nobody_until_the_user_enters_it(browser, serve):
     assert not embedded.evaluate("document.hasFocus()")
 
     embedded.locator("#passage").click(modifiers=["Alt"])
-    expect(embedded.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
+    expect(embedded.locator(".lf-anchored-comment-box-draft leaf-text")).to_be_focused()

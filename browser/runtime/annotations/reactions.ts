@@ -33,7 +33,7 @@
    or returns focus: those belong to the gesture that has already ended.
 
    The bar draws its chips from the reactions in force on its target
-   (composing/comment-bar.js, `barChoices`) once boot offers them (`buildReactBar`), and a press of one
+   (composing/anchored-comment-box.js, `barChoices`) once boot offers them (`buildReactBar`), and a press of one
    reacts there (`reactOnBar`). Boot constructs the reaction controller with
    auxiliary-surface and anchored comment box capabilities. mount installs the mode teardown
    listeners after composition. */
@@ -48,7 +48,7 @@ import {
   anchoredCommentBoxOpen,
   marginRaise,
   reactionCommands,
-} from "./composing/comment-bar.js";
+} from "./composing/anchored-comment-box.js";
 import { pageSelection, selectsPageWords } from "./composing/capture.js";
 
 import { elementById } from "../readings/passages.js";
@@ -140,7 +140,7 @@ export function createReactionController({
   let marginAnchor: Anchor | null = null;
   const marginReactionKey = (emoji: string, ordinal: number) =>
     `reaction:${String(ordinal).padStart(4, "0")}:${emoji}`;
-  // The page offers its reactions in the bar once it can post them (composing/comment-bar.js).
+  // The page offers its reactions in the bar once it can post them (composing/anchored-comment-box.js).
   function buildReactBar(commands: ReactionCommands) {
     reactionCommands.set(commands);
     syncResponseOptions();

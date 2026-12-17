@@ -321,7 +321,10 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     page.evaluate("() => getSelection().removeAllRanges()")
     lines.nth(2).click(modifiers=["Alt"])
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "Review this added call.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Review this added call.",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     expect(first_thread_head(page, serve.page_dir)).to_have_text(

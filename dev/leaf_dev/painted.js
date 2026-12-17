@@ -81,7 +81,9 @@
     // The comment box open in `host` with the caret in it, as once a diff line's
     // comment control opens it.
     anchoredCommentBox: (host) => {
-      const bar = document.getElementById(host)?.querySelector(".lf-fab-bar");
+      const bar = document
+        .getElementById(host)
+        ?.querySelector(".lf-anchored-comment-box");
       return shown(bar) && bar.contains(document.activeElement);
     },
     card: ({ card, to }) => {

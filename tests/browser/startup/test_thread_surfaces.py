@@ -710,7 +710,7 @@ export default defineWidget('lf-test-seat', MoveSeat);
     )
     assert (
         page.evaluate(
-            "document.querySelector('.lf-fab-bar').closest('[data-seat]').dataset.seat"
+            "document.querySelector('.lf-anchored-comment-box').closest('[data-seat]').dataset.seat"
         )
         == "a"
     )
@@ -726,7 +726,7 @@ export default defineWidget('lf-test-seat', MoveSeat);
     )
     assert (
         page.evaluate(
-            "document.querySelector('.lf-fab-bar').closest('[data-seat]').dataset.seat"
+            "document.querySelector('.lf-anchored-comment-box').closest('[data-seat]').dataset.seat"
         )
         == "b"
     )

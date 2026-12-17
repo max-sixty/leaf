@@ -75,7 +75,7 @@ def test_typing_moves_the_comment_box_and_leaves_the_page_still(
     rendered(page)
     passage.click(modifiers=["Alt"], position={"x": 40, "y": 10})
     field = open_compact_comment(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     assert bar.get_attribute("data-lf-placement") == placement
     window = page.evaluate(
         """async () => {
@@ -223,8 +223,8 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
         assert not page.evaluate(FOCUS_IN_PAGE), (
             f"⌥-clicking {label} in {case_name} focused the control under the aim"
         )
-        anchored_comment_box = page.locator(".lf-anchored-comment-box")
-        bar = page.locator(".lf-fab-bar")
+        anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
+        bar = page.locator(".lf-anchored-comment-box")
         if "suggestion control" in target_paths and promised:
             # A suggestion's ✓ Accept stands in the margin layer over the page, and a
             # press let through there would send Claude a decision. The aim takes it as
@@ -324,7 +324,7 @@ def test_design_mode_comments_on_a_margin_action_without_performing_it(browser, 
     )
     accept.click()
 
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         re.compile(r"^design · Accept .* · lf-suggestion · sug-refill$")
     )
@@ -379,7 +379,8 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         "§ diagram · Queued"
     )
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"), "how long does it sit here"
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "how long does it sit here",
     )
     with sending(page, "the state comment"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -403,7 +404,9 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · RUNNER"
     )
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "one runner or many")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "one runner or many"
+    )
     with sending(page, "the entity comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#shape", 1)
@@ -413,7 +416,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · Bold and plain"
     )
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "explain this step")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "explain this step")
     with sending(page, "the flowchart comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#path", 1)
@@ -422,7 +425,10 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · User"
     )
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "who starts the exchange")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "who starts the exchange",
+    )
     with sending(page, "the participant comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#exchange", 1)
@@ -431,7 +437,9 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · Job"
     )
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "which job owns this")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "which job owns this"
+    )
     with sending(page, "the class comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#model", 1)
@@ -537,7 +545,7 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                 if not reply:
                     # The box stands on its target's plane: the page for a paragraph,
                     # the window for a link in the fixed contents map.
-                    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+                    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
                         "data-lf-plane", "window" if target == contents else "page"
                     )
                 else:
@@ -590,5 +598,8 @@ def test_resume_reveals_an_open_draft_when_its_existing_subject_hides(browser, s
             failure=f"Resume did not reveal {name}",
         )
         results[-1] = (name, "resumed", _draft_in_view(page, words))
-        assert page.locator(".lf-fab-bar").get_attribute("data-lf-plane") == "page"
+        assert (
+            page.locator(".lf-anchored-comment-box").get_attribute("data-lf-plane")
+            == "page"
+        )
     assert all((result for name, phase, result in results)), results

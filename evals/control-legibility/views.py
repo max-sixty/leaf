@@ -195,7 +195,7 @@ VIEWS: tuple[View, ...] = (
         clip_pad=(80, 220, 80, 16),
         context=(
             f"{APP_BLURB} The user is searching the page for the word 'runner' using "
-            "the floating bar at the bottom."
+            "the floating panel at the bottom."
         ),
         tasks=(
             DiscoveryTask(

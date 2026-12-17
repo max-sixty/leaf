@@ -1,4 +1,4 @@
-/* The comment box's bar, drawn where the box stands (`CommentBar`): floating over the
+/* The anchored comment box, drawn where it stands (`AnchoredCommentBox`): floating over the
    page beside its target (document-root.ts, `ChromeRoot`), in the floating panel's row on
    a page that draws its own annotations (panel/panel-view.ts), or in the outlet a widget
    offers for its target (threads.ts, `ThreadCards`), which the comment's seat names
@@ -103,7 +103,7 @@ export const COMMENT_SESSION = commentContext("");
 /** The ids of the bar's Other responses and of the quote its field is described by,
  *  which only one bar stands at a time to wear. */
 const RESPONSE_OPTIONS = "lf-response-options";
-const ANCHORED_COMMENT_BOX = "lf-anchored-comment-box";
+const ANCHORED_COMMENT_BOX_DRAFT = "lf-anchored-comment-box-draft";
 /** The id of the field the user writes the comment in, which Other responses stand
  *  over (selection.ts, `standBox`). */
 const COMMENT_FIELD = "lf-comment-field";
@@ -391,9 +391,9 @@ const drawingShelf = Atom.make((get): ShelfDrawing | null => {
   (made.canvas as HTMLElement).dataset.lfDrawingVersion = String(++thumbnails);
   return made;
 });
-const DrawingShelf = UiAtom.share(drawingShelf, { name: "CommentBar.drawing" });
-const CommentBarReading = UiAtom.share(barAtom, {
-  name: "CommentBar",
+const DrawingShelf = UiAtom.share(drawingShelf, { name: "AnchoredCommentBox.drawing" });
+const AnchoredCommentBoxReading = UiAtom.share(barAtom, {
+  name: "AnchoredCommentBox",
   schema: BarReading,
 });
 
@@ -465,7 +465,7 @@ const Press = Schema.Literals([
   "undo-stroke",
   "remove-drawing",
 ]);
-class PressBar extends Command.Service<PressBar>()("CommentBar.press", {
+class PressBar extends Command.Service<PressBar>()("AnchoredCommentBox.press", {
   args: { press: Press, words: Schema.String },
 }) {}
 const pressLayer = PressBar.toLayer(
@@ -497,7 +497,7 @@ const pressing = (press: typeof Press.Type, words = "") =>
 // The bar's own nodes
 // ---------------------------------------------------------------------------
 
-// The bar's comment box stands in its `.lf-anchored-comment-box` wrapper while the box is open: the
+// The box's field stands in its `.lf-anchored-comment-box-draft` wrapper while the box is open: the
 // comment's field (records/comment-field.js), with Other responses' trigger beside its words,
 // which takes up what the comment held as the last box went, as it presents the
 // comment's editing session. An outlet judges whether it takes the box as the box comes
@@ -505,13 +505,14 @@ const pressing = (press: typeof Press.Type, words = "") =>
 // that takes it stands it for those waiting on where the box is, and the anchored comment box takes
 // the user into it where they were writing in the last (selection.js, `standBox`).
 const StandBox = Mount.make(
-  "CommentBar.standBox",
+  "AnchoredCommentBox.standBox",
   { args: { inline: Schema.Boolean, draft: Schema.NullOr(Schema.String) } },
   (anchoredCommentBox: HTMLElement, args, changes) =>
     Effect.gen(function* () {
       const box = yield* CommentBox;
       const bar =
-        anchoredCommentBox.closest<HTMLElement>(".lf-fab-bar") ?? anchoredCommentBox;
+        anchoredCommentBox.closest<HTMLElement>(".lf-anchored-comment-box") ??
+        anchoredCommentBox;
       if (args.inline && !box.admits(bar)) {
         box.refuseSeat(bar);
         return Component.noop;
@@ -619,7 +620,7 @@ const field = (
   });
 
 // The floating comment box, which the overlay places beside its target while it stands.
-const FloatingPlace = Mount.make("CommentBar.float", {}, (bar: HTMLElement) =>
+const FloatingPlace = Mount.make("AnchoredCommentBox.float", {}, (bar: HTMLElement) =>
   Effect.gen(function* () {
     const box = yield* CommentBox;
     yield* Effect.acquireRelease(
@@ -706,11 +707,11 @@ const reactionScope = (emoji: string, does: typeof Does.Type) => ({
   ],
 });
 
-const OptionsRef = Html.ref("CommentBar.options", "div");
-const FirstReactionRef = Html.ref("CommentBar.firstReaction", "button");
+const OptionsRef = Html.ref("AnchoredCommentBox.options", "div");
+const FirstReactionRef = Html.ref("AnchoredCommentBox.firstReaction", "button");
 // Moves focus one choice on through Other responses (bindings.ts, `stepFocus`).
 const StepOption = Command.make(
-  "CommentBar.stepOption",
+  "AnchoredCommentBox.stepOption",
   { args: { binding: Schema.String } },
   ({ binding }) =>
     Effect.gen(function* () {
@@ -811,16 +812,16 @@ const optionKeys = (h: H, reactions: BarReading["reactions"]) => {
 // The scope the open list names, where a choice's keys work.
 const CHOICES = "response-choices";
 
-/** The comment box's bar on the surface drawing it: `CommentBar(h, { key, props: {
+/** The anchored comment box on the surface drawing it: `AnchoredCommentBox(h, { key, props: {
  *  surface } })`, `surface` saying whether it floats over the page, which the overlay
  *  places (`"floating"`), stands in the floating panel's row (`"panel"`), or stands in a
  *  widget's outlet (`"inline"`). */
-const CommentBarNoDeps = Html.component({
-  name: "leaf/CommentBar",
+const AnchoredCommentBoxNoDeps = Html.component({
+  name: "leaf/AnchoredCommentBox",
   props: Schema.Struct({ surface: Schema.Literals(["floating", "panel", "inline"]) }),
   model: Schema.Null,
   message: BarMessage,
-  reads: { bar: CommentBarReading, drawing: DrawingShelf },
+  reads: { bar: AnchoredCommentBoxReading, drawing: DrawingShelf },
 }).make({
   init: () => null,
   update: {
@@ -858,7 +859,7 @@ const CommentBarNoDeps = Html.component({
     const { reactions } = bar;
     const restLabel = bar.rest?.label ?? "";
     const shell = h.div
-      .class("lf-ui lf-fab-bar lf-target-paint")
+      .class("lf-ui lf-anchored-comment-box lf-target-paint")
       // Leaf's own where it stands in a widget (readings/passages.js, `leafSurface`).
       .attr("data-lf-runtime", "")
       .attr("role", "group")
@@ -876,9 +877,9 @@ const CommentBarNoDeps = Html.component({
       .attr("data-lf-margin-raised", bar.raised ? "1" : undefined);
     return (surface === "floating" ? shell.onMount(FloatingPlace({})) : shell).children(
       h.div
-        .key("anchoredCommentBox")
-        .class("lf-ui lf-anchored-comment-box")
-        .attr("id", ANCHORED_COMMENT_BOX)
+        .key("draft")
+        .class("lf-ui lf-anchored-comment-box-draft")
+        .attr("id", ANCHORED_COMMENT_BOX_DRAFT)
         .attr("data-lf-open", bar.open ? "" : undefined)
         .onMount(StandBox({ inline, draft: bar.open ? bar.field.draft : null }))
         .children(
@@ -1028,6 +1029,8 @@ const CommentBarNoDeps = Html.component({
     );
   },
 });
-/** The comment box's bar (`CommentBarNoDeps`), whose presses the surface acts on
+/** The anchored comment box (`AnchoredCommentBoxNoDeps`), whose presses the surface acts on
  *  (`CommentBox`). */
-export const CommentBar = Component.provide(CommentBarNoDeps, [pressLayer]);
+export const AnchoredCommentBox = Component.provide(AnchoredCommentBoxNoDeps, [
+  pressLayer,
+]);

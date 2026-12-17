@@ -108,7 +108,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     expect(field).to_be_focused()
     write(field, "The heading sits too close to the top.")
     with sending(page, "the design comment"):
-        page.locator(".lf-fab-bar .lf-compose-submit").tap()
+        page.locator(".lf-anchored-comment-box .lf-compose-submit").tap()
     assert events_model.read_events(serve.page_dir)[-1]["about"] == "design"
     thread = page.locator(PANEL_THREAD)
     expect(thread).to_be_visible()

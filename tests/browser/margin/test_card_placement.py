@@ -1147,7 +1147,7 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
             expect(target).to_have_attribute(*mark)
 
 
-def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
+def test_a_scroll_that_carries_the_anchored_comment_box_writes_nothing(browser, serve):
     """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""
     page = open_page(browser, serve(OBLIGATION_PAGE, events=[QUOTED_ON_OBLIGATION]))
@@ -1159,10 +1159,10 @@ def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
     box = words.bounding_box()
     y = box["y"] + 10
     select(page, (box["x"] + 2, y), (box["x"] + 120, y))
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("data-lf-plane", "page")
-    offset = """() => document.querySelector('.lf-fab-bar').getBoundingClientRect().top -
+    offset = """() => document.querySelector('.lf-anchored-comment-box').getBoundingClientRect().top -
       document.querySelector('#heater-p').getBoundingClientRect().top"""
     before = page.evaluate(offset)
     writes = scroll_writes(page, (-20, -20, 20, 20, 20))

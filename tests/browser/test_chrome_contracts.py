@@ -242,7 +242,7 @@ def test_a_compact_comment_keeps_no_room_for_send_under_a_mouse(browser, serve):
 
     def resting_box():
         rendered(page)
-        wait_for_probe(page, "restingIn", ".lf-fab-bar")
+        wait_for_probe(page, "restingIn", ".lf-anchored-comment-box")
         return field.bounding_box()
 
     page.keyboard.insert_text("this is a nice feature; is it in leaf, or you")
@@ -514,7 +514,7 @@ def comment_ready(browser, serve, sections: int):
       getSelection().setBaseAndExtent(words, 0, words, 10);
     }""")
     page.keyboard.press("c")
-    page.locator(".lf-anchored-comment-box leaf-text").focus()
+    page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     page.keyboard.insert_text("Why this section?")
     rendered(page)
     return page
@@ -847,7 +847,7 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
         # under Send.
         # Chromium and WebKit pull a line-end caret back inside the line's block, and
         # WebKit has no `overflow-clip-margin` to read.
-        box = page.locator(".lf-fab-bar .lf-compose-field")
+        box = page.locator(".lf-anchored-comment-box .lf-compose-field")
         least = box.bounding_box()
         page.keyboard.insert_text(
             "it's not really a feed as much as a list? I see a feed as a stream of"
@@ -862,7 +862,7 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
         page.keyboard.press("ControlOrMeta+a")
         page.keyboard.insert_text(first_line)
         page.wait_for_function(
-            "line => document.querySelector('.lf-fab-bar .lf-compose-field')"
+            "line => document.querySelector('.lf-anchored-comment-box .lf-compose-field')"
             ".getBoundingClientRect().height < line",
             arg=least["height"] + 0.5,
         )
@@ -1076,7 +1076,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     comment.tap()
     expect(page.locator(".lf-fab-input")).to_be_focused()
     placed = page.evaluate("""() => {
-      const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+      const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
       const paragraph = document.getElementById('p6').getBoundingClientRect();
       return {barTop: bar.top, barBottom: bar.bottom, paragraphTop: paragraph.top};
     }""")
@@ -1397,9 +1397,9 @@ def test_words_in_a_threaded_page_element_stay_selectable_beside_threads(
     )
     selected = page.evaluate("getSelection().toString()")
     assert selected.strip() and selected in paragraph.inner_text()
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).to_be_focused()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(selected)
 
 
@@ -1866,7 +1866,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     expect(field).to_be_focused()
     write(field, "From a phone")
     with sending(page, "the comment"):
-        page.locator(".lf-fab-bar").get_by_role(
+        page.locator(".lf-anchored-comment-box").get_by_role(
             "button", name="Comment", exact=True
         ).tap()
     [comment] = [

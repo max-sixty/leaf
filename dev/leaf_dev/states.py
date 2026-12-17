@@ -478,7 +478,9 @@ def diff_file_comment(page: Page) -> None:
     scroll_settled(page)
     file.locator(".lf-diff-file-comment").click()
     expect(
-        page.locator(".lf-fab-bar .lf-anchored-comment-box[data-lf-open] leaf-text")
+        page.locator(
+            ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open] leaf-text"
+        )
     ).to_be_focused()
     settle(page)
 
@@ -956,7 +958,7 @@ def passage_reaction(page: Page) -> None:
     page.mouse.down()
     page.mouse.move(last["right"] - 1, last["top"] + last["height"] / 2, steps=8)
     page.mouse.up()
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("e")
     page.keyboard.press("1")
     page.wait_for_function(
@@ -2473,7 +2475,7 @@ def anchored_comment_box_empty(page: Page) -> None:
     """An empty comment on a passage selected by pointer, with its field focused."""
     anchored_comment_box_resting(page)
     page.locator(".lf-fab-input").click()
-    page.locator(".lf-anchored-comment-box leaf-text").focus()
+    page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
 
 
 def anchored_comment_box(page: Page) -> None:
@@ -2542,10 +2544,10 @@ def anchored_comment_box_send_focused(page: Page) -> None:
     places after a Tab without the keyboard's ring, so the focus asks for it."""
     anchored_comment_box(page)
     keyboard_modality(page)
-    send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
+    send = page.locator(".lf-anchored-comment-box-draft .lf-compose-submit")
     send.evaluate("node => node.focus({focusVisible: true})")
     expect(
-        page.locator(".lf-anchored-comment-box .lf-compose-submit:focus-visible")
+        page.locator(".lf-anchored-comment-box-draft .lf-compose-submit:focus-visible")
     ).to_have_count(1)
 
 
@@ -2560,7 +2562,7 @@ def anchored_comment_box_error(page: Page) -> None:
     """A comment being typed on a selected passage, with an error about its box standing
     over its words."""
     anchored_comment_box_long(page)
-    error_about(page, ".lf-fab-bar")
+    error_about(page, ".lf-anchored-comment-box")
 
 
 def anchored_comment_box_scrolling(page: Page) -> None:
@@ -2578,7 +2580,7 @@ def anchored_comment_box_sent(page: Page) -> None:
     """That comment just sent: its card shares the draft's text column and wrapping."""
     anchored_comment_box_long(page)
     if page.evaluate("matchMedia('(pointer: coarse)').matches"):
-        page.locator(".lf-fab-bar").get_by_role(
+        page.locator(".lf-anchored-comment-box").get_by_role(
             "button", name="Comment", exact=True
         ).tap()
     else:
@@ -4327,7 +4329,7 @@ STATES = (
         "diff-line-comment",
         "diff-thread-gallery",
         diff_line_comment,
-        region="#dfg-lines .lf-diff-thread-outlet:has(.lf-fab-bar)",
+        region="#dfg-lines .lf-diff-thread-outlet:has(.lf-anchored-comment-box)",
     ),
     State("code-reader-feedback", "code-comparison", code_reader_feedback),
     State("activity-feed", "triage-board", activity_feed, region="#triage-moves"),
@@ -4789,25 +4791,25 @@ STATES = (
         "triage-anchored-comment-box-empty",
         "triage-board",
         anchored_comment_box_empty,
-        region=".lf-anchored-comment-box .lf-compose-field",
+        region=".lf-anchored-comment-box-draft .lf-compose-field",
     ),
     State(
         "triage-anchored-comment-box-resting",
         "triage-board",
         anchored_comment_box_resting,
-        region=".lf-fab-bar",
+        region=".lf-anchored-comment-box",
     ),
     State(
         "triage-anchored-comment-box-error",
         "triage-board",
         anchored_comment_box_error,
-        region=".lf-fab-bar",
+        region=".lf-anchored-comment-box",
     ),
     State(
         "triage-anchored-comment-box-caret-motion",
         "triage-board",
         anchored_comment_box_caret_motion,
-        region=".lf-fab-bar",
+        region=".lf-anchored-comment-box",
     ),
     State(
         "triage-anchored-comment-box-space",
@@ -4819,7 +4821,7 @@ STATES = (
         "triage-anchored-comment-box-scrolling",
         "triage-board",
         anchored_comment_box_scrolling,
-        region=".lf-fab-bar",
+        region=".lf-anchored-comment-box",
     ),
     State(
         "triage-anchored-comment-box-long", "triage-board", anchored_comment_box_long

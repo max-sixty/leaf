@@ -46,7 +46,10 @@ def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
         page = open_page(browser, before.url)
         page.locator("#passage").click(click_count=3)
         page.keyboard.press("c")
-        write(page.locator(".lf-anchored-comment-box leaf-text"), "An anchored root.")
+        write(
+            page.locator(".lf-anchored-comment-box-draft leaf-text"),
+            "An anchored root.",
+        )
         page.keyboard.press("Control+Enter")
         round_trip(page)
         root = next(

@@ -68,7 +68,7 @@ def test_a_single_space_is_message_content_in_every_comment_box(browser, serve):
             select_words(page, "#p0")
             expect(page.locator(".lf-fab-input")).to_be_visible()
             page.keyboard.press("c")
-            surface = page.locator(".lf-anchored-comment-box")
+            surface = page.locator(".lf-anchored-comment-box-draft")
         elif box == "general":
             page_comment(page)
             surface = page.locator(".lf-fp-field")
@@ -188,7 +188,7 @@ def test_a_draft_the_chrome_stands_down_says_so_and_keeps_an_address(browser, se
 
     def put_away(gesture):
         gesture()
-        expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
         assert pending_text(page) == "", "a box off screen left its passage marked"
         expect_panel_says(page, "Draft kept")
         press = field_press(page)
@@ -198,7 +198,7 @@ def test_a_draft_the_chrome_stands_down_says_so_and_keeps_an_address(browser, se
         return press
 
     def came_back():
-        expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
         expect(page.locator(".lf-fab-input")).to_be_focused()
         expect(page.locator(".lf-fab-input")).to_have_js_property("value", kept)
         assert pending_text(page), "the box came back on nothing"
@@ -384,7 +384,7 @@ def test_a_picture_still_uploading_stays_out_of_the_next_passages_draft(browser,
     expect(page.locator(".lf-compose-media img")).to_have_count(0)
     # The error is about the anchored comment box, so it stands over the box the paste was made in,
     # and waits in the leaf's menu once the user writes there.
-    cover = page.locator(".lf-fab-bar .lf-compose-error")
+    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_have_text(
         "Image not added — the comment moved before it finished uploading"
     )
@@ -415,17 +415,17 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
         page.locator(".lf-fab-input"),
         (example_media() / "051bee487bfb5d13.png").read_bytes(),
     )
-    shelf = page.locator(".lf-anchored-comment-box .lf-compose-media")
+    shelf = page.locator(".lf-anchored-comment-box-draft .lf-compose-media")
     expect(shelf.locator("img")).to_be_visible()
 
     # Put away: the picture is words enough to keep, and to be told about.
     open_threads(page)
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect_panel_says(page, "Draft kept")
     assert "writing.resume" in available_commands(page)
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_have_js_property("value", "")
     expect(shelf.locator("img")).to_be_visible()
 
@@ -444,7 +444,7 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
     }""")
     with sending(page, "the image-only comment"):
         page.keyboard.press("ControlOrMeta+Enter")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert events_model.read_events(serve.page_dir)[-1]["text"] == image_markdown
     said = page.evaluate("window.__said")
     assert not [words for words in said if "Draft kept" in words], said

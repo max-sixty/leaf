@@ -297,7 +297,7 @@ def mark_shows_beside_anchored_comment_box(page):
     is the only thing naming the passage the box is about, so a box covering all of it is a
     box about nothing — which no state may reach."""
     return page.evaluate("""() => {
-        const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+        const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
         const rects = [...(CSS.highlights.get('lf-pending') ?? [])]
             .flatMap(r => [...r.getClientRects()])
             .concat([...document.querySelectorAll('[data-lf-mark~=pending]')]
@@ -848,7 +848,7 @@ def compose(page, passage, text=None):
     key is built from is the same in both tabs."""
     page.locator(passage).scroll_into_view_if_needed()
     page.locator(passage).click(click_count=3)
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(page.locator(".lf-fab-input:focus")).to_have_count(0)
     page.keyboard.press("c")
     expect(page.locator(".lf-fab-input")).to_be_focused()

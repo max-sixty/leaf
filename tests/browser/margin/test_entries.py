@@ -1341,7 +1341,7 @@ def test_a_draft_on_a_chart_s_point_traces_the_point_after_the_chart_draws_again
     page.keyboard.down("Alt")
     page.mouse.click(x, y)
     page.keyboard.up("Alt")
-    anchored_comment_box = page.locator(".lf-anchored-comment-box")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     expect(anchored_comment_box).to_be_visible()
     page.keyboard.type("Why the jump?")
     page.keyboard.press("Escape")

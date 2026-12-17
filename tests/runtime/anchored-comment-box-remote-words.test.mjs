@@ -27,7 +27,7 @@ const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
 const { anchoredCommentBoxDraft } =
-  await import("/runtime/annotations/composing/comment-bar.js");
+  await import("/runtime/annotations/composing/anchored-comment-box.js");
 const { documentStage } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose reading holds the

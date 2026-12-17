@@ -642,7 +642,10 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
     paragraph.click(click_count=3)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "Tighten this sentence.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Tighten this sentence.",
+    )
     with sending(page, "the comment on the markdown preview"):
         page.keyboard.press("ControlOrMeta+Enter")
 
@@ -1000,7 +1003,7 @@ def test_a_new_anchored_comment_keeps_the_users_thread_view(
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Check the January failure mode.",
     )
     passage_before = page.locator("#mounts-p").bounding_box()
@@ -1253,9 +1256,9 @@ def test_a_comment_raised_inside_a_card_s_target_takes_the_card_down(browser, se
     expect(preview).to_be_hidden()
     assert page.evaluate(
         """() => {
-          const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+          const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
           const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-          return Boolean(hit?.closest('.lf-fab-bar'));
+          return Boolean(hit?.closest('.lf-anchored-comment-box'));
         }"""
     )
 

@@ -1,7 +1,7 @@
 /* Cross-feature page geometry invalidation and native layout observers.
  *
  * This object owns the shared scroll, resize, `lf-layout`, and `document.body` size doors
- * plus the one response-bar placement frame. Feature state and paint enter as fixed
+ * plus the one placement frame of the anchored comment box. Feature state and paint enter as fixed
  * constructor capabilities; no feature imports the thread presenter to request a refresh.
  *
  * CSS owns the reading column, notes and wide content; JavaScript reads their

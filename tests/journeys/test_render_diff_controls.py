@@ -160,7 +160,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
             '<h1>Review source and prose</h1><p id="subject">Discuss this paragraph.</p>'
             '<lf-diff id="patch" source="patch-data"></lf-diff>',
             head="""<style id="response-inset-override">
-              :is(.lf-fab-bar, .lf-margin-preview, [data-lf-thread-surface]) {
+              :is(.lf-anchored-comment-box, .lf-margin-preview, [data-lf-thread-surface]) {
                 --lf-thread-text-pad-block: 12px !important;
                 --lf-compose-action-inset: 16px !important;
               }
@@ -284,7 +284,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     inline = diff.locator(".lf-fab-input")
     expect(inline).to_be_focused()
     assert face(inline) == physical_face
-    seated_insets = insets(inline, ".lf-fab-bar")
+    seated_insets = insets(inline, ".lf-anchored-comment-box")
     assert seated_insets == physical_insets | {"top": 12}
     page.emulate_media(forced_colors="active")
     assert forced_ring(inline) == forced
@@ -292,7 +292,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     write(inline, markdown)
     assert face(inline) == draft_face
     # A seated anchored comment box is capped at the card measure, so its draft insets match a card's.
-    seated_draft = insets(inline, ".lf-fab-bar")
+    seated_draft = insets(inline, ".lf-anchored-comment-box")
     assert seated_draft == draft_insets | {"top": 12}
     inline.press("Control+Enter" if touch else "Enter")
     seated_message = diff.locator(".lf-msg-body").first

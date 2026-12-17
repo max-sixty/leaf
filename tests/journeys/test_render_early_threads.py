@@ -137,7 +137,7 @@ def test_an_early_anchored_send_merges_history_and_keeps_its_seen_revision(
         ),
     )
     select_words(page, "#passage")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
     editor = page.locator(".lf-fab-input")
     expect(editor).to_be_focused()
@@ -230,7 +230,7 @@ def test_first_history_preserves_the_early_anchored_editor_and_caret(browser, se
     """First history preserves the anchored editor's words, focus and caret."""
     page, release_state = _cold_page(browser, serve(EARLY_PAGE) + "#passage")
     select_words(page, "#passage")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
     editor = page.locator(".lf-fab-input")
     expect(editor).to_be_focused()

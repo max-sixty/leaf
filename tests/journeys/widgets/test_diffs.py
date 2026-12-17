@@ -150,9 +150,10 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     app_file.locator(
         '.lf-diff-line-comment[data-lf-line=\'["app.py","both",25,25]\']'
     ).click()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"), "Note on expanded line 25"
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Note on expanded line 25",
     )
     with sending(page, "expanded line comment"):
         page.keyboard.press("ControlOrMeta+Enter")

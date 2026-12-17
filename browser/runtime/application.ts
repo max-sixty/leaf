@@ -89,7 +89,7 @@ import {
   commentSeatAtom,
   anchoredCommentBoxDraft,
   anchoredCommentBoxOpen,
-} from "./annotations/composing/comment-bar.js";
+} from "./annotations/composing/anchored-comment-box.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
@@ -183,7 +183,7 @@ function createApplication({
   let responseSurface: ReturnType<typeof createResponseSurface>;
   let reactions: ReturnType<typeof createReactionController>;
   // What the comment box's bars act by, on whichever surface of the document's root draws
-  // them (annotations/composing/comment-bar.js), the floating panel's among them.
+  // them (annotations/composing/anchored-comment-box.js), the floating panel's among them.
   const commentBox = Layer.succeed(CommentBox, {
     admits: (bar) => responseSurface.bar.admits(bar),
     refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),

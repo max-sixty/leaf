@@ -763,11 +763,11 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     page.keyboard.press("c")
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    page.wait_for_selector(".lf-anchored-comment-box", state="visible")
+    page.wait_for_selector(".lf-anchored-comment-box-draft", state="visible")
     quoted = anchored_comment_box_quote(page)["text"]
     assert quoted.strip("“”") == "Refill a feeder when its camera shows it half-empty."
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Half-empty by whose reading?",
     )
     page.keyboard.press("ControlOrMeta+Enter")

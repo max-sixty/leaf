@@ -71,7 +71,7 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     expect(moment).to_have_attribute("data-lf-part", "moment:random:7:0")
 
     moment.click(modifiers=["Alt"])
-    anchored_comment_box = page.locator(".lf-anchored-comment-box[data-lf-open]")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft[data-lf-open]")
     expect(anchored_comment_box).to_be_visible()
     expect(anchored_comment_box.locator("blockquote")).to_contain_text(
         "Random, shuffle 7, step 1"

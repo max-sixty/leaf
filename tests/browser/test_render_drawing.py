@@ -638,7 +638,7 @@ def test_a_keyboard_send_reaches_send_while_the_stroke_still_owes_its_press(
         }"""
     )
     page.mouse.up()
-    submit = page.locator(".lf-anchored-comment-box .lf-compose-submit")
+    submit = page.locator(".lf-anchored-comment-box-draft .lf-compose-submit")
     expect(submit).to_have_attribute("aria-disabled", "false")
     # Applying its answer waits on the held timers, so the trip ends at the answer.
     with sending(page, "the drawing the keyboard sent", until=delivered):
@@ -699,7 +699,7 @@ def test_a_margin_start_uses_the_addressable_element_alongside_it_as_context(
     expect(page.locator(".lf-fab-input")).to_be_focused()
     with sending(page, "the margin drawing"):
         page.locator(
-            ".lf-anchored-comment-box .lf-compose-field .lf-compose-submit"
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
         ).evaluate("button => button.click()")
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["anchor"] == {"element": "prose"}
@@ -1085,7 +1085,9 @@ def test_a_drawing_can_be_sent_without_words(browser, serve):
     expect(field).to_have_js_property("value", "")
     expect(field).to_be_focused()
     expect(
-        page.locator(".lf-anchored-comment-box .lf-compose-field .lf-compose-submit")
+        page.locator(
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
+        )
     ).to_have_attribute("aria-disabled", "false")
     with sending(page, "the drawing-only comment"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -1629,7 +1631,7 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
     expect(field).to_have_js_property("value", "")
     with sending(page, "the drawing beside the figure"):
         page.locator(
-            ".lf-anchored-comment-box .lf-compose-field .lf-compose-submit"
+            ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit"
         ).evaluate("button => button.click()")
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["kind"] == "comment"

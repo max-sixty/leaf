@@ -1310,47 +1310,47 @@ def test_an_anchored_comment_box_on_one_passage_is_one_box_in_every_tab(
 
     height = "ta => Math.round(ta.getBoundingClientRect().height)"
     compose(first, "#p3")
-    compact_height = first.locator(".lf-anchored-comment-box leaf-text").evaluate(
+    compact_height = first.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(
         height
     )
     opened = "This paragraph buries the point."
-    write(first.locator(".lf-anchored-comment-box leaf-text"), opened)
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), opened)
     compose(second, "#p3")
-    expect(second.locator(".lf-anchored-comment-box leaf-text")).to_have_js_property(
-        "value", opened
-    )
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", opened)
 
     grown = opened + "\n\n" + "And the one after it says the same thing again. " * 4
-    write(first.locator(".lf-anchored-comment-box leaf-text"), grown)
-    expect(second.locator(".lf-anchored-comment-box leaf-text")).to_have_js_property(
-        "value", grown
-    )
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), grown)
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", grown)
     assert (
-        first.locator(".lf-anchored-comment-box leaf-text").evaluate(height)
+        first.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(height)
         > compact_height
     )
-    assert second.locator(".lf-anchored-comment-box leaf-text").evaluate(
+    assert second.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(
         height
-    ) == first.locator(".lf-anchored-comment-box leaf-text").evaluate(height), (
+    ) == first.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(height), (
         "a box grown from another tab's keystrokes must be laid out like a typed one"
     )
 
     # Emptying is an edit and not a settlement: the box stays up, holding nothing.
-    write(first.locator(".lf-anchored-comment-box leaf-text"), "")
-    expect(second.locator(".lf-anchored-comment-box leaf-text")).to_have_js_property(
-        "value", ""
-    )
-    expect(second.locator(".lf-anchored-comment-box")).to_be_visible()
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), "")
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", "")
+    expect(second.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert (
-        second.locator(".lf-anchored-comment-box leaf-text").evaluate(height)
+        second.locator(".lf-anchored-comment-box-draft leaf-text").evaluate(height)
         == compact_height
     )
 
     sent = "The point is buried, and the paragraph after it repeats it."
-    write(first.locator(".lf-anchored-comment-box leaf-text"), sent)
+    write(first.locator(".lf-anchored-comment-box-draft leaf-text"), sent)
     first.keyboard.press("ControlOrMeta+Enter")
     round_trip(first)
-    expect(second.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(second.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     said = [
         e["text"]
         for e in events_model.read_events(serve.page_dir)

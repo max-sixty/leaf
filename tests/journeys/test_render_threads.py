@@ -90,7 +90,9 @@ def test_a_diff_outlet_keeps_the_shared_attachment_controls(browser, serve):
     """An attachment keeps its face and keyboard routes inside a widget tree."""
     page = open_page(browser, serve(named_source("pr-walkthrough")))
     page.locator("#pr-exact-patch .lf-diff-file-comment").first.click()
-    bar = page.locator('lf-diff .lf-fab-bar[data-lf-presentation="inline"]')
+    bar = page.locator(
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"]'
+    )
     field = bar.locator("leaf-text")
     field_width = field.bounding_box()["width"]
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
@@ -535,7 +537,7 @@ def test_capture_area_keeps_scrolled_shadow_pixels_and_its_comment_anchor(
     assert image.size == (720, 360)
     assert rgb_pixel(image, (40, 80)) == (30, 80, 240)
     assert rgb_pixel(image, (440, 280)) == (10, 150, 30)
-    field = page.locator(".lf-fab-bar leaf-text")
+    field = page.locator(".lf-anchored-comment-box leaf-text")
     expect(field).to_be_focused()
     write(field, "Inspect this captured diagram.")
     with sending(page, "the anchored screenshot comment"):

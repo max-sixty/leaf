@@ -279,10 +279,10 @@ def test_a_refused_selection_comment_leaves_the_words_on_their_passage(
     page.locator("h1").click()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box leaf-text")).to_have_js_property(
-        "value", words
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).to_be_focused()
+    expect(
+        page.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", words)
     assert not [
         event
         for event in events_model.read_events(serve.page_dir)
@@ -323,7 +323,7 @@ def test_a_refused_selection_comment_reopens_its_words_while_the_send_owns_inten
     # The box is back with the words, so the refusal names no address for them. It is
     # about the passage's box, so it stands there over the words, which send nothing
     # until the user's first key or press there, and the leaf's dot waits for it.
-    cover = page.locator(".lf-fab-bar .lf-compose-error")
+    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_have_text("Comment not saved — refused before append")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
     # The first Enter only lifts the cover, with the caret at the words' end, so the
@@ -417,7 +417,7 @@ def test_a_refusals_error_leaves_with_the_words_it_stood_over(held_events, serve
     holding(page, held, 1, "the selection comment")
     refuse(page, held)
     box = page.locator(".lf-fab-input")
-    cover = page.locator(".lf-fab-bar .lf-compose-error")
+    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     expect(cover).to_have_text("Comment not saved — refused before append")
     expect(dot).to_be_hidden()
@@ -766,7 +766,7 @@ def test_a_refused_passage_comment_comes_back_ahead_of_the_words_typed_since(
     page.keyboard.press("ControlOrMeta+Enter")
     holding(page, held, 1, "the passage comment")
     compose(page, "#p3")
-    box = page.locator(".lf-anchored-comment-box leaf-text")
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(box).to_have_js_property("value", "")
     page.keyboard.type("First step")
     box.evaluate("box => box.setSelectionRange(0, 5)")
@@ -1261,7 +1261,7 @@ def test_a_held_comment_send_leaves_a_later_reply_box_focused(browser, serve):
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "The earlier comment in flight.",
     )
 
@@ -1313,7 +1313,7 @@ def test_a_held_comment_send_leaves_the_passage_picked_out_behind_it(
     select_words(page, "#p2")
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "The first remark.")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "The first remark.")
 
     page.keyboard.press("ControlOrMeta+Enter")
     holding(page, held, 1, "the comment send")
@@ -1346,7 +1346,7 @@ def test_a_held_comment_send_leaves_the_passage_picked_out_behind_it(
         "the send's landing lost the passage the user had picked out"
     )
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert anchored_comment_box_quote(page)["text"].strip("“”") == passage
 
 
@@ -1378,7 +1378,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
     expect(page.locator("#p2")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )
 
@@ -1396,7 +1396,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
     expect(page.locator("#p2")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )
     assert anchored_comment_box_quote(page)["text"].endswith("A short second passage.")
@@ -1466,11 +1466,11 @@ def test_a_held_selection_comment_preserves_a_newer_exact_draft(held_events, ser
     expect(page.locator("[data-lf-attempt]").first).to_contain_text(old)
 
     compose(page, "#p3", newer)
-    box = page.locator(".lf-anchored-comment-box leaf-text")
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     held.pop(0).continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(box).to_have_js_property("value", newer)
     comments = [
         event

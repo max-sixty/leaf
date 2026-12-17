@@ -181,7 +181,7 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     page.locator("#live-reading").click(click_count=3)
     page.locator(".lf-fab-input").click()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Keep reading this revision.",
     )
     (serve.page_dir / "index.html").write_text(
@@ -204,7 +204,7 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "versions")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     rows = page.locator(panel_view("versions")).locator(".lf-fp-version")
     # The third revision's row is what the hold leaves the page short of.
     expect(rows).to_have_count(4)

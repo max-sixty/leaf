@@ -440,7 +440,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert was["onScreen"], "the control needs the card visible to begin with"
     page.keyboard.press("c")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate(seen, scroller)["left"] == was["left"], (
         "the page moved under a user who could already see the card"
     )
@@ -462,7 +462,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert 0 < was["visible"] < was["width"] / 4, was
     page.keyboard.press("c")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     now = page.evaluate(seen, scroller)
     assert now == was
     page.close()
@@ -481,7 +481,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     )
     page.keyboard.press("c")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert not page.evaluate(seen, scroller)["onScreen"], (
         "the press took the board from where the user scrolled it"
     )

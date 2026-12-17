@@ -179,7 +179,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         }""")
         page.keyboard.press("c")
         write(
-            page.locator(".lf-anchored-comment-box leaf-text"),
+            page.locator(".lf-anchored-comment-box-draft leaf-text"),
             f"Discuss {status} status",
         )
         with sending(page, f"the comment on generated {status} status"):

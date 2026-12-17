@@ -50,7 +50,7 @@ def editing_reply_page(browser, serve, context=None):
     )
     page.locator("#passage").click(click_count=3)
     page.keyboard.press("c")
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "An anchored root.")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "An anchored root.")
     page.keyboard.press("Control+Enter")
     round_trip(page)
     page.keyboard.press("c")

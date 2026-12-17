@@ -225,9 +225,9 @@ co-located `also` obligations; each `obligations` entry carries `prompt`, `answe
 `reason` (e.g. `stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted`
 finished items). `activity.obligations` lists owed answers with usable `ref` or page
 `action` id (`authoring-revisions.md`, "Honor user state") for recovery when no delivery
-is at hand; unsent drafts and tabs on older revisions are omitted. `leaf page state` emits a
-`source-not-activated` finding beside `source.error` whenever `index.html` is invalid or
-missing; check `source` before treating an empty queue as clean.
+is at hand; unsent drafts and tabs on older revisions are omitted. `leaf page state` sets
+`source.error` whenever `index.html` is invalid or missing; check `source` before treating
+an empty queue as clean.
 
 Before handing over a review, verify each proposal has its own scope choice
 (`authoring-on-me.md`, "Asking and retiring") rather than only a priority pick; assessing,

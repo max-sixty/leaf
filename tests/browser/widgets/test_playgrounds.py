@@ -3312,3 +3312,65 @@ def test_edited_recorded_choice_fits_narrow_rail_and_clears_finger_reaches(
         )
         assert measured["floor"] == 44
         assert measured["short"] == [], measured["short"]
+
+
+def test_narrow_rail_column_flex_aside_scrolls_vertically_without_wrapping(
+    browser, serve
+):
+    """In a narrow `controls="rail"` workspace (`900x600`), an author `<aside>` styled
+    with `display: flex; flex-direction: column;` stays flush to the rail's start edge
+    and scrolls vertically when overflowing rather than wrapping into a second clipped
+    column or right-aligning controls."""
+    source = leaf_page(
+        "Narrow rail column flex",
+        """<style>
+  #controls-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  #rail-summary {
+    min-block-size: 24rem;
+  }
+</style>
+<lf-group id="rail-flex-ask" label="Tune notification">
+  <h1>Tune notification</h1>
+  <lf-playground id="rail-flex-pg" controls="rail" submit-label="Use these settings">
+    <aside id="controls-rail">
+      <label id="rf-title">Heading
+        <input type="text" name="title" value="Release 4.2" />
+      </label>
+      <label id="rf-compact"><input type="checkbox" name="compact" /> Compact</label>
+      <div id="rail-summary">Summary</div>
+    </aside>
+    <div id="rf-stage"><p>Live notification preview.</p></div>
+    <lf-playground-output>Title <output for="title"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+        layout="workspace",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 900, 600)
+
+    reading = page.locator("#rail-flex-pg").evaluate("""pg => {
+      const aside = pg.querySelector(':scope > .lf-playground-controls > aside');
+      const asideRect = aside.getBoundingClientRect();
+      const contentLeft = asideRect.left + parseFloat(getComputedStyle(aside).paddingLeft);
+      return {
+        scrollWidth: aside.scrollWidth,
+        clientWidth: aside.clientWidth,
+        scrollHeight: aside.scrollHeight,
+        clientHeight: aside.clientHeight,
+        contentLeft,
+        asideRight: asideRect.right,
+        children: [...aside.children].map(child => {
+          const rect = child.getBoundingClientRect();
+          return {id: child.id, left: rect.left, right: rect.right};
+        }),
+      };
+    }""")
+    assert reading["scrollHeight"] > reading["clientHeight"], reading
+    assert reading["scrollWidth"] <= reading["clientWidth"] + 1, reading
+    for child in reading["children"]:
+        assert abs(child["left"] - reading["contentLeft"]) <= 1, (child, reading)
+        assert child["right"] <= reading["asideRight"] + 1, (child, reading)

@@ -847,9 +847,10 @@ A route is how new user input reaches the agent's task:
                      with a pointer to it as the task's next user message. The
                      agent reads the delivery with `leaf delivery read <id>` and
                      follows every `next` command; the single or final part
-                     confirms receipt automatically (`receipt: "confirmed"`, with
-                     a `delivery-acknowledged` finding on CLI stdout), and the
-                     agent answers with `leaf thread reply <answer.ref>`.
+                     confirms receipt automatically (`receipt: "confirmed"`,
+                     with a `delivery-acknowledged` note at the agent's next
+                     step), and the agent answers with
+                     `leaf thread reply <answer.ref>`.
   Codex App Server   Leaf starts a turn with `turn/start`, carrying the
                      delivery as a `leaf_delivery` tool output. Leaf
                      acknowledges the delivery once it enters that turn, and
@@ -879,8 +880,8 @@ One top-level key per route, holding exactly what reaches the agent's task:
                      delivery's JSON block after it, and what Leaf asks of the
                      turn after that.
   Codex queue:       the `--message` given to `codex queue`, and the envelope
-                     `leaf delivery read` prints (the live CLI also attaches its
-                     `delivery-acknowledged` finding beside the envelope).
+                     `leaf delivery read` prints (its `delivery-acknowledged`
+                     note reaches the agent at its next step).
   Codex App Server:  the `turn/start` params. `toolOutput.output` is the
                      instruction line, a blank line and the delivery as a JSON
                      block; it shows here as that line and the decoded delivery.

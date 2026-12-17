@@ -679,26 +679,29 @@ def carry_turn(
         from leaf.agents.codex import offer_hook_delivery
 
         offered, expected = offer_hook_delivery(sid, expected, received=False)
+        told = queued(sid)
         renewals = (
             status_reminders(read_plans(sid, deadline)[0])
             if take_status_check(sid, deadline=deadline)
             else []
         )
+        trailing = [*renewals, *told]
         message = (
             _delivery_message(
                 harness,
                 event,
                 sid,
                 offered.payload,
-                renewals,
+                trailing,
                 expected=expected,
                 deadline=deadline,
             )
             if offered is not None
-            else "\n".join(renewals)
+            else "\n".join(trailing)
         )
         if message:
             print(json.dumps(harness.hook_context(event, message)), flush=True)
+            heard(sid, told)
         return False, expected
     # What Leaf queued since the agent last heard (`agent_queue.queued`), which the next
     # prompt or tool boundary carries.

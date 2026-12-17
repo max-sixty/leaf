@@ -105,15 +105,24 @@ lf-playground > .lf-playground-controls {
   & > aside {
     grid-column: 1 / -1;
     grid-row: 2;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
     align-content: start;
-    gap: var(--lf-sp-2) 14px;
     padding: 10px var(--lf-playground-pad, 16px);
     min-block-size: 0;
     --lf-top: 0px;
     --lf-holds-edge: 1;
+  }
+
+  /* Wide decks (`> 22rem`) lay out `<aside>` as a wrapping flex row; keeping these
+   * properties inside the wide query leaves narrow `<= 22rem` rails (laid out as a
+   * grid below) free of `flex-wrap: wrap` and `align-items: flex-end`, including an
+   * author `<aside>` styled as a vertical flex column. */
+  @container lf-playground-controls (width > 22rem) {
+    & > aside {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: var(--lf-sp-2) 14px;
+    }
   }
 
   @container lf-playground-controls style(--lf-holds-height: 1) {
@@ -530,7 +539,6 @@ lf-playground[controls="rail"] {
     font: var(--lf-font-status);
   }
   :where(:scope > label:has(> input[type="checkbox"])) {
-    align-self: flex-end;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
   :where(:scope select),

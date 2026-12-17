@@ -29,6 +29,7 @@ from interact_support import (
     element_declaration,
     fetch,
     fixture_service,
+    heard_next,
     install_payload,
     js_facts,
     leaf,
@@ -207,15 +208,16 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
         output = result.output
         if code == 0:
             # A write prints its record, whose own id and time differ each run, and
-            # the words of what it notes beside it.
-            output = "".join(
-                json.dumps(
-                    {key: record[key] for key in ("kind", "parent")}
-                    | {"notes": [found["text"] for found in record.get("findings", [])]}
-                )
-                + "\n"
-                for record in map(json.loads, output.splitlines())
+            # the agent hears what it notes beside it at its next step.
+            [written] = map(json.loads, output.splitlines())
+            assert "findings" not in written
+            notes = [
+                line.replace(f"({written['id']})", "(own-id)") for line in heard_next()
+            ]
+            output = json.dumps(
+                {key: written[key] for key in ("kind", "parent")} | {"notes": notes}
             )
+            output += "\n"
         text = f"$ leaf {' '.join(args)}\nexit: {code}\n{output}"
         text = text.replace(str(page), "/page")
         for ref in references:
@@ -633,6 +635,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert posted.exit_code == 0, posted.output
     created = json.loads(posted.output)
     assert "findings" not in created
+    assert heard_next() == []
     assert created == logged(created)
     assert created["title"] == expected
 
@@ -640,6 +643,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert followed.exit_code == 0, followed.output
     [followed] = [json.loads(line) for line in followed.stdout.splitlines()]
     assert "findings" not in followed
+    assert heard_next() == []
     assert followed == logged(followed)
     assert followed["parent"] == root
     assert [

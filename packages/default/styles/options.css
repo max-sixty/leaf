@@ -133,14 +133,29 @@ lf-option > .lf-option-words {
     border: 1px solid transparent;
   }
 }
-/* The option the page advises wears a `recommended` chip in the chip face (chip.css) at
- * the head of its words: the first chip of a card's band, before whatever the author
- * wrote, and at the head of a bare label's row. Cards laid across float it with the
- * chips that open them (below). It stays at the head where a working card floats its
- * chips to the row's end: generated before the mark, it would take the mark's corner. */
-lf-option[recommended]::before {
+/* The option the page advises wears a `recommended` chip in the chip face (chip.css).
+ * On a titled card it sits at the head of the chip band (`::before`), before whatever
+ * the author wrote; cards laid across float it with the chips that open them (below),
+ * and a working card keeps it at the head because floating `::before` to the row's end
+ * would take the mark's corner. On a bare-label row on screen it trails the row's words
+ * (`::after`), so sibling rows align on their first word and inline-flex labels stay on
+ * the first line. Paper keeps bare-label `recommended` on `::before` so
+ * `lf-option[selected]::after` keeps its check without colliding. */
+lf-option[label][recommended]::before {
   content: "recommended";
   margin: 0 6px 2px 0;
+}
+@media screen {
+  lf-option:not([label])[recommended]::after {
+    content: "recommended";
+    margin-inline-start: 6px;
+  }
+}
+@media print {
+  lf-option:not([label])[recommended]::before {
+    content: "recommended";
+    margin: 0 6px 2px 0;
+  }
 }
 /* An option's chips wear the package's chip face (chip.css). The band adds the margins
  * that space and wrap a row. */

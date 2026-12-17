@@ -33,6 +33,7 @@ from interact_support import (
     drop_claim,
     entered_contexts,
     freeze_events,
+    heard_next,
     inlined,
     last_deliverable_seq,
     owed_answers,
@@ -833,7 +834,12 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
     confirmed = json.loads(read.output)
     assert confirmed["receipt"] == "confirmed"
     assert confirmed["acknowledge"] is None
-    assert [f["code"] for f in confirmed["findings"]] == ["delivery-acknowledged"]
+    assert "findings" not in confirmed
+    [acknowledged] = heard_next()
+    assert acknowledged.startswith(
+        f"Leaf's note on `leaf delivery read` ({delivery_id}): "
+        f"delivery {delivery_id} acknowledged"
+    )
     command = read_interactions(claimed, types=("leaf_command",))[-1]
     assert command["command"] == "delivery read"
     assert command["stdoutBytes"] == len(read.stdout_bytes) > 0
@@ -3354,7 +3360,12 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(
     assert confirmed.exit_code == 0, confirmed.output
     confirmed_body = json.loads(confirmed.output)
     assert confirmed_body["receipt"] == "confirmed"
-    assert [f["code"] for f in confirmed_body["findings"]] == ["delivery-acknowledged"]
+    assert "findings" not in confirmed_body
+    [acknowledged] = heard_next()
+    assert acknowledged.startswith(
+        f"Leaf's note on `leaf delivery read` ({delivery_id}): "
+        f"delivery {delivery_id} acknowledged"
+    )
     current = sessions_model.session_record("s1")
     assert current is not None
     assert closed is not None

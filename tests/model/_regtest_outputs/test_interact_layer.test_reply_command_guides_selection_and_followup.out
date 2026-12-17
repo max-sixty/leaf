@@ -4,7 +4,7 @@ exit: 2
 
 $ leaf thread reply /page user-1 --text Answer
 exit: 0
-{"kind": "reply", "parent": "user-1", "notes": ["thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply <answer.ref>` with the `answer.ref` that `leaf wait /page` delivers for user-1 answers it"]}
+{"kind": "reply", "parent": "user-1", "notes": ["Leaf's note on `leaf thread reply` (own-id): thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply <answer.ref>` with the `answer.ref` that `leaf wait /page` delivers for user-1 answers it"]}
 
 $ leaf thread reply /page --text Answer --done
 exit: 1
@@ -12,7 +12,7 @@ exit: 1
 
 $ leaf thread reply /page user-1 --text Answer
 exit: 0
-{"kind": "reply", "parent": "user-1", "notes": ["thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply response-ref` answers it"]}
+{"kind": "reply", "parent": "user-1", "notes": ["Leaf's note on `leaf thread reply` (own-id): thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply response-ref` answers it"]}
 
 $ leaf thread reply response-ref --text Answer --done
 exit: 0

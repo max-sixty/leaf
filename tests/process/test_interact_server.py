@@ -2944,7 +2944,7 @@ def test_sample_hides_other_live_pages(server, page_dir):
             '<template id="practice" data-sample><h1>Practice</h1></template></main>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     neighbor = cleanup_model.state_home() / "pages" / "neighbor"
     neighbour_page(neighbor, title="Neighbor")
     assert _news(server)["pages"] is not None

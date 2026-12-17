@@ -50,7 +50,7 @@ from render_harness import (
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.render_check.command import PIN_VARIABLE
 from leaf.pages.render_check.page_code import run_page_code
-from leaf.pages.render_check.screens import screens_dir
+from leaf.pages.render_check.screens import save_screens, screens_dir
 from leaf.pages.validation.command import check_page
 from leaf.serving import user_views
 from leaf.source import render_probes as render_probes_model
@@ -271,6 +271,16 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     read, shows, drawn = desktop(**{PIN_VARIABLE: "fixed"})
     assert (read["width"], read["height"]) == (1280, 720), read
     assert drawn == {**dict.fromkeys(shows, "light"), "dark-1280px.png": "dark"}
+    assert not [name for name in shows if "-question-" in name], shows
+    # A page whose root declares only one color-scheme omits the alternate-scheme shot.
+    (d / "index.html").write_text(
+        LONG_PAGE.replace(
+            "</head>", "<style>:root { color-scheme: light; }</style></head>"
+        )
+    )
+    _, single_shows, single_drawn = desktop(**{PIN_VARIABLE: "fixed"})
+    assert "dark-1280px.png" not in single_shows, single_shows
+    assert single_drawn["desktop-1280px-1.png"] == "light"
 
 
 def lightness(screen: Path) -> float:
@@ -1230,6 +1240,34 @@ def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, se
         bidi_firefox.unwatched, clean, page_code=folded
     )
     assert (folded, reading.failures) == ([], []), reading.findings
+
+
+def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
+    bidi_firefox, serve
+):
+    """Firefox WebDriver BiDi rejects `emulate_media` on pages holding an iframe, so
+    `save_screens` captures the alternate scheme in a fresh desktop context there and
+    produces both light and dark screens."""
+    url = serve(
+        leaf_page(
+            "Dual iframe",
+            '<p id="words">Words.</p><iframe srcdoc="<p>Inner</p>"></iframe>',
+        )
+    )
+    reading = render_check_model.render_revision(bidi_firefox.unwatched, url)
+    assert reading.failures == [], reading.findings
+    into, saved = save_screens(
+        bidi_firefox.unwatched,
+        url,
+        reading,
+        serve.page_dir,
+        render_probes_model.RENDER_VIEWPORT,
+        "light",
+    )
+    names = {shot.name for shot, _ in saved}
+    assert {"desktop-1280px-1.png", "dark-1280px.png"} <= names, names
+    assert lightness(into / "desktop-1280px-1.png") > 128
+    assert lightness(into / "dark-1280px.png") < 128
 
 
 def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(

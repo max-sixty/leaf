@@ -17,7 +17,7 @@ import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { skipped } from "/runtime/lib/shadow-tree.js";
 import { laidOutItems } from "./framing.js";
 import { at as element, place } from "./locate.js";
-import { drawnPage } from "./open-roots.js";
+import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
@@ -302,10 +302,16 @@ export function overflowingRegions() {
 // A fixed box answers for itself through `pinned` below: it overlaps every breakout
 // that scrolls under it, so one reading at the top cannot tell which is at fault.
 
-/** @param {Element} main @param {number} shellLeft @param {number} shellRight */
-function marginReading(main, shellLeft, shellRight) {
-  const style = getComputedStyle(main);
-  const box = main.getBoundingClientRect();
+/**
+ * @param {Element} main
+ * @param {number} shellLeft
+ * @param {number} shellRight
+ * @param {Iterable<Element>} descendants
+ * @param {{styleOf: (el: Element) => CSSStyleDeclaration, rectOf: (el: Element) => DOMRectReadOnly}} readers
+ */
+function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rectOf }) {
+  const style = styleOf(main);
+  const box = rectOf(main);
   // The column, its content box, sets what stands in the margin. What a block may
   // reach before it spills is the page's room: where the column has room beside its
   // prose (`--lf-shell-width`, layouts.css), its shell less a gutter each side.
@@ -327,30 +333,29 @@ function marginReading(main, shellLeft, shellRight) {
         ? "left"
         : "right";
   /** @param {Element} el */
-  const isMarginContent = (
-    el,
-    s = getComputedStyle(el),
-    b = el.getBoundingClientRect(),
-  ) => {
-    if (s.position === "absolute")
+  const isMarginContent = (el) => {
+    const s = styleOf(el);
+    if (s.position === "absolute") {
+      const b = rectOf(el);
       return b.right <= colLeft + 1 || b.left >= colRight - 1;
+    }
     if (s.float === "none") return false;
+    const b = rectOf(el);
     return floatSide(s) === "left" ? b.right <= colLeft + 1 : b.left >= colRight - 1;
   };
-  const marginElements = [...main.querySelectorAll("*")].filter((el) => {
+  const marginElements = [...descendants].filter((el) => {
     // A map's labels have boxes while its spine is at rest, but opacity and
     // pointer events keep them from occupying the margin until it opens.
     if (
       !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
-      breaksOut(el)
+      styleOf(el).getPropertyValue("--lf-breakout").trim() === "1" ||
+      !isMarginContent(el)
     )
       return false;
-    const style = getComputedStyle(el);
-    const box = el.getBoundingClientRect();
     // Clipped to nothing is not standing in the margin: the words a page paints for
     // whoever is listening are a pixel wide and under a user's notice, so a widget
     // drawn across one has taken nothing from anybody.
-    return box.width >= 2 && isMarginContent(el, style, box);
+    return rectOf(el).width >= 2;
   });
   return { isMarginContent, left, marginElements, right };
 }
@@ -374,19 +379,24 @@ export function misplacedBoxes() {
   // which margins a formatting context keeps in.)
   const main = layoutBox();
   if (!main) return [];
+  const styleOf = memo((el) => getComputedStyle(el));
+  const rectOf = memo((el) => el.getBoundingClientRect());
+  const visible = memo((el) => el.checkVisibility());
+  const bandOf = memo((el) => shownBand(el));
   // The column belongs to the page. Visible Leaf chrome still has to fit it, but chrome
   // hidden with opacity or visibility has no box a user can lose. checkVisibility()
   // ignores both properties unless they are requested, so a hidden margin label would
   // look like compact-width overflow.
   /** @type {NodeListOf<Element & {parentElement: HTMLElement}>} */
   const descendants = main.querySelectorAll("*");
-  /** @param {Element} el */
-  const pageBox = (el) =>
-    !uiInside(el, main) ||
-    el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const pageBox = memo(
+    (el) =>
+      !uiInside(el, main) ||
+      el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+  );
   // The shell the Layout's box stands in: `body`, `main`, or a page-level view holding it.
   const shell = main.parentElement ?? document.body;
-  const shellStyle = getComputedStyle(shell);
+  const shellStyle = styleOf(shell);
   // Inside the shell's border, scrollbar gutters and padding, which are in the shell's
   // own pixels, carried to the window's through any transform on the shell or around it.
   const { left: roomLeft, right: roomRight } = innerBox(shell, {
@@ -399,9 +409,13 @@ export function misplacedBoxes() {
     main,
     roomLeft,
     roomRight,
+    descendants,
+    { styleOf, rectOf },
   );
   const wides = new Set(
-    [...main.querySelectorAll("[data-lf-space]")].filter(breaksOut),
+    [...main.querySelectorAll("[data-lf-space]")].filter(
+      (el) => styleOf(el).getPropertyValue("--lf-breakout").trim() === "1",
+    ),
   );
   // A widget the registry declares wide is answered for out here, the way
   // absolutely-positioned margin content is: standing past the column is what it was
@@ -419,19 +433,22 @@ export function misplacedBoxes() {
   // window's corner across the column's edge does: it hangs off the window, so it can
   // never scroll the page sideways, and where it sits is the author's call.
   /** @param {Element} el */
-  const pinned = (el) => getComputedStyle(el).position === "fixed";
-  /** @param {Element} el */
-  const answeredFor = (el) => {
+  const pinned = (el) => styleOf(el).position === "fixed";
+  /** @type {(el: Element) => boolean} */
+  const ancestorAnswered = memo((el) => {
+    if (el === main) return false;
     if (isMarginContent(el) || pinned(el)) return true;
-    for (let a = el.parentElement; a && a !== main; a = a.parentElement) {
-      if (isMarginContent(a) || pinned(a)) return true;
-      const band = shownBand(a);
-      // A clip wholly inside the column answers for its contents. A clip whose
-      // blank padding crosses the edge still owes the content drawn in that gutter.
-      if (band && band.left >= left - 1 && band.right <= right + 1) return true;
-    }
-    return false;
-  };
+    const band = bandOf(el);
+    // A clip wholly inside the column answers for its contents. A clip whose
+    // blank padding crosses the edge still owes the content drawn in that gutter.
+    if (band && band.left >= left - 1 && band.right <= right + 1) return true;
+    return el.parentElement ? ancestorAnswered(el.parentElement) : false;
+  });
+  /** @param {Element} el */
+  const answeredFor = (el) =>
+    isMarginContent(el) ||
+    pinned(el) ||
+    (el.parentElement ? ancestorAnswered(el.parentElement) : false);
   // The bound a descendant of a wide widget is held to. The column is the wrong one —
   // the room is exactly what the declaration granted, and prose rows would be
   // reported as standing out in the margin — but "answered for" is wrong too,
@@ -440,6 +457,7 @@ export function misplacedBoxes() {
   // something about itself alone.
   /** @param {Element} el */
   const insideWide = (el) => {
+    if (!wides.size) return null;
     for (let a = el.parentElement; a && a !== main; a = a.parentElement)
       if (wides.has(a)) return a;
     return null;
@@ -453,7 +471,7 @@ export function misplacedBoxes() {
   // escapes a frame that is one: a section, article or disclosure that draws.
   /** @param {Element} el */
   const draws = (el) => {
-    const s = getComputedStyle(el);
+    const s = styleOf(el);
     return (
       s.backgroundImage !== "none" ||
       !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) ||
@@ -517,12 +535,12 @@ export function misplacedBoxes() {
     // against the box that frames it, and a board scrolls, so the excuse would spare
     // every card on every board the only reading that applies to it, and a diagram in
     // a card drawn across the neighbouring column would read as clean.
-    if (!pageBox(el) || !el.checkVisibility() || (!wide && answeredFor(el))) continue;
-    const b = el.getBoundingClientRect();
+    if (!pageBox(el) || !visible(el) || (!wide && answeredFor(el))) continue;
+    const b = rectOf(el);
     if (b.width < 1) continue;
     const frame = wide ? framing(el) : null;
     const host = wide ? null : insideWide(el);
-    const bound = (frame || host)?.getBoundingClientRect();
+    const bound = frame ? rectOf(frame) : host ? rectOf(host) : undefined;
     let past =
       wide || host
         ? outside(b, bound?.left ?? roomLeft, bound?.right ?? roomRight)
@@ -534,7 +552,7 @@ export function misplacedBoxes() {
       /** @type {Element | null} */
       let ancestor = el.parentElement;
       for (; ancestor && ancestor !== main; ancestor = ancestor.parentElement) {
-        const band = shownBand(ancestor);
+        const band = bandOf(ancestor);
         if (!band) continue;
         visibleLeft = Math.max(visibleLeft, band.left);
         visibleRight = Math.min(visibleRight, band.right);
@@ -587,11 +605,11 @@ export function misplacedBoxes() {
   // Blocks in the document's native flow own their boxes; this reading covers only
   // furniture `marginReading` finds outside the column.
   for (const el of wides) {
-    if (!el.checkVisibility()) continue;
-    const b = el.getBoundingClientRect();
+    if (!visible(el)) continue;
+    const b = rectOf(el);
     const hit = marginElements.find((r) => {
       if (el.contains(r) || r.contains(el)) return false;
-      const c = r.getBoundingClientRect();
+      const c = rectOf(r);
       return (
         b.left < c.right - 1 &&
         b.right > c.left + 1 &&
@@ -644,7 +662,7 @@ export function misplacedBoxes() {
   // reaches for here is already in the one call. A fixed box hangs off none of them.
   /** @param {Element} el */
   const holder = (el) => {
-    const s = getComputedStyle(el);
+    const s = styleOf(el);
     return s.position === "absolute"
       ? el instanceof HTMLElement
         ? el.offsetParent
@@ -653,8 +671,15 @@ export function misplacedBoxes() {
         ? null
         : el.parentElement;
   };
+  /** @type {(el: Element) => [Element, NonNullable<ReturnType<typeof shownBand>>] | null} */
+  const nearestClip = memo((el) => {
+    const a = holder(el);
+    if (!a) return null;
+    const band = bandOf(a);
+    return band ? [a, band] : nearestClip(a);
+  });
   for (const el of descendants) {
-    if (!pageBox(el) || !el.checkVisibility()) continue;
+    if (!pageBox(el) || !visible(el)) continue;
     // A drawing owns its internal coordinates: SVG clips foreignObject and diagram
     // labels, while an HTML drawing can pan time cells or zoom image pixels through
     // its viewport. --lf-drawing: 1 declares that viewport. The inherited value on
@@ -663,19 +688,15 @@ export function misplacedBoxes() {
     // reachability readings; declaring a drawing does not make a lost press reachable.
     if (
       el.closest("svg") ||
-      getComputedStyle(el.parentElement).getPropertyValue("--lf-drawing").trim() === "1"
+      styleOf(el.parentElement).getPropertyValue("--lf-drawing").trim() === "1"
     )
       continue;
-    const b = el.getBoundingClientRect();
+    const b = rectOf(el);
     if (b.width < 1) continue;
-    let a = holder(el),
-      band = null;
-    for (; a; a = holder(a)) {
-      band = shownBand(a);
-      if (band) break;
-    }
-    if (!a || !band) continue;
-    const s = getComputedStyle(a);
+    const clip = nearestClip(el);
+    if (!clip) continue;
+    const [a, band] = clip;
+    const s = styleOf(a);
     // text-overflow is the mark, declared in the rule that does the cutting, the
     // way --lf-block-frame is declared where the frame is drawn. The box itself still
     // answers here on its own turn.
@@ -721,8 +742,8 @@ export function misplacedBoxes() {
   // run of words that does not wrap.
   const named = new Set([...lost.values()].map(([, a]) => a));
   for (const el of descendants) {
-    if (!pageBox(el) || !el.checkVisibility() || el.matches(TEXT_BOX)) continue;
-    const s = getComputedStyle(el);
+    if (!pageBox(el) || !visible(el) || el.matches(TEXT_BOX)) continue;
+    const s = styleOf(el);
     if (el.closest("svg") || s.getPropertyValue("--lf-drawing").trim() === "1")
       continue;
     const sealed = sealedAxes(s);

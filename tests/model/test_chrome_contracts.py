@@ -2,6 +2,7 @@
 
 import json
 import time
+from types import SimpleNamespace
 
 import pytest
 from browser.test_chrome_contracts import _ProblemPage
@@ -14,6 +15,7 @@ from render_harness import (
 )
 
 from leaf.base.findings import Finding
+from leaf.pages.render_check.scheme import console_finding
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
 
 
@@ -43,6 +45,24 @@ def test_consuming_browser_problems_accounts_for_every_entry():
         watched(page).extend([said("expected fault"), said("unrelated fault")])
         with pytest.raises(AssertionError, match="unrelated fault"):
             consume_browser_errors(page, "expected fault")
+
+
+def test_console_finding_drops_pre_27_3_webkit_interactive_widget_error():
+    """Pre-27.3 WebKit's error for Leaf's default interactive-widget key is ignored,
+    while other unrecognized viewport keys still report as console errors."""
+    location = {"url": ""}
+    known = SimpleNamespace(
+        type="error",
+        text='Viewport argument key "interactive-widget" not recognized and ignored.',
+        location=location,
+    )
+    other = SimpleNamespace(
+        type="error",
+        text='Viewport argument key "bogus" not recognized and ignored.',
+        location=location,
+    )
+    assert console_finding(known) is None
+    assert console_finding(other) == said(other.text)
 
 
 def test_a_traffic_wait_stops_when_repaints_outlive_its_deadline(monkeypatch):

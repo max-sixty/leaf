@@ -134,6 +134,7 @@ export function createFloatingResponsePlacement({
   });
   let nativeAttachment = false;
   let placementLanding: Promise<boolean> | null = null;
+  let frameLanding: PromiseWithResolvers<boolean> | null = null;
   // The attachment the seated editor last landed on, separate from whichever
   // geometry a later read resolves. Only a completed placement advances this tenure.
   let editingAttachment: { owner: Node | null; passage: boolean } | null = null;
@@ -289,6 +290,8 @@ export function createFloatingResponsePlacement({
     carry.placed();
     nativeAttachment = false;
     placementLanding = null;
+    frameLanding?.resolve(false);
+    frameLanding = null;
     boxPosition.stop();
     cancelRender(boxPositionFrame);
     boxPositionFrame = 0;
@@ -313,7 +316,10 @@ export function createFloatingResponsePlacement({
       return;
     boxPositionFrame = nextRender(() => {
       boxPositionFrame = 0;
-      placeBox();
+      const waiting = frameLanding;
+      frameLanding = null;
+      const placed = placeBox();
+      waiting?.resolve(placementLanding ?? placed);
     });
   }
 
@@ -702,13 +708,12 @@ export function createFloatingResponsePlacement({
     undeclare = declareOffFlowSurface(boxElement, {
       floats: () => Boolean(response.anchor && response.floating),
       away: () => boxWithheld.peek(),
+      // Wait for an already-queued placement frame or in-flight solve without flushing
+      // `placeBox()` synchronously inside an `lf-before-edit` keystroke.
       standing: () => {
-        if (boxPositionFrame) {
-          cancelRender(boxPositionFrame);
-          boxPositionFrame = 0;
-          placeBox();
-        }
-        return placementLanding;
+        if (!boxPositionFrame) return placementLanding;
+        frameLanding ??= Promise.withResolvers<boolean>();
+        return frameLanding.promise;
       },
       box: boxField,
       bringBack: (behavior: ScrollBehavior) => {

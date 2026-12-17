@@ -64,8 +64,12 @@ Published WebKit notes add `window.navigation` and `document.caretPositionFromPo
 [Safari 26.2](https://webkit.org/blog/17640/webkit-features-for-safari-26-2/) and
 `interactive-widget=resizes-content` in
 [Safari 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/)
-(2026-12-14). Disposition: left unguarded, because current stable engines ship these APIs
-(`browser/AGENTS.md`). Recheck on an iOS 27.3+ simulator or device by opening
+(2026-12-14). On Linux, Playwright 1.66's `webkit-2405` (27.2) in mobile contexts also
+logs `Viewport argument key "interactive-widget" not recognized and ignored.` as a
+console error while ignoring the key (`src/leaf/pages/render_check/scheme.py` drops that
+exact error until Playwright bundles WebKit 27.3+). Disposition: left unguarded, because
+current stable engines ship these APIs (`browser/AGENTS.md`). Recheck on an iOS 27.3+
+simulator or device by opening
 `examples/catch-up.html` unshimmed, pasting and sending an image from the bottom comment
 box, and opening an anchored comment box to verify the panel, thumbnail, Send, and
 single-line anchored field stay above the keyboard.

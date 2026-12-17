@@ -1892,33 +1892,32 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     iphone, serve
 ):
     """Shrinking the layout viewport brings back a focused anchored editor the panel
-    now covers, while scrolling away and restoring the viewport leave scroll alone."""
+    now covers, leaves scroll alone when re-placement flips the editor clear above its
+    passage, and leaves scroll alone when scrolling away or restoring the viewport."""
     source = leaf_page(
         "phone shrink",
         "<h1 id='t'>Phone</h1>"
-        "<div style='height: 360px'></div>"
+        "<div id='sp' style='height: 120px'></div>"
         "<section id='mid'><h2>Middle</h2><p>Target line.</p></section>"
         "<div style='height: 900px'></div>",
     )
     page = open_page(None, serve(source), context=iphone)
     page.set_viewport_size({"width": 402, "height": 714})
-    page.locator("#mid p").evaluate("""paragraph => {
-      const range = document.createRange();
-      range.setStart(paragraph.firstChild, 0);
-      range.setEnd(paragraph.firstChild, "Target line".length);
-      getSelection().removeAllRanges();
-      getSelection().addRange(range);
-    }""")
-    selection_field(page).tap()
+
+    def open_anchored():
+        page.locator("#mid p").evaluate("""paragraph => {
+          const range = document.createRange();
+          range.setStart(paragraph.firstChild, 0);
+          range.setEnd(paragraph.firstChild, "Target line".length);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+        }""")
+        selection_field(page).tap()
+        expect(field).to_be_focused()
+
     field = page.locator(".lf-anchored-comment-box leaf-text")
-    expect(field).to_be_focused()
     frame = page.locator(".lf-anchored-comment-box .lf-compose-field")
     panel = page.locator(PANEL)
-    before = frame.bounding_box()
-    panel_h = panel.bounding_box()["height"]
-    assert before["y"] + before["height"] > 367 - panel_h - 14, before
-
-    # Simulate interactive-widget=resizes-content shrinking the layout viewport.
     editor_clear = """() => {
       const f = document.querySelector('.lf-anchored-comment-box .lf-compose-field');
       const p = document.querySelector('.lf-floating-panel');
@@ -1928,6 +1927,25 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
       const hit = document.elementFromPoint(fr.x + fr.width / 2, fr.y + fr.height / 2);
       return fr.top >= 0 && fr.bottom <= pr.top && Boolean(hit?.closest?.('.lf-anchored-comment-box'));
     }"""
+
+    # Simulate interactive-widget=resizes-content shrinking the layout viewport.
+    # High enough on the page, placement flips the box above its passage without scrolling.
+    open_anchored()
+    before_flip = frame.bounding_box()
+    panel_h = panel.bounding_box()["height"]
+    assert before_flip["y"] + before_flip["height"] > 367 - panel_h - 14, before_flip
+    resized(page, 402, 367)
+    page.wait_for_function(editor_clear)
+    assert page.evaluate("Math.round(scrollY)") == 0
+
+    # Lower down, flipping still leaves it below the rising panel, so the page scrolls it clear.
+    page.keyboard.press("Escape")
+    resized(page, 402, 714)
+    page.evaluate("document.getElementById('sp').style.height = '360px'")
+    rendered(page)
+    open_anchored()
+    before = frame.bounding_box()
+    assert before["y"] + before["height"] > 367 - panel_h - 14, before
     page.set_viewport_size({"width": 402, "height": 367})
     page.wait_for_function(editor_clear)
     field.click()

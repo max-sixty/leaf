@@ -17,7 +17,7 @@
    control. The contribution owner writes their host attributes and receipts from one
    Mount on each (`PresentEntry`, `PresentControl`), as the Page Map's rows take theirs,
    and a contributed control stands as the margin's control for its entry while it is
-   drawn (features/contribution-controls.js, `trackContributionControl`).
+   drawn (features/contribution-controls.js, `standContributionControl`).
 
    The view decides every landing in the rail, in the draw that shows its target:
    - A gesture that names where the user goes, and whose own draw puts that control up,
@@ -59,8 +59,7 @@ import {
   entryFace,
   presentContributionHost,
   presentContributionReceipts,
-  trackContributionControl,
-  untrackContributionControl,
+  standContributionControl,
 } from "../../features/contribution-controls.js";
 import {
   awaitingUser,
@@ -97,10 +96,7 @@ import type {
   AnnotationItem as Item,
   ReadingChoice as Choice,
 } from "../../features/margin-model.js";
-import type {
-  ContributionOffer,
-  ContributionSource,
-} from "../../features/contributions.js";
+import type { ContributionOffer } from "../../features/contributions.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { View } from "effect/ui";
 
@@ -470,25 +466,13 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       },
       beforeCommit: true,
     },
-    (control: HTMLElement, _first, changes) => {
-      let tracked: { offered: ContributionSource; key: string } | null = null;
-      const untrack = () => {
-        if (tracked)
-          untrackContributionControl(tracked.offered, "margin", tracked.key, control);
-        tracked = null;
-      };
-      return Stream.runForEach(changes, (args) =>
-        Effect.sync(() => {
-          const offered = (args.offer as ContributionOffer).source();
-          const record = args.record as ContributionEntry & { owner: string };
-          if (tracked?.offered !== offered || tracked.key !== record.key) untrack();
-          presentContributionHost(control, record, { relatedControlIds: args.related });
-          presentContributionReceipts(control, args.receipt as Workflow | null, false);
-          trackContributionControl(offered, "margin", record.key, control);
-          tracked = { offered, key: record.key };
-        }),
-      ).pipe(Effect.ensuring(Effect.sync(untrack)), Effect.as(Component.noop));
-    },
+    (control: HTMLElement, _first, changes) =>
+      standContributionControl("margin", control, changes, (args) => {
+        const record = args.record as ContributionEntry;
+        presentContributionHost(control, record, { relatedControlIds: args.related });
+        presentContributionReceipts(control, args.receipt as Workflow | null, false);
+        return { offered: (args.offer as ContributionOffer).source(), key: record.key };
+      }),
   );
 
   // The rail's lanes and the margin's layout, once the rail's nav and toolbar stand.

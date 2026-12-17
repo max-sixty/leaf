@@ -243,8 +243,3 @@ interface DocumentOrShadowRoot {
   getSelection?(): Selection | null;
 }
 
-// An inline group of contributed controls in a thread message names the element it acts
-// on (features/inline-contributions.js).
-interface Element {
-  lfTarget?: Element | null | undefined;
-}

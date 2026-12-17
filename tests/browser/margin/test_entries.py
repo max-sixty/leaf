@@ -6,7 +6,7 @@ gallery's margin atlas is read on the gallery's one journey
 import re
 
 import pytest
-from interact_support import append_command
+from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import Page, expect
 from render_cases_interaction import PANEL_PAGE, SUGGESTION_PAGE, live_url
 from render_cases_layout import token_colour
@@ -18,8 +18,6 @@ from render_harness import (
     leaf_page,
     margins_laid_out,
     open_page,
-    open_threads,
-    panel_settled,
     press_draft_control,
     resized,
     sending,
@@ -31,8 +29,10 @@ from render_harness import (
 from browser.margin import (
     _comment_on,
 )
+from browser.threads import append_agent_reply, open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
+from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -366,35 +366,58 @@ def test_a_margin_control_reordered_into_another_list_keeps_the_user_on_it(
     expect(host).to_have_attribute("data-lf-options-open", "")
 
 
-def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
+# A suggestion an agent's reply carries, whose widget's seat in the thread's drawing
+# draws the controls a contribution with it as its source puts beside it.
+MESSAGE_SUGGESTION = (
+    'Read <lf-suggestion id="sug-m"><lf-old>hourly</lf-old>'
+    "<lf-new>daily</lf-new></lf-suggestion> instead."
+)
+
+
+def open_message_widget(page: Page, serve) -> None:
+    """Open the panel's view of a thread whose agent reply carries `sug-m`, wide enough
+    that the open panel covers none of the margin."""
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "How often?",
+            "anchor": {"section": "h"},
+        },
+    )
+    append_agent_reply(serve.page_dir, root["id"], MESSAGE_SUGGESTION)
+    resized(page, 2400, 900)
+    told(page)
+    open_panel_thread(page, root["id"])
+    expect(page.locator(f"{PANEL_THREAD} lf-suggestion#sug-m")).to_have_count(1)
+
+
+def test_a_contributed_control_in_a_message_keeps_its_node_through_its_changes(
     browser, serve
 ):
-    """The inline Lit seat reorders one retained control tree and completes its press."""
-    page = open_page(browser, serve(PANEL_PAGE))
-    open_threads(page)
+    """The group beside a widget in a thread message keeps each control's node while its
+    entries reorder, keeps the user on it, and completes a press held across a change
+    of its name; a target moving elsewhere in the thread leaves it standing."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    open_message_widget(page, serve)
     page.evaluate(
         """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          let target = document.createElement('span');
-          target.id = 'inline-margin-target';
-          target.textContent = 'Inline decision';
-          const nextTarget = document.createElement('span');
-          nextTarget.id = 'inline-margin-next';
-          nextTarget.textContent = 'Next inline decision';
-          document.querySelector('.lf-fp-view[data-lf-route="threads"] .lf-fp-list')
-            .prepend(target, nextTarget);
+          const {registerContribution} = await window.__lfCheckApi();
+          const widget = document.querySelector('.lf-fp-view lf-suggestion#sug-m');
+          let target = widget;
           let swapped = false;
           let changed = false;
           const registration = registerContribution({
-            key: 'inline-retained', target: () => target,
+            key: 'inline-kept', target: () => target, source: widget,
             read: () => ({entries: (swapped ? ['b', 'a'] : ['a', 'b']).map(key =>
               ({key, glyph: key.toUpperCase(),
                 label: key === 'a' && changed ? 'Inline A now' : `Inline ${key.toUpperCase()}`}))}),
-            activate: key => window.lfInlineMarginClicks.push(key),
+            activate: key => window.lfInlineClicks.push(key),
           });
-          window.lfInlineMarginClicks = [];
-          window.lfInlineMargin = {
+          window.lfInlineClicks = [];
+          window.lfInline = {
             registration,
             swap() {
               swapped = true;
@@ -405,87 +428,64 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
               registration.update();
             },
             retarget() {
-              target = nextTarget;
+              target = widget.parentElement;
               registration.update();
             },
           };
         }"""
     )
-    host = page.locator('[data-lf-margin-for="inline-margin-target"]')
-    action_a = host.locator('[data-lf-margin-entry-key="a"]')
+    group = page.locator('.lf-fp-view [data-lf-margin-for="sug-m"]')
+    action_a = group.locator('[data-lf-margin-entry-key="a"]')
     expect(action_a).to_have_accessible_name("Inline A")
+    expect(group).to_have_attribute("role", "group")
     action_a.focus()
-    host.evaluate("node => window.lfInlineMarginHost = node")
-    action_a.evaluate("node => window.lfInlineMarginA = node")
+    group.evaluate("node => window.lfInlineGroup = node")
+    action_a.evaluate("node => window.lfInlineA = node")
 
     reading = page.evaluate(
         """async () => {
-          window.lfInlineMargin.swap();
+          window.lfInline.swap();
           await new Promise((resolve) => setTimeout(resolve));
-          const host = document.querySelector(
-            '[data-lf-margin-for="inline-margin-target"]');
-          const a = window.lfInlineMargin.registration.control('a', 'inline', true);
+          const group = document.querySelector('.lf-fp-view [data-lf-margin-for="sug-m"]');
+          const a = window.lfInline.registration.control('a', 'inline', true);
           return {
-            sameHost: host === window.lfInlineMarginHost,
-            sameControl: a === window.lfInlineMarginA,
+            sameGroup: group === window.lfInlineGroup,
+            sameControl: a === window.lfInlineA,
             focused: document.activeElement === a,
-            order: [...host.querySelectorAll(':scope > .lf-margin-entry')]
-              .map(node => node.dataset.lfMarginEntryKey),
+            order: [...group.querySelectorAll(':scope > .lf-margin-entry')]
+              .map(node => node.dataset.lfMarginEntryKey)
+              .filter(key => key === 'a' || key === 'b'),
           };
         }"""
     )
     assert reading == {
-        "sameHost": True,
+        "sameGroup": True,
         "sameControl": True,
         "focused": True,
         "order": ["b", "a"],
     }
 
-    # The Threads view grows to hold what was prepended; press where the control
-    # stands once that motion has finished.
-    rendered(page)
-    panel_settled(page, view="threads")
     box = action_a.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
-    page.evaluate("() => window.lfInlineMargin.change()")
+    page.evaluate("() => window.lfInline.change()")
     expect(action_a).to_have_accessible_name("Inline A now")
-    assert action_a.evaluate("node => node === window.lfInlineMarginA")
+    assert action_a.evaluate("node => node === window.lfInlineA")
     page.mouse.up()
-    assert page.evaluate("() => window.lfInlineMarginClicks") == ["a"]
+    assert page.evaluate("() => window.lfInlineClicks") == ["a"]
 
-    moved = page.evaluate(
-        """async () => {
-          window.lfInlineMargin.retarget();
-          await new Promise((resolve) => setTimeout(resolve));
-          const host = document.querySelector('[data-lf-margin-for="inline-margin-next"]');
-          const a = window.lfInlineMargin.registration.control('a', 'inline', true);
-          return {
-            oldRetired: !document.querySelector(
-              '[data-lf-margin-for="inline-margin-target"]'),
-            newPresented: Boolean(host),
-            sameControl: a === window.lfInlineMarginA,
-            registered: Boolean(a),
-          };
-        }"""
-    )
-    assert moved == {
-        "oldRetired": True,
-        "newPresented": True,
-        "sameControl": True,
-        "registered": True,
-    }
+    page.evaluate("() => window.lfInline.retarget()")
+    expect(action_a).to_have_count(1)
+    assert action_a.evaluate("node => node === window.lfInlineA")
+    expect(action_a).to_be_focused()
 
 
-# A page whose `mover` contribution's target moves (`lfMover`, `lfCarry`) between the
-# page and a thread message, beside a `stayer` contribution on the page target.
+# A page whose `mover` contribution, with a widget in a thread message as its source,
+# has its target move (`lfMover`, `lfCarry`) between the page and that thread, beside a
+# `stayer` contribution on the page target.
 MOVER_SETUP = """async () => {
       const {registerContribution} = await window.__lfCheckApi();
-      const thread = document.createElement('span');
-      thread.id = 'mover-in-thread';
-      thread.textContent = 'In a thread';
-      document.querySelector('.lf-fp-view[data-lf-route="threads"] .lf-fp-list')
-        .prepend(thread);
+      const thread = document.querySelector('.lf-fp-view lf-suggestion#sug-m');
       const carried = document.createElement('p');
       carried.id = 'carried';
       carried.textContent = 'A carried target';
@@ -499,9 +499,9 @@ MOVER_SETUP = """async () => {
       };
       let target = targets.page;
       const registration = registerContribution({
-        key: 'mover', target: () => target,
-        source: document.getElementById('sug-refill'),
-        read: () => ({entries: [{key: 'go', glyph: 'G', label: 'Go there'}]}),
+        key: 'mover', target: () => target, source: thread,
+        read: () => ({entries: [{key: 'go', glyph: 'G', label: 'Go there'},
+          ...(window.lfMoverAlso ? [{key: 'next', glyph: 'N', label: 'Next there'}] : [])]}),
         activate: key => window.lfMoverPresses.push(key),
       });
       // Another contribution's action stays beside the page target, which the row
@@ -514,23 +514,25 @@ MOVER_SETUP = """async () => {
         activate: () => {},
       });
       window.lfMoverPresses = [];
-      window.lfMover = (to) => {
+      window.lfMover = (to, focus = null) => {
         target = targets[to];
-        registration.update();
+        registration.update({focus});
       };
       window.lfCarry = (into) => {
-        if (into) thread.after(carried);
+        if (into) thread.parentElement.after(carried);
         else home.after(carried);
         registration.update();
       };
     }"""
 
 
-def open_movers(page: Page) -> None:
-    # Wide enough that the open panel covers none of the margin.
-    resized(page, 2400, 900)
-    open_threads(page)
+def open_movers(page: Page, serve) -> None:
+    open_message_widget(page, serve)
     page.evaluate(MOVER_SETUP)
+
+
+# The mover's control in the thread, beside the widget it has as its source.
+IN_THREAD = '.lf-fp-view [data-lf-margin-for="sug-m"] [data-lf-margin-entry-key="go"]'
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -538,24 +540,22 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
     request, serve, engine
 ):
     """Each place draws its own control for an entry: the margin's rail beside a target
-    on the page, the inline seat beside one inside a thread. A user on the entry's
-    control follows the entry as its target moves from one to the other and back, to
-    another place on the page, and as the target's own element is carried into a thread
-    and back, and stands on a control that presses the entry and answers its widget's
-    question."""
+    on the page, the seat beside the widget a thread message's drawing holds for one
+    inside the thread. A user on the entry's control follows the entry as its target
+    moves from one to the other and back, to another place on the page, and as the
+    target's own element is carried into a thread and back, and stands on a control
+    that presses the entry and answers its widget's question."""
     page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
-    open_movers(page)
+    open_movers(page, serve)
     on_page = page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]')
-    in_thread = page.locator(
-        '[data-lf-margin-for="mover-in-thread"] [data-lf-margin-entry-key="go"]'
-    )
+    in_thread = page.locator(IN_THREAD)
     elsewhere = page.locator(
         '[data-lf-margin-for="insert"] [data-lf-margin-entry-key="go"]'
     )
     carried = page.locator(
         '[data-lf-margin-for="carried"] [data-lf-margin-entry-key="go"]'
     )
-    question = re.compile(r"question:widget:sug-refill")
+    question = re.compile(r"question:widget:sug-m")
 
     margins_laid_out(page)
     on_page.focus()
@@ -567,7 +567,7 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
         ("window.lfMover('page')", on_page),
         ("window.lfMover('elsewhere')", elsewhere),
         ("window.lfMover('carried')", carried),
-        ("window.lfCarry(true)", carried),
+        ("window.lfCarry(true)", in_thread),
         ("window.lfCarry(false)", carried),
     ):
         page.evaluate(f"() => {move}")
@@ -580,7 +580,32 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
         assert page.evaluate("() => window.lfMoverPresses") == ["go"] * presses
     # The question's keys answer it from the control, as on the widget.
     page.keyboard.press("1")
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
+    expect(page.locator(".lf-fp-view lf-suggestion#sug-m")).to_have_attribute(
+        "data-lf-state", "accept"
+    )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_focus_asked_as_a_target_moves_outranks_following_the_entry(
+    request, serve, engine
+):
+    """A contributor that moves its entries' target between the page and a thread, keeps
+    the entry the user is on and asks for another puts the user where it asked, whichever
+    way the target moves."""
+    page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
+    open_movers(page, serve)
+    page.evaluate("() => { window.lfMoverAlso = true; window.lfMover('page'); }")
+    margins_laid_out(page)
+    on_page = page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]')
+    on_page.focus()
+    expect(on_page).to_be_focused()
+    page.evaluate("() => window.lfMover('thread', 'next')")
+    in_thread = page.locator(
+        '.lf-fp-view [data-lf-margin-for="sug-m"] [data-lf-margin-entry-key="next"]'
+    )
+    expect(in_thread).to_be_focused()
+    page.evaluate("() => window.lfMover('page', 'go')")
+    expect(on_page).to_be_focused()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -590,15 +615,11 @@ def test_a_user_handed_to_a_thread_and_gone_is_left_where_they_went(
     """A user the mover's control hands to the thread, who then leaves it, stays where
     they went when the row the control left draws again."""
     page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
-    open_movers(page)
+    open_movers(page, serve)
     margins_laid_out(page)
     page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]').focus()
     page.evaluate("() => window.lfMover('thread')")
-    expect(
-        page.locator(
-            '[data-lf-margin-for="mover-in-thread"] [data-lf-margin-entry-key="go"]'
-        )
-    ).to_be_focused()
+    expect(page.locator(IN_THREAD)).to_be_focused()
     page.evaluate("() => document.activeElement.blur()")
     page.evaluate(
         "() => { window.lfStayKeys = ['stay', 'more']; window.lfStayer.update(); }"

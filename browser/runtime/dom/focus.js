@@ -157,12 +157,16 @@ export function focusDestination(
   // draw's does, may run a hold's restore, which then gives way to the placement under
   // way rather than taking the user back and ending it. A placement on the node already
   // holding focus fires no `focusin`, yet it is the same word: a closer handing the user
-  // back to an opener the platform already returned them to has decided.
-  if (!restoring && !focusInSuppressed) placements += 1;
+  // back to an opener the platform already returned them to has decided. A placement
+  // that lands nowhere said nothing, so its count is withdrawn: a closer trying its next
+  // destination (`handBack`) and a hold still waiting go on as before it.
+  const counts = !restoring && !focusInSuppressed;
+  if (counts) placements += 1;
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
     return placeOn(element, visible);
   });
+  if (counts && !landed) placements -= 1;
   if (caret && holdsCaret(element)) element.setSelectionRange(...caret);
   return landed;
 }

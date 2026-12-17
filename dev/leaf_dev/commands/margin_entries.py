@@ -266,6 +266,7 @@ CONTRIBUTED = (
     ),
     control("reading", "Thread", "comment"),
     control("overflow", "More", "more", rank="overflow"),
+    control("status", "Changed", "change", "status"),
     control("glyph", "Thinking", None, says="A glyph for a face", glyph="🤔"),
     control("count", "Three readings", "comment", says="A count badge", count=3),
     control("open", "Open", "inbox", says="An open disclosure", expanded=True),

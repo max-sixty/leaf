@@ -397,7 +397,7 @@ Each document-pass stage goes in the PR that removes its last user.
     stage, and the region selector's own. The ink and Design mode's legend
     (`design.ts`, `PaintLegend`) draw by A's placement contract (`paintHomes`). Tests: `test_render_drawing.py`,
     `test_render_drawing_context.py`, `threads/test_media.py`.
-  - **D, reduced: done (#PR).** The writing beacon is a view the margin's chrome draws
+  - **D, reduced: done (#10063).** The writing beacon is a view the margin's chrome draws
     while the user's keys type into a floating box (`WritingBeacon`,
     `annotations/annotation-overlay/writing-beacon.ts`, the header is the contract),
     wearing its entry's face (`entryFace`); one Mount on it follows the caret from box
@@ -632,7 +632,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
-  (#10046), the writing beacon, the floating box's grip and its wait for room (#PR).
+  (#10046), the writing beacon, the floating box's grip and its wait for room (#10063).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

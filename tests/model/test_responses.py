@@ -188,14 +188,14 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     assert titles()[other["id"]] is None
 
 
-def test_bare_obligation_beside_asking_widget_yields_to_the_widget(
+def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
     page_dir,
 ):
-    """When a message carries an asking widget, bare `--obligation` yields to the
-    widget rather than duplicating On Me with a lingering `message:<id>` obligation,
-    and tells the agent with an `obligation-omitted-for-widget` advice note. Omitting
-    `--obligation` or re-asking explicit prior question IDs (`--obligation message:<id>`)
-    emits no note."""
+    """Under bare `--obligation`, an asking widget in the message owns the On Me item
+    without duplicating `message:<id>`. On `thread reply <ref>`, an answer requires one
+    of the four declaration flags (`--done`, `--no-reply`, `--todo`, or `--obligation`),
+    even when the body holds an asking widget. Re-asking explicit prior question IDs
+    (`--obligation message:<id>`) alongside a new widget keeps the prior IDs."""
     revisioning_model.activate_source(page_dir)
     asked = append_command(
         page_dir,
@@ -211,35 +211,29 @@ def test_bare_obligation_beside_asking_widget_yields_to_the_widget(
             QUESTION.replace("question", "again"),
         ),
     ):
-        notes = command_notes(
-            *command, "--obligation", "--text", f"Which?\n\n{question}"
-        )
-        assert [(f.code, f.severity) for f in notes] == [
-            ("obligation-omitted-for-widget", "advice")
-        ]
+        result = leaf(*command, "--obligation", "--text", f"Which?\n\n{question}")
+        assert result.exit_code == 0, result.output
         posted = events_model.read_events(page_dir)[-1]
         assert "obligation" not in posted
         on_user_ids = [item["id"] for item in state_json(page_dir)["queues"]["on_user"]]
         assert f"message:{posted['id']}" not in on_user_ids
 
-    # Asking widget without `--obligation` emits no note on create or reply.
-    asked_clean = append_command(
+    # A reply with an asking widget requires a declaration flag.
+    asked_flagless = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "And this one?"},
     )
-    for command, question in (
-        (
-            ["thread", "reply", response_reference(page_dir, asked_clean)],
-            QUESTION.replace("question", "clean-reply"),
-        ),
-        (
-            ["thread", "create", str(page_dir), "--title", "Clean widget thread"],
-            QUESTION.replace("question", "clean-create"),
-        ),
-    ):
-        assert command_notes(*command, "--text", f"Pick one:\n\n{question}") == []
+    flagless_reply = leaf(
+        "thread",
+        "reply",
+        response_reference(page_dir, asked_flagless),
+        "--text",
+        f"Pick one:\n\n{QUESTION.replace('question', 'flagless-reply')}",
+    )
+    assert flagless_reply.exit_code != 0
+    assert "--obligation" in flagless_reply.output
 
-    # Explicit prior-question re-ask alongside a new asking widget is preserved with no note.
+    # Explicit prior-question re-ask alongside a new asking widget keeps its IDs.
     prior = append_command(
         page_dir,
         {
@@ -261,18 +255,16 @@ def test_bare_obligation_beside_asking_widget_yields_to_the_widget(
         },
     )
     reask_widget = QUESTION.replace("question", "region")
-    assert (
-        command_notes(
-            "thread",
-            "reply",
-            response_reference(page_dir, user_reply),
-            "--obligation",
-            f"message:{prior['id']}",
-            "--text",
-            f"Still need the budget cap; also pick a region:\n\n{reask_widget}",
-        )
-        == []
+    reasked = leaf(
+        "thread",
+        "reply",
+        response_reference(page_dir, user_reply),
+        "--obligation",
+        f"message:{prior['id']}",
+        "--text",
+        f"Still need the budget cap; also pick a region:\n\n{reask_widget}",
     )
+    assert reasked.exit_code == 0, reasked.output
     assert events_model.read_events(page_dir)[-1].get("obligation") == [
         f"message:{prior['id']}"
     ]
@@ -540,6 +532,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
         "thread",
         "reply",
         selected_ref,
+        "--obligation",
         "--text",
         f"Which store owns it?\n\n{QUESTION}",
         "--detach",

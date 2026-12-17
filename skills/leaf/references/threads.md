@@ -128,9 +128,10 @@ reopened.
 Every answer declares whose move it leaves:
 
 - `--obligation`: the user's (a decision, something to try/review, or an answer/permission),
-  adding `message:<id>` to On Me until they reply, react, or resolve (use a choice widget
-  when answers are listable). Repeat `--obligation <id>` for each prior question their
-  reply left standing (since any reply clears On Me); ask new questions with bare
+  putting the reply on On Me. Include a choice widget when answers are listable ("Ask for a
+  pick" below) so the widget owns the On Me ask; plain text puts `message:<id>` on On Me
+  until they reply, react, or resolve. Repeat `--obligation <id>` for each prior question
+  their reply left standing (since any reply clears On Me); ask new questions with bare
   `--obligation`.
 - `--todo "<what you owe>"`: yours beyond this turn, opening a to-do under the reply's id
   until `leaf task status <page> <reply-id> done` ([Long-running work](conversation-loop.md#long-running-work)).
@@ -174,7 +175,7 @@ a question holds"), and write in your own voice (“I” = you, “you” = user
 you've read it”):
 
 ```bash
-leaf thread reply <answer.ref> <<'EOF'
+leaf thread reply <answer.ref> --obligation <<'EOF'
 Which store should own sessions?
 
 I'd keep the account store, which already expires them.

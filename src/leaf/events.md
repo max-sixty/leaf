@@ -378,12 +378,12 @@ page has one user for its lifetime, `read` and `seen` don't include an account.
 An agent comment opens a thread, and a substantive reply opens or resumes one. Either
 waits on the user only through an explicit obligation: the message's own, declared with
 `--obligation` (id `message:<message>`, its text the prompt), or one declared via
-`awaits` by a widget in its markup. An answering command declares what it leaves:
+`awaits` by a widget in its markup. An answering command declares what it leaves with
 `--done` (nothing further), `--no-reply` (quietly settling the input with `no_reply:
 true` and no visible message), `--todo <title>` (opening a to-do on the thread for
 promised work, `todos.todo_reading`, with `--running`, `--later`, or `--on-hold` setting
 its initial state and repeatable `--gates widget:<id>` gating widget obligations off On
-Me until the to-do ends), or a message obligation or asking widget in its markup.
+Me until the to-do ends), or `--obligation`.
 `--resolve` with `--done`, `--no-reply`, or `<page> <message>` appends a `resolve` event
 in the same transaction. The browser cannot write `todo`, `no_reply`, or `obligation`.
 Any user reply (text or reaction) hands the thread back to the agent ("Reactions").
@@ -442,10 +442,9 @@ How user messages, resolves, and replies affect obligations in a thread:
 - **Message questions (`obligation: true`):** A user message (text or reaction) answers
   every open message question posted earlier in the thread, without resolving the thread.
   A message asks either through its text or through a widget in its markup, not both:
-  because only a user message answers `obligation: true`, passing bare `--obligation`
-  beside an asking widget lets the widget own the On Me obligation instead of writing
-  `obligation: true` (explicit prior question ids via `--obligation message:<id>` still
-  re-ask those questions).
+  under bare `--obligation`, an asking widget in the message owns the On Me obligation
+  and `obligation: true` is written only when no asking widget is present (explicit prior
+  question ids via `--obligation message:<id>` still re-ask those questions).
 - **Resolving and reopening:** A `resolve` by either side ends every message question
   posted before it (which is how the agent retires a question the user answered
   elsewhere). Reopening a thread with a reply doesn't bring those closed questions back.

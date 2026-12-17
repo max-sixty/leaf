@@ -340,7 +340,7 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
 
     expect(page.locator(".lf-fp-leaf")).to_be_enabled()
     open_on_me(page)
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     # The page's field takes words while the first state answer is still held.
     field = page_comment(page)
     page.keyboard.type("x")
@@ -2761,7 +2761,7 @@ def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
     )
 
 
-@pytest.mark.parametrize("view", ["threads", "queue"])
+@pytest.mark.parametrize("view", ["threads", "on-list"])
 def test_a_reload_into_another_runtime_keeps_the_panel_s_list_open(
     browser, serve, view
 ):

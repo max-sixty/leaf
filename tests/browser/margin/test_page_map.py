@@ -832,8 +832,8 @@ def test_the_chrome_names_a_question_by_its_heading(browser, serve):
     page = open_page(browser, serve(QUESTION_PAGE))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
-    row = page.locator(f"{panel_view('queue')} .lf-fp-on-item").first
+    panel_settled(page, view="on-list")
+    row = page.locator(f"{panel_view('on-list')} .lf-fp-on-item").first
     # The card names the Ask by its question; its options stand below as answers.
     expect(row.locator(".lf-fp-on-title, .lf-fp-prompt").first).to_have_text(
         "Which jobs are worth starting?"

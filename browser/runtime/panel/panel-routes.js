@@ -25,7 +25,7 @@ export const ON_TABS = Object.freeze(["menu", "user", "agent", "threads"]       
 
 
 export const ON_DOORS = Object.freeze({
-  user: "navigation.panel.queue",
+  user: "navigation.panel.user",
   agent: "navigation.panel.agent",
   threads: "navigation.panel.threads",
 }         );
@@ -33,7 +33,7 @@ export const ON_DOORS = Object.freeze({
 // The On view's tabs, each a view of its own, which the leaf opens and puts away.
 export const ON_VIEW                                  = new Set([
   "menu",
-  "queue",
+  "on-list",
   "threads",
 ]);
 
@@ -89,7 +89,7 @@ export function panelRouteKey(route            )         {
 const ROUTE_OVER
 
   = Object.freeze({
-  thread: ["threads", "queue", "menu"],
+  thread: ["threads", "on-list", "menu"],
   versions: ["menu"],
   errors: ["menu"],
   group: ["menu"],
@@ -97,7 +97,7 @@ const ROUTE_OVER
 
 export function panelRouteOver(
   route            ,
-)                                                        {
+)                                                          {
   return ROUTE_OVER[route.view];
 }
 

@@ -212,7 +212,7 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
     # 4. On Me prompt & choice buttons: valid formula typesets, malformed stays raw code
     # without firing another error.
     page.locator(".lf-fp-exit").click()
-    panel_control(page, "queue").click()
+    panel_control(page, "on-list").click()
     card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-math"]')
     expect(
         card.locator(

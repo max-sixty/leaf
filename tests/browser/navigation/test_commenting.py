@@ -1067,8 +1067,8 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     expect_questions_answered(page, "1/3")
     # In On Me the seated question is the agent's: the comment in its seat is owed a reply,
     # which stands for it, so it is neither the user's question nor done.
-    panel_control(page, "queue").click()
-    panel_settled(page, view="queue")
+    panel_control(page, "on-list").click()
+    panel_settled(page, view="on-list")
 
     def card(source):
         return page.locator(f".lf-fp-on-item[data-lf-key='widget:{source}']")

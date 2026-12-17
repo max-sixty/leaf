@@ -258,7 +258,7 @@ export const tabLabel = (tab: OnListTab, agent: string) =>
 // follows the walk rather than standing where it was.
 const walkedStop = (get: AtomRead = readAtom) => {
   const { walk } = get(statusContextAtom);
-  return walk?.kind === "queue" ? walk.target : null;
+  return walk?.kind === "on-list" ? walk.target : null;
 };
 
 export interface OnListControllerOptions {
@@ -369,7 +369,7 @@ export function createOnListController({
     if (!fromTop) return;
     fromTop = false;
     const view = shownView();
-    if (view && getTop()?.view === "queue") moveScrollerBy(view, -view.scrollTop);
+    if (view && getTop()?.view === "on-list") moveScrollerBy(view, -view.scrollTop);
   }
 
   // Turning to another list seats its items afresh, in a view that fits it.
@@ -388,7 +388,7 @@ export function createOnListController({
   // stood on went with the other list.
   function openOnList(tab: OnListTab) {
     const turned = chooseOnListTab(tab, entering());
-    if (!turned || !showingOnList()) open({ view: "queue" });
+    if (!turned || !showingOnList()) open({ view: "on-list" });
   }
 
   // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On
@@ -420,7 +420,7 @@ export function createOnListController({
   function setWalkedProxy(card: Element | null) {
     if (card === proxiedWalked && (!card || card.isConnected)) return;
     proxiedWalked = card;
-    paintProxyRing("queue", card);
+    paintProxyRing("on-list", card);
   }
   function syncWalkedProxy() {
     const node = currentFocus();
@@ -505,7 +505,7 @@ export function createOnListController({
   function fitOpened() {
     if (!fitting) return;
     const view = shownView();
-    const listed = getTop()?.view === "queue";
+    const listed = getTop()?.view === "on-list";
     const opening = getOpening();
     if (view && listed && opening.room === null) return;
     fitting = false;
@@ -1155,7 +1155,7 @@ export function createOnListController({
         registry.set(agentLayout, "list");
         refit();
       }
-      if (!showingOnList()) open({ view: "queue" }, { focus: false });
+      if (!showingOnList()) open({ view: "on-list" }, { focus: false });
       setOpenItem(task);
     });
     fitting = true;
@@ -1173,14 +1173,14 @@ export function createOnListController({
     prevTrail: readonly PanelRoute[],
     nextTrail: readonly PanelRoute[],
   ) {
-    if (after?.view !== "queue") syncWalkedProxy();
+    if (after?.view !== "on-list") syncWalkedProxy();
     const keep =
       getOnListTab() === "user" &&
-      (after?.view === "queue" ||
-        (before?.view === "queue" && nextTrail.at(-2) === before));
+      (after?.view === "on-list" ||
+        (before?.view === "on-list" && nextTrail.at(-2) === before));
     if (!keep) return onMeSeat.set(null);
     seatOnMe(
-      after?.view === "queue" && prevTrail.at(-2) === after ? onMeSeat.peek() : null,
+      after?.view === "on-list" && prevTrail.at(-2) === after ? onMeSeat.peek() : null,
     );
   }
 

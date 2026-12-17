@@ -197,8 +197,8 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     ]
     page.keyboard.press("t")
     expect(threads[0]).to_be_focused()
-    panel_control(page, "queue").click()
-    panel_settled(page, view="queue")
+    panel_control(page, "on-list").click()
+    panel_settled(page, view="on-list")
     page.context.new_cdp_session(page).send("HeapProfiler.collectGarbage")
     page.keyboard.press("t")
     expect(threads[1]).to_be_focused()
@@ -232,8 +232,8 @@ def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, s
     expect(
         page.locator(f'#jobs .lf-page-thread[data-lf-thread="{seated}"]')
     ).to_be_focused()
-    panel_control(page, "queue").click()
-    panel_settled(page, view="queue")
+    panel_control(page, "on-list").click()
+    panel_settled(page, view="on-list")
     page.keyboard.press("t")
     expect(page.locator(f'.lf-page-thread[data-lf-thread="{after}"]')).to_be_focused()
 
@@ -284,7 +284,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
 
     # On Me by pointer: out with the panel's view.
     open_on_me(page)
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
@@ -333,7 +333,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
 
     toggle.focus()
     page.keyboard.press("Enter")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
@@ -1636,12 +1636,12 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     page.evaluate(press, ["m", True])  # the same grammar repeats for questions
     expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
 
-    queue = page.locator(panel_view("queue"))
+    on_me = page.locator(panel_view("on-list"))
     page.keyboard.press("g")
     page.evaluate(press, ["m", True, True])  # a panel destination does not repeat
-    expect(queue).to_be_hidden()
+    expect(on_me).to_be_hidden()
     page.evaluate(press, ["m", False, True])  # the same event, answered
-    expect(queue).to_be_visible()
+    expect(on_me).to_be_visible()
 
 
 def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):

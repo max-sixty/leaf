@@ -26,11 +26,11 @@ def test_global_destinations_switch_from_a_covering_workspace(browser, serve):
 
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    expect(view("queue")).to_be_visible()
+    expect(view("on-list")).to_be_visible()
 
     for key, opened, closed in (
-        ("Shift+t", "threads", "queue"),
-        ("Shift+m", "queue", "threads"),
+        ("Shift+t", "threads", "on-list"),
+        ("Shift+m", "on-list", "threads"),
     ):
         page.keyboard.press("g")
         expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")

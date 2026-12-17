@@ -576,7 +576,7 @@ LEAF = ".lf-fp-leaf"
 # The floating panel (runtime/panel/floating-panel.js) is Leaf's one chrome: a row of the
 # field and the leaf, with a view opened above it, the leaf's menu among them. Its state
 # stands on its host as attributes: `data-lf-open` names the open view (menu, versions,
-# group, errors, threads, thread, queue, leaves) and `data-lf-rest="mark"` the panel
+# group, errors, threads, thread, on-list, leaves) and `data-lf-rest="mark"` the panel
 # folded to the leaf.
 PANEL = ".lf-floating-panel"
 
@@ -724,7 +724,7 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     )
     host = page.locator(PANEL)
     unfold(page, press)
-    if host.get_attribute("data-lf-open") not in ("menu", "queue", "threads"):
+    if host.get_attribute("data-lf-open") not in ("menu", "on-list", "threads"):
         exit_control = page.locator(".lf-fp-exit")
         if exit_control.count():
             press(exit_control)
@@ -741,7 +741,7 @@ def open_menu(page: Page | FrameLocator, press=mouse_press):
     opened from Threads, opens the view with the next."""
     host = page.locator(PANEL)
     leaf = page.locator(LEAF)
-    on_view = re.compile("^(menu|queue|threads)$")
+    on_view = re.compile("^(menu|on-list|threads)$")
     unfold(page, press)
     if host.get_attribute("data-lf-open") != "menu":
         back = page.locator(".lf-fp-head").get_by_role(
@@ -772,11 +772,11 @@ def open_on_me(page: Page | FrameLocator):
     On Me while anything waits on the user, then On Me's tab where it opened on another,
     and return the view."""
     tab = on_tab(page, "On Me")
-    if page.locator(PANEL).get_attribute("data-lf-open") != "queue" or (
+    if page.locator(PANEL).get_attribute("data-lf-open") != "on-list" or (
         tab.get_attribute("aria-pressed") != "true"
     ):
         tab.click()
-    view = page.locator(panel_view("queue"))
+    view = page.locator(panel_view("on-list"))
     view.wait_for()
     return view
 
@@ -814,7 +814,7 @@ def show_done(page: Page | FrameLocator):
     """Unfold what left the open On list, On Me's or the agent's, which stands folded
     under its Done band (`.lf-fp-settled`) until the user presses it, and return its
     items."""
-    view = page.locator('.lf-fp-view[data-lf-route="queue"]')
+    view = page.locator('.lf-fp-view[data-lf-route="on-list"]')
     done = '[data-lf-walk-key^="group:done:"]'
     heading = view.locator(done)
     if heading.get_attribute("aria-expanded") != "true":

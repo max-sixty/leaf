@@ -272,7 +272,7 @@ function createAnchorPlacement(
     saved,
   }: {
     threads: readonly Thread[];
-    draft: ThreadDraft;
+    draft: Pick<ThreadDraft, "open" | "anchor">;
     saved: readonly { context: string; anchor: Anchor }[];
   }) {
     if (!anchoringIsReady()) return;

@@ -54,7 +54,6 @@ import { showHeld } from "./records/thread/held-news.js";
 import { composeThread as composeThreadAt } from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { standThreadsAt } from "./records/thread/thread-keys.js";
-import { threadList } from "./records/thread/state.js";
 import {
   nodeInRegion,
   pendingPlacement,
@@ -89,8 +88,8 @@ import {
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
-import { createCaptureArea } from "./annotations/composing/capture-area.js";
-import { createDrawingInk } from "./annotations/composing/drawing-ink.js";
+import { CapturePage, captureStands } from "./annotations/composing/capture-area.js";
+import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
 import { createAim } from "./annotations/composing/aim.js";
 import { createSelectMode, pickerLayer } from "./annotations/composing/select-mode.js";
 import { createCommentTarget } from "./annotations/composing/comment-target.js";
@@ -201,7 +200,6 @@ function createApplication({
   });
   let targets: ReturnType<typeof createSelectMode>;
   let drawing: ReturnType<typeof createDrawingController>;
-  let captureArea: ReturnType<typeof createCaptureArea>;
   let aim: ReturnType<typeof createAim>;
   let pageGeometry: ReturnType<typeof createPageGeometry>;
   let writingResume: ReturnType<typeof createWritingResume>;
@@ -247,13 +245,11 @@ function createApplication({
   // same fault a second time.
   const refreshThread = () => presentThread().catch(() => undefined);
 
-  // A draft's drawing put in place, null taking it off, and the page's ink repainted.
+  // A draft's drawing put in place, null taking it off.
   const replaceDrawing: Parameters<
     typeof createDrawingController
-  >[0]["replaceDrawing"] = (anchor, drawn) => {
+  >[0]["replaceDrawing"] = (anchor, drawn) =>
     responseSurface.setDraftDrawing(anchor, drawn);
-    drawingPaint.paint();
-  };
   // An anchored comment box's own controls for the drawing its draft holds, which the drawing
   // controller answers, and its history's way of putting one back.
   const drawingEdits: Parameters<typeof createResponseSurface>[0]["drawingEdits"] = {
@@ -281,12 +277,6 @@ function createApplication({
     // A click before the chrome mounts, as a script's during startup, means nothing.
     pageClick: (event) => responseSurface?.pageClick(event) ?? false,
   });
-  const drawingPaint = createDrawingInk({
-    drawings: () => [
-      ...(annotationRenderer?.postedDrawings(threadList(readAtom)) ?? []),
-      ...drawing.drawings(),
-    ],
-  });
   const designMode = createDesignMode({
     refreshAim: () => aim.refreshAim(),
     pageShifted: () => pageGeometry.pageShifted(),
@@ -301,7 +291,7 @@ function createApplication({
     marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     drawModeActive: (get) => drawing.drawModeActive(get),
-    captureActive: (get) => captureArea.active(get),
+    captureActive: captureStands,
     designMode,
     selectMode: {
       active: (get) => targets.choosing(get),
@@ -310,7 +300,6 @@ function createApplication({
   });
   pageGeometry = createPageGeometry({
     refreshAim: aim.refreshAim,
-    shiftDrawings: drawingPaint.shifted,
     activeActionAnchor: () => responseSurface.boxAnchorAt(readAtom),
     refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
@@ -560,7 +549,7 @@ function createApplication({
     openPageThread,
     designModeActive: designMode.active,
     pointerModeActive: () =>
-      designMode.active() || drawing.drawModeActive() || captureArea.active(),
+      designMode.active() || drawing.drawModeActive() || captureStands(),
     leavePageMap,
     openPageMap,
     pageMapDialogContains,
@@ -586,7 +575,6 @@ function createApplication({
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    drawingPaint,
     pageGeometry,
     readDraft: anchoredCommentBoxDraft,
     read,
@@ -870,7 +858,7 @@ function createApplication({
       setReact: (...args) => reactions.setReact(...args),
       openPageThread,
       drawModeActive: () => drawing.drawModeActive(),
-      captureActive: () => captureArea.active(),
+      captureActive: () => captureStands(),
       refreshThread,
       dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
       pageComment: pageCommentBox,
@@ -897,17 +885,9 @@ function createApplication({
       refreshAim: aim.refreshAim,
       visibleTargets: targets.visibleTargets,
       anchoredDrawing: responseSurface.draftDrawing,
-      heldDrawings: responseSurface.heldDrawings,
       openAnchoredDrawing: (anchor, drawn) =>
         responseSurface.openAnchoredCommentBox(anchor, "", { drawing: drawn }),
       replaceDrawing,
-      paintDrawings: drawingPaint.paint,
-      shiftDrawingPaint: drawingPaint.shifted,
-    });
-    captureArea = createCaptureArea({
-      refreshCrosshair: aim.refreshCrosshair,
-      visibleTargets: targets.visibleTargets,
-      openAnchoredCommentBoxWithMedia: responseSurface.openAnchoredCommentBoxWithMedia,
     });
 
     writingResume = createWritingResume({
@@ -1015,6 +995,17 @@ function createApplication({
       },
       standDownCommentBoxes: () => responseSurface?.standDown(),
     }),
+    // The page's pointer while Draw mode or Capture area stands, and what a capture reads
+    // of the page and lands in, once the chrome has made them.
+    pointerClaimLayer({
+      stroke: (event) => drawing?.pointer(event),
+      crosshair: () => aim.refreshCrosshair(),
+    }),
+    Layer.succeed(CapturePage, {
+      targets: () => targets.visibleTargets(),
+      attach: (anchor, images) =>
+        responseSurface.openAnchoredCommentBoxWithMedia(anchor, images),
+    }),
     designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
@@ -1043,7 +1034,6 @@ function createApplication({
     aim,
     pageGeometry,
     designMode,
-    drawingPaint,
     anchorTravel,
     mountChrome,
   };

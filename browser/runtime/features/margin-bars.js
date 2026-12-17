@@ -66,7 +66,7 @@
 
    `MarginBars`, which the chrome draws (document-root.js), draws every box from these
    readings (`paintAtom`): each a child bound once, placed in the stand the last pass
-   stood it in (readings/target-paint-geometry.js, `paintHomes`), so a box moving between
+   stood it in (readings/target-paint-geometry.js, `paintHomes`, `drawStands`), so a box moving between
    stands keeps its node, and the card, keyed by its change, its scroll. The layer's one
    Mount measures and positions them (`PlaceBars`), on layout, a resize and a change in a
    target's size, and writes only their styles. Each box is paint over the page, standing
@@ -104,7 +104,7 @@ import {
 import { gapHolder } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import { relatedNote } from "./details-shelf.js";
-import { paintHomes } from "../readings/target-paint-geometry.js";
+import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -439,7 +439,7 @@ const gapElements = Atom.make(
 );
 
 // The paint's stands and boxes (readings/target-paint-geometry.js, `paintHomes`).
-const bars = paintHomes();
+const bars = paintHomes("MarginBars");
 
 /** Where the keys stand for a change that only took blocks out: its gap's stand-in. */
 export const removalProxy = (change        ) =>
@@ -448,20 +448,6 @@ export const removalProxy = (change        ) =>
 // A stand-in, which the element it stands by names as its details, for as long as it
 // stands.
 const NameStandIn = relatedNote("MarginBars.gap", gapElements, { presents: false });
-
-// A frame or box the view draws, standing as its key's for the paint, which writes
-// where it stands before the draw commits.
-const StandBox = Mount.make(
-  "MarginBars.box",
-  { args: { key: Schema.String }, beforeCommit: true },
-  (node             , { key }) => {
-    const release = bars.stand(key, node);
-    return Effect.never.pipe(
-      Effect.ensuring(Effect.sync(release)),
-      Effect.as(Component.noop),
-    );
-  },
-);
 
 // The layer's placement: what the view draws (`paintAtom`, for the gap `ringed` names)
 // measured and positioned in a rendering pass, again on layout, a resize and a change in
@@ -542,7 +528,7 @@ const PaintBox = Html.component({
         "data-lf-gap": h.props.gap ?? undefined,
         "data-lf-traced": h.props.traced ? "" : undefined,
       })
-      .onMount(StandBox({ key: h.props.key })),
+      .onMount(bars.Stand({ key: h.props.key })),
 });
 
 // The open change's card: a head saying what the change did between which revisions,
@@ -564,7 +550,7 @@ const ChangeCard = Html.component({
         role: "group",
         "aria-label": account,
       })
-      .onMount(StandBox({ key: CARD }))
+      .onMount(bars.Stand({ key: CARD }))
       .children(
         h.p.class("lf-change-card-head").children(`${account} · ${versions}`),
         blocks.map((block) =>
@@ -657,26 +643,7 @@ const Stands = Html.component({
   view: (h) => {
     const box = (key        ) =>
       key === CARD ? h.children.card() : h.children.boxes(key);
-    const stands = h.reads.homes.map((home) => {
-      let inner = h.div
-        .key("carrier")
-        .class("lf-paint-carrier")
-        .children(home.boxes.map(box));
-      for (const frame of home.frames.toReversed())
-        inner = h.div
-          .key(frame)
-          .class("lf-paint-frame")
-          .onMount(StandBox({ key: frame }))
-          .children(inner);
-      return h.div
-        .key(home.key)
-        .attrs({
-          class: "lf-ui lf-target-paint lf-paint-stand",
-          "data-lf-paint-plane": home.plane,
-        })
-        .style({ position: "fixed" })
-        .children(inner);
-    });
+    const stands = drawStands(h, h.reads.homes, box, bars.Stand);
     return h.div
       .class("lf-ui lf-margin-bars")
       .onMount(PlaceBars({ ringed: h.props.ringed }))

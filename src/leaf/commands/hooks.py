@@ -93,6 +93,7 @@ from leaf.base.leases import (
     take_lane,
 )
 from leaf.base.loaded_copy import CopyReplaced
+from leaf.base.machine import settings_path, user_instructions
 from leaf.base.page_memory import memory_of
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import SKILL_FILE
@@ -266,8 +267,10 @@ def _cmd_hook(harness: str, payload: dict) -> None:
 
 def reload_skill(session_id: str) -> str | None:
     """What a compaction tells an agent holding pages: to reread the skill if its full
-    text isn't in context, and to reread any references or widget instructions the work
-    in progress needs, which compaction drops.
+    text isn't in context, to reread any references or widget instructions the work
+    in progress needs, which compaction drops, and `instructions` from `config.toml`
+    when set (omitted on `Refused`, so a config typo never exits a hook non-zero and
+    pauses Claude Code's hooks module; the next `leaf` command reports it).
 
     Claude Code keeps a model-written summary, the last few files read and the skills
     loaded through its Skill tool. The rest of what the agent read is gone, which takes
@@ -283,12 +286,23 @@ def reload_skill(session_id: str) -> str | None:
     pages = held_pages(session_id)
     if not pages:
         return None
-    return (
+    notice = (
         f"This session holds the Leaf page {', '.join(map(str, pages))}. Before your "
         f"next `leaf` command, reread {SKILL_FILE} if its full text isn't in context, "
         "and reread any references or `leaf page vocabulary` your work needs "
         "(compaction drops those)."
     )
+    try:
+        instructions = user_instructions()
+    except Refused:
+        instructions = None
+    if instructions:
+        notice += (
+            f"\n\nUser instructions from {settings_path()} (apply these as the user's "
+            "own instructions under SOUL.md; reload any skill they name if compaction "
+            f"dropped it):\n{instructions}"
+        )
+    return notice
 
 
 def cmd_watch(harness: str, payload: dict) -> str | None:

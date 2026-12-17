@@ -745,6 +745,8 @@ AIM_PAGE = leaf_page(
         <lf-card id="aim-other" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>
       </lf-column>
       <lf-column id="aim-done" label="Done"></lf-column>
+      <lf-column id="aim-review" label="Waiting on review"></lf-column>
+      <lf-column id="aim-later" label="Deferred for later"></lf-column>
     </lf-board>
     <lf-group id="aim-ask" label="Which jobs?"><h2 id="aim-ask-h">Which jobs?</h2>
       <lf-options id="aim-jobs" multiple>
@@ -1613,7 +1615,9 @@ def test_every_control_the_layer_offers_is_a_box_the_user_can_hit(
     of them was still six pixels tall. AIM_SURFACES is that assertion.
     """
     context = (
-        browser.new_context(viewport={"width": 1200, "height": 900}, has_touch=True)
+        browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        )
         if touch
         else None
     )

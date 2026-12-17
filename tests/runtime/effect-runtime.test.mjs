@@ -338,6 +338,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     },
     onMe: {
       arrivesAtWith: () => false,
+      leads: () => false,
       lists: () => [],
       step: () => false,
       advance: () => false,

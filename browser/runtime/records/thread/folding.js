@@ -11,7 +11,9 @@
    A sent resolution says what it did in the notice seat, since its landing may carry the
    user away from the thread and leave nothing on screen to say it was resolved, and
    offers the press that matters most next (`nextStep`). After a Resolve that is the
-   next open thread, `t`'s press, while one stands open; after a Reopen, or a Resolve
+   next open thread, `t`'s press, while one stands open, which the field shows only
+   while `t` would take the user to it (panel/field-controller.ts, `noticeRuns`), so
+   not once a Resolve has moved them on to the last; after a Reopen, or a Resolve
    that left none open, it is ⌘Z's Undo, while ⌘Z would take the resolution back
    (records/undo.js, `offerUndo`). The user chose Next thread over Undo there; ⌘Z and the
    menu's Undo still take the Resolve back. The notice goes when the log refuses the

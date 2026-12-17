@@ -388,7 +388,8 @@ button.lf-inline-action,
    is shorter, so a finger's floor grows no place the control stands in. The reach lies
    in the room a place keeps around its controls: at least the control's own reach
    (`--lf-reach-room` for a line-tall control) where something else takes presses, and
-   both reaches between two such controls, as between wrapped rows of buttons. The aim
+   both reaches between two such controls (`--lf-wrap-row-gap` in tokens.css for
+   wrapped rows of buttons). The aim
    sweeps (tests/page_scripts/aims.js) scroll each control into view and press its
    reach's ends to find one cut short or lying over another control. Sideways these
    controls are floor-wide boxes, so a place keeps room by the box's width, not the

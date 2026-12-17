@@ -953,7 +953,7 @@ leaf-text.lf-response-control {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100vw - 16px);

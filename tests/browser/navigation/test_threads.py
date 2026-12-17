@@ -18,6 +18,7 @@ from render_harness import (
     before_landing_frame,
     command_reference_rows,
     comment_note,
+    field_press,
     held_frames,
     holding,
     leaf_page,
@@ -1018,6 +1019,37 @@ def test_a_thread_walk_shows_one_thread_at_a_time(browser, serve):
     page.keyboard.press("t")
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{general}"]')).to_be_focused()
     expect(card).to_be_hidden()
+
+
+def test_next_thread_stands_at_the_field_s_end_only_while_t_would_move_the_user(
+    browser, serve
+):
+    """With one thread on the page, the panel field's end offers Next thread while the
+    user is anywhere but in it, and nothing while they are, since `t` on the walk's only
+    stop leaves them where they are: after `t` opens it, and after a reply sent there
+    leaves them on it. Escape putting the card away takes them out, though the card's
+    reply still holds its caret as it fades."""
+    url = serve(LONG_PAGE, anchored=[("p3", "Paragraph 3.")])
+    page = open_page(browser, url)
+    press = field_press(page)
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
+    expect(press.locator("kbd")).to_have_text("t")
+
+    page.keyboard.press("t")
+    thread = page.locator(".lf-margin-preview .lf-page-thread")
+    expect(thread).to_be_focused()
+    expect(press).to_have_count(0)
+
+    page.keyboard.press("c")
+    write(thread.locator("leaf-text"), "Noted.")
+    with sending(page, "the reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    expect(thread).to_be_focused()
+    expect(press).to_have_count(0)
+
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
 
 
 def test_an_inline_thread_rings_its_card_for_keyboard_focus(browser, serve):

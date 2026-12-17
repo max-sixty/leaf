@@ -719,8 +719,8 @@ def vocabulary(page_dir: Path) -> dict:
     """Print the vocabulary PAGE/index.html is checked against: the layer this Leaf
     composes for the page's packages, with the page's own declarations over it.
     Ordinary keys are element names or CSS selectors; `$` keys are facts shared
-    across the layer, including `$instructions` for the packages' audience
-    instructions."""
+    across the layer, including `$instructions`, which maps each audience to an
+    object from package name to Markdown in layer precedence order."""
     from leaf.pages.page import cmd_vocabulary
 
     return cmd_vocabulary(page_dir)

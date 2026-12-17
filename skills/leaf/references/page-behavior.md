@@ -81,7 +81,8 @@ through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `in
 `outputs`, or documented Effect UI shares instead.
 
 Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
-document. The others are Leaf's own and change without notice.
+document. The others are Leaf's own and change without notice. See "Follow widget state"
+below to track changes to a widget's reflected attributes.
 
 See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing
 questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
@@ -105,3 +106,45 @@ package's widget where its data contract fits them, as the monitoring package's
 `lf-metric` draws a reading's number, bar or sparkline, and declare a contract or widget
 of your own only where no package's fits. Read typed data and media through Leaf or
 browser APIs without turning their contents into source code or markup.
+
+## Follow widget state
+
+When a page script derives markup from a widget's state, read the widget's documented
+reflected attributes rather than listening for `click` or `input`. That keeps the markup
+in sync across clicks, keyboard shortcuts, presets, Reset, Undo, reload, and other browser
+tabs. Reuse one `MutationObserver` and re-attach it inside an `lf-page-interface` listener
+alongside the initial draw so it survives in-place revisions without duplicating callbacks
+(register the listener before any top-level `await`, since Leaf fires `lf-page-interface`
+without waiting for top-level `await`):
+
+```html
+<p id="fired-count"></p>
+<script type="module">
+  const FIRED = { 0.5: 31, 1: 12, 2: 4 };
+  const host = () => document.getElementById("alert-playground");
+
+  function draw() {
+    const el = host();
+    const target = document.getElementById("fired-count");
+    if (!el || !target) return;
+    const count = FIRED[el.getAttribute("data-lf-playground-field-5xx-threshold")];
+    target.textContent = count === undefined ? "" : `Would have fired ${count} times`;
+  }
+
+  const observer = new MutationObserver(draw);
+  document.addEventListener("lf-page-interface", () => {
+    observer.disconnect();
+    const el = host();
+    if (!el) return;
+    observer.observe(el, { attributes: true });
+    draw();
+  });
+</script>
+```
+
+Pass `{ attributes: true }` (with `attributeFilter` when watching specific names) when the
+widget writes attributes onto its own host, as above. Pass
+`{ subtree: true, childList: true, attributeFilter }` when the reflected attribute sits on
+descendant elements that Leaf may add or update, such as `selected` on each `lf-option`
+inside an `lf-options` (keep the script's output element outside the observed subtree, or
+skip unchanged writes, so `childList` updates do not trigger a loop).

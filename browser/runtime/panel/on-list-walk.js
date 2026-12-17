@@ -129,6 +129,7 @@ import {
 } from "../records/questions/place.js";
 import {                readAtom } from "../base/state-atom.js";
 import {
+  onUserCountAtom,
   planAtom,
   onListsAtom,
 
@@ -622,11 +623,12 @@ export function createOnListWalk({
   // the viewport starts a walk but selects no task to finish or count.
   function currentLocationStop(
     stops       ,
-    origin                = currentLocationOrigin(),
+    origin               ,
+    get           = readAtom,
   ) {
     if (origin?.kind !== "current-location") return null;
     const thread = origin.thread;
-    const shown = cardItem(origin);
+    const shown = cardItem(origin, get);
     const { list } = stops;
     return (
       (thread &&
@@ -634,28 +636,29 @@ export function createOnListWalk({
           (candidate) => candidate.kind === "thread" && candidate.id === thread,
         )) ||
       (shown && list.find((candidate) => candidate.key === onListStop(shown).key)) ||
-      placeStop(stops, origin)
+      placeStop(stops, origin, get)
     );
   }
 
   // The item the On card the user is on shows, if they are on one: undefined off a card,
   // and null on a card whose item no longer waits on them, as in Done.
-  function cardItem(origin        ) {
+  function cardItem(origin        , get          ) {
     const card = closestAcross(origin.node, ON_CARD)?.getAttribute("data-lf-key");
     if (card == null) return undefined;
-    return readAtom(onListsAtom).on_user.find((item) => item.id === card) ?? null;
+    return get(onListsAtom).on_user.find((item) => item.id === card) ?? null;
   }
 
   // The question or subject stop the user is on, if any.
   function placeStop(
     { list, records, placeNames }       ,
     { node, place: here }        ,
+    get          ,
   ) {
     const item =
-      questionAsked(readAtom, node) ??
+      questionAsked(get, node) ??
       questionHolding(
-        { all: records, placeNames, contexts: readWork(readAtom).contexts },
-        placeOf(readAtom, here),
+        { all: records, placeNames, contexts: readWork(get).contexts },
+        placeOf(get, here),
       );
     if (item)
       return (
@@ -664,7 +667,7 @@ export function createOnListWalk({
     return (
       list.findLast((stop) => {
         if (stop.kind !== "subject") return false;
-        const at = placeElement(readAtom, placeKey(stop));
+        const at = placeElement(get, placeKey(stop));
         return at && under(here, at);
       }) ?? null
     );
@@ -915,7 +918,10 @@ export function createOnListWalk({
   // user's choice of it, the heading each item's row names as its place, whether the
   // walk takes the user somewhere for an item (`arrivesAtWith`), and whether one of its
   // items is arrived at on `node`, as a walk standing there would be on it
-  // (`currentLocationStop`), so On Me's card shows what travel took the user to.
+  // (`currentLocationStop`), so On Me's card shows what travel took the user to; and
+  // whether a press of the walk takes the user on (`leads`): to the item waiting where
+  // they are on none, else to another, since on the only one it brings them back to it.
+  // It counts what waits, so two items in one place, one stop, count as two.
   const onMe = Object.freeze({
     groupsWith: onMeGroupsWith,
     groupingWith,
@@ -923,6 +929,11 @@ export function createOnListWalk({
     arrivesAtWith,
     lists: (node                ) =>
       Boolean(node && currentLocationStop(readAtom(stopsAtom), locationAt(node))),
+    leads: (get          ) => {
+      const waiting = get(onUserCountAtom);
+      if (waiting !== 1) return waiting > 1;
+      return !currentLocationStop(get(stopsAtom), currentLocationOrigin(get), get);
+    },
   });
 
   return { arriveAtItem, goToQuestion, onMe, nextWithin, walk };

@@ -152,7 +152,8 @@
       "--lf-warn",
       "--lf-warn-ink",
       "--lf-warn-tint",
-      "--lf-wide"
+      "--lf-wide",
+      "--lf-wrap-row-gap"
     ],
     "classes": [
       "lf-action-icon",

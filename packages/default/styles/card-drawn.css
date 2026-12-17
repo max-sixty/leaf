@@ -46,7 +46,7 @@ lf-card > .lf-board-destinations {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: max(var(--lf-sp-1), 2 * var(--lf-reach-room)) var(--lf-sp-1);
+      gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
       padding-top: max(
         var(--lf-sp-2),
         (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 +

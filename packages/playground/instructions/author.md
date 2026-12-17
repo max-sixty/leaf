@@ -31,24 +31,11 @@ inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
 change. Set side-by-side candidates in a `.lf-compare` container (its
 vocabulary entry says how) so their headers, captions and previews stay
-level when one wraps. Direct stage children stay unwrapped inside
-`<lf-playground>`:
-
-- A direct `<aside>` puts shared submitted choices in a sticky top bar by
-  default, with any `<lf-playground-preset>` buttons above it. Add
-  `controls="rail"` for a sticky right rail alongside narrow or fluid stages
-  (on a narrow page it moves above the stage; omit it for wide fixed-width
-  comparisons). A preview that adapts to its width with `@container` gives
-  itself a container.
-- A direct `<form method="dialog">` puts local scene or inspection switches
-  (such as state, theme, or viewport) in a neutral `Preview` bar below `Choice`
-  (or at the top in `explore` mode).
-- For a full-width surface of your own, write a declared page widget inside
-  `<lf-playground>` that reports `actions: true` through `PlaygroundShare`
-  (below) so Leaf omits its default action bar.
-- Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` draw as
-  capsules automatically; stage `<fieldset>`s keep native radios unless they
-  opt in with `class="lf-radio-group"`.
+level when one wraps. Direct stage children stay unwrapped inside `<lf-playground>`; the
+`lf-playground` registry entry covers `<aside>`, `<form method="dialog">`, and
+radio-capsule rules. Add `controls="rail"` for narrow or fluid stages, and omit
+it for wide fixed-width comparisons. A preview that adapts to its width with
+`@container` gives itself a container.
 
 Let the reader compare alternatives together and inspect one closely.
 For tall candidates, let them switch between a scaled overview and
@@ -74,16 +61,12 @@ the name to read the explanation, or presses it to keep it open.
 
 Distinguish trying a case from choosing a setting. In a fare calculator,
 the sample journey can change without changing the rates. Put those
-local controls in a direct `<form method="dialog">`: Leaf leaves them
-out of submission and Reset while writing their values to
-`data-lf-playground-field-*`, `--lf-playground-field-*`, and descendant
-`<lf-sample>` previews. Include the journey in the submitted settings when the
-user is choosing a trip.
+local controls in a direct `<form method="dialog">` so Leaf still reflects
+their values for previews while leaving them out of submission and Reset.
+Include the journey in the submitted settings when the user is choosing a trip.
 
 Add `explore` on `<lf-playground>` when the reader is inspecting appearance
-across options rather than recording a choice. With `explore`, Leaf omits
-Submit, Reset, and `lf-playground-output`, posts no `tune` or `choose` events,
-and places no question on On Me.
+across options rather than recording a choice.
 
 Name submitted fields with lowercase letters, digits and hyphens,
 starting with a letter or digit. Range and number inputs send numbers,
@@ -92,9 +75,9 @@ send strings. A radio group with no selection sends `null`. Place
 `<output for="NAME">` beside the label. For a working CSS preview see
 the `lf-playground` example in `leaf page vocabulary <page>`.
 
-Write the task to carry out in `lf-playground-output`, unless a child
-widget sets the instruction. Say where the result belongs and how to
-check it. After applying the choice, set the fields' authored defaults
+Write the task to carry out in `lf-playground-output` as ordinary HTML (its
+registry entry covers line breaks), unless a child widget sets the instruction.
+Say where the result belongs and how to check it. After applying the choice, set the fields' authored defaults
 to the chosen settings. That keeps the design visible and gives Reset a known
 point to return to.
 
@@ -103,32 +86,9 @@ point to return to.
 Stage CSS can transition smoothly between field values using `var(--lf-motion-mark)`
 and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
 
-A preview that computes its results from the fields needs only a page script
-(`references/page-behavior.md`). The script reads each field from its
-`data-lf-playground-field-NAME` attribute, and a `MutationObserver` on the playground hears every
-change to them, including a preset, Reset and another tab:
-
-```html
-<p id="fired"></p>
-<script type="module">
-  const FIRED = { 0.5: 31, 1: 12, 2: 4 };
-  const playground = () => document.getElementById("alert-playground");
-
-  function draw() {
-    const threshold = playground().getAttribute(
-      "data-lf-playground-field-5xx-threshold",
-    );
-    document.getElementById("fired").textContent =
-      `Would have fired ${FIRED[threshold]} times`;
-  }
-
-  const fields = new MutationObserver(draw);
-  document.addEventListener("lf-page-interface", () => {
-    fields.observe(playground(), { attributes: true });
-    draw();
-  });
-</script>
-```
+A preview that computes results from the fields needs only a page script that
+reads `data-lf-playground-field-NAME` on `<lf-playground>` and observes it with
+`{ attributes: true }` (`references/page-behavior.md`, "Follow widget state").
 
 Where the user edits something a field can't hold, such as filter rows or a graph, write a
 declared page widget (`page/registry.json` + `page/widgets/<tag>.js`,

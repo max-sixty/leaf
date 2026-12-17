@@ -119,8 +119,8 @@ def layer_files(page: Path) -> dict[str, bytes]:
     return layer_model.selected_layer(layer_2, page).files
 
 
-def layer_instructions(page: Path) -> dict[str, bytes]:
-    """The instructions the layer `page` selects composes, by file name."""
+def layer_instructions(page: Path) -> dict[str, dict[str, str]]:
+    """The instructions the layer `page` selects composes, by audience and package."""
     record = registry_storage.layer_record(page)
     assert record is not None
     return layer_model.selected_vocabulary(record, page).instructions
@@ -3978,19 +3978,24 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert theme.index("lf-solo { --lf-block-frame: 1; }") < theme.index(
         ":root { --solo-night: 1; }"
     )
-    instructions = layer_instructions(page)["author.md"].decode()
-    assert instructions == (
-        "# Package `solo`\n\nUse one solo.\n\n# Package `night`\n\nUse after dusk.\n"
-    )
-    assert "Report the result." in layer_instructions(page)["worker.md"].decode()
-    assert "Check the contrast." in layer_instructions(page)["reviewer.md"].decode()
+    instructions = layer_instructions(page)["author"]
+    assert list(instructions) == ["solo", "night"]
+    assert instructions == {
+        "solo": "Use one solo.\n",
+        "night": "Use after dusk.\n",
+    }
+    assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
+    assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
     reading = leaf("page", "vocabulary", page)
     assert reading.exit_code == 0, reading.output
-    assert json.loads(reading.output)["$instructions"] == {
+    vocab_instructions = json.loads(reading.output)["$instructions"]
+    assert list(vocab_instructions) == ["author", "reviewer", "worker"]
+    assert list(vocab_instructions["author"]) == ["solo", "night"]
+    assert vocab_instructions == {
         "author": instructions,
-        "reviewer": "# Package `night`\n\nCheck the contrast.\n",
-        "worker": "# Package `solo`\n\nReport the result.\n",
+        "reviewer": {"night": "Check the contrast.\n"},
+        "worker": {"solo": "Report the result.\n"},
     }
 
     revendored = leaf("page", "init", page)
@@ -4190,7 +4195,11 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     command reference's (panel/page-keys/command-reference.js), and Enter in Menu's and
     Threads' (panel/panel-view.js); ↑ and ↓ between the reference's rows are rows of its
     results' scope. The media viewer lets PhotoSwipe's own `keydown` hook pan the image
-    the user is in (records/media.js), and answers no command there. Another is how
+    the user is in (records/media.js), and answers no command there. The file tree's
+    capture listener (packages/file-tree/widgets/lf-file-tree.js) observes Enter while
+    `@pierre/trees`'s search is open because Trees selects the match and stops
+    propagation inside its shadow root without clicking the row, keeping search text
+    and focus in the field. Another is how
     every drift the keyboard replaced began — a `keydown` beside a display list, the two
     of them free to disagree about which keys the widget answers."""
     sources = [
@@ -4219,6 +4228,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "command-reference.js": 1,
         "panel-view.js": 1,
         "media.js": 1,
+        "lf-file-tree.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
         "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "
@@ -4443,14 +4453,16 @@ def test_every_bundled_package_says_when_to_select_it():
 
 def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path):
     """`leaf page vocabulary` is the one home for composed package instructions
-    under `$instructions` (by audience) alongside widget declarations, without
-    adding `$instructions` to the underlying served registry or duplicating them
-    in `leaf page instructions`."""
+    under `$instructions` (audience -> package -> Markdown) alongside widget
+    declarations, without adding `$instructions` to the underlying served registry
+    or duplicating them in `leaf page instructions`."""
     result = leaf("page", "vocabulary", instruction_page)
     assert result.exit_code == 0, result.output
     vocab = json.loads(result.output)
-    assert set(vocab["$instructions"]) == {"author", "coordinator"}
-    assert "Shared composition instructions." in vocab["$instructions"]["author"]
+    assert vocab["$instructions"] == {
+        "author": {"instructed": "Shared composition instructions.\n"},
+        "coordinator": {"instructed": "Assign the selected work.\n"},
+    }
     assert "lf-instruction-owner" in vocab
     # Underlying candidate registry stays free of CLI-only `$instructions`.
     assert (
@@ -4773,3 +4785,32 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
     assert not [
         path for path in runtime_selection.read_runtime().source if path.endswith(".ts")
     ]
+
+
+def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
+    """`instructions` in `config.toml` is returned stripped as `user_instructions` on
+    `cmd_init` and `handoff_page` (shared by `page claim` and non-persistent
+    `server start`), stays absent when unset or blank, and refuses invalid config
+    before creating a page directory."""
+    config = machine_model.settings_path()
+    page = tmp_path / "page"
+
+    assert "user_instructions" not in vendoring_model.cmd_init(page)
+    assert "user_instructions" not in hosting_model.handoff_page(page)
+    config.parent.mkdir(parents=True)
+    config.write_text("instructions = '''  \n  '''\n")
+    assert "user_instructions" not in vendoring_model.cmd_init(page)
+    assert "user_instructions" not in hosting_model.handoff_page(page)
+
+    config.write_text(
+        "instructions = '''\n  Load the leaf-preferences skill.\nPrefer ui.\n'''\n"
+    )
+    expected = "Load the leaf-preferences skill.\nPrefer ui."
+    assert vendoring_model.cmd_init(page)["user_instructions"] == expected
+    assert hosting_model.handoff_page(page)["user_instructions"] == expected
+
+    uncreated = tmp_path / "never-made"
+    config.write_text('instruction = "typo"\n')
+    with pytest.raises(Refused, match=r"config\.toml"):
+        vendoring_model.cmd_init(uncreated)
+    assert not uncreated.exists()

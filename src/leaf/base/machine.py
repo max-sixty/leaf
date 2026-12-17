@@ -26,7 +26,7 @@ from leaf.base.refusals import Refused
 from leaf.base.state import PLUGIN_ROOT, state_home
 
 # The keys `settings` reads, each holding a string.
-SETTINGS = ("host",)
+SETTINGS = ("host", "instructions")
 
 
 def settings_path() -> Path:
@@ -62,6 +62,12 @@ def settings() -> dict:
         if not isinstance(value, str):
             raise Refused(f"{path}: {key} takes a string, not {value!r}")
     return stated
+
+
+def user_instructions() -> str | None:
+    """Stripped `instructions` from `settings`, or None when unset or blank."""
+    text = settings().get("instructions", "").strip()
+    return text or None
 
 
 def pid_alive(pid: int) -> bool:

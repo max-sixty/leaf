@@ -67,11 +67,14 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Carries**: The post-compaction skill-reload notice (`reload_skill`), which
   tells an agent holding a page to reread `skills/leaf/SKILL.md` only if its
   full text is absent, along with any skill references dropped by compaction and
-  `leaf page vocabulary`.
+  `leaf page vocabulary`. When `instructions` is set in `config.toml`, it also
+  appends `machine.user_instructions()` inline.
 - **Bounds and unbounded edges**: Fixed template; fires once per compaction on
-  sessions holding a page.
-- **Owners**: `src/leaf/commands/hooks.py`, `hooks/claude-code.ts`,
-  `hooks/codex.json`.
+  sessions holding a page. Unbounded today: inline `instructions` from
+  `config.toml` is not truncated before printing (long guides belong in a skill
+  it names).
+- **Owners**: `src/leaf/commands/hooks.py`, `src/leaf/base/machine.py`,
+  `hooks/claude-code.ts`, `hooks/codex.json`.
 
 ### Codex adapter and App Server deliveries
 
@@ -141,7 +144,9 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Carries**: Delivery envelopes (`leaf delivery read`, `leaf wait`), validation
   findings and grouped `browser.screens` views (`leaf page check`, `leaf package check`),
   page, widget, or thread state (`leaf page state`), page/package instructions and
-  catalogues, and raw event, inspection, or interaction records.
+  catalogues, `user_instructions` from `config.toml` (`machine.user_instructions`)
+  on `leaf page init`, `leaf page claim`, and non-persistent `leaf server start`
+  (via `hosting.handoff_page`), and raw event, inspection, or interaction records.
 - **Bounds and unbounded edges**: `READ_BYTES` and `READ_CHARS` page
   `leaf delivery read` and `leaf wait`; `MOST_SCREENS`, `MOST_ARRANGEMENT_SCREENS`,
   and `MAX_ARRANGEMENT_CHANGES` bound `browser.screens` captures and arrangement
@@ -155,13 +160,14 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   (in active elements, open threads, open questions and tasks, and versions, plus
   settled history under `--all`), single-widget `leaf page state <page> <widget>`, `leaf page instructions`,
   `leaf page events`, `leaf page inspect`, `leaf page observations`,
-  `leaf page list`, `leaf package list`, and `leaf page vocabulary` (scales with
+  `leaf page list`, `leaf package list`, `user_instructions`, and `leaf page vocabulary` (scales with
   the page's selected packages and local declarations).
 - **Owners**: `src/leaf/agents/delivery.py`, `src/leaf/commands/delivery_ack.py`,
   `src/leaf/commands/session.py`, `src/leaf/commands/agent_state.py`,
   `src/leaf/commands/cli.py`, `src/leaf/pages/validation/command.py`,
   `src/leaf/pages/render_check/command.py`, `src/leaf/pages/render_check/screens.py`,
-  `src/leaf/pages/render_check/readings.py`, `src/leaf/pages/page.py`,
+  `src/leaf/pages/render_check/readings.py`, `src/leaf/base/machine.py`,
+  `src/leaf/pages/vendoring.py`, `src/leaf/pages/hosting.py`, `src/leaf/pages/page.py`,
   `src/leaf/pages/packages.py`, `src/leaf/source/vocabulary.py`,
   `src/leaf/log/event_log.py`, `src/leaf/serving/page_inspection.py`,
   `src/leaf/log/observation_log.py`, `src/leaf/agents/presence.py`.

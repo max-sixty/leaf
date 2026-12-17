@@ -67,14 +67,19 @@ the page, its theme first, as in
 diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
 omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
 the page"). Running `page init` again with `--package` replaces the page's packages, so
-name every one it keeps.
+name every one it keeps. When the user sets `instructions` in Leaf's config,
+`leaf page init`, `leaf page claim`, and `leaf server start` return it as
+`user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
+load any skill it names before continuing (tell the user if that skill is not installed
+here), and re-run `page init` if it changes the packages you picked.
 
 Read the applicable references under **Author a revision** below. For substantial new
 material, including a new section or a full rewrite of a document shown on the page,
 start an author subagent, without this session's history where a brief can give it what
 it needs, so that it works from the material rather than from earlier drafts. Hand it
 the reader's question, the material behind each claim, the page's vocabulary,
-`references/page-authoring.md`, and a fresh output directory (`mktemp -d`). Say what the
+`references/page-authoring.md`, any `user_instructions` (and any skill they name), and a
+fresh output directory (`mktemp -d`). Say what the
 page is for and what it has to hold, and leave its design to the author. Keep the live
 page with you and integrate the returned files.
 
@@ -160,8 +165,12 @@ export or copy anything that must outlive the page directory.
 
 ## Follow the user's preferences
 
-When the user states a preference meant for every page, save it in the harness's
-memory, where later sessions read it; Leaf keeps none.
+Standing preferences that apply across every harness live under the `instructions`
+string key in `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`).
+Keep long guides in a skill that `instructions` names, and use TOML literal strings
+(`'''...'''`) when the text spans multiple lines or contains backslashes. When the
+user states a preference meant for every page, suggest adding it to `instructions`
+(or to the skill `instructions` names), and write it there when they ask.
 
 ## Improve Leaf through use
 

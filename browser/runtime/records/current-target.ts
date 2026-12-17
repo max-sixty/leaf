@@ -66,7 +66,7 @@ import { ListNavigation } from "/vendor/effect-ui.js";
 import { answers } from "../dom/keyboard/bindings.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
-import { userCaret } from "../dom/native-selection.js";
+import { selectionAtom, userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
@@ -305,9 +305,10 @@ let flightHandle: {
 // either direction.
 // A selected tab enters its panel instead of being on a question it may hold. Each
 // names the element it was read from, `node`, and the thread the user is in, `thread`;
-// `place` is null for a thread with no place on the page.
-export function currentLocationOrigin(): WalkOrigin | null {
-  for (const { node, place, thread } of locations()) {
+// `place` is null for a thread with no place on the page. Focus and the caret are read
+// through `get`, so a reading that asks follows the user as they move.
+export function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | null {
+  for (const { node, place, thread } of locations(get)) {
     // A thread or a question with no page place, such as a general thread open in the
     // panel or a task on the whole page on its On card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
@@ -324,29 +325,33 @@ export function currentLocationOrigin(): WalkOrigin | null {
 // Each node the user's place can be read from, nearest first, with the place it stands
 // for. The focused node comes first, unless focus rests on the body. The caret comes
 // next (`userCaret`), since a selection names where a reader is as surely as focus does,
-// unless inert content holds it, as a card Escape put away holds its reply's caret while
-// it fades: the user has left it, and a walk from there would find them still on it.
+// unless inert content or Leaf's chrome holds it. A press in the chrome puts focus there,
+// so a caret it holds while focus is elsewhere is one the user has left. Escape after a
+// send moves focus out of the card while its reply still holds the caret and before the
+// card turns inert, and a walk from that caret would find the user still on the card's
+// thread.
 // Last comes the place the panel's hold read as the user stepped in, since what showed
 // it then, such as a margin card, may be put away by the step. The hold keeps the node
 // only weakly, so a card put away may be collected, and the thread the user was in comes
 // from the id the hold read with it. That id names only a thread drawn in Leaf's chrome
 // (`readPlace`, history.js), so a node still alive, as on a seat in the page's flow,
 // names its own.
-function* locations(): Generator<{
+function* locations(get: AtomRead): Generator<{
   node: Element | null;
   place: Element | null;
   thread: string | null;
 }> {
-  const at = focused(readAtom);
+  const at = focused(get);
+  get(selectionAtom);
   const caret = userCaret()?.element;
   for (const node of [
     at === document.body ? null : at,
-    caret && !excludedByInert(caret) ? caret : null,
+    caret && !inChrome(caret) && !excludedByInert(caret) ? caret : null,
   ])
     if (node)
       yield {
         node,
-        place: placeOf(readAtom, node),
+        place: placeOf(get, node),
         thread: threadOf(node),
       };
   const held = heldPlace();

@@ -2264,7 +2264,7 @@ flowchart TD
                   Workflows track an update’s delivery and work stage; obligations track
                   the answer owed and its next actor; to-dos keep a promise owed until
                   explicitly ended. The same records supply each thread’s attention and
-                  the page-wide lists, including widget decisions.
+                  the page-wide lists, including widget questions.
                 </figcaption>
               </figure>
             </section>
@@ -3365,8 +3365,8 @@ flowchart TD
                   <tr id="stages-answered">
                     <th scope="row">Answered (clears)</th>
                     <td>
-                      Required answer recorded: a thread reply, or a stamped revision
-                      for a widget decision.
+                      Required answer recorded: a thread reply, or
+                      <code>leaf task status … done</code> for an owed page action.
                     </td>
                   </tr>
                   <tr class="site-group-row">
@@ -3614,8 +3614,8 @@ flowchart TD
                 multi-select choice offers as its own control. A question in a thread is
                 answered by the user’s reply there, in words or a reaction such as 👍.
                 The agent ends its to-dos with
-                <code>leaf task status ... done|failed|dropped</code>, settles a page
-                widget decision with
+                <code>leaf task status ... done|failed|dropped</code>, settles an owed
+                page action with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
                 resolving its thread. Done history records the outcome, including
@@ -3729,7 +3729,7 @@ flowchart TD
                       ></strong
                     >
                     Names the current operation beside the thread or widget and in All
-                    pages, and settles a page widget decision (or finishes a to-do) with
+                    pages, and settles an owed page action (or finishes a to-do) with
                     <code>done</code>.
                   </li>
                   <li id="updates-written-idle">

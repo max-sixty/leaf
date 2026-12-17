@@ -43,7 +43,7 @@ const Thread = Schema.Struct({
   turns: Schema.Array(Schema.String),
 });
 const Part = Schema.NullOr(Schema.Literals(["thread", "message", "reply"]));
-const QueueName = Schema.Literals(["on-user", "on-agent", "done"]);
+const ListName = Schema.Literals(["on-user", "on-agent", "done"]);
 const Row = Schema.Struct({
   key: Schema.String,
   label: Schema.String,
@@ -152,7 +152,7 @@ export function readerOutlets(mode, threads, selected) {
 
 const WorkspaceProps = Schema.Struct({
   threads: Schema.Array(Row),
-  queues: Schema.Record(QueueName, Schema.Array(Row)),
+  lists: Schema.Record(ListName, Schema.Array(Row)),
   counts: Schema.String,
   // The widget's own element, which the workspace draws (`drawRoot`).
   root: widgetProps.root,
@@ -171,9 +171,9 @@ const WorkspaceModel = Schema.Struct({
 /** @param {typeof WorkspaceProps.Type} props */
 const slotsOf = (props) => ({
   threads: props.threads.map(({ key }) => key),
-  "on-user": props.queues["on-user"].map(({ key }) => key),
-  "on-agent": props.queues["on-agent"].map(({ key }) => key),
-  done: props.queues.done.map(({ key }) => key),
+  "on-user": props.lists["on-user"].map(({ key }) => key),
+  "on-agent": props.lists["on-agent"].map(({ key }) => key),
+  done: props.lists.done.map(({ key }) => key),
 });
 
 const HoldSlots = HoldReading(
@@ -244,10 +244,10 @@ export const ConversationWorkspace = Html.component({
       return keys.map((key) => ({ key, label: names.get(key) }));
     };
     const threads = orderedRows(slotOrder.threads, h.props.threads);
-    const queues = {
-      "on-user": orderedRows(slotOrder["on-user"], h.props.queues["on-user"]),
-      "on-agent": orderedRows(slotOrder["on-agent"], h.props.queues["on-agent"]),
-      done: orderedRows(slotOrder.done, h.props.queues.done),
+    const lists = {
+      "on-user": orderedRows(slotOrder["on-user"], h.props.lists["on-user"]),
+      "on-agent": orderedRows(slotOrder["on-agent"], h.props.lists["on-agent"]),
+      done: orderedRows(slotOrder.done, h.props.lists.done),
     };
     const outlets = readerOutlets(model.mode, model.shown, model.selected);
     // The reader the gallery's threads open in, scrolling its reading region from a
@@ -356,17 +356,17 @@ export const ConversationWorkspace = Html.component({
                         ),
                       ),
                   ),
-                QueueName.literals.map((name) =>
+                ListName.literals.map((name) =>
                   h.div
                     .key(name)
                     .attrs(offerAttributes("div", "group"))
                     .children(
-                      h.h4.attrs(offerAttributes("h4")).children(QUEUE_LABELS[name]),
+                      h.h4.attrs(offerAttributes("h4")).children(LIST_LABELS[name]),
                       h.ul
                         .attrs(offerAttributes("ul"))
                         .pipe(asReadingRegion({ name }))
                         .children(
-                          queues[name].map(({ key, label }) =>
+                          lists[name].map(({ key, label }) =>
                             h.li
                               .key(key)
                               .attrs(offerAttributes("li"))
@@ -396,7 +396,7 @@ export const ConversationWorkspace = Html.component({
   },
 });
 
-const QUEUE_LABELS = { "on-user": "On Me", "on-agent": "On Claude", done: "Done" };
+const LIST_LABELS = { "on-user": "On Me", "on-agent": "On Claude", done: "Done" };
 
 /** @param {typeof import("/runtime/widget-api.js").readAtom} get */
 function indexReading(get) {
@@ -414,14 +414,14 @@ function indexReading(get) {
   ].join(" · ");
 
   /** @param {ReadonlyArray<{ id: string }>} items */
-  const queueRows = (items) =>
+  const listRows = (items) =>
     items.map((item) => ({ key: item.id, label: `Open ${nameOf(get, item)}` }));
   return {
     threads: threads.map((thread) => ({ key: thread.key, label: nameOf(get, thread) })),
-    queues: {
-      "on-user": queueRows(all.filter((item) => item.next_actor === "user")),
-      "on-agent": queueRows(all.filter((item) => item.next_actor === "agent")),
-      done: queueRows(all.filter((item) => item.state === "done")),
+    lists: {
+      "on-user": listRows(all.filter((item) => item.next_actor === "user")),
+      "on-agent": listRows(all.filter((item) => item.next_actor === "agent")),
+      done: listRows(all.filter((item) => item.state === "ended")),
     },
     counts,
   };

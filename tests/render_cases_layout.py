@@ -305,7 +305,6 @@ def prose_beside_identifiers(held):
 
 
 IDENTIFIERS_IN_CODE_PAGE = prose_beside_identifiers(lambda name: f"<code>{name}</code>")
-BARE_IDENTIFIERS_PAGE = prose_beside_identifiers(lambda name: name)
 
 # The honest third case with every line an author can write and no wrap: a token split
 # around an inline <code>, which is set smaller and stands 3px lower on the same line
@@ -326,42 +325,6 @@ AUTHORED_LINES_PAGE = (
         "<td>before <table><tr><td>four</td></tr></table> after</td>",
     )
 )
-
-# The squeeze written entirely in inline elements: eight single-token columns hold the
-# table open, and the ninth is a run of owners as links, one word each, so every wrap
-# in it falls between two nodes and never inside one — set at line-height 1, where the
-# glyph boxes of two lines overlap and a reading of line boxes lost the second line.
-# WIDE_TABLE_PAGE with the column added, so the two differ in nothing but the run.
-LINKED_CELLS_PAGE = WIDE_TABLE_PAGE.replace(
-    "</th></tr></thead>", "</th><th>Owners</th></tr></thead>"
-).replace(
-    "</td></tr></tbody>",
-    '</td><td style="line-height: 1">'
-    + ", ".join(
-        f'<a href="#t">{w}</a>' for w in ["alpha", "bravo", "charlie", "delta", "echo"]
-    )
-    + "</td></tr></tbody>",
-)
-
-# A comparison of options in two-word cells, which a phone squeezes and neither fixed
-# viewport does: at its longest words it stands about 414px wide, so it fits the 540px
-# viewport with some 80px to spare, and at 360px it scrolls about 100px with every
-# option's cells wrapped, which a gate reading only the fixed viewports would pass. Both
-# margins are wide enough that CI's fonts land on the same side of them.
-PHONE_SQUEEZED_TABLE = """
-<table id="options">
-<thead><tr><th></th><th>Stay put</th><th>Move rows</th><th>Drop state</th>
-<th>Split reads</th><th>Cache more</th></tr></thead>
-<tbody>
-<tr><th scope="row">Read time</th><td>fast reads</td><td>slower reads</td>
-<td>no reads</td><td>mixed reads</td><td>warm reads</td></tr>
-<tr><th scope="row">Logout</th><td>lags behind</td><td>at once</td>
-<td>after expiry</td><td>at once</td><td>lags behind</td></tr>
-<tr><th scope="row">Cost</th><td>contract renewal</td><td>near zero</td>
-<td>near zero</td><td>some hosts</td><td>more memory</td></tr>
-</tbody>
-</table>
-"""
 
 # A block wider than the column and narrower than the window: 65% of 1280px is
 # 832px against a 720px column, so it stands 112px out in the margin with

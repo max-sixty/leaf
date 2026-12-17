@@ -974,6 +974,7 @@ export function createFloatingPanel({
     isFolded: (get = readAtom) => isFolded(get(store.atom), get),
     hasPointerAtom,
     hasActiveSearch: (get = readAtom) => Boolean(activeSearch(get(store.atom), get)),
+    onMeLeads: onMe.leads,
     streamSend: () => streamSend(),
     showThread,
     openPageField,

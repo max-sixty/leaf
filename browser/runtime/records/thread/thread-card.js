@@ -42,9 +42,8 @@
    hiding it, as `g u` goes to the page's (read.js). Whether this opening of the thread
    offers it is decided once the surface has landed the opening and a pass of read
    tracking has read what it shows whole: it does where a reply still stands
-   unread. Once none is left the press is unoffered and its seat stands, so reading
-   moves nothing beside it; a margin card draws nothing instead, since nothing on its
-   line moves for the press (annotation-chrome.css). Until then, and where every reply
+   unread. Once none is left the press leaves the line (`display: none`, surfaces.css)
+   so the title reclaims the room; the presses after it stay put on a single-row head. Until then, and where every reply
    showed whole, nothing stands there. Replies arriving later need none: New reply leads to one
    the user waits for, and the thread's notice to news it holds. Rejected: deciding as
    the view first drew, which offered Next unread for the moment before the opening read
@@ -395,7 +394,7 @@ export function threadReading(thread              , agent        )              
   );
   const openTodos = new Map(
     thread.obligations
-      .filter((item) => item.source.kind === "todo" && item.state !== "done")
+      .filter((item) => item.source.kind === "todo" && item.state !== "ended")
       .map((todo) => [todo.id, todo]),
   );
   const leaves = (message                              ) => {

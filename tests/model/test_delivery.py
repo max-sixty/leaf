@@ -42,7 +42,7 @@ from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from model.interact_contract import _stateful_page_declaration
@@ -235,7 +235,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     assert opened.exit_code == 0, opened.output
     assert owed_answers(page_dir) == []
     with transaction_model.PageTransaction(page_dir) as page:
-        set_status(page)
+        hand_over(page)
     assert retired in transaction_model.unacknowledged(
         events_model.read_events(page_dir), newest["seq"]
     )
@@ -358,12 +358,12 @@ def test_recordless_requests_wake_without_user_obligations(
     def work():
         return read_work(page_dir, events_model.read_events(page_dir)).durable
 
-    assert work().all_obligations["all"] == []
+    assert work().questions["all"] == []
     quiet = action("edit")
     assert not quiet["attention"]
     first = action("archive")
     assert first["attention"]
-    assert work().all_obligations["all"] == []
+    assert work().questions["all"] == []
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
     payload, _, events = printed(capsys.readouterr().out)

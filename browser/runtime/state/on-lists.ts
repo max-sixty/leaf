@@ -1,5 +1,5 @@
 /* What an item on On Me or On <agent> offers and what a row calls it. The server selects
- * the queues (`served_state.queues`) and the application publisher places this tab's sends
+ * the On lists (`served_state.on_lists`) and the application publisher places this tab's sends
  * against them. An obligation is answered only through its source, a widget's own
  * controls or a reply in its thread, so no row offers a control of Leaf's own to end
  * it. Every row names an obligation record and carries it (`obligation`), which says
@@ -7,7 +7,7 @@
 import { agentSays, saidBy } from "../base/voice.js";
 import type { Immutable } from "../base/snapshot.js";
 import type { AnswerableObligation } from "./obligations/source.js";
-import type { CurrentQueueItem, QueueItem } from "./semantic-application.js";
+import type { CurrentOnListItem, OnListItem } from "./semantic-application.js";
 
 // An On list's name, for whoever it is on: the user's On Me, or On <agent>. A list's
 // name is in title case, as On Claude is; a sentence about what waits on the user says
@@ -32,7 +32,7 @@ export const NOTHING_ON_ME = emptyOnList("ready", "me");
 // Whether a list item asks something of the user, whose row draws its record's
 // prompt and the controls that answer or complete it. An
 // update's record is answered by a reply or a version, or by the user sending again.
-export const carriesObligation = <T extends Immutable<CurrentQueueItem>>(
+export const asksQuestion = <T extends Immutable<CurrentOnListItem>>(
   item: T,
 ): item is T & { obligation: AnswerableObligation } =>
   item.kind === "widget" || item.kind === "message";
@@ -40,7 +40,7 @@ export const carriesObligation = <T extends Immutable<CurrentQueueItem>>(
 // What a row names its item as: an update handed back to the user is one to send
 // again; one the agent owes is a reply when it stands in a thread, else an answer the
 // agent writes into the page.
-export const itemNoun = (item: Pick<QueueItem, "kind" | "owner" | "thread">) =>
+export const itemNoun = (item: Pick<OnListItem, "kind" | "owner" | "thread">) =>
   item.kind !== "update"
     ? item.kind
     : item.owner === "user"
@@ -55,7 +55,7 @@ export const itemNoun = (item: Pick<QueueItem, "kind" | "owner" | "thread">) =>
 // the end it gave its own to-do are its acts, in its voice; Leaf says how anything
 // else on the user's list ended (base/voice.js).
 const OUTCOMES = Object.freeze({ done: "Done", failed: "Failed", dropped: "Dropped" });
-export const itemOutcome = (item: Immutable<CurrentQueueItem>) =>
+export const itemOutcome = (item: Immutable<CurrentOnListItem>) =>
   item.kind === "update"
     ? agentSays("Answered")
     : saidBy(
@@ -65,7 +65,7 @@ export const itemOutcome = (item: Immutable<CurrentQueueItem>) =>
 
 // When a finished list item ended, and the detail its ending gave: the agent's end of
 // a to-do, or the answer's own time.
-export const itemEnding = ({ obligation }: Immutable<CurrentQueueItem>) =>
+export const itemEnding = ({ obligation }: Immutable<CurrentOnListItem>) =>
   Object.freeze({
     ended: (obligation.end ?? obligation.answer)?.event?.ts ?? null,
     detail: obligation.end?.detail ?? null,

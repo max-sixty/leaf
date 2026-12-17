@@ -179,10 +179,7 @@ Single-turn `pair` judgments (`pair_single`) hide Leaf's floating panel (and any
 `<lf-panel-trigger>` seat) in the judge's browser context so the judge focuses on each page's presentation and
 in-page controls rather than live agent chrome. This is an eval-only aberration:
 production Leaf and every other judge (multi-turn or decision-task `pair`,
-`authoring`, `discovery`, and `page_defects`) keep it visible. As a future
-possibility, `pair_single` could instead attach a real `LiveSession` per copy
-(fresh, forked, or resumed from the builder for isolation across presentation
-orders and personas) to evaluate the connected Leaf bar alongside the page.
+`authoring`, `discovery`, and `page_defects`) keep it visible.
 
 ### Explore a saved sample
 

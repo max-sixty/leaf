@@ -144,12 +144,12 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     thread: null,
     message: null,
     prompt: { text: `Choose ${id}`, target: id },
-    answer: state === "done" ? "A" : null,
+    answer: state === "ended" ? "A" : null,
     end: null,
-    next_actor: state === "done" ? null : "user",
+    next_actor: state === "ended" ? null : "user",
     state,
     reason: null,
-    outcome: state === "done" ? "done" : null,
+    outcome: state === "ended" ? "done" : null,
   });
   const descriptors = new Map([
     [
@@ -179,7 +179,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
   });
   const publishReady = (obligations) => {
     const rows = obligations
-      .filter((item) => item.next_actor === "user" && item.state !== "done")
+      .filter((item) => item.next_actor === "user" && item.state !== "ended")
       .map((item) =>
         servedObligationRow({
           id: item.id,
@@ -191,7 +191,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     assert.ok(
       applicationState.adopt(
         servedState({
-          browser: { views: { 1: { obligations, queues: { on_user: rows } } } },
+          browser: { views: { 1: { obligations, on_lists: { on_user: rows } } } },
         }),
         doc(),
       ),
@@ -247,7 +247,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     // First server reading arrives ("waiting" -> "ready"): the already-answered section
     // folds at Skim, while the still-open question stays visible.
     publishReady([
-      obligation("pick-answered", "done"),
+      obligation("pick-answered", "ended"),
       obligation("pick-open", "waiting"),
     ]);
     await drawSettled();
@@ -257,8 +257,8 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     // Answering the remaining question while already at Skim keeps it in view instead
     // of folding it out from under the reader's hand.
     publishReady([
-      obligation("pick-answered", "done"),
-      obligation("pick-open", "done"),
+      obligation("pick-answered", "ended"),
+      obligation("pick-open", "ended"),
     ]);
     await drawSettled();
     assert.equal(openSection()?.hasAttribute("hidden"), false);

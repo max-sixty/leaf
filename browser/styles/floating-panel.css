@@ -170,7 +170,7 @@
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
      "Where it stands"). While the page stop is in sight, the walked card shows a calm
      interior wash rather than competing with the stop's Tier 1 ring; when the panel
-     obscures the stop, `queue-controller.ts` stamps `[data-lf-proxied]` so the card
+     obscures the stop, `on-list-controller.ts` stamps `[data-lf-proxied]` so the card
      carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
@@ -1174,16 +1174,15 @@
   }
   /* The name takes the room the presses leave, and they keep the line's end and their
      room, a name that names the view to assistive tech alone included, so the name
-     alone gives way to a long title. Its minimum width covers ‹ plus 10rem for the
-     title so the presses wrap onto a line of their own under the name, at its end,
-     instead of squeezing the title down to a few characters. The facts stand in the
-     name's part, so news arriving never sends the presses to that line. */
+     alone gives way to a long title. Where the presses don't fit beside ‹, as on a
+     very narrow phone beside Next unread and Show on page, they wrap onto a line of
+     their own under the name, at its end; the maintainer chose a single row whenever
+     the presses fit beside ‹, keeping Next unread's words while unread and expanding
+     the title into its collapsed seat once read (surfaces.css). The facts stand in
+     the name's part, so news arriving never sends the presses to that line. */
   .lf-fp-name {
     flex: 1 1 0;
-    min-width: min(
-      100%,
-      calc(max(var(--lf-icon-action-face), var(--lf-aim-floor)) + 10rem)
-    );
+    min-width: max(var(--lf-icon-action-face), var(--lf-aim-floor));
     display: flex;
     align-items: center;
     gap: 2px;
@@ -1230,9 +1229,9 @@
      part, before the presses, so news arriving moves no press and takes its room from
      the name. They stand further from the presses than those stand from each other, so
      they read as facts about the thread rather than as presses. The name gives way
-     first; if held news still fills the remaining width on a very narrow screen, the
-     news keeps its one count ("1 new"; held-news.js, `newsCount`) rather than be cut
-     off. */
+     first; where it is gone and the part still lacks room, as on a phone beside Next
+     unread and Show on page, the news keeps its one count ("1 new"; held-news.js,
+     `newsCount`) rather than be cut off. */
   .lf-fp-name > .lf-fp-title {
     flex-shrink: 1000;
   }
@@ -1243,6 +1242,9 @@
     align-items: baseline;
     gap: 6px;
     margin-inline-end: 12px;
+  }
+  .lf-fp-facts:empty {
+    display: none;
   }
   /* What Threads holds while the user reads it stands on a line over its rows,
      starting where their marks do, as a list's heading does (controls.css,
@@ -1764,7 +1766,7 @@
   .lf-fp-on-item > .lf-row {
     grid-column: 1 / -1;
   }
-  /* A line of the user's under Done names no kind (panel/queue-view.js, `lf-fp-on-noun`),
+  /* A line of the user's under Done names no kind (panel/on-list-view.js, `lf-fp-on-noun`),
      so it gives the lead column no room. */
   .lf-fp-on-noun:empty {
     display: none;

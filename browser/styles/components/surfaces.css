@@ -1099,8 +1099,9 @@ summary {
   padding-inline-end: calc(var(--lf-thread-notice-room) + var(--lf-sp-2));
 }
 /* Next unread is an inline press (controls.css) after its symbol, on the line its
-   container gives the thread (thread-card.js). It keeps its seat once none is left,
-   unless nothing on its container's line moves for it (annotation-chrome.css). */
+   container gives the thread (thread-card.js). Once none is left it leaves the line so
+   the title takes the room back; the presses after it are right-aligned and stay put on
+   a single-row head. */
 .lf-next-unread {
   display: inline-flex;
   align-items: center;
@@ -1113,7 +1114,7 @@ summary {
   height: 14px;
 }
 .lf-next-unread[data-lf-unoffered] {
-  visibility: hidden;
+  display: none;
 }
 /* An answer waiting past the foot of the box that scrolls the thread (answers.js,
    `fit`): a press at that foot, where the answer begins, standing on the ground of the

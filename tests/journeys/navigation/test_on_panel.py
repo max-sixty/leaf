@@ -61,7 +61,7 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
         }"""
     )
     # The press answers the question in its own task, before the server's reading.
-    assert pending == {"value": ["first"], "state": "done", "unanswered": False}
+    assert pending == {"value": ["first"], "state": "ended", "unanswered": False}
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
@@ -76,7 +76,7 @@ def test_a_completed_obligation_stays_reachable_through_on_me(browser, serve, wi
     expect(done).to_have_count(1)
     expect(done).to_contain_text("Pick one")
     expect(done).to_contain_text("First")
-    expect(page.locator('.lf-fp-on-item[data-lf-list="you"]')).to_have_count(0)
+    expect(page.locator('.lf-fp-on-item[data-lf-list="user"]')).to_have_count(0)
 
     reading = page.evaluate(
         """async () => {

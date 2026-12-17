@@ -27,7 +27,7 @@ gives it a terminal state (`done`, `failed` or `dropped`), with a detail saying 
 the result is or why there is none. A reply, a resolution, another revision, or the end
 of the session that opened it leaves it open; that is what a to-do adds over an update,
 which its answer settles. An open to-do keeps its thread the agent's
-(`standing.leading`), counts under `queues.on_agent` in `page state`, and shows in the
+(`standing.leading`), counts under `on_lists.on_agent` in `page state`, and shows in the
 page's status.
 `../../../skills/leaf/references/conversation-loop.md` tells the agent which work gets a to-do.
 
@@ -40,7 +40,7 @@ The agent names the dependency in `waiting_on` and can also give the other
 to-do's page directory and id in `following`. A page never reads another
 to fold its own log. Only the agent decides when that wait is over. A start
 promotes deferred or parked work to `waiting` and clears the wait. A status
-change clears the start and sets the new state. An ended to-do reads `done` with
+change clears the start and sets the new state. An ended to-do reads `ended` with
 its outcome (`standing.ended`).
 
 `gates` on a `todo`, open `task_status`, or `reply` carrying `todo` lists widget
@@ -53,7 +53,7 @@ thread, which the user answered elsewhere or which no longer applies, ends when 
 resolves the thread (`obligations`).
 
 A start lasts until its item ends (`task_status`), changes state (`task_status`), or a
-`status` declaration puts down every active start (`item_starts`). For an update, the
+`handover` puts down every active start (`item_starts`). For an update, the
 reply or `task_status` `done` that answers it ends the start (`workflows.handed_over`). A
 start is the agent's word that it has the item in hand: the item reads `running` until
 then, across turns, or until the session's generation that wrote it ends
@@ -162,14 +162,14 @@ def start_reading(event: dict) -> dict | None:
 
 def item_starts(events: list) -> dict[str, dict]:
     """The start in force on each item, by the item's id: the newest naming it, unless
-    a status change or ending (`task_status`), or a `status` declaration came after it."""
+    a status change or ending (`task_status`), or a `handover` came after it."""
     starts: dict[str, dict] = {}
     for event in events:
         if start := start_reading(event):
             starts[start["item"]] = start
         elif event["kind"] == "task_status":
             starts.pop(event["item"], None)
-        elif event["kind"] == "status":
+        elif event["kind"] == "handover":
             starts.clear()
     return starts
 
@@ -223,7 +223,7 @@ class TodoReading:
     @cached_property
     def todos(self) -> list[dict]:
         """Fold the durable records. A start promotes
-        the work to waiting even after a declaration puts the start down. Only
+        the work to waiting even after a handover puts the start down. Only
         `item_starts` decides which starts survive."""
         todos: dict[str, dict] = {}
         threads = thread_names(self.events)

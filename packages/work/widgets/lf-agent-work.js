@@ -56,7 +56,7 @@ const Work = UiAtom.share(
           thread !== null || (subject.kind !== "page" && !!sourceById(get, subject.id)),
       };
     };
-    const open = work.agent.map(describe);
+    const open = work.on_agent.map(describe);
     const results = work.finished.map(describe);
     return { agent, phase, open, results };
   }),

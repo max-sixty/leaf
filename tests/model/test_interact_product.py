@@ -959,7 +959,7 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
     assert events_model.read_events(claimed)[-1] == update
     [working] = page_state(claimed)["workflows"]
     assert (working["state"], working["detail"]) == ("running", "Checking the camera.")
-    assert working["obligation"] == f"update:{root['id']}"
+    assert working["obligation"] == root["id"]
     # The same exact input remains owed; newer progress replaces the status line.
     again = progress("Checking the clock.")
     assert again.exit_code == 0, again.output
@@ -1006,7 +1006,7 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_obligation(page_di
     assert worded.exit_code == 0, worded.output
     asking = reply("--text", "Which store?", "--obligation")
     assert asking.exit_code == 0, asking.output
-    assert [item["id"] for item in state_json(page_dir)["queues"]["on_user"]] == [
+    assert [item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]] == [
         f"message:{json.loads(asking.output)['id']}"
     ]
 

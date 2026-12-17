@@ -22,7 +22,6 @@ from interact_support import (
     append_carried_log_record,
     claim_and_wait_command,
     claim_page,
-    declare_open,
     end_work,
     lock_contention,
     page_state,
@@ -32,6 +31,7 @@ from interact_support import (
     spawn_probe,
     wait_for,
     working,
+    write_handover,
 )
 
 from leaf.agents import presence as presence_model
@@ -739,7 +739,7 @@ def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monke
     assert json.loads(again.output) == {"session": None}
 
     record_claim(page_dir, id="s-owner")
-    declare_open(page_dir)
+    write_handover(page_dir)
     append_carried_log_record(
         page_dir,
         {
@@ -784,7 +784,7 @@ def test_page_close_drops_own_claim_and_refuses_foreign_holder(page_dir, monkeyp
     record_claim(page_dir, id="s-owner")
     working(page_dir, "wrapping up")
     end_work(page_dir)
-    declare_open(page_dir)
+    write_handover(page_dir)
     assert transaction_model.held_pages("s-owner") == [page_dir.resolve()]
 
     closed = CliRunner().invoke(cli_model.cli, ["page", "close", str(page_dir)])

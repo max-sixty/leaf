@@ -35,7 +35,7 @@ from leaf.base import leases as leases_model
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel, mouse_press
 
@@ -184,7 +184,7 @@ def claim_for_codex(page_dir, request):
     assert lease
     request.addfinalizer(lease.close)
     with transaction_model.PageTransaction(page_dir) as transaction:
-        set_status(transaction)
+        hand_over(transaction)
 
 
 def paste_image(field, pixels, *, count=1):

@@ -181,7 +181,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             "turn": "turn-1",
         },
     )
-    on_user = state_json(serve.page_dir)["queues"]["on_user"]
+    on_user = state_json(serve.page_dir)["on_lists"]["on_user"]
     assert {"kind": "widget", "id": "ship"} in [item["subject"] for item in on_user]
 
     ran = subprocess.run(

@@ -10,7 +10,7 @@ import pytest
 from interact_support import (
     STATED_TIMEOUT,
     activity_reading,
-    declared,
+    handed_over,
     owed_answers,
     page_state,
 )
@@ -21,7 +21,7 @@ from leaf.agents.delivery import inline_context
 from leaf.agents.thread import post_reply
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf_website import server as website_server
 from process.website_server import (
     accept_in_turn,
@@ -596,7 +596,7 @@ def test_an_invalid_source_still_releases_a_finished_website_turn(page_dir):
     assert claim is not None
     assert claim["turn"] == "app-server-turn"
     assert claim["turn_closed"] is not None
-    assert declared(page_dir).get("ts") is not None
+    assert handed_over(page_dir).get("ts") is not None
     assert [obligation["input"] for obligation in owed_answers(page_dir)] == [
         comment["id"]
     ]
@@ -653,7 +653,7 @@ def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
         identity={"agent": "Agent", "session": "leaf-website-agent"},
     )
     with website_server.PageTransaction(page_dir) as page:
-        set_status(page)
+        hand_over(page)
     before = read_events(page_dir)
 
     website_server.WebsiteCodexHarness("codex")._finish_turn(
@@ -663,10 +663,10 @@ def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
         expected=session_record("hosted-thread"),
     )
 
-    # The ending writes a status declaration and nothing else.
+    # The ending writes a handover and nothing else.
     after = read_events(page_dir)
     assert after[: len(before)] == before
-    assert [event["kind"] for event in after[len(before) :]] == ["status"]
+    assert [event["kind"] for event in after[len(before) :]] == ["handover"]
 
 
 def test_an_old_website_completion_does_not_close_the_new_leaf_turn(page_dir):
@@ -723,9 +723,9 @@ def test_hosted_completion_cannot_borrow_a_reused_session_generation(page_dir):
     prompt_turn("hosted-thread", "same-turn")
     with website_server.PageTransaction(page_dir) as page:
         page.take_claim(website_server.website_harness("hosted-thread", os.getpid()))
-        set_status(page)
+        hand_over(page)
     winner = session_record("hosted-thread")
-    status = declared(page_dir)
+    status = handed_over(page_dir)
     old.commit({"id": "same-turn", "status": "completed", "items": []})
     assert session_record("hosted-thread") == winner
-    assert declared(page_dir) == status
+    assert handed_over(page_dir) == status

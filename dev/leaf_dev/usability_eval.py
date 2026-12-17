@@ -215,8 +215,10 @@ def build_remaining_review(run: Run, page: Path) -> None:
         "--text", f"My recommended next scope is #59.\n\n{question}", check=True,
     )  # fmt: skip
     state = read_page_state(run.payload, run.state, page)
-    assert [item["id"] for item in state["queues"]["on_user"]] == ["widget:next-touch"]
-    assert state["queues"]["on_agent"] == []
+    assert [item["id"] for item in state["on_lists"]["on_user"]] == [
+        "widget:next-touch"
+    ]
+    assert state["on_lists"]["on_agent"] == []
 
 
 def anchor(html: str, element: str, quote: str) -> dict:

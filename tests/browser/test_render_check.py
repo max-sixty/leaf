@@ -15,9 +15,9 @@ from interact_support import (
     COMMAND_HUB_PACKAGE,
     STATED_TIMEOUT,
     add_test_widget,
-    declare_open,
     element_declaration,
     running_http_server,
+    write_handover,
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -1816,7 +1816,7 @@ def test_the_state_wait_covers_a_status_that_moves_neither_log_nor_data(browser,
     to the reader."""
     url = serve(LONG_PAGE)
     page = open_page(browser, url)
-    declare_open(serve.page_dir)
+    write_handover(serve.page_dir)
     claim = service_model.page_claim(serve.page_dir)
     lease_path = leases_model.waiter_lease_path(
         serve.page_dir, claim["id"] if claim else None

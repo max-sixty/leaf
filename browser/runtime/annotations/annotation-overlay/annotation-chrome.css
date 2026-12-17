@@ -504,10 +504,6 @@
       display: none;
     }
   }
-  /* Nothing on the line moves for the press, so a card keeps no seat for it. */
-  .lf-margin-thread-controls .lf-next-unread[data-lf-unoffered] {
-    display: none;
-  }
   .lf-margin-preview-step:first-child > .lf-action-icon {
     inset-inline-start: 4px;
   }

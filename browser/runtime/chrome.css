@@ -309,12 +309,11 @@ html[data-lf-draw-mode] {
   }
 
   /* The words in here the root leaves selectable: a quote is the page's words and a
-     message somebody's, while heads, counts and labels are the layer talking. CodeMirror's
-     contenteditable node restores text selection inside its shadow root
-     (annotations/composing/text-field.js), leaving the host unselectable; native form
-     controls need no rule. A drag reaching a selectable island still runs the range from
-     the document through everything between (user-select: contain is unimplemented), so
-     this bounds the accident; what reads a selection into a quote answers the rest. */
+     message somebody's, while heads, counts and labels are the layer talking. Fields
+     need no rule: browsers keep their values selectable. A drag reaching a selectable
+     island still runs the range from the document through everything between
+     (user-select: contain is unimplemented), so this bounds the accident; what reads a
+     selection into a quote answers the rest. */
   :is(.lf-thread-quote, .lf-msg-body) {
     user-select: text;
     -webkit-user-select: text;

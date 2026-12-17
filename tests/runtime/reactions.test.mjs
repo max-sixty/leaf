@@ -8,7 +8,8 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 
 const { createReactionController } = await import("/runtime/annotations/reactions.js");
-const { marginRaise } = await import("/runtime/annotations/composing/comment-bar.js");
+const { marginRaise } =
+  await import("/runtime/annotations/composing/anchored-comment-box.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 
@@ -48,7 +49,7 @@ test("failing to open margin reaction options neither leaks the bar's raise nor 
   target.id = "p1";
   document.body.append(target);
   // The bar draws `data-lf-margin-raised` while the margin holds its reactions raised
-  // (comment-bar.js, `marginRaise`), so each change of that is a write there.
+  // (anchored-comment-box.js, `marginRaise`), so each change of that is a write there.
   const writes = [];
   const raised = Atom.make((get) => get(marginRaise.atom) !== null);
   const stop = documentRuntime.registry.subscribe(raised, (up) => writes.push(up));

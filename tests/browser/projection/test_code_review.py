@@ -1298,7 +1298,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
         )
         > 0
     )
-    original_bar = page.locator(".lf-fab-bar").bounding_box()
+    original_bar = page.locator(".lf-anchored-comment-box").bounding_box()
 
     page_data_model.cmd_data_set(
         serve.page_dir, "document", "Replacement source words."
@@ -1320,7 +1320,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
     expect(
         page.locator("#source[data-lf-mark~=pending], #source [data-lf-mark~=pending]")
     ).to_have_count(0 if quote_anchor else 1)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", re.compile("(top|bottom)-start"))
     rendered(page)
     before = bar.bounding_box()

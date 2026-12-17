@@ -87,7 +87,10 @@ import { carriersOf } from "../readings/scroll-containers.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { barAnchor, anchoredCommentBoxDraft } from "./composing/comment-bar.js";
+import {
+  barAnchor,
+  anchoredCommentBoxDraft,
+} from "./composing/anchored-comment-box.js";
 import {
   contents,
   elementRef,

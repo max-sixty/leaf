@@ -2172,7 +2172,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         pick.focus()
         page.keyboard.press("c")
         expect(pick).to_have_value("cat")
-        expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     # A letter that fell through to the page opened a box the next case must not meet.
     page.keyboard.press("Escape")
 
@@ -2239,23 +2239,23 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         # "comment on the" matches every destination this key has and would assert nothing
         # about which. The box names the radio by its label, as a screen reader does.
         page.keyboard.press("c")
-        expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
-        expect(page.locator(".lf-anchored-comment-box")).to_contain_text(
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text(
             "control · after"
         )
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
         expect(page.locator("#flip")).to_be_focused()
 
     with subtests.test(case="a label for a radio names it in the box"):
         # The label whose `for` names the radio names it, as the label around one does.
         page.locator("#flop").focus()
         page.keyboard.press("c")
-        expect(page.locator(".lf-anchored-comment-box")).to_contain_text(
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text(
             "control · before"
         )
         page.keyboard.press("Escape")
-        expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
     with subtests.test(case="a text box takes every letter"):
         # Where every one of those letters is the user's. The line names none of them,
@@ -2486,9 +2486,9 @@ def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests)
     for enter in (walk, option, aim):
         with subtests.test(entry=enter.__name__):
             enter()
-            expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+            expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
             page.keyboard.press("Escape")
-            expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+            expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
             expect(item).to_be_focused()
             page.keyboard.press("Escape")
             assert page.evaluate("document.activeElement === document.body")

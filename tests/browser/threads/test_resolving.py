@@ -214,7 +214,7 @@ def let_go_with_nothing_in_the_card_s_place(page):
     does, so its place empties: no comment box rests where it stood, as one does beside
     a target the user stands on."""
     page.wait_for_function("() => document.activeElement === document.body")
-    expect(page.locator(".lf-fab-bar[data-lf-rest]")).to_have_count(0)
+    expect(page.locator(".lf-anchored-comment-box[data-lf-rest]")).to_have_count(0)
 
 
 # Where focus stands, followed into shadow roots: inside `node`, or on it.

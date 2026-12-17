@@ -102,7 +102,10 @@ import {
 import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
-import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
+import {
+  AnchoredCommentBox,
+  CommentSeat,
+} from "../annotations/composing/anchored-comment-box.js";
 import { attachPanelLeaf, drawnPanelLeaf, PanelSeat } from "./panel-trigger.js";
 import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
@@ -2477,7 +2480,7 @@ export const FloatingPanelView = Html.component({
                     // The anchored comment box's home on a page that draws its own
                     // annotations (`data-annotations="page"`), where the page gives the box
                     // no seat of its own and no widget's outlet draws it
-                    // (annotations/composing/comment-bar.js). While its anchored comment box is open it
+                    // (annotations/composing/anchored-comment-box.js). While its anchored comment box is open it
                     // stands in the field's place, as each destination's own editor does
                     // there: its words go to a new thread on the passage it quotes, which
                     // the box says. The field comes back when the box closes, while a view
@@ -2493,7 +2496,7 @@ export const FloatingPanelView = Html.component({
                       .class("lf-fp-response")
                       .children(
                         h.reads.comment === "panel"
-                          ? CommentBar(h, {
+                          ? AnchoredCommentBox(h, {
                               key: "comment",
                               props: { surface: "panel" },
                             })

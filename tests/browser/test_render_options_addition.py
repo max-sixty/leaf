@@ -224,7 +224,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     page.keyboard.press("c")
     expect(reply).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     expect(page.locator("#storage-options .lf-another leaf-text")).not_to_be_focused()
     page.keyboard.press("Escape")
     expect(reply).not_to_be_focused()

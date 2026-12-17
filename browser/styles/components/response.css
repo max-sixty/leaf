@@ -22,7 +22,7 @@ leaf-composition-field,
 .lf-compose-seat {
   display: contents;
 }
-.lf-fab-bar,
+.lf-anchored-comment-box,
 .lf-margin-preview,
 [data-lf-thread-surface],
 .lf-compose-field {
@@ -39,7 +39,7 @@ leaf-composition-field,
   --lf-icon-action-hit: max(var(--lf-icon-action-face), var(--lf-aim-floor));
 }
 :root,
-.lf-fab-bar,
+.lf-anchored-comment-box,
 .lf-margin-preview,
 [data-lf-thread-surface],
 .lf-compose-field {
@@ -410,8 +410,10 @@ leaf-composition-field,
    own (`display: contents`). The row's own gap between its lines would add to the
    shelf's, so the shelf's margin alone sets it. */
 .lf-thread-reply:has(leaf-composition-field > .lf-compose-media:not([hidden])),
-.lf-fab-bar[data-lf-presentation="inline"]:has(
-    > .lf-anchored-comment-box leaf-composition-field > .lf-compose-media:not([hidden])
+.lf-anchored-comment-box[data-lf-presentation="inline"]:has(
+    > .lf-anchored-comment-box-draft
+      leaf-composition-field
+      > .lf-compose-media:not([hidden])
   ) {
   flex-wrap: wrap;
   row-gap: 0;
@@ -578,7 +580,7 @@ leaf-composition-field,
   margin-top: 0;
   min-width: 0;
 }
-:is(.lf-thread-reply, .lf-fab-bar, .lf-msg-editor) .lf-compose-field {
+:is(.lf-thread-reply, .lf-anchored-comment-box, .lf-msg-editor) .lf-compose-field {
   --lf-compose-pad-inline-start: calc(var(--lf-thread-text-inset) - 1px);
 }
 /* A message's rewrite is a comment box standing where the message stood (browser/
@@ -722,7 +724,7 @@ leaf-composition-field,
   }
 }
 
-.lf-fab-bar,
+.lf-anchored-comment-box,
 .lf-margin-preview,
 [data-lf-thread-surface] {
   --lf-response-height: var(--lf-line);
@@ -732,7 +734,7 @@ leaf-composition-field,
    its edge: past Send, which stands centred in one response line, or under a mouse,
    where Send takes only a free corner (above), at the thread text inset, as at the
    start. The field spends one pixel of each inset on its frame. */
-.lf-fab-bar,
+.lf-anchored-comment-box,
 .lf-margin-preview,
 [data-lf-thread-surface] {
   --lf-thread-text-pad-block: calc((var(--lf-response-height) - 1lh) / 2);
@@ -742,7 +744,7 @@ leaf-composition-field,
   --lf-comment-text-end: calc(var(--lf-compose-send-end) + 1px);
 }
 @media (hover: hover) and (pointer: fine) {
-  .lf-fab-bar,
+  .lf-anchored-comment-box,
   .lf-margin-preview,
   [data-lf-thread-surface] {
     --lf-comment-text-end: var(--lf-thread-text-inset);
@@ -763,7 +765,7 @@ leaf-composition-field,
    reply box's taller field, with the message keeping its height from first paint,
    which made every short card taller than the box it came from for a rewrite the
    user may never open. */
-.lf-fab-bar .lf-compose-field,
+.lf-anchored-comment-box .lf-compose-field,
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-thread-reply .lf-compose-field,
 .lf-response-control,
 .lf-response-face {
@@ -875,9 +877,9 @@ leaf-composition-field,
    caret, and the card Send opens grows out of it with no word moving. The user chose
    this over a box at the card's padding a field's height tall, shorter than the reply
    box of the card it becomes. */
-.lf-fab-bar:not([data-lf-target-only], [data-lf-presentation="inline"])
+.lf-anchored-comment-box:not([data-lf-target-only], [data-lf-presentation="inline"])
   .lf-compose-field,
-.lf-fab-bar:not([data-lf-target-only], [data-lf-presentation="inline"])
+.lf-anchored-comment-box:not([data-lf-target-only], [data-lf-presentation="inline"])
   .lf-response-control {
   --lf-compose-pad-block: calc(
     var(--lf-thread-text-pad-block) - 1px + var(--lf-thread-frame)
@@ -912,7 +914,7 @@ leaf-text.lf-fab-input {
    (`data-lf-words`, field-frame.js), and the hint stops short of it. A draft's first word
    takes it away and gives its room back to the words, so nothing moves under the caret
    (annotations/composing/selection.js). */
-.lf-fab-bar .lf-compose-field > .lf-response-trigger {
+.lf-anchored-comment-box .lf-compose-field > .lf-response-trigger {
   position: absolute;
   z-index: 1;
   inset-inline-end: calc(
@@ -921,10 +923,10 @@ leaf-text.lf-fab-input {
   );
   inset-block-end: var(--lf-compose-action-foot, var(--lf-compose-action-inset));
 }
-.lf-fab-bar .lf-compose-field[data-lf-words] > .lf-response-trigger {
+.lf-anchored-comment-box .lf-compose-field[data-lf-words] > .lf-response-trigger {
   display: none;
 }
-.lf-fab-bar
+.lf-anchored-comment-box
   .lf-compose-field:not([data-lf-words]):has(> .lf-response-trigger:not([hidden]))
   > leaf-text.lf-fab-input {
   padding-inline-end: calc(var(--lf-compose-send-end) + var(--lf-icon-action-hit));
@@ -935,13 +937,13 @@ leaf-text.lf-fab-input {
 .lf-response-action-space {
   white-space: pre;
 }
-.lf-fab-bar:not([data-lf-target-only]) > .lf-fab,
-.lf-fab-bar:not([data-lf-rest]) > .lf-fab-rest {
+.lf-anchored-comment-box:not([data-lf-target-only]) > .lf-fab,
+.lf-anchored-comment-box:not([data-lf-rest]) > .lf-fab-rest {
   display: none;
 }
 /* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
    stands, or the words that took its place, in the top layer so it stays out of each
-   anchored comment box's layout and clipping on every seat (annotations/composing/comment-bar.ts).
+   anchored comment box's layout and clipping on every seat (annotations/composing/anchored-comment-box.ts).
    The row has no backing box: each choice's own button face stands on the page, as the
    field does. The user rejected a box, a bordered, shadowed card behind the row, as
    unneeded. The padding stays, clear, as room for each choice's focus ring inside the
@@ -975,33 +977,33 @@ leaf-text.lf-fab-input {
 /* Core may seat its one comment box in a widget's exact-datum Thread outlet. The
    widget supplies only the layout location; these rules carry the canonical anchored comment box
    into the same trees as the Thread view around it. */
-.lf-anchored-comment-box {
+.lf-anchored-comment-box-draft {
   display: none;
 }
-.lf-anchored-comment-box[data-lf-open] {
+.lf-anchored-comment-box-draft[data-lf-open] {
   display: contents;
 }
-.lf-anchored-comment-box[data-lf-open] leaf-text.lf-fab-input {
+.lf-anchored-comment-box-draft[data-lf-open] leaf-text.lf-fab-input {
   display: grid;
 }
 /* The target-only control and its open anchored comment box are the bar's two presentations.
    Both are local mechanical state; the stylesheet also reads them in widget seats.
    Either shows only on screen: paper has no press to answer with, so a bar open in a
    widget's seat prints as nothing, as the chrome holding a floating one does. */
-.lf-fab-bar {
+.lf-anchored-comment-box {
   display: none;
   font: var(--lf-font-ui);
 }
 @media screen {
-  .lf-fab-bar:is(
+  .lf-anchored-comment-box:is(
     [data-lf-target-only],
     [data-lf-rest],
-    :has(> .lf-anchored-comment-box[data-lf-open])
+    :has(> .lf-anchored-comment-box-draft[data-lf-open])
   ) {
     display: var(--lf-response-display, inline-flex);
   }
 }
-.lf-fab-bar[data-lf-presentation="inline"] {
+.lf-anchored-comment-box[data-lf-presentation="inline"] {
   position: static;
   box-sizing: border-box;
   align-items: flex-end;
@@ -1015,17 +1017,17 @@ leaf-text.lf-fab-input {
   white-space: nowrap;
   color: var(--lf-ink);
 }
-.lf-fab-bar[data-lf-presentation="inline"] *,
-.lf-fab-bar[data-lf-presentation="inline"] *::before,
-.lf-fab-bar[data-lf-presentation="inline"] *::after {
+.lf-anchored-comment-box[data-lf-presentation="inline"] *,
+.lf-anchored-comment-box[data-lf-presentation="inline"] *::before,
+.lf-anchored-comment-box[data-lf-presentation="inline"] *::after {
   box-sizing: inherit;
 }
-.lf-fab-bar[data-lf-presentation="inline"] leaf-text.lf-fab-input {
+.lf-anchored-comment-box[data-lf-presentation="inline"] leaf-text.lf-fab-input {
   max-width: none;
   max-height: 50vh;
   margin: 0;
 }
 /* Only a floating box is carried (surface-grip.js), so a seated one shows no grip. */
-.lf-fab-bar[data-lf-presentation="inline"] > .lf-surface-grip {
+.lf-anchored-comment-box[data-lf-presentation="inline"] > .lf-surface-grip {
   display: none;
 }

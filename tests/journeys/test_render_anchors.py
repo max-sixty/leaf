@@ -791,7 +791,7 @@ diff --git a/README.md b/README.md
     expect(page.locator("[data-lf-aimed]").first).to_be_visible()
     page.keyboard.up("Alt")
     summary.click(modifiers=["Alt"])
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "§ app.py · file"
     )
@@ -825,13 +825,19 @@ diff --git a/README.md b/README.md
     anchored_comment_box_outlet = page.locator(
         f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_key}']"
     )
-    expect(anchored_comment_box_outlet.locator(".lf-fab-bar")).to_be_visible()
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_visible()
     input_ = anchored_comment_box_outlet.locator(".lf-fab-input")
     expect(input_).to_be_focused()
     page.emulate_media(media="print")
-    expect(anchored_comment_box_outlet.locator(".lf-fab-bar")).to_be_hidden()
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_hidden()
     page.emulate_media(media="screen")
-    expect(anchored_comment_box_outlet.locator(".lf-fab-bar")).to_be_visible()
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_visible()
     input_.focus()
     write(input_, "Review the whole added line.")
     input_.evaluate("input => input.setSelectionRange(7, 16)")
@@ -850,12 +856,14 @@ diff --git a/README.md b/README.md
     # editor. The native draft and its words return when the file opens again.
     details.evaluate("element => { element.open = false; }")
     expect(anchored_comment_box_outlet).to_have_count(0)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-fab-input")).to_have_js_property(
         "value", "Review the whole added line."
     )
     details.evaluate("element => { element.open = true; }")
-    expect(anchored_comment_box_outlet.locator(".lf-fab-bar")).to_be_visible()
+    expect(
+        anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
+    ).to_be_visible()
     expect(anchored_comment_box_outlet.locator(".lf-fab-input")).to_have_js_property(
         "value", "Review the whole added line."
     )
@@ -954,7 +962,7 @@ diff --git a/README.md b/README.md
         "endsAtTokenStart": True,
     }, selected
     open_selected_comment(page)
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "“request.token.id”"
     )
@@ -1465,20 +1473,20 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     sentence_box = page.locator("#sentence").bounding_box()
     page.mouse.click(sentence_box["x"] - 40, sentence_box["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#sentence").scroll_into_view_if_needed()
     select(page, spot("#sentence", "words", 2), spot("#sentence", "stay", 2))
     assert captured() == "words stay"
 
     page.mouse.click(sentence_box["x"] - 40, sentence_box["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#nested").scroll_into_view_if_needed()
     select(page, spot("#nested", "Opening", 3), spot("#nested", "together", 4))
     assert captured() == ("Opening words Nested block. closing together")
 
     nested_box = page.locator("#nested").bounding_box()
     page.mouse.click(nested_box["x"] - 40, nested_box["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#p").scroll_into_view_if_needed()
     select(page, spot("#p", "paragraph", 4), spot("#p", "carrying", 4))
     assert captured() == "paragraph carrying"
@@ -1490,7 +1498,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
     # bar comes down in the press's own handler and the drag must not race it.
     beside = page.locator("#p").bounding_box()
     page.mouse.click(beside["x"] - 40, beside["y"] + 4)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     assert pending_text(page) == ""
     select(page, spot("#p", "inside", 2), spot("#p", "it,", 1))
     assert captured() == "inside it"

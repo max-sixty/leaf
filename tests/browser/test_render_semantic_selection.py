@@ -312,7 +312,7 @@ def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
 
     # Text entry owns letters. Tab extends the same response surface; Escape restores
     # the same draft.
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     page.keyboard.press("s")
     expect(field).to_have_js_property("value", "s")
     write(field, "Keep this draft")
@@ -374,7 +374,7 @@ def test_a_selected_target_keeps_escape_when_the_layer_has_no_reactions(browser,
     )
     page.keyboard.type(code)
 
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("aria-label", re.compile(r"^Respond to "))
     expect(page.locator(".lf-fab-input")).to_be_focused()
@@ -456,7 +456,7 @@ def test_dense_selection_hints_stay_short_and_reach_an_atomic_visual(browser, se
     geometry = page.evaluate(
         """() => {
           const figure = document.querySelector('#visual-59').getBoundingClientRect();
-          const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+          const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
           return { figureTop: figure.top, barTop: bar.top };
         }"""
     )
@@ -468,7 +468,7 @@ def test_dense_selection_hints_stay_short_and_reach_an_atomic_visual(browser, se
     page.keyboard.press("s")
     page.keyboard.type(last)
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
 
 
 def test_nested_target_hints_show_containment_and_follow_it(browser, serve, subtests):
@@ -566,7 +566,7 @@ def test_identical_nested_target_hints_choose_the_innermost_target(browser, serv
     expect(hints).to_have_count(1)
     page.keyboard.type(hints.get_attribute("data-lf-hint-code"))
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate(DRAFT_MARK) == "inner"
 
 
@@ -648,11 +648,11 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
         )
         page.keyboard.type(start_code)
 
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_be_focused()
     start = page.locator('#flow [data-id="S"]')
     expect(start.locator('[data-lf-mark~="action"]')).to_have_count(0)
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · Start request"
     )
@@ -662,7 +662,7 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
     assert page.evaluate("() => getSelection().toString()") == ""
     write(page.locator(".lf-fab-input"), "Explain this shape.")
     with sending(page, "the selected shape comment"):
-        submit = page.locator(".lf-fab-bar .lf-compose-submit")
+        submit = page.locator(".lf-anchored-comment-box .lf-compose-submit")
         submit.tap() if route == "touch" else submit.click()
     comments = [
         event
@@ -751,7 +751,7 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     expect_panel_says(page, "Match 1 of 1")
     expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate("() => getSelection().toString()") == "button the key"
     assert pending_text(page) == "button the key"
     page.keyboard.press("n")
@@ -973,7 +973,9 @@ def test_touch_search_keeps_its_match_position_and_comment_route(browser, serve)
     )
 
 
-def test_a_search_selection_keeps_the_response_bar_off_its_passage(browser, serve):
+def test_a_search_selection_keeps_the_anchored_comment_box_off_its_passage(
+    browser, serve
+):
     """A quote's resolved place is the area being read, whether the words remain in
     an authored text block or a widget renders them in its own readable body."""
     html = leaf_page(
@@ -986,10 +988,10 @@ def test_a_search_selection_keeps_the_response_bar_off_its_passage(browser, serv
     page = open_page(browser, serve(html))
     page.set_viewport_size({"width": 1200, "height": 900})
 
-    def response_bar_is_clear_of(target):
+    def anchored_comment_box_is_clear_of(target):
         return page.evaluate(
             """target => {
-              const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+              const bar = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
               const passage = document.querySelector(target).getBoundingClientRect();
               return bar.right <= passage.left || bar.left >= passage.right ||
                 bar.bottom <= passage.top || bar.top >= passage.bottom;
@@ -1000,13 +1002,13 @@ def test_a_search_selection_keeps_the_response_bar_off_its_passage(browser, serv
     page.keyboard.press("/")
     page.keyboard.type("needle")
     page.keyboard.press("Enter")
-    assert response_bar_is_clear_of("#plain")
+    assert anchored_comment_box_is_clear_of("#plain")
 
     page.keyboard.press("n")
     assert page.evaluate(
         "() => Boolean(getSelection().anchorNode.parentElement.closest('.lf-draft-body'))"
     )
-    assert response_bar_is_clear_of("#draft .lf-draft-body"), (
+    assert anchored_comment_box_is_clear_of("#draft .lf-draft-body"), (
         "the comment box covered the readable body of a widget-rendered passage"
     )
 

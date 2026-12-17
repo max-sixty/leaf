@@ -118,7 +118,7 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
         "data-lf-part", "choice:hold"
     )
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "What would holding cost us?",
     )
     page.keyboard.press("ControlOrMeta+Enter")

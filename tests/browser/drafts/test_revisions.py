@@ -175,7 +175,10 @@ def test_an_untouched_and_an_emptied_reply_follow_live_revisions(browser, serve)
     select_words(page, "#p1")
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "Follow this discussion.")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Follow this discussion.",
+    )
     # The comment's own send in the wire before the log names it. Without that the read
     # below answers with the note the page opened on, and the reply this test is about is
     # looked for under an id no thread wears.
@@ -253,7 +256,7 @@ def test_executable_revision_preserves_each_editor_identity(browser, serve, kind
     else:
         page.locator("#passage").click(click_count=3)
         page.keyboard.press("c")
-        editor = page.locator(".lf-anchored-comment-box leaf-text")
+        editor = page.locator(".lf-anchored-comment-box-draft leaf-text")
         expect(editor).to_be_focused()
         if kind == "reply":
             write(editor, "A canonical root comment.")
@@ -427,7 +430,7 @@ def test_executable_revision_preserves_non_editor_thread_current_location(
     )
     assert captured is None
     replace_editing_document(page, serve)
-    expect(page.locator(".lf-anchored-comment-box leaf-text")).not_to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).not_to_be_visible()
     assert (
         page.evaluate("async()=> (await window.__lfCheckApi()).captureDraftEditing()")
         is None
@@ -480,7 +483,7 @@ def test_executable_revision_leaves_a_put_away_comment_shut(serve, browser):
     )
     page.locator("#passage").click(click_count=3)
     page.keyboard.press("c")
-    anchored_comment_box = page.locator(".lf-anchored-comment-box leaf-text")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     write(anchored_comment_box, "Words put away for later.")
     page.keyboard.press("Escape")
     if anchored_comment_box.is_visible():
@@ -772,7 +775,9 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
     rendered(page)
     if change == "dragged-revision":
         before_drag = editor.bounding_box()
-        grip = page.locator(".lf-fab-bar > .lf-surface-grip").bounding_box()
+        grip = page.locator(
+            ".lf-anchored-comment-box > .lf-surface-grip"
+        ).bounding_box()
         x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
         page.mouse.move(x, y)
         page.mouse.down()

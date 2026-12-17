@@ -223,7 +223,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
     # selection gesture raises the adjacent field automatically.
     comment_selection = selection_field(page)
     expect(comment_selection).to_be_visible()
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     comment_selection.click()
     expect(page.locator(".lf-fab-input")).to_be_focused()
     assert posts == [], "an anchored comment posted before the first state projection"

@@ -167,7 +167,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
     assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
     expect(page.locator("#opt-strict")).to_be_hidden()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
     page.keyboard.press("Escape")
 
@@ -186,8 +186,11 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "which copy is this on?")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "which copy is this on?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 2")
     assert sorted(

@@ -233,18 +233,18 @@ def test_two_passages_hold_two_anchored_comment_box_drafts(browser, serve, one_u
     late = "And this one repeats it."
     compose(first, "#p3", early)
     compose(second, "#p9", late)
-    expect(first.locator(".lf-anchored-comment-box leaf-text")).to_have_js_property(
-        "value", early
-    )
-    expect(second.locator(".lf-anchored-comment-box leaf-text")).to_have_js_property(
-        "value", late
-    )
+    expect(
+        first.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", early)
+    expect(
+        second.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", late)
 
     # A tab arriving now: one anchored comment box, on the passage touched last.
     third = open_page(browser, url, context=one_user)
-    expect(third.locator(".lf-anchored-comment-box leaf-text")).to_have_js_property(
-        "value", late
-    )
+    expect(
+        third.locator(".lf-anchored-comment-box-draft leaf-text")
+    ).to_have_js_property("value", late)
 
 
 def test_executable_revision_does_not_restore_a_new_draft_generation(browser, serve):
@@ -268,7 +268,7 @@ def test_executable_revision_does_not_restore_a_new_draft_generation(browser, se
     assert arrived["context"] == editing["context"]
     assert arrived["attempt"] == attempt
     assert arrived["words"] == editing["words"]
-    expect(page.locator(".lf-anchored-comment-box leaf-text")).not_to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).not_to_be_visible()
     actual = stored_draft(page, editing["context"])
     assert actual is not None
     assert actual["attempt"] == attempt

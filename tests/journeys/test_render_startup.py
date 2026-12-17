@@ -658,7 +658,7 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
     page.goto(serve(source), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     select_words(page, "#passage")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
     field = page.locator(".lf-fab-input")
     expect(field).to_be_focused()

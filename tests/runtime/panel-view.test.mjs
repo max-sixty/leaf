@@ -28,7 +28,7 @@ import {
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
+import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
 import { PanelSeat } from "/runtime/panel/panel-trigger.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
@@ -85,7 +85,7 @@ const scene = (props, steps) =>
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
-    // No comment box stands in the panel's row (comment-bar.js).
+    // No comment box stands in the panel's row (anchored-comment-box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);

@@ -198,7 +198,7 @@ def test_leaving_a_comment_on_an_event_keeps_the_timeline_at_its_step(browser, s
     page.keyboard.down("Alt")
     label.click()
     page.keyboard.up("Alt")
-    anchored_comment_box = page.locator(".lf-anchored-comment-box")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     expect(anchored_comment_box).to_be_visible()
     expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "Job A: Reads balance"

@@ -2650,7 +2650,7 @@ def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
     page.locator("#opt-strict").click(click_count=3)
     page.locator(".lf-fab-input").click()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "what did the trial actually show?",
     )
     assert mark_shows_beside_anchored_comment_box(page), (
@@ -2659,7 +2659,7 @@ def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
 
     page.reload()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box')?.hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft')?.hasAttribute('data-lf-open')"
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0")
     assert mark_shows_beside_anchored_comment_box(page), (
@@ -2678,10 +2678,10 @@ def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
     page.locator("#p30").click(click_count=3)
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     before = page.evaluate("""() => {
         const top = (el) => el.getBoundingClientRect().top;
-        const anchoredCommentBox = document.querySelector('.lf-fab-bar');
+        const anchoredCommentBox = document.querySelector('.lf-anchored-comment-box');
         const passage = document.getElementById('p30');
         const before = { anchoredCommentBox: top(anchoredCommentBox), passage: top(passage) };
         document.scrollingElement.scrollTop += 80;
@@ -2689,7 +2689,7 @@ def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
     }""")
     page.wait_for_function(
         """before => {
-          const anchoredCommentBox = document.querySelector('.lf-fab-bar').getBoundingClientRect().top;
+          const anchoredCommentBox = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect().top;
           const passage = document.getElementById('p30').getBoundingClientRect().top;
           return passage < before.passage
             && anchoredCommentBox - before.anchoredCommentBox === passage - before.passage;
@@ -2701,7 +2701,9 @@ def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
         "() => document.getElementById('p30').getBoundingClientRect().bottom < 0"
     )
     rendered(page)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute("data-lf-plane", "page")
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
+        "data-lf-plane", "page"
+    )
     expect(page.locator(".lf-fab-input")).to_be_focused()
 
 
@@ -2749,7 +2751,7 @@ def test_a_comment_field_scrolled_away_and_back_is_still_there(
     write(field, "Half a thought")
     expect(field).to_be_focused()
     rendered(page)
-    box = page.locator(".lf-fab-bar")
+    box = page.locator(".lf-anchored-comment-box")
     width = box.bounding_box()["width"]
     # Where the field stands is read against its target: the scroll offset that brings
     # the target back is not the one read here once anything above it reflows, which
@@ -2807,9 +2809,9 @@ def test_the_comment_field_stands_in_the_margin_beside_the_passage(browser, serv
     page.locator("#p30").click(click_count=3)
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     placed = page.evaluate("""() => {
-        const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+        const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
         const touching = [...document.querySelectorAll('main p, main h1')]
             .filter(el => el.checkVisibility())
             .filter(el => {
@@ -2845,14 +2847,14 @@ def test_opening_the_panel_stands_down_the_field_without_losing_its_draft(
     page.locator("#p30").click(click_count=3)
     page.wait_for_selector(".lf-fab-input", state="visible")
     page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "held open across the panel opening",
     )
     # Opening the panel's Threads takes focus into the panel.
     open_threads(page)
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert root_overflow(page) == 0
 
     page.locator(".lf-fp-close").click()
@@ -3131,7 +3133,7 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     page.locator("#p").click(click_count=3)
     page.locator(".lf-fab-input").click()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "half-written when the version turned over",
     )
     passage = " ".join(page.locator("#p").inner_text().split())
@@ -3154,7 +3156,7 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     panel_control(page, "latest").click()
     wait_for_revision(page, 2)
     expect(page).not_to_have_url(re.compile("/versions/"))
-    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_have_js_property(
         "value", "half-written when the version turned over"
     )

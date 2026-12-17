@@ -710,7 +710,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     ok = reactions.get_by_role("button", name="👍", exact=True)
     expect(ok).to_have_attribute("aria-label", "👍")
     expect(ok).not_to_have_attribute("title", re.compile(".+"))
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.evaluate(
         "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
     )

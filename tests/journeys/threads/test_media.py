@@ -283,7 +283,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
                     originalConnected: original.isConnected,
                     sameButton: original === document.querySelector('.lf-compose-media-remove'),
                     button: box(original),
-                    grip: box(document.querySelector('.lf-fab-bar > .lf-surface-grip')),
+                    grip: box(document.querySelector('.lf-anchored-comment-box > .lf-surface-grip')),
                 });
             }, {capture: true});
     }""")

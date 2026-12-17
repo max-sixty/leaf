@@ -3502,7 +3502,7 @@ def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, s
     page.locator("#low").evaluate("el => el.scrollIntoView({block: 'end'})")
     rendered(page)
     page.locator("#low p").click(modifiers=["Alt"])
-    fab = page.locator(".lf-fab-bar leaf-text")
+    fab = page.locator(".lf-anchored-comment-box leaf-text")
     expect(fab).to_be_visible()
     write(fab, "Opening turn above the subject.")
     with sending(page, "opening comment"):
@@ -3570,7 +3570,7 @@ def test_live_agent_reply_cancels_in_flight_card_expansion_after_ack(browser, se
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
     page.locator("#h-how").click(modifiers=["Alt"])
-    fab = page.locator(".lf-fab-bar leaf-text")
+    fab = page.locator(".lf-anchored-comment-box leaf-text")
     expect(fab).to_be_visible()
     write(fab, "Opening comment.")
     rendered(page)

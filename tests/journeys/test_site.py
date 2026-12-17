@@ -1581,7 +1581,7 @@ def test_a_comment_persists_without_inventing_an_agent_reply(served_example, bro
     # own selection is still there for a native copy.
     expect(page.locator(".lf-fab-input")).to_be_visible()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Can the migration fix ship first?",
     )
     with sending(page, "the anchored comment"):

@@ -109,7 +109,7 @@ Two classic models.</pre></lf-code>
     )
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-anchored-comment-box leaf-text"), "Still anchored?")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Still anchored?")
     page.keyboard.press("ControlOrMeta+Enter")
 
     open_threads(page)
@@ -188,7 +188,9 @@ def test_comment_boxes_take_their_fields_when_they_first_open(browser, serve):
     when its anchored comment box opens again."""
     page = open_page(browser, serve(LONG_PAGE))
     card_box = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    anchored_comment_box_field = page.locator("#lf-anchored-comment-box leaf-text")
+    anchored_comment_box_field = page.locator(
+        "#lf-anchored-comment-box-draft leaf-text"
+    )
     expect(anchored_comment_box_field).to_have_count(0)
 
     page.keyboard.press("c")
@@ -430,8 +432,8 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
     ):
         page.locator("#p10").click(modifiers=["Alt"])
     assert failed[0] in str(raised.value)
-    expect(page.locator(".lf-fab-bar")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     consume_browser_errors(page, *failed)
 
 

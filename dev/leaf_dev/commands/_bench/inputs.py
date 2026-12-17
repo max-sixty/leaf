@@ -790,7 +790,7 @@ def write_comment(tab: Tab, nth: int = 0) -> Goals:
         "the selection was never marked",
     )
     tab.page.locator(".lf-fab-input").click()
-    tab.page.locator(".lf-anchored-comment-box leaf-text").focus()
+    tab.page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     tab.page.keyboard.insert_text(tab.words)
     return {
         "painted": ("message", tab.words),
@@ -813,7 +813,7 @@ def empty_draft(tab: Tab) -> Goals:
     draft: the drafts list gains it, and every reader of that list answers. The box
     opens once; each later sample empties it, which takes the draft out of the list
     again before the window opens."""
-    editor = tab.page.locator(".lf-anchored-comment-box leaf-text")
+    editor = tab.page.locator(".lf-anchored-comment-box-draft leaf-text")
     # Escape closes the box an earlier sample left and keeps its editor attached, hidden.
     if not editor.first.is_visible():
         write_comment(tab, nth=2)
@@ -822,7 +822,7 @@ def empty_draft(tab: Tab) -> Goals:
     tab.page.keyboard.press("Backspace")
     until(
         tab.page,
-        "() => document.activeElement?.closest('.lf-anchored-comment-box') != null",
+        "() => document.activeElement?.closest('.lf-anchored-comment-box-draft') != null",
         "the empty comment box never took the caret",
     )
     tab.quiet(600)
@@ -855,7 +855,7 @@ def put_away_line_box(tab: Tab) -> None:
     tab.page.keyboard.press("Escape")
     until(
         tab.page,
-        "() => !document.getElementById('patch').querySelector('.lf-fab-bar')",
+        "() => !document.getElementById('patch').querySelector('.lf-anchored-comment-box')",
         "the diff's comment box never closed",
     )
 

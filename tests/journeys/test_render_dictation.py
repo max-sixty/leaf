@@ -98,7 +98,7 @@ def test_every_comment_surface_shares_the_empty_microphone_and_typed_send(
 
     # A widget's first message and its continuing reply use the same comment box.
     seat, _box = open_seat_box(page, "#proposal")
-    first = seat.locator(".lf-fab-bar")
+    first = seat.locator(".lf-anchored-comment-box")
     field = enter_words(first, "An earlier shuttle would help.")
     with sending(page, "widget comment"):
         field.press("Enter")
@@ -114,7 +114,7 @@ def test_every_comment_surface_shares_the_empty_microphone_and_typed_send(
 
     # The floating anchored comment box uses the identical action position.
     page.locator("#passage").click(modifiers=["Alt"], position={"x": 30, "y": 8})
-    anchored = page.locator(".lf-anchored-comment-box")
+    anchored = page.locator(".lf-anchored-comment-box-draft")
     expect(anchored).to_be_visible()
     field = enter_words(anchored, "Could this run every half hour?")
     with sending(page, "anchored comment"):

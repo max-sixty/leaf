@@ -698,7 +698,7 @@ def test_a_prose_revision_takes_only_the_words_it_rewrote(browser, serve):
     }, f"the revision took something the user was holding: {kept}"
     # The retained selection still names a commentable passage after the revision.
     page.keyboard.press("c")
-    expect(page.locator(".lf-anchored-comment-box")).to_contain_text("account")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text("account")
     expect(
         panel_menu(page, "versions").locator(".lf-fp-version[data-lf-current]")
     ).to_contain_text("Current · Draft after v1")

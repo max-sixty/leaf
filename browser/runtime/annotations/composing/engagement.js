@@ -14,7 +14,7 @@ import { pageSelection, selectionAnchor } from "./capture.js";
 import { draftAt } from "../../records/comment-field.js";
 import { loadDraft } from "../../records/drafts.js";
 import { elementById } from "../../readings/passages.js";
-import { anchoredCommentBoxOpen } from "./comment-bar.js";
+import { anchoredCommentBoxOpen } from "./anchored-comment-box.js";
 
 
 // The words a text box holds: a comment box's draft, pictures included

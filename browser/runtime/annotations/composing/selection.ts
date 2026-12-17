@@ -1,8 +1,8 @@
 /* The anchored comment box's draft on a passage. It sets the state the
-   bar draws from, which comment-bar.js keeps.
+   bar draws from, which anchored-comment-box.js keeps.
 
    The comment box is the bar a selection or a chosen target raises, which the surface it
-   stands on draws (comment-bar.js, `CommentBar`): floating beside its target, or in the
+   stands on draws (anchored-comment-box.js, `AnchoredCommentBox`): floating beside its target, or in the
    outlet a widget offers for it (records/thread/outlets.js, `anchoredCommentBoxOutlet`). The box
    can change surface while the user types, and each surface draws a fresh bar, since
    Effect UI places a node only in the view that draws it and a widget draws its own
@@ -18,7 +18,7 @@
 
    The anchored comment box keeps its passage painted after an explicit Comment gesture
    moves focus into the field. Automatic passage selection leaves the native
-   selection in place. Its `.lf-anchored-comment-box` wrapper draws nothing: seated in a widget it is
+   selection in place. Its `.lf-anchored-comment-box-draft` wrapper draws nothing: seated in a widget it is
    `display: contents`, and floating it is the box holding what moves as the field
    changes size (annotation-chrome.css), and only the field's frame draws. Whether it is
    open (`anchoredCommentBoxOpen`) the bar draws as `data-lf-open`; the shared response
@@ -78,7 +78,7 @@ import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { landSent } from "../../records/thread/landing.js";
 import type { AnchoredCommentBoxDraft } from "../../records/drafts.js";
-import type { OptionsOpen } from "./comment-bar.js";
+import type { OptionsOpen } from "./anchored-comment-box.js";
 import type { EventMap } from "../../../types/contract.js";
 import type {
   SendFrame,
@@ -106,7 +106,7 @@ import {
   responseOffer,
   suggesting,
   suggestOffered,
-} from "./comment-bar.js";
+} from "./anchored-comment-box.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { InputField } from "../../records/editor-sessions.js";
 
@@ -169,7 +169,7 @@ export type AnchoredCommentBoxOptions = {
   };
 };
 
-/** A bar's comment box as it stands (comment-bar.js, `StandBox`): the bar, its field's
+/** A bar's comment box as it stands (anchored-comment-box.js, `StandBox`): the bar, its field's
  *  editor, and Other responses' trigger, which stands in the field beside the words. */
 export type AnchoredCommentBoxParts = {
   readonly bar: HTMLElement;
@@ -393,7 +393,7 @@ export function createAnchoredCommentBox({
     !syncAnchoredCommentBox.empty(get) || Boolean(get(pendingDrawing.atom));
 
   // The anchored comment box's suggest mode as the box says it: the offer of it and the button label
-  // the bar draws (comment-bar.js), and the placeholder and send the box's wiring paints
+  // the bar draws (anchored-comment-box.js), and the placeholder and send the box's wiring paints
   // from its hint, which `syncSuggestMode` asks for, so the four paths that set that state
   // (toggle, open, close, another tab's keystroke) can't each restate half of it.
   function syncSuggestMode() {
@@ -424,7 +424,7 @@ export function createAnchoredCommentBox({
 
   // Other responses opening on the choice `focus` names, the first that stands or the
   // first reaction, by the input `method` names, or closing, which the bar's popover
-  // follows (comment-bar.ts). While they stand open, their own `e` moves the user to the
+  // follows (anchored-comment-box.ts). While they stand open, their own `e` moves the user to the
   // first reaction.
   function setResponseOptions(
     open: boolean,
@@ -438,7 +438,7 @@ export function createAnchoredCommentBox({
   }
   const closeResponseOptions = () => setResponseOptions(false);
   // Focus going somewhere outside Other responses, as the kit's popover reports it
-  // (comment-bar.ts): they stay open while the user is in the bar, back in its field, and
+  // (anchored-comment-box.ts): they stay open while the user is in the bar, back in its field, and
   // close as focus leaves the bar. The close is the kit's focus-out, so it leaves the user
   // where focus went rather than handing them back to the field.
   const leaveResponseOptions = (get: AtomRead) => {
@@ -482,7 +482,7 @@ export function createAnchoredCommentBox({
     // An explicit Comment gesture focuses the field and drops the native selection, so
     // the threads' mark then becomes the durable pointer to the quoted passage. Automatic
     // passage selection leaves both readings in place until the user enters the field.
-    // The field draws before the box stands open on it (comment-bar.js, `StandBox`).
+    // The field draws before the box stands open on it (anchored-comment-box.js, `StandBox`).
     if (open) anchoredCommentBoxOpened.set(true);
     anchoredCommentBoxOpen.set(open);
     // A box put away is one the user writes in no more, so the next box that stands
@@ -759,7 +759,7 @@ export function createAnchoredCommentBox({
     destination: anchoredCommentBoxDestination,
   });
 
-  // What the bar's field says and does (comment-bar.js, `field`): its words go to the
+  // What the bar's field says and does (anchored-comment-box.js, `field`): its words go to the
   // passage's draft as the user writes them, with its mode, anchor and drawing; its
   // shelf's drawing presses act on that draft's drawing, and taking the drawing off
   // returns the user to the words; and a send posts the comment, the second send's
@@ -870,7 +870,7 @@ export function createAnchoredCommentBox({
     landElsewhere();
   }
 
-  // A bar's comment box stands (comment-bar.js, `StandBox`): its field shows the
+  // A bar's comment box stands (anchored-comment-box.js, `StandBox`): its field shows the
   // passage's draft, and, as it presents the comment's session, takes up the caret, undo
   // history, upload and dictation the last box held (records/editor-sessions.js),
   // which the anchored comment box keeps for the page's life; and the user goes on writing in it
@@ -903,7 +903,7 @@ export function createAnchoredCommentBox({
     };
   }
 
-  // The bar's own presses (comment-bar.js): Comment opens the box on the target the bar
+  // The bar's own presses (anchored-comment-box.js): Comment opens the box on the target the bar
   // stands for, Suggest turns the draft to replacement text and back, and Other
   // responses closing as the platform closes a popover leaves them closed.
   const pressComment = () => {

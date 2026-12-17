@@ -1701,7 +1701,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
         media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
     )
     page = open_page(browser, url)
-    anchored_comment_box = page.locator(".lf-anchored-comment-box")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
 
     def comment_after_flipping(shot_id):
         comparison = page.locator(f"#{shot_id} .lf-shotcomparison")

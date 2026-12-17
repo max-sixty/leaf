@@ -269,7 +269,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
       getSelection().setBaseAndExtent(words, 0, words, 24);
     }""")
     page.keyboard.press("c")
-    page.locator(".lf-anchored-comment-box leaf-text").focus()
+    page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     page.keyboard.insert_text("Why this section?")
     page.keyboard.press("ControlOrMeta+Enter")
     resolve = page.locator(".lf-margin-preview .lf-resolve")

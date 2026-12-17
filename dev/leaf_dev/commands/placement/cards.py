@@ -723,9 +723,11 @@ def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
         page.locator(f"#{case.subject}").click(
             modifiers=["Alt"], position={"x": 40, "y": 8}
         )
-    page.locator(".lf-fab-bar[data-lf-placement]").wait_for()
+    page.locator(".lf-anchored-comment-box[data-lf-placement]").wait_for()
     if case.carry:
-        grip = page.locator(".lf-fab-bar > .lf-surface-grip").bounding_box()
+        grip = page.locator(
+            ".lf-anchored-comment-box > .lf-surface-grip"
+        ).bounding_box()
         assert grip is not None
         x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
         page.mouse.move(x, y)
@@ -738,7 +740,7 @@ def by_comment(page: Page, case: Case, window: Window, boxes: list) -> float:
             page.keyboard.insert_text(typed)
         page.mouse.move(0, 0)
         settle(page)
-        reading = page.evaluate(READ, [".lf-fab-bar", aim])
+        reading = page.evaluate(READ, [".lf-anchored-comment-box", aim])
         boxes.append({"stage": stage, "reading": reading, "image": screenshot(page)})
     before = page.evaluate("scrollY")
     page.keyboard.press("ControlOrMeta+Enter")

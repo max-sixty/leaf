@@ -18,7 +18,7 @@ const { getService, provideDocumentLayer } =
 provideDocumentLayer(document, coreServicesLayer);
 const selection = await import("/runtime/annotations/composing/selection.js");
 const { COMMENT_SESSION } =
-  await import("/runtime/annotations/composing/comment-bar.js");
+  await import("/runtime/annotations/composing/anchored-comment-box.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 
 // The handoffs the page makes to a box drawn afresh, each settling as the page answers it,
@@ -36,7 +36,7 @@ const anchoredCommentBox = selection.createAnchoredCommentBox(
 
 /** A bar drawn on the page, whose field presents the comment's editing session as the
  *  comment field's Mount does (records/comment-field.js, `AttachEditor`), and stands as the
- *  bar's box (comment-bar.js, `StandBox`). What it gives back is the bar going. */
+ *  bar's box (anchored-comment-box.js, `StandBox`). What it gives back is the bar going. */
 const bar = () => {
   const drawn = document.createElement("div");
   const input = Object.assign(document.createElement("div"), { value: "" });

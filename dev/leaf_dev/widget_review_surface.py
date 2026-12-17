@@ -35,7 +35,7 @@ from leaf_dev.widget_operate import (
 
 ACTION_LABEL = re.compile(r"\b(approv\w*|block\w*|pass|fail)\b", re.IGNORECASE)
 COMMENT_LABEL = re.compile(r"\b(comment|thread|discuss|note)\b", re.IGNORECASE)
-VISIBLE_ANCHORED_COMMENT_BOX = ".lf-anchored-comment-box:visible"
+VISIBLE_ANCHORED_COMMENT_BOX = ".lf-anchored-comment-box-draft:visible"
 
 
 def _result(passed: bool, reason: str, **details) -> dict:

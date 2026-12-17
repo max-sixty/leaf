@@ -54,7 +54,7 @@ def test_response_picker_keeps_the_comment_in_place(
         )
         control = page.locator("#patch .lf-diff-line-comment").first
         control.tap() if touch else control.click()
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-fab-input")
     trigger = bar.get_by_role("button", name="Other responses", exact=True)
     # The empty field holds the ⋯ in its corner, and the draft's first word takes it

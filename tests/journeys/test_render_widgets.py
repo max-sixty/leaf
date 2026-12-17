@@ -385,7 +385,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     page.keyboard.press("c")
     expect(page.locator(".lf-fab-input")).to_be_focused()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Does this preserve sparse-checkout behavior?",
     )
     page.keyboard.press("ControlOrMeta+Enter")
@@ -1509,7 +1509,7 @@ body { font-family: system-ui, sans-serif; }
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
     write(
-        page.locator(".lf-anchored-comment-box leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Add a link to the deployment run without changing this receipt copy.",
     )
     page.keyboard.press("ControlOrMeta+Enter")

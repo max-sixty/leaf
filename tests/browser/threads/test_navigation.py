@@ -600,7 +600,7 @@ def test_back_to_a_kept_draft_stop_reopens_its_editor(request, serve, engine):
     page = open_page(request.getfixturevalue(engine), url)
     select_words(page, "#p3")
     page.keyboard.press("c")
-    anchored_comment_box = page.locator(".lf-anchored-comment-box leaf-text")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(anchored_comment_box).to_be_focused()
     page.keyboard.type("Is this the overnight scan")
     page.keyboard.press("Escape")
@@ -611,10 +611,10 @@ def test_back_to_a_kept_draft_stop_reopens_its_editor(request, serve, engine):
         "document.activeElement?.blur?.(); scrollTo({top: 0, behavior: 'instant'})"
     )
     on_box = """() => {
-      const box = document.querySelector('.lf-anchored-comment-box leaf-text');
+      const box = document.querySelector('.lf-anchored-comment-box-draft leaf-text');
       const at = document.activeElement;
       return Boolean(box && at && at !== document.body &&
-        (at === box || at.contains(box) || at.closest('.lf-anchored-comment-box')));
+        (at === box || at.contains(box) || at.closest('.lf-anchored-comment-box-draft')));
     }"""
     page.keyboard.press("t")
     page.wait_for_function(on_box)

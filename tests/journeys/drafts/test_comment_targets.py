@@ -57,7 +57,7 @@ def test_comment_follows_a_thread_current_location_instead_of_an_earlier_draft(
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     rendered(page)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile("^bottom")
     )
     earlier = page.locator(".lf-fab-input")

@@ -126,7 +126,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     assert pixels["ink"] > 20, (
         "the picture must include the green draft ink over the page"
     )
-    shelf = page.locator(".lf-fab-bar .lf-compose-media")
+    shelf = page.locator(".lf-anchored-comment-box .lf-compose-media")
     assert shelf.evaluate("el => el.scrollWidth <= el.clientWidth"), (
         "both drawing controls must fit"
     )

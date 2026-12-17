@@ -294,7 +294,7 @@ import {
 import {
   commentSeat,
   anchoredCommentBoxOpen,
-} from "../annotations/composing/comment-bar.js";
+} from "../annotations/composing/anchored-comment-box.js";
 
 import { statusEntryAtom } from "./page-status.js";
 

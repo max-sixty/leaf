@@ -84,7 +84,13 @@ from functools import cache
 from pathlib import Path
 
 from leaf.base.files import list_revisions
-from leaf.log.events import build_threads, is_answer, owed_updates, settle, withdrawn_ids
+from leaf.log.events import (
+    build_threads,
+    is_answer,
+    owed_updates,
+    settle,
+    withdrawn_ids,
+)
 from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.reply_phases import (

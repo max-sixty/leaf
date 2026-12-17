@@ -1,8 +1,8 @@
 /* Compiled from surface-grip.ts by build/typescript.mjs; edit that file. */ /* The grip a floating comment surface is carried by, a band along its edge: the comment
    box (composing/floating-response.js) and the thread card (margin-card.js). Each
-   surface's view draws its grip (`.lf-surface-grip`, saying `DRAG_TITLE`, base/voice.js)
-   and its placement hands it here; annotation-chrome.css draws the band and bounds where
-   it takes a press.
+   surface's view draws its grip as a child of the surface (`.lf-surface-grip`, saying
+   `DRAG_TITLE`, base/voice.js), which this hears; annotation-chrome.css draws the band
+   and bounds where it takes a press.
 
    While the pointer is down the surface stays under it by a CSS `translate`, held
    inside the boundary its placement would stand it in now (`bounds`), down to the room
@@ -42,15 +42,14 @@ const SLOP = 3;
 
 export function surfaceGrip({
   surface,
-  grip,
   bounds,
   dropped,
 }
 
 
 
-
  ) {
+  const grip = surface.querySelector             (":scope > .lf-surface-grip") ;
   const listeners = new AbortController();
   const { signal } = listeners;
   let held               = null;

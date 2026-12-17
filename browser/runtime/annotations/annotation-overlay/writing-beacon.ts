@@ -60,16 +60,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  ContributionValue,
   entryFace,
   presentContributionHost,
   withoutOffer,
 } from "../../features/contribution-controls.js";
-import {
-  contributionEntry,
-  KINDS,
-  type ContributionEntry,
-} from "../../base/contribution-model.js";
+import { contributionEntry, KINDS } from "../../base/contribution-model.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { standsFor } from "../../dom/press.js";
 import { deepFocus, typesText } from "../../dom/focus-targets.js";
@@ -112,10 +107,10 @@ const ENTRIES = { up: beaconEntry("up"), down: beaconEntry("down") };
 
 // Stands the beacon toward the box holding the caret while the user sees none of it
 // (header), reporting which way it points, or null where it stands nowhere; and writes
-// the entry the view draws (`entry`) on it.
+// on it the entry of the way the view draws it pointing (`towards`).
 const StandBeacon = Mount.makeStream(
   "WritingBeacon.stand",
-  { args: { entry: ContributionValue } },
+  { args: { towards: Towards } },
   (beacon: HTMLElement, _first, changes) =>
     Stream.callback<Towards | null, never, AtomRegistry.AtomRegistry>((queue) =>
       Effect.gen(function* () {
@@ -123,7 +118,6 @@ const StandBeacon = Mount.makeStream(
         // The text field holding the caret in a floating box.
         let field: Element | null = null;
         let pending = 0;
-        let told: Towards | null = null;
         standsFor(beacon, () => field);
         const schedule = () => {
           pending ||= nextRender(stand);
@@ -155,7 +149,8 @@ const StandBeacon = Mount.makeStream(
           pending = 0;
           const frame = field && floatingBox(field);
           const box = frame?.getBoundingClientRect();
-          if (!frame || !box?.width || seenRect(frame, new Map())) return tell(null);
+          if (!frame || !box?.width || seenRect(frame, new Map()))
+            return Queue.offerUnsafe(queue, null);
           const view = layoutWindow();
           const left = Math.min(Math.max(box.left, view.left), view.right);
           const shown = shownWindow({
@@ -166,24 +161,22 @@ const StandBeacon = Mount.makeStream(
           style.setProperty("--lf-beacon-left", layoutPx(left));
           style.setProperty("--lf-beacon-head", layoutPx(shown.top - view.top));
           style.setProperty("--lf-beacon-foot", layoutPx(view.bottom - shown.bottom));
-          tell(box.top + box.bottom < view.top + view.bottom ? "up" : "down");
-        }
-        function tell(towards: Towards | null) {
-          if (towards === told) return;
-          told = towards;
-          Queue.offerUnsafe(queue, towards);
+          Queue.offerUnsafe(
+            queue,
+            box.top + box.bottom < view.top + view.bottom ? "up" : "down",
+          );
         }
 
-        yield* Stream.runForEach(changes, ({ entry }) =>
+        yield* Stream.runForEach(changes, ({ towards }) =>
           Effect.sync(() =>
-            presentContributionHost(beacon, entry as ContributionEntry, {
+            presentContributionHost(beacon, ENTRIES[towards], {
               writesRelation: false,
               writesSeat: false,
             }),
           ),
         );
       }),
-    ),
+    ).pipe(Stream.changes),
 );
 
 // A press brings back the box the user's keys type into, as typing would: the press
@@ -214,7 +207,8 @@ export const WritingBeacon = Html.component({
     Pressed: ($) => $.run(BringBack.make({})),
   },
   view: (h, towards) => {
-    const entry = ENTRIES[towards ?? "up"];
+    // Hidden, it keeps a face, which nobody sees.
+    const way = towards ?? "up";
     return h.span
       .attrs(
         withoutOffer(
@@ -231,10 +225,10 @@ export const WritingBeacon = Html.component({
       .on("mousedown", () => undefined, { preventDefault: "always" })
       .on("click", BeaconMessage.Pressed())
       .onMount(
-        StandBeacon({ entry }).pipe(
+        StandBeacon({ towards: way }).pipe(
           Mount.map((towards) => BeaconMessage.Stood({ towards })),
         ),
       )
-      .children(entryFace(h, entry));
+      .children(entryFace(h, ENTRIES[way]));
   },
 });

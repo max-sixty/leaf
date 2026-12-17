@@ -407,8 +407,6 @@ const faceOf = (card: Element | null) =>
   card?.querySelector<HTMLElement>(":scope > .lf-margin-preview-card") ?? null;
 const listOf = (card: Element | null) =>
   faceOf(card)?.querySelector<HTMLElement>(":scope > .lf-margin-preview-list") ?? null;
-const gripOf = (card: Element | null) =>
-  card?.querySelector<HTMLElement>(":scope > .lf-surface-grip") ?? null;
 // The card's transcript, which its thread draws (card.ts).
 const transcriptOf = (card: Element | null) =>
   listOf(card)?.querySelector<HTMLElement>(
@@ -1336,11 +1334,8 @@ export function createMarginCard({
 
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
-                  const grip = gripOf(card);
-                  const carry = grip
-                    ? surfaceGrip({
+                  const carry = surfaceGrip({
                         surface: card,
-                        grip,
                         bounds: (() =>
                           commentBoundary({
                             context: session?.context,
@@ -1358,9 +1353,8 @@ export function createMarginCard({
                           clearMotion();
                           placeThread();
                         },
-                      })
-                    : null;
-                  carryPlaced = carry?.placed ?? null;
+                      });
+                  carryPlaced = carry.placed;
                   // The face resizing, which a size-observer delivery measures against
                   // (`measureThreadCard`).
                   const faceSizes = sizeObserver(() => {
@@ -1418,7 +1412,7 @@ export function createMarginCard({
                     stopLocation();
                     card.removeEventListener("input", typed);
                     faceSizes.disconnect();
-                    carry?.stop();
+                    carry.stop();
                     settle(null, false);
                     retire();
                     clearMotion();

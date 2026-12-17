@@ -159,7 +159,6 @@ export function createFloatingResponsePlacement({
   // on Send.
   const carry = surfaceGrip({
     surface: boxElement,
-    grip: boxElement.querySelector             (":scope > .lf-surface-grip") ,
     bounds: () => commentBoundary({ context: boxContext }),
     dropped(box) {
       if (!response.anchor || !response.floating) return;
@@ -648,7 +647,9 @@ export function createFloatingResponsePlacement({
         carry.placed();
         nativeAttachment = response.open && boxPosition.follows();
         positioned(true);
-        stoodAgain();
+        // In view again, by whichever placement put it there; the user it held goes back
+        // once the box is drawn again (`shown`).
+        boxWithheld.set(false);
         return true;
       })
       .catch((error) => {
@@ -674,11 +675,6 @@ export function createFloatingResponsePlacement({
     if (boxWithheld.peek()) return;
     boxWithheldFocus = holdFocus(boxElement);
     boxWithheld.set(true);
-  }
-  // The box is in view again, by whichever placement put it there; the user it held goes
-  // back once the box is drawn again (`shown`).
-  function stoodAgain() {
-    if (boxWithheld.peek()) boxWithheld.set(false);
   }
   const listening = new AbortController();
   let undeclare                      = null;

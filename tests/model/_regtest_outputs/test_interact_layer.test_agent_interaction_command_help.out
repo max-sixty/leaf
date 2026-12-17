@@ -132,7 +132,8 @@ Options:
 ## leaf thread summarize --help
 Usage: leaf thread summarize [OPTIONS] PAGE
 
-  Replace --from through --through in the panel with a Markdown summary.
+  Replace --from through --through with a Markdown summary wherever the thread
+  shows.
 
   Both name messages in one thread, which is the thread summarized. An empty
   summary, such as `--text ''`, folds them without prose. The original messages
@@ -164,24 +165,24 @@ Options:
 ## leaf thread create --help
 Usage: leaf thread create [OPTIONS] PAGE
 
-  Create a thread as the agent: anchored where --quote or --section points at a
-  passage, general where neither does \u2014 a question about the work as a whole.
-  The text is Markdown, and HTML in it draws, checked here.
+  Create a thread as the agent: anchored where --quote or --element points at a
+  passage, a page comment where neither does \u2014 a question about the work as a
+  whole. The text is Markdown, and HTML in it draws, checked here.
 
   Use --obligation when the next move is the user's: an asking widget in the
   text (such as an `lf-options` choice) waits until they answer it, and plain
   text waits until their next message in the thread. The browser marks a
   --quote's words where it can tell which copy is meant. Otherwise the thread
-  stands on its section: the --section named, or else the element around the one
+  stands on its element: the --element named, or else the element around the one
   copy Leaf's reading of the files finds. Without either, it stands in Threads.
-  The result notes where that reading doesn't find the words once. Refuses a
-  --section the active revision doesn't hold, and a --part the page would show
+  The result notes where that reading doesn't find the words once. Refuses an
+  --element the active revision doesn't hold, and a --part the page would show
   nowhere. The comment's id is the thread's.
 
 Options:
   --quote TEXT  passage text from the active revision
-  --section ID  element ID to anchor or scope --quote
-  --part ID     a visual part within --section, such as one `page state` lists
+  --element ID  element ID to anchor or scope --quote
+  --part ID     a visual part within --element, such as one `page state` lists
                 in its `parts`
   --text TEXT   the comment's text
   --file PATH   read the comment's text from PATH, - for stdin; with neither
@@ -201,7 +202,7 @@ Usage: leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]
   An answer declares what it leaves with --done, --no-reply, --todo, or
   --obligation; --ephemeral progress declares nothing, and --done and --no-reply
   need a reference. Add --resolve with --done, --no-reply, or PAGE MESSAGE to
-  close the thread atomically. The reply publishes your saved page edits,
+  resolve the thread atomically. The reply publishes your saved page edits,
   checked as `page check` checks them without a browser. The Leaf skill's
   references/threads.md says which to use and what each leaves.
 
@@ -209,8 +210,8 @@ Options:
   --done             the reply delivers what the message asked for
   --no-reply         settle the update quietly with no visible message, as for a
                      thumbs-up or thanks
-  --resolve          also close the thread in the same step (with --done, --no-
-                     reply, or PAGE MESSAGE)
+  --resolve          also resolve the thread in the same step (with --done,
+                     --no-reply, or PAGE MESSAGE)
   --text TEXT        the reply's text
   --file PATH        read the reply's text from PATH, - for stdin; with neither
                      option, from piped stdin
@@ -234,8 +235,8 @@ Options:
                      they reply; with the ID of a question their reply left
                      standing, ask that question again, once per question
   --quote TEXT       new passage text to move this thread onto
-  --section ID       new element ID, or scope for --quote
-  --part ID          a new visual part within --section, such as one `page
+  --element ID       new element ID, or scope for --quote
+  --part ID          a new visual part within --element, such as one `page
                      state` lists in its `parts`
   --detach           remove the thread's page target
   --help             Show this message and exit.
@@ -254,15 +255,15 @@ Options:
   --text TEXT   the replacement text
   --file PATH   read the replacement text from PATH, - for stdin; with neither
                 option, from piped stdin
-  --title TEXT  rename MESSAGE's thread for the panel: a few words
+  --title TEXT  rename MESSAGE's thread: a few words
   --help        Show this message and exit.
 
 ## leaf thread resolve --help
 Usage: leaf thread resolve [OPTIONS] PAGE MESSAGE
 
-  Close the thread MESSAGE is in, as the agent.
+  Resolve the thread MESSAGE is in, as the agent.
 
-  The user ordinarily closes a thread; the Leaf skill's references/threads.md
+  The user ordinarily resolves a thread; the Leaf skill's references/threads.md
   says when the agent does.
 
 Options:

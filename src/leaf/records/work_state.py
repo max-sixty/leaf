@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from leaf.base.standing import strength
-from leaf.log.events import owed_turns
+from leaf.log.events import owed_updates
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.activity import (
     Turn,
@@ -47,14 +47,14 @@ class WorkState(NamedTuple):
 
 
 def lined(threads: dict[str, dict]) -> dict[str, str]:
-    """The user's turns the agent owes an answer in `threads` (`events.owed_turns`)
+    """The user's turns the agent owes an answer in `threads` (`events.owed_updates`)
     that a progress message of the agent's came after, as the line a line fork posts
     (`forks.py`), each with when the newest such line was said: those older than the
     newest the agent hasn't taken back in their thread, until the agent answers them.
     `activity` reads each as at work while its delivery stands, dated by that line."""
     found: dict[str, str] = {}
     for thread in threads.values():
-        owed = owed_turns(thread)
+        owed = owed_updates(thread)
         if not owed:
             continue
         working = max(

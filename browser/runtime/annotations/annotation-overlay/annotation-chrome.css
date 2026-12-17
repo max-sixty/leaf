@@ -104,7 +104,7 @@
      (`--lf-thread-card-min`) to the measure (`--lf-thread-card`) or its room where that
      is narrower, and wraps them there, so a first line widens it away from the edge its
      placement holds (comment-placement.js, `holds`), and the card Send opens keeps
-     that width (thread-preview.js, `size-width`). A draft that scrolls in it
+     that width (margin-card.js, `size-width`). A draft that scrolls in it
      (`:state(overflows)`, annotations/composing/text-field.js) takes its widest: its editor
      draws only the lines near what the box shows, so the longest drawn would change as
      the reader scrolls, and so would the box's width. Only the
@@ -294,7 +294,7 @@
     > * {
     pointer-events: auto;
   }
-  /* thread-preview.js writes the width and height cap the card's placement gives it
+  /* margin-card.js writes the width and height cap the card's placement gives it
      (comment-placement.js) as the card's own `width` and `max-height`, and the
      transcript's share of that cap as the transcript's `max-height` while the card
      keeps its reply box's top (`measureThreadCard`),
@@ -317,7 +317,7 @@
     z-index: var(--lf-z-margin-preview);
     /* The width of a card no placement has sized yet, where each selection starts;
        placement stands it at the width `size-width` gives it, capped by its room
-       (thread-preview.js, `measureThreadCard`). */
+       (margin-card.js, `measureThreadCard`). */
     width: min(var(--lf-thread-card-min), calc(100vw - 16px));
     max-height: calc(100dvh - var(--lf-head-room) - 16px);
     box-sizing: border-box;
@@ -346,17 +346,17 @@
     display: flex;
     flex-direction: column;
   }
-  /* Open before its first placement lands (thread-preview.js, `placeThreadPreview`),
+  /* Open before its first placement lands (margin-card.js, `placeMarginCard`),
      the card has no spot yet, so it is not seen or pressed where it happens to lie. */
   .lf-margin-preview:not([data-lf-thread-placement]) {
     opacity: 0;
     pointer-events: none;
   }
   /* So it fades in where its first placement stands it, and out where it stood when the
-     user put it away (thread-preview.js, `close`), in a disclosure's time. Only its
+     user put it away (margin-card.js, `close`), in a disclosure's time. Only its
      paint changes: it takes presses from the frame it is placed, and none once put away.
      A card Send opened stands at once and grows out of its comment box's field
-     instead (`data-lf-grows`, thread-preview.js). */
+     instead (`data-lf-grows`, margin-card.js). */
   .lf-margin-preview {
     transition: opacity var(--lf-motion-disclosure) linear;
   }
@@ -378,7 +378,7 @@
     flex: none;
   }
   /* A reading region the card stands in, or a block whose edge its row has crossed,
-     cuts it at that edge (thread-preview.js, `placeThreadPreview`); with neither the
+     cuts it at that edge (margin-card.js, `placeMarginCard`); with neither the
      cuts are unset, and the declaration with them, so nothing clips the card. */
   .lf-margin-preview {
     clip-path: inset(
@@ -699,7 +699,7 @@
   }
   /* The card's head line, a message head's line tall, so Reopen taking Resolve's place
      is as tall as Resolve was: the thread's title, in the face the floating panel's
-     view names it in (chrome.css), then the card's presses (thread-preview.js).
+     view names it in (chrome.css), then the card's presses (margin-card.js).
      The title starts where the messages' names start and gives way first, cut with an
      ellipsis. A notice of held news stands first among the presses; the card keeps its
      width while it holds news, so the notice takes its room from the title, and the

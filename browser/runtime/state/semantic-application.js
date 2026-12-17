@@ -123,6 +123,8 @@ const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
 
 
 
+
+
 // The log's id for a gesture this tab sent: its ledger entry's while it stands, its
 // receipt's, the logged event carrying its attempt, once it has left.
 function admittedId(
@@ -849,16 +851,16 @@ export function createSemanticApplication({
     const ready = phase === "ready";
     // The ledger's thread gestures, in the order the user made them.
     const gestures = local.flatMap(
-      ({ event, thread, namedParent, localId, timestamp })                  =>
+      ({ event, thread, pendingName, localId, timestamp })                  =>
         thread
           ? [thread]
-          : event.kind === "resolve" || event.kind === "unresolve"
+          : event.kind === "resolve" || event.kind === "reopen"
             ? [
                 {
                   ...event,
                   id: localId,
                   ts: timestamp,
-                  ...(namedParent ? { localParent: namedParent } : {}),
+                  ...(pendingName ? { localName: pendingName } : {}),
                 },
               ]
             : event.kind === "undo"
@@ -888,11 +890,11 @@ export function createSemanticApplication({
     // comment opens the thread its own id names, and a reply joins the thread holding
     // its parent, or, where no thread holds it, the thread its parent names: a comment
     // of this tab's that the log refused, whose pending id named its thread. A rewrite
-    // stands in its message's thread, a settlement in the thread it settles, and an
+    // stands in its message's thread, a resolution in the thread it settles, and an
     // action in the thread whose markup froze its widget; a page widget's action stands
     // in none.
     const named = threadNames(folded);
-    const threadOfEntry = ({ event, thread: drawn, namedParent }             ) => {
+    const threadOfEntry = ({ event, thread: drawn, pendingName }             ) => {
       const drawnIn = drawn && named.get(drawn.id)?.id;
       if (drawnIn) return drawnIn;
       switch (event.kind) {
@@ -903,10 +905,10 @@ export function createSemanticApplication({
         case "edit":
           return named.get(event.message)?.id ?? null;
         case "resolve":
-        case "unresolve":
+        case "reopen":
           return (
-            named.get(event.parent)?.id ??
-            (namedParent ? named.get(namedParent)?.id : null) ??
+            named.get(event.thread)?.id ??
+            (pendingName ? named.get(pendingName)?.id : null) ??
             null
           );
         case "action": {
@@ -979,7 +981,7 @@ export function createSemanticApplication({
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);
     const workflows = sends.workflows;
-    // Thread attention is the server's reading, except that a thread this tab opened
+    // The record leading a thread is the server's reading, except that a thread this tab opened
     // before the server has read it stands by the record its newest send in flight
     // publishes.
     const sendingIn = new Map(
@@ -991,10 +993,10 @@ export function createSemanticApplication({
     );
     const obligated = folded.map((thread)         => {
       const served =
-        thread.attention === null ? undefined : servedItems.get(thread.attention);
+        thread.leading === null ? undefined : servedItems.get(thread.leading);
       const sent = sendingIn.get(thread.id);
-      return sent && thread.attention !== null && thread.attention !== sent && !served
-        ? { ...thread, attention: sent }
+      return sent && thread.leading !== null && thread.leading !== sent && !served
+        ? { ...thread, leading: sent }
         : thread;
     });
     // The records this tab's sends publish join the served inventory once it is read.
@@ -1449,24 +1451,28 @@ export function createSemanticApplication({
     drawnLocally: (entry                            ) => DRAWN_LOCALLY.has(entry.state),
     // Just before a send, a gesture naming one this tab sent, by its pending id, names
     // it by the id the log gave it once the log has answered, in every field that names
-    // an event (`nameAdmitted`): a reply's `parent`, the revision an edit is written over
-    // (`base`), as a second rewrite over a first still sending is, an undo's target. A
-    // renamed `parent` is kept as `namedParent`, which still finds the thread the reply
-    // was drawn in. Returns the gesture to send, or null for an undo still naming a
-    // gesture the log never took, since it would take back nothing the log knows.
+    // an event (`nameAdmitted`): a reply's `parent`, a resolution's `thread`, the
+    // revision an edit is written over (`base`), as a second rewrite over a first still
+    // sending is, an undo's target. A renamed `parent` or `thread` is kept as
+    // `pendingName`, which still finds the thread the gesture was drawn in. Returns the
+    // gesture to send, or null for an undo still naming a gesture the log never took,
+    // since it would take back nothing the log knows.
     nameEvents(sent         ) {
       const event = nameAdmitted(sent, (pending) =>
         admittedId(pending, ...ledgerAndLog()),
       );
+      const threadName = (named         ) => named.parent ?? named.thread;
       if (event !== sent)
-        update(sent.attempt, (item) => ({
-          ...item,
-          ...(event.parent !== item.event.parent &&
-          typeof item.event.parent === "string"
-            ? { namedParent: item.event.parent }
-            : {}),
-          event,
-        }));
+        update(sent.attempt, (item) => {
+          const was = threadName(item.event);
+          return {
+            ...item,
+            ...(threadName(event) !== was && typeof was === "string"
+              ? { pendingName: was }
+              : {}),
+            event,
+          };
+        });
       return event.kind === "undo" && namesPending(event) ? null : event;
     },
   });

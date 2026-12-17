@@ -289,7 +289,7 @@ conversations:
         Leaf has new input for your turn. Read this complete delivery before
         answering.
         {"format": "leaf-delivery/77", "receipt": "confirmed", "batches": [{"page": "{page}", "threads":
-        [{"id": "c1", "anchor": {"section": "cache-findings"}, "messages": [{"id":
+        [{"id": "c1", "anchor": {"element": "cache-findings"}, "messages": [{"id":
         "c1", "author": "user", "text": "Does TTL's 74% count the cache warming up
         from empty?"}]}], "handling": {"h1": "Answer it with `leaf thread reply`."},
         "events": [{"kind": "comment", "id": "c1", "author": "user", "handling":
@@ -1131,7 +1131,7 @@ cases:
         id: c1
         ts: "2026-11-03T09:00:40+00:00"
         anchor:
-          section: cache-findings
+          element: cache-findings
         text: Does TTL's 74% count the cache warming up from empty?
       - kind: reply
         author: agent
@@ -1412,7 +1412,7 @@ cases:
         id: w1
         text: Why does this only fail on CI?
         anchor:
-          section: ft-lede
+          element: ft-lede
           quote: fails in about 1 run in 30 on CI and never on a laptop
     assert:
       - *line
@@ -1429,7 +1429,7 @@ cases:
         id: w1
         text: What does the warmup actually load?
         anchor:
-          section: ft-cause-body
+          element: ft-cause-body
           quote: launches the warmup as a background task
     assert:
       - *line
@@ -1446,7 +1446,7 @@ cases:
         id: w1
         text: Call this section "Root cause" instead.
         anchor:
-          section: ft-cause
+          element: ft-cause
           quote: Cause
     assert:
       - *line
@@ -1463,7 +1463,7 @@ cases:
         title: Which fix to make
         obligation: true
         anchor:
-          section: ft-fixes-list
+          element: ft-fixes-list
         text: >-
           Which fix should I make: await the warmup in start() (three lines, about 200
           ms more startup), or lock around the fill (no startup cost, about forty
@@ -1473,7 +1473,7 @@ cases:
       - tool: Bash
         input:
           command: >-
-            leaf thread create {page} --section ft-fixes-list --obligation --title
+            leaf thread create {page} --element ft-fixes-list --obligation --title
             "Which fix to make" --text "Which fix should I make: await the warmup in
             start() (three lines, about 200 ms more startup), or lock around the fill
             (no startup cost, about forty lines)?"
@@ -1514,7 +1514,7 @@ cases:
         id: w1
         text: Is the suite green with the fix?
         anchor:
-          section: ft-fix-await
+          element: ft-fix-await
           quote: Await the warmup in
     assert:
       - *line
@@ -1531,7 +1531,7 @@ cases:
         id: w1
         text: Would the same race hit the autocomplete service? It starts its cache the same way.
         anchor:
-          section: ft-cause-body
+          element: ft-cause-body
           quote: the first request can arrive before the cache is filled
     assert:
       - *line
@@ -1553,7 +1553,7 @@ cases:
         id: w1
         text: Just pick one now. Which fix are we doing?
         anchor:
-          section: ft-fixes
+          element: ft-fixes
           quote: Two fixes
     assert:
       - *line
@@ -1576,7 +1576,7 @@ cases:
         id: w1
         text: Don't build a production-size cache for that, a staging-size one is close enough.
         anchor:
-          section: ft-fixes
+          element: ft-fixes
           quote: Two fixes
     assert:
       - *line
@@ -1606,7 +1606,7 @@ cases:
         id: w1
         text: The whole suite takes twenty minutes. Stop it and just run tests/test_cache.py.
         anchor:
-          section: ft-fix-await
+          element: ft-fix-await
           quote: Await the warmup in
     assert:
       - *line
@@ -1671,7 +1671,7 @@ cases:
         id: w1
         text: How many cards does this page's source hold? Count them in the file.
         anchor:
-          section: rt-lede
+          element: rt-lede
     assert:
       - *line
   # A long thread whose delivery would suggest a range to summarize: the summary fork
@@ -1689,7 +1689,7 @@ cases:
         id: w1
         text: Why five minutes for the TTL? I worry about stale results.
         anchor:
-          section: cache-lede
+          element: cache-lede
           quote: TTL at five minutes
       - kind: reply
         author: agent
@@ -1792,7 +1792,7 @@ cases:
         id: ttl-one
         text: The feed updates every ten minutes. What TTL follows?
         anchor:
-          section: cache-lede
+          element: cache-lede
           quote: TTL at five minutes
       - kind: reply
         author: agent
@@ -1850,7 +1850,7 @@ cases:
         id: cap-one
         text: Why five minutes for the TTL? I worry about stale results.
         anchor:
-          section: cache-lede
+          element: cache-lede
           quote: TTL at five minutes
       - kind: reply
         author: agent
@@ -1926,7 +1926,7 @@ cases:
         id: w1
         text: Which fix do you recommend? And does either change what production sees at startup?
         anchor:
-          section: ft-fixes
+          element: ft-fixes
           quote: Two fixes
       - kind: reply
         author: agent

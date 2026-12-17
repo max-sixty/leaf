@@ -245,11 +245,11 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     reason: null,
     seen: true,
   });
-  const thread = (attention, { workflows = [], unread = 0 } = {}) => ({
+  const thread = (leading, { workflows = [], unread = 0 } = {}) => ({
     resolved: null,
     workflows,
-    attention,
-    obligations: attention ? [attention] : [],
+    leading,
+    obligations: leading ? [leading] : [],
     unread: Array.from({ length: unread }, (_, index) => ({ message: `m${index}` })),
   });
   // A record of `kind` on `next_actor`, standing as `standing` says (`standing.py`).

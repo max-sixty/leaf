@@ -264,16 +264,14 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # A thread the user has closed asks nothing: its row no longer says the agent is
     # working on it.
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": held})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": held})
     told(page)
     expect(thread_row_says(page, held, resolved=True)).not_to_contain_text("On it")
 
     # Reopening restores the task, which no reply ends. Its start goes with the page
     # claim it is part of: once nothing holds the page, the task is open but nothing
     # runs on it under a leaf that says nobody is there.
-    append_carried_log_record(
-        d, {"kind": "unresolve", "author": "user", "parent": held}
-    )
+    append_carried_log_record(d, {"kind": "reopen", "author": "user", "thread": held})
     told(page)
     expect(thread_row_says(page, held)).to_contain_text("On it")
     record_claim(d, id="s", pid=dead_pid)

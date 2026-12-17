@@ -97,7 +97,7 @@ import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
- *  marks"): what it is (`mark`), one waiting on the user, an open thread whose move is
+ *  marks"): what it is (`mark`), one waiting on the user, an open thread whose turn is
  *  the agent's or no one's, a draft the user hasn't sent, a settled thread a draft
  *  keeps on the walk, or a stop with no standing, as a search's match has (`plain`);
  *  whether it holds news the user hasn't read; and whether the agent works on it now. */

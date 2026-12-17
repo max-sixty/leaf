@@ -240,7 +240,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
             "text": "Should we gate the rollout behind a flag first?",
         },
     )
@@ -334,7 +334,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
             "id": "res00001",
             "kind": "resolve",
             "author": "user",
-            "parent": comment["id"],
+            "thread": comment["id"],
         },
     )
     resolve_budget = _measure_envelope(page, [resolved], "1111111100000004")

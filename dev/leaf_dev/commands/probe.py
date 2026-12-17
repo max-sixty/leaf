@@ -267,9 +267,9 @@ def probe(
     later one to answer; give the revision a message was made on:
 
     \b
-      {"kind":"comment","author":"user","revision":1,"id":"q","text":"Can the gutters wait?","anchor":{"section":"gutters"}}
+      {"kind":"comment","author":"user","revision":1,"id":"q","text":"Can the gutters wait?","anchor":{"element":"gutters"}}
       {"kind":"reply","author":"agent","agent":"Codex","parent":"q","revision":1,"text":"Until spring, yes."}
-      {"kind":"resolve","author":"user","parent":"q"}
+      {"kind":"resolve","author":"user","thread":"q"}
 
     News that arrives while the user is in a thread is input after load, not
     history: --state plan-card-held-news or hub-seat-held-news, or a --journey

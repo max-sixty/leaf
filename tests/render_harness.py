@@ -729,7 +729,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                     "author": "user",
                     "revision": 1,
                     "text": "About this bit.",
-                    "anchor": {"section": section, "quote": quote},
+                    "anchor": {"element": section, "quote": quote},
                 },
             )
         if preview is not None:

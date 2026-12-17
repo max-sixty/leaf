@@ -779,7 +779,7 @@ def reaction_thread(page: Page) -> None:
             "kind": "comment",
             "attempt": attempt,
             "emoji": "✂️",
-            "anchor": {"section": "off-t-workaround", "quote": "After 20 seconds"},
+            "anchor": {"element": "off-t-workaround", "quote": "After 20 seconds"},
         }
     )
     as_agent(
@@ -1169,7 +1169,7 @@ def card_cluster_resolved(page: Page) -> None:
                 "kind": "comment",
                 "attempt": f"stills-cluster-{word}",
                 "text": f"{word}: worth a second look.",
-                "anchor": {"section": "plan-current"},
+                "anchor": {"element": "plan-current"},
             }
         )
     wait_until_ready(page, client.state(), through="state")
@@ -1197,7 +1197,7 @@ def card_next_unread_cluster(page: Page) -> None:
             "attempt": "stills-resync-second",
             "text": "And does the resend keep their order?",
             "anchor": {
-                "section": "off-t-resync",
+                "element": "off-t-resync",
                 "quote": "One reconnect in about 40",
                 "suffix": ". Nothing is lost — the ",
             },
@@ -1328,7 +1328,7 @@ def comment_on(section: str) -> None:
             "kind": "comment",
             "attempt": f"stills-proxy-{section}",
             "text": "Worth a second look.",
-            "anchor": {"section": section},
+            "anchor": {"element": section},
         }
     )
 
@@ -1484,13 +1484,13 @@ def section_ring_by_keyboard(page: Page) -> None:
     """A section a link landed the user on, its thread resolved there with `r`, which
     leaves them on the section with its ring: where the ring stands against the
     section's heading, which no text in a still otherwise shows. A Resolve pressed in
-    the thread's card lets the user go instead (thread-preview.js)."""
+    the thread's card lets the user go instead (margin-card.js)."""
     as_agent(
         "thread",
         "create",
         "--title",
         "Implementation order",
-        "--section",
+        "--element",
         "plan-implementation",
         "--text",
         "Is this order right?",
@@ -1660,7 +1660,7 @@ def seat_held_news(page: Page) -> None:
         "create",
         "--title",
         "First worker",
-        "--section",
+        "--element",
         "goal-parser",
         "--text",
         "Which worker first?",
@@ -1680,7 +1680,7 @@ def seat_comment_box(page: Page) -> None:
         "create",
         "--title",
         "First worker",
-        "--section",
+        "--element",
         "goal-parser",
         "--text",
         "Which worker first?",
@@ -1884,7 +1884,7 @@ def on_me_question(page: Page) -> None:
         "create",
         "--title",
         "The build",
-        "--section",
+        "--element",
         "plan-context",
         "--text",
         question,
@@ -1904,7 +1904,7 @@ def on_me_thread_choice(page: Page) -> None:
         "create",
         "--title",
         "Pull request timing",
-        "--section",
+        "--element",
         "plan-context",
         "--text",
         "Open the pull request now, or hold it?\n\n"
@@ -3228,7 +3228,7 @@ def agent_at_work(page: Page) -> None:
             "attempt": "stills-marks-at-work",
             "text": "Can this say what the supervisor owns?",
             "anchor": {
-                "section": "plan-result",
+                "element": "plan-result",
                 "quote": "give a trusted supervisor control of the whole run",
             },
         }
@@ -3355,7 +3355,7 @@ def card_choice_by_keyboard(page: Page) -> None:
         "create",
         "--title",
         "Opening the pull request",
-        "--section",
+        "--element",
         "plan-context",
         "--text",
         "Shall I open the pull request?\n\n"
@@ -3403,7 +3403,7 @@ def option_thread_open(page: Page) -> None:
         "create",
         "--title",
         "Shipping with the workaround",
-        "--section",
+        "--element",
         "off-workaround-approve",
         "--text",
         "Ship it with the workaround?",
@@ -4675,7 +4675,7 @@ STATES = (
         "plan-card-promise", "review-a-plan", card_promise, region=".lf-margin-preview"
     ),
     # A window with no room beside the stop's words, so its card stands under them and
-    # holds what would move the reply the user drafts (thread-preview.js,
+    # holds what would move the reply the user drafts (margin-card.js,
     # `endNewsMoves`); beside them, it shows the news at once.
     State(
         "plan-card-held-news",

@@ -61,7 +61,7 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     assert answer["responds"] == "question"
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is None
-    assert not event_folds_model.owed_turns(threads["question"])
+    assert not event_folds_model.owed_updates(threads["question"])
     assert (
         delivery_model.current_responses(page_dir, events_model.read_events(page_dir))
         == {}
@@ -111,7 +111,7 @@ def test_a_reaction_leaves_a_closed_thread_closed_and_owing_nothing(page_dir):
     )
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is not None
-    assert event_folds_model.owed_turns(threads["question"]) == []
+    assert event_folds_model.owed_updates(threads["question"]) == []
 
 
 def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation(
@@ -202,7 +202,7 @@ TURNED_DOWN = {
 }
 
 
-CLOSED = {"kind": "resolve", "parent": "e1"}
+CLOSED = {"kind": "resolve", "thread": "e1"}
 
 
 def settlement(*events):

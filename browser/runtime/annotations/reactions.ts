@@ -156,9 +156,8 @@ export function createReactionController({
   const anchorWord = (anchor: Anchor | null) => {
     if (!anchor) return "the target";
     if (anchor.quote) return "the selection";
-    const addressable = elementById(anchor.section);
-    if (anchor.visual)
-      return visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
+    const addressable = elementById(anchor.element);
+    if (anchor.part) return visualPartLabel(addressable, anchor.part) ?? anchor.part;
     return kindWord(addressable) || "the element";
   };
 

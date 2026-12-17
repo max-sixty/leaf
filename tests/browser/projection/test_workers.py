@@ -359,7 +359,7 @@ def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
     datum = page.locator('#proof [data-lf-datum="proof"]')
     seen = source_revision(serve.page_dir, "atlas-worktrees")
     anchor = {
-        "section": "proof",
+        "element": "proof",
         "datum": "proof",
         "source": "atlas-worktrees",
         "source_revision": seen,

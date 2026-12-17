@@ -2250,7 +2250,7 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Work records determine attention
-  accDescr: An update has a workflow, an answer request creates an obligation, and the agent's promise or task creates a to-do. These records determine whose move is next and which work is finished, supplying thread attention and the page's work lists.
+  accDescr: An update has a workflow, an answer request creates an obligation, and the agent's promise or task creates a to-do. These records determine whose turn is next and which work is finished, supplying each thread's leading record and the page's work lists.
   subgraph Records["Record creation"]
     direction LR
     Update["Update"] --&gt; Workflow["Workflow"]
@@ -2258,7 +2258,7 @@ flowchart TD
     Promise["Promise&lt;br/&gt;or task"] --&gt; Todo["To-do"]
   end
   Records --&gt;|records| Reading["Whose move is next?&lt;br/&gt;Which work is finished?"]
-  Reading --&gt; Views["Thread attention&lt;br/&gt;On Me · On agent · Done"]
+  Reading --&gt; Views["Thread leading record&lt;br/&gt;On Me · On agent · Done"]
 </pre>
                 </lf-diagram>
                 <figcaption>
@@ -3921,7 +3921,7 @@ EOF</code></pre>
               <p id="anchors-agent">
                 An agent opens threads with the same anchors, using
                 <code>leaf thread create</code> with <code>--quote</code>,
-                <code>--section</code>, <code>--part</code>, or none of them.
+                <code>--element</code>, <code>--part</code>, or none of them.
               </p>
             </section>
             <section id="passages">
@@ -5903,8 +5903,8 @@ sequenceDiagram
                     <td>Threads closed</td>
                     <td>
                       The walk follows open threads in page order, revealing hidden tabs
-                      and disclosures as needed. A general or detached thread opens in
-                      Threads.
+                      and disclosures as needed. A page comment or detached thread opens
+                      in Threads.
                     </td>
                   </tr>
                   <tr>

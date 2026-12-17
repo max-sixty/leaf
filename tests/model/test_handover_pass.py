@@ -562,7 +562,7 @@ def test_findings_on_threads_are_told_apart_by_their_thread(claimed, told):
         "code": "undrawn-part",
         "severity": "error",
         "text": "open thread a1 stands on part 'node:C'",
-        "values": {"thread": "a1", "section": "flow", "part": "node:C", "drew": []},
+        "values": {"thread": "a1", "element": "flow", "part": "node:C", "drew": []},
     }
     second = {**first, "values": {**first["values"], "thread": "b2"}}
     assert len(told([first])) == 1

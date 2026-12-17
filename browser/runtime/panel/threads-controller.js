@@ -27,7 +27,7 @@ import {
   draftThread,
   threadStateAtom,
 } from "../records/thread/state.js";
-import { threadAttention, threadWord } from "../records/thread/workflow.js";
+import { threadLeading, threadWord } from "../records/thread/workflow.js";
 import { shortAgo } from "../state/presence.js";
 import { agentAtom } from "../state/semantic-state.js";
 import {
@@ -345,15 +345,15 @@ export function createThreadsController({
     }));
     const agent = get(agentAtom);
     const threadRow = (thread              ) => {
-      const attention = threadAttention(thread, agent);
+      const leading = threadLeading(thread, agent);
       const word = threadWord(thread, agent);
-      const dated = thread.resolved?.ts ?? attention?.since ?? null;
+      const dated = thread.resolved?.ts ?? leading?.since ?? null;
       return {
         key: thread.key,
         heading: threadHeadingWords(get, thread),
         unread: isNews(thread),
         resolved: Boolean(thread.resolved),
-        userTurn: attention?.turn === "user",
+        userTurn: leading?.turn === "user",
         status: word,
         age: dated ? { datetime: dated, text: shortAgo(get, dated) } : null,
       };

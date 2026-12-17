@@ -387,7 +387,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
                 "kind": "comment",
                 "revision": 1,
                 "text": "Try this here",
-                "anchor": {"section": "child-text"},
+                "anchor": {"element": "child-text"},
             },
             {"Leaf-Layer": state["layer"]["generation"]},
         )
@@ -485,7 +485,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
             "kind": "comment",
             "revision": state["active"]["revision"],
             "text": "This came through the public example.",
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
             "attempt": "website-example-01",
         }
         answer, _ = post(
@@ -764,7 +764,7 @@ def test_a_product_route_uses_the_same_real_page_server(
             "kind": "comment",
             "revision": state["active"]["revision"],
             "text": "Can the product-page agent read this?",
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
             "attempt": f"website-product-{name}",
         }
         answer, _ = post(

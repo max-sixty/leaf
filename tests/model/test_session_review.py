@@ -312,7 +312,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                         "author": "user",
                         "revision": 1,
                         "attention": True,
-                        "anchor": {"section": "intro"},
+                        "anchor": {"element": "intro"},
                         "text": big_text,
                         "subject": {"kind": "thread", "id": "m1"},
                         "threads": ["m1"],
@@ -575,7 +575,7 @@ def test_session_review_cli_and_unreadable_page():
 
 
 def test_review_sessions_unanswered_aligns_with_thread_settlement():
-    """`unanswered_inputs` follows `events.settle` and `events.owed_turns`."""
+    """`unanswered_inputs` follows `events.settle` and `events.owed_updates`."""
     state_dir = state_home().resolve()
     page = state_dir / "pages" / "settlement-page"
     seq = 0
@@ -649,7 +649,7 @@ def test_review_sessions_unanswered_aligns_with_thread_settlement():
             ev("comment", "rx_quiet", 11, attention=False, emoji="👍"),
             # Thread 4: agent resolve answers for the thread.
             ev("comment", "c4", 12, text="Never mind."),
-            ev("resolve", "res4", 13, author="agent", attention=False, parent="c4"),
+            ev("resolve", "res4", 13, author="agent", attention=False, thread="c4"),
             # Thread 5: unanswered edited message counts once (the latest edit).
             ev("comment", "c5", 14, text="Initial draft."),
             ev("edit", "e5", 15, message="c5", base="c5", text="Revised ask."),
@@ -659,7 +659,7 @@ def test_review_sessions_unanswered_aligns_with_thread_settlement():
             ev("undo", "u6", 18, undoes="e6"),
             # Thread 7: user resolve does not settle what the agent owes.
             ev("comment", "c7", 19, text="Still waiting."),
-            ev("resolve", "res7", 20, attention=False, parent="c7"),
+            ev("resolve", "res7", 20, attention=False, thread="c7"),
         ],
         obs=[],
     )

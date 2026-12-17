@@ -1199,7 +1199,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         )
     )
     thread = answered_comment(
-        serve.page_dir, "A visible thread.", {"section": "opts-decision"}
+        serve.page_dir, "A visible thread.", {"element": "opts-decision"}
     )
     page = open_page(browser, url)
     resized(page, 1280, 800)
@@ -1290,7 +1290,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     page.locator("#opt-a").click()
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "user", "parent": thread},
+        {"kind": "resolve", "author": "user", "thread": thread},
     )
     round_trip(page)
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="on-me"]')).to_have_count(0)
@@ -1395,7 +1395,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
 
     comment({"quote": "passage under discussion"}, "Sharpen this.")
     comment({"quote": "two separate remarks"}, "Second thought.")
-    c3 = comment({"section": "p2"}, "The short one too.")
+    c3 = comment({"element": "p2"}, "The short one too.")
     page = open_page(browser, url)
     expect_open_threads(page, 3)
     resized(page, 1280, 800)
@@ -1556,7 +1556,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
 
     # A resolved thread is the panel's state rather than an authored fold. Read of the
     # document at large, `f` must not offer a digit for it.
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": c3})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": c3})
     told(page)
     expect_open_threads(page, 2)
     page.keyboard.press("g")
@@ -1673,7 +1673,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
             "revision": 1,
             "text": "Keep this review note beside the line that changes it.",
             "anchor": {
-                "section": "pr-exact-patch",
+                "element": "pr-exact-patch",
                 "datum": target.get_attribute("data-lf-datum"),
                 "source": target.get_attribute("data-lf-source"),
                 "value": target.get_attribute("data-lf-value"),
@@ -1716,7 +1716,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "And one on the prose above the patch.",
-            "anchor": {"section": "pr-scale-intro", "quote": "Risk is concentrated"},
+            "anchor": {"element": "pr-scale-intro", "quote": "Risk is concentrated"},
         },
     )
     told(page)

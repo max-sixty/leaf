@@ -1296,7 +1296,7 @@ def test_compact_reader_draws_the_native_interactive_message(browser, serve, sur
             "author": "user",
             "revision": 1,
             "text": "Which channel?",
-            "anchor": {"section": target},
+            "anchor": {"element": target},
         },
         {
             "id": "native-message",
@@ -1916,7 +1916,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         event["kind"]
         for event in events_model.read_events(serve.page_dir)
         if event.get("author") == "user" and event["kind"] != "comment"
-    ] == ["reply", "reply", "resolve", "unresolve", "resolve", "reply", "reply", "undo"]
+    ] == ["reply", "reply", "resolve", "reopen", "resolve", "reply", "reply", "undo"]
 
     # `/runtime/threads.js`: repeated `readThreads(get)` reads through one `get` hold the
     # same threads, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
@@ -1947,12 +1947,12 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
       r1.places.set('leaked', first);
       const composing = readThreads(readAtom).composing;
       const anchorFrozen = composing ? Object.isFrozen(composing.anchor) : false;
-      const beforeSection = composing?.anchor?.section ?? null;
+      const beforeSection = composing?.anchor?.element ?? null;
       let threw = false;
       if (composing) {
-        try { composing.anchor.section = 'mutated'; } catch { threw = true; }
+        try { composing.anchor.element = 'mutated'; } catch { threw = true; }
       }
-      const afterSection = readThreads(readAtom).composing?.anchor?.section ?? null;
+      const afterSection = readThreads(readAtom).composing?.anchor?.element ?? null;
       return {
         isolated: r2.places.size === 0,
         anchorFrozen,

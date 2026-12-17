@@ -14,15 +14,15 @@
    move. What dies with the node stays in the card's Model: its helpers.
 
    Each surface arranges the card its own way, by the name it gives (`surface`):
-   - a seat (inline.ts, `outlet`) draws its notice and settlement in its body, Next
+   - a seat (inline.ts, `outlet`) draws its notice and resolution in its body, Next
      unread nowhere, and its reply box in the thread, where Enter on the thread lands;
    - the margin's card (`margin`) floats over the page and places itself
      (`FloatingThread`): it draws the margin's head line, and its transcript scrolls
      itself (`region`);
    - the floating panel's view (`panel`) scrolls the card in its own box, draws the
-     thread's notice, settlement and Next unread on its head line from what its card
-     shows (`panelDrawnAtom`), settling it through the one press of a settlement
-     (`SettleThread`), stands the reply box in its field and reports the thread's keys
+     thread's notice, resolution and Next unread on its head line from what its card
+     shows (`panelDrawnAtom`), resolving or reopening it through the one press of a resolution
+     (`ResolutionPress`), stands the reply box in its field and reports the thread's keys
      under its own scopes (`PanelThread`). An answer to the user's last turn shows at
      once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
@@ -36,7 +36,7 @@
    view draws it in the next flush, before the frame. The card measures again as it
    leaves the reader's sight or the reading breaks, which ends its own hold alone, and as
    a press puts the user in it. The user arriving at the card from outside it, a press on
-   its notice or settlement, a reply's reactions and opening a rewrite show what every
+   its notice or resolution, a reply's reactions and opening a rewrite show what every
    place of the thread holds (`ShowHeld`). */
 import {
   Atom,
@@ -84,7 +84,7 @@ import { ThreadActions } from "./actions.js";
 import { LISTED_NAME } from "./messages.js";
 import {
   quoteReading,
-  settlementProps,
+  resolutionProps,
   threadReadingAtom,
   threadRecordAtom,
 
@@ -114,7 +114,7 @@ import {
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
-import { settleThread,              } from "./folding.js";
+import { changeResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import { pinnedReply, scrollThreadIntoView } from "./reply-landing.js";
 import {
@@ -175,13 +175,13 @@ const CardAwaited = UiAtom.family(answerWaitAtom, { name: "ThreadCardAwaited" })
 
 /** Moves as a card's node comes onto the page or leaves it, and as its view first draws
  *  the thread there, so a reading of the node a surface draws for a thread
- *  (surfaces.js, `surfaceFocusTarget`; thread-preview.ts, `accompanied`) follows the
+ *  (surfaces.js, `surfaceFocusTarget`; margin-card.ts, `accompanied`) follows the
  *  draws. */
 export const cardsDrawnAtom = invalidation();
 
 /** What a card that floats over the page, as a margin card does, reads of the surface
  *  that places it: whether growth at the thread's end moves nothing the user is on,
- *  which the edge the surface keeps still says (thread-preview.ts, `endNewsMoves`), and
+ *  which the edge the surface keeps still says (margin-card.ts, `endNewsMoves`), and
  *  each time the surface stands the card at its size (`placements`), whether or not
  *  the card's box changed. */
 export class FloatingThread extends Context.Service
@@ -194,14 +194,14 @@ export class FloatingThread extends Context.Service
 
 /** The thread as a card draws it, held news included, which its reply box's words read:
  *  whether it is resolved and by which agent, and whose turn it is (workflow.js,
- *  `threadAttention`). */
+ *  `threadLeading`). */
 
 /** What a card the floating panel's view draws, and the view's head line, read of the
  *  panel (panel/panel-thread-controller.ts): what the view does each time the card has
  *  drawn the thread, before the card fits its answer: it lands the reader where its
  *  opening, a send or a press on its news asked (`drawn`); and what a press of the
- *  thread's settlement takes of the view (`settling`): the card it settles, and where
- *  the view takes the user once the thread has settled, which the press reads as it
+ *  thread's resolution takes of the view (`resolving`): the card it resolves or reopens,
+ *  and where the view takes the user once the thread has resolved or reopened, which the press reads as it
  *  comes, holding the view's height. The view draws the thread's reply box in its
  *  field, apart from the card. */
 export class PanelThread extends Context.Service
@@ -258,7 +258,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
     change: Schema.NullOr(ChangeSchema),
     measure: Schema.Struct({
       moves: Schema.Boolean,
-      settlement: Schema.Boolean,
+      resolution: Schema.Boolean,
       inside: Schema.Boolean,
       folded: Schema.Boolean,
       kept: Schema.Array(Schema.String),
@@ -310,7 +310,7 @@ export const ThreadCardEvents = UiSchema.TaggedEnum({
 
 // Whether growth where `change` lands would move what the reader sees of the floating
 // card `node`, drawn as `drawn`, which grows at one of its own edges: the one it does not
-// hold (thread-preview.ts, `keptLine`). Growth at the thread's end moves nothing where
+// hold (margin-card.ts, `keptLine`). Growth at the thread's end moves nothing where
 // the surface says growth there moves nothing the user is on (`endNewsMoves`). A change
 // to the last message is such growth where the transcript, at its cap, follows it
 // there, as its end follower does for a reader it says stands at the end. Any other
@@ -560,7 +560,7 @@ const CardWork = Mount.makeStream(
               decided = next.reading;
               const drawn = next.shown;
               const change = drawn ? threadChange(drawn, next.reading) : null;
-              const settlement = node.querySelector(THREAD_SAY_ROW);
+              const resolution = node.querySelector(THREAD_SAY_ROW);
               offer(
                 ThreadCardMessage.Measured({
                   by,
@@ -575,8 +575,8 @@ const CardWork = Mount.makeStream(
                         ? floatingMoves(node, change, drawn, floating)
                         : transcriptMoves(node, replyRow(), change)),
                     ),
-                    settlement: Boolean(
-                      change?.news.settled && settlement && growthIsSeen(settlement),
+                    resolution: Boolean(
+                      change?.news.settled && resolution && growthIsSeen(resolution),
                     ),
                     inside: currentLocationIn(readAtom, node),
                     folded: next.folded,
@@ -753,14 +753,14 @@ const AlreadyResolved = Command.make(
   { args: { id: Schema.String } },
   ({ id }) => Effect.sync(() => (sayAlreadyResolved(id), Component.noop)),
 );
-/** Settles the thread as `press`, a press of its settlement on the surface
- *  `press.surface`, means (`SettleThread`): it shows what every place of the thread
- *  holds, then settles it, landing the user where the surface takes them (`landing`),
+/** Resolves or reopens the thread as `press`, a press of its resolution on the surface
+ *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
+ *  holds, then resolves or reopens it, landing the user where the surface takes them (`landing`),
  *  as the floating panel's view does (panel-thread-controller.ts), else in the
  *  thread's card `node` as the card lands them. A press the panel's field end makes,
- *  outside any view, settles through it too (panel/field-controller.ts,
+ *  outside any view, resolves or reopens through it too (panel/field-controller.ts,
  *  `reopenPress`). */
-export function settle(
+export function pressResolution(
   {
     key,
     id,
@@ -800,7 +800,7 @@ export function settle(
       return true;
     };
   };
-  void settleThread({
+  void changeResolution({
     parent: () => id,
     key,
     resolved: reopen,
@@ -808,27 +808,30 @@ export function settle(
     ...commands,
   }).catch(() => {});
 }
-/** A press of the settlement drawn for the thread `id` (its key `key`) on the surface
+/** A press of the resolution drawn for the thread `id` (its key `key`) on the surface
  *  `surface`, Reopen where `reopen`: a card's own, and the floating panel's head line's,
  *  which stands apart from its card. It means what it drew, even where a newer reading
  *  has yet to draw, and where the thread already stands as the press means it sends
  *  nothing (actions.js, `setResolved`). It shows what every place of the thread holds,
- *  then settles it. Reopening lands in the thread's reply box; resolving leaves the user
+ *  then resolves or reopens it. Reopening lands in the thread's reply box; resolving leaves the user
  *  where they stand, and a seat whose closed Resolved disclosure the thread folds into
  *  puts them on its summary and brings it into view (inline.ts, `HandOn`). The panel's
  *  view first holds its height and reads where it takes the user once the thread has
- *  settled (`PanelThread`, `settling`): the next thread, or back. */
-export class SettleThread extends Command.Service              ()("ThreadCard.settle", {
-  args: {
-    key: Schema.String,
-    id: Schema.String,
-    reopen: Schema.Boolean,
-    surface: Schema.String,
+ *  resolved or reopened (`PanelThread`, `resolving`): the next thread, or back. */
+export class ResolutionPress extends Command.Service                 ()(
+  "ThreadCard.resolution",
+  {
+    args: {
+      key: Schema.String,
+      id: Schema.String,
+      reopen: Schema.Boolean,
+      surface: Schema.String,
+    },
   },
-}) {}
-/** What a settlement's press acts by (`SettleThread`), which every view drawing one
+) {}
+/** What a resolution's press acts by (`ResolutionPress`), which every view drawing one
  *  provides: a card, and the floating panel's head line. */
-export const threadSettlement = SettleThread.toLayer(
+export const threadResolution = ResolutionPress.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
     return (press) =>
@@ -837,21 +840,21 @@ export const threadSettlement = SettleThread.toLayer(
           press.surface === PANEL
             ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
             : null;
-        settle(
+        pressResolution(
           press,
-          panel?.settling(press.key, press.reopen) ?? {
+          panel?.resolving(press.key, press.reopen) ?? {
             node: yield* cardNode,
             landing: null,
           },
-          commands.settlement,
+          commands.resolution,
         );
       });
   }),
 );
 
-// A press of the thread's settlement on the surface `surface`, Reopen where `reopen`.
-const settling = (thread               , reopen         , surface        ) =>
-  SettleThread.make({ key: thread.key, id: thread.id, reopen, surface });
+// A press of the thread's resolution on the surface `surface`, Reopen where `reopen`.
+const resolutionPress = (thread               , reopen         , surface        ) =>
+  ResolutionPress.make({ key: thread.key, id: thread.id, reopen, surface });
 
 // ---------------------------------------------------------------------------
 // The card
@@ -863,7 +866,7 @@ const settling = (thread               , reopen         , surface        ) =>
  *  and `folded` whether it stands in a closed disclosure, where nothing it changes moves
  *  what the reader sees. A floating card draws the surface's head line (`line`), and its
  *  transcript scrolls itself as the reading region `region`. A surface puts the user on
- *  the card itself, where it draws it (inline.js, `HandOn`; thread-preview.js,
+ *  the card itself, where it draws it (inline.js, `HandOn`; margin-card.js,
  *  `setIntent`'s `land`). */
 const ThreadCardNoDeps = Html.component({
   name: "leaf/ThreadCard",
@@ -977,8 +980,8 @@ const ThreadCardNoDeps = Html.component({
           return $.run(ShowHeld.make({ thread: thread.key }));
         case "RequestedAlreadyResolved":
           return $.run(AlreadyResolved.make({ id: thread.id }));
-        case "RequestedSettlement":
-          return $.run(settling(thread, event.reopen, $.props.surface));
+        case "RequestedResolution":
+          return $.run(resolutionPress(thread, event.reopen, $.props.surface));
         // A floating card's frame follows what its reply box holds.
         case "ReplyChanged":
           return $.props.surface === FLOATING
@@ -1008,7 +1011,7 @@ const ThreadCardNoDeps = Html.component({
     const messages = apart ? PANEL_MESSAGES_SCOPE : `${scope}.messages`;
     const helpers = model.helpers;
     const quote = source.quote;
-    const settlement = apart ? null : settlementProps(drawn);
+    const resolution = apart ? null : resolutionProps(drawn);
     const line = h.props.line ?? null;
     const region = h.props.region ?? null;
     const scrolls = boxed({ region, surface });
@@ -1075,7 +1078,7 @@ const ThreadCardNoDeps = Html.component({
                 quoteTrail: apart,
                 quoteId: h.id("quote"),
                 news: apart ? null : drawn.news,
-                settlement,
+                resolution,
                 unread:
                   line && model.unreadSeat ? drawn.source.unread.length > 0 : null,
                 reply: apart
@@ -1105,10 +1108,10 @@ const ThreadCardNoDeps = Html.component({
     );
   },
 });
-// The card settles its thread with the page's thread acts (`ThreadActions`), and its
+// The card resolves or reopens its thread with the page's thread acts (`ThreadActions`), and its
 // tooltips stand under it (dom/tooltip-keys.ts, `TooltipDismissal`), so a tooltip of one
 // card opening or closing asks no other card's tooltips whether they stand.
 export const ThreadCard = Component.provide(ThreadCardNoDeps, [
-  threadSettlement,
+  threadResolution,
   TooltipDismissal,
 ]);

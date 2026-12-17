@@ -741,7 +741,7 @@
             "reply",
             "edit",
             "resolve",
-            "unresolve",
+            "reopen",
             "action",
             "report",
             "note"
@@ -801,7 +801,7 @@
           "required": ["thread"]
         },
         {
-          "properties": { "kind": { "const": "unresolve" } },
+          "properties": { "kind": { "const": "reopen" } },
           "required": ["thread"]
         },
         {
@@ -1426,7 +1426,7 @@
           "minItems": 1
         },
         "resolved": {
-          "description": "What closed the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
+          "description": "What resolved the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
           "anyOf": [
             {
               "anyOf": [
@@ -1439,8 +1439,8 @@
             { "type": "null" }
           ]
         },
-        "seat": {
-          "description": "The widget whose thread seat the root stands in (`events.seat_root`), or null.",
+        "outlet": {
+          "description": "The widget whose outlet holds the thread, where its root names that widget and nothing else (`events.thread_outlet`), or null.",
           "type": ["string", "null"]
         },
         "summaries": {
@@ -1466,8 +1466,8 @@
           "type": "object",
           "additionalProperties": { "type": "string" }
         },
-        "attention": {
-          "description": "Whose turn the thread is and where it stands: the id of the open obligation record that speaks for it (`standing.leading`), in the view's `obligations`, or null for nobody's (`served_state.browser._apply_thread_attention`).",
+        "leading": {
+          "description": "Whose turn the thread is and where it stands: the id of the open obligation record that speaks for it (`standing.leading`), in the view's `obligations`, or null for nobody's (`served_state.browser._apply_thread_leading`).",
           "type": ["string", "null"]
         }
       },
@@ -1478,10 +1478,10 @@
         "gone_element",
         "msgs",
         "resolved",
-        "seat",
+        "outlet",
         "summaries",
         "unread",
-        "attention"
+        "leading"
       ],
       "additionalProperties": false
     },

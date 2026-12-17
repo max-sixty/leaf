@@ -24,7 +24,7 @@ def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
     earlier one staying where it was, still. The answer then ends both steps,
     including the one above the user's message."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
+    root = panel_comment(serve.page_dir, "Record the release", {"element": "h-how"})
     claim_for_codex(serve.page_dir, request)
     thread_model.post_reply(
         serve.page_dir,

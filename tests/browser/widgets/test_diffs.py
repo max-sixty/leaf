@@ -658,8 +658,8 @@ def test_inline_diff_lines_and_files_can_start_comments(browser, serve):
         if event["kind"] == "comment"
     ]
     assert [event["anchor"] for event in comments] == [
-        {"section": "patch", "datum": '["app.py","file"]'},
-        {"section": "patch", "datum": '["app.py","new",1]'},
+        {"element": "patch", "datum": '["app.py","file"]'},
+        {"element": "patch", "datum": '["app.py","new",1]'},
     ]
 
 
@@ -1397,7 +1397,7 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
     first = patch("a.py", "@@ -1,3 +1,3 @@\n one\n-old\n+new\n three\n")
     url = serve(LONG_LINE_DIFF_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why?", {"section": "patch", "datum": '["a.py","new",2]'}
+        serve.page_dir, "Why?", {"element": "patch", "datum": '["a.py","new",2]'}
     )
     append_agent_reply(
         serve.page_dir,
@@ -1450,7 +1450,7 @@ def test_a_widget_in_a_diff_line_thread_wears_its_package_s_look(browser, serve)
         ),
     )
     root = panel_comment(
-        serve.page_dir, "Why?", {"section": "patch", "datum": '["a.py","new",2]'}
+        serve.page_dir, "Why?", {"element": "patch", "datum": '["a.py","new",2]'}
     )
     append_agent_reply(
         serve.page_dir,
@@ -1819,7 +1819,7 @@ def test_tab_onto_a_seat_under_the_pinned_file_name_brings_it_out(browser, serve
                     "author": "user",
                     "revision": 1,
                     "text": "Why this value?",
-                    "anchor": {"section": "patch", "datum": datum},
+                    "anchor": {"element": "patch", "datum": datum},
                 }
             ],
         ),
@@ -1884,7 +1884,7 @@ def test_a_diff_conversation_s_reply_rests_as_the_margin_card_s_field(browser, s
                     "author": "user",
                     "revision": 1,
                     "text": "Why this value?",
-                    "anchor": {"section": "patch", "datum": datum},
+                    "anchor": {"element": "patch", "datum": datum},
                 }
             ],
         ),
@@ -2296,7 +2296,7 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     )
     assert (anchor, noted) == (
         {
-            "section": "new-note",
+            "element": "new-note",
             "quote": "Explain the new line.",
             "prefix": "",
             "suffix": "",
@@ -2331,7 +2331,7 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
       range.selectNodeContents(note);
       return (await window.__lfCheckApi()).anchorForRange(range);
     }""")
-    assert (captured["section"], captured["quote"]) == (
+    assert (captured["element"], captured["quote"]) == (
         "new-note",
         "Explain the new line.",
     )

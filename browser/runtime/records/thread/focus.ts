@@ -109,7 +109,7 @@ export const currentLocationThreadId = () => heldThreadId() ?? pressedThread.kep
 // The intent restricted to the thread `id` still present: every thread takes a reply,
 // a resolved one too, which the reply reopens. A resolved thread takes the user's box
 // along only while a reply is being written in it (`replyIsEditing`): carrying the
-// caret would otherwise open a card that settlement closed again, over a box the user
+// caret would otherwise open a card that resolution closed again, over a box the user
 // never began in, as the empty box an opening leaves.
 const mayReplyTo = (id: string, intent: UserIntent) =>
   restrictUserIntent(intent, () => {

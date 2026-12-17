@@ -1,4 +1,4 @@
-/* Compiled from thread-preview.ts by build/typescript.mjs; edit that file. */ /* Contextual thread preview: an Effect UI card (`MarginCard`) that draws the open thread
+/* The margin card: an Effect UI card (`MarginCard`) that draws the open thread
    where the reading of where it is drawn puts it in the card
    (records/thread/destination.js, `drawnAtom`), at the place the card keeps for it
    (`CardIntent`, margin-place.js), against the annotation inventory the margin drew. The
@@ -172,7 +172,7 @@ import {
   scrollLimit,
 } from "../../dom/scrolling.js";
 import {
-
+  type AtomRead,
   createStateAtom,
   invalidate,
   invalidation,
@@ -233,15 +233,15 @@ import {
 } from "../../lib/shadow-tree.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-
+import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
 import {
   cardsDrawnAtom,
   FloatingThread,
   ThreadCard,
-
+  type ThreadCardEvents,
 } from "../../records/thread/card.js";
-
+import type { HeadLine } from "../../records/thread/thread-view.js";
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
@@ -250,86 +250,86 @@ import { MarginChrome } from "../margin-chrome.js";
 import { syncScheduler } from "../../base/effect-runtime.js";
 import {
   resolveCard,
-
-
-
+  type CardIntent,
+  type CardOrigin,
+  type ResolvedCard,
 } from "./margin-place.js";
+import type {
+  InventoryEntry as Entry,
+  createAnnotationInventory,
+} from "../../features/annotation-inventory.js";
+import type {
+  ThreadItem as Item,
+  ThreadChoice as Choice,
+} from "../../features/margin-model.js";
+import type { ThreadRecord } from "../../records/thread/workflow.js";
+import type {
+  SendFrame as Origin,
+  ThreadDrawn,
+  ThreadPart,
+  ThreadReader,
+  createThreadDestinations,
+} from "../../records/thread/destination.js";
+import type { ThreadPlacements } from "../../records/thread/placement.js";
+import type { Side } from "./comment-placement.js";
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const isObject = (value         )                  =>
+const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 
 /** Placement and transcript bookkeeping for the thread the card draws, which the card's
  *  placement (`CardMount`) keeps for as long as it draws that thread. Which thread it
  *  is, and the row and index it stands at, are the card's place (`cardPlace`), from
  *  which everything about its live entry derives (`resolveCard`). */
+type PlacementSession = {
+  readonly threadKey: string;
+  arriving: boolean;
+  sent: Pick<CardOrigin, "fromEnd" | "field" | "width"> | null;
+  positionFrame: number;
+  withheldFocus: ReturnType<typeof holdFocus>;
+  side: ReturnType<typeof commentPlacement>;
+  // The opener the card last stood by, whose change places it afresh.
+  opener: Element | null;
+  entry: string;
+  width: number | null;
+  wide: boolean;
+  scroller: Element;
+  followed: boolean;
+};
 
+type Reading = {
+  latest: boolean;
+  scroll: number;
+  keepTop: boolean;
+  transcript: HTMLElement;
+};
 
+type ShownCardProps = {
+  readonly threadKey: string;
+  readonly itemId: string;
+  readonly entryKey: string;
+  readonly ariaLabel: string;
+  readonly grows: boolean;
+  // The card's head line: the thread's title and its place in the row it opened from.
+  readonly line: HeadLine;
+};
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+type GripBounds = Parameters<typeof surfaceGrip>[0]["bounds"];
 
 const ShownCard = Schema.NullOr(
-  Schema.declare((value)                          => isObject(value)),
+  Schema.declare((value): value is ShownCardProps => isObject(value)),
 );
 const MarginCardProps = Schema.Struct({
   shown: ShownCard,
   // Whether the entry the card hangs from stands to be returned to (`cardKeys`).
   opener: Schema.Boolean,
 });
-
+type MarginCardProps = (typeof MarginCardProps)["Type"];
 
 // Where the user stands among the card's tab stops, as its focus last moved: at the
 // first, which Shift+Tab leaves for the entry, and at the last, which Tab leaves past it.
 const CardEdge = Schema.Struct({ first: Schema.Boolean, last: Schema.Boolean });
-
-const AWAY           = { first: false, last: false };
+type CardEdge = typeof CardEdge.Type;
+const AWAY: CardEdge = { first: false, last: false };
 
 const MarginCardModel = Schema.Struct({
   // Keeps the last shown thread inert while the closing opacity transition plays.
@@ -340,7 +340,7 @@ const MarginCardModel = Schema.Struct({
 const MarginCardMessage = UiSchema.TaggedEnum({
   Opened: {},
   Closing: {
-    snapshot: Schema.declare((value)                          => isObject(value)),
+    snapshot: Schema.declare((value): value is ShownCardProps => isObject(value)),
   },
   FadeFinished: {},
   Stepped: { delta: Schema.Literals([-1, 1]) },
@@ -357,7 +357,7 @@ const MarginCardMessage = UiSchema.TaggedEnum({
 export const CARD_SCOPE = "margin.card";
 
 // Where `node` stands among the tab stops of `card` (`CardEdge`).
-const edgeIn = (card         , node                )           => {
+const edgeIn = (card: Element, node: Element | null): CardEdge => {
   if (!node || !under(node, card)) return AWAY;
   const beside = tabStops(card)
     .filter((stop) => stop !== node && !renderedUnder(node, stop))
@@ -370,10 +370,10 @@ const edgeIn = (card         , node                )           => {
 // hangs from, and from its last Tab goes on past that entry, as though the card stood
 // right after it.
 const cardKeys = (
-  threadKey        ,
-  opener         ,
-  { first, last }          ,
-)           => ({
+  threadKey: string,
+  opener: boolean,
+  { first, last }: CardEdge,
+): KeyScope => ({
   scope: CARD_SCOPE,
   of: threadKey,
   stands: "around",
@@ -414,19 +414,19 @@ const THREAD_SIDES = { right: "right", left: "left", bottom: "below", top: "abov
 
 // The card, its face and the list its thread stands in, as the view draws them.
 const cardElement = () => document.getElementById(THREAD_CARD);
-const faceOf = (card                ) =>
-  card?.querySelector             (":scope > .lf-margin-preview-card") ?? null;
-const listOf = (card                ) =>
-  faceOf(card)?.querySelector             (":scope > .lf-margin-preview-list") ?? null;
-const gripOf = (card                ) =>
-  card?.querySelector             (":scope > .lf-surface-grip") ?? null;
+const faceOf = (card: Element | null) =>
+  card?.querySelector<HTMLElement>(":scope > .lf-margin-preview-card") ?? null;
+const listOf = (card: Element | null) =>
+  faceOf(card)?.querySelector<HTMLElement>(":scope > .lf-margin-preview-list") ?? null;
+const gripOf = (card: Element | null) =>
+  card?.querySelector<HTMLElement>(":scope > .lf-surface-grip") ?? null;
 // The card's transcript, which its thread draws (card.ts).
-const transcriptOf = (card                ) =>
-  listOf(card)?.querySelector             (
+const transcriptOf = (card: Element | null) =>
+  listOf(card)?.querySelector<HTMLElement>(
     ".lf-margin-thread .lf-page-thread .lf-thread-transcript",
   ) ?? null;
 
-function cardAriaLabel(entry       , item      ) {
+function cardAriaLabel(entry: Entry, item: Item) {
   const passage = threadPassage(item.thread);
   const quoted = passage
     ? inlineText(anchorLabel(passage, item.thread.root.about))
@@ -435,7 +435,7 @@ function cardAriaLabel(entry       , item      ) {
   return `Thread for ${spokenSubject(title)}`;
 }
 
-export function createThreadPreview({
+export function createMarginCard({
   inventory,
   inventoryAtom,
   controlFor,
@@ -446,44 +446,44 @@ export function createThreadPreview({
   dismiss,
   drawn,
   opening,
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- ) {
+}: {
+  inventory: ReturnType<typeof createAnnotationInventory>;
+  inventoryAtom: Atom.Atom<readonly Entry[]>;
+  controlFor: (
+    get: AtomRead,
+    entry: Entry,
+    options: { accompanies: boolean },
+  ) => Element | null;
+  placedAt?: ThreadPlacements["placedAt"];
+  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openInPanel: (id: string) => unknown;
+  onClose: (closed: CardIntent | null) => void;
+  // The card's own close, from its Close and its Escape, which the margin lands.
+  dismiss: () => void;
+  // Where the open thread is drawn (records/thread/destination.js, `drawnAtom`), which
+  // says which thread the card shows.
+  drawn: (get: AtomRead) => ThreadDrawn | null;
+  // The opening the card's own acts change: a card shown for no route records its
+  // thread, a step to the next thread at its passage moves it on, and a close lets it go.
+  opening: Pick<
+    ReturnType<typeof createThreadDestinations>,
+    "record" | "advance" | "release"
+  >;
+}) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
   // thread it was set for while the card draws it. Which thread the card shows is the
   // reading's (`drawn`); everything about its live entry, thread record, and opener
   // control derives from the inventory.
-  const cardPlace = createStateAtom                   (null, { equals: sameFields });
+  const cardPlace = createStateAtom<CardIntent | null>(null, { equals: sameFields });
   // The place the reading puts in the card: the card's place, for the thread the
   // reading draws there, whether or not the margin has drawn its row yet.
-  const placed = (get          ) => {
+  const placed = (get: AtomRead) => {
     const at = drawn(get);
     const place = get(cardPlace.atom);
     return at?.at === "card" && place?.threadKey === at.key ? place : null;
   };
-  const shownCardAtom                                 = Atom.make((get) => {
+  const shownCardAtom: Atom.Atom<ResolvedCard | null> = Atom.make((get) => {
     const place = placed(get);
     return place
       ? resolveCard(place, get(inventoryAtom), get(seatedThreadsAtom))
@@ -499,8 +499,8 @@ export function createThreadPreview({
   // What the card shows now, which its own acts read.
   const shownNow = () => readAtom(shownCardAtom);
   const previewOpen = () => shownNow() !== null;
-  const selection = (get          )                      => get(shownCardAtom);
-  const openerControl = (get          )                 => {
+  const selection = (get: AtomRead): ResolvedCard | null => get(shownCardAtom);
+  const openerControl = (get: AtomRead): Element | null => {
     const shown = get(shownCardAtom);
     if (!shown) return null;
     const control = controlFor(get, shown.entry, {
@@ -508,7 +508,7 @@ export function createThreadPreview({
     });
     return control?.isConnected ? control : null;
   };
-  const visibleOpener = (get          )                 => {
+  const visibleOpener = (get: AtomRead): Element | null => {
     const control = openerControl(get);
     return control?.checkVisibility() ? control : null;
   };
@@ -519,33 +519,33 @@ export function createThreadPreview({
   // once the card draws it (`setIntent`, `land`); and the routes waiting for the card to
   // stand for a thread (`landed`), told once it stands there or once the reading puts
   // another thread or none in the card.
-  let held                                                        = null;
-  let landing                = null;
-  let pending                                                           = null;
-  const settle = (key               , stood         ) => {
+  let held: { key: string; input: number; scroll: number } | null = null;
+  let landing: string | null = null;
+  let pending: (PromiseWithResolvers<boolean> & { key: string }) | null = null;
+  const settle = (key: string | null, stood: boolean) => {
     if (!pending || (stood ? pending.key !== key : pending.key === key)) return;
     pending.resolve(stood);
     pending = null;
   };
-  const landed = (key        ) => {
+  const landed = (key: string) => {
     if (pending?.key === key) return pending.promise;
     settle(key, false);
-    pending = { ...Promise.withResolvers         (), key };
+    pending = { ...Promise.withResolvers<boolean>(), key };
     return pending.promise;
   };
   // The side the card's placement stands it on, for the thread it draws, which its
   // thread asks as it decides whether news at its end waits (`endNewsMoves`).
-  let standing                                     = null;
+  let standing: { key: string; side: Side } | null = null;
   // Whether a route's show is under way, which the margin's pass leaves alone.
   let preparing = false;
   // The margin or the page asks the card to place again: now, as the margin's layout
   // moved its rows or its pass kept the card's place on a row it drew anew, or in the
   // next frame, as the room the chrome leaves it changed (`CardMount`).
-  let asked                                  = null;
+  let asked: ((now: boolean) => void) | null = null;
   // Tells the open card's thread that a placement of the card has landed (card.ts,
   // `FloatingThread`, `placements`).
-  let stood                      = null;
-  const placements = Stream.callback      ((queue) =>
+  let stood: (() => void) | null = null;
+  const placements = Stream.callback<void>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const tell = () => Queue.offerUnsafe(queue, undefined);
@@ -563,19 +563,19 @@ export function createThreadPreview({
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
   // them again; its thread's card moves its own (card.ts, `cardsDrawnAtom`).
   const cardDrawn = invalidation();
-  const stopsBeside = (root         , at         , side        ) =>
+  const stopsBeside = (root: Element, at: Element, side: number) =>
     tabStops(root).filter(
       (stop) =>
         stop !== at &&
         !renderedUnder(at, stop) &&
         Math.sign(renderedOrder(stop, at)) === side,
     );
-  const onOpener = (get          ) => {
+  const onOpener = (get: AtomRead) => {
     const control = openerControl(get);
     return control !== null && focused(get) === control;
   };
 
-  function stepPreviewThread(step        ) {
+  function stepPreviewThread(step: -1 | 1) {
     const shown = readAtom(shownCardAtom);
     if (!shown) return;
     const threadItems = shown.choice.items;
@@ -586,7 +586,7 @@ export function createThreadPreview({
     void openPageThread(item.thread.id);
   }
 
-  const sameShown = (a                       , b                       ) =>
+  const sameShown = (a: ShownCardProps | null, b: ShownCardProps | null) =>
     a === b ||
     (a !== null &&
       b !== null &&
@@ -598,7 +598,7 @@ export function createThreadPreview({
       a.line.index === b.line.index &&
       a.line.count === b.line.count &&
       sameFields(a.line.title, b.line.title));
-  const cardPropsAtom                             = Atom.make((get) => {
+  const cardPropsAtom: Atom.Atom<MarginCardProps> = Atom.make((get) => {
     const shown = get(shownCardAtom);
     return {
       shown: shown && {
@@ -616,7 +616,7 @@ export function createThreadPreview({
       opener: shown !== null && openerControl(get) !== null,
     };
   }).pipe(
-    Atom.withEquality                 (
+    Atom.withEquality<MarginCardProps>(
       (a, b) => a.opener === b.opener && sameShown(a.shown, b.shown),
     ),
   );
@@ -626,7 +626,7 @@ export function createThreadPreview({
   // its own keys: on the entry the card hangs from, Tab goes into the card, and
   // Shift+Tab goes on back past it where the card stands just before the entry in the
   // chrome's order, as the browser's own Shift+Tab goes on from there.
-  const openerRows = (get          )           => {
+  const openerRows = (get: AtomRead): KeyRow[] => {
     const does = get(shownCardAtom) && onOpener(get) ? "runs" : "unavailable";
     return [
       {
@@ -648,7 +648,7 @@ export function createThreadPreview({
       },
     ];
   };
-  const pressOpener = (command        ) => {
+  const pressOpener = (command: string) => {
     const card = cardElement();
     if (!card) return;
     if (command === "margin.card.enter") {
@@ -663,7 +663,7 @@ export function createThreadPreview({
       focusDestination(card, "return");
   };
 
-  function keptLine(card         , side      ) {
+  function keptLine(card: Element, side: Side) {
     const active = focused(readAtom);
     const typing = Boolean(
       active && under(active, card) && typesText(active) && focusPlace(),
@@ -676,7 +676,7 @@ export function createThreadPreview({
       Boolean(words && "value" in words && words.value) &&
       !errorOver(readAtom, words && draftIn(words));
     const beside = side === "left" || side === "right";
-    const line                          =
+    const line: "top" | "foot" | "line" =
       writing && beside ? "line" : attachedEdge(side);
     return { line, typing, writing, beside };
   }
@@ -696,13 +696,13 @@ export function createThreadPreview({
       : inReply && replyIsEditing(readAtom, standing.key);
   }
 
-  function threadCardCluster(entry       , control         ) {
+  function threadCardCluster(entry: Entry, control: Element) {
     const row = control.closest("[data-lf-margin-for]") ?? control;
     if (row.checkVisibility()) return row;
     return entryPlace(entry) ?? row;
   }
 
-  function threadCardPlace(entry       , thread              , control         ) {
+  function threadCardPlace(entry: Entry, thread: ThreadRecord, control: Element) {
     const target = targetFor(entry);
     const point = entryPoint(entry);
     if (!target) {
@@ -718,7 +718,7 @@ export function createThreadPreview({
           firstRow: extent.top,
           lastRow: extent.top,
           column: null,
-          direction: "ltr"         ,
+          direction: "ltr" as const,
           margin: null,
           scroller: enclosingScroller(cluster),
         },
@@ -734,13 +734,13 @@ export function createThreadPreview({
     return { element: place?.element ?? target, place };
   }
 
-  function threadCardClearance(entry       , control         ) {
+  function threadCardClearance(entry: Entry, control: Element) {
     const target = targetFor(entry);
     return target
       ? attachmentClearance(target, entryPoint(entry))
       : clusterClearance(threadCardCluster(entry, control));
   }
-  function clusterClearance(cluster         ) {
+  function clusterClearance(cluster: Element) {
     const box = cluster.getBoundingClientRect();
     return {
       element: cluster,
@@ -763,20 +763,20 @@ export function createThreadPreview({
     entry: Schema.NullOr(Schema.String),
     fading: Schema.Boolean,
   });
-
+  type PlaceArgs = typeof PlaceArgs.Type;
   const CardMount = Mount.makeStream(
     "MarginCard.card",
     { args: PlaceArgs.fields },
-    (card             , _args, changes                          ) =>
+    (card: HTMLElement, _args, changes: Stream.Stream<PlaceArgs>) =>
       Stream.unwrap(
         Effect.map(AtomRegistry.AtomRegistry, (registry) =>
-          Stream.callback                               ((queue) =>
+          Stream.callback<typeof MarginCardMessage.Type>((queue) =>
             Effect.gen(function* () {
               // Where focus stands among the card's stops, which its keys read
               // (`cardKeys`).
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
-                  const moved = (node                ) =>
+                  const moved = (node: Element | null) =>
                     Queue.offerUnsafe(
                       queue,
                       MarginCardMessage.MovedFocus({ edge: edgeIn(card, node) }),
@@ -788,8 +788,8 @@ export function createThreadPreview({
               );
               // The opacity fade-out wait on `<aside>`. Reopening while fading replaces
               // `currentFade` and cancels completion.
-              let currentFade                   = null;
-              const fadeOut = (fading         ) => {
+              let currentFade: Animation | null = null;
+              const fadeOut = (fading: boolean) => {
                 currentFade = null;
                 invalidate(cardDrawn);
                 if (!fading) return;
@@ -820,10 +820,10 @@ export function createThreadPreview({
                   currentFade = null;
                 }),
               );
-              const face = faceOf(card) ;
-              const list = listOf(card) ;
-              let session                          = null;
-              let carryPlaced                      = null;
+              const face = faceOf(card)!;
+              const list = listOf(card)!;
+              let session: PlacementSession | null = null;
+              let carryPlaced: (() => void) | null = null;
               const driver = floatingPlacement({
                 floating: card,
                 update: () => schedule(),
@@ -831,13 +831,13 @@ export function createThreadPreview({
 
               // Constant-footprint WAAPI outward expansion for comment-box Send
               // (`session.sent.field`).
-
-
-
-
-
-
-              let running                       = null;
+              type RunningMotion = {
+                outer: Animation;
+                inner: Animation | null;
+                scrollH: number;
+                width: number;
+              };
+              let running: RunningMotion | null = null;
               const clearMotion = () => {
                 if (!running) return;
                 const { outer, inner } = running;
@@ -848,7 +848,7 @@ export function createThreadPreview({
               const contentScrollH = () =>
                 list.scrollHeight + (transcriptOf(card)?.scrollHeight ?? 0);
               const cardMotion = {
-                suspendForFit(roomH        ) {
+                suspendForFit(roomH: number) {
                   if (!running) return;
                   if (
                     Math.abs(contentScrollH() - running.scrollH) <= 1 &&
@@ -858,7 +858,7 @@ export function createThreadPreview({
                     return;
                   clearMotion();
                 },
-                play(box         , scaleY        , from         ) {
+                play(box: DOMRect, scaleY: number, from: DOMRect) {
                   clearMotion();
                   const toH = elementBorderFrame(face).height;
                   const listH = elementBorderFrame(list).height;
@@ -926,19 +926,19 @@ export function createThreadPreview({
                 return drop + 2 * blur;
               };
 
-              const autoUpdates = new WeakMap
-
-
-
-
-
-
-
-
-
-               ();
+              const autoUpdates = new WeakMap<
+                Awaited<ReturnType<typeof floatingUi>>["autoUpdate"],
+                (
+                  ref: Parameters<
+                    Awaited<ReturnType<typeof floatingUi>>["autoUpdate"]
+                  >[0],
+                  fl: HTMLElement,
+                  upd: () => void,
+                  opts: { ancestorScroll: false },
+                ) => () => void
+              >();
               const cardAutoUpdate = (
-                base                                                      ,
+                base: Awaited<ReturnType<typeof floatingUi>>["autoUpdate"],
               ) => {
                 let wrapped = autoUpdates.get(base);
                 if (!wrapped) {
@@ -962,7 +962,7 @@ export function createThreadPreview({
                 return wrapped;
               };
 
-              function placeNow(active                  , delivered = false) {
+              function placeNow(active: PlacementSession, delivered = false) {
                 cancelRender(active.positionFrame);
                 active.positionFrame = 0;
                 return placeThread(delivered);
@@ -980,7 +980,7 @@ export function createThreadPreview({
                   if (session === active) placeThread();
                 });
               }
-              function forget(active                  , clearHeightCap = false) {
+              function forget(active: PlacementSession, clearHeightCap = false) {
                 driver.supersede();
                 cancelRender(active.positionFrame);
                 active.positionFrame = 0;
@@ -998,11 +998,11 @@ export function createThreadPreview({
                 driver.supersede();
                 card.style.removeProperty("visibility");
               }
-              function start(key        , intent            )                   {
+              function start(key: string, intent: CardIntent): PlacementSession {
                 clearMotion();
                 retire();
                 const origin = intent.origin;
-                const created                   = {
+                const created: PlacementSession = {
                   threadKey: key,
                   arriving: true,
                   sent: origin
@@ -1031,13 +1031,13 @@ export function createThreadPreview({
               }
 
               function measureThreadCard(
-                room        ,
-                cap        ,
-                reading                ,
-                active                  ,
-                thread              ,
-                delivered         ,
-                ownLine         ,
+                room: number,
+                cap: number,
+                reading: Reading | null,
+                active: PlacementSession,
+                thread: ThreadRecord,
+                delivered: boolean,
+                ownLine: boolean,
               ) {
                 if (
                   delivered &&
@@ -1055,7 +1055,7 @@ export function createThreadPreview({
                     height + Math.max(0, scrollLimit(transcript) - reading.scroll),
                   );
                 const worn = parseFloat(card.style.getPropertyValue("max-height"));
-                const scrolls = (box                ) =>
+                const scrolls = (box: Element | null) =>
                   Boolean(box && box.scrollHeight > box.clientHeight + 0.5);
                 const overflow = [transcript, ...list.querySelectorAll(REPLY_BOX)].some(
                   scrolls,
@@ -1093,9 +1093,9 @@ export function createThreadPreview({
               }
 
               function showArrival(
-                active                  ,
-                thread              ,
-                transcript             ,
+                active: PlacementSession,
+                thread: ThreadRecord,
+                transcript: HTMLElement,
               ) {
                 if (!active.sent) return showReturnTurn(transcript, thread);
                 scrollToEnd(transcript);
@@ -1125,13 +1125,13 @@ export function createThreadPreview({
                 const { entry } = shown;
                 const thread = shown.item.thread;
                 const placement = driver.begin();
-                let reading                 = null;
+                let reading: Reading | null = null;
                 const stillCurrent = () =>
                   session === active &&
                   driver.current(placement) &&
                   Boolean(openerControl(readAtom));
                 const { element, place } = threadCardPlace(entry, thread, control);
-                const watch = (ui                                        ) =>
+                const watch = (ui: Awaited<ReturnType<typeof floatingUi>>) =>
                   driver.watch(
                     element,
                     {
@@ -1364,7 +1364,7 @@ export function createThreadPreview({
               // The thread the card draws, as each draw that changes it commits: a thread of its
               // own starts a session, and the card places, unless it is fading out, when its
               // driver stops once the fade has ended.
-              const follow = ({ thread, fading }           ) => {
+              const follow = ({ thread, fading }: PlaceArgs) => {
                 if (thread === null) {
                   retire();
                   clearMotion();
@@ -1380,7 +1380,7 @@ export function createThreadPreview({
                   settle(thread, false);
                   start(thread, intent);
                 }
-                const active = session ;
+                const active = session!;
                 // A margin move that lands on the card puts the user on its thread once the
                 // card draws it (`setIntent`, `land`); one the card draws another thread
                 // before is let go.
@@ -1404,7 +1404,7 @@ export function createThreadPreview({
                         bounds: (() =>
                           commentBoundary({
                             scroller: session?.scroller,
-                          }))              ,
+                          })) as GripBounds,
                         dropped: (box) => {
                           const active = session;
                           if (!active) return;
@@ -1489,7 +1489,7 @@ export function createThreadPreview({
               );
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
-                  const ask = (now         ) => {
+                  const ask = (now: boolean) => {
                     if (!now) return schedule();
                     if (session) placeNow(session);
                   };
@@ -1533,7 +1533,7 @@ export function createThreadPreview({
         return Component.noop;
       }),
   );
-  function actOn(act                                                        ) {
+  function actOn(act: "step-back" | "step-on" | "dismiss" | "left" | "reply") {
     switch (act) {
       case "step-back":
       case "step-on":
@@ -1671,7 +1671,7 @@ export function createThreadPreview({
                               line: active.line,
                               region: "margin-thread",
                             },
-                            onEmit: (event                  ) => {
+                            onEmit: (event: ThreadCardEvents) => {
                               switch (event._tag) {
                                 case "Stepped":
                                   return MarginCardMessage.Stepped({
@@ -1733,20 +1733,20 @@ export function createThreadPreview({
     disclosed = false,
     prepare = null,
     reader,
-  }
-
-
-
-
-
-
-
-
-
-
-
-
-   ) {
+  }: {
+    entry: Entry;
+    choice: Choice;
+    threadItem?: string | null;
+    origin?: Origin | null;
+    accompanies?: boolean;
+    forced?: boolean;
+    disclosed?: boolean;
+    prepare?: (() => Element | null) | null;
+    // The reader a route or the card's own opening asked for, which the card records
+    // as the opening it shows; none where the opening already puts the thread in the
+    // card, as Leaf moving it back does (records/thread/destination.js, `carry`).
+    reader?: ThreadReader | undefined;
+  }) {
     const items = choice.items;
     const selectedIndex = Math.max(
       0,
@@ -1759,7 +1759,7 @@ export function createThreadPreview({
       openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });
     const carryOpener = beforeControl !== null && focused(readAtom) === beforeControl;
     const sameThread = prevIntent?.threadKey === selectedKey;
-    const nextIntent             = {
+    const nextIntent: CardIntent = {
       threadKey: selectedKey,
       entryKey: entry.key,
       index: selectedIndex,
@@ -1771,7 +1771,7 @@ export function createThreadPreview({
     if (sameThread) holdReading(selectedKey);
     else held = null;
     preparing = true;
-    let preparedControl                ;
+    let preparedControl: Element | null;
     try {
       Atom.batch(() => {
         if (reader !== undefined) opening.record(selectedKey, reader);
@@ -1796,7 +1796,7 @@ export function createThreadPreview({
 
   // The transcript's scroll as a route moves the card's place, which the next fit holds
   // while the user has done nothing since.
-  function holdReading(key        ) {
+  function holdReading(key: string) {
     const transcript = transcriptOf(cardElement());
     held = transcript
       ? { key, input: inputCount(), scroll: transcript.scrollTop }
@@ -1806,7 +1806,7 @@ export function createThreadPreview({
   /** Updates the open card's place (or keeps it when equal); its placement places it
    *  again after the draw, afresh where its row moved. A margin move that lands on the
    *  card (`land`) puts the user on its thread once the card draws it. */
-  function setIntent(next            , land         ) {
+  function setIntent(next: CardIntent, land: boolean) {
     if (land) landing = next.threadKey;
     const shown = shownNow();
     const before = cardPlace.peek();
@@ -1845,7 +1845,7 @@ export function createThreadPreview({
     cardPlace.set(null);
   }
 
-  function focusTarget(name        , { part = null }                        = {}) {
+  function focusTarget(name: string, { part = null }: { part?: ThreadPart } = {}) {
     const list = listOf(cardElement());
     if (!list) return null;
     const id = threadIdNamed(name, readAtom(threadStateAtom));
@@ -1863,13 +1863,13 @@ export function createThreadPreview({
     // row yet, which the margin's pass moves on as the inventory changes.
     intent: placedNow,
     // The thread the card holds a place for, read through `get`.
-    placeFor: (get          ) => get(cardPlace.atom)?.threadKey ?? null,
+    placeFor: (get: AtomRead) => get(cardPlace.atom)?.threadKey ?? null,
     preparing: () => preparing,
     selection,
     opener: openerControl,
     // The card's visible thread while open and in view, which commands read through `get`
     // (`threadAt`), as the card draws it.
-    accompanied: (get          ) => {
+    accompanied: (get: AtomRead) => {
       const shown = get(shownCardAtom);
       const list = listOf(cardElement());
       if (!shown || !list || get(cardAway.atom)) return null;
@@ -1891,7 +1891,7 @@ export function createThreadPreview({
     schedulePosition: () => asked?.(false),
     focusTarget,
     thread: () =>
-      listOf(cardElement())?.querySelector             (".lf-page-thread") ?? null,
+      listOf(cardElement())?.querySelector<HTMLElement>(".lf-page-thread") ?? null,
     replying: () => {
       const card = cardElement();
       return (

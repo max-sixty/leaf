@@ -17,8 +17,8 @@ while its turn is at work (including while waiting on the user in its own window
 `terminal`), `stalled` when what it had in hand has stopped or gone quiet or when
 nothing takes input and an owed update is stranded, which it says in that update's own
 reason; `waiting` while it owes something nobody is on, `done` when it owes nothing. Its
-`next_actor` is whose move changes that: the user's for a dialog in the terminal and
-for an update only a nudge will move. `presence` says whether anyone is there to take
+`next_actor` is whose turn it is to change that: the user's for a dialog in the terminal
+and for an update only a nudge will move. `presence` says whether anyone is there to take
 input: `here`, `away` between turns, or `gone` when no session holds the page. Every
 reader, browser chrome, hooks and agent-facing state, takes this one answer.
 """

@@ -405,7 +405,7 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   mark(second, datumMarks("same", origin));
   mark(third, datumMarks("other", origin));
   assert.deepEqual(datumAimTarget(first)?.anchor, {
-    section: "twice",
+    element: "twice",
     datum: "same",
     source: "rows",
     value: "0123456789abcdef",
@@ -416,7 +416,7 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   mark(first, datumMarks("same", origin, { identity: "first" }));
   mark(second, datumMarks("same", origin, { identity: "second" }));
   assert.deepEqual(datumAimTarget(first)?.anchor, {
-    section: "twice",
+    element: "twice",
     datum: "same",
     source: "rows",
     source_revision: "r1",
@@ -430,7 +430,7 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   // An empty key is no coordinate, so a comment on its row keeps its words alone.
   mark(third, datumMarks("", origin));
   assert.deepEqual(datumAimTarget(third)?.anchor, {
-    section: "twice",
+    element: "twice",
     quote: "Third",
     detached: true,
   });
@@ -460,7 +460,7 @@ test("an undrawn datum stands where its widget's data says, and is outdated once
   const [other, head] = widget.querySelectorAll("p");
   mark(other, datumMarks("other", null));
   mark(head, datumMarks("head", null));
-  const anchor = { section: "partial", datum: "line" };
+  const anchor = { element: "partial", datum: "line" };
   const data = { rows: { value: "the rows", origin: null } };
   const asked = [];
   // The nearest place first: a line its file's head stands in for, the line itself not
@@ -506,7 +506,7 @@ test("an undrawn datum is judged by the place its widget's data says stands in f
   mark(head, datumMarks("head", later));
   // A comment made on a line of the earlier revision, which the widget hasn't drawn.
   const anchor = {
-    section: "partial",
+    element: "partial",
     datum: "line",
     source: "rows",
     value: "aaaaaaaaaaaaaaaa",
@@ -1216,7 +1216,7 @@ test("a comment whose anchor names no value follows its key and is never outdate
   const main = document.createElement("main");
   document.body.replaceChildren(main);
   const tree = mountTree(main, parse(record("beta")));
-  const anchor = { section: "rec-beta", datum: "whole", source: "feed" };
+  const anchor = { element: "rec-beta", datum: "whole", source: "feed" };
   try {
     await settle();
     assert.equal(resolveAnchor(anchor)?.status, "exact");
@@ -1486,7 +1486,7 @@ test("a comment on a datum whose key a new value reuses or makes ambiguous stays
   document.body.replaceChildren(main);
   const tree = mountTree(main, parse('<lf-rows id="keys" source="feed-c"></lf-rows>'));
   const comment = (text, datum = "a") => ({
-    section: "keys",
+    element: "keys",
     datum,
     source: "feed-c",
     value: valueDigest({ id: datum, text }),

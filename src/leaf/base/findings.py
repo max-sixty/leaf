@@ -315,7 +315,7 @@ _RETRIED = "a retried write returns the event it first made, never a second"
 _OWED = "what an answer leaves owed stays on the user's or agent's list"
 _SHOWN = "an answer settles only the input the agent was shown"
 _PLACED = (
-    "a thread the agent answers in words after a revision moved it to its section"
+    "a thread the agent answers in words after a revision moved it to its element"
     " stands where the agent placed it"
 )
 _REACHES = "the user can see and reach everything the page draws"
@@ -401,10 +401,10 @@ def _question_group(v: dict) -> str:
     return " or ".join(f'<{tag} id="…">' for tag in v["groups"])
 
 
-# The places a reply can give a thread a revision moved to its section.
+# The places a reply can give a thread a revision moved to its element.
 _PLACEMENTS = (
     "--quote with the words that now show the change, such as those that replaced the"
-    " thread's words or, after a cut, carry their point, --section with the element"
+    " thread's words or, after a cut, carry their point, --element with the element"
     " that shows it, or --detach where nothing on the page does"
 )
 
@@ -476,7 +476,7 @@ def _invalid_record(v: dict) -> str:
 
 
 def admitted_parts(prefixes: Sequence[str]) -> str:
-    """The part ids a visual admits as `anchor.visual`, in words: ids starting with
+    """The part ids a visual admits as `anchor.part`, in words: ids starting with
     one of `prefixes` (`registry.contract.VisualParts`)."""
     if prefixes:
         return f"ids starting with {' or '.join(map(repr, prefixes))}"
@@ -1550,15 +1550,15 @@ _TEXT = {
     "relocated-anchor": lambda at, v: (
         f"open thread {v['thread']} anchor no longer resolves; its revision moves it"
         + (
-            f" to section {v['section']!r}; your next reply in words in it has to say"
+            f" to element {v['element']!r}; your next reply in words in it has to say"
             f" where it stands now: {_PLACEMENTS}"
-            if v["section"] is not None
-            else " to a detached thread; a reply in it with --quote or --section"
+            if v["element"] is not None
+            else " to a detached thread; a reply in it with --quote or --element"
             " places it again"
         )
     ),
     "dropped-quote": lambda at, v: (
-        f"Leaf's reading of the data section {v['section']!r} draws doesn't find"
+        f"Leaf's reading of the data #{v['element']} draws doesn't find"
         f" {v['quote']!r}, which open thread {v['thread']} quotes; if a change"
         f" rewrote or cut those words, place the thread with a reply in it:"
         f" {_PLACEMENTS}"
@@ -2199,13 +2199,13 @@ _TEXT = {
         ),
     ),
     # A comment's anchor and hold.
-    "datum-unknown-section": _refuses(
-        _ADMITS, lambda at, v: f"datum anchor names unknown section {v['section']!r}"
+    "datum-unknown-element": _refuses(
+        _ADMITS, lambda at, v: f"datum anchor names unknown element {v['element']!r}"
     ),
     "datum-unbound-source": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"datum anchor source {v['source']!r} is not bound by section {v['section']!r}"
+            f"datum anchor source {v['source']!r} is not bound by element {v['element']!r}"
         ),
     ),
     "datum-unsupplied-source": _refuses(
@@ -2218,7 +2218,7 @@ _TEXT = {
         _ADMITS,
         lambda at, v: (
             f"datum anchor names what source {v['source']!r} holds now, an error"
-            f" rather than a value section {v['section']!r} could draw: {v['why']}"
+            f" rather than a value #{v['element']} could draw: {v['why']}"
         ),
     ),
     "hold-target": _refuses(
@@ -2228,17 +2228,17 @@ _TEXT = {
             " no passage, datum or part"
         ),
     ),
-    "visual-with-passage": _refuses(
+    "part-with-passage": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"visual anchor {v['visual']!r} names a box rather than a passage, so it"
-            " cannot also carry a quote or a datum"
+            f"visual part {v['part']!r} names a box rather than a passage, so its"
+            " anchor cannot also carry a quote or a datum"
         ),
     ),
-    "undeclared-visual": _refuses(
+    "undeclared-part": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"visual anchor {v['visual']!r} is not declared on section {v['section']!r};"
+            f"visual part {v['part']!r} is not declared on element {v['element']!r};"
             f" {admitted_parts(v['prefixes'])}"
         ),
     ),
@@ -2289,10 +2289,10 @@ _TEXT = {
     "reanchor-thread": _refuses(
         _ADMITS, lambda at, v: "reanchor needs an open anchored thread"
     ),
-    "reanchor-section": _refuses(
+    "reanchor-element": _refuses(
         _ADMITS,
         lambda at, v: (
-            "reanchor must retain the thread's surviving section or detach it"
+            "reanchor must retain the thread's surviving element or detach it"
         ),
     ),
     "unknown-content-version": _refuses(
@@ -2577,7 +2577,7 @@ _TEXT = {
         lambda at, v: (
             f"can't anchor in revision r{v['revision']}: {v['error']}"
             + (
-                f"; {v['held']}, while `--section` takes an element id the page's markup"
+                f"; {v['held']}, while `--element` takes an element id the page's markup"
                 " declares"
                 if v.get("held")
                 else ""
@@ -2592,11 +2592,11 @@ _TEXT = {
     "unplaced-quote": lambda at, v: (
         f"Leaf's reading of the page's files finds {v['quote']!r}"
         + (" nowhere" if not v["found"] else f" {v['found']} times")
-        + (f" in § {v['section']}" if v["section"] else "")
+        + (f" in #{v['element']}" if v["element"] else "")
         + ", so unless the page as drawn shows it once, the thread stands "
         + (
-            f"on § {v['section']} as a whole, with the quote above its messages"
-            if v["section"]
+            f"on #{v['element']} as a whole, with the quote above its messages"
+            if v["element"]
             else "in Threads, on no passage"
         )
     ),
@@ -2604,7 +2604,7 @@ _TEXT = {
     # draw (`anchor_capture.drawn_part`): one the page shows on the whole visual, and
     # one no drawing of the page could check.
     "part-on-whole": lambda at, v: (
-        f"§ {v['section']} drew no part {v['part']!r} {v['when']}, so the thread"
+        f"#{v['element']} drew no part {v['part']!r} {v['when']}, so the thread"
         " stands on the whole visual until the visual draws that part; it drew"
         f" {', '.join(v['drew'])}"
     ),
@@ -2615,20 +2615,20 @@ _TEXT = {
         _PASSAGE,
         lambda at, v: (
             f"open thread {v['thread']} stands on part {v['part']!r} of"
-            f" § {v['section']}, which the visual didn't draw, so the page shows no"
+            f" #{v['element']}, which the visual didn't draw, so the page shows no"
             " marker for it; "
             + (
                 f"it drew {', '.join(v['drew'])}. Move the thread with `leaf thread"
-                f" reply --section {v['section']}` and --part naming one of those, or"
+                f" reply --element {v['element']}` and --part naming one of those, or"
                 " without --part for the whole visual"
                 if v["drew"]
                 else "it drew no part at all. Move the thread with `leaf thread reply"
-                f" --section {v['section']}` without --part for the whole visual"
+                f" --element {v['element']}` without --part for the whole visual"
             )
         ),
     ),
     "unchecked-part": lambda at, v: (
-        f"Leaf couldn't read what § {v['section']} draws, so it didn't check part"
+        f"Leaf couldn't read what #{v['element']} draws, so it didn't check part"
         f" {v['part']!r}"
     ),
     "superseded-reply": _refuses(
@@ -2676,7 +2676,7 @@ _TEXT = {
     ),
     "detach-with-target": _refuses(
         _PLAIN,
-        lambda at, v: "--detach cannot be combined with --quote, --section, or --part",
+        lambda at, v: "--detach cannot be combined with --quote, --element, or --part",
     ),
     "held-anchor": _refuses(
         _HELD,
@@ -2688,7 +2688,7 @@ _TEXT = {
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
-            "--resolve closes the thread and cannot be combined with --obligation,"
+            "--resolve resolves the thread and cannot be combined with --obligation,"
             " --todo, --ephemeral, or a widget that asks"
         ),
     ),
@@ -2724,7 +2724,7 @@ _TEXT = {
         _PLACED,
         lambda at, v: (
             f"a revision dropped what thread {v['thread']!r} pointed at and left it on"
-            f" section {v['section']!r}; say where it stands now on this reply:"
+            f" element {v['element']!r}; say where it stands now on this reply:"
             f" {_PLACEMENTS}"
         ),
     ),

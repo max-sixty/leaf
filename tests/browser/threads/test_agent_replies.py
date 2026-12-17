@@ -89,14 +89,14 @@ def test_a_plain_agent_question_can_be_opened_and_answered(browser, serve, secti
             "Meeting details",
             "--text",
             question,
-            *(["--section", section] if section else []),
+            *(["--element", section] if section else []),
         ],
     )
     assert opened.exit_code == 0, opened.output
     root = json.loads(opened.output)
     page = open_page(browser, url)
     if section:
-        assert root["anchor"]["section"] == section
+        assert root["anchor"]["element"] == section
         open_margin_card(page, section)
         card = page.locator(card_of(root["id"]))
         reply = card.locator(".lf-thread-reply leaf-text")
@@ -150,7 +150,7 @@ def test_a_message_obligation_opens_its_question_and_accepts_an_answer(
             "Rehearsal report",
             "--text",
             "The rehearsal is complete.",
-            *(["--section", "title"] if anchor != "page" else []),
+            *(["--element", "title"] if anchor != "page" else []),
         ],
     )
     assert opened.exit_code == 0, opened.output
@@ -291,7 +291,7 @@ def test_an_idle_card_replaces_progress_with_the_answer(browser, serve, request)
     """An idle card replaces progress with the answer as it arrives, and keeps
     everything above the progress in place."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Record the release", {"section": "h-how"})
+    root = panel_comment(serve.page_dir, "Record the release", {"element": "h-how"})
     claim_for_codex(serve.page_dir, request)
     thread_model.post_reply(
         serve.page_dir,
@@ -331,7 +331,7 @@ def test_an_idle_card_settles_when_a_shorter_answer_replaces_tall_progress(
     skips backwards shrinking so the answer settles directly at its natural height with
     no empty gap while keeping the opening message still."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Check release.", {"section": "h-how"})
+    root = panel_comment(serve.page_dir, "Check release.", {"element": "h-how"})
     claim_for_codex(serve.page_dir, request)
     thread_model.post_reply(
         serve.page_dir,
@@ -380,7 +380,7 @@ def test_pending_progress_is_the_threads_working_message_and_never_unread(
     The answer takes the working message's place."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Make the banner quieter", {"section": "h-how"}
+        serve.page_dir, "Make the banner quieter", {"element": "h-how"}
     )
     claim_for_codex(serve.page_dir, request)
     codex = {"agent": "Codex", "session": "codex-thread"}
@@ -537,7 +537,7 @@ def test_a_new_step_shows_at_once_in_the_thread_being_written_in(browser, serve,
     if room == "scrolls":
         source = source.replace("</lf-test-plan>", "</lf-test-plan>" + SEAT_FILLER, 1)
     url = serve(source)
-    root = panel_comment(serve.page_dir, "Which job comes first?", {"section": "jobs"})
+    root = panel_comment(serve.page_dir, "Which job comes first?", {"element": "jobs"})
     thread_model.post_reply(
         serve.page_dir,
         {"responds": root},
@@ -596,7 +596,7 @@ def test_held_news_says_one_count_of_all_it_holds(browser, serve):
     url = serve(SEATED_OBLIGATION_PAGE)
     # An agent's opening message has no delivery receipt competing with the news.
     root = panel_comment(
-        serve.page_dir, "Which job comes first?", {"section": "jobs"}, author="agent"
+        serve.page_dir, "Which job comes first?", {"element": "jobs"}, author="agent"
     )
     page = open_page(browser, url)
     resized(page, 390, 900)
@@ -626,7 +626,7 @@ def test_held_progress_shows_as_the_user_arrives_by_key(browser, serve):
     notice to say it, since only the working message changed. The user arriving at the
     thread by key shows it, as an arrival shows anything the thread holds."""
     url = serve(SEATED_OBLIGATION_PAGE)
-    root = panel_comment(serve.page_dir, "Which job comes first?", {"section": "jobs"})
+    root = panel_comment(serve.page_dir, "Which job comes first?", {"element": "jobs"})
     page = open_page(browser, url)
     resized(page, 390, 900)
     thread = page.locator("#jobs .lf-page-thread")
@@ -656,8 +656,8 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     reads On it while its work runs, as the to-do does everywhere else. The promise's
     word opens its to-do's card in view, below a list of earlier tasks."""
     url = serve(PANEL_PAGE)
-    asked = panel_comment(serve.page_dir, "Which store owns it?", {"section": "h-how"})
-    promised = panel_comment(serve.page_dir, "Rebuild the banner", {"section": "lede"})
+    asked = panel_comment(serve.page_dir, "Which store owns it?", {"element": "h-how"})
+    promised = panel_comment(serve.page_dir, "Rebuild the banner", {"element": "lede"})
     claim_for_codex(serve.page_dir, request)
     codex = {"agent": "Codex", "session": "codex-thread"}
     question = thread_model.post_reply(
@@ -818,7 +818,7 @@ def test_a_harness_failure_receipt_does_not_read_as_an_answer(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": text,
-                "anchor": {"section": "cd-q"},
+                "anchor": {"element": "cd-q"},
             },
         )
         for text in ("Widen the north bracket?", "And the south pair?")
@@ -1002,7 +1002,7 @@ def test_a_thread_shows_only_the_agent_s_newest_step_where_it_was_said(browser, 
     message where the step was said, with no disclosure offering the steps before it.
     A message of the user's after it leaves it standing above that message."""
     url = serve(SEATED_OBLIGATION_PAGE)
-    root = panel_comment(serve.page_dir, "Which job comes first?", {"section": "jobs"})
+    root = panel_comment(serve.page_dir, "Which job comes first?", {"element": "jobs"})
     for text in ("Reading the jobs.", "Comparing the frost dates."):
         thread_model.post_reply(
             serve.page_dir, {"parent": root, "responds": root}, text, ephemeral=True

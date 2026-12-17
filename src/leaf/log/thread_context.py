@@ -11,7 +11,7 @@ from leaf.log.events import (
     event_coordinate,
     progress_completions,
     settle,
-    spoken_turns,
+    spoken_messages,
     taken_back,
     thread_structure,
     turn_message,
@@ -152,7 +152,7 @@ def thread_names(events: list) -> dict:
     """Every name that reaches a thread → that thread's id.
 
     The names are the thread's own id and the id of each message in it, which a
-    reply, edit, or resolve names. A thread's id is the id of the comment that
+    reply or edit names. A thread's id is the id of the comment that
     opened it, and a reply's parent is a message admitted before it
     (`event_contracts._parent_error`).
 
@@ -208,9 +208,9 @@ def thread_widgets(structure: ThreadStructure, names: dict) -> dict:
 def event_threads(event: dict, names: dict, widgets: dict) -> list:
     """The threads one event belongs to — empty for news about the page.
 
-    Every kind that belongs to a thread names it differently, and none of them
-    names it outright: a message through the message it answers, a resolve
-    through any name in `thread_names`, an action two ways at once. One reading
+    Every kind that belongs to a thread names it in its own way: a message through
+    the message it answers, a resolve, reopen, summary, title or reanchor outright,
+    an action two ways at once. One reading
     of that relation, so a delivery and a projection cannot put the same event
     in different threads.
 
@@ -230,10 +230,8 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
         named = [names.get(event["id"])]
     elif kind == "edit":
         named = [names.get(event["message"])]
-    elif kind in {"summary", "thread_title", "reanchor"}:
+    elif kind in {"summary", "thread_title", "reanchor", "resolve", "reopen"}:
         named = [event["thread"]]
-    elif kind in {"resolve", "unresolve"}:
-        named = [names.get(event["parent"])]
     elif kind == "action":
         named = [widgets.get(event["widget"]), event["meaning"].get("answer")]
     else:
@@ -443,7 +441,7 @@ def summary_hint(thread: dict, summaries: list) -> dict | None:
     bound = max(at[identity] for identity in prefix)
     span = [
         message["id"]
-        for message in spoken_turns(thread)
+        for message in spoken_messages(thread)
         if message["id"] in inside and at[message["id"]] <= bound
     ]
     start, end = span[0], span[-1]
@@ -468,7 +466,7 @@ def _gapless(thread: dict, summaries: list, start: str, end: str) -> tuple[str, 
     summary folds (`events.progress_completions`). Only `covers` is read of each
     summary."""
     covered = {identity for summary in summaries for identity in summary["covers"]}
-    spoken = spoken_turns(thread)
+    spoken = spoken_messages(thread)
     drawn = conversation_turns(thread)
     last = max(
         (at for at, message in enumerate(drawn) if message["id"] in covered),
@@ -715,8 +713,8 @@ def unsent_at_messages(
             anchors[thread] = event.get("anchor") or {}
         if event["id"] in inputs:
             thread = inputs[event["id"]]
-            section = anchors.get(thread, {}).get("section")
-            about[event["id"]] = set(within.get(section, ())) | sent.get(thread, set())
+            element = anchors.get(thread, {}).get("element")
+            about[event["id"]] = set(within.get(element, ())) | sent.get(thread, set())
     if not any(about.values()):
         return {}
     in_force = InForce(within)

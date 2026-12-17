@@ -179,7 +179,7 @@ def test_undo_takes_back_the_thread_the_user_just_resolved(browser, serve):
     comment = comments[0]
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "A", "parent": comments[1]},
+        {"kind": "resolve", "author": "agent", "agent": "A", "thread": comments[1]},
     )
     told(page)
 
@@ -200,7 +200,7 @@ def test_undo_takes_back_the_thread_the_user_just_resolved(browser, serve):
             e["id"] for e in log if e["kind"] == "resolve" and e["author"] == "user"
         ),
     }
-    assert [e["kind"] for e in log if e["kind"] == "unresolve"] == []
+    assert [e["kind"] for e in log if e["kind"] == "reopen"] == []
 
 
 def test_bare_z_takes_nothing_back_and_undo_still_does(browser, serve):
@@ -314,7 +314,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
         {
             "kind": "resolve",
             "author": "user",
-            "parent": comment,
+            "thread": comment,
             "ts": weeks_ago.isoformat(),
         },
     )
@@ -401,7 +401,7 @@ def _old_resolve_below_the_fold(serve):
         {
             "kind": "resolve",
             "author": "user",
-            "parent": comment,
+            "thread": comment,
             "ts": (datetime.now(UTC) - timedelta(days=21)).isoformat(),
         },
     )
@@ -526,7 +526,7 @@ def test_undo_pressed_as_a_walk_starts_reads_the_page_its_scroll_leaves(browser,
     panel_comment(
         serve.page_dir,
         "Is the opening right?",
-        anchor={"section": "p0"},
+        anchor={"element": "p0"},
         author="agent",
     )
     choice = _choose(serve.page_dir)
@@ -733,7 +733,7 @@ def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(browser, 
         {
             "kind": "resolve",
             "author": "user",
-            "parent": comment,
+            "thread": comment,
             "ts": datetime.now(UTC).isoformat(),
         },
     )

@@ -57,7 +57,7 @@ import {
   anchoringIsReady,
   captured as capturedTarget,
   resolveAnchor,
-  sectionOf,
+  elementOf,
 } from "../../readings/anchor-resolution.js";
 import { pointerAt, pressIsKeyboardActivation } from "../../base/pointer.js";
 import { pressHolds, pressRecords } from "../../dom/press.js";
@@ -353,7 +353,7 @@ export function createDrawingController({
     anchor: Anchor,
     reference: Drawing["frame"],
   ): Drawing {
-    const section = sectionOf(anchor);
+    const section = elementOf(anchor);
     const sectionFrame = section && elementFrame(section);
     const placement = sectionFrame?.matrix.inverse().multiply(frame.matrix);
     const drawing: Drawing = {
@@ -651,7 +651,7 @@ export function createDrawingController({
     // Its containing widget is a travel fallback, not a place to park its ink.
     if (found?.status === "fallback") return null;
     const at = held.at;
-    const section = at && sectionOf(anchor);
+    const section = at && elementOf(anchor);
     return section
       ? { target: section, drawing: inSection(held, at), detached: true }
       : null;

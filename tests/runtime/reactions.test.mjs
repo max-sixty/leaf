@@ -55,7 +55,7 @@ test("failing to open margin reaction options neither leaks the bar's raise nor 
   let openResult = null;
   hooks = {
     openMarginEntryOptions: () => openResult,
-    fabAnchorAt: () => ({ section: "p1" }),
+    fabAnchorAt: () => ({ element: "p1" }),
     fabTargetAt: () => target,
     showFab: () => {},
   };

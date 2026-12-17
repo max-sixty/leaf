@@ -1146,7 +1146,7 @@ def test_a_region_capture_anchors_the_page_as_it_stands_at_confirmation(
         field.press("ControlOrMeta+Enter")
     comment = events_model.read_events(serve.page_dir)[-1]
     assert comment["kind"] == "comment"
-    assert comment["anchor"]["section"] == expected
+    assert comment["anchor"]["element"] == expected
 
 
 def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
@@ -1185,8 +1185,8 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
         if e["kind"] == "comment"
     )
     anchor = comment["anchor"]
-    assert anchor["section"] == "rows"
-    assert anchor["part"] == "Delete row"
+    assert anchor["element"] == "rows"
+    assert anchor["name"] == "Delete row"
     assert anchor["quote"] == "Remove"
     assert "web" in anchor.get("prefix", "") + anchor.get("suffix", "")
 

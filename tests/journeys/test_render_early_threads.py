@@ -121,7 +121,7 @@ def test_an_early_anchored_send_merges_history_and_keeps_its_seen_revision(
                 events=[
                     {
                         **SAVED_COMMENT,
-                        **({"anchor": {"section": "title"}} if saved_before else {}),
+                        **({"anchor": {"element": "title"}} if saved_before else {}),
                     }
                 ],
             )
@@ -176,7 +176,7 @@ def test_an_early_anchored_send_merges_history_and_keeps_its_seen_revision(
     holding(page, held_posts, 1, "the early anchored comment")
     post = held_posts[0].request.post_data_json
     assert post["revision"] == 1
-    assert post["anchor"]["section"] == "passage"
+    assert post["anchor"]["element"] == "passage"
     assert post["anchor"]["quote"] == "The words the reader first sees."
     page.unroute("**/api/event")
     while held_posts:

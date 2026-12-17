@@ -138,7 +138,7 @@ def test_page_round_trip(browser, serve):
     # The board after the paragraph is module-rendered and therefore an opaque
     # passage cell. Context stops at that shared browser/file fence.
     assert events[1]["anchor"] == {
-        "section": "intro",
+        "element": "intro",
         "quote": SENTENCE,
         "prefix": "Journey",
         "suffix": "",
@@ -176,7 +176,7 @@ def test_a_comment_inside_a_widget_stays_out_of_what_the_widget_reads(
             "revision": 1,
             "emoji": "👍",
             "anchor": {
-                **({"section": section} if section else {}),
+                **({"element": section} if section else {}),
                 "quote": "Run the migration before deploying.",
             },
         },

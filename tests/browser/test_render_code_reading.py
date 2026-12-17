@@ -69,7 +69,7 @@ def test_tab_from_a_message_s_pressed_copy_goes_back_to_its_code(browser, serve)
     from browser.threads import append_agent_reply, open_panel_thread
 
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Which command?", {"section": "lede"})
+    root = panel_comment(serve.page_dir, "Which command?", {"element": "lede"})
     append_agent_reply(
         serve.page_dir, root, "Run this:\n\n```sh\necho hello\n```\n\nThen continue."
     )
@@ -93,7 +93,7 @@ def test_thread_code_block_copies_just_its_source(browser, serve, surface):
     from browser.threads import append_agent_reply, open_panel_thread
 
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Which command?", {"section": "lede"})
+    root = panel_comment(serve.page_dir, "Which command?", {"element": "lede"})
     append_agent_reply(
         serve.page_dir, root, "Run this:\n\n```sh\necho hello\n```\n\nThen continue."
     )

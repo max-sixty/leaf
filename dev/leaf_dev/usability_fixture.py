@@ -63,7 +63,7 @@ def history(directory: str, fixture: str) -> None:
                 },
             )
         append_admitted(
-            page, {"kind": "resolve", "author": "user", "parent": first["id"]}
+            page, {"kind": "resolve", "author": "user", "thread": first["id"]}
         )
         batch = batch_data(page_dir, page, unacknowledged(page.events, page.cursor))
         claim = page.active_claim

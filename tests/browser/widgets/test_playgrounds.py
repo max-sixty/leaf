@@ -1395,7 +1395,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
         if e["kind"] == "comment"
     )
     assert event["about"] == "design"
-    assert event["anchor"] == {"section": "target-reader-heading"}
+    assert event["anchor"] == {"element": "target-reader-heading"}
     assert not [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
@@ -2120,7 +2120,7 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
     with sending(page, "the comment on the option"):
         page.keyboard.press("Enter")
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert (sent["kind"], sent["anchor"]) == ("comment", {"section": "word-verb"})
+    assert (sent["kind"], sent["anchor"]) == ("comment", {"element": "word-verb"})
     expect(page.get_by_role("radio", name="Reply, Comment")).not_to_be_checked()
 
 

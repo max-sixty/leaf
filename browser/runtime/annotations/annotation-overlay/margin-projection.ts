@@ -16,7 +16,7 @@
    and Go-to arrivals activate the exact visible control; they do not choose another
    action for the user.
 
-   thread-preview.js owns the contextual card and its selected conversation's
+   margin-card.js owns the contextual card and its selected conversation's
    lifetime. The margin supplies its anchor control and manages cluster disclosure.
    A card accompanies the page target the user arrives at (records/current-target.js,
    `arrivalOf`), an obligation included: `m` lands
@@ -66,7 +66,7 @@
    pass owns refresh, clocks, contribution updates and print deferral; local geometry
    gestures request that same pass. Mount binds the overlay's mechanical lifecycle. */
 
-import { CARD_SCOPE, createThreadPreview } from "./thread-preview.js";
+import { CARD_SCOPE, createMarginCard } from "./margin-card.js";
 import {
   decideCardTransition,
   findThreadEntry,
@@ -222,8 +222,8 @@ import type { MarginHost as Host } from "./margin-roving.js";
 
 type ReadingNode = HTMLElement & { lfEntry: Entry; lfChoice: Choice };
 type Projection = ReturnType<typeof clusterProjection<ContributionOffer>>;
-type PreviewDependencies = Parameters<typeof createThreadPreview>[0];
-type ShowPreview = ReturnType<typeof createThreadPreview>["show"];
+type PreviewDependencies = Parameters<typeof createMarginCard>[0];
+type ShowPreview = ReturnType<typeof createMarginCard>["show"];
 type FocusReading = {
   focusedPrimary: boolean;
   focusedOption: boolean;
@@ -307,7 +307,7 @@ export function createMarginProjection({
     }
     return threadMarginEntry(entry);
   };
-  const card = createThreadPreview({
+  const card = createMarginCard({
     inventory,
     inventoryAtom: inventoryAtom.atom,
     controlFor: (get, entry, options) => {
@@ -1660,7 +1660,7 @@ export function createMarginProjection({
   // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
   // it (`decideCardTransition`), as when Resolve takes its thread from the inventory and
   // the card goes on to the next thread at its passage; so it keeps one whose passage
-  // the document hides, withheld until it is drawn again (thread-preview.js), and a
+  // the document hides, withheld until it is drawn again (margin-card.js), and a
   // resolved one it holds for a reply or draft (replies.js, `standsOnPage`). It takes a
   // thread up only beside a drawn passage, and only an open one, so writing in a resolved
   // thread where Leaf placed it in the floating panel keeps it there. The reading of
@@ -2133,7 +2133,7 @@ export function createMarginProjection({
     renderAnnotations();
     // Before the foreground, whose chips anchor to the margin's rows (base/chrome.js). The
     // card needs no place of its own: floating.js positions it, and its Tab route
-    // follows its entry wherever it stands (thread-preview.js).
+    // follows its entry wherever it stands (margin-card.js).
     move(chromeRoot, nav, chromeForeground);
   }
   return {
@@ -2148,7 +2148,7 @@ export function createMarginProjection({
     // (annotations/margin-chrome.js).
     chrome: card.chrome,
     flushLayout: flushMarginLayout,
-    scheduleThreadPreviewPosition: card.schedulePosition,
+    scheduleMarginCardPosition: card.schedulePosition,
     marginTargetAt,
     marginEntryContextContains,
     focusForNavigation: roving.focusForNavigation,
@@ -2161,7 +2161,7 @@ export function createMarginProjection({
     inlineThreadView,
     keyboardRung,
     optionsRung,
-    threadPreview: {
+    marginCard: {
       open: openInlineThread,
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,

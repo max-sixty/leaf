@@ -90,7 +90,7 @@ def test_travel_reaches_a_comment_on_a_formula_alone(browser, serve):
         )
     )
     panel_comment(
-        serve.page_dir, "Per request?", {"section": "cost", "quote": "c(x) = h x + c_0"}
+        serve.page_dir, "Per request?", {"element": "cost", "quote": "c(x) = h x + c_0"}
     )
     page = open_page(browser, live_url(url))
     formula = page.locator("#cost code")
@@ -155,7 +155,7 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
     thread_id = panel_comment(
         serve.page_dir,
         "```math\nE = mc^2\n```",
-        {"section": "fig-math"},
+        {"element": "fig-math"},
     )
     page = open_page(browser, live_url(url))
     # The malformed option formula reports once from its authored element, never again

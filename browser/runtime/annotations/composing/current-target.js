@@ -82,8 +82,7 @@ export function createCurrentTarget({
     const working = held.matches(OBLIGATION_CONTROL) ? currentLocationIn(get) : null;
     if (working) return aimTargetAt(working);
     const aim = focusTargetAt(held);
-    if (!aim || aim.anchor.datum || aim.anchor.visual || aim.element === held)
-      return aim;
+    if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;
     const group = groupHolding(get, held);
     return group ? aimTargetAt(group) : aim;
   }

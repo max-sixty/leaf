@@ -112,11 +112,11 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
   plainText?: string;
 };
 /** What the ledger hands `foldThreads`: each message or rewrite as the thread draws it,
- * each settlement, and each undo. */
+ * each resolution, and each undo. */
 export type ThreadGesture =
   | LocalMessage
   | LocalEdit
-  | Settlement
+  | Resolution
   | Extract<Command, { kind: "undo" }>;
 /** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
  * comment or reply naming its current content version. Its `edited` joins a rewrite
@@ -141,7 +141,7 @@ export type Message = Without<
 };
 /** The id of the obligation record that speaks for a thread (`standing.leading`), or
  * null where nobody owes a move there. */
-export type Attention = string | null;
+export type Leading = string | null;
 export interface Thread {
   id: string;
   /** In log order; the first is the comment that opened the thread. */
@@ -155,9 +155,9 @@ export interface Thread {
     | NonNullable<
         ServedState["browser"]
       >["views"][string]["thread"]["threads"][number]["resolved"]
-    | (Omit<Settlement, "localParent"> & { author: "user" })
+    | (Omit<Resolution, "localName"> & { author: "user" })
   > | null;
-  seat: string | null;
+  outlet: string | null;
   summaries: readonly (Pick<
     EventMap["summary"],
     "id" | "seq" | "from" | "through" | "text" | "label"
@@ -165,14 +165,14 @@ export interface Thread {
     covers: readonly string[];
   })[];
   unread: Readonly<Record<string, string>>;
-  attention: Attention;
+  leading: Leading;
 }
-/** A settlement as this tab draws it before the log has it: under its pending id, with
- * the clock its gesture gave it, and the `localParent` its pending parent went by. */
-type Settlement = Extract<Command, { kind: "resolve" | "unresolve" }> & {
+/** A resolution as this tab draws it before the log has it: under its pending id, with
+ * the clock its gesture gave it, and the `localName` its pending thread went by. */
+type Resolution = Extract<Command, { kind: "resolve" | "reopen" }> & {
   id: string;
   ts: string;
-  localParent?: string;
+  localName?: string;
 };
 type WidgetEvent = EventMap[WidgetKind];
 type LocalAction = Extract<Command, { kind: "action" }> & {

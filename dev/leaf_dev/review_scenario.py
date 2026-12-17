@@ -159,7 +159,7 @@ def post(url: str, step: str, text: str | None = None) -> str:
             "kind": "comment",
             "attempt": attempt(step),
             "text": text,
-            **({"anchor": {"section": section}} if section else {}),
+            **({"anchor": {"element": section}} if section else {}),
         }
     )["id"]
 

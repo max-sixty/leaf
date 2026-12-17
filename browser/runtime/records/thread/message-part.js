@@ -67,7 +67,7 @@ import {
   ThreadMessage,
 
 } from "./transcript.js";
-import { threadAttention } from "./workflow.js";
+import { threadLeading } from "./workflow.js";
 
 /** Whether the news `change` of a thread would move what the reader sees of the parts
  *  drawn of it, `parts`, each a box and the message it draws, or none for the thread's
@@ -109,7 +109,7 @@ export const measureParts = (
     change,
     measure: {
       moves: Boolean(change && partsMove(parts, change)),
-      settlement: false,
+      resolution: false,
       inside: false,
       folded: false,
       kept: [],
@@ -211,7 +211,7 @@ const PartBox = Mount.make(
       nameDrawing(node, scope);
       declareThreadParts(node, {
         reply: () => null,
-        settlement: () => null,
+        resolution: () => null,
         move: () => null,
         whole: (part) => part,
         controls: () => null,
@@ -270,7 +270,7 @@ export const MessagePart = Html.component({
             message: messageReading(record, {
               agent,
               workflows: record.workflows,
-              userTurn: threadAttention(shown.source, agent)?.turn === "user",
+              userTurn: threadLeading(shown.source, agent)?.turn === "user",
             }),
             place: ALONE,
             folded: false,

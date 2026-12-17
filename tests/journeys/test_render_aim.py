@@ -140,7 +140,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": "off-workaround-review"},
+                "anchor": {"element": "off-workaround-review"},
                 "text": "Keep the upstream dependency visible.",
             },
         )
@@ -428,11 +428,11 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         if event["kind"] == "comment"
     ]
     assert [event["anchor"] for event in posted] == [
-        {"section": "life", "visual": "node:Queued"},
-        {"section": "shape", "visual": "node:RUNNER"},
-        {"section": "path", "visual": "node:A"},
-        {"section": "exchange", "visual": "node:User"},
-        {"section": "model", "visual": "node:Job"},
+        {"element": "life", "part": "node:Queued"},
+        {"element": "shape", "part": "node:RUNNER"},
+        {"element": "path", "part": "node:A"},
+        {"element": "exchange", "part": "node:User"},
+        {"element": "model", "part": "node:Job"},
     ]
     # Each thread stands on its node: its margin entry is the node's, and the diagram
     # has none of its own.

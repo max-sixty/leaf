@@ -1104,7 +1104,7 @@ def test_a_pin_by_a_card_full_of_controls_stands_on_it_clear_of_them(browser, se
             "author": "user",
             "revision": 1,
             "text": "Can we inspect the source here?",
-            "anchor": {"section": "card1"},
+            "anchor": {"element": "card1"},
         },
     )
     context = browser.new_context(

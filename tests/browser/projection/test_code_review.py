@@ -521,7 +521,7 @@ def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
     def placed(key):
         return page.locator("#patch").evaluate(
             """(diff, anchor) => window.__lfCheckApi().then(({ resolveAnchor }) => {
-              const at = resolveAnchor({ section: diff.id, ...anchor });
+              const at = resolveAnchor({ element: diff.id, ...anchor });
               return at && { status: at.status, on: at.element === diff
                 ? "diff" : at.element.dataset.lfDatum };
             })""",
@@ -584,7 +584,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     def resolved(key):
         return diff.evaluate(
             """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+              resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
                 ?.element?.dataset.lfDatum ?? null)""",
             key,
         )
@@ -634,7 +634,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
                 "revision": 1,
                 "text": f"About the {side} line",
                 "anchor": {
-                    "section": "patch",
+                    "element": "patch",
                     "datum": json.dumps(
                         ["app.py", side, number], separators=(",", ":")
                     ),
@@ -734,7 +734,7 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
     words = "reach a reader who has only that text and the files it points to."
     assert {
         key: comment["anchor"].get(key) for key in ("section", "from", "datum", "quote")
-    } == {"section": "patch", "from": first, "datum": last, "quote": words}
+    } == {"element": "patch", "from": first, "datum": last, "quote": words}
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     assert page.evaluate("() => [...CSS.highlights.get('lf-mark')].map(String)") == [
         "reach a reader who has only",
@@ -808,7 +808,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     assert (
         page.locator("#patch").evaluate(
             """diff => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ section: diff.id, datum: '["b.py","old",2]' })
+              resolveAnchor({ element: diff.id, datum: '["b.py","old",2]' })
                 .element.textContent.trim())"""
         )
         == "removed_a()"
@@ -858,14 +858,14 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     )
     assert page.locator("#patch").evaluate(
         """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-          resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+          resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
             .element === diff)""",
         ["a.py", "source", "old", 2],
     )
     assert (
         page.locator("#patch").evaluate(
             """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+              resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
                 .element.textContent.trim())""",
             ["c.py", "old", 2],
         )
@@ -899,14 +899,14 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         )
         assert page.locator("#patch").evaluate(
             """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-          resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+          resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
             .element === diff)""",
             ["a.py", "source", "old", 2],
         )
         assert (
             page.locator("#patch").evaluate(
                 """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+              resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
                 .element.textContent.trim())""",
                 ["b.py", "old", 2],
             )
@@ -1329,7 +1329,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
         if event["kind"] == "comment"
     )
     expected_anchor = {
-        "section": "source",
+        "element": "source",
         "datum": "document",
         "source": "document",
         "source_revision": original_revision,

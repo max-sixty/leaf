@@ -164,7 +164,7 @@ def test_message_age_may_shift_metadata_but_leaves_the_thread_in_place(
                     "author": "user",
                     "revision": 1,
                     "text": "Check whether these jobs can share one visit.",
-                    "anchor": {"section": "bracket"},
+                    "anchor": {"element": "bracket"},
                 }
             ],
         ),

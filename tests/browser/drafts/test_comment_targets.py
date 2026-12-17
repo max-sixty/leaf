@@ -323,7 +323,7 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
         if event["kind"] == "comment"
     ]
     assert [(event["text"], event["anchor"]) for event in sent] == [
-        (words, {"section": "p3"})
+        (words, {"element": "p3"})
     ]
 
 

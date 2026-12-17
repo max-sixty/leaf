@@ -67,7 +67,7 @@ from leaf.agents.agent_queue import queue
 from leaf.agents.carrier import WORDS, guidance, read_answer, run_facts
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
-from leaf.log.events import active_summaries, build_threads, spoken_turns
+from leaf.log.events import active_summaries, build_threads, spoken_messages
 from leaf.log.interaction_log import note
 from leaf.log.thread_context import summary_hint
 from leaf.records.transaction import PageTransaction
@@ -225,7 +225,7 @@ def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) ->
     thread = threads.get(basis["thread"])
     if thread is None:
         return False
-    at = {message["id"]: index for index, message in enumerate(spoken_turns(thread))}
+    at = {message["id"]: index for index, message in enumerate(spoken_messages(thread))}
     start, end = at.get(chosen["from"]), at.get(chosen["through"])
     newest = min((at[i] for i in basis["inputs"] if i in at), default=len(at))
     if start is None or end is None or not start <= end < newest:

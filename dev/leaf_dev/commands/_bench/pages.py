@@ -586,7 +586,7 @@ def comment(t: int) -> dict:
         "revision": 1,
         "id": f"c{t}",
         "text": f"A question {t} about this section?",
-        "anchor": {"section": f"s{t % 64 + 1}"},
+        "anchor": {"element": f"s{t % 64 + 1}"},
     }
 
 
@@ -599,7 +599,7 @@ PASSAGE_COMMENT = {
     "revision": 1,
     "id": "c-passage",
     "text": "Why these words?",
-    "anchor": {"section": "s1", "quote": "Some words about section 1."},
+    "anchor": {"element": "s1", "quote": "Some words about section 1."},
 }
 
 
@@ -613,7 +613,7 @@ def passage_comment(t: int) -> dict:
         "id": f"p{t}",
         "text": f"Why these words in section {t}?",
         "anchor": {
-            "section": f"s{t}",
+            "element": f"s{t}",
             "quote": f"Some words about the {WORD} of section {t},",
         },
     }
@@ -628,7 +628,7 @@ def crowd_comment(t: int) -> dict:
         "revision": 1,
         "id": f"q{t}",
         "text": f"Question {t} on section 1?",
-        "anchor": {"section": "s1"},
+        "anchor": {"element": "s1"},
     }
 
 
@@ -645,7 +645,7 @@ def long_line_comment(t: int) -> dict:
         "id": f"l{t}",
         "text": f"A question {t} about this line?",
         "anchor": {
-            "section": "lines",
+            "element": "lines",
             "datum": json.dumps(
                 ["steps.py", "both", t + 1, t + 1], separators=(",", ":")
             ),
@@ -664,7 +664,7 @@ def line_comment(t: int) -> dict:
         "id": f"c{t}",
         "text": f"A question {t} about this line?",
         "anchor": {
-            "section": f"seat-{t % SEATS + 1}",
+            "element": f"seat-{t % SEATS + 1}",
             "datum": json.dumps(
                 ["steps.py", "both", line, line], separators=(",", ":")
             ),

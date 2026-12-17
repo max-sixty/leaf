@@ -25,7 +25,7 @@ COMMENT_ON_OBLIGATION = {
     "author": "user",
     "revision": 1,
     "text": "Check whether these jobs can share one visit.",
-    "anchor": {"section": "bracket"},
+    "anchor": {"element": "bracket"},
 }
 
 
@@ -80,7 +80,7 @@ COMMENT_ON_SUGGESTION = {
     "author": "user",
     "revision": 1,
     "text": "Check this wording before accepting it.",
-    "anchor": {"section": "sug-refill"},
+    "anchor": {"element": "sug-refill"},
 }
 
 
@@ -227,7 +227,7 @@ LONG_THREAD_ROOT = {
     "author": "user",
     "revision": 1,
     "text": "What should we do about these, and why are they hard to follow?",
-    "anchor": {"section": "open"},
+    "anchor": {"element": "open"},
     "id": "a" * 32,
     "ts": "2026-09-18T18:29:21-07:00",
 }
@@ -308,7 +308,7 @@ def put_card_away(page):
     """Take down a card a failed case left open, so the next case starts without one.
 
     A card put away fades out before it hides, inert, its close button going with it
-    (thread-preview.js, `close`), so a card still open is one that isn't inert: the
+    (margin-card.js, `close`), so a card still open is one that isn't inert: the
     close button of one fading out vanishes under the press that waits for it."""
     preview = page.locator(".lf-margin-preview")
     if page.locator(".lf-margin-preview:not([inert])").is_visible():
@@ -432,7 +432,7 @@ DRAFTING_CARD = """preview => {
 
 
 def _comment_on(section, text="A comment on this.", quote=None):
-    anchor = {"section": section, **({"quote": quote} if quote else {})}
+    anchor = {"element": section, **({"quote": quote} if quote else {})}
     return {
         "kind": "comment",
         "author": "user",

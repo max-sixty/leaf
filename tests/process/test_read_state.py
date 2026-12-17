@@ -110,14 +110,14 @@ def test_what_the_user_does_in_a_thread_acknowledges_what_it_said(page_dir, serv
     later = thread_model.post_reply(
         page_dir, {"responds": _last_id(page_dir)}, "Done."
     )["id"]
-    status, answer = _post(server, {"kind": "resolve", "parent": root})
+    status, answer = _post(server, {"kind": "resolve", "thread": root})
     assert status == 200, answer
     assert _unread(answer["state"], root) == {}
     # A move the user takes back is no evidence either.
     status, answer = _post(server, {"kind": "undo", "undoes": _last_id(page_dir)})
     assert status == 200, answer
     assert _unread(answer["state"], root) == {later: later}
-    status, answer = _post(server, {"kind": "resolve", "parent": root})
+    status, answer = _post(server, {"kind": "resolve", "thread": root})
     assert status == 200, answer
     assert _unread(answer["state"], root) == {}
 

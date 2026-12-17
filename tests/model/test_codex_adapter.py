@@ -553,7 +553,7 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
     )
     resolved = append_carried_log_record(
         page_dir,
-        {"kind": "resolve", "author": "user", "parent": settled["id"]},
+        {"kind": "resolve", "author": "user", "thread": settled["id"]},
     )
 
     codex_model.prepare_codex_delivery(
@@ -1904,7 +1904,7 @@ def test_a_codex_hook_read_survives_page_loss_after_offer(
         sibling, {"parent": settled["id"], "responds": settled["id"]}, "Settled."
     )
     resolved = append_carried_log_record(
-        sibling, {"kind": "resolve", "author": "user", "parent": settled["id"]}
+        sibling, {"kind": "resolve", "author": "user", "thread": settled["id"]}
     )
     acknowledge_through(sibling, settled["seq"])
     codex_model.offer_hook_delivery(

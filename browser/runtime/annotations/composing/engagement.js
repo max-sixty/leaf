@@ -48,7 +48,7 @@ export function createEngagement({
     );
     const keptPassages =
       anchors.length > 0 &&
-      anchors.every((anchor) => retains(elementById(anchor.section)));
+      anchors.every((anchor) => retains(elementById(anchor.element)));
     return (
       ((readAtom(composerOpen.atom) || anchors.length > 0) && !keptPassages) ||
       targetPickerOpen() ||

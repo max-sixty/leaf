@@ -538,7 +538,7 @@ def test_a_bound_file_is_the_page_s_source_under_its_binding(
             "revision": 1,
             "text": "Say what the notes are for.",
             "anchor": {
-                "section": "readme-preview",
+                "element": "readme-preview",
                 "datum": "source",
                 "source": "readme",
                 "source_revision": source_revision,

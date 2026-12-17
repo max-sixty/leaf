@@ -50,7 +50,7 @@ def test_a_seated_reply_draws_its_widget_in_place(browser, serve, resolved):
     user answers it, even in a long thread or in the Resolved state."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(
-        serve.page_dir, "Which job should come first?", {"section": "jobs"}
+        serve.page_dir, "Which job should come first?", {"element": "jobs"}
     )
     reply = thread_model.post_reply(
         serve.page_dir,
@@ -75,7 +75,7 @@ def test_a_seated_reply_draws_its_widget_in_place(browser, serve, resolved):
         )
     if resolved:
         append_carried_log_record(
-            serve.page_dir, {"kind": "resolve", "author": "user", "parent": root}
+            serve.page_dir, {"kind": "resolve", "author": "user", "thread": root}
         )
     page = open_page(browser, url)
     if resolved:
@@ -96,7 +96,7 @@ def test_a_seated_reply_draws_its_widget_in_the_seat_and_the_panel_at_once(
     holding it."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(
-        serve.page_dir, "Which job should come first?", {"section": "jobs"}
+        serve.page_dir, "Which job should come first?", {"element": "jobs"}
     )
     reply = thread_model.post_reply(
         serve.page_dir,
@@ -136,7 +136,7 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
     its own copy of a reply's markup, so the panel's card leaves the seat's copy in
     place."""
     url = serve(SEATED_OBLIGATION_PAGE)
-    root = panel_comment(serve.page_dir, "Which job first?", {"section": "jobs"})
+    root = panel_comment(serve.page_dir, "Which job first?", {"element": "jobs"})
     asked = append_agent_reply(
         serve.page_dir,
         root,
@@ -195,7 +195,7 @@ def test_on_me_opens_the_fold_over_a_message_it_lists(browser, serve):
     its Show lands on the asking message, opening the fold around it."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Is forty megabytes enough?", {"section": "s-how"}
+        serve.page_dir, "Is forty megabytes enough?", {"element": "s-how"}
     )
     asked = append_carried_log_record(
         serve.page_dir,
@@ -253,7 +253,7 @@ def test_reading_a_summary_reads_the_messages_it_folds(browser, serve, text):
     the versions it folds, and nothing offers to open the fold as unread."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Is forty megabytes enough?", {"section": "s-how"}
+        serve.page_dir, "Is forty megabytes enough?", {"element": "s-how"}
     )
     answer = append_agent_reply(serve.page_dir, root, "It holds a week of edits.")
     correction = append_agent_reply(serve.page_dir, root, "A correction: three days.")
@@ -287,7 +287,7 @@ def test_a_summary_folds_originals_and_reveals_them(browser, serve):
     """
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(
-        serve.page_dir, "Keep the opening question visible.", {"section": "jobs"}
+        serve.page_dir, "Keep the opening question visible.", {"element": "jobs"}
     )
     first = thread_model.post_reply(
         serve.page_dir,
@@ -393,7 +393,7 @@ def test_previous_progress_messages_can_fold_without_summary_prose(browser, serv
     stands under the press that says what it folds, both whole on a narrow screen."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(
-        serve.page_dir, "Please check the schedule.", {"section": "jobs"}
+        serve.page_dir, "Please check the schedule.", {"element": "jobs"}
     )
     first = append_agent_reply(serve.page_dir, root, "Checking the dependency.")
     last = append_agent_reply(serve.page_dir, root, "Checking the camera.")
@@ -445,7 +445,7 @@ def test_ephemeral_progress_hides_when_its_held_completion_is_revealed(browser, 
     step, and revealing a held answer ends both. A fresh reading shows the same
     transcript without a disclosure."""
     url = serve(SEATED_OBLIGATION_PAGE)
-    root = panel_comment(serve.page_dir, "Check the schedule.", {"section": "jobs"})
+    root = panel_comment(serve.page_dir, "Check the schedule.", {"element": "jobs"})
     thread_model.post_reply(
         serve.page_dir,
         {"responds": root},
@@ -515,7 +515,7 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
     Standing on that toggle, the user is in the thread, so their rewrite of a folded
     message draws at once, and the summary stands over it."""
     url = serve(SEATED_OBLIGATION_PAGE)
-    root = panel_comment(serve.page_dir, "Which job first?", {"section": "jobs"})
+    root = panel_comment(serve.page_dir, "Which job first?", {"element": "jobs"})
     framed = append_agent_reply(
         serve.page_dir,
         root,
@@ -615,7 +615,7 @@ def test_a_summary_gathering_the_message_the_user_is_on_keeps_them_on_it(
     notice until the user shows it."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Start with the measured constraint.", {"section": "how-store"}
+        serve.page_dir, "Start with the measured constraint.", {"element": "how-store"}
     )
     first = append_agent_reply(serve.page_dir, root, "The constraint still applies.")
     held = append_agent_reply(
@@ -660,7 +660,7 @@ def test_a_root_summary_keeps_thread_actions_outside_its_fold(
     user reads it, and drawn once they show it, leaves them on Resolve."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Start with the measured constraint.", {"section": "how-store"}
+        serve.page_dir, "Start with the measured constraint.", {"element": "how-store"}
     )
     reply = thread_model.post_reply(
         serve.page_dir,
@@ -748,7 +748,7 @@ def test_news_that_opens_a_summary_over_the_end_follows_the_card_s_end(browser, 
     its opening showed for ones the user had opened, and stayed short of the answer."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Start with the measured constraint.", {"section": "how-store"}
+        serve.page_dir, "Start with the measured constraint.", {"element": "how-store"}
     )
     first = thread_model.post_reply(
         serve.page_dir,
@@ -798,7 +798,7 @@ def test_a_later_summary_replaces_its_overlap(browser, serve):
     the words it would change; shown, a summary opens around the messages being read."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Start with the measured constraint.", {"section": "how-store"}
+        serve.page_dir, "Start with the measured constraint.", {"element": "how-store"}
     )
     first = thread_model.post_reply(
         serve.page_dir, {"responds": root}, "The first constraint."

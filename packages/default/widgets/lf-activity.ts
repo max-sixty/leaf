@@ -84,9 +84,9 @@ function placeName(
 ): Inline {
   if (anchor?.quote && !anchor.datum && about !== "design")
     return quotedInline(anchor.quote, NAME);
-  if (anchor?.visual || anchor?.datum || about === "design")
+  if (anchor?.part || anchor?.datum || about === "design")
     return excerptInline(anchorLabel(get, anchor, about), NAME);
-  return nameById(get, anchor?.section ?? null);
+  return nameById(get, anchor?.element ?? null);
 }
 
 const actorOf = (row: ServedHistoryRow) =>
@@ -172,7 +172,7 @@ function describe(
       return thread("edited a message in");
     case "resolve":
       return thread("resolved");
-    case "unresolve":
+    case "reopen":
       return thread("reopened");
     case "action":
       return { ...gesturePhrase(row.gesture), widget: row.widget };

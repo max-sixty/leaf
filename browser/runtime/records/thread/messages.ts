@@ -53,7 +53,7 @@ import { stageWidgetDescriptors } from "../widget-descriptors.js";
 import {
   RESOLVED,
   strongestWorkflow,
-  threadAttention,
+  threadLeading,
   threadWord,
   workflowTitle,
   workflowWord,
@@ -392,7 +392,7 @@ export const threadName = (thread: {
 const titlePending = (
   get: AtomRead,
   thread: Parameters<typeof threadName>[0] & {
-    readonly attention?: {
+    readonly leading?: {
       readonly next_actor: string | null;
       readonly state: string;
       readonly source: { readonly kind: string };
@@ -400,9 +400,9 @@ const titlePending = (
   },
 ) =>
   thread.title == null &&
-  thread.attention?.next_actor === "agent" &&
-  thread.attention.source.kind === "update" &&
-  thread.attention.state !== "stalled" &&
+  thread.leading?.next_actor === "agent" &&
+  thread.leading.source.kind === "update" &&
+  thread.leading.state !== "stalled" &&
   get(pageClaimedAtom);
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
@@ -494,10 +494,10 @@ function threadStands(
   hasDraft: boolean,
 ) {
   const agent = get(agentAtom);
-  const attention = threadAttention(thread, agent);
+  const leading = threadLeading(thread, agent);
   const word = threadWord(thread, agent);
-  const since = thread.resolved ? null : (attention?.since ?? null);
-  const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
+  const since = thread.resolved ? null : (leading?.since ?? null);
+  const detail = leading?.turn === "agent" ? leading.workflow?.detail : null;
   const unread = thread.unread.length;
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
   const parts = [
@@ -510,7 +510,7 @@ function threadStands(
   // The age an On it carries follows its word, where the line says the word at all.
   const dated = since && word && parts[0] === word;
   return {
-    turn: attention?.turn === "user" ? "user" : null,
+    turn: leading?.turn === "user" ? "user" : null,
     words: parts.flatMap((part, at): WordPart[] =>
       at ? [" · ", part] : dated ? [part, ageSince(since)] : [part],
     ),
@@ -578,9 +578,7 @@ function threadsSaid(
   const opening = last.id === only.root.id && only.title == null;
   // A row's end says the thread's word already.
   const resolved = row ? only.resolved?.ts : null;
-  const shown = resolved
-    ? RESOLVED
-    : row && threadAttention(only, get(agentAtom))?.word;
+  const shown = resolved ? RESOLVED : row && threadLeading(only, get(agentAtom))?.word;
   return {
     name: excerptInline(threadName(only), PREVIEWED_LINE),
     lines: [
@@ -977,31 +975,31 @@ function coordinatePlace(
   if (about === "design") {
     // A design subject is named by the element the page draws by its id, and by what
     // it draws there, as a `<pre>` whose contents become `<code>` is a code block.
-    const addressable = anchor?.section ? drawnAt(get, anchor.section) : null;
+    const addressable = anchor?.element ? drawnAt(get, anchor.element) : null;
     if (addressable) followDrawn(get, addressable);
     return addressable
       ? designName(addressable)
-      : gone || anchor?.section || "the page";
+      : gone || anchor?.element || "the page";
   }
   const datum = datumLabel(get, anchor);
   if (datum) return anchor?.quote ? datum : `§ ${datum}`;
-  if (anchor?.quote || !anchor?.section) return "";
+  if (anchor?.quote || !anchor?.element) return "";
   // The section's word and name are what its Source says, in the page or the message
   // that holds it; a section only the page draws is read as the page draws it.
-  const source = sourceNodeById(get, anchor.section) as SourceElement | undefined;
-  const absent = gone || anchor.section;
-  if (anchor.visual) {
+  const source = sourceNodeById(get, anchor.element) as SourceElement | undefined;
+  const absent = gone || anchor.element;
+  if (anchor.part) {
     // A picture's part is named as its drawing registers it.
-    const addressable = drawnAt(get, anchor.section);
+    const addressable = drawnAt(get, anchor.element);
     if (addressable) followDrawn(get, addressable);
-    const part = visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
+    const part = visualPartLabel(addressable, anchor.part) ?? anchor.part;
     const named = source ?? addressable;
     return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
   }
   if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
   // A section no Source holds is named as the page draws it, which its label follows,
   // or by `absent` until it does.
-  const drawn = drawnAt(get, anchor.section);
+  const drawn = drawnAt(get, anchor.element);
   return drawn ? joinInline(["§ ", sectionLabelWith(get, drawn)], "") : `§ ${absent}`;
 }
 // The element the page draws or a message holds by `id`, read through `get`, which
@@ -1024,8 +1022,8 @@ type Standing = {
 export const threadPassage = (thread: Standing) => {
   const opened = thread.root.anchor ?? null;
   const now = thread.anchor;
-  if (!(opened?.quote || opened?.visual)) return now ?? opened;
-  return now?.quote === opened.quote && now?.visual === opened.visual ? now : opened;
+  if (!(opened?.quote || opened?.part)) return now ?? opened;
+  return now?.quote === opened.quote && now?.part === opened.part ? now : opened;
 };
 
 // Whether a move left the thread standing off what it is about (`threadPassage`): on
@@ -1040,7 +1038,7 @@ export const movedOff = (thread: Standing) =>
 // as it did while the element stood.
 export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   const element = thread.gone_element;
-  const section = (thread.anchor ?? thread.root.anchor)?.section;
+  const section = (thread.anchor ?? thread.root.anchor)?.element;
   if (!element || !section || addressableAt(section)) return undefined;
   const words = registeredTag(element.tag)
     ? ""
@@ -1064,7 +1062,7 @@ export const anchorPlaceWith = (
   joinInline(
     [
       about === "design" ? "design" : null,
-      anchor?.part,
+      anchor?.name,
       coordinatePlace(get, anchor, about, gone),
     ],
     " · ",

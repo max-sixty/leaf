@@ -603,9 +603,7 @@ def claude_code_app_lives(session_id: str, record_path: str) -> bool:
     `record_path` stands, is not archived, and still names `session_id`."""
     app = read_json(Path(record_path))
     return (
-        app is not None
-        and not app["isArchived"]
-        and app["cliSessionId"] == session_id
+        app is not None and not app["isArchived"] and app["cliSessionId"] == session_id
     )
 
 

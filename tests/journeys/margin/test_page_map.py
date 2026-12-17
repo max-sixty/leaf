@@ -131,7 +131,9 @@ def _map_over_options(page):
     page.evaluate(OVERFLOWING)
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
     overflow = page.locator(".lf-margin-spill:visible").first
-    page.locator("[data-lf-margin-for] > .lf-margin-more").first.focus()
+    more = page.locator('[data-lf-margin-for="p1"] > .lf-margin-more')
+    expect(more).to_be_visible()
+    more.focus()
     overflow.focus()
 
     def heard():
@@ -179,7 +181,7 @@ def test_each_return_out_of_a_map_over_a_cluster_s_options_lands_once(
     assert heard() == [["overflow", "return"]]
 
     page.keyboard.press("Escape")
-    expect(page.locator("[data-lf-margin-for] > .lf-margin-more").first).to_be_focused()
+    expect(page.locator('[data-lf-margin-for="p1"] > .lf-margin-more')).to_be_focused()
     assert heard() == [["toggle", "return"]]
 
     page.keyboard.press("Escape")

@@ -180,7 +180,7 @@ def test_a_message_obligation_opens_its_question_and_accepts_an_answer(
     mark = page.locator(".lf-fp-leaf")
     expect_on_me(page, 1)
     mark.click()
-    row = page.locator('.lf-fp-on-item[data-lf-list="you"]')
+    row = page.locator('.lf-fp-on-item[data-lf-list="user"]')
     expect(row).to_contain_text(question)
     expect(row.get_by_role("button", name="Reply", exact=True)).to_be_visible()
     row.get_by_role("button", name="Show", exact=True).click()

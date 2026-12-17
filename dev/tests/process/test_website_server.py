@@ -891,7 +891,7 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
     )
 
     stopped = page_state(page_dir)
-    assert stopped["activity"]["obligations"] == [f"update:{comment['id']}"]
+    assert stopped["activity"]["owed_answers"] == [comment["id"]]
     assert not journey.still_answering(stopped, comment["id"])
 
 
@@ -902,7 +902,7 @@ def test_the_deploy_gate_stops_waiting_on_a_page_with_no_agent_on_the_comment():
     behind it. Extending the wait there would spend the step's whole budget to raise
     the failure it could already raise.
     """
-    owed = ["update:comment-id"]
+    owed = ["comment-id"]
     for standing in (("waiting", None), ("stalled", "stopped"), ("stalled", "quiet")):
         state = dict(zip(("state", "reason"), standing, strict=True))
         assert not journey.still_answering(
@@ -1050,7 +1050,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
             "presence": "here",
             "state": "running",
             "reason": None,
-            "obligations": ["update:comment-id"],
+            "obligations": ["comment-id"],
         },
         "events": [
             {

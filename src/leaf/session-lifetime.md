@@ -23,8 +23,8 @@ The table lists each fact the fold reads, and when it stops being believed.
 
 | Fact                                                                   | Where                                                                                           | Writer                                                                                                                                                                                                                                                                | Stops being believed                                                                                                                                                                                                                                                                                                               |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| page declaration                                                       | the newest `status` event (`activity.declaration`)                                              | `leaf wait` when a session enters wait on held pages; the website harness as it ends a turn                                                                                                                                                                           | the next declaration                                                                                                                                                                                                                                                                                                               |
-| the item in hand: an update or to-do, its line, the turn that wrote it | a `start` event, or an ephemeral reply's start (`todos.start_reading`)                          | `leaf task status <page> <id> running`, `leaf task create --status running`, `leaf thread reply --todo … --running`, or `leaf thread reply --ephemeral` on an owed update                                                                                             | the item ending; a `task_status` (`leaf task status ... active\|later\|on-hold\|done\|failed\|dropped`); a later `status` event; as a belief, when the session's generation that wrote it ends (`activity.start_holds`), or for another session's start, a quarter of an hour without renewal                                      |
+| page handover                                                          | the newest `handover` event (`activity.handover`)                                               | `leaf wait` when a session enters wait on held pages; the website harness as it ends a turn                                                                                                                                                                           | the next declaration                                                                                                                                                                                                                                                                                                               |
+| the item in hand: an update or to-do, its line, the turn that wrote it | a `start` event, or an ephemeral reply's start (`todos.start_reading`)                          | `leaf task status <page> <id> running`, `leaf task create --status running`, `leaf thread reply --todo … --running`, or `leaf thread reply --ephemeral` on an owed update                                                                                             | the item ending; a `task_status` (`leaf task status ... waiting\|later\|on_hold\|done\|failed\|dropped`); a later `handover` event; as a belief, when the session's generation that wrote it ends (`activity.start_holds`), or for another session's start, a quarter of an hour without renewal                                   |
 | turn id, `turn_opened`, `turn_closed`, `began`                         | the session lifecycle record (`sessions.py`)                                                    | a prompt, an App Server client, Codex's transcript (`codex_transcript.py`) or an explicit reader acknowledgement opens or renews the turn, under the harness's id where it names one; the Stop hook or an App Server client closes it; a new generation dates `began` | the next opening of another id; a closed id never reopens                                                                                                                                                                                                                                                                          |
 | the harness's word on the session, dated                               | the harness's own record, read live (`Harness.live_turn`)                                       | the harness                                                                                                                                                                                                                                                           | read live; absent where the harness publishes nothing                                                                                                                                                                                                                                                                              |
 | wake delivery state for the current turn incarnation                   | `wake` in the claim (`ending`, `state`, `attempts`, `retry_at`)                                 | `PageTransaction.update_wake` via `wake.mark_nudged` and `wake.mark_failed`                                                                                                                                                                                           | a later turn opening/close changes `ending`; failed wakes back off on `detached.retry_delay` to terminal `failed` (`wake.py`)                                                                                                                                                                                                      |
@@ -43,11 +43,11 @@ The table lists each fact the fold reads, and when it stops being believed.
 ### Activity
 
 Activity says where the agent's side of the page stands in the words every record
-uses (`standing.py`): `state` is `running`, `stalled`, `waiting` or `done`, with the
-`reason` a stalled or terminal-waiting one is and the `next_actor` whose move changes it. Beside it,
-`presence` says whether anyone is there to take input: `here`, `away` between turns,
-or `gone` when no session holds the page. It describes the claimant and its
-watcher, not any one message.
+uses (`standing.py`): `state` is `running`, `stalled`, `waiting`, or `done` once
+it owes nothing, with the `reason` a stalled or terminal-waiting one is and the
+`next_actor` whose move changes it. Beside it, `presence` says whether anyone is there
+to take input: `here`, `away` between turns, or `gone` when no session holds the page.
+It describes the claimant and its watcher, not any one message.
 
 Every rule that asks whether the claimant's turn is running reads one answer,
 `activity.claimant_turn`, which dates each piece of evidence and lets the newest
@@ -110,15 +110,15 @@ leave recovery with the agent. Only a terminal harness failure hands it to the u
 through the failure answer `thread.fail_answer` writes, which leaves the update
 `waiting` with reason `handed_back` and the user as its next actor.
 
-Each consumer selects its own obligations. `leaf page close` refuses to close while
-`activity.blocking_obligations` is non-empty, even over a started update, because
+Each consumer selects its own owed answers. `leaf page close` refuses to close while
+`activity.blocking_answers` is non-empty, even over a started update, because
 closing the page answers nothing. Work that outlasts a turn runs in background workers
 whose results wake a later turn (`skills/leaf/references/conversation-loop.md`,
 "Long-running work"), so the Stop hook keeps the turn open only for
-`activity.turn_obligations`: the blocking obligations that have no active `start`.
+`activity.turn_answers`: the blocking answers that have no active `start`.
 
 A `start` marks an item as in progress until the agent replaces it with a newer status,
-answers the item, or posts a `status` event (`activity.start_holds`). A turn ending does
+answers the item, or posts a `handover` event (`activity.start_holds`). A turn ending does
 not end a `start`, and neither do harness reports about background work, because those
 reports don't say which item the work is for and harness events sometimes don't arrive
 (`skills/leaf/SOUL.md`, "Let the agent decide"). Ending the session's generation does
@@ -204,7 +204,7 @@ tool-boundary and Stop hooks hand into a turn:
 
 - Stop continues a turn for a page of the session's that has no running watcher and
   holds pending input or isn't a preview, and, where no watch follows the turn, for each
-  owed update no start holds (`activity.turn_obligations`), active to-do not currently
+  owed update no start holds (`activity.turn_answers`), active to-do not currently
   running (`activity.due_todos`), and item marked running the running check hasn't
   asked about (`activity.marked_running`). Where a watch follows the turn, the turn ends
   on its answer, and the watch wakes a turn of its own for what it left.

@@ -18,8 +18,8 @@ from interact_support import (
     append_carried_log_record,
     available_loopback_port,
     claim_page,
-    declared,
     fetch,
+    handed_over,
     install_payload,
     page_packages,
     publish,
@@ -205,7 +205,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     url = reading["url"]
     assert url.startswith("http://127.0.0.1:")
     assert reading["lifetime"] == lifetime
-    prior_status = declared(page_dir)
+    prior_handover = handed_over(page_dir)
     prior_owner = service_model.page_claim(page_dir)
 
     endpoint = urllib.parse.urlsplit(url)._replace(path="/api/event").geturl()
@@ -241,8 +241,8 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     assert current["url"] == url
     assert read_record(page_dir / "service.json")["lifetime"] == lifetime
     assert service_model.page_claim(page_dir) == prior_owner
-    restored = declared(page_dir)
-    assert restored == prior_status
+    restored = handed_over(page_dir)
+    assert restored == prior_handover
 
     status, body = fetch(endpoint, data=json.dumps(comment).encode(), token=None)
     assert status == 200, body

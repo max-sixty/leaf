@@ -1,5 +1,5 @@
 /* What the floating panel's views draw and emit (panel/pages-list.ts, panel/menu-view.ts,
-   panel/threads-list.ts, panel/queue-view.ts): All pages' self and neighbour rows, the
+   panel/threads-list.ts, panel/on-list-view.ts): All pages' self and neighbour rows, the
    menu's status block, seated/copy/group rows and search matches, Threads' drafts,
    open threads, folded resolved disclosure and empty/loading states, and On Me /
    On <agent>'s cards, plan steps, work lines, and summary view. */
@@ -20,10 +20,10 @@ import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
   HoldCardSeat,
-  QueueViewEvents,
-  QueueViewProps,
-  queueView,
-} from "/runtime/panel/queue-view.js";
+  OnListViewEvents,
+  OnListViewProps,
+  onListView,
+} from "/runtime/panel/on-list-view.js";
 import {
   ThreadsListEvents,
   ThreadsListProps,
@@ -63,11 +63,11 @@ const ThreadsList = wrapView(
   ThreadsListEvents,
   threadsListView,
 );
-const QueueView = wrapView(
-  "QueueViewTestHost",
-  QueueViewProps,
-  QueueViewEvents,
-  queueView,
+const OnListView = wrapView(
+  "OnListViewTestHost",
+  OnListViewProps,
+  OnListViewEvents,
+  onListView,
 );
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
@@ -535,12 +535,12 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
   });
 });
 
-// ---------- QueueView ----------
+// ---------- OnListView ----------
 
-test("QueueView draws On Me cards with choices, answered undo/reply, outlets, and folded Done", () => {
+test("OnListView draws On Me cards with choices, answered undo/reply, outlets, and folded Done", () => {
   const choiceCard = {
     key: "ob-1",
-    list: "you",
+    list: "user",
     card: true,
     opened: false,
     obligationId: "ob-1",
@@ -612,7 +612,7 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
     previewAt: null,
   };
   scene(
-    QueueView,
+    OnListView,
     {
       kind: "list",
       empty: null,
@@ -626,7 +626,7 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
           items: [choiceCard, answeredCard],
         },
         {
-          key: "done:you",
+          key: "done:user",
           title: "Done",
           count: 3,
           folds: true,
@@ -666,14 +666,14 @@ test("QueueView draws On Me cards with choices, answered undo/reply, outlets, an
       s.click(HtmlLocator.role("button", { name: "Reply" }));
       s.emitted({ _tag: "PressedDiscuss", threadKey: "t-wait" });
       s.click(Locator.attr("data-lf-band", ""));
-      s.emitted({ _tag: "ToggledGroup", key: "done:you" });
+      s.emitted({ _tag: "ToggledGroup", key: "done:user" });
     },
   );
 });
 
-test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary", () => {
+test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary", () => {
   scene(
-    QueueView,
+    OnListView,
     {
       kind: "list",
       empty: null,
@@ -697,7 +697,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
                   face: "running",
                   word: "Under way",
                   mark: "activity",
-                  title: "Port QueueView",
+                  title: "Port OnListView",
                   onUser: false,
                   runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
                   runningText: "Running runtime tests",
@@ -774,7 +774,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
   );
 
   scene(
-    QueueView,
+    OnListView,
     {
       kind: "summary",
       summary: {
@@ -804,14 +804,14 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
   );
 });
 
-test("QueueView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
+test("OnListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
 
   // Start with empty notice + folded Done, then let an open question arrive:
   // the Done disclosure button stays the exact same connected DOM node.
   const doneGroup = {
-    key: "done:you",
+    key: "done:user",
     title: "Done",
     count: 1,
     folds: true,
@@ -823,7 +823,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
     empty: "Nothing waiting on you.",
     groups: [doneGroup],
   });
-  const root = mountChrome(QueueView, host, props.atom);
+  const root = mountChrome(OnListView, host, props.atom);
   t.after(() => {
     root.close();
     props.dispose();
@@ -855,7 +855,7 @@ test("QueueView preserves choice button identity by choice id and keeps Done con
 
   const makeCard = (choices) => ({
     key: "ob-1",
-    list: "you",
+    list: "user",
     card: true,
     opened: false,
     obligationId: "ob-1",

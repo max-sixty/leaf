@@ -124,7 +124,7 @@ def test_a_start_holds_until_its_generation_ends():
             "turn_closed": None,
             "session_began": iso(4),
             "live_turn": None,
-            "status": {"ts": iso(0)},
+            "handover": {"ts": iso(0)},
             **overrides,
         }
 
@@ -184,7 +184,7 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
         return delivery_model.reminded(list(events), {"t"}, "s1")
 
     moved = {"kind": "task_status", "seq": 4, "item": "t", "state": "later"}
-    declared = {"kind": "status", "seq": 4}
+    declared = {"kind": "handover", "seq": 4}
     delivered = {
         "kind": "pickup",
         "phase": "opened",
@@ -870,7 +870,7 @@ def _fold_case():
         "turn_closed": None,
         "session_began": at(0),
         "live_turn": None,
-        "status": {},
+        "handover": {},
         "cursor": 99,
         "listening": True,
         "turn_takes_input": True,
@@ -946,12 +946,10 @@ def test_a_correction_stays_owed_however_the_agent_restates_its_start():
     restated = [*events, start(8, "e1", "still checking")]
     for log in (events, restated):
         state = fold(log, turn_closed=at(9)).activity_state()
-        assert [item["input"] for item in activity_model.turn_obligations(state)] == [
-            "e6"
-        ]
+        assert [item["input"] for item in activity_model.turn_answers(state)] == ["e6"]
         assert activity_model.marked_running(state) == []
     started = [*restated, start(10, "e6", "cancelling")]
     state = fold(started, turn_closed=at(11)).activity_state()
-    assert activity_model.turn_obligations(state) == []
+    assert activity_model.turn_answers(state) == []
     [item] = activity_model.marked_running(state)
     assert (item["id"], item["text"]) == ("e6", "cancelling")

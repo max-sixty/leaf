@@ -381,8 +381,8 @@ def test_embedded_codex_delivery_is_durable(page_dir):
     assert acknowledged_through(page_dir) == 1
     activity = activity_reading(page_dir)
     assert (activity["state"], activity["reason"]) == ("running", None)
-    assert [item["handling"] for item in activity["obligations"]] == [True]
-    assert activity["obligations"][0]["delivery_turn"] == claim["turn"]
+    assert [item["handling"] for item in activity["owed_answers"]] == [True]
+    assert activity["owed_answers"][0]["delivery_turn"] == claim["turn"]
     [history] = codex_model.RECORD.glob(
         codex_state_model.delivery_dir("hosted-thread") / "history"
     )

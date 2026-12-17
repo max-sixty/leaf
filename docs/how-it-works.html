@@ -2171,13 +2171,13 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >States<span popover
                           >Tracks source, typed answer, next actor, and standing:
-                          waiting, running, stalled, later, on hold, or done.</span
+                          waiting, running, stalled, later, on hold, or ended.</span
                         ></lf-gloss
                       >
                     </td>
                     <td>
-                      <code>widget:</code>, <code>message:</code>, or
-                      <code>update:</code> + source
+                      <code>widget:</code> or <code>message:</code> + source for a
+                      question; an update's event id
                     </td>
                   </tr>
                   <tr id="ontology-todo">
@@ -2192,7 +2192,7 @@ flowchart TD
                     </td>
                     <td>one per thread</td>
                   </tr>
-                  <tr id="ontology-queues">
+                  <tr id="ontology-on-lists">
                     <th scope="row">On Me, On <em>agent</em>, Done</th>
                     <td>
                       User list, agent list, and finished work selected from
@@ -3461,8 +3461,8 @@ flowchart TD
                 <ul id="updates-facts">
                   <li id="updates-fact-turn">
                     <strong>The turn.</strong> Active while its opening, a start, or a
-                    status declaration is under 15 minutes old. Claude Code also reports
-                    busy state, permission dialogs, and Escape interruptions directly.
+                    handover is under 15 minutes old. Claude Code also reports busy
+                    state, permission dialogs, and Escape interruptions directly.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> Claude Code’s watch hook,

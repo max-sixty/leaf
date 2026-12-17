@@ -322,7 +322,7 @@ test("On Me counts come from grouped queue rows while ordinary open threads coun
           { id: "widget:tw-2" },
           { id: "widget:inline-w" },
           { id: "message:e-mixed" },
-          { id: "update:u-stuck" },
+          { id: "u-stuck" },
         ],
         places: new Map([
           ["message:e-ask", byId("ask-p")],
@@ -331,7 +331,7 @@ test("On Me counts come from grouped queue rows while ordinary open threads coun
           ["widget:tw-2", byId("two-p")],
           ["widget:inline-w", byId("inline-w")],
           ["message:e-mixed", byId("mixed-p")],
-          ["update:u-stuck", byId("stuck-w")],
+          ["u-stuck", byId("stuck-w")],
         ]),
       },
       changes: [],

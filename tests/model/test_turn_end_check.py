@@ -150,7 +150,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
         ("agent", "s1")
     }
     assert not any("anchor" in record or "by" in record for record in wrote)
-    on_me = cmd_page_state(claimed)["queues"]["on_user"]
+    on_me = cmd_page_state(claimed)["on_lists"]["on_user"]
     assert [row["id"] for row in on_me] == [
         f"message:{record['id']}" for record in wrote
     ]
@@ -219,7 +219,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     ]
     state = cmd_page_state(claimed)
     assert {t["id"]: t["resolved"] for t in state["threads"]}[first["id"]] is None
-    assert [(row["id"], row["also"]) for row in state["queues"]["on_user"]] == [
+    assert [(row["id"], row["also"]) for row in state["on_lists"]["on_user"]] == [
         (question, [])
     ]
     [record] = [o for o in state["obligations"] if o["id"] == question]
@@ -332,7 +332,7 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
         {"kind": "widget", "id": "cache", "tag": "lf-options"},
         "user",
     )
-    assert [row["id"] for row in cmd_page_state(claimed)["queues"]["on_user"]] == [
+    assert [row["id"] for row in cmd_page_state(claimed)["on_lists"]["on_user"]] == [
         asking["id"]
     ]
 
@@ -768,7 +768,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
     )
     [record] = done["wrote"]
-    [on_me] = cmd_page_state(claimed)["queues"]["on_user"]
+    [on_me] = cmd_page_state(claimed)["on_lists"]["on_user"]
     assert on_me["id"] == f"message:{record['id']}"
     asked_line, found_line = done["told"]
     assert "Leaf's turn-end check asked the user" in asked_line
@@ -823,7 +823,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         assert "from these notes" in unasked and why in unasked
         assert "> LRU or TTL: which would you like?" in unasked
         assert "The benchmark job runs, and no page shows it." in found
-        assert cmd_page_state(claimed)["queues"]["on_user"] == []
+        assert cmd_page_state(claimed)["on_lists"]["on_user"] == []
         assert agent_queue_model.queued("s1")[-2:] == [unasked, found]
 
 

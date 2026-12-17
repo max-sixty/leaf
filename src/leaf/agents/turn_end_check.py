@@ -451,7 +451,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         question(record)
         if (record := obligations[identity])["source"]["kind"] in ("message", "widget")
         else "an update of the user's to send again"
-        for row in state["queues"]["on_user"]
+        for row in state["on_lists"]["on_user"]
         for identity in (row["id"], *row["also"])
     ]
     # The agent's questions alone: an update or a to-do asks the user nothing.
@@ -463,14 +463,14 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
     gated = [
         question(record)
         for record in asking_user
-        if record["state"] != "done" and record["next_actor"] == "agent"
+        if record["state"] != "ended" and record["next_actor"] == "agent"
     ]
 
     def ended(record: dict) -> str | None:
         """How a question On Me no longer holds ended, or None while it stands: the
         user's answer, or a resolve of its thread (`obligations`), by whoever the
         thread stands resolved by where it still does."""
-        if record["state"] == "done":
+        if record["state"] == "ended":
             return "answered"
         if record["next_actor"] is not None:
             return None
@@ -494,7 +494,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
     started = []
     for item, start in item_starts(events).items():
         todo = obligations.get(item)
-        if todo and todo["source"]["kind"] == "todo" and todo["state"] != "done":
+        if todo and todo["source"]["kind"] == "todo" and todo["state"] != "ended":
             about = f'the agent\'s to-do "{todo["prompt"]["text"]}"'
         elif item in updates:
             subject = updates[item]["subject"]

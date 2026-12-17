@@ -197,7 +197,7 @@ def test_the_end_of_the_pass_lists_each_answer_and_a_row_opens_its_card(browser,
     expect(recap.locator("a")).to_have_text(
         ["Keep Redis?", "Ship the beta?", "Post the notes?"]
     )
-    expect(recap.locator("span")).to_have_text(["Yes", "Still waiting", "No"])
+    expect(recap.locator("span")).to_have_text(["Yes", "Waiting on me", "No"])
 
     page.keyboard.press("Tab")
     page.keyboard.press("Tab")
@@ -469,7 +469,7 @@ def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_dra
     open_card(watching, "store-ask")
     forward(watching, "Summary")
     said = watching.locator("lf-deck .lf-deck-recap > li > span")
-    expect(said).to_have_text("Still waiting")
+    expect(said).to_have_text("Waiting on me")
     watching.evaluate(RECAP_SAID)
     # This window reads the option and the pick of it in one reading, as it does
     # whenever both are in the log by the time it asks.

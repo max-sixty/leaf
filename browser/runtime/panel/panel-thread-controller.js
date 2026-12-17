@@ -4,7 +4,7 @@
    - Registers as the page's primary thread presentation
      (`registerChromeThreadPresentation`), whose reader finds the open thread's card,
      which the view draws (records/thread/card.js); the panel draws the messages On Me
-     shows itself (queue-view.ts), so its reader draws no parts.
+     shows itself (on-list-view.ts), so its reader draws no parts.
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, what opening a thread in the view shows
      (`showOpened`), what the view does once the card has drawn (`drawn`), and the head

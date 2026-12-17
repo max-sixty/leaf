@@ -9,8 +9,8 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedObligationRow, servedState } from "../served.mjs";
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
-  const { agentLayout, createQueueController } =
-    await import("/runtime/panel/queue-controller.js");
+  const { agentLayout, createOnListController } =
+    await import("/runtime/panel/on-list-controller.js");
   documentRuntime.registry.set(agentLayout, "summary");
   t.after(() => documentRuntime.registry.set(agentLayout, "list"));
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
@@ -25,7 +25,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
   // An update about a widget, which the agent finished: it names no words of its own,
   // so it goes by the widget's.
   const record = {
-    id: "update:e1",
+    id: "e1",
     source: { kind: "update", id: "e1", subject: { kind: "widget", id: "w1" } },
     thread: null,
     message: null,
@@ -36,7 +36,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
       event: { id: "e2", seq: 2, ts: "2026-12-02T12:00:00+00:00", author: "agent" },
     },
     next_actor: null,
-    state: "done",
+    state: "ended",
     reason: null,
     outcome: "done",
     seen: true,
@@ -45,7 +45,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
   };
   const state = servedState();
   state.browser.views[1].obligations = [record];
-  state.browser.views[1].queues.done = [
+  state.browser.views[1].on_lists.done = [
     servedObligationRow(record, {
       kind: "update",
       owner: "agent",
@@ -55,12 +55,12 @@ test("the Summary's last finished item follows its widget's words as a revision 
   applicationState.identify(1);
   applicationState.adopt(state);
   const none = () => {};
-  const controller = createQueueController({
+  const controller = createOnListController({
     controls: document.createElement("div"),
     stage: document.createElement("div"),
     onMe: {},
     commentOnTarget: none,
-    getQueueTab: () => "agent",
+    getOnListTab: () => "agent",
     getOpenItem: () => null,
     getUnfolded: () => new Set(),
     getOpening: () => ({ id: 1 }),
@@ -68,7 +68,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
     whenCommitted: () => Promise.resolve(),
     refit: none,
   });
-  const summary = Atom.make((get) => controller.queueProps(get).summary);
+  const summary = Atom.make((get) => controller.onListProps(get).summary);
   let latest;
   const stop = documentRuntime.registry.subscribe(
     summary,
@@ -90,8 +90,8 @@ test("the Summary's last finished item follows its widget's words as a revision 
 });
 
 test("folding Done on On <agent> closes an open Done card but leaves an open Running card open", async (t) => {
-  const { agentLayout, createQueueController } =
-    await import("/runtime/panel/queue-controller.js");
+  const { agentLayout, createOnListController } =
+    await import("/runtime/panel/on-list-controller.js");
   documentRuntime.registry.set(agentLayout, "list");
   const { createPanelStore } = await import("/runtime/panel/panel-state.js");
   const running = {
@@ -124,7 +124,7 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
       event: { id: "e2", seq: 2, ts: "2026-12-02T11:00:00+00:00", author: "agent" },
     },
     next_actor: null,
-    state: "done",
+    state: "ended",
     reason: null,
     outcome: "done",
     seen: true,
@@ -135,10 +135,10 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   };
   const state = servedState();
   state.browser.views[1].obligations = [running, finished];
-  state.browser.views[1].queues.on_agent = [
+  state.browser.views[1].on_lists.on_agent = [
     servedObligationRow(running, { kind: "todo", owner: "agent" }),
   ];
-  state.browser.views[1].queues.done = [
+  state.browser.views[1].on_lists.done = [
     servedObligationRow(finished, { kind: "todo", owner: "agent" }),
   ];
   applicationState.identify(1);
@@ -148,10 +148,10 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
     letGo: () => {},
   });
   store.dispatch({ _tag: "Open", route: { view: "queue" } });
-  store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
+  store.dispatch({ _tag: "SelectOnListTab", tab: "agent" });
   store.dispatch({ _tag: "ToggleFoldGroup", key: "done:agent" });
   const none = () => {};
-  const controller = createQueueController({
+  const controller = createOnListController({
     stage: document.createElement("div"),
     onMe: {
       groupingWith: () => "type",
@@ -159,8 +159,8 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
       placeWith: () => "",
     },
     commentOnTarget: none,
-    getQueueTab: (get = (a) => documentRuntime.registry.get(a)) =>
-      get(store.atom).queueTab,
+    getOnListTab: (get = (a) => documentRuntime.registry.get(a)) =>
+      get(store.atom).onListTab,
     getOpenItem: (get = (a) => documentRuntime.registry.get(a)) =>
       get(store.atom).openItem,
     setOpenItem: (key) => store.dispatch({ _tag: "SetOpenItem", key }),
@@ -175,14 +175,14 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   try {
     // Open a Running item, then fold Done: the Running item stays open.
     store.dispatch({ _tag: "SetOpenItem", key: "run-1" });
-    controller.heardQueue({ _tag: "ToggledGroup", key: "done:agent" });
+    controller.heardOnList({ _tag: "ToggledGroup", key: "done:agent" });
     assert.equal(store.peek().unfolded.has("done:agent"), false);
     assert.equal(store.peek().openItem, "run-1");
 
     // Unfold Done, open a Done item, then fold Done: the Done item clears.
-    controller.heardQueue({ _tag: "ToggledGroup", key: "done:agent" });
+    controller.heardOnList({ _tag: "ToggledGroup", key: "done:agent" });
     store.dispatch({ _tag: "SetOpenItem", key: "done-1" });
-    controller.heardQueue({ _tag: "ToggledGroup", key: "done:agent" });
+    controller.heardOnList({ _tag: "ToggledGroup", key: "done:agent" });
     assert.equal(store.peek().unfolded.has("done:agent"), false);
     assert.equal(store.peek().openItem, null);
   } finally {

@@ -330,7 +330,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     searchPageText: () => {},
     threadActions: {},
     registerChromeThreadPresentation: () => () => {},
-    queueActions: { open: () => Promise.resolve(false) },
+    onListActions: { open: () => Promise.resolve(false) },
     withdraw: () => Promise.resolve(false),
     read: {
       firstUnread: () => Promise.resolve(false),

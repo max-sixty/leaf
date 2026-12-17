@@ -21,11 +21,10 @@ from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.state import now_iso, state_home
 from leaf.records.activity import (
     Turn,
-    blocking_obligations,
+    blocking_answers,
     claimant_turn,
-    declaration,
     declared_at,
-    undeclared,
+    handover,
 )
 from leaf.records.transaction import (
     PageTransaction,
@@ -370,10 +369,10 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     carries only the compact presentation fields derived from these facts. A captured
     host publication without a process keeps durable acknowledgement and pending
     input, while omitting claimant, watcher and turn facts, and the
-    declaration its log holds: whoever answers a hosted copy is the host's agent,
-    which has declared nothing, and which its served state names
+    handover its log holds: whoever answers a hosted copy is the host's agent,
+    which has handed nothing over, and which its served state names
     (`served_state.page.read_served_page`)."""
-    status = declaration(events) if process else undeclared()
+    handed = handover(events) if process else {}
     claim = page_claim(page_dir) if process else None
     facts = live_facts(page_dir, claim, process=process)
     active = claim if facts["session_alive"] else None
@@ -382,7 +381,7 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     # which lets the runtime carry it forward onto versions written without it.
     cursor = acknowledged(events)
     reading = {
-        "status": status,
+        "handover": handed,
         **facts,
         "cursor": cursor,
         # The user's number, not the watcher's: their own messages the agent
@@ -538,7 +537,7 @@ def page_debt(page_dir: Path, events: list) -> PageDebt:
     pending = len(unacknowledged(events, acknowledged(events)))
     return PageDebt(
         pending=pending,
-        owed=blocking_obligations(state),
+        owed=blocking_answers(state),
         todos=work.durable.log.owed,
         state=state,
     )

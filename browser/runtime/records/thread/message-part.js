@@ -1,5 +1,5 @@
 /* Compiled from message-part.ts by build/typescript.mjs; edit that file. */ /* A thread's message drawn on its own, as On Me draws the question an agent's message
-   asks (panel/queue-view.ts), and what the parts a view draws of a thread hold of its
+   asks (panel/on-list-view.ts), and what the parts a view draws of a thread hold of its
    news.
 
    A message part is one of its thread's turns (state/thread/model.js, `turns`), drawn as

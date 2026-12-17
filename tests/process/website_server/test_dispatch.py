@@ -13,7 +13,7 @@ from conftest import app_server_message_error
 from interact_support import (
     STATED_TIMEOUT,
     activity_reading,
-    declared,
+    handed_over,
     running_http_server,
     wait_for,
 )
@@ -26,7 +26,7 @@ from leaf.agents.delivery import read_delivery
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.source.registry.storage import layer_record
 from leaf_website import server as website_server
 from process.website_server import (
@@ -517,7 +517,7 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
     assert website_server.page_claim(page_dir) is None
     activity = activity_reading(page_dir)
     assert activity["observed_kind"] is None
-    assert [(item["state"], item["seen"]) for item in activity["obligations"]] == [
+    assert [(item["state"], item["seen"]) for item in activity["owed_answers"]] == [
         ("waiting", False)
     ]
     assert (
@@ -590,7 +590,7 @@ def test_an_acknowledged_start_answers_a_user_with_no_turn_started_notification(
     claim_record = website_server.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
-    assert (activity["presence"], activity["state"], activity["obligations"]) == (
+    assert (activity["presence"], activity["state"], activity["owed_answers"]) == (
         "here",
         "done",
         [],
@@ -686,9 +686,9 @@ def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
             page.take_claim(
                 website_server.website_harness("hosted-thread", os.getpid())
             )
-            set_status(page)
+            hand_over(page)
         winner["epoch"] = session_record("hosted-thread")
-        winner["status"] = declared(page_dir)
+        winner["handover"] = handed_over(page_dir)
 
     monkeypatch.setattr(website_server, "log_agent", competing_work)
     try:
@@ -699,6 +699,6 @@ def test_hosted_start_retains_its_admitted_epoch_until_it_begins(
             old.begin()
         old.commit({"id": "started-turn", "status": "completed", "items": []})
         assert session_record("hosted-thread") == winner["epoch"]
-        assert declared(page_dir) == winner["status"]
+        assert handed_over(page_dir) == winner["handover"]
     finally:
         harness.close()

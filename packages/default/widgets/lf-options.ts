@@ -184,7 +184,7 @@ type GroupFacts = Readonly<{
 const askingAtom = Atom.family((id: string) =>
   Atom.make((get): boolean => {
     const record = readObligations(get).byId.get(`widget:${id}`);
-    return record !== undefined && record.state !== "done";
+    return record !== undefined && record.state !== "ended";
   }),
 );
 

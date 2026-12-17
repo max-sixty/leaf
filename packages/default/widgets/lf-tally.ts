@@ -16,7 +16,7 @@
  * panel's Next On Me does. It is a native button: Tab and Enter reach it, and a
  * finger taps it. Pressed by keyboard, focus is on the control outside the region, so
  * the walk counts from the obligation the user last went to there, else the first in sight,
- * else the region's start (panel/queue-walk.js says how). Once nothing in the region waits
+ * else the region's start (panel/on-list-walk.js says how). Once nothing in the region waits
  * on the user, the button hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in

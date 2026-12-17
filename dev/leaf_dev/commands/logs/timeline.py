@@ -257,8 +257,8 @@ def event_entry(
         )
     if kind == "activation":
         return entry(at, "leaf", f"revision {event['revision']} live")
-    if kind == "status":
-        return entry(at, "agent", f"status {event['state']}")
+    if kind == "handover":
+        return entry(at, "agent", "handed the page over")
     if kind in ("comment", "note"):
         return entry(
             at,

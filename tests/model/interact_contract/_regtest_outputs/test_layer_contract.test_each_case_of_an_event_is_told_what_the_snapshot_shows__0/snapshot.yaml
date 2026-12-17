@@ -142,7 +142,7 @@
 #        when: {"required": ["on_hold"]}
 #        text: Your to-dos in the batch's `on_hold` are on hold for what each one's
 #              `waiting_on` names. For one with `following`, `leaf task show
-#              <following.page> <following.task>` reads the other task and its
+#              <following.page> <following.todo>` reads the other to-do and its
 #              outcome. Where this input is what one waits on, or ends it, it frees
 #              that to-do: take its work up now with `leaf task status <page> <id>
 #              running --text "<the work, in a line>"`, which ends its hold, and once
@@ -554,8 +554,8 @@ comment on a page with a held to-do:
     - when: {"required": ["on_hold"]}
       text: >-
         Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
-        names. For one with `following`, `leaf task show <following.page> <following.task>`
-        reads the other task and its outcome. Where this input is what one waits
+        names. For one with `following`, `leaf task show <following.page> <following.todo>`
+        reads the other to-do and its outcome. Where this input is what one waits
         on, or ends it, it frees that to-do: take its work up now with `leaf task
         status <page> <id> running --text "<the work, in a line>"`, which ends its
         hold, and once the work is done finish it with `leaf task status <page>
@@ -1486,8 +1486,8 @@ pick on a page with a held to-do:
     - when: {"required": ["on_hold"]}
       text: >-
         Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
-        names. For one with `following`, `leaf task show <following.page> <following.task>`
-        reads the other task and its outcome. Where this input is what one waits
+        names. For one with `following`, `leaf task show <following.page> <following.todo>`
+        reads the other to-do and its outcome. Where this input is what one waits
         on, or ends it, it frees that to-do: take its work up now with `leaf task
         status <page> <id> running --text "<the work, in a line>"`, which ends its
         hold, and once the work is done finish it with `leaf task status <page>

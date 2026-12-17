@@ -141,7 +141,7 @@ def _on_user(records: list[dict], threads: dict, within: dict) -> list[dict]:
     return rows
 
 
-def queues(
+def on_lists(
     workflows: list[dict], records: list[dict], threads: dict, within: dict
 ) -> dict:
     """Select records once, each by its list (`row_list`).

@@ -5,8 +5,8 @@ only the claim, the turn and the harness can say, and is the one producer of `ru
 and `stalled` (`standing`): for each update's delivery, each update's record and each
 to-do, and for the page.
 
-The evidence, each dated by when it was written: the agent's newest `status`
-event, which hands over saved source (`declaration`); a start is the agent's word
+The evidence, each dated by when it was written: the agent's newest `handover`
+event, which hands over saved source (`handover`); a start is the agent's word
 that it has the item it names in hand, which stands until it says otherwise
 (`todos`, `start_holds`); the claim proves who holds the page and when its turn opened
 and closed; a pickup proves a delivery; the harness's own record says what its
@@ -43,18 +43,13 @@ AWAITING_USER = "awaiting_user"
 BACKGROUND_DETAIL = "in the background"
 
 
-def undeclared() -> dict:
-    """The status of a page whose agent has written no `status` declaration yet."""
-    return {}
-
-
-def declaration(events: list) -> dict:
-    """The agent's latest `status` declaration in `events`, or `undeclared` before
-    the first (`status` hands over saved source and puts down earlier starts)."""
+def handover(events: list) -> dict:
+    """When the agent last handed the page over in `events`, or `{}` before the first
+    `handover`, which hands over saved source and puts down earlier starts."""
     for event in reversed(events):
-        if event["kind"] == "status":
+        if event["kind"] == "handover":
             return {"ts": event["ts"]}
-    return undeclared()
+    return {}
 
 
 def _moment(value: str | None) -> datetime | None:
@@ -129,33 +124,30 @@ def reply_command(answer: dict, page_dir: Path) -> str:
     )
 
 
-def unanswered(obligations: list[dict], page_dir: Path, of: str = "") -> str:
+def unanswered(answers: list[dict], page_dir: Path, of: str = "") -> str:
     """Say how many user updates on the page at `page_dir` have no answer and name
     what answers each. `of` narrows which updates these are, such as the
     acknowledged ones."""
-    commands = "; ".join(
-        answer_command(item["answer"], page_dir) for item in obligations
-    )
-    updates = f"user update{'s' if len(obligations) != 1 else ''}"
+    commands = "; ".join(answer_command(item["answer"], page_dir) for item in answers)
+    updates = f"user update{'s' if len(answers) != 1 else ''}"
     return (
-        f"{len(obligations)} {of + ' ' if of else ''}{updates} with no answer "
-        f"({commands})"
+        f"{len(answers)} {of + ' ' if of else ''}{updates} with no answer ({commands})"
     )
 
 
-def acknowledged_obligations(state: dict) -> list[dict]:
+def acknowledged_answers(state: dict) -> list[dict]:
     """The owed answers whose updates the page cursor has passed. A delivery brings
     one back only to an owner holding no usable ref for it (`delivery.unreferenced`)."""
     return [
         obligation
-        for obligation in state["activity"]["obligations"]
+        for obligation in state["activity"]["owed_answers"]
         if obligation["seq"] <= state["cursor"]
     ]
 
 
-def blocking_obligations(state: dict) -> list[dict]:
+def blocking_answers(state: dict) -> list[dict]:
     """The owed answers that keep the agent from idling the page, and from which
-    the Stop hook takes the ones that hold its turn (`turn_obligations`).
+    the Stop hook takes the ones that hold its turn (`turn_answers`).
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
@@ -164,7 +156,7 @@ def blocking_obligations(state: dict) -> list[dict]:
     blocks from then on."""
     return [
         obligation
-        for obligation in acknowledged_obligations(state)
+        for obligation in acknowledged_answers(state)
         if not obligation["queued"]
     ]
 
@@ -221,12 +213,12 @@ def item_ids(item: dict) -> set[str]:
 
 
 def left_owed(state: dict) -> list[dict]:
-    """The owed answers the claimant's closed turn left (`turn_obligations`) with a
+    """The owed answers the claimant's closed turn left (`turn_answers`) with a
     ref the owner can use. An update with no usable ref is input again, which wakes a
     turn as input does (`delivery.deliverable`)."""
     return [
         obligation
-        for obligation in turn_obligations(state)
+        for obligation in turn_answers(state)
         if "ref" in obligation["answer"]
     ]
 
@@ -256,7 +248,7 @@ def marked_running(state: dict) -> list[dict]:
     (`wake.left_owed`)."""
     session = state["claim_session"]
     items: dict[str, dict] = {}
-    for obligation in state["activity"]["obligations"]:
+    for obligation in state["activity"]["owed_answers"]:
         if start := holding_start(obligation, state):
             items[start["item"]] = {
                 "id": start["item"],
@@ -313,7 +305,7 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
         f"{item['id']} with {answer_command(item['answer'], page_dir)}"
         if item["answer"]
         else f"{item['id']} with `leaf task status {page_dir} {item['id']} "
-        'later|on-hold --text "<what>"|done|dropped`'
+        'later|on_hold --text "<what>"|done|dropped`'
         for item in items
     )
     return (
@@ -326,25 +318,25 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
 
 
 def todo_choices(todos: list[dict], page_dir: Path) -> str:
-    """Name active to-dos on the page at `page_dir` that nothing has in hand, and what
+    """Name waiting to-dos on the page at `page_dir` that nothing has in hand, and what
     the agent can do with each, as every reminder of one says it."""
     named = "; ".join(f"{todo['id']} ({todo['prompt']['text']})" for todo in todos)
     return (
-        f"Leaf sees no work of yours going on for {len(todos)} active "
+        f"Leaf sees no work of yours going on for {len(todos)} waiting "
         f"to-do{'s' if len(todos) != 1 else ''}: {named}. Set each with "
         f"`leaf task status {page_dir} <id> ...`: "
         '`running --text "<what you are doing>"` if you go on with it; '
-        '`on-hold --text "<what>"` if it waits on anything else; `later` to defer it; '
+        '`on_hold --text "<what>"` if it waits on anything else; `later` to defer it; '
         'or `done|dropped --text "<detail>"` to end it'
     )
 
 
-def turn_obligations(state: dict) -> list[dict]:
-    """The blocking obligations that hold the claimant's turn open: those with no active
+def turn_answers(state: dict) -> list[dict]:
+    """The blocking answers that hold the claimant's turn open: those with no active
     start (`in_hand`). See `src/leaf/session-lifetime.md` ("Workflows and obligations")."""
     return [
         obligation
-        for obligation in blocking_obligations(state)
+        for obligation in blocking_answers(state)
         if not in_hand(obligation, state)
     ]
 
@@ -374,7 +366,7 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     hook or an App Server client closes it. Not every harness runs a hook on
     interruption, so an open stamp is believed only while something in that turn
     renewed it within the working grace: its last opening, or the agent's newest
-    declaration (`declared`: a status or a start written during it). Past that
+    declaration (`declared`: a handover or a start written during it). Past that
     nothing says whether it runs, which reads as not running without calling it
     ended.
 
@@ -421,11 +413,11 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
 
 
 def declared_at(present: dict, events: list) -> str | None:
-    """When the agent last declared anything about the page: its newest status, or
+    """When the agent last declared anything about the page: its newest handover, or
     the newest start in the log (`todos.last_start`)."""
     moments = [
         (parsed, moment)
-        for moment in (present["status"].get("ts"), last_start(events))
+        for moment in (present["handover"].get("ts"), last_start(events))
         if (parsed := _moment(moment)) is not None
     ]
     return max(moments, key=lambda pair: pair[0])[1] if moments else None
@@ -450,8 +442,8 @@ def nudge_due(present: dict, turn: Turn) -> bool:
 def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:
     """Whether the claimant has handed over a source saved at `saved`, in nanoseconds
     since the epoch: its turn is not running (closed, interrupted, quiet, dead, or no
-    claimant), or it declared the page open (`present["status"]["ts"]`) in that save's
-    millisecond or later, since the declaration keeps its time only to the millisecond.
+    claimant), or it handed the page over (`present["handover"]["ts"]`) in that save's
+    millisecond or later, since the handover keeps its time only to the millisecond.
 
     Both post-change tasks on a served page read this one decision: the served state
     surfaces a failing save's `source_error` to the browser once handed over
@@ -460,7 +452,7 @@ def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:
     to coalesce post-handover writes before starting Chrome)."""
     if not turn.running:
         return True
-    declared = _moment(present["status"].get("ts"))
+    declared = _moment(present["handover"].get("ts"))
     return (
         declared is not None
         and round(declared.timestamp() * 1000) >= saved // 1_000_000
@@ -618,7 +610,7 @@ def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
     records = []
     for record in updates:
         record = dict(record)
-        if record["state"] != "done" and (held := serving.get(record["id"])):
+        if record["state"] != "ended" and (held := serving.get(record["id"])):
             strongest = max(held, key=lambda item: (strength(item), item["seq"]))
             record.update(
                 state=strongest["state"],
@@ -648,7 +640,7 @@ def canonical_activity(
     (`todos.TodoReading`). Each comes back saying where it stands (`standing`):
     `workflows`, `records` for the updates, and `todos` for the open to-dos.
 
-    `obligations` are the answers the agent owes: for each update record whose next
+    `owed_answers` are the answers the agent owes: for each update record whose next
     actor is the agent, the workflow of the input it names, carrying the record's id as
     `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
     operation that answers it (`obligations.response_address`) with what its workflow
@@ -661,12 +653,12 @@ def canonical_activity(
     after counts as `running`, and otherwise by where its update stands.
 
     `detail_source` preserves the selected start's event and item identity when
-    its authored words supply the status's detail. Harness observations and general
-    status declarations have no exact input source. Consumers never recover one
+    its authored words supply the status's detail. Harness observations and handovers
+    have no exact input source. Consumers never recover one
     by matching the displayed words."""
     log = todo_reading or TodoReading(events)
     now = datetime.fromisoformat(now_iso)
-    status = present["status"]
+    handed = present["handover"]
     declared = declared_at(present, events)
     turn = claimant_turn(present, declared, now)
     # What the harness observed the agent doing now: its own word that the turn waits
@@ -694,7 +686,7 @@ def canonical_activity(
         if record["next_actor"] == "agent"
     }
     owed = {record["id"] for record in owing.values()}
-    status_dropped = _dropped(status.get("ts"), turn.ended)
+    handover_dropped = _dropped(handed.get("ts"), turn.ended)
     unheld = present["session_alive"] is False or (
         present["session_alive"] is None and not present["listening"]
     )
@@ -762,10 +754,10 @@ def canonical_activity(
     # nothing, an input a newer one in its thread answers through, and a failed
     # answer the user must resend are no work the status may promise the agent
     # picks up.
-    obligations = [item for item in workflows if item["input"] in owing]
+    owed_answers = [item for item in workflows if item["input"] in owing]
     in_hand_now = [(start, age) for start, age in in_hand if not age[0]]
     # The updates the claimant's running turn took in and has not started.
-    handling = [item for item in obligations if item["handling"]]
+    handling = [item for item in owed_answers if item["handling"]]
     # Owed updates that stalled with the agent to act: left by a turn seen to end
     # or be interrupted before answering, or still unpicked past the pickup grace.
     # With nothing taking input, these are what only a nudge will move. Work merely
@@ -775,7 +767,7 @@ def canonical_activity(
     # to see an interrupt the user's nudge is its only remedy.
     stranded = [
         item
-        for item in obligations
+        for item in owed_answers
         if item["state"] == "stalled" and item["reason"] in STRANDED
     ]
 
@@ -788,12 +780,12 @@ def canonical_activity(
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    state = "waiting" if obligations or todos else "done"
+    state = "waiting" if owed_answers or todos else "done"
     reason = None
     detail = ""
     detail_source = None
-    ts = status.get("ts")
-    dropped = status_dropped
+    ts = handed.get("ts")
+    dropped = handover_dropped
     if attended and in_hand_now:
         # What the work *is* comes from the agent, on every harness: the line of the
         # newest item it has in hand. An observed step says a session is alive and
@@ -857,17 +849,17 @@ def canonical_activity(
         else "agent"
     )
 
-    served_obligations = [
+    served_answers = [
         {
             **item,
             "obligation": owing[item["input"]]["id"],
             "answer": owed_answer(item),
         }
-        for item in obligations
+        for item in owed_answers
     ]
     counts = Counter(
         "unseen" if not item["seen"] and item["state"] != "running" else item["state"]
-        for item in obligations
+        for item in owed_answers
     )
     for item in workflows:
         del item["queued"], item["handling"]
@@ -893,5 +885,5 @@ def canonical_activity(
         "workflows": workflows,
         "todos": todos,
         "records": _stand_records(updates["all"], workflows),
-        "obligations": served_obligations,
+        "owed_answers": served_answers,
     }

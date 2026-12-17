@@ -622,7 +622,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ts": long_ago,
             "detail": "Running integration tests",
             "detail_source": {"item": "u1"},
-            "obligations": [],
+            "owed_answers": [],
         },
     )
     plan_without_line = _plan(
@@ -634,7 +634,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             "ts": long_ago,
             "detail": None,
             "detail_source": None,
-            "obligations": [{"id": "update:u1"}],
+            "owed_answers": [{"id": "u1"}],
         },
     )
 

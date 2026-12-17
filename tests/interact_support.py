@@ -82,7 +82,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import server_rows as server_rows_model
 from leaf.serving.http_assets import assets_path
@@ -976,7 +976,7 @@ def open_todos(state: dict) -> list[dict]:
     return [
         item
         for item in state["obligations"]
-        if item["source"]["kind"] == "todo" and item["state"] != "done"
+        if item["source"]["kind"] == "todo" and item["state"] != "ended"
     ]
 
 
@@ -1315,7 +1315,7 @@ def obligations_on_user(state):
             "widget_tag": records[row["id"]]["source"]["tag"],
             "thread": row["thread"],
         }
-        for row in state["queues"]["on_user"]
+        for row in state["on_lists"]["on_user"]
         if row["kind"] == "widget"
     ]
 
@@ -1324,7 +1324,7 @@ def owed(state):
     """The answers one agent-facing state still owes, each the workflow of the input
     its record names, with the record's id as `obligation` and the owed `answer`.
 
-    `activity.obligations` names each by its record's id beside its answer, so this
+    `activity.owed_answers` names each by its record's id beside its answer, so this
     is the join an agent makes to reach where a move stands or its subject.
     """
     records = {item["id"]: item for item in state["obligations"]}
@@ -1335,13 +1335,13 @@ def owed(state):
             "obligation": entry["id"],
             "answer": entry["answer"],
         }
-        for entry in state["activity"]["obligations"]
+        for entry in state["activity"]["owed_answers"]
     ]
 
 
 def activity_reading(page_dir, now: str | None = None) -> dict:
     """The page's activity as the server folds it (`activity.canonical_activity`), each
-    owed answer (`obligations`) whole: the workflow of its update with the record's id
+    owed answer (`owed_answers`) whole: the workflow of its update with the record's id
     and the answer, where the served state lists the record ids alone and `page state`
     prints each id beside its answer."""
     events = events_model.read_events(page_dir)
@@ -1349,12 +1349,12 @@ def activity_reading(page_dir, now: str | None = None) -> dict:
 
 
 def owed_answers(page_dir):
-    """The answers the page's agent owes (`activity.obligations`), as the hooks and
+    """The answers the page's agent owes (`activity.owed_answers`), as the hooks and
     `leaf page close` read them: each the workflow of the input its record names, with
     the record's id as `obligation` and the owed `answer`."""
     from leaf.agents.presence import read_work
 
-    return read_work(page_dir, events_model.read_events(page_dir)).obligations
+    return read_work(page_dir, events_model.read_events(page_dir)).owed_answers
 
 
 # A question and the accept that answers it, written as a stored log holds them:
@@ -1907,11 +1907,11 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
     return server_model.page_url("127.0.0.1", port, server_model.host_key())
 
 
-def declare_open(page_dir):
-    """Write a `status` declaration directly, for a test whose subject is how
-    one behaves (handing over saved source or clearing starts)."""
+def write_handover(page_dir):
+    """Write a `handover` directly, for a test whose subject is how one behaves
+    (handing over saved source or clearing starts)."""
     with transaction_model.PageTransaction(page_dir) as page:
-        return set_status(page)
+        return hand_over(page)
 
 
 def drop_claim(page_dir):
@@ -1922,21 +1922,20 @@ def drop_claim(page_dir):
     remove_claim(claim_path(page_dir))
 
 
-def declared(page_dir):
-    """The agent's declaration as the page's log holds it (`activity.declaration`)."""
-    from leaf.records.activity import declaration
+def handed_over(page_dir):
+    """The agent's newest handover as the page's log holds it (`activity.handover`)."""
+    from leaf.records.activity import handover
 
-    return declaration(events_model.read_events(page_dir))
+    return handover(events_model.read_events(page_dir))
 
 
 def declare(page_dir, *, ts=None, **voice):
-    """Seed a `status` declaration as the log holds it, dated `ts` (now by
-    default) and spoken in `voice` (`agent`, `session`). Raw, so a test can date
-    it in the past."""
+    """Seed a `handover` as the log holds it, dated `ts` (now by default) and
+    spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past."""
     return append_carried_log_record(
         page_dir,
         {
-            "kind": "status",
+            "kind": "handover",
             "author": "agent",
             **({"ts": ts} if ts else {}),
             **voice,

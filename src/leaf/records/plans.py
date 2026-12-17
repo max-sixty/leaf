@@ -14,7 +14,7 @@ standing as the page serves it, a to-do's start as activity has aged it
 (`WorkReading.plan`), and a heading reads the records its steps name as any place
 holding several records does (`standing.leading`), and once none is open, done, or
 failed where one of them failed, however deep. So the plan stays true after the agent
-stops: a start that outlived its turn reads blocked (`activity`), and the steps read
+stops: a start that outlived its turn reads stalled (`activity`), and the steps read
 what was finished and what is still owed. A standing the plan's writer sets, the
 alternative, holds until the next rewrite, so a step the agent left reads under way long
 after its turn ended, and the step has no end that could say where its result is. Each
@@ -40,14 +40,14 @@ step below the root reads as a goal (`_depths`), so `leaf task plan` says so bes
 plan it wrote (`skipped_levels`) rather than refusing an outline that draws whole.
 Every reader takes the plan from `plan_reading`: each step with its standing
 (`next_actor`, `state`, `reason`, `outcome`), the `item` it names (none for a
-heading), the `start` in force on a named to-do, `detail`, the words a finished
-to-do's end gave, `waiting_on`, its `steps`, and `done` of `total`, its steps that
-ended done of those not dropped. A step naming an obligation a later version removed
-reads as dropped.
+heading) by its id and its source's kind (`_item_kind`), the `start` in force on a
+named to-do, `detail`, the words a finished to-do's end gave, `waiting_on`, its
+`steps`, and `done` of `total`, its steps that ended done of those not dropped. A step
+naming an obligation a later version removed reads as dropped.
 
 The floating panel's On <agent> shows the plan above its list while one stands, and On
 Me can group its items under the goals whose steps name them (`panel/floating-panel.js`,
-`panel/queue-walk.js`). `conversation-loop.md`, "When to write", asks an agent for a plan
+`panel/on-list-walk.js`). `conversation-loop.md`, "When to write", asks an agent for a plan
 when its work runs to several steps and past the turn it is in.
 
 Experimental, like to-dos and the lists; nothing outside this repository depends on it.
@@ -66,6 +66,17 @@ def _item_standing(item: dict) -> dict:
     if item["state"] == "waiting" and item["next_actor"] is None:
         return ended("done")
     return {key: item[key] for key in _STANDING}
+
+
+def _item_kind(identity: str, record: dict | None) -> str:
+    """The kind of obligation a step names: its record's `source.kind`, or for one gone
+    from the inventory, the kind its id spells. A question's id names its kind
+    (`widget:<id>`, `message:<id>`); any other id is an event's, an update's or a
+    to-do's, and a to-do never leaves the inventory, so a gone one is an update."""
+    if record is not None:
+        return record["source"]["kind"]
+    kind, colon, _ = identity.partition(":")
+    return kind if colon and kind in {"widget", "message"} else "update"
 
 
 def latest_plan(events: list, withdrawn: set) -> dict | None:
@@ -136,7 +147,7 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
         return {
             "title": item["prompt"]["text"] if item else None,
             **(_item_standing(item) if item else ended("dropped")),
-            "item": {"kind": "todo" if todo else "obligation", "id": step["item"]},
+            "item": {"kind": _item_kind(step["item"], item), "id": step["item"]},
             "start": item["start"] if todo else None,
             "detail": item["end"]["detail"] if item and item["end"] else None,
             "waiting_on": item["waiting_on"] if todo else None,

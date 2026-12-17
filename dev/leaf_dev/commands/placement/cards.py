@@ -315,7 +315,7 @@ CASES = (
     Case("heading", "A question on a heading", "h-steps", None, (MEDIUM,)),
     Case("list-item", "A question on words in a list item", "step-1", STEP, (MEDIUM,)),
     # The choice's own question waits on the reader, and On Me lists a thread about a
-    # decision on the decision's row (served_state/queues.py). So `m` arrives at the
+    # decision on the decision's row (served_state/on_lists.py). So `m` arrives at the
     # choice's controls without opening the card, and its marker opens it instead. For
     # the same reason the fixture holds the choice below every subject `m` walks to from
     # the page's top, whose walk would otherwise stop at the choice first.

@@ -171,7 +171,7 @@
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
      "Where it stands"). While the page stop is in sight, the walked card shows a calm
      interior wash rather than competing with the stop's Tier 1 ring; when the panel
-     obscures the stop, `queue-controller.ts` stamps `[data-lf-proxied]` so the card
+     obscures the stop, `on-list-controller.ts` stamps `[data-lf-proxied]` so the card
      carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
@@ -1809,7 +1809,7 @@
   .lf-fp-on-item > .lf-row {
     grid-column: 1 / -1;
   }
-  /* A line of the user's under Done names no kind (panel/queue-view.js, `lf-fp-on-noun`),
+  /* A line of the user's under Done names no kind (panel/on-list-view.js, `lf-fp-on-noun`),
      so it gives the lead column no room. */
   .lf-fp-on-noun:empty {
     display: none;

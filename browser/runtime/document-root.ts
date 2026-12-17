@@ -95,7 +95,7 @@ import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
-import { QueueWalkKeys } from "./panel/queue-walk.js";
+import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
@@ -123,7 +123,7 @@ import { LiveLeaves } from "./host/live-leaves.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
-import { onUserCountAtom } from "./state/queue-api.js";
+import { onUserCountAtom } from "./state/on-list-api.js";
 import {
   CommandReference,
   commandReferenceLayer,
@@ -368,7 +368,7 @@ export const ChromeRoot = Html.component({
         PageKeys(h, {}),
         DesignKeys(h, {}),
         DesignLegend(h, {}),
-        QueueWalkKeys(h, {}),
+        OnListWalkKeys(h, {}),
         HintKeys(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
@@ -400,7 +400,7 @@ export type DocumentProps = Readonly<{
 const DocumentMessage = UiSchema.TaggedEnum({
   // The version shown says `authored`, as a revision drew it or a page script retitled it.
   Revised: { authored: Authored },
-  // What waits on the user now counts `waiting` (state/queue-api.js, `onUserCountAtom`).
+  // What waits on the user now counts `waiting` (state/on-list-api.js, `onUserCountAtom`).
   Counted: { waiting: Schema.Number },
   // The page's own script wrote `title` into `document.title` (`TitleWrites`).
   TitleWritten: { title: Schema.String },
@@ -419,7 +419,7 @@ const authoredDir = (dir: string) => HtmlHead.dir(dir as "ltr" | "rtl");
  *  it while it is above zero ("(2) Finish the ship review"). The user chose this:
  *  someone waiting on the agent has the terminal in front of them and the page in a
  *  tab, and the favicon says the agent's state but not whether anything waits on them.
- *  The count is On Me's own (`onUserCountAtom`, state/queue-api.js), so the tab and the
+ *  The count is On Me's own (`onUserCountAtom`, state/on-list-api.js), so the tab and the
  *  panel's badge show one number. */
 const tabTitle = (waiting: number, title: string) =>
   waiting > 0 ? `(${waiting}) ${title}`.trim() : title;

@@ -184,7 +184,7 @@ const optionValue = (option               )         =>
 const askingAtom = Atom.family((id        ) =>
   Atom.make((get)          => {
     const record = readObligations(get).byId.get(`widget:${id}`);
-    return record !== undefined && record.state !== "done";
+    return record !== undefined && record.state !== "ended";
   }),
 );
 

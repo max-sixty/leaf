@@ -57,12 +57,12 @@ import {
   threadOf,
   type ViewLookup,
 } from "./panel-routes.js";
-import { tabLabel } from "./queue-controller.js";
-import type { createQueueWalk } from "./queue-walk.js";
+import { tabLabel } from "./on-list-controller.js";
+import type { createOnListWalk } from "./on-list-walk.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
-type QueueWalk = ReturnType<typeof createQueueWalk>;
+type OnListWalk = ReturnType<typeof createOnListWalk>;
 
 export function isLatestVersionOffered(reading: VersionsReading): boolean {
   const { latest } = reading;
@@ -73,14 +73,14 @@ export interface PanelKeyboardControllerOptions {
   host: HTMLElement;
   opened: HTMLElement;
   leaf: HTMLElement;
-  onMeLists: QueueWalk["onMe"]["lists"];
+  onMeLists: OnListWalk["onMe"]["lists"];
   viewOf: ViewLookup;
   getTrail: (get: AtomRead) => readonly PanelRoute[];
   getOpenItem: (get: AtomRead) => string | null;
   getQuery: (get: AtomRead) => string;
   clearQuery: () => void;
   threadsSearching: (get: AtomRead) => boolean;
-  getQueueTab: (get: AtomRead) => "you" | "agent";
+  getOnListTab: (get: AtomRead) => "user" | "agent";
   openDoor: (door: PanelDoor) => void;
   back: () => void;
   close: () => void;
@@ -102,7 +102,7 @@ export function createPanelKeyboardController({
   getQuery,
   clearQuery,
   threadsSearching,
-  getQueueTab,
+  getOnListTab,
   openDoor,
   back,
   close,
@@ -115,11 +115,11 @@ export function createPanelKeyboardController({
   const shownView = (get: AtomRead) => getTrail(get).at(-1)?.view;
   // Whether the view or list a door opens stands open now.
   const doorShows = (get: AtomRead, door: PanelDoor) =>
-    door === "you" || door === "agent"
-      ? shownView(get) === "queue" && getQueueTab(get) === door
+    door === "user" || door === "agent"
+      ? shownView(get) === "queue" && getOnListTab(get) === door
       : shownView(get) === door;
   const versionsShown = (get: AtomRead) => doorShows(get, "versions");
-  const onMeShown = (get: AtomRead) => doorShows(get, "you");
+  const onMeShown = (get: AtomRead) => doorShows(get, "user");
   const onViewStands = (get: AtomRead) =>
     getTrail(get).some((level) => ON_VIEW.has(level.view));
   const titleOf = (route: PanelRoute, get: AtomRead) => viewOf(route).title(route, get);
@@ -243,7 +243,7 @@ export function createPanelKeyboardController({
     ready?: (get: AtomRead) => boolean;
   }[] = [
     { command: "navigation.panel.threads", binding: "Shift+t", opens: "threads" },
-    { command: "navigation.panel.queue", binding: "Shift+m", opens: "you" },
+    { command: "navigation.panel.queue", binding: "Shift+m", opens: "user" },
     // On Me's door turned the other way: A for the agent, whatever its name.
     { command: "navigation.panel.agent", binding: "Shift+a", opens: "agent" },
     {
@@ -265,7 +265,7 @@ export function createPanelKeyboardController({
     const { command, binding, opens, offered, ready } = door;
     const shows = doorShows(get, opens);
     const name =
-      opens === "you" || opens === "agent"
+      opens === "user" || opens === "agent"
         ? tabLabel(opens, agentName(get))
         : titleOf({ view: opens }, get);
     return {

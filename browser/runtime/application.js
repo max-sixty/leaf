@@ -67,7 +67,7 @@ import {
 
 } from "./records/thread/placement.js";
 import { currentLocationThreadId } from "./records/thread/focus.js";
-import { createQueueActions } from "./state/queue-api.js";
+import { createOnListActions } from "./state/on-list-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
 import {
   annotationInventory,
@@ -120,7 +120,7 @@ import {
   pageMapDialogContains,
   pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
-import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
+import { createOnListWalk, walkOnMeLayer } from "./panel/on-list-walk.js";
 import { changeWalkLayer, createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
@@ -184,7 +184,7 @@ function createApplication({
   let overlay                                                                      ;
   let engagement                                     ;
   let items                                         ;
-  let queueWalk                                    ;
+  let onListWalk                                     ;
   let floatingPanel                                        ;
   let responseSurface                                          ;
   let reactions                                             ;
@@ -474,8 +474,8 @@ function createApplication({
       );
     return started;
   };
-  const queueActions = createQueueActions({
-    arrive: (item) => queueWalk.arriveAtItem(item),
+  const onListActions = createOnListActions({
+    arrive: (item) => onListWalk.arriveAtItem(item),
   });
   // The bar's target, which the comment box's surface sets as its bar stands
   // (annotations/composing/surface.js, `fabAnchor`) and the thread presenter, made
@@ -526,7 +526,7 @@ function createApplication({
   // carries through the owners that do it.
   const actOn = createItemActs({
     openThread: openPageThread,
-    goToObligation: (record) => queueWalk.goToObligation(record),
+    goToObligation: (record) => onListWalk.goToObligation(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
   const inlineContributions = createInlineContributions(annotations);
@@ -812,14 +812,14 @@ function createApplication({
     const item = readObligations(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
     if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
-      return queueActions.open(id);
+      return onListActions.open(id);
     if (item.thread !== null && answeredInWords(item)) {
       showHeld(item.thread);
       return threadDestinations.openPageThread(item.message, {
         part: "message",
       });
     }
-    return queueWalk.goToObligation(item, drawnWidget(caller));
+    return onListWalk.goToObligation(item, drawnWidget(caller));
   };
 
   if (offlineInteractive) applicationState.setHostAvailable(false);
@@ -850,7 +850,7 @@ function createApplication({
             : [],
         ),
     });
-    queueWalk = createQueueWalk({
+    onListWalk = createOnListWalk({
       arriveAtRecord: items.arriveAtRecord,
       arriveAtThread: navigation.arriveAtThread,
       arrive: anchorTravel.arrive,
@@ -872,8 +872,8 @@ function createApplication({
       threadActions,
       registerChromeThreadPresentation:
         threadPresenter.registerChromeThreadPresentation,
-      queueActions,
-      onMe: queueWalk.onMe,
+      onListActions,
+      onMe: onListWalk.onMe,
       withdraw: undo.withdraw,
       openThreadSubject: (id, options) =>
         threadDestinations.openThreadSubject(id, options),
@@ -1038,7 +1038,7 @@ function createApplication({
     undo.layer,
     navigation.layer,
     changeWalkLayer,
-    walkOnMeLayer(() => queueWalk),
+    walkOnMeLayer(() => onListWalk),
     goToLayer(() => goToSequence),
     pickerLayer(() => targets),
     designMode.layer,
@@ -1049,7 +1049,7 @@ function createApplication({
         const drawing = drawingOf(caller.scope);
         const region = drawing && elementNamed(readAtom, within, drawing);
         return region
-          ? queueWalk.nextWithin({ within: region })
+          ? onListWalk.nextWithin({ within: region })
           : Promise.resolve(false);
       },
     }),

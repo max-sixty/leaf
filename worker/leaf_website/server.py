@@ -100,7 +100,7 @@ from leaf.log.event_log import read_events
 from leaf.log.interaction_log import append_interactions
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.records.event_contracts import set_status
+from leaf.records.event_contracts import hand_over
 from leaf.records.page_data import bound_data
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim
@@ -416,13 +416,13 @@ def receipt_unanswered(
     while recover_codex_receipt(session_id):
         pass
     with PageTransaction(page_dir) as page:
-        obligations = read_work(page_dir, page.events).obligations
+        owed = read_work(page_dir, page.events).owed_answers
     named = {target["responds"] for target in started_with}
     targets = [
         *started_with,
         *(
             {"page": str(page_dir), "responds": item["input"]}
-            for item in obligations
+            for item in owed
             if item["delivery_session"] == session_id and item["input"] not in named
         ),
     ]
@@ -464,8 +464,8 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
         # The owed answers already carry their update's workflow, including its
         # delivery session (`activity.canonical_activity`). Joining a second workflow
         # list would repeat the owner’s reading.
-        obligations = read_work(page_dir, page.events).obligations
-        return {item["input"]: item["delivery_session"] for item in obligations}
+        owed = read_work(page_dir, page.events).owed_answers
+        return {item["input"]: item["delivery_session"] for item in owed}
 
 
 def next_unaccepted_agent_event(
@@ -487,11 +487,11 @@ def next_unaccepted_agent_event(
     asking who to tell.
     """
     with PageTransaction(page_dir) as page:
-        obligations = read_work(page_dir, page.events).obligations
+        owed = read_work(page_dir, page.events).owed_answers
         return next(
             (
                 item["input"]
-                for item in obligations
+                for item in owed
                 if item["input"] not in excluding and item["delivery_session"] is None
             ),
             None,
@@ -1022,7 +1022,7 @@ class WebsiteCodexHarness:
                     and claim["id"] == thread_id
                     and claim["turn"] == turn["id"]
                 ):
-                    set_status(page)
+                    hand_over(page)
                     advance_turn(thread_id, turn["id"], running=False)
         if activation.error:
             raise ValueError(activation.error)

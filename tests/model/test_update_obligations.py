@@ -28,7 +28,7 @@ from leaf.records import transaction as transaction_model
 
 
 def _owed_answers(page_dir, reading):
-    """The answers `reading` (`blocking_obligations` or `turn_obligations`) holds the
+    """The answers `reading` (`blocking_answers` or `turn_answers`) holds the
     agent to, by input and operation, with the delivery's reference left off."""
     work = read_work(page_dir, events_model.read_events(page_dir))
     state = work.activity_state()
@@ -61,15 +61,15 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
         item for item in state["obligations"] if item["source"]["kind"] == "update"
     ]
     assert (record["id"], record["state"], record["next_actor"]) == (
-        f"update:{second['id']}",
+        second["id"],
         "waiting",
         "agent",
     )
     assert sorted(
         (item["input"], item["obligation"]) for item in state["workflows"]
     ) == sorted([(first["id"], record["id"]), (second["id"], record["id"])])
-    assert [row["id"] for row in state["queues"]["on_agent"]] == [record["id"]]
-    assert [item["id"] for item in state["activity"]["obligations"]] == [record["id"]]
+    assert [row["id"] for row in state["on_lists"]["on_agent"]] == [record["id"]]
+    assert [item["id"] for item in state["activity"]["owed_answers"]] == [record["id"]]
 
     thread_model.post_reply(
         page_dir,
@@ -78,7 +78,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     )
     answered = state_json(page_dir, "--all")
     assert answered["workflows"] == []
-    assert answered["queues"]["on_agent"] == []
+    assert answered["on_lists"]["on_agent"] == []
     [done] = [
         item for item in answered["obligations"] if item["source"]["kind"] == "update"
     ]
@@ -98,7 +98,7 @@ def _listed_once(state) -> dict:
     lists update records and to-dos alone, and every widget record the agent holds
     stands beside an open update record the agent owes in the same thread."""
     view = state["views"]["1"]
-    queues = view["queues"]
+    queues = view["on_lists"]
     records = {record["id"]: record for record in view["obligations"]}
     listed = [row["id"] for row in queues["on_user"] + queues["on_agent"]]
     assert len(listed) == len(set(listed))
@@ -142,8 +142,8 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
     }
     assert _listed_once(model.reading(document, [comment])) == {
         "on_user": [],
-        "on_agent": ["update:c1"],
-        "agents": ["update:c1", "widget:choice"],
+        "on_agent": ["c1"],
+        "agents": ["c1", "widget:choice"],
     }
 
     opened = {"kind": "comment", "id": "t", "author": "user", "text": "Help me pick."}
@@ -159,8 +159,8 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
     bare_page = model.leaf_page("Questions", "<p>Nothing to answer here.</p>")
     assert _listed_once(model.reading(bare_page, [opened, asked, later])) == {
         "on_user": [],
-        "on_agent": ["update:r"],
-        "agents": ["update:r", "widget:t-choice"],
+        "on_agent": ["r"],
+        "agents": ["r", "widget:t-choice"],
     }
 
 
@@ -264,8 +264,8 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
         ),
         (picked["id"], {"kind": "task", "action": picked["id"]}),
     ]
-    assert _owed_answers(claimed, activity_model.blocking_obligations) == expected
-    assert _owed_answers(claimed, activity_model.turn_obligations) == expected
+    assert _owed_answers(claimed, activity_model.blocking_answers) == expected
+    assert _owed_answers(claimed, activity_model.turn_answers) == expected
 
 
 def test_a_queued_update_holds_the_agent_once_it_starts_it(claimed):
@@ -281,10 +281,10 @@ def test_a_queued_update_holds_the_agent_once_it_starts_it(claimed):
     with transaction_model.PageTransaction(claimed) as transaction:
         delivery_model.record_pickup(transaction, [started, waiting], phase="queued")
     acknowledge_through(claimed, waiting["seq"])
-    assert _owed_answers(claimed, activity_model.blocking_obligations) == []
+    assert _owed_answers(claimed, activity_model.blocking_answers) == []
 
     assert _start(claimed, started["id"], "Cutting the lede").exit_code == 0
-    assert _owed_answers(claimed, activity_model.blocking_obligations) == [
+    assert _owed_answers(claimed, activity_model.blocking_answers) == [
         (
             started["id"],
             {"kind": "reply", "parent": started["id"], "responds": started["id"]},

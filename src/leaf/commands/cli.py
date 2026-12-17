@@ -1686,7 +1686,7 @@ def thread_create(
 @click.option(
     "--later",
     is_flag=True,
-    help="with --todo: defer the to-do to Later (no idle wake until started or promoted)",
+    help="with --todo: defer the to-do to Later (no reminder until started or promoted)",
 )
 @click.option(
     "--on-hold",
@@ -1698,7 +1698,7 @@ def thread_create(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="with --todo: keep this widget decision (widget:<id>) off On Me "
+    help="with --todo: keep this widget question (widget:<id>) off On Me "
     "until the to-do ends; repeatable",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
@@ -1934,9 +1934,9 @@ def task() -> None:
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
-    if status in {"running", "on-hold"} and text is None:
+    if status in {"running", "on_hold"} and text is None:
         raise click.UsageError(f"{prefix}{status} requires --text")
-    if status in {"active", "later"} and text is not None:
+    if status in {"waiting", "later"} and text is not None:
         raise click.UsageError(f"{prefix}{status} does not take --text")
 
 
@@ -1946,8 +1946,8 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
 @click.option("--title", required=True, help="the to-do, in a few words")
 @click.option(
     "--status",
-    type=click.Choice(["active", "running", "later", "on-hold"]),
-    default="active",
+    type=click.Choice(["waiting", "running", "later", "on_hold"]),
+    default="waiting",
     show_default=True,
     help="initial status (mirrors `leaf task status`)",
 )
@@ -1955,15 +1955,15 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     "--text",
     "detail",
     help=(
-        "required with --status running (what you are doing) and --status on-hold "
-        "(what you wait on); not used with active or later"
+        "required with --status running (what you are doing) and --status on_hold "
+        "(what you wait on); not used with waiting or later"
     ),
 )
 @click.option(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="keep this widget decision (widget:<id>) off On Me until this to-do "
+    help="keep this widget question (widget:<id>) off On Me until this to-do "
     "ends; repeatable",
 )
 def task_create(
@@ -1978,8 +1978,8 @@ def task_create(
 
     SUBJECT is a thread id, an element's id, or `page` for the whole page.
     A thread attachment provides discussion context; replying does not complete
-    the task. New to-dos start in `active` unless `--status` sets `running`
-    (with `--text "<line>"`), `later`, or `on-hold` (with `--text "<what>"`),
+    the to-do. New to-dos start in `waiting` unless `--status` sets `running`
+    (with `--text "<line>"`), `later`, or `on_hold` (with `--text "<what>"`),
     mirroring `leaf task status`. To leave the user something to do or answer,
     send a message with --obligation instead."""
     from leaf.commands.tasks import cmd_create
@@ -2005,29 +2005,29 @@ def task_show(page_dir: Path, item: str) -> dict:
 @click.argument(
     "status",
     type=click.Choice(
-        ["running", "active", "later", "on-hold", "done", "failed", "dropped"]
+        ["running", "waiting", "later", "on_hold", "done", "failed", "dropped"]
     ),
 )
 @click.option(
     "--text",
     "detail",
     help=(
-        "required with running (what you are doing) and on-hold (what you wait on); "
+        "required with running (what you are doing) and on_hold (what you wait on); "
         "optional with done/failed/dropped (where the result is, or why); "
-        "not used with active or later"
+        "not used with waiting or later"
     ),
 )
 @click.option(
     "--follow",
     type=(str, str),
     metavar="PAGE ID",
-    help="with on-hold, also save the other to-do's page directory and id",
+    help="with on_hold, also save the other to-do's page directory and id",
 )
 @click.option(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
-    help="with active, later, or on-hold: set the widget decisions (widget:<id>) "
+    help="with waiting, later, or on_hold: set the widget questions (widget:<id>) "
     "gated off On Me while this to-do is open; repeatable",
 )
 def task_status(
@@ -2041,20 +2041,20 @@ def task_status(
     """Set the status of ID (an owed update's event id or an open to-do's id).
 
     \b
-    running --text "<line>"   mark an owed update or open to-do Working (promotes
-                              later/on-hold to-dos to active)
-    active                    move an open to-do to active; clears any start and
+    running --text "<line>"   mark an owed update or open to-do On it (promotes
+                              later/on_hold to-dos to waiting)
+    waiting                   move an open to-do to waiting; clears any start and
                               any on-hold wait
-    later                     defer an open to-do to later (no idle wake); clears
+    later                     defer an open to-do to later (no reminder); clears
                               any start and any on-hold wait
-    on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
-                              clears any start and keeps it in `on_hold` on deliveries
-                              add --follow PAGE ID to save a task reference
-    done                      end an open to-do or settle an owed page update
+    on_hold --text "<what>"   park an open to-do waiting on WHAT (no reminder);
+                              clears any start and keeps it in `on_hold` on deliveries;
+                              add --follow PAGE ID to save the to-do it waits for
+    done                      end an open to-do or settle an owed page action
                               (optional --text "<detail>")
     failed|dropped            end an open to-do (optional --text "<detail>")
 
-    --follow saves the directory and task id without checking either. The directory
+    --follow saves the directory and to-do id without checking either. The directory
     may be unavailable until handoff. When accessible, `leaf task show PAGE ID`
     checks the address.
 
@@ -2067,18 +2067,18 @@ def task_status(
     _task_text(status, detail)
     following = None
     if follow:
-        if status != "on-hold":
-            raise click.UsageError("--follow is only used with on-hold")
+        if status != "on_hold":
+            raise click.UsageError("--follow is only used with on_hold")
         # A pasted browser URL could persist its access key in the log and deliveries.
         if any("://" in part for part in follow):
             raise click.UsageError(
-                "--follow takes a directory from `leaf page list` and a task id, not a URL"
+                "--follow takes a directory from `leaf page list` and a to-do id, not a URL"
             )
-        page, task_id = follow
-        following = {"page": str(page_path(page)), "task": task_id}
-    if gates and status not in {"active", "later", "on-hold"}:
+        page, todo_id = follow
+        following = {"page": str(page_path(page)), "todo": todo_id}
+    if gates and status not in {"waiting", "later", "on_hold"}:
         raise click.UsageError(
-            f"--gates is only used with active, later, or on-hold, not {status}"
+            f"--gates is only used with waiting, later, or on_hold, not {status}"
         )
     return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
 
@@ -2092,8 +2092,8 @@ def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
 
     Each step has a `depth`, 0 for a goal and one more for each level under it. A
     heading has a `title` and groups the steps under it. Every other step is work:
-    `todo` opens a to-do with that title in the `later` lane, and `item` names an
-    open to-do's or an obligation's id. A step shows its item's title and state, and
+    `todo` opens a to-do with that title in `later`, and `item` names an open
+    to-do's or another obligation's id. A step shows its item's title and state, and
     a heading is done once its steps are:
 
     \b
@@ -2103,7 +2103,7 @@ def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
      {"depth": 1, "item": "widget:<widget-id>"}]
 
     The printed plan names each new to-do by its id. Update a step's to-do with
-    `leaf task status` (`running`, `active`, `later`, `on-hold`, `done`, `failed`,
+    `leaf task status` (`running`, `waiting`, `later`, `on_hold`, `done`, `failed`,
     `dropped`). Rewrite the plan only when the breakdown changes, naming the steps it
     already holds by `item`; a `todo` opens a new to-do each time. Leaving out an
     open to-do ends nothing; it stays on your list. `[]` clears the plan."""

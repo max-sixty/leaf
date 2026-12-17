@@ -175,10 +175,10 @@ function advance(
 
 
 
-/** One row of On Me, On <agent> or Done, as `served_state.queues` serves it or this
+/** One row of On Me, On <agent> or Done, as `served_state.on_lists` serves it or this
  * tab places it: `owner` names the list. A row names its record by `id`, and `also`
- * the other records the user answers at its place. `localQueues` joins the current
- * obligation record before publication (`CurrentQueueItem`), which says where the item
+ * the other records the user answers at its place. `localOnLists` joins the current
+ * obligation record before publication (`CurrentOnListItem`), which says where the item
  * stands: whether the agent has it in hand, and how a done one ended. */
 
 
@@ -348,7 +348,7 @@ const widgetObligation = (
 // user again where the server had it answered. One the server withdrew stays withdrawn,
 // and an open one keeps its next actor, which only the log decides.
 const saidAnswered =                             (item   , said         )    =>
-  item.state === "done" && item.outcome !== "done"
+  item.state === "ended" && item.outcome !== "done"
     ? item
     : said
       ? { ...item, ...ended("done"), answered: true }
@@ -389,10 +389,10 @@ function normalizedObligations(
 const collection = (all                             )                  => ({
   all,
   user: all.filter((item) => item.next_actor === "user"),
-  unanswered: all.filter((item) => item.state !== "done"),
+  unanswered: all.filter((item) => item.state !== "ended"),
 });
 
-const NO_QUEUES             = { on_user: [], on_agent: [], done: [] };
+const NO_ON_LISTS              = { on_user: [], on_agent: [], done: [] };
 
 // The ids of the captured widgets that declare `awaits`, of the page's markup and of
 // messages': whether a region's markup asks the user something, whatever the inventory
@@ -503,7 +503,7 @@ function currentWidgetRelations(
 }
 
 /* What is on the user (On Me), what is on the agent (On <agent>), and what is done:
- * the view's served rows (`served_state.queues`) and a row for each record this tab's
+ * the view's served rows (`served_state.on_lists`) and a row for each record this tab's
  * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
  * gesture moves a row only through its record: a widget's word answers or reopens its
  * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
@@ -511,9 +511,9 @@ function currentWidgetRelations(
  * Which other obligations a send answers waits for the server's reading of it. A row
  * keeps the place the server gave it, and one that ended in this tab lists first in
  * Done, newest first as the server serves it. */
-// The list a record's row stands on (`queues.row_list`).
-const rowList = (record                  )                          =>
-  record.state === "done"
+// The list a record's row stands on (`on_lists.row_list`).
+const rowList = (record                  )                           =>
+  record.state === "ended"
     ? "done"
     : record.next_actor === "user"
       ? "on_user"
@@ -522,7 +522,7 @@ const rowList = (record                  )                          =>
         ? "on_agent"
         : null;
 // A record this tab published, as the row the server would list it under.
-const localRow = (item                  )            => ({
+const localRow = (item                  )             => ({
   kind: "update",
   id: item.id,
   owner: "agent",
@@ -535,8 +535,8 @@ const localRow = (item                  )            => ({
  * @param record each obligation by its id, in the inventory's order
  * @param sendingIn the record a send this tab has in flight publishes, by its thread
  * @param serving the strongest workflow serving each record (`servingIndex`) */
-function localQueues(
-  served            ,
+function localOnLists(
+  served             ,
   local                             ,
   record                                       ,
   sendingIn                             ,
@@ -555,7 +555,7 @@ function localQueues(
     ...served.done,
   ]) {
     const obligation = record.get(item.id);
-    if (!obligation) throw new Error(`Queue item ${item.id} names no obligation`);
+    if (!obligation) throw new Error(`On-list item ${item.id} names no obligation`);
     const list = rowList(obligation);
     // A served update open in a thread this tab is sending to is the send's to answer,
     // and the record the send publishes stands for it.
@@ -597,7 +597,7 @@ function localUpdates(workflows                     ) {
   const named = workflows.map((workflow)           => {
     if (!workflow.local) return workflow;
     const owner = newest.get(workflow.thread) ;
-    const id = `update:${owner.id}`;
+    const id = owner.id;
     // The record stands where its workflow does (`activity._stand_records`).
     if (owner === workflow)
       records.push({
@@ -618,7 +618,7 @@ function localUpdates(workflows                     ) {
 
 // The order the server lists On Me in: obligations, then updates to send again;
 // records of a kind among themselves in the order the view's inventory holds them.
-const onUserRank = (item           ) => (item.kind === "update" ? 1 : 0);
+const onUserRank = (item            ) => (item.kind === "update" ? 1 : 0);
 
 
 
@@ -1011,10 +1011,10 @@ export function createSemanticApplication({
       ready,
     );
     const threadsNamed = threadIndex(threads);
-    const queues = {
+    const onLists = {
       phase,
-      ...localQueues(
-        ready ? (view?.queues ?? NO_QUEUES) : NO_QUEUES,
+      ...localOnLists(
+        ready ? (view?.on_lists ?? NO_ON_LISTS) : NO_ON_LISTS,
         localRecords,
         obligationsById,
         sendingIn,
@@ -1046,8 +1046,8 @@ export function createSemanticApplication({
       // The agent's plan in force, as the server read it (`plans.plan_reading`).
       plan: ready ? (state?.browser.plan ?? null) : null,
       // On Me (on the user), On <agent> (on the agent), and done: the served rows and
-      // this tab's sends, each on its record's list (`localQueues`).
-      queues,
+      // this tab's sends, each on its record's list (`localOnLists`).
+      on_lists: onLists,
       // Part of the effective reading, so a read that changes only the view's
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,

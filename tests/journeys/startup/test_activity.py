@@ -15,11 +15,11 @@ from browser.threads import open_panel_thread
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
-    declare_open,
     declare_work,
     end_work,
     record_claim,
     working,
+    write_handover,
 )
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
@@ -130,7 +130,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # The agent finishes the earlier task and waits on the user.
     end_work(d)
-    declare_open(d)
+    write_handover(d)
     told(page)
     expect(held_workflow).to_have_text("Delivered")
 

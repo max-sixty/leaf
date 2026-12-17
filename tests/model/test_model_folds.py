@@ -736,10 +736,10 @@ def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it
     assert [
         (workflow["id"], workflow["thread"], workflow["obligation"])
         for workflow in state["workflows"]
-    ] == [("e4", "e4", "update:e4"), ("e3", "e1", None)]
+    ] == [("e4", "e4", "e4"), ("e3", "e1", None)]
     threads = model.threads(state)
     assert threads["e1"]["attention"] == "message:e2"
-    assert threads["e4"]["attention"] == "update:e4"
+    assert threads["e4"]["attention"] == "e4"
 
 
 def test_gesture_sequence_keeps_surviving_edits_and_durable_retractions():
@@ -956,7 +956,7 @@ def test_an_answer_sends_a_held_reading_only_what_changed():
     # The pick answers its widget's question and owes the agent an update.
     obligations = changed[("browser", "views", "1", "obligations")]
     assert [name for name, _ in obligations["changed"]] == ["widget:pick"]
-    assert [item["id"] for item in obligations["items"]] == [f"update:{picked['id']}"]
+    assert [item["id"] for item in obligations["items"]] == [picked["id"]]
 
 
 def test_a_reply_sends_its_message_and_what_it_changed_of_its_thread():

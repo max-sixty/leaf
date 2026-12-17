@@ -754,7 +754,7 @@ def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, sugg
     assert not any(plan.batch for plan in hook_transport_model.read_plans("s1")[0])
     [plan] = hook_transport_model.read_plans("s1")[0]
     assert not plan.owed
-    assert plan.state["activity"]["obligations"] == []
+    assert plan.state["activity"]["owed_answers"] == []
 
 
 def test_agent_sees_a_real_summary_suggestion(page_dir, capsys, snapshot):

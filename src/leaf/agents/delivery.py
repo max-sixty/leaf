@@ -579,7 +579,7 @@ def current_responses(
     from leaf.agents.presence import read_work
 
     work = work if work is not None else read_work(page_dir, events)
-    return {item["input"]: item["answer"] for item in work.obligations}
+    return {item["input"]: item["answer"] for item in work.owed_answers}
 
 
 def _users_reply_in_a_thread(event: dict) -> bool:
@@ -638,17 +638,15 @@ def batch_data(
     responses = current_responses(page_dir, events, work)
     durable = work.durable if reads_obligations else None
     settled = (
-        settled_by_message(durable.all_obligations["all"])
-        if durable is not None
-        else {}
+        settled_by_message(durable.questions["all"]) if durable is not None else {}
     )
     about = (
-        waiting_about(durable.all_obligations["all"], durable.threads, durable.within)
+        waiting_about(durable.questions["all"], durable.threads, durable.within)
         if durable is not None and any(event["kind"] == "action" for event in batch)
         else None
     )
     in_thread = (
-        waiting_in_thread(durable.all_obligations["all"], durable.threads)
+        waiting_in_thread(durable.questions["all"], durable.threads)
         if durable is not None and replies
         else None
     )
@@ -663,7 +661,7 @@ def batch_data(
     }
     in_discussion = (
         discussed_in_thread(
-            work.durable.all_obligations["all"],
+            work.durable.questions["all"],
             work.durable.threads,
             work.durable.within,
         )
@@ -1080,7 +1078,7 @@ def earlier_pickup(payload: dict, session_id: str):
             turns |= earlier
             answers += [
                 answer_command(item["answer"], page_dir)
-                for item in read_work(page_dir, page.events).obligations
+                for item in read_work(page_dir, page.events).owed_answers
                 if item["input"] in inputs
             ]
     if not turns:
@@ -1147,7 +1145,7 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
         elif event["kind"] == "task_status":
             if event["item"] in items:
                 moved, running = event["seq"], False
-        elif event["kind"] == "status":
+        elif event["kind"] == "handover":
             running = False
         elif start := start_reading(event):
             if start["item"] in items and not running:
@@ -1199,7 +1197,7 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    owed updates or due active to-dos (`reminder=True`, skipping the user-attention
+    owed updates or due to-dos (`reminder=True`, skipping the user-attention
     filter so agent-authored to-do ids share `reminded()` deduplication), passes none.
     """
     claim = page.claim
@@ -1314,7 +1312,7 @@ def deliverable(
             from leaf.agents.presence import read_work
 
             work = read_work(page.page_dir, page.events)
-        owed = unreferenced(page, work.obligations)
+        owed = unreferenced(page, work.owed_answers)
     if not pending and not owed:
         return []
     from leaf.records.event_contracts import write_refusal

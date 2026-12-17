@@ -3,8 +3,8 @@
 ## Shared contract
 
 Serve a page with `leaf server start <page>`: it activates saved source, connects
-delivery for this session, prints JSON with the keyed `url` and queue counts
-(`on_user`, `on_agent`, `source_error`), and returns. Do not run `leaf server run` in an
+delivery for this session, prints JSON with the keyed `url`, the On lists' counts
+(`on_user`, `on_agent`) and `source_error`, and returns. Do not run `leaf server run` in an
 agent turn, as it blocks ending the turn. Hand over the URL per `conversation-loop.md`,
 "Page availability and handoff" (`serving-pages.md` covers unreachable URLs, `--host`, keys,
 and lifetimes). Run `leaf page claim <page>` to take ownership of a page this session did

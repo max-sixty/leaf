@@ -2,7 +2,7 @@
 select from.
 
 The reading uses one transaction and holds the two lists the active view serves
-(`served_state.queues`): On Me (`on_user`) holds the open obligations on the user, the
+(`served_state.on_lists`): On Me (`on_user`) holds the open obligations on the user, the
 updates handed back to them among them; On <agent>
 (`on_agent`) holds the updates the agent owes an answer and its to-dos. `page_state`
 returns the complete obligation inventory (`obligations`), the agent's to-dos and
@@ -11,7 +11,7 @@ such as `turn_end_facts`. Whole-page CLI reads (`cmd_page_state`) compact that
 projection by default unless `include_settled=True` (`--all`), omitting finished
 obligations, settled resolved threads, and older stale browser views while reporting
 their counts under `omitted`.
-`activity.obligations` names each answer the agent owes: its update's record `id` and,
+`activity.owed_answers` names each answer the agent owes: its update's record `id` and,
 as `answer`, the operation that answers it with the reference its delivery gave, so an
 agent recovers what it owes without the delivery. `source` states whether a document
 is live and whether an invalid source save leaves the last valid version active. Its
@@ -221,10 +221,10 @@ def _base_state(
         # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
         # What is on the user (On Me) and what is on the agent (On <agent>), each item
-        # naming its kind and subject (`served_state.queues`); the agent's plan, which
+        # naming its kind and subject (`served_state.on_lists`); the agent's plan, which
         # arranges them (`plans`); and the complete canonical obligation inventory
         # those lists select from, whose records a row names by `id`.
-        "queues": {"on_user": [], "on_agent": []},
+        "on_lists": {"on_user": [], "on_agent": []},
         "plan": None,
         "obligations": [],
         # Current semantic facts only. A thread's history belongs to
@@ -395,9 +395,9 @@ def _widget_state(state: dict, page_dir: Path, widget: str, enclosing: dict) -> 
             if report["target"]["kind"] == "widget" and inside(report["target"]["id"])
         ],
         "activity": {
-            "obligations": [
+            "owed_answers": [
                 item
-                for item in state["activity"]["obligations"]
+                for item in state["activity"]["owed_answers"]
                 if item["id"] in {workflow["obligation"] for workflow in workflows}
             ],
         },
@@ -483,7 +483,7 @@ def page_state(
     (`measurement_lag_entries`), each comment thread's current state, attention, and
     the agent messages in it the user has not read, the obligations, the agent's
     to-dos among them, the two lists, On Me and On <agent>, that they and the workflows
-    add up to (`served_state.queues`, the panel's own counts), and presence beside what
+    add up to (`served_state.on_lists`, the panel's own counts), and presence beside what
     answers for it. It is a
     selection from the reading /api/state serves (`read_served_page`), with the parts,
     computed on demand from the log, revision, registry, source store and render
@@ -511,7 +511,7 @@ def page_state(
         **{
             key: served[key]
             for key in (
-                "status",
+                "handover",
                 "listening",
                 "cursor",
                 "pending",
@@ -539,9 +539,9 @@ def page_state(
     folded = context.work.activity
     state["activity"] = {
         **activity,
-        "obligations": [
+        "owed_answers": [
             {"id": item["obligation"], "answer": item["answer"]}
-            for item in folded["obligations"]
+            for item in folded["owed_answers"]
         ],
     }
     # Each answer owed names its update's record, in `obligations`; the workflows that
@@ -587,9 +587,9 @@ def page_state(
             thread["attention"] = served_threads[thread["id"]]["attention"]
         state["obligations"] = view["obligations"]
         state["plan"] = browser["plan"]
-        served_queues = view["queues"]
-        state["queues"] = {
-            side: served_queues[side] for side in ("on_user", "on_agent")
+        served_lists = view["on_lists"]
+        state["on_lists"] = {
+            side: served_lists[side] for side in ("on_user", "on_agent")
         }
     subject = None
     if target is not None:
@@ -728,9 +728,9 @@ def page_state(
             "state": in_force,
             "reports": reports,
             "activity": {
-                "obligations": [
+                "owed_answers": [
                     item
-                    for item in state["activity"]["obligations"]
+                    for item in state["activity"]["owed_answers"]
                     if item["id"] in {workflow["obligation"] for workflow in workflows}
                 ],
             },

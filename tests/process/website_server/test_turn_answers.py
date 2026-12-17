@@ -491,7 +491,7 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
     assert claim["turn"] == "app-server-turn"
     assert claim["turn_closed"] is not None
     assert [
-        obligation["input"] for obligation in activity_reading(page_dir)["obligations"]
+        obligation["input"] for obligation in activity_reading(page_dir)["owed_answers"]
     ] == [comment["id"]]
 
 

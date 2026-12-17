@@ -2346,12 +2346,12 @@ _TEXT = {
     "update-status": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is an owed page update, not a to-do; settle it with"
+            f"{v['item']!r} is an owed page action, not a to-do; settle it with"
             f" `leaf task status <page> {v['settle']} done` or mark it running with"
             f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
             if v.get("settle")
             else f"{v['item']!r} is a user update, not a to-do; the reply that takes it"
-            " in settles it, as its `answer` under `activity.obligations` in"
+            " in settles it, as its `answer` under `activity.owed_answers` in"
             " `leaf page state <page>` says where it owes one. Or mark it running with"
             f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
         ),
@@ -2359,7 +2359,7 @@ _TEXT = {
     "unowed-update": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is not an owed page update (it was already settled,"
+            f"{v['item']!r} is not an owed page action (it was already settled,"
             " superseded, withdrawn, or needs no answer); check"
             " `leaf page state <page>` for what is owed now"
         ),

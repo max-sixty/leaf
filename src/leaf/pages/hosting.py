@@ -645,7 +645,7 @@ def handoff_page(page_dir: Path) -> dict:
         activation = activate_source(page_dir, transaction=page)
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state
-        owed = context.work.obligations
+        owed = context.work.owed_answers
     if owed:
         answers = [answer_command(item["answer"], page_dir) for item in owed]
         note(Finding("page-open-owes", values={"answers": answers}))
@@ -655,10 +655,10 @@ def handoff_page(page_dir: Path) -> dict:
         if active is not None and served["browser"] is not None
         else None
     )
-    queues = view["queues"] if view is not None else {"on_user": [], "on_agent": []}
+    lists = view["on_lists"] if view is not None else {"on_user": [], "on_agent": []}
     return {
-        "on_user": len(queues["on_user"]),
-        "on_agent": len(queues["on_agent"]),
+        "on_user": len(lists["on_user"]),
+        "on_agent": len(lists["on_agent"]),
         "source_error": activation.error,
     }
 
@@ -722,7 +722,7 @@ def cmd_close(page_dir: Path) -> dict:
     one — unread, or read and left. It counts the watcher's whole batch, not the
     user-facing count, so a worker's report cannot be left in place as
     provisional state forever either. The answers it holds the page for are
-    `activity.blocking_obligations`, a started update's included: the Stop hook
+    `activity.blocking_answers`, a started update's included: the Stop hook
     lets the turn that started one end over it, but closing the page answers
     nothing. It holds the page for every open to-do too, which only its ending
     discharges. Holds the serving lock and the log's lock so the ownership

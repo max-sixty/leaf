@@ -3,7 +3,7 @@
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner fold mark — and renders every panel view
    (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
-   `queueView`) and Threads' held-news notice inline as plain view functions.
+   `onListView`) and Threads' held-news notice inline as plain view functions.
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
    and expanded state, derives one reactive props atom (`panelProps`), and handles the
@@ -119,11 +119,11 @@ import {
   ObserveFeedbackFnSchema,
 } from "./panel-helpers.js";
 import {
-  QueueViewEvents,
-  QueueViewProps,
-  queueView,
-  queueWalkStops,
-} from "./queue-view.js";
+  OnListViewEvents,
+  OnListViewProps,
+  onListView,
+  onListWalkStops,
+} from "./on-list-view.js";
 import {
   ThreadsListEvents,
   ThreadsListProps,
@@ -178,7 +178,7 @@ const PanelHeadProps = Schema.Struct({
 });
 type PanelHeadProps = typeof PanelHeadProps.Type;
 
-const TabId = Schema.Literals(["menu", "you", "agent", "threads"]);
+const TabId = Schema.Literals(["menu", "user", "agent", "threads"]);
 type TabId = typeof TabId.Type;
 
 const PanelTabProps = Schema.Struct({
@@ -238,7 +238,7 @@ const PanelStageBody = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("queue"),
-    props: QueueViewProps,
+    props: OnListViewProps,
   }),
   Schema.Struct({
     kind: Schema.Literal("thread"),
@@ -439,7 +439,7 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   VersionsEvent: { event: VersionsListEvents },
   MenuEvent: { event: MenuViewEvents },
   ThreadsEvent: { event: ThreadsListEvents },
-  QueueEvent: { event: QueueViewEvents },
+  OnListEvent: { event: OnListViewEvents },
   // The page's box: its words changed, a send, one of its keys, and the press at its
   // field's end; and the open thread's reply box: a send, which the panel lands, ↑ to
   // the user's message `id`, and the press at its field's end.
@@ -566,8 +566,8 @@ const onMenuEvent = (event: MenuViewEvents) =>
   emit(FloatingPanelEvents.MenuEvent({ event }));
 const onThreadsEvent = (event: ThreadsListEvents) =>
   emit(FloatingPanelEvents.ThreadsEvent({ event }));
-const onQueueEvent = (event: QueueViewEvents) =>
-  emit(FloatingPanelEvents.QueueEvent({ event }));
+const onOnListEvent = (event: OnListViewEvents) =>
+  emit(FloatingPanelEvents.OnListEvent({ event }));
 
 // Derives the open view's ordered list-walk stops, roving set, default opening stop, and
 // Versions column map by delegating to each view's own walk helper beside its renderer.
@@ -598,7 +598,7 @@ export function panelWalkModel(stage: PanelStageProps | null, searchMode = "") {
         : { ...empty, stops, rovingKeys: stops, defaultAtKey };
     }
     case "queue": {
-      const stops = queueWalkStops(body.props);
+      const stops = onListWalkStops(body.props);
       return { ...empty, stops, rovingKeys: stops };
     }
     case "versions":
@@ -1499,7 +1499,7 @@ const stageView = (
     );
   if (body.kind === "queue")
     return base.children(
-      queueView(h, body.props, onQueueEvent, callbacks?.partCommands ?? null),
+      onListView(h, body.props, onOnListEvent, callbacks?.partCommands ?? null),
     );
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
@@ -1980,8 +1980,8 @@ export const FloatingPanelView = Html.component({
           );
     },
     Emit: ($, { event }) =>
-      event._tag === "QueueEvent" && event.event._tag === "PressedPlanOnMe"
-        ? $.emit(event).run(HtmlCommand.focus(TabRef.at("you"), noop))
+      event._tag === "OnListEvent" && event.event._tag === "PressedPlanOnMe"
+        ? $.emit(event).run(HtmlCommand.focus(TabRef.at("user"), noop))
         : $.emit(event),
     // The field is a controlled input bound to `props.query`. Typing changes the
     // query's count (`queryEdit`), which ends the highlighted row's hold, so the update

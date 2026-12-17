@@ -2836,7 +2836,7 @@ def test_explore_playground_syncs_locally_without_actions_or_obligations(
     on_user = page.evaluate(
         """async () => {
           const { readApplication } = await window.__lfCheckApi();
-          return readApplication().effective.queues.on_user;
+          return readApplication().effective.on_lists.on_user;
         }"""
     )
     assert on_user == [], on_user

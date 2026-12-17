@@ -1,7 +1,7 @@
 /* Compiled from panel-routes.ts by build/typescript.mjs; edit that file. */ /* Shared route types, opening-record state, view constants, and thread lookup helpers
    for the floating panel and its controllers (`floating-panel.ts`,
    `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
-   `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
+   `on-list-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 
 import { inlineText } from "../lib/inline.js";
@@ -20,12 +20,12 @@ export const GROUPS = Object.freeze([
 // The On view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
 // (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
-export const ON_TABS = Object.freeze(["menu", "you", "agent", "threads"]         );
+export const ON_TABS = Object.freeze(["menu", "user", "agent", "threads"]         );
 
 
 
 export const ON_DOORS = Object.freeze({
-  you: "navigation.panel.queue",
+  user: "navigation.panel.queue",
   agent: "navigation.panel.agent",
   threads: "navigation.panel.threads",
 }         );
@@ -40,7 +40,7 @@ export const ON_VIEW                                  = new Set([
 // What a press on the leaf opens (`leafOpens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
   menu: "Page menu",
-  you: "On Me",
+  user: "On Me",
   threads: "Threads",
 }         );
 

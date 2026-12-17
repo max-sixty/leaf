@@ -1,7 +1,7 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
-   `queueView`) and `newsNoticeView`, how it keeps its field's box across its views and
+   `onListView`) and `newsNoticeView`, how it keeps its field's box across its views and
    draws search, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -364,7 +364,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
                 ],
               },
               {
-                key: "done:you",
+                key: "done:user",
                 title: "Done",
                 count: 1,
                 folds: true,
@@ -378,7 +378,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       controls: {
         tabs: [
           { id: "menu", label: "Menu", current: false, count: null, command: null },
-          { id: "you", label: "On Me", current: true, count: 2, command: null },
+          { id: "user", label: "On Me", current: true, count: 2, command: null },
           {
             id: "threads",
             label: "Threads",
@@ -403,14 +403,14 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     (s) => {
       s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
-      s.emitted({ _tag: "QueueEvent", event: { _tag: "PressedPlanOnMe" } });
+      s.emitted({ _tag: "OnListEvent", event: { _tag: "PressedPlanOnMe" } });
       assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.focus", "FloatingPanel.tab[you]"],
+        ["HtmlCommand.focus", "FloatingPanel.tab[user]"],
       ]);
-      s.click(Locator.attr("data-lf-walk-key", "group:done:you"));
+      s.click(Locator.attr("data-lf-walk-key", "group:done:user"));
       s.emitted({
-        _tag: "QueueEvent",
-        event: { _tag: "ToggledGroup", key: "done:you" },
+        _tag: "OnListEvent",
+        event: { _tag: "ToggledGroup", key: "done:user" },
       });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
@@ -943,7 +943,7 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
   });
 
   // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
-  const queueItem = (key, list, card) => ({
+  const onListItem = (key, list, card) => ({
     key,
     list,
     card,
@@ -966,7 +966,7 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
     runningLine: null,
     previewAt: null,
   });
-  const queueListStage = (doneOpen) => ({
+  const onListStage = (doneOpen) => ({
     openingKey: "q-1",
     route: "queue",
     threadId: null,
@@ -982,7 +982,7 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
             folds: false,
             open: true,
             count: 2,
-            items: [queueItem("q-1", "you", true), queueItem("q-2", "agent", false)],
+            items: [onListItem("q-1", "user", true), onListItem("q-2", "agent", false)],
           },
           {
             key: "done",
@@ -990,22 +990,22 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
             folds: true,
             open: doneOpen,
             count: 1,
-            items: [queueItem("q-3", "done", false)],
+            items: [onListItem("q-3", "done", false)],
           },
         ],
         empty: null,
       },
     },
   });
-  story(baseProps({ stage: queueListStage(false) }), () => {
-    assert.deepEqual(panelWalkModel(queueListStage(false)).stops, [
+  story(baseProps({ stage: onListStage(false) }), () => {
+    assert.deepEqual(panelWalkModel(onListStage(false)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
     ]);
   });
-  story(baseProps({ stage: queueListStage(true) }), () => {
-    assert.deepEqual(panelWalkModel(queueListStage(true)).stops, [
+  story(baseProps({ stage: onListStage(true) }), () => {
+    assert.deepEqual(panelWalkModel(onListStage(true)).stops, [
       "card:q-1",
       "line:q-2",
       "group:done",
@@ -1185,7 +1185,7 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
       controls: {
         tabs: [
           { id: "menu", label: "Menu", count: null, current: false, command: null },
-          { id: "you", label: "On Me", count: null, current: true, command: null },
+          { id: "user", label: "On Me", count: null, current: true, command: null },
           {
             id: "agent",
             label: "On Agent",
@@ -1513,7 +1513,7 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
   const host = document.createElement("div");
   const props = createStateAtom(baseProps());
   const root = mountChrome(FloatingPanelView, host, props.atom);
-  const queueItem = (key, list, card) => ({
+  const onListItem = (key, list, card) => ({
     key,
     list,
     card,
@@ -1634,7 +1634,10 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               folds: false,
               open: true,
               count: 2,
-              items: [queueItem("q-1", "you", true), queueItem("q-2", "agent", false)],
+              items: [
+                onListItem("q-1", "user", true),
+                onListItem("q-2", "agent", false),
+              ],
             },
             {
               key: "done",
@@ -1642,7 +1645,7 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               folds: true,
               open: true,
               count: 1,
-              items: [queueItem("q-3", "done", false)],
+              items: [onListItem("q-3", "done", false)],
             },
           ],
           empty: null,

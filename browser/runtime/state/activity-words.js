@@ -1,6 +1,6 @@
 /* Compiled from activity-words.ts by build/typescript.mjs; edit that file. */ /* What each seat says about a page's served activity: the page's status sentence and
    what its explanation adds, and a row of All pages. Both are worded here from the one
-   `activity` reading the server sends, and from the page's queues, so a fact the seats
+   `activity` reading the server sends, and from the page's On lists, so a fact the seats
    share changes in one place. Nothing here reads or writes the document; panel/page-status.js
    and host/live-leaves.js read what these return, the floating panel draws it, and
    `tests/runtime/activity-words.test.mjs` holds each sentence. A wording that dates a
@@ -9,7 +9,7 @@
 import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./presence.js";
 
-import { itemNoun } from "./queues.js";
+import { itemNoun } from "./on-lists.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
 
@@ -166,7 +166,7 @@ const appendParts = (parts        , more                 ) => {
 // Both levels of wording follow server-owned activity. Short summaries retain the
 // actionable distinction: at work, there, away, or nobody holding the page. How many
 // updates are waiting or saved is the disclosure's; the row counts what waits on each
-// side instead (`queueWords`). The third wording is what the sentence says that the
+// side instead (`onListWords`). The third wording is what the sentence says that the
 // summary does not, for a seat that shows both (`pageStatus`, `adds`), and the fourth
 // whether the words ask the user to act (`pageStatus`, `asks`), which only a wording
 // that asks sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
@@ -265,7 +265,7 @@ function statusWords({
 // with that reading, with nothing (`unreachable`, or `refused` where the server refused
 // this tab's key rather than going away), with an error of its own (`faulted`, whose
 // words are `fault`), or with a reading the page could not apply (`broken`). The
-// answer is the status's reading before the queues join it (`statusModel`): its
+// answer is the status's reading before the On lists join it (`statusModel`): its
 // `kind`, the dot's `tone`, the row's `summary`, the disclosure's `explanation`, what
 // that explanation `adds` to the summary for a seat that shows both (the floating
 // panel's menu), whether it `asks` the user to act, such as to nudge the agent, answer
@@ -410,7 +410,7 @@ export function pageStatus(
   };
 }
 
-// The page's two queues (`served_state.queues`), as the status's explanation names
+// The page's two On lists (`served_state.on_lists`), as the status's explanation names
 // them: each side's kinds and each open to-do's title. The floating panel counts what
 // waits on the user on its leaf. What a widget registered is counted as what is
 // left to answer, since only On Me's By kind names it by its widget (`obligationWord`).
@@ -426,7 +426,7 @@ const QUEUE_WORDS = Object.freeze({
   reply: ["reply", "replies"],
   todo: TODO,
 }         );
-function queueKinds(items                      ) {
+function onListKinds(items                       ) {
   const byWords                                                                    =
     new Map();
   for (const item of items) {
@@ -451,13 +451,13 @@ function queueKinds(items                      ) {
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }
-// What the queues say of whom the page waits on.
-function queueWords({ on_user: onUser, on_agent: onAgent }        , agent        ) {
-  const named = (items                      , whom        ) =>
+// What the On lists say of whom the page waits on.
+function onListWords({ on_user: onUser, on_agent: onAgent }         , agent        ) {
+  const named = (items                       , whom        ) =>
     items.length
       ? [
           leafSays(`Waiting on ${whom}: `),
-          ...queueKinds(items).flatMap((kind, index) => [
+          ...onListKinds(items).flatMap((kind, index) => [
             ...(index ? [leafSays(", ")] : []),
             ...kind,
           ]),
@@ -472,7 +472,7 @@ function queueWords({ on_user: onUser, on_agent: onAgent }        , agent       
     ...onAgentParts,
   ]);
 }
-const WITHOUT_QUEUES = new Set([
+const WITHOUT_ON_LISTS = new Set([
   "broken",
   "refused",
   "faulted",
@@ -499,19 +499,19 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's `queues` (`queuesAtom`) and the `agent` they wait on: the leaf's
+// beside the page's On lists (`onListsAtom`) and the `agent` they wait on: the leaf's
 // `tone`, the row's `summary`, the `explanation` and
 // what it `adds` to the summary, and whether the status `asks` the user to act. The
 // explanation names each open to-do, so it is joined only when a seat reads it: most
 // reads of a status ask only its tone or summary.
-export function statusModel(status        , queues        , agent        ) {
+export function statusModel(status        , lists         , agent        ) {
   const { kind, tone, summary, adds, asks = false } = status;
   let explained                                                                    =
     null;
   const explain = () => {
     if (explained) return explained;
     const parts = [...(status.explanationParts ?? textParts(status.explanation))];
-    const counted = WITHOUT_QUEUES.has(kind) ? [] : queueWords(queues, agent);
+    const counted = WITHOUT_ON_LISTS.has(kind) ? [] : onListWords(lists, agent);
     if (!counted.length) {
       return (explained = Object.freeze({
         parts: Object.freeze(parts),

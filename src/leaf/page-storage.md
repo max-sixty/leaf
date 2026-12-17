@@ -55,7 +55,7 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 - `events.jsonl` — the append-only event log, where an event's seq is its line number
   from 1. Stored rows keep the native session `context`, which application readers strip
   before admission, projection, delivery or output (`event_log.py`). The log also
-  holds the acknowledgement cursor, the greatest `through` among its `receipt` events,
+  holds the acknowledgement cursor, the greatest `through` among its `ack` events,
   so a cursor lives and ends with its log ([session-lifetime.md](session-lifetime.md)).
 
 - `observations.jsonl` — the page's private, best-effort diagnostic trace

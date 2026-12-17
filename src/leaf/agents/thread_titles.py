@@ -23,14 +23,14 @@ asking the agent to pass `--title` on `leaf thread reply`:
   for a running one to end. Its page server cannot: the page has no claim before the
   first turn, and the claim does not say how to reach that server;
 - lazily (`title_untitled_threads`, `start_title_inference`) from a live page server's
-  row publisher (`server_rows.RowPublisher`) whenever an active claiming harness has a
-  live inference carrier (including on a session's first page once its follower starts
-  after `leaf server start` or `leaf page claim`), or when a long-lived Codex adapter
-  captures a delivery batch (`codex.offer_delivery`) while an open thread still has
-  `title is None`;
+  row publisher (`server_rows.RowPublisher`) whenever an active claiming harness can
+  answer now: on Claude Code and Pi once the session's follower is up (including on a
+  session's first page once its follower starts after `leaf server start` or `leaf
+  page claim`), or when a long-lived Codex adapter captures a delivery batch
+  (`codex.offer_delivery`) while an open thread still has `title is None`;
 - atomically on a non-ephemeral reply (`thread._compose_and_append`) with
   `fallback_title` whenever the thread still has `title is None`, covering sessions
-  without an inference carrier (such as unhooked `claude -p` or `pi --print`).
+  with no follower (such as unhooked `claude -p` or `pi --print`).
 
 A Codex title waits for no turn, so a thread opened while the task is busy, or on a
 task whose App Server Leaf cannot reach, is named as promptly as one opened while it
@@ -89,7 +89,7 @@ from pathlib import Path
 from leaf.agents.inference.base import RateLimited
 from leaf.agents.inference.dispatch import harness_generator
 from leaf.base.harness import claim_harness
-from leaf.base.leases import carrier_up
+from leaf.base.leases import follower_up
 from leaf.base.service import claim_is_active, page_claim
 from leaf.log.event_log import EventRefused, read_events
 from leaf.log.events import build_threads, spoken_messages
@@ -350,7 +350,7 @@ def _name_thread(
 def _can_infer(harness) -> bool:
     """Whether `harness` can answer a lazy background title request now."""
     if harness.inference in ("claude-completion", "pi-completion"):
-        return carrier_up(harness.session)
+        return follower_up(harness.session)
     return harness.inference is not None
 
 
@@ -390,7 +390,7 @@ def title_untitled_threads(page_dir: Path) -> bool:
     when the active claiming harness can answer now. Call only from a long-lived
     process (such as a page server), never from a short-lived CLI command. Returns
     whether a live inference dispatcher was available to check the page (so callers
-    can retry once a session's completion carrier comes up, without prematurely
+    can retry once a session's follower comes up, without prematurely
     stamping `fallback_title`)."""
     dispatched = _title_dispatcher(page_claim(page_dir))
     if dispatched is None:

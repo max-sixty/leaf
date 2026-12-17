@@ -102,7 +102,7 @@ def claim_reading(claim: dict | None) -> dict | None:
         }
     return {
         **claim,
-        **record["lifetime"],
+        **record["owner"],
         "turn": record["turn"],
         "turn_opened": record["turn_opened"],
         "turn_closed": record["turn_closed"],
@@ -124,7 +124,7 @@ def claim_is_active(claim: dict | None) -> bool:
     record = session_record(claim["id"])
     if record is None or record["generation"] != claim["generation"]:
         return False
-    return owner_lives({"id": claim["id"], **record["lifetime"]}, record)
+    return owner_lives({"id": claim["id"], **record["owner"]}, record)
 
 
 def dead_session(claim: dict) -> str:
@@ -154,7 +154,7 @@ def claim_names_session(claim: dict | None, session_id: str) -> bool:
 
 
 def may_receive(page_dir: Path, claim: dict | None, session_id: str | None) -> bool:
-    """Whether `session_id` may take receipt of `page_dir`'s input under `claim`
+    """Whether `session_id` may ack `page_dir`'s input under `claim`
     (`delivery.receive_batch`): the claim names it, or, for a reader with no
     session, no one holds the page (`page_holder`)."""
     if session_id is None:
@@ -254,7 +254,7 @@ def prepare_claim(
     claiming command runs in. Preparing the canonical session is independent of any
     page ownership publication.
     """
-    session = ensure_session(harness.session, harness.lifetime())
+    session = ensure_session(harness.session, harness.owner())
     return {
         "page": str(page_dir),
         "ts": now_iso(),

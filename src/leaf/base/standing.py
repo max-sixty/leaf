@@ -18,7 +18,8 @@ they stand in the same fields, and no surface reads another vocabulary:
   grace, so nobody can say whether it moves; `undelivered`, no turn has taken it in
   past the pickup grace.
 - `outcome`: how a `done` one ended, `done`, `failed` or `dropped`.
-- `seen`, on an update and its delivery: whether a turn of the agent's has taken it in.
+- `taken_in`, on an update and its delivery: whether a turn of the agent's has taken it
+  in.
   It is the agent's side of what a thread's `unread` is for the user.
 
 The log decides `next_actor`, durable open states (`waiting`, `later`, `on_hold`),
@@ -28,7 +29,7 @@ the harness say, and is the one producer of `running` and `stalled`.
 
 A start (`todos`) is the agent's word that it has an item in hand, which stands until it
 says otherwise (`activity.start_holds`). Work that outlives the turn that started it, a
-delegate, a background command or a wait on CI, has no record of its own: the item it
+worker, a background command or a wait on CI, has no record of its own: the item it
 carries reads `running` for as long as the start stands, and `stalled` with reason
 `stopped` once the session that wrote it ends, or `quiet` where another session's start
 goes unrenewed.
@@ -86,7 +87,7 @@ def strength(standing: dict) -> tuple:
     """How strongly one standing speaks among several of the same actor's: work under
     way ahead of work that stopped, ahead of what waits, and of those the one a turn
     has taken in."""
-    return (_STATE_RANK[standing["state"]], bool(standing.get("seen")))
+    return (_STATE_RANK[standing["state"]], bool(standing.get("taken_in")))
 
 
 def leading(records: list[dict]) -> dict | None:

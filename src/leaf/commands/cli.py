@@ -764,7 +764,7 @@ def page_list() -> dict:
     "--all",
     "include_finished",
     is_flag=True,
-    help="include finished obligations, resolved threads, and stale browser sessions",
+    help="include finished obligations, resolved threads, and stale browser tabs",
 )
 def state(
     page_dir: Path,
@@ -777,7 +777,7 @@ def state(
     file, the current widget actions and workers' reports, the user's On Me list and
     yours, open thread summaries, versions, presence, and bound data. By default,
     whole-page state omits finished obligations, resolved threads, and stale browser
-    sessions (listing omitted counts under `omitted`); pass --all for the complete
+    tabs (listing omitted counts under `omitted`); pass --all for the complete
     history. Read the active revision's HTML beside it for the document.
 
     MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget
@@ -950,7 +950,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
 )
 @page_argument(renew=False)
 @click.option(
-    "--session", help="one browser tab's records, without unassociated server requests"
+    "--tab", help="one browser tab's records, without unassociated server requests"
 )
 @click.option(
     "--since",
@@ -970,7 +970,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
 )
 def interactions(
     page_dir: Path,
-    session: str | None,
+    tab: str | None,
     since: str | None,
     until: str | None,
     types: tuple[str, ...],
@@ -992,7 +992,7 @@ def interactions(
     if start is not None and stop is not None and start >= stop:
         raise click.ClickException("--since must precede --until")
     for record in read_interactions(
-        page_dir, session=session, since=start, until=stop, types=types
+        page_dir, tab=tab, since=start, until=stop, types=types
     ):
         write(record)
 
@@ -1000,12 +1000,12 @@ def interactions(
 _ALONGSIDE_HELP = "claim PAGE while this session holds other pages"
 
 
-@page.command(short_help="Connect a page to this session.")
+@page.command(short_help="Claim a page for this session.")
 # Renew after claiming so taking over an older-protocol page renews it too.
 @page_argument(renew=False)
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
 def claim(page_dir: Path, alongside: bool) -> dict:
-    """Connect PAGE's updates to this session without starting or stopping its server.
+    """Claim PAGE for this session without starting or stopping its server.
 
     Delivery is ready before ownership moves; renewing an older page protocol
     still restarts a running server under this Leaf. Also activates saved source
@@ -1030,7 +1030,7 @@ def release(page_dir: Path) -> dict:
     """Drop this session's claim on PAGE, leaving the page's files in place.
 
     Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
-    readable page, notes any unread updates, owed answers, or open to-dos left
+    readable page, notes any unacknowledged events, owed answers, or open to-dos left
     behind. A session server stops once no session holds its page; a persistent
     one keeps running. Refuses while another session holds PAGE.
     """
@@ -1042,11 +1042,11 @@ def release(page_dir: Path) -> dict:
 @cli.group(short_help="Read a delivery by its id, or confirm one explicitly.")
 def delivery() -> None:
     """Read a delivery that Leaf names by its id instead of printing it, as a
-    `<leaf-delivery>` pointer, or confirm one whose `receipt` is `required`.
+    `<leaf-delivery>` pointer, or acknowledge one whose `ack` is `required`.
 
     Run `leaf delivery read <id>` and follow each part's `next` command; reading
-    the single or final part confirms receipt automatically (`receipt: "confirmed"`).
-    Pass `--no-ack` for read-only inspection. Confirming a delivery marks its
+    the single or final part acknowledges it automatically (`ack: "confirmed"`).
+    Pass `--no-ack` for read-only inspection. Acknowledging a delivery marks its
     updates Delivered for the user."""
 
 
@@ -1061,12 +1061,12 @@ def delivery() -> None:
 @click.option(
     "--no-ack",
     is_flag=True,
-    help="print without confirming receipt (for read-only inspection)",
+    help="print without acknowledging it (for read-only inspection)",
 )
 def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
     """Print DELIVERY_ID, or one part of a large one.
 
-    Follow each part's `next` command. Reading the last part confirms receipt,
+    Follow each part's `next` command. Reading the last part acknowledges it,
     unless `--no-ack` is given or the delivery's `acknowledge` names its own
     command, as `leaf wait`'s does."""
     from leaf.commands.delivery_ack import cmd_delivery_read
@@ -1074,7 +1074,7 @@ def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
     return cmd_delivery_read(delivery_id, part=part, no_ack=no_ack)
 
 
-@delivery.command("ack", short_help="Confirm receipt of a delivery explicitly.")
+@delivery.command("ack", short_help="Acknowledge a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 def delivery_ack(delivery_id: str) -> dict:
     """Confirm that every part of DELIVERY_ID is in your context, so its updates
@@ -1682,7 +1682,7 @@ def thread_create(
 @click.option(
     "--running",
     metavar="LINE",
-    help="with --todo: also start the to-do immediately with LINE as its working status",
+    help="with --todo: also start the to-do immediately with LINE as its status line",
 )
 @click.option(
     "--later",

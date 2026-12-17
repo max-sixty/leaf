@@ -87,8 +87,9 @@ if (SHARE_ROOT) {
 // The agent session that holds the page, which the user's comments reach: the name
 // its harness gives it, its id and the directory it works in, so a user with several
 // sessions open can tell which one to turn to (`presence.page_list` lists the same for
-// every page). A session that ended still holds the page until another claims it, so
-// the row says so rather than going.
+// every page). A session that ended no longer holds the page (`service.page_holder`),
+// but its claim still names it until another session claims the page, so the row keeps
+// naming it and says it isn't running rather than going.
 function claimantFields(state: ServedReading): PageControlFact[] {
   return [
     field("Agent", state.agent),

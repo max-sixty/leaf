@@ -110,7 +110,7 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
     replying = [c["text"] for c in declared["answering"]["reply"] if "when" not in c]
     # The envelope says once how this explicit wait is acknowledged; individual
     # events carry only their own handling and reply clauses.
-    assert envelope["receipt"] == "required"
+    assert envelope["ack"] == "required"
     assert f"leaf delivery ack {envelope['id']}" in envelope["acknowledge"]
     assert "`leaf wait`" in envelope["acknowledge"]
     assert not any("delivery ack" in text for text in handling.values())
@@ -369,7 +369,7 @@ def test_recordless_requests_wake_without_user_obligations(
     assert [event["id"] for event in events] == [first["id"]]
     assert "answer" not in events[0]
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
-    assert page_state(page_dir)["pending"] == 0
+    assert page_state(page_dir)["user_unacknowledged"] == 0
 
     repeated = action("archive")
     assert repeated["attention"]
@@ -475,7 +475,7 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
         error,
     ]
     assert all(event["attention"] for event in (done, undo, report, error))
-    assert page_state(page_dir)["pending"] == 2
+    assert page_state(page_dir)["user_unacknowledged"] == 2
 
 
 def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir):
@@ -1861,7 +1861,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     page_dir, monkeypatch
 ):
     """Bare `leaf page state <page>` omits finished obligations, resolved threads,
-    and stale browser sessions (recording counts under `omitted`); `--all` restores
+    and stale browser tabs (recording counts under `omitted`); `--all` restores
     the complete history and is refused when naming a thread or widget."""
     from datetime import UTC, datetime, timedelta
 
@@ -1911,7 +1911,7 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
         {"kind": "resolve", "author": "user", "thread": resolved_thread["id"]},
     )
 
-    # Three browser sessions: two stale, one fresh.
+    # Three browser tabs: two stale, one fresh.
     now = datetime(2026, 10, 2, tzinfo=UTC)
     monkeypatch.setattr(user_views, "_now", lambda: now)
 

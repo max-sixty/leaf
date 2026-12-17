@@ -1,8 +1,8 @@
-"""Score the hosted agent's actual replies, including the progress lines users see.
+"""Score the hosted agent's actual replies, including the progress messages users see.
 
 The arm's WebsiteCodexHarness owns the model, instructions and delivery. A subprocess
 imports it normally from the arm's worker directory, with a private login home. The
-page's log holds the replies and progress lines the agent posted; the adapter's
+page's log holds the replies and progress messages the agent posted; the adapter's
 private page diagnostics hold native status and follower completion. The evaluator
 reads both without replacing the adapter's classes or lifecycle.
 Promptfoo judges meaning, while fixed checks require completed exact-input replies.
@@ -132,7 +132,7 @@ def turn_timings(log: Path) -> list[dict]:
 def grade(
     case: str, turns: list[dict], statuses: list[str], *, unchanged: bool
 ) -> dict[str, bool]:
-    """Partial execution and failure receipts cannot establish successful replies."""
+    """Partial execution and failure answers cannot establish successful replies."""
     count = len(CASES[case])
     return {
         "completed": len(turns) == count
@@ -224,7 +224,7 @@ def run_hosted() -> None:
         for record in records
         if record["type"] == kinds["terminal"] and ended.get(record["turnId"])
     ]
-    # The progress lines the agent posted for each input (`--ephemeral`), each
+    # The progress messages the agent posted for each input (`--ephemeral`), each
     # carrying the input it took in hand (`thread.post_reply`).
     progress = [
         {"text": event.get("text")}

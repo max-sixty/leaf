@@ -2922,7 +2922,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
             "names": {"o-shim": "Shim it"},
         }
     ]
-    assert state["pending"] == 1 and state["unacked"] == 1
+    assert state["user_unacknowledged"] == 1 and state["unacknowledged"] == 1
 
     # Completion is an independent fact on the same widget. It stands beside
     # selection instead of superseding it, and both are visible to the agent.

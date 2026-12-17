@@ -2,7 +2,7 @@
 
 The research behind Leaf's forks of the user's Claude Code session: what Claude Code
 lets a hooks module fork, measured, and how the line fork does on real pages.
-`src/leaf/agents/forks.py` holds the line fork's rules, `src/leaf/agents/carrier.py`
+`src/leaf/agents/forks.py` holds the line fork's rules, `src/leaf/agents/instructions.py`
 the forks' shared helpers, and How it works' Forks tab (`docs/how-it-works.html`)
 explains the design. The main thread is the session's own conversation, as against the
 forks and subagents made from it.
@@ -40,8 +40,8 @@ takes an effort too, and a fork at low in a session at xhigh read the whole
 conversation from the cache where per-message effort reaches the model
 (2026-11-04), but rewrote it elsewhere, as on Vertex (#5891, #5904). Every light
 fork now runs at the session's effort, and the turn-end check and the line fork ask
-for a quick answer in their prompts; `carrier.light_fork` holds the rule and both
-measurements (`src/leaf/agents/carrier.py`).
+for a quick answer in their prompts; `instructions.light_fork` holds the rule and both
+measurements (`src/leaf/agents/instructions.py`).
 
 `$.agent.spawn({ prompt, subagentType: "fork" })` starts a background subagent with
 the main thread's current transcript and all its tools. It started within 40 ms of the

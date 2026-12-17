@@ -473,7 +473,7 @@ def test_a_preview_records_real_gestures_outside_the_task(
     assert preview_model.WATCHER_NOTE in driven_log.read_text()
     assert service_model.page_claim(page_dir) is None
     assert not server_model.SERVICE.file(page_dir / "service.json").exists()
-    assert page_dir not in transaction_model.owned_pages(
+    assert page_dir not in transaction_model.held_pages(
         os.environ["CLAUDE_CODE_SESSION_ID"]
     )
     driven = open_page(browser, driven_url)
@@ -589,7 +589,7 @@ def test_an_unclaimed_preview_keeps_its_gestures_out_of_the_stop_hook(
 
     session = os.environ["CLAUDE_CODE_SESSION_ID"]
     assert service_model.page_claim(page_dir) is None
-    assert page_dir not in transaction_model.owned_pages(session)
+    assert page_dir not in transaction_model.held_pages(session)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "probe"},

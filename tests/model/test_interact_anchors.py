@@ -69,9 +69,9 @@ def unplaced(result) -> int | None:
 
 
 def undelivered(page_dir, input_id: str) -> str:
-    """How a refusal names the answer to an input no receipt has carried, on a page
+    """How a refusal names the answer to an input no delivery has carried, on a page
     this session has not claimed: no reference exists yet, so it names the wait that
-    delivers one, after the claim that wait's receipt needs."""
+    delivers one, after the claim that wait's ack needs."""
     return (
         "`leaf thread reply <answer.ref>` with the `answer.ref` that "
         f"`leaf wait {page_dir}` delivers for {input_id} (`leaf page claim "
@@ -2233,7 +2233,7 @@ def test_the_agents_own_comment_is_not_printed_back_to_it(page_dir):
     Claude leaves can't wake its own watcher or read as a comment nobody answered."""
     published(page_dir)
     assert comment(page_dir, "--quote", "Ship dark", "--text", "x").exit_code == 0
-    assert page_state(page_dir)["pending"] == 0
+    assert page_state(page_dir)["user_unacknowledged"] == 0
     assert hook_transport_model.remedies(hook_transport_model.read_plans("")[0]) == []
 
 

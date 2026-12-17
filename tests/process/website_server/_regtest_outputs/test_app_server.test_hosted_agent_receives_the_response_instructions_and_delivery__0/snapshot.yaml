@@ -38,7 +38,7 @@ turn/start:
        "format": "leaf-delivery/78",
        "id": "00000001",
        "created_at": 1790096400.0,
-       "receipt": "confirmed",
+       "ack": "confirmed",
        "acknowledge": null,
        "batches": [
         {

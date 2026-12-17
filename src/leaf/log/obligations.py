@@ -145,7 +145,7 @@ def update_obligation(
     event id, `subject` the thread or widget it stands on. Open while someone owes it
     a move, done once `answer`, the reply that answered it, stands. Its prompt
     names no words of its own: a row reads its thread's or widget's name. `activity`
-    adds how far the agent has got with an open one (`seen`, `workflow`)."""
+    adds how far the agent has got with an open one (`taken_in`, `workflow`)."""
     return {
         "id": f"update:{source}",
         "source": {"kind": "update", "id": source, "subject": subject},
@@ -155,7 +155,7 @@ def update_obligation(
         "answer": {"value": None, "event": event_reference(answer)} if answer else None,
         "end": None,
         **(ended("done") if answer else on(next_actor)),
-        "seen": answer is not None,
+        "taken_in": answer is not None,
         "workflow": None,
     }
 

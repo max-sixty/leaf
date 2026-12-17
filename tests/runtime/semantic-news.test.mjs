@@ -83,7 +83,7 @@ const responseFailure = (source, reason = "handed_back") =>
     obligation: "update:input",
     state: reason === "handed_back" ? "waiting" : "stalled",
     reason,
-    seen: true,
+    taken_in: true,
     response: source,
   });
 

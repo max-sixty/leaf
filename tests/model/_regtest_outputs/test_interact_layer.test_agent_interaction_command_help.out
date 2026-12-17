@@ -18,13 +18,13 @@ Usage: leaf delivery read [OPTIONS] DELIVERY_ID
 
   Print DELIVERY_ID, or one part of a large one.
 
-  Follow each part's `next` command. Reading the last part confirms receipt,
+  Follow each part's `next` command. Reading the last part acknowledges it,
   unless `--no-ack` is given or the delivery's `acknowledge` names its own
   command, as `leaf wait`'s does.
 
 Options:
   --part INTEGER RANGE  this numbered part of a large delivery  [x>=1]
-  --no-ack              print without confirming receipt (for read-only
+  --no-ack              print without acknowledging it (for read-only
                         inspection)
   --help                Show this message and exit.
 
@@ -44,7 +44,7 @@ Usage: leaf page state [OPTIONS] PAGE [MESSAGE_OR_WIDGET]
   the current widget actions and workers' reports, the user's On Me list and
   yours, open thread summaries, versions, presence, and bound data. By default,
   whole-page state omits finished obligations, resolved threads, and stale
-  browser sessions (listing omitted counts under `omitted`); pass --all for the
+  browser tabs (listing omitted counts under `omitted`); pass --all for the
   complete history. Read the active revision's HTML beside it for the document.
 
   MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget
@@ -61,14 +61,13 @@ Options:
   --limit INTEGER RANGE  how many of a thread's messages to print (default: 50)
                          [1<=x<=100]
   --all                  include finished obligations, resolved threads, and
-                         stale browser sessions
+                         stale browser tabs
   --help                 Show this message and exit.
 
 ## leaf page claim --help
 Usage: leaf page claim [OPTIONS] PAGE
 
-  Connect PAGE's updates to this session without starting or stopping its
-  server.
+  Claim PAGE for this session without starting or stopping its server.
 
   Delivery is ready before ownership moves; renewing an older page protocol
   still restarts a running server under this Leaf. Also activates saved source
@@ -86,9 +85,9 @@ Usage: leaf page release [OPTIONS] PAGE
   Drop this session's claim on PAGE, leaving the page's files in place.
 
   Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
-  readable page, notes any unread updates, owed answers, or open to-dos left
-  behind. A session server stops once no session holds its page; a persistent
-  one keeps running. Refuses while another session holds PAGE.
+  readable page, notes any unacknowledged events, owed answers, or open to-dos
+  left behind. A session server stops once no session holds its page; a
+  persistent one keeps running. Refuses while another session holds PAGE.
 
 Options:
   --help  Show this message and exit.
@@ -221,7 +220,7 @@ Options:
                      do on the thread, updated by `leaf task status` with the
                      reply's id
   --running LINE     with --todo: also start the to-do immediately with LINE as
-                     its working status
+                     its status line
   --later            with --todo: defer the to-do to Later (no idle wake until
                      started or promoted)
   --on-hold WHAT     with --todo: park the to-do on hold waiting on WHAT

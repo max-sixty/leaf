@@ -10,7 +10,7 @@ lines of Python it runs (`lines_run`):
   with nothing changed on a page with no log;
 - `append`: admitting one more event like the log's last, where it has one, in the
   transaction every writer takes (`event_contracts.append_admitted`);
-- `delivery`: what `leaf wait` hands the agent of everything no receipt has passed,
+- `delivery`: what `leaf wait` hands the agent of everything no ack has passed,
   captured, frozen and read (`delivery.batch_data`);
 - `agent`: `leaf page state` for the page;
 - `cold`: `leaf page state` for the page as a command takes it, with none of the

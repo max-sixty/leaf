@@ -545,7 +545,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
             "session": "leaf-website-agent",
             "parent": comment["id"],
             "responds": comment["id"],
-            "text": website_server.FAILURE_RECEIPTS["startup_failed"],
+            "text": website_server.FAILURE_ANSWERS["startup_failed"],
             "failure": "startup_failed",
             "attempt": f"website-agent-{comment['id']}",
             "attention": False,

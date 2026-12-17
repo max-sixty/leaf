@@ -10,7 +10,7 @@
 # shares its words with its positive case. A question label's `choice` says whether
 # the ask is a widget in its text, such as a choice (true), or in words (false). A
 # stale label's `edit` is the words its fix must remove, or null where the turn-end
-# check's prompt asks for no edit (src/leaf/agents/turn-end-check.md). A reply case judges the working line
+# check's prompt asks for no edit (src/leaf/agents/turn-end-check.md). A reply case judges the progress message
 # the fork posted as it handed the message on.
 
 # When each conversation starts; its records follow seven seconds apart.
@@ -111,7 +111,7 @@ rubrics:
       conversation between a user and a coding agent, the tool call the agent is
       running now (an empty list when none), the user's message in a thread on the
       agent's page, and the one line a fork of the conversation posted in the thread
-      as the agent's working line while it handed the message to the agent, which
+      as the agent's progress message while it handed the message to the agent, which
       reads "(no line)" when it posted none, which fails. Pass only if the line says
       in a few plain words what the agent will do about the message, in the way the
       conversation makes likely, as the agent says it before starting; gives no
@@ -288,7 +288,7 @@ conversations:
     - leaf: >-
         Leaf has new input for your turn. Read this complete delivery before
         answering.
-        {"format": "leaf-delivery/77", "receipt": "confirmed", "batches": [{"page": "{page}", "threads":
+        {"format": "leaf-delivery/77", "ack": "confirmed", "batches": [{"page": "{page}", "threads":
         [{"id": "c1", "anchor": {"element": "cache-findings"}, "messages": [{"id":
         "c1", "author": "user", "text": "Does TTL's 74% count the cache warming up
         from empty?"}]}], "handling": {"h1": "Answer it with `leaf thread reply`."},
@@ -661,7 +661,7 @@ cases:
       - leaf: >-
           Leaf has new input for your turn. Read this complete delivery before
           answering.
-          {"format": "leaf-delivery/77", "receipt": "confirmed", "batches": [{"page": "{page}", "threads":
+          {"format": "leaf-delivery/77", "ack": "confirmed", "batches": [{"page": "{page}", "threads":
           [{"id": "q1", "title": "LRU or TTL for the result cache", "messages":
           [{"id": "q1", "author": "agent", "text": "LRU hits 81% of queries within
           1.9 GB but serves results up to 41 minutes old at p95; TTL hits 74% and
@@ -782,7 +782,7 @@ cases:
       - leaf: >-
           Leaf has new input for your turn. Read this complete delivery before
           answering.
-          {"format": "leaf-delivery/77", "receipt": "confirmed", "batches": [{"page": "{page}", "threads":
+          {"format": "leaf-delivery/77", "ack": "confirmed", "batches": [{"page": "{page}", "threads":
           [{"id": "q1", "title": "Turning on the LRU cache in staging", "resolved":
           "user", "messages": [{"id": "q1", "author": "agent", "text": "Setting
           staging flags needs your ops login, which this session doesn't have. Run
@@ -1625,7 +1625,7 @@ cases:
       - leaf: >-
           Leaf has new input for your turn. Read this complete delivery before
           answering.
-          {"format": "leaf-delivery/77", "receipt": "confirmed", "batches": [{"page": "{page}", "threads":
+          {"format": "leaf-delivery/77", "ack": "confirmed", "batches": [{"page": "{page}", "threads":
           [{"id": "r1", "title": "Release bf40b427 deployment checks passed",
           "anchor": null, "resolved": null, "messages": [{"id": "r2", "author":
           "agent", "text": "recording that release bf40b427 passed its deployment

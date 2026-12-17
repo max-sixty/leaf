@@ -2,7 +2,7 @@
 and at the first hook to run a new copy for the session, have this copy of Leaf
 restart each of the session's page servers that another Leaf started.
 
-A resumed session holds the claims its earlier process made, which name a lifetime
+A resumed session holds the claims its earlier process made, which name an owner
 that has ended, and the servers of those pages retired with it; a server can also die
 under a session that lives on. Either way the user's tab has no server. So the prompt
 hook takes back and serves each such page for its session as `leaf server start`

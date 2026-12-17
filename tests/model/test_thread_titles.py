@@ -741,9 +741,9 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
 
 
 def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
-    """Claiming a session's first page while no completion carrier is up does NOT
-    prematurely stamp `fallback_title`: once the carrier starts, the page server's
-    `RowPublisher` infers real model titles, while sessions without any carrier still
+    """Claiming a session's first page while no follower is up does NOT prematurely
+    stamp `fallback_title`: once the follower starts, the page server's
+    `RowPublisher` infers real model titles, while sessions without any follower still
     fall back cleanly on reply. Long-lived delivery capture (`start_title_inference`)
     infers titles asynchronously without mutating the log during batch projection."""
     from leaf.agents import delivery as delivery_model
@@ -753,9 +753,9 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
     from leaf.records import transaction as transaction_model
     from leaf.serving import server_rows as server_rows_model
 
-    # 1. Session's first page claimed while no completion carrier is up yet: neither
+    # 1. Session's first page claimed while no follower is up yet: neither
     # `claim_for_harness` nor a server `RowPublisher.refresh()` before the follower
-    # starts stamps `fallback_title`. Once the carrier comes up, `RowPublisher` gets
+    # starts stamps `fallback_title`. Once the follower comes up, `RowPublisher` gets
     # the real model title (and a repeated refresh does not double-ask).
     first_page_comment = append_carried_log_record(
         page_dir,
@@ -780,7 +780,7 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
                 and e["thread"] == first_page_comment["id"]
             ],
             bool,
-            failure="page server never inferred the title once the carrier came up",
+            failure="page server never inferred the title once the follower came up",
         )
         assert len(asked) == 1
         publisher.refresh()
@@ -791,7 +791,7 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
         if e["kind"] == "thread_title" and e["thread"] == first_page_comment["id"]
     ] == ["Manifest cache"]
 
-    # 2. Without any completion carrier (e.g. unhooked `claude -p`), replying still
+    # 2. Without any follower (e.g. unhooked `claude -p`), replying still
     # falls back atomically to a deterministic title from opening words or quote.
     spoken = append_carried_log_record(
         page_dir,

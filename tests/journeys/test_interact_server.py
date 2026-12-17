@@ -729,7 +729,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     await_row(
         lambda row: (
             row["title"] == "Revised unseen"
-            and row["activity"]["counts"]["unseen"] == 1
+            and row["activity"]["counts"]["undelivered"] == 1
         )
     )
     end_work(neighbor)
@@ -750,7 +750,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
             "statusUpdatedAt": int((time.time() + 1) * 1000),
         },
     )
-    await_row(lambda row: row["activity"]["observed_kind"] == "awaiting_user")
+    await_row(lambda row: row["activity"]["observed_kind"] == "terminal")
     harness_record.unlink()
     await_row(lambda row: row["activity"]["presence"] == "away")
     lease_path = leases_model.waiter_lease_path(neighbor, "invisible")

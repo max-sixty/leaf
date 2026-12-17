@@ -39,7 +39,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     """A resolve during a turn cannot hide the agent's answer from Open Threads.
 
     Exercise a hosted turn and the publication gate's actual browser observer: the
-    agent posts its progress line, resolves the thread, and then answers with
+    agent posts its progress message, resolves the thread, and then answers with
     `leaf thread reply` before its turn completes.
     """
     url = serve(LONG_PAGE)
@@ -74,7 +74,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # would never exercise a workflow receipt disappearing beside the news control.
     told(page)
     rendered(page)
-    # The agent's progress line stands in the open thread at its end as its working
+    # The agent's progress message stands in the open thread at its end as its working
     # step, where it moves none of the words above it.
     expect(thread.locator(".lf-thread-working")).to_contain_text("Looking at the page")
     metadata = thread.locator(".lf-msg").first.locator(":scope > .lf-msg-head")
@@ -96,7 +96,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     # the head is read where the box comes to rest.
     panel_settled(page, view="thread")
     head = metadata.bounding_box()
-    # The agent's progress line, last renewed longer ago than the working grace,
+    # The agent's progress message, last renewed longer ago than the working grace,
     # changes On it to the longer stale receipt while its answer still waits. The
     # words spend their own retained box.
     renewed = datetime.now().astimezone() - WORKING_GRACE - timedelta(minutes=1)
@@ -167,7 +167,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         assert shown["by"] == "message"
         assert committed <= shown["at"]
     else:
-        # The answer stands at the thread's end, where the progress line stood, so it
+        # The answer stands at the thread's end, where the progress message stood, so it
         # moves nothing the user reads or writes and shows at once, the resolve it
         # reopens with it. The page times its notice and its own message.
         expect(news).to_be_hidden()

@@ -99,7 +99,7 @@ class AntigravityHarness(EnvironmentHarness):
     `<app_data>/conversation_summaries.db` tracks active background work after
     `GetConversation` returns `RUN_STATE_IDLE`: `not_fully_idle = 1` with an active
     child conversation (`parent_conversation_id = session`, `not_fully_idle = 1`)
-    reports `busy` for background subagents, and anything else `idle`. In `agy` CLI,
+    reports `busy` for workers, and anything else `idle`. In `agy` CLI,
     `GetConversation` returns 404, so `live_turn` and `session_name` fall back to
     `<app_data>/conversation_summaries.db` when the endpoint records `app_data`,
     while `agentapi` wakes still work."""
@@ -115,7 +115,7 @@ class AntigravityHarness(EnvironmentHarness):
         "ANTIGRAVITY_AGENTAPI_EXE",
         "ANTIGRAVITY_APP_DATA_DIR",
     )
-    delivery_receipt = "on_return"
+    delivery_ack = "on_return"
     # Measured at agy 1.5.11: a 50,000-byte PreInvocation systemMessage was
     # truncated by 1,160 bytes at Antigravity's 48 KiB step cap (wrapper included).
     hook_context_bytes = 48_000
@@ -172,7 +172,7 @@ class AntigravityHarness(EnvironmentHarness):
         ANTIGRAVITY_ENDPOINT.write(path, record)
         hold_mode(ANTIGRAVITY_ENDPOINT.file(path), 0o600)
 
-    def lifetime(self) -> dict:
+    def owner(self) -> dict:
         if remedy := sandbox_remedy():
             raise Refused(remedy)
         pid = self.process_pid()
@@ -185,7 +185,7 @@ class AntigravityHarness(EnvironmentHarness):
             raise Refused(
                 "ANTIGRAVITY_CONVERSATION_ID names an Antigravity session but no "
                 f"antigravity or language_server process runs above this one ({chain}); "
-                "leaf takes the session's lifetime from it"
+                "leaf takes the session's owner from it"
             )
         self.record_endpoint(pid)
         return {"antigravity": pid}
@@ -280,11 +280,11 @@ class AntigravityHarness(EnvironmentHarness):
 
         `GetConversation` reports only the parent conversation's own turn
         (`runState` drops to `RUN_STATE_IDLE` once the parent turn stops, even
-        while a background subagent, non-daemon command, or timer still runs)
+        while a worker, non-daemon command, or timer still runs)
         and advances `state.updateTime` on every step rather than keeping a
         state-transition timestamp. Antigravity's `conversation_summaries.db`
         keeps `not_fully_idle = 1` across those background waits (and `0` once
-        only idle subagents or `IsDaemon` commands remain) and rolls nested
+        only idle workers or `IsDaemon` commands remain) and rolls nested
         descendant activity up to direct child rows (`parent_conversation_id`),
         so an idle parent with `not_fully_idle = 1` maps to `busy` when a child
         conversation is active, and to `idle` otherwise — matching

@@ -50,8 +50,10 @@ from leaf.base.state import (
     Record,
     described,
     flocked,
+    flocked_descriptor,
     now_iso,
     object_schema,
+    record_since,
     session_file,
     session_key,
     sessions_home,
@@ -623,22 +625,49 @@ def _session_paths(session_id: str) -> list[Path]:
     return list(sessions_home().glob(f"{session_key(session_id)}[.@]*"))
 
 
+def _has_newer_lifecycle(session_id: str) -> bool:
+    return any(
+        (since := record_since(other.name)) is not None and since > SESSION.since
+        for other in SESSION.others(session_file(session_id, SESSION_SUFFIX))
+    )
+
+
+def retire_if_unchanged(session_id: str, expected: dict) -> None:
+    """Retire `session_id` under its lock when its lifecycle still equals
+    `expected` and no newer `SESSION` shape stands.
+
+    Opens the lock without creating it so a concurrent `end_session` that just
+    removed the session leaves no recreated lock behind. Whole-record equality
+    catches a concurrent `ensure_session` or `prompt_turn` on the same owner
+    because every write increments `revision`."""
+    try:
+        with flocked_descriptor(session_lock_path(session_id), os.O_RDWR):
+            if session_record(session_id) == expected and not _has_newer_lifecycle(
+                session_id
+            ):
+                _retire(session_id)
+    except FileNotFoundError:
+        return
+
+
 def _retire(session_id: str) -> None:
     """Remove what an ended session no longer needs, under its lock.
 
-    While a claim names the session, the records that claim reads stay: its page
-    shows the session's turn from the lifecycle; only the observations that end
-    with it go. Once none does, every unlocked file goes, whichever Leaf wrote it:
-    a session's files serve only that session, so its end retires its records of
-    every shape. A wait lease stays while
-    its watch is still running:
-    a lease taker checks the name it locked (`leases.take_lease`), so none starts on
-    a file removed under it, and a taker of the session lock held here does the same
-    (`flocked`). A failed takeover that restores a claim naming the session after
-    this finds it ended either way. Directories, such as a Codex task's delivery
-    records, are their owner's to retire."""
+    While a claim names the session, its lifecycle, lock, and other files stay
+    so the page can still show the session's turn from the lifecycle; its
+    runtime record is removed because nothing reads an ended generation's `root`
+    before a later hook rewrites it (`end_harness_instance` keeps `root` for a
+    suspended live instance). Once no claim names the session, every unlocked
+    file goes, whichever Leaf wrote it: a session's files serve only that
+    session, so its end retires its records of every shape. A wait lease stays
+    while its watch is still running: a lease taker checks the name it locked
+    (`leases.take_lease`), so none starts on a file removed under it, and a
+    taker of the session lock held here does the same (`flocked`). A failed
+    takeover that restores a claim naming the session after this finds it ended
+    either way. Directories, such as a Codex task's delivery records, are their
+    owner's to retire."""
     if held_claims(session_id):
-        _retire_runtime_locked(session_id)
+        SESSION_RUNTIME.remove(session_file(session_id, RUNTIME_SUFFIX))
         return
     lock = session_lock_path(session_id)
     for path in _session_paths(session_id):

@@ -26,6 +26,7 @@ from interact_support import (
     printed,
     publish,
     receive_through,
+    served_thread,
     serving,
     stamp,
     state_json,
@@ -1250,14 +1251,17 @@ def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
 def test_successful_replies_require_an_exact_agent_answer():
     from leaf.agents.thread import successful_replies
 
+    root = {"kind": "comment", "author": "user", "id": "root"}
     comment = {
-        "kind": "comment",
+        "kind": "reply",
         "author": "user",
         "id": "input",
+        "parent": "root",
     }
     answer = {
         "kind": "reply",
         "author": "agent",
+        "id": "reply-1",
         "seq": 2,
         "parent": "root",
         "responds": comment["id"],
@@ -1272,9 +1276,83 @@ def test_successful_replies_require_an_exact_agent_answer():
         ({"kind": "comment"}, False),
     ):
         reply = {**answer, **changes}
-        events = [comment, reply]
+        events = [root, comment, reply]
         expected = [reply] if success else []
         assert successful_replies(events, "input") == expected
+
+
+def test_successful_replies_folds_edits_and_keeps_quiet_settlements(page_dir):
+    """`successful_replies` returns the folded message the browser sees across edits,
+    keeps quiet `no_reply` and emoji settlements, and drops a `no_reply` once its
+    opening comment is withdrawn."""
+    publish(page_dir)
+    asked = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Question?"},
+    )
+    reply = thread_model.post_reply(
+        page_dir,
+        {"parent": asked["id"], "responds": asked["id"]},
+        "blank  text",
+    )
+    assert reply is not None
+    thread_model.cmd_edit(page_dir, reply["id"], "first revision")
+    [second_edit] = thread_model.cmd_edit(
+        page_dir, reply["id"], "`finance-ops pages` text"
+    )
+
+    events = events_model.read_events(page_dir)
+    [folded] = thread_model.successful_replies(events, asked["id"])
+    [thread] = [
+        item
+        for item in served_thread(page_state(page_dir)["browser"])["threads"]
+        if item["id"] == asked["id"]
+    ]
+    [shown] = [msg for msg in thread["msgs"] if msg["id"] == reply["id"]]
+    assert folded["id"] == reply["id"]
+    assert folded["text"] == shown["text"] == "`finance-ops pages` text"
+    assert folded["edited"] == shown["edited"]
+    assert folded["edited"]["id"] == second_edit["id"]
+    assert folded["edited"]["was"] == "first revision"
+
+    # A visible reply keeps the thread standing even after the user undoes the comment.
+    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": asked["id"]})
+    assert [
+        item["id"]
+        for item in thread_model.successful_replies(
+            events_model.read_events(page_dir), asked["id"]
+        )
+    ] == [reply["id"]]
+
+    # Quiet `no_reply` and emoji settlements are returned without `text`; undoing a
+    # comment backed only by `no_reply` removes the thread from `build_threads`.
+    quiet = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks"}
+    )
+    nod = thread_model.post_reply(
+        page_dir, {"parent": quiet["id"], "responds": quiet["id"]}, None, no_reply=True
+    )
+    assert nod is not None
+    assert thread_model.successful_replies(
+        events_model.read_events(page_dir), quiet["id"]
+    ) == [nod]
+    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": quiet["id"]})
+    assert (
+        thread_model.successful_replies(events_model.read_events(page_dir), quiet["id"])
+        == []
+    )
+
+    reacted = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Ship it"},
+    )
+    thumbs = thread_model.post_reply(
+        page_dir, {"parent": reacted["id"], "responds": reacted["id"]}, None, emoji="👍"
+    )
+    assert thumbs is not None
+    assert thread_model.successful_replies(
+        events_model.read_events(page_dir), reacted["id"]
+    ) == [thumbs]
 
 
 def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir):

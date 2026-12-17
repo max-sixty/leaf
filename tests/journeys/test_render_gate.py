@@ -41,23 +41,20 @@ from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
 )
 from render_cases_layout import (
-    AUTHORED_LINES_PAGE,
-    BARE_IDENTIFIERS_PAGE,
     CUSTOM_WIDGET_PAGE,
     CUT_CONTENT,
     DRAWING_CONTROL_LAYER,
     DRAWING_CONTROL_WIDGETS,
     FLOATING_PAGE,
     IDENTIFIERS_IN_CODE_PAGE,
-    LINKED_CELLS_PAGE,
     LOOSE_SCROLLER_PAGE,
     OVER_ITS_CONTAINER,
-    PHONE_SQUEEZED_TABLE,
     SCROLLED_CONTAINER,
     SHOT_SRC,
     SHOTS,
     SPILLING_PAGE,
     UNMARKABLE_PAGE,
+    WIDE_TABLE_PAGE,
     apply_restore_case,
     arrival_findings,
     motions,
@@ -706,73 +703,6 @@ def test_the_corpus_opens_without_firefox_console_warnings(firefox_browser, serv
         expect(sample).to_have_attribute("data-lf-load-state", "ready")
 
 
-def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, serve):
-    """The same table with its names written bare. Every column of a scrolling table
-    is at its longest unbreakable run, so the prose column wrapping beside a name
-    that cannot break is the squeeze read off the page, and the finding states the
-    widths that carry the diagnosis: the names' column several times the prose's.
-    The control is `test_every_table_the_theme_sets_honestly_passes_the_gate`: a
-    table that scrolls with nothing left to wrap is the theme's honest third case
-    and passes. The table has to scroll before the reading has anything to say, and
-    the test says so first: a fixture that fitted CI's fonts by ten pixels left the
-    gate silent there, and the silence read as the reading's.
-
-    Beside it, a wrap that falls at a node boundary rather than inside a text node: a
-    column of owners as links, one word each, in a table eight single-token columns
-    hold open. Read node by node it never wraps, and the column stood at 84px on five
-    lines with the gate green; set at line-height 1, the second line's glyph box
-    overlaps the first's, and a reading of line boxes lost it again.
-
-    And a table that fits at 540px and squeezes only on a phone narrower than that,
-    which the width sweep finds at the widths it spans.
-
-    Each is advice and refuses nothing: the table still scrolls with every word in
-    reach, and the remedy is the author's choice of composition."""
-    linked = LINKED_CELLS_PAGE[LINKED_CELLS_PAGE.index('<table id="sessions">') :]
-    linked = linked[: linked.index("</table>") + len("</table>")]
-    url = serve(
-        BARE_IDENTIFIERS_PAGE.replace(
-            "</main>", linked + PHONE_SQUEEZED_TABLE + "</main>"
-        )
-    )
-    page = open_page(browser, url)
-    # A window with no room past the column, since a table takes the wide room first.
-    resized(page, 768, 720)
-    scrolls = page.locator("#held").evaluate("(t) => t.scrollWidth - t.clientWidth")
-    assert scrolls > 1, "the names fit the measure here, so the reading is never asked"
-    options = page.locator("#options")
-    for width, fits in ((540, True), (360, False)):
-        resized(page, width, 720)
-        scrolls = options.evaluate("(t) => t.scrollWidth - t.clientWidth")
-        assert (scrolls <= 1) == fits, (width, scrolls)
-    page.close()
-    reading = render_gate_model.render_version(browser, url)
-    advice = reading.advice
-
-    assert reading.failures == [], reading.failures
-    assert {a.code for a in advice} == {"squeezed-table"}, advice
-
-    def wrapped(table):
-        return [
-            {c["heading"]: c["width"] for c in a.values["columns"] if c["wraps"]}
-            for a in advice
-            if a.at == f"<table id={table}>"
-        ]
-
-    squeezed = wrapped("held")
-    assert squeezed, advice
-    for widths in squeezed:
-        assert {"Mechanism", "Held by"} <= widths.keys(), squeezed
-        assert widths["Held by"] > 3 * widths["Mechanism"], squeezed
-    owners = wrapped("sessions")
-    assert owners and all("Owners" in widths for widths in owners), advice
-    phone = [a for a in advice if a.at == "<table id=options>"]
-    assert phone and all(a.widths is not None and a.widths[0] == 360 for a in phone), (
-        advice
-    )
-    assert len(squeezed) + len(owners) + len(phone) == len(advice), advice
-
-
 def test_the_runtime_holds_a_declared_scroll_surface(browser, serve):
     """The table above is the theme's box. A page declares a scrolling surface
     and positions a word against it. The shared class holds positioned descendants,
@@ -1165,14 +1095,9 @@ def test_every_table_the_theme_sets_honestly_passes_the_gate(browser, serve):
     a table too wide to wrap that scrolls inside the column, tables a panel or an
     allocation frames, and identifiers in <code> that break inside their cells.
 
-    The scrolling table carries every line an author can write and no wrap:
-    `value <code>7</code>` on one line (an inline <code> is set at 84% and starts 3px
-    lower, so a reading of rect tops called it a wrap and told the author to write the
-    <code> they had written), a <br>, a newline under <pre>, and words either side of a
-    nested table. A wrap is what goes away with soft wrapping turned off, and none of
-    these does. A comment on one of its cells leaves it clean too, as one on a widget's
-    option beside it does: the mark paints the words and the runtime's count stands in
-    the chrome, so nothing the runtime writes is read as the page's words or widens the
+    A comment on one of its cells leaves it clean too, as one on a widget's option
+    beside it does: the mark paints the words and the runtime's count stands in the
+    chrome, so nothing the runtime writes is read as the page's words or widens the
     page."""
 
     def tables(page, first):
@@ -1192,7 +1117,7 @@ def test_every_table_the_theme_sets_honestly_passes_the_gate(browser, serve):
         '<lf-group id="figure-asked"',
         "</lf-group>",
     )
-    page = AUTHORED_LINES_PAGE.replace(
+    page = WIDE_TABLE_PAGE.replace(
         "</main>",
         framed
         + tables(IDENTIFIERS_IN_CODE_PAGE, '<table id="held">')

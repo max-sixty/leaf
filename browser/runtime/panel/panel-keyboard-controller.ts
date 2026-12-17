@@ -4,7 +4,7 @@
    - Escape's steps: search clear and close, menu back and close, an On item's fold, and
      the view's close, standing `open` at the `panel` place.
    - The page's rows: `.` folds to the leaf, `o` presses it, and the doors Go-to reaches
-     the panel's views by (`g T`, `g M`, `g A`, `g L`, `g V`), each a row of its own
+     the panel's views by (`g T`, `g M`, `g A`, `g V`), each a row of its own
      whose press opens its door as the leaf opens one (`DOORS`, the panel's `openDoor`),
      and Versions' `l` and `v` as `g V` reaches them (`versionRows`).
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
@@ -37,7 +37,6 @@ import {
   versionsOffered,
   type VersionsReading,
 } from "../features/version-picker.js";
-import { pagesOffered } from "../host/live-pages.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
@@ -246,12 +245,6 @@ export function createPanelKeyboardController({
     { command: "navigation.panel.queue", binding: "Shift+m", opens: "you" },
     // On Me's door turned the other way: A for the agent, whatever its name.
     { command: "navigation.panel.agent", binding: "Shift+a", opens: "agent" },
-    {
-      command: "navigation.panel.pages",
-      binding: "Shift+l",
-      opens: "pages",
-      offered: pagesOffered,
-    },
     {
       command: "version.open",
       binding: "Shift+v",

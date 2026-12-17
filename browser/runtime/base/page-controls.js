@@ -42,7 +42,6 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   layer: 30,
   inspection: 32,
   share: 35,
-  pages: 40,
   latest: 50,
   map: 70,
   // The page's commands reached by pointer here (touch-controls.js), among themselves

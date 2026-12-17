@@ -1,6 +1,4 @@
-/* Compiled from live-pages.ts by build/typescript.mjs; edit that file. */ /* The pages served on this machine now, as the floating panel's All pages lists them
-   (`pagesRows`), and its row among the page's controls (base/page-controls.js), offered
-   while another page is served beside this one.
+/* Compiled from live-pages.ts by build/typescript.mjs; edit that file. */ /* The pages served on this machine now (`readLivePages`).
 
    The list is the machine's, not the page's, so it travels apart from the page's
    state: `/api/pages` answers it, and nothing this page reads waits for it or agrees
@@ -18,12 +16,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
-import { DocumentConfig, runtimeAtoms } from "../state/context.js";
-import { authoredTitleAtom } from "../state/page-source.js";
+import { DocumentConfig } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
-import { pagePresented } from "../base/page-paint.js";
-import { activityFacts, leafRow } from "../state/activity-words.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 
 
 
@@ -117,82 +111,3 @@ export class LivePages extends Context.Service                             ()(
     }),
   );
 }
-
-// Something to show: a list of one, the page the user is already on, is not worth a
-// door. It reads the list through `get`, so a reading that asks it follows neighbours
-// as they come and go.
-export const pagesOffered = (get          ) =>
-  pagePresented() && get(neighbours.atom).length > 0;
-
-// The whole of what the list knows about one page, for its hover. Everything drawn
-// on a row is cut to the panel's fixed width — the title ellipsizes, the line
-// ellipsizes — and the fact that tells two rows apart is not drawn at all: where the
-// session behind the leaf is working. A title is a sentence somebody wrote and two
-// pages a week apart share one; the work each came out of is the thing the user
-// already holds in their head, so it is worth the room a hover has and a row hasn't.
-// Each serving page publishes the same compact account of its own canonical activity.
-// A pointer that can't hover has no hover to give that room, so a row there draws its
-// words whole and `rest` under them, what the account holds that the row leaves out
-// (floating-panel.css).
-//
-// One tooltip for the row rather than one per part. The innermost title wins where two
-// overlap, so a title left on the line would answer the hover most likely to be asking
-// this question — a user pointing at the words that ran out of room — with the one
-// part of the account they can already read.
-const onLines = (facts                            ) => facts.filter(Boolean).join("\n");
-
-// The pages the list holds: this page's own, by its own state reading, then each live
-// neighbour. A neighbour's row is its page, keyed by `page_key`, and its link is wherever
-// that page is served now. A server restarted on another port keeps the row, and the
-// focus on it, where they were; only the destination changes.
-const listedPages = (get          ) => {
-  const state = get(runtimeAtoms.state);
-  return state === null
-    ? []
-    : [
-        { key: "self", href: null, title: get(authoredTitleAtom), entry: state },
-        ...get(neighbours.atom).map((entry) => ({
-          key: entry.page_key,
-          href: entry.url,
-          title: entry.title,
-          entry,
-        })),
-      ];
-};
-
-// Each page the list holds, as a row says it: its tone and line in the shape of the
-// page's own status, and the whole account its hover gives.
-export const pagesRows = (get          ) =>
-  Object.freeze(
-    listedPages(get).map(({ key, href, title, entry }) => {
-      const { tone, line, parts } = leafRow(get, entry);
-      // The rest of the canonical agent obligations the line summarizes, expanded for
-      // the row's hover. A raw cursor count cannot say whether those words are queued,
-      // opened in this turn, or still waiting for delivery; the line already says the
-      // queued and pending ones.
-      const owed = activityFacts(get, entry).owed.join("; ");
-      return Object.freeze({
-        key,
-        self: key === "self",
-        href,
-        title,
-        tone,
-        line,
-        parts,
-        account: onLines([title, entry.session_cwd, line, owed]),
-        rest: onLines([entry.session_cwd, owed]),
-      });
-    }),
-  );
-
-// The list's row among the page's controls counts the pages its press lists, this page
-// included, so one neighbour says two.
-registerPageControl({
-  key: "pages",
-  rank: PAGE_CONTROL_RANK.pages,
-  label: "All pages",
-  value: (get) => String(listedPages(get).length),
-  command: "navigation.panel.pages",
-  offered: pagesOffered,
-  group: "navigate",
-});

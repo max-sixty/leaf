@@ -60,11 +60,7 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
 export type QueueTab = "you" | "agent";
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
-export type PanelDoor =
-  | "menu"
-  | "threads"
-  | QueueTab
-  | Extract<PanelRoute["view"], "pages" | "versions">;
+export type PanelDoor = "menu" | "threads" | QueueTab | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }
@@ -73,7 +69,6 @@ export type PanelRoute = (
   | { view: "menu" }
   | { view: "threads" }
   | { view: "queue" }
-  | { view: "pages" }
   | { view: "versions" }
 ) & {
   thread?: string;
@@ -116,7 +111,6 @@ export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
   listed?: (get: AtomRead) => boolean;
-  row?: PanelRoute;
   launcher?: boolean;
 }
 

@@ -53,8 +53,6 @@ export interface MenuControllerOptions {
   getStatus: (get?: AtomRead) => MenuStatusModel;
   observeFeedback: ObserveFeedbackFn;
   unseenErrors: (get?: AtomRead) => boolean;
-  ownViews: readonly PanelRoute[];
-  opensOverMenu: (route: PanelRoute) => boolean;
   open: (route: PanelRoute) => unknown;
   putAwayThen: (run: () => unknown) => void;
   openRow: (key: string) => unknown;
@@ -76,8 +74,6 @@ export function createMenuController({
   getStatus,
   observeFeedback,
   unseenErrors,
-  ownViews,
-  opensOverMenu,
   open,
   putAwayThen,
   openRow,
@@ -116,7 +112,6 @@ export function createMenuController({
         disabled: entry.disabled,
         title: entry.title || entry.value || null,
       };
-    const route = ownViews.find((candidate) => candidate.view === entry.key) ?? null;
     const steps =
       entry.shortcut.length || !entry.command
         ? entry.shortcut
@@ -131,7 +126,7 @@ export function createMenuController({
       command: entry.command,
       urgent: Boolean(entry.urgent),
       disabled: entry.disabled,
-      opens: Boolean(route && opensOverMenu(route)),
+      opens: entry.key === "versions",
     };
   }
 
@@ -161,15 +156,11 @@ export function createMenuController({
     all: readonly PageControlEntry[],
     get: AtomRead,
   ): MenuRowItem[] {
-    // The panel's own views lead, in the order the user reaches for them; the rest of
-    // the page's rows follow in their rank's order.
-    const lead: readonly string[] = ownViews.map((route) => route.view);
+    // Versions leads the page's rows, followed by the rest in rank order.
     const page = all
       .filter((entry) => entry.group === "page" && listed(entry, get))
       .sort(
-        (a, b) =>
-          (lead.includes(a.key) ? lead.indexOf(a.key) : lead.length) -
-          (lead.includes(b.key) ? lead.indexOf(b.key) : lead.length),
+        (a, b) => (a.key === "versions" ? 0 : 1) - (b.key === "versions" ? 0 : 1),
       );
     const keyboard = all.find((entry) => entry.key === "keyboard");
     const fold = all.find((entry) => entry.key === `command:${FOLD}`);
@@ -342,9 +333,7 @@ export function createMenuController({
         return;
       }
       case "PressedControl": {
-        const route =
-          ownViews.find((candidate) => candidate.view === event.key) ?? null;
-        if (route) open(route);
+        if (event.key === "versions") open({ view: "versions" });
         else {
           const entry = pageControls().find((candidate) => candidate.key === event.key);
           if (entry)

@@ -2,7 +2,7 @@
    (panel/panel-host.js, `FloatingPanel`): it renders `<leaf-floating-panel>` and its
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner fold mark — and renders every panel view
-   (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
+   (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `queueView`) and Threads' held-news notice inline as plain view functions.
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
@@ -102,7 +102,6 @@ import {
 import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
-import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
 import { CommentField, RestPressSchema } from "../records/comment-field.js";
 import { HintWordsSchema } from "../records/field-frame.js";
@@ -223,10 +222,6 @@ const PanelStageBody = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("versions"),
     props: VersionsListProps,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("pages"),
-    props: PagesListProps,
   }),
   Schema.Struct({
     kind: Schema.Literal("menu"),
@@ -603,10 +598,6 @@ export function panelWalkModel(stage                        , searchMode = "") {
     }
     case "versions":
       return versionsWalkModel(body.props);
-    case "pages": {
-      const stops = pagesWalkStops(body.props);
-      return { ...empty, stops, rovingKeys: stops };
-    }
     case "errors":
     case "thread":
       return empty;
@@ -1482,7 +1473,6 @@ const stageView = (
     return base.children(errorsListView(h, body.props, onErrorsEvent));
   if (body.kind === "versions")
     return base.children(versionsListView(h, body.props, onVersionsEvent));
-  if (body.kind === "pages") return base.children(pagesListView(h, body.props));
   if (body.kind === "menu")
     return base.children(
       menuView(h, body.props, onMenuEvent, {

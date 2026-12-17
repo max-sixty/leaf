@@ -46,10 +46,10 @@
    its card at an edge of the list; `g p` returns focus to the page while leaving open
    surfaces in place. Uppercase mnemonics remain named
    global destinations: `g C` Comment field, `g T` Threads, `g M` On Me,
-   `g A` On <agent>, `g L` All pages, `g P` the searchable Page Map and `g V` Versions,
+   `g A` On <agent>, `g P` the searchable Page Map and `g V` Versions,
    and one named view, `g H`, which hides or shows the annotation layer
-   (annotations/annotation-layer.js). `g T`, `g M`, `g A` and
-   `g L` open the floating panel's view of that name, and `g V` its Versions, through
+   (annotations/annotation-layer.js). `g T`, `g M` and `g A`
+   open the floating panel's view of that name, and `g V` its Versions, through
    the panel's own doors (`doors`, panel/floating-panel.js), as its leaf, tabs and menu rows
    open them; `g C` opens and focuses the panel's comment field, leaving any open
    view or standing mode.
@@ -88,7 +88,7 @@
    not an Escape rung, because it gives no layer back. The Go-to address states what
    remains open: `g p` returns to the document and keeps the panel's open view.
 
-   A destination declares no way back. `g T`, `g M`, `g A` and `g L` may exchange one of
+   A destination declares no way back. `g T`, `g M` and `g A` may exchange one of
    the panel's views for another, and the surface the user ends in owns the one step that
    takes it off again — the same step whichever door opened it, and the same for a
    surface they already had. Exchanging one for another is lateral, so the one replaced

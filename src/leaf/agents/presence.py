@@ -422,12 +422,10 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
-        # Where the claimant is working (`prepare_claim`), for All pages' hover: what
-        # tells one leaf from another is the work behind it, and neither the title
-        # nor the page directory says which that is. It outlives the session that
-        # wrote it, as every other fact in this record does — a page All pages
-        # calls unheld came out of somewhere, and that is still where it came from.
-        # None for a page nothing ever claimed, which is the honest nothing.
+        # Where the claimant is working (`prepare_claim`), shown in About this page and
+        # carried on neighbour rows (`readLivePages`) so callers can tell pages with the
+        # same title apart. It outlives the session that wrote it, as every other fact in
+        # this record does. None for a page nothing ever claimed.
         "session_cwd": claim.get("cwd") if claim else None,
     }
     return reading

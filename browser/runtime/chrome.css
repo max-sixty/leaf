@@ -223,8 +223,7 @@ html[data-lf-draw-mode] {
   .lf-legend {
     position: static;
   }
-  /* The mark's box, at the root because two surfaces draw the same mark: the panel's
-     leaf and a row per live page in All pages. */
+  /* The mark's box, at the root for the panel's leaf. */
   :scope,
   body > div:scope {
     cursor: auto;

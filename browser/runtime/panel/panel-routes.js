@@ -78,11 +78,6 @@ export const HELD_ELSEWHERE                    = Object.freeze([
 
 
 
-
-
-
-
-
 // A route's key is also the `data-lf-row` of the menu's row that opens it, which going
 // back stands on, and determines whether a route transition starts a fresh `Opening`.
 export function panelRouteKey(route            )         {
@@ -111,7 +106,6 @@ export function pathToRoute(route            )                        {
   const [over] = panelRouteOver(route) ?? [];
   return over ? [{ view: over }, route] : [route];
 }
-
 
 
 

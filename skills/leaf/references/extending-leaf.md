@@ -314,7 +314,7 @@ for `phase === "ready"` before showing counts. In `work`:
 
 Use `Navigate` with `to: { obligation: id }` for a destination (page-wide to-dos have none).
 
-For other live pages (All pages' list), read `readLivePages(get)` from
+For other live pages served on this machine, read `readLivePages(get)` from
 `/runtime/widget-api.js` (empty when none are live). Each entry holds `page_key`,
 `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`,
 `title`, `target`, `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`,

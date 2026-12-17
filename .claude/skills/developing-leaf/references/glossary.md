@@ -104,11 +104,9 @@ or **reply** rather than *response*; On *agent* lists an owed reply as **Reply**
 owed page action as **Answer**. Undo keeps its name regardless of which widget action it
 takes back.
 
-**All pages**, a view of the floating panel opened from Navigate in the leaf's menu,
-lists live pages on this machine. **Not on this page right now** means no agent session
-holds the page, in the panel's status and on All pages' rows. **Page closed — the agent
-left** means an unheld local page's server is no longer reachable, in the panel's
-status.
+**Not on this page right now** means no agent session holds the page, in the panel's
+status. **Page closed — the agent left** means an unheld local page's server is no
+longer reachable, in the panel's status.
 
 ## Owed work
 

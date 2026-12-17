@@ -75,7 +75,7 @@
  *   The keys that send are Send's hover name, where Return sends with
  *   Shift+Return's new line beside it (records/comment-field.js).
  * - **Opened**: a view above the same row (On, whose tabs are the menu, On Me,
- *   On <agent>, Threads and the plan; a thread; or All pages), what the user reads or
+ *   On <agent>, Threads and the plan; or a thread), what the user reads or
  *   chooses there, under its head
  *   line: the way back to the list the view opened over, a ‹ alone before the name,
  *   which names that list as its tooltip; the view's name; a thread's own presses, its
@@ -257,7 +257,6 @@ import {
   ON_TABS,
   ON_VIEW,
   panelRouteKey,
-  panelRouteOver,
 
 
 
@@ -285,9 +284,7 @@ import { createFieldController, passing, pressReading } from "./field-controller
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
 
-
 import { statusEntryAtom } from "./page-status.js";
-import { pagesRows } from "../host/live-pages.js";
 
 
 
@@ -986,14 +983,9 @@ export function createFloatingPanel({
       quiet: () => true,
       listed: (get) => get(queuesAtom).phase === "ready",
     },
-    pages: {
-      title: () => "All pages",
-      row: { view: "pages" },
-    },
     versions: {
       title: () => "Versions",
       launcher: true,
-      row: { view: "versions" },
     },
     errors: {
       title: () => "Errors",
@@ -1009,10 +1001,6 @@ export function createFloatingPanel({
   )                         => VIEWS[route.view];
   const titleOf = (route            , get           = readAtom) =>
     viewOf(route).title(route, get);
-  // The views the menu's rows open, in the order they lead it.
-  const OWN_VIEWS = Object.values(VIEWS).flatMap((view) =>
-    view.row ? [view.row] : [],
-  );
   // Whether the route is the view standing over the row.
   const showing = (route            , state               = store.peek()) => {
     const at = state.trail.at(-1);
@@ -1037,8 +1025,6 @@ export function createFloatingPanel({
         return { kind: "errors", props: errorsProps(route, get) };
       case "versions":
         return { kind: "versions", props: versionsProps(get) };
-      case "pages":
-        return { kind: "pages", props: pagesProps(get) };
       case "menu":
         return { kind: "menu", props: menuProps(get) };
       case "group":
@@ -1369,8 +1355,6 @@ export function createFloatingPanel({
     getStatus: status,
     observeFeedback,
     unseenErrors: (get = readAtom) => errorsWaiting(fieldReading(null, null, get), get),
-    ownViews: OWN_VIEWS,
-    opensOverMenu: (route) => Boolean(panelRouteOver(route)?.includes("menu")),
     open,
     putAwayThen,
     openRow,
@@ -1512,13 +1496,6 @@ export function createFloatingPanel({
     },
     tell: tellPanel,
   });
-
-  // ---------- All pages: the pages live on this machine ----------
-  // Each page served on this machine now, this one first (`host/live-pages.js`,
-  // `pagesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
-  function pagesProps(get           = readAtom)                 {
-    return { rows: pagesRows(get) };
-  }
 
   // ---------- the head and the controls: the view's name, and its presses ----------
   // Threads' own search, which its search button and `/` in Threads open: a fresh
@@ -1695,7 +1672,7 @@ export function createFloatingPanel({
     openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)));
   }
   // A door to one of the panel's views, as the leaf opens the one its marks point at and
-  // Go-to's `g T`, `g M`, `g A`, `g L` and `g V` press theirs: it opens the view with no
+  // Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
   // search words standing, turns On to the list it names (`openOnList`), or puts the
   // view away where it already stands, so the press that opened it closes it.
   function openDoor(door           ) {
@@ -1989,7 +1966,7 @@ export function createFloatingPanel({
     // the user has moved since (`intent`). `listShown` names the list that stands open,
     // the On tab, the row focus is on in it and how far it was read, which the record
     // keeps (records/history.js). The lists it names are those whose route is the view's name
-    // alone, as Threads, On, Versions and All pages are; one a route qualifies, as a
+    // alone, as Threads, On and Versions are; one a route qualifies, as a
     // menu group or Errors, stays shut.
     // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not

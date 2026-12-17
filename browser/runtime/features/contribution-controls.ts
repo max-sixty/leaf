@@ -35,6 +35,7 @@ import { holdCurrentLocation, holdFocus } from "../dom/focus-holds.js";
 import { drawn } from "../dom/focus-targets.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { afterScript } from "../base/rendering.js";
+import { inChrome } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
@@ -519,12 +520,26 @@ const surfacePlaces = new Map<Surface, Place>();
 export const placeOnSurface = (surface: Surface, place: Place) => {
   surfacePlaces.set(surface, place);
 };
-// The surface and entry each control stood for, kept after it goes, so the control a
-// surface draws next for that entry takes a user it dropped.
-const stoodFor = new WeakMap<
-  Element,
-  { surface: Surface; offered: ContributionSource; key: string; target: Element | null }
->();
+// The surface and entry each control stood for, and where the entry's target stood as it
+// was drawn, kept after it goes, so the control a surface draws next for that entry takes
+// a user it dropped.
+type Stood = {
+  surface: Surface;
+  offered: ContributionSource;
+  key: string;
+  at: ReturnType<typeof targetPlace>;
+};
+const stoodFor = new WeakMap<Element, Stood>();
+// Where an entry's target stands: its element, on the page or in a Thread. The same
+// element moved into a Thread stands somewhere else.
+const targetPlace = (offered: ContributionSource) => {
+  const target = offered.target();
+  return { target, inThread: inChrome(target) };
+};
+const targetMoved = ({ offered, at }: Stood) => {
+  const now = targetPlace(offered);
+  return now.target !== at.target || now.inThread !== at.inThread;
+};
 /** Put the user on a control a surface presents, as its surface does. */
 function focusContributionControl(control: Element, cause: Cause) {
   const surface = stoodFor.get(control)?.surface;
@@ -582,7 +597,7 @@ export function trackContributionControl(
 ) {
   controlContributions.set(control, offered);
   keeps(control, KEY_SCOPE, askedBy(offered.source()));
-  stoodFor.set(control, { surface, offered, key, target: offered.target() });
+  stoodFor.set(control, { surface, offered, key, at: targetPlace(offered) });
   let surfaces = presented.get(offered);
   if (!surfaces) {
     surfaces = new Map();
@@ -608,7 +623,7 @@ export function trackContributionControl(
     !drawn(held.node) &&
     was?.offered === offered &&
     was.key === key &&
-    was.target !== offered.target()
+    targetMoved(was)
   )
     afterScript(() => held.restore(handOn(control)));
 }
@@ -633,11 +648,12 @@ export function untrackContributionControl(
 ) {
   const controls = presented.get(offered)?.get(surface);
   if (controls?.get(key) !== control) return;
-  controls.delete(key);
-  releaseContributionControl(control);
   // A user on the control that goes because its entry's target moved follows the entry
   // to the control standing for it where the target now is.
-  if (offered.target() === stoodFor.get(control)?.target) return;
+  const stood = stoodFor.get(control);
+  controls.delete(key);
+  releaseContributionControl(control);
+  if (!stood || !targetMoved(stood)) return;
   const restore = holdFocus(control);
   if (!restore) return;
   handing.add(offered);

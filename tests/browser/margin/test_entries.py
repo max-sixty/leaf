@@ -483,9 +483,10 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
 ):
     """Each place draws its own control for an entry: the margin's rail beside a target
     on the page, the inline seat beside one inside a thread. A user on the entry's
-    control follows the entry as its target moves from one to the other and back, and to
-    another place on the page, and stands on a control that presses the entry and answers
-    its widget's question."""
+    control follows the entry as its target moves from one to the other and back, to
+    another place on the page, and as the target's own element is carried into a thread
+    and back, and stands on a control that presses the entry and answers its widget's
+    question."""
     page = open_page(request.getfixturevalue(engine), serve(SUGGESTION_PAGE))
     # Wide enough that the open panel covers none of the margin.
     resized(page, 2400, 900)
@@ -498,10 +499,16 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
           thread.textContent = 'In a thread';
           document.querySelector('.lf-fp-view[data-lf-route="threads"] .lf-fp-list')
             .prepend(thread);
+          const carried = document.createElement('p');
+          carried.id = 'carried';
+          carried.textContent = 'A carried target';
+          const home = document.getElementById('h');
+          home.after(carried);
           const targets = {
-            page: document.getElementById('h'),
+            page: home,
             thread,
             elsewhere: document.getElementById('insert'),
+            carried,
           };
           let target = targets.page;
           const registration = registerContribution({
@@ -522,6 +529,11 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
             target = targets[to];
             registration.update();
           };
+          window.lfCarry = (into) => {
+            if (into) thread.after(carried);
+            else home.after(carried);
+            registration.update();
+          };
         }"""
     )
     on_page = page.locator('[data-lf-margin-for="h"] [data-lf-margin-entry-key="go"]')
@@ -531,6 +543,9 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
     elsewhere = page.locator(
         '[data-lf-margin-for="insert"] [data-lf-margin-entry-key="go"]'
     )
+    carried = page.locator(
+        '[data-lf-margin-for="carried"] [data-lf-margin-entry-key="go"]'
+    )
     question = re.compile(r"question:widget:sug-refill")
 
     margins_laid_out(page)
@@ -538,12 +553,16 @@ def test_a_user_on_a_contributed_control_follows_its_target_between_page_and_thr
     expect(on_page).to_be_focused()
     expect(on_page).to_have_attribute("data-lf-key-scope", question)
     presses = 0
-    for to, control in (
-        ("thread", in_thread),
-        ("page", on_page),
-        ("elsewhere", elsewhere),
+    for move, control in (
+        ("window.lfMover('thread')", in_thread),
+        ("window.lfMover('page')", on_page),
+        ("window.lfMover('elsewhere')", elsewhere),
+        ("window.lfMover('carried')", carried),
+        ("window.lfCarry(true)", carried),
+        ("window.lfCarry(false)", carried),
     ):
-        page.evaluate("to => window.lfMover(to)", to)
+        page.evaluate(f"() => {move}")
+        expect(control).to_have_count(1)
         expect(control).to_be_focused()
         expect(control).to_have_attribute("data-lf-key-scope", question)
         page.keyboard.press("Enter")

@@ -177,6 +177,7 @@ const Field = Schema.Struct({
   name: Schema.String,
   kind: FieldKind,
   quoted: Schema.Boolean,
+  required: Schema.Boolean,
   options: Schema.Array(Schema.String),
   input: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
   initial: Schema.Json,
@@ -318,7 +319,13 @@ function fieldFromSource(name: string, controls: readonly SourceElement[]): Fiel
   const radios = controls.filter(
     (each) => each.tag === "input" && inputType(each) === "radio",
   );
-  const base = { name, quoted: false, options: [] as string[], input: null };
+  const base = {
+    name,
+    quoted: false,
+    required: controls.some((each) => Object.hasOwn(each.attrs, "required")),
+    options: [] as string[],
+    input: null,
+  };
   if (radios.length === controls.length) {
     const values = radios.map((radio) => radio.attrs.value ?? "on");
     const seen = new Set<string>();
@@ -779,6 +786,33 @@ export const Refuse = Command.make(
 );
 
 const instructionOf = (model: Model) => model.instruction ?? model.authoredInstruction;
+
+const valueOf = (values: Configuration, field: Field) =>
+  Object.hasOwn(values, field.name) ? values[field.name] : field.initial;
+
+// Local `<form method="dialog">` fields are never passed here.
+const missingRequired = (
+  fields: readonly Field[],
+  model: Pick<Model, "values" | "blank">,
+) =>
+  fields.some((field) => {
+    if (!field.required) return false;
+    if (model.blank.includes(field.name)) return true;
+    const value = valueOf(model.values, field);
+    return (
+      value == null ||
+      value === "" ||
+      value === false ||
+      (Array.isArray(value) && value.length === 0)
+    );
+  });
+
+const canSubmit = (
+  choose: ReturnType<typeof verbOf>,
+  instruction: string,
+  fields: readonly Field[],
+  model: Pick<Model, "values" | "blank">,
+) => Boolean(choose?.available && instruction && !missingRequired(fields, model));
 
 function typed(fields: readonly Field[], name: string, value: unknown): Json {
   const field = fields.find((each) => each.name === name);
@@ -1827,7 +1861,8 @@ export const Playground = Html.component({
         return choose?.undoable
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
-      if (!choose?.available || !instruction) return $;
+      if (!canSubmit(choose, instruction, parseFormFromSource(props).fields, model))
+        return $;
       const { unsent, commands } = commit(props, model);
       return $.evolve({ unsent }).run(
         ...commands,
@@ -1947,7 +1982,7 @@ export const Playground = Html.component({
     const submitWords = chosen ? UNDO_WORDS : edited ? UPDATE_WORDS : submitLabel;
     const choosable =
       !explore &&
-      (chosen ? Boolean(choose?.undoable) : Boolean(choose?.available && text));
+      (chosen ? Boolean(choose?.undoable) : canSubmit(choose, text, fields, model));
     const submitRoom = `${submitLabel}\n${UNDO_WORDS}\n${UPDATE_WORDS}`;
     // Submitting answers the playground's question, by its digit wherever the user is in
     // it and on On Me; child widgets that own actions send `PlaygroundMessage.Choose()`.
@@ -1975,9 +2010,7 @@ export const Playground = Html.component({
     const properties: Record<string, string> = {};
     const fieldValues = { ...model.localValues, ...model.values };
     for (const field of [...dialogFields, ...fields]) {
-      const raw = Object.hasOwn(fieldValues, field.name)
-        ? fieldValues[field.name]
-        : field.initial;
+      const raw = valueOf(fieldValues, field);
       const value = words(raw ?? null);
       const property = `--lf-playground-field-${field.name}`;
       const declared = field.quoted ? JSON.stringify(value) : value;

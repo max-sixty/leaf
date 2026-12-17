@@ -7,7 +7,7 @@ source, and the transaction finishes an interrupted activation as it opens.
 When a revision drops the passage an open thread is anchored to, activation appends
 a `reanchor` event in the same log transaction, which moves the thread to the
 section that survives or detaches it. A reply that moves the thread itself
-(`--quote`/`--section`/`--part`/`--detach`) takes precedence. A `reanchor` adds no
+(`--quote`/`--element`/`--part`/`--detach`) takes precedence. A `reanchor` adds no
 message and answers no update.
 
 `activate_checked_event` activates the revision a reply or `version` event needs

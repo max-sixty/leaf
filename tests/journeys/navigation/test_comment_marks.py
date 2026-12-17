@@ -136,7 +136,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
                     "author": "user",
                     "revision": 1,
                     "anchor": {
-                        "section": "doc",
+                        "element": "doc",
                         "datum": "document",
                         "identity": "document",
                         "quote": 'message = "resend now"',

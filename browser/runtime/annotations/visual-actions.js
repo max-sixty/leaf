@@ -55,13 +55,13 @@ import { pressAttributes } from "../lib/controls.js";
 // What a proxy stands for: the anchor its button carries, its press sends and its
 // command comments on.
 const TargetAnchor = Schema.Struct({
-  section: Schema.String,
-  visual: Schema.optionalKey(Schema.String),
+  element: Schema.String,
+  part: Schema.optionalKey(Schema.String),
 });
 
 
-const targetFor = (section        , visual               , label        )         => {
-  const anchor = visual === null ? { section } : { section, visual };
+const targetFor = (element        , part               , label        )         => {
+  const anchor = part === null ? { element } : { element, part };
   return { key: anchorKey(anchor), anchor, label };
 };
 

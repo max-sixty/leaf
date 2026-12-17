@@ -961,7 +961,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Please review this.",
-            "anchor": {"section": "subject"},
+            "anchor": {"element": "subject"},
         },
     )
     page = open_page(browser, live_url(url))

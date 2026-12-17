@@ -9,7 +9,7 @@
           "id": "d50f2807",
           "title": null,
           "anchor": {
-            "section": "triage-lede"
+            "element": "triage-lede"
           },
           "resolved": null,
           "elided": {
@@ -26,7 +26,7 @@
           "kind": "comment",
           "text": "Look into this beside your own work, no rush: read the cards in this page's source and tell me which one a release manager would ask about first, and why.",
           "anchor": {
-            "section": "triage-lede"
+            "element": "triage-lede"
           },
           "revision": 2,
           "author": "user",
@@ -69,7 +69,7 @@
           "id": "d50f2807",
           "title": "Release manager's first question on cards",
           "anchor": {
-            "section": "triage-lede"
+            "element": "triage-lede"
           },
           "resolved": null,
           "elided": {
@@ -96,7 +96,7 @@
           "kind": "comment",
           "text": "Look into this beside your own work, no rush: read the cards in this page's source and tell me which one a release manager would ask about first, and why.",
           "anchor": {
-            "section": "triage-lede"
+            "element": "triage-lede"
           },
           "revision": 2,
           "author": "user",

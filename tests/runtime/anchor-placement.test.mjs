@@ -61,7 +61,7 @@ const PADDED = PAGE.replace(/(<section id="s\d">)/g, `$1${FILLER}`).replace(
 const WORDS = ["alpha", "beta", "shared", "phrase", "zeta", "x", " ", "."];
 const IDS = ["s1", "s2", "s3", "s4", "all", "x"];
 
-/** @param {{section: string, quote?: string, prefix?: string, suffix?: string}} anchor */
+/** @param {{element: string, quote?: string, prefix?: string, suffix?: string}} anchor */
 const fresh = (anchor) =>
   resolveAnchor(anchor.quote ? { ...anchor, quote: ` ${anchor.quote}` } : anchor);
 /** @param {any} found */
@@ -114,24 +114,24 @@ test("placement stands where a fresh resolution does, after every change", async
     const reading = pageText();
     const second = [...reading.raw.matchAll(/alpha beta/g)][1]?.index ?? 0;
     const anchors = [
-      { section: "s1", quote: "alpha beta" },
-      { section: "s2", quote: "shared phrase" },
+      { element: "s1", quote: "alpha beta" },
+      { element: "s2", quote: "shared phrase" },
       {
-        section: "all",
+        element: "all",
         quote: "alpha beta",
         prefix: neighbourhood(reading, second, 12, true),
         suffix: neighbourhood(reading, second + "alpha beta".length, 12, false),
       },
-      { section: "s2", quote: "Delta epsilon zeta eta" },
-      { section: "s3", quote: "shared phrase lambda" },
-      { section: "all", quote: "gamma. The shared" },
-      { section: "s4", quote: "shared phrase" },
-      { section: "s4" },
+      { element: "s2", quote: "Delta epsilon zeta eta" },
+      { element: "s3", quote: "shared phrase lambda" },
+      { element: "all", quote: "gamma. The shared" },
+      { element: "s4", quote: "shared phrase" },
+      { element: "s4" },
     ];
     // The draft a user opened on a passage, which no thread names yet, and a comment
     // they saved and haven't sent.
-    const drafted = { section: "s3", quote: "Theta alpha beta" };
-    const saved = { section: "s2", quote: "Second shared phrase" };
+    const drafted = { element: "s3", quote: "Theta alpha beta" };
+    const saved = { element: "s2", quote: "Second shared phrase" };
     assert.ok(spanIn(reading, fresh(anchors[2]).segments)[0] > 0, "the second copy");
     // The last runs hold only the draft, as a page before its first thread does.
     const threads = (seed > 5 ? [] : anchors).map((anchor, at) => ({
@@ -294,7 +294,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
   const thread = {
     id: "t",
     key: "t",
-    anchor: { section: "a", quote: "one file per tenant" },
+    anchor: { element: "a", quote: "one file per tenant" },
     msgs: [],
     resolved: false,
     root: {},
@@ -304,7 +304,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
       threads: [thread],
       draft: {
         open: true,
-        anchor: { section: "b", quote: "side by side" },
+        anchor: { element: "b", quote: "side by side" },
         about: null,
         drawing: null,
       },
@@ -351,7 +351,7 @@ test("a saved draft on a part the picture draws later stands on the part at the 
     placement.read({
       threads: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      saved: [{ context: "kept", anchor: { section: "plot", visual: "point:p" } }],
+      saved: [{ context: "kept", anchor: { element: "plot", part: "point:p" } }],
     });
   try {
     read();
@@ -383,7 +383,7 @@ test("a reading of a thread's placement hears a thread placement read after it",
   const thread = {
     id: "t",
     key: "t",
-    anchor: { section: "a", quote: "one file per tenant" },
+    anchor: { element: "a", quote: "one file per tenant" },
     msgs: [],
     resolved: false,
     root: {},
@@ -428,7 +428,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
   const { placement, close: unheard } = placementOver((change) =>
     heard.push(...change.threads.keys()),
   );
-  /** @param {{context: string, anchor: {section: string, quote: string}}[]} saved */
+  /** @param {{context: string, anchor: {element: string, quote: string}}[]} saved */
   const read = (saved) =>
     placement.read({
       threads: [],
@@ -436,7 +436,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
       saved,
     });
   try {
-    read([{ context: "kept", anchor: { section: "a", quote: "one file per tenant" } }]);
+    read([{ context: "kept", anchor: { element: "a", quote: "one file per tenant" } }]);
     const words = /** @type {Text} */ (document.getElementById("a")?.firstChild);
     words.data = "The nightly export keeps nothing.";
     drainReading();
@@ -451,7 +451,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
 
 // Placement tells a thread whose section moved, though it stands on the same element as
 // before, since the parts of the page around it changed, and one whose section came
-// while its words stand nowhere, since it falls back to the section: the readers that
+// while its words stand nowhere, since it falls back to the element: the readers that
 // file threads by where they stand follow placement alone
 // (records/thread/placement.js, `resolveThreadPlace`).
 test("placement tells a thread whose section moves or comes, wherever it then stands", async () => {
@@ -475,8 +475,8 @@ test("placement tells a thread whose section moves or comes, wherever it then st
   try {
     placement.read({
       threads: [
-        thread("on-a", { section: "a" }),
-        thread("gone", { section: "late", quote: "Words nowhere", detached: true }),
+        thread("on-a", { element: "a" }),
+        thread("gone", { element: "late", quote: "Words nowhere", detached: true }),
       ],
       draft: { open: false, anchor: null, about: null, drawing: null },
       saved: [],
@@ -554,7 +554,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   const thread = {
     id: "on-old",
     key: "on-old",
-    anchor: { section: "said", quote: "old-unique-phrase" },
+    anchor: { element: "said", quote: "old-unique-phrase" },
     msgs: [],
     resolved: false,
     root: {},
@@ -634,9 +634,9 @@ test("placing many threads on one widget reads its data and a datum's words once
       document.querySelector('[data-lf-datum="doc"]')
     );
     const threads = [
-      ...Array.from({ length: n }, (_, i) => ({ section: "w", datum: `r${i}` })),
+      ...Array.from({ length: n }, (_, i) => ({ element: "w", datum: `r${i}` })),
       ...Array.from({ length: n }, (_, i) => ({
-        section: "w",
+        element: "w",
         datum: "doc",
         quote: `Line ${i} of the notes`,
       })),
@@ -725,9 +725,9 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
     resolved: false,
     root: {},
   });
-  const onProse = thread("prose", { section: "prose", quote: "the other thread" });
+  const onProse = thread("prose", { element: "prose", quote: "the other thread" });
   const onDoc = thread("doc", {
-    section: "w",
+    element: "w",
     datum: "doc",
     quote: "Paragraph 7 of the notes",
   });
@@ -797,10 +797,10 @@ test("a change places again only the threads under the quote it moved, and reads
     root: {},
   });
   const threads = [
-    thread("q1", { section: "s1", quote: "quote 1 here" }),
-    thread("q2", { section: "s2", quote: "quote 2 here" }),
-    thread("q3", { section: "s3", quote: "quote 3 here" }),
-    thread("doc", { section: "w", datum: "doc", quote: "Line two of the notes" }),
+    thread("q1", { element: "s1", quote: "quote 1 here" }),
+    thread("q2", { element: "s2", quote: "quote 2 here" }),
+    thread("q3", { element: "s3", quote: "quote 3 here" }),
+    thread("doc", { element: "w", datum: "doc", quote: "Line two of the notes" }),
   ];
   /** @type {string[][]} */
   const told = [];
@@ -898,14 +898,14 @@ for (const [what, markup, anchoring, change] of [
   [
     "words put between a quote's words",
     '<p id="a">start alpha <span id="gap"></span>beta end</p>',
-    { section: "a", quote: "alpha beta" },
+    { element: "a", quote: "alpha beta" },
     () => document.getElementById("gap")?.append("middle "),
   ],
   [
     "words put between a datum's quoted words",
     '<lf-w id="w"><div data-lf-projection data-lf-datum="d">start alpha ' +
       '<span id="gap"></span>beta end</div></lf-w>',
-    { section: "w", datum: "d", quote: "alpha beta" },
+    { element: "w", datum: "d", quote: "alpha beta" },
     () => document.getElementById("gap")?.append("middle "),
   ],
   [
@@ -917,7 +917,7 @@ for (const [what, markup, anchoring, change] of [
       const reading = pageText();
       const at = reading.raw.indexOf("alpha beta");
       return {
-        section: "a",
+        element: "a",
         quote: "alpha beta",
         prefix: neighbourhood(reading, at, 12, true),
         suffix: neighbourhood(reading, at + "alpha beta".length, 12, false),
@@ -928,14 +928,14 @@ for (const [what, markup, anchoring, change] of [
   [
     "a block emptied between a quote's halves",
     '<div id="a"><p>start alpha</p><p id="gap">middle</p><p>beta end</p></div>',
-    { section: "a", quote: "alpha beta" },
+    { element: "a", quote: "alpha beta" },
     () => document.getElementById("gap")?.replaceChildren(),
   ],
   [
     "words that make a second copy",
     '<div id="a"><p>red green blue</p><div><p>red</p><p id="gap">delta</p>' +
       "<p>blue</p></div></div>",
-    { section: "a", quote: "red green blue" },
+    { element: "a", quote: "red green blue" },
     () => {
       const text = /** @type {Text} */ (document.getElementById("gap")?.firstChild);
       text.data = "green";
@@ -1008,7 +1008,7 @@ test("a change away from every quote reads as much of the page whatever its size
       threads: Array.from({ length: n }, (_, i) => ({
         id: `t${i}`,
         key: `t${i}`,
-        anchor: { section: `s${i}`, quote: `Unique phrase ${i} here` },
+        anchor: { element: `s${i}`, quote: `Unique phrase ${i} here` },
         msgs: [],
         resolved: false,
         root: {},
@@ -1076,7 +1076,7 @@ for (const [what, change] of [
     // The stage clears the host's light children, so what a slot shows arrives after.
     host.insertAdjacentHTML("beforeend", '<span slot="b">gamma </span>');
     setAnchoringReady(true);
-    const anchor = { section: "all", quote: "alpha beta" };
+    const anchor = { element: "all", quote: "alpha beta" };
     const { placement, close } = placementOver();
     try {
       placement.read({
@@ -1113,7 +1113,7 @@ test("a thread the log answers stands where it stood under its pending name unti
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
   setAnchoringReady(true);
   const { placement, close } = placementOver();
-  const anchor = { section: "a", quote: "one file per tenant" };
+  const anchor = { element: "a", quote: "one file per tenant" };
   try {
     placement.read({
       threads: [

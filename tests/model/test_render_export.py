@@ -184,7 +184,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "author": "user",
             "revision": 1,
             "text": f"COMMENTWORD ![ALTWORD]({attached})",
-            "anchor": {"section": "passage", "quote": "QUOTEDWORD"},
+            "anchor": {"element": "passage", "quote": "QUOTEDWORD"},
         },
     )
     said = {"author": "agent", "revision": 1, "parent": comment["id"]}

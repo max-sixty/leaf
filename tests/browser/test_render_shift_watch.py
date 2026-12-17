@@ -1400,7 +1400,7 @@ def test_append_growth_may_grow_a_standing_port_down_then_raise_it(
 ):
     """A port standing on its foot whose growth outruns the room beneath it, as a
     margin card held by its top does when an answer grows it past the window's foot
-    (thread-preview.js, `rises`), grows down to that foot and rises for the rest in one
+    (margin-card.js, `rises`), grows down to that foot and rises for the rest in one
     frame: its head and what it holds rise by the rise, what stands below it moves down
     by the rest, and the two together come to no more than the growth."""
     page = browser.new_page()

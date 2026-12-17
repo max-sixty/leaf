@@ -203,6 +203,7 @@ class _FailedTurn:
             *self.comments,
             {
                 "kind": "reply",
+                "id": "reply-1",
                 "parent": "comment-1",
                 "author": "agent",
                 "responds": "comment-1",
@@ -954,6 +955,7 @@ def test_the_deploy_gate_stops_on_the_first_failure():
 
 def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
     """`failure` decides, so the wording may change and old pages still read right."""
+    root = {"kind": "comment", "author": "user", "id": "root"}
     for text in (
         "deployment verified",
         *website_server.FAILURE_ANSWERS.values(),
@@ -964,16 +966,17 @@ def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
     ):
         answer = {
             "kind": "reply",
+            "id": "reply-1",
             "author": "agent",
             "parent": "root",
             "responds": "comment",
             "text": text,
         }
-        assert journey.deployment_answer([answer], "comment") is answer
+        assert journey.deployment_answer([root, answer], "comment") == answer
         assert not journey.turn_failed([answer])
         for failure in ("startup_failed", "rate_limited"):
             failed = {**answer, "failure": failure}
-            assert journey.deployment_answer([failed], "comment") is None
+            assert journey.deployment_answer([root, failed], "comment") is None
             assert journey.turn_failed([failed])
 
 
@@ -1050,6 +1053,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
         "events": [
             {
                 "kind": "reply",
+                "id": "reply-1",
                 "parent": "comment-id",
                 "author": "agent",
                 "responds": "comment-id",

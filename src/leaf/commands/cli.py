@@ -760,7 +760,7 @@ def page_list() -> dict:
 )
 @click.option(
     "--all",
-    "include_settled",
+    "include_finished",
     is_flag=True,
     help="include finished obligations, resolved threads, and stale browser tabs",
 )
@@ -769,7 +769,7 @@ def state(
     target: str | None,
     after: int | None,
     limit: int | None,
-    include_settled: bool,
+    include_finished: bool,
 ) -> dict:
     """Print the page as it is now, as one JSON object: the active revision's
     file, the current widget actions and workers' reports, the user's On Me list and
@@ -791,7 +791,7 @@ def state(
         target,
         after=after,
         limit=limit,
-        include_settled=include_settled,
+        include_finished=include_finished,
     )
 
 
@@ -1119,7 +1119,8 @@ def thread_summarize(
     body_file,
     label: str | None,
 ) -> dict:
-    """Replace --from through --through in the panel with a Markdown summary.
+    """Replace --from through --through with a Markdown summary wherever the thread
+    shows.
 
     Both name messages in one thread, which is the thread summarized. An empty
     summary, such as `--text ''`, folds them without prose. The original messages remain in the append-only transcript and can
@@ -1588,11 +1589,11 @@ def _with_drawn_visuals(call):
 )
 @page_argument(renew=True)
 @click.option("--quote", help="passage text from the active revision")
-@click.option("--section", metavar="ID", help="element ID to anchor or scope --quote")
+@click.option("--element", metavar="ID", help="element ID to anchor or scope --quote")
 @click.option(
     "--part",
     metavar="ID",
-    help="a visual part within --section, such as one `page state` lists in its `parts`",
+    help="a visual part within --element, such as one `page state` lists in its `parts`",
 )
 @body_options("the comment's text")
 @click.option(
@@ -1608,7 +1609,7 @@ def _with_drawn_visuals(call):
 def thread_create(
     page_dir: Path,
     quote: str,
-    section: str,
+    element: str,
     part: str,
     text: str | None,
     body_file,
@@ -1616,17 +1617,17 @@ def thread_create(
     obligation: bool,
 ) -> dict:
     """Create a thread as the agent: anchored where --quote or
-    --section points at a passage, general where neither does — a question about
-    the work as a whole. The text is Markdown, and HTML in it draws, checked here.
+    --element points at a passage, a page comment where neither does — a question
+    about the work as a whole. The text is Markdown, and HTML in it draws, checked here.
 
     Use --obligation when the next move is the user's: an asking widget in the
     text (such as an `lf-options` choice) waits until they answer it, and plain
     text waits until their next message in the thread. The browser
     marks a --quote's words where it can tell which copy is meant. Otherwise the
-    thread stands on its section: the --section named, or else the element around
+    thread stands on its element: the --element named, or else the element around
     the one copy Leaf's reading of the files finds. Without either, it stands in
-    Threads. The result notes where that reading doesn't find the words once. Refuses a
-    --section the active revision doesn't hold, and a --part the page would show
+    Threads. The result notes where that reading doesn't find the words once. Refuses an
+    --element the active revision doesn't hold, and a --part the page would show
     nowhere. The comment's id is the thread's.
     """
     from leaf.agents.thread import cmd_comment
@@ -1637,7 +1638,7 @@ def thread_create(
         lambda drawn: cmd_comment(
             page_dir,
             quote,
-            section,
+            element,
             part,
             body,
             title=title,
@@ -1664,7 +1665,7 @@ def thread_create(
 @click.option(
     "--resolve",
     is_flag=True,
-    help="also close the thread in the same step (with --done, --no-reply, or PAGE MESSAGE)",
+    help="also resolve the thread in the same step (with --done, --no-reply, or PAGE MESSAGE)",
 )
 @body_options("the reply's text")
 @click.option(
@@ -1717,11 +1718,11 @@ def thread_create(
     ),
 )
 @click.option("--quote", help="new passage text to move this thread onto")
-@click.option("--section", metavar="ID", help="new element ID, or scope for --quote")
+@click.option("--element", metavar="ID", help="new element ID, or scope for --quote")
 @click.option(
     "--part",
     metavar="ID",
-    help="a new visual part within --section, such as one `page state` lists in its `parts`",
+    help="a new visual part within --element, such as one `page state` lists in its `parts`",
 )
 @click.option("--detach", is_flag=True, help="remove the thread's page target")
 def thread_reply(
@@ -1741,7 +1742,7 @@ def thread_reply(
     An answer declares what it leaves with --done, --no-reply, --todo, or
     --obligation; --ephemeral progress declares nothing, and --done and
     --no-reply need a reference. Add --resolve with --done, --no-reply, or
-    PAGE MESSAGE to close the thread atomically. The reply activates your saved
+    PAGE MESSAGE to resolve the thread atomically. The reply activates your saved
     source, checked as `page check` checks it without a browser. The Leaf
     skill's references/threads.md says which to use and what each leaves.
     """
@@ -1759,7 +1760,7 @@ def thread_reply(
                 "--no-reply posts no message; omit --text, --file and --emoji"
             )
         if (
-            any(options[flag] for flag in ("quote", "section", "part", "detach"))
+            any(options[flag] for flag in ("quote", "element", "part", "detach"))
             or running is not None
             or later
             or on_hold is not None
@@ -1871,7 +1872,7 @@ def thread_reply(
 @body_options("the replacement text")
 @click.option(
     "--title",
-    help="rename MESSAGE's thread for the panel: a few words",
+    help="rename MESSAGE's thread: a few words",
 )
 def thread_edit(
     page_dir: Path, message: str, text: str | None, body_file, title: str | None
@@ -1893,13 +1894,13 @@ def thread_edit(
     }
 
 
-@thread.command("resolve", short_help="Close a thread as the agent.")
+@thread.command("resolve", short_help="Resolve a thread as the agent.")
 @page_argument(renew=True)
 @click.argument("message", metavar="MESSAGE")
 def thread_resolve(page_dir: Path, message: str) -> dict:
-    """Close the thread MESSAGE is in, as the agent.
+    """Resolve the thread MESSAGE is in, as the agent.
 
-    The user ordinarily closes a thread; the Leaf skill's
+    The user ordinarily resolves a thread; the Leaf skill's
     references/threads.md says when the agent does.
     """
     from leaf.agents.thread import cmd_resolve
@@ -1907,7 +1908,7 @@ def thread_resolve(page_dir: Path, message: str) -> dict:
     return cmd_resolve(page_dir, message)
 
 
-@thread.command("reopen", short_help="Reopen a closed thread as the agent.")
+@thread.command("reopen", short_help="Reopen a resolved thread as the agent.")
 @page_argument(renew=True)
 @click.argument("message", metavar="MESSAGE")
 def thread_reopen(page_dir: Path, message: str) -> dict:

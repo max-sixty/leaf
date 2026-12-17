@@ -1062,7 +1062,7 @@ def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stand
     so the same jump wears a generated letter, still beside it."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Opening turn. " + LANDING_WORDS, {"section": "how-store"}
+        serve.page_dir, "Opening turn. " + LANDING_WORDS, {"element": "how-store"}
     )
     for turn in range(1, 12):
         append_carried_log_record(
@@ -1118,7 +1118,7 @@ def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser,
     From the page, `r` presses no Resolve, so the same Resolve wears a generated
     letter."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
     view.focus()
@@ -1306,7 +1306,7 @@ def test_go_to_armed_as_a_panel_view_replaces_another_names_the_arriving_view(
     arrives shows its chips on the arriving view, so the view's own controls wear
     chips and no code changes after the first chips show."""
     url = serve(PANEL_PAGE)
-    panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     page = open_page(browser, url)
     panel = page.locator(".lf-floating-panel")
     page.keyboard.press("g")
@@ -1351,7 +1351,7 @@ def test_a_message_s_controls_wear_chips_only_while_they_show(browser, serve):
     message, and take a press meanwhile. Go-to names what the user sees, so a reply's
     Add reaction wears no chip at rest and wears one once the pointer shows it."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     append_carried_log_record(
         serve.page_dir,
         {
@@ -1587,7 +1587,7 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
     panel_comment(
         serve.page_dir,
         "Check this line.",
-        {"section": "patch", "datum": '["app.py","new",1]'},
+        {"element": "patch", "datum": '["app.py","new",1]'},
     )
     page = open_page(browser, url)
     reply = page.locator("#patch .lf-thread-reply leaf-text")
@@ -1612,7 +1612,7 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     margin card and in an open panel thread), so taking either unlocks the field and
     accepts typing immediately."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     page = open_page(browser, url)
 
     # On a focused margin card, `c` (the card's reply box, via `comment.create`'s

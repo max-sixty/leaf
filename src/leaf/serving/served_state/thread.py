@@ -6,10 +6,10 @@ from leaf.base.schema import agent_name
 from leaf.log.action_words import about_element, thread_element
 from leaf.log.events import (
     active_summaries,
-    owed_turns,
+    owed_updates,
     progress_completions,
-    seat_root,
-    spoken_turns,
+    spoken_messages,
+    thread_outlet,
 )
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
@@ -58,7 +58,7 @@ def progress_ends(
     start of its own."""
     superseded = progress_completions(thread)
     ends: dict[str, str | None] = {}
-    for message in spoken_turns(thread):
+    for message in spoken_messages(thread):
         if not message.get("ephemeral"):
             continue
         if (by := superseded.get(message["id"])) is not None:
@@ -102,7 +102,7 @@ def browser_thread(
     rendered_threads: list[dict] = []
     owed_since: dict[str, int | None] = {}
     for thread_id, thread in threads.items():
-        owed = owed_turns(thread)
+        owed = owed_updates(thread)
         owed_since[thread_id] = owed[0]["seq"] if owed else None
         messages = [
             {
@@ -115,7 +115,7 @@ def browser_thread(
         rendered_threads.append(
             {
                 # A thread's turn, rewrite and closure histories are the server's to
-                # read (`unanswered_turns`, `events.exchange`, `obligations`), and its
+                # read (`unanswered_updates`, `events.exchange`, `obligations`), and its
                 # root is the first of its messages.
                 **{
                     key: value
@@ -133,7 +133,7 @@ def browser_thread(
                 "msgs": messages,
                 "resolved": thread["resolved"] and _named(thread["resolved"]),
                 "gone_element": gone_element(thread, work.within),
-                "seat": seat_root(thread),
+                "outlet": thread_outlet(thread),
                 "summaries": summaries_for[thread_id],
                 "unread": unread[thread_id],
             }

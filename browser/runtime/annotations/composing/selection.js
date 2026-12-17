@@ -760,7 +760,7 @@ export function createSelectionComposer({
   async function sendComment(raw        , alternate         ) {
     const owns = () => syncComposer.value() === raw;
     const anchor = structuredClone(pendingAnchor.peek());
-    const holds = alternate ? anchor?.section : null;
+    const holds = alternate ? anchor?.element : null;
     const revision = pendingRevision;
     const ctx = composerCtx(anchor);
     const suggestion = suggesting.peek();

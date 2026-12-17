@@ -30,12 +30,12 @@ const message = (id, extra = {}) => ({
 // A notice's parts as the live region hears them.
 const words = (parts) => parts.map((part) => part.text).join("");
 const said = (news) => words(semanticNewsNotice(news));
-const thread = (id, msgs, attention = null) =>
+const thread = (id, msgs, leading = null) =>
   servedThread(
     msgs.map(({ unread: _unread, ...served }) => served),
     {
       id,
-      attention,
+      leading,
       unread: Object.fromEntries(
         msgs
           .filter((item) => item.unread !== false)

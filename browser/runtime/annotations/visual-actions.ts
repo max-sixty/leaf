@@ -55,13 +55,13 @@ import type { Anchor } from "../../types/domain.js";
 // What a proxy stands for: the anchor its button carries, its press sends and its
 // command comments on.
 const TargetAnchor = Schema.Struct({
-  section: Schema.String,
-  visual: Schema.optionalKey(Schema.String),
+  element: Schema.String,
+  part: Schema.optionalKey(Schema.String),
 });
 type TargetAnchor = typeof TargetAnchor.Type;
 type Target = Readonly<{ key: string; anchor: TargetAnchor; label: string }>;
-const targetFor = (section: string, visual: string | null, label: string): Target => {
-  const anchor = visual === null ? { section } : { section, visual };
+const targetFor = (element: string, part: string | null, label: string): Target => {
+  const anchor = part === null ? { element } : { element, part };
   return { key: anchorKey(anchor), anchor, label };
 };
 

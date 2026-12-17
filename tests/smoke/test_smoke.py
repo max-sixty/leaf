@@ -69,7 +69,7 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
     )
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Opening turn. " + history, {"section": "how-store"}
+        serve.page_dir, "Opening turn. " + history, {"element": "how-store"}
     )
     for turn in range(prior_turns):
         events_model.append_event(
@@ -136,7 +136,7 @@ def test_a_pending_reply_keeps_the_transcript_end_when_card_fitting_reduces_room
     root = panel_comment(
         serve.page_dir,
         "the keybinding hints look bad? and are always there even when not active?",
-        {"section": "candidate"},
+        {"element": "candidate"},
     )
     events_model.append_event(
         serve.page_dir,
@@ -251,7 +251,7 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
             )
             scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
             page.locator(".lf-margin-preview").get_by_role(
-                "button", name="Dismiss thread view"
+                "button", name="Close thread card"
             ).click()
             expect(page.locator(".lf-margin-preview")).to_be_hidden()
 

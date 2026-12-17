@@ -124,7 +124,7 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
         event["anchor"]
         for event in event_log.read_events(serve.page_dir)
         if event["kind"] == "comment"
-    ] == [{"section": "verdict", "visual": "choice:hold"}]
+    ] == [{"element": "verdict", "part": "choice:hold"}]
     assert ship.get_attribute("aria-pressed") == "true", "aiming at a choice decided it"
 
 

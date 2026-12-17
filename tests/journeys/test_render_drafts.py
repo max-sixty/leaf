@@ -181,7 +181,7 @@ def test_a_failed_concurrent_question_send_keeps_the_accepted_attempt(
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Which job should come first?",
         },
     )["id"]

@@ -27,7 +27,7 @@
    widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
 
    ⌘Z takes the gesture back in the press, as an editor's undo does, and then leaves the
-   user at its place: the thread a settlement or reaction is in, the message a rewrite
+   user at its place: the thread a resolution or reaction is in, the message a rewrite
    changed or a reply the user sent, the message holding a widget an agent sent, the
    element changed, or the passage a comment was on, since taking a comment back may
    remove its thread. Where the place was out of view when the user pressed, the page
@@ -80,23 +80,23 @@
    A choice the user has just made may still be on its way to the log when they press,
    which is when a misclick is caught. The press takes it by its attempt, as the
    widget's own Undo does, and travels to it as to any other gesture: the ledger sends
-   the undo once the log has the action (`travelling`). A message or a settlement still
+   the undo once the log has the action (`travelling`). A message or a resolution still
    being sent can't be named before the log answers, so ⌘Z waits for it, as it waits
    for a reading being applied, for an older action no reading has logged yet, and for
    a held drag.
 
-   A settlement takes the user's view of its thread away, so this page notes that it
-   made one (`retainGesture`, `settled`, records/thread/folding.js), and taking it back returns
+   A resolution takes the user's view of its thread away, so this page notes that it
+   made one (`retainGesture`, `resolution`, records/thread/folding.js), and taking it back returns
    the user to the thread once the page presents the withdrawal, even where its landing
    carried them from the thread. The thread opens where every route opens it
    (records/thread/destination.js), by the user's choice of where threads open. Rejected:
-   keeping with the gesture the reader the settlement was made in, a second record of
+   keeping with the gesture the reader the resolution was made in, a second record of
    where the thread opens beside the user's choice.
 
    A widget's gesture leaves, by its attempt, the words the widget named it by
    (`retainGesture`, `says`, records/pending/dispatch.js), and while this page holds them its
    undo is said in them, the name its own announcement used: "Chose “Fast”",
-   then "Undone: Chose “Fast” just now". Those words and a settlement's mark live
+   then "Undone: Chose “Fast” just now". Those words and a resolution's mark live
    with the page that made the gesture, so after a reload or from another tab a thread
    opens where a route to it opens it.
 
@@ -267,6 +267,7 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 
 
 
+
 /** The fields a withdrawal reads, shared by an admitted event and a locally drawn
  *  gesture, with the definition an action stands under (`declaredWords`), which
  *  admission stamps and a drawn action carries from its widget's registry. */
@@ -374,8 +375,8 @@ function gestureWords(
     return joinInline([`${event.emoji} reaction on `, reactionPlace(event)], "");
   switch (event.kind) {
     case "resolve":
-    case "unresolve": {
-      const thread = threadNamed(event.parent, get(threadStateAtom));
+    case "reopen": {
+      const thread = threadNamed(event.thread, get(threadStateAtom));
       const name = thread ? quoted(threadName(thread), 48) : "a thread";
       return joinInline(
         [event.kind === "resolve" ? "resolved " : "reopened ", name],
@@ -398,7 +399,7 @@ function gestureWords(
   }
 }
 
-// Where taking `event` back shows on the page: the thread it settled or reacted in, the
+// Where taking `event` back shows on the page: the thread it resolved, reopened or reacted in, the
 // message a rewrite changed or a reply the user sent, a widget an agent sent in a
 // message (its message is its place), or the element it changed or a comment was on.
 // A rewrite changes only its message's words, so the thread's passage or marker in view
@@ -419,14 +420,18 @@ function placeOf(event           )                   {
       nodes: [...document.querySelectorAll(messageWithId(message))],
     };
   // A reaction in a thread is a reply naming the message it reacts to.
-  if (event.kind === "resolve" || event.kind === "unresolve" || event.kind === "reply")
+  const named =
+    event.kind === "resolve" || event.kind === "reopen"
+      ? event.thread
+      : event.kind === "reply"
+        ? event.parent
+        : null;
+  if (named)
     return {
-      thread: event.parent
-        ? threadIdNamed(event.parent, readAtom(threadStateAtom))
-        : null,
+      thread: threadIdNamed(named, readAtom(threadStateAtom)),
       nodes: [],
     };
-  const id = event.kind === "action" ? event.widget : event.anchor?.section;
+  const id = event.kind === "action" ? event.widget : event.anchor?.element;
   if (!id) return null;
   const held = messageHolding(id);
   if (held)
@@ -910,7 +915,7 @@ export function createUndo({
   // where threads open. Where the user sees the thread drawn on the page, as in a
   // widget's seat, the route doesn't travel, and `travel` is the route's too. A return
   // adds no Back step (records/history.js), whether an undo or the log refusing a
-  // settlement asked for it.
+  // resolution asked for it.
   function returnToThread(
     id        ,
     intent            ,
@@ -925,9 +930,9 @@ export function createUndo({
     });
   }
 
-  // Whether this page made the settlement `event` is.
-  const settledHere = (event           ) =>
-    Boolean(event.attempt && gestures.peek().get(event.attempt)?.settled);
+  // Whether this page made the resolution `event` is.
+  const resolvedHere = (event           ) =>
+    Boolean(event.attempt && gestures.peek().get(event.attempt)?.resolution);
 
   // Go to what the gesture changed, under the intent of the press that asked for it,
   // travelling there where `travel` says the place stood out of view. Neither route
@@ -989,15 +994,15 @@ export function createUndo({
     getService(Errors).raiseError(WAIT);
     return false;
   }
-  // Take back `event`, then leave the user at its place: for a settlement this page
+  // Take back `event`, then leave the user at its place: for a resolution this page
   // made, its thread, else the place where it stood out of view when they pressed. Both
-  // are read before the withdrawal, which takes the settlement's mark with it. What it
+  // are read before the withdrawal, which takes the resolution's mark with it. What it
   // changed is tinted once the user is there. Only a place out of view is travelled to;
   // a thread in view opens where the user stands.
   function walkTo(event           ) {
-    const settled = settledHere(event);
+    const resolved = resolvedHere(event);
     const away = outOfView(event);
-    const travels = settled || away;
+    const travels = resolved || away;
     const intent = retainUserIntent();
     const answer = withdraw(event);
     if (!answer) return null;
@@ -1058,7 +1063,7 @@ export function createUndo({
     const rewrite = threadDraft(discarded.ctx);
     const message = rewrite?.part === "rewrite" ? rewrite.name : null;
     const widget =
-      message === null && at ? (aimTargetAt(at)?.anchor.section ?? null) : null;
+      message === null && at ? (aimTargetAt(at)?.anchor.element ?? null) : null;
     // Both stand whether or not the page holds an undo list now, as between revisions,
     // so a list that arrives later is ordered by them. A page that has read none of the
     // log has read through none of it.

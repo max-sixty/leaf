@@ -1180,9 +1180,9 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     ]
     # The ask carries the name the run chose, which the check then required.
     assert asked["text"] == journey.release_ask("summit-maple")
-    assert "anchor" not in asked or asked["anchor"].get("section") is None
+    assert "anchor" not in asked or asked["anchor"].get("element") is None
     [anchored] = [e for e in read_events(page) if e["id"] == step]
-    assert anchored["anchor"]["section"] == "triage-why"
+    assert anchored["anchor"]["element"] == "triage-why"
 
 
 def test_a_harness_journey_over_http_starts_no_browser(monkeypatch):

@@ -138,7 +138,7 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
         "id": "c1",
         "author": "user",
         "text": "What does this mean?",
-        "anchor": {"section": "a", "quote": "A"},
+        "anchor": {"element": "a", "quote": "A"},
     }
     assert _listed_once(model.reading(document, [comment])) == {
         "on_user": [],

@@ -64,7 +64,7 @@ function seatsOf(get: AtomRead, thread: Thread, found: Placement | undefined) {
           targetSegments(found).map((segment) => annotationAt(segment.node, fallback)),
         ),
       ];
-  const section = thread.anchor?.section;
+  const section = thread.anchor?.element;
   const holders = blocks.filter(Boolean).length
     ? blocks
     : [section ? elementByIdWith(get, section) : null];

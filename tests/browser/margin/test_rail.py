@@ -43,7 +43,7 @@ def test_a_held_marker_keeps_the_keyboard_when_the_rail_falls(browser, serve):
         "author": "user",
         "revision": 1,
         "text": "Hold this thread's marker with the keyboard.",
-        "anchor": {"section": "how-cap"},
+        "anchor": {"element": "how-cap"},
     }
     page = open_page(browser, serve(PANEL_PAGE, events=[comment]))
     resized(page, 1440, 900)
@@ -255,7 +255,7 @@ def test_a_live_page_leaves_no_empty_thread_column_and_keeps_its_reading_positio
             "author": "user",
             "revision": 1,
             "text": "A first thought",
-            "anchor": {"section": "passage"},
+            "anchor": {"element": "passage"},
         },
     )
     told(page)
@@ -268,7 +268,7 @@ def test_a_live_page_leaves_no_empty_thread_column_and_keeps_its_reading_positio
 
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "user", "parent": comment["id"]},
+        {"kind": "resolve", "author": "user", "thread": comment["id"]},
     )
     told(page)
     expect_open_threads(page, 0)
@@ -728,9 +728,9 @@ def test_a_quoted_passage_stands_its_own_rail_row_level_with_its_words(browser, 
     events = [
         {"kind": "comment", "author": "user", "revision": 1, "text": says, "anchor": a}
         for says, a in (
-            ("On the paragraph", {"section": "long"}),
-            ("On its end", {"section": "long", "quote": "the last words land"}),
-            ("On its end again", {"section": "long", "quote": "the last words land"}),
+            ("On the paragraph", {"element": "long"}),
+            ("On its end", {"element": "long", "quote": "the last words land"}),
+            ("On its end again", {"element": "long", "quote": "the last words land"}),
         )
     ]
     context = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -779,7 +779,7 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
             "author": "user",
             "revision": 1,
             "text": "Hold the figure marker",
-            "anchor": {"section": "pin-target"},
+            "anchor": {"element": "pin-target"},
         }
     ]
     context = browser.new_context(viewport={"width": 1440, "height": 900})

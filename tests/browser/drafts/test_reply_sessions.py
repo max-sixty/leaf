@@ -69,7 +69,7 @@ What should we do next?</lf-test-task></lf-test-plan>
             "agent": "Codex",
             "revision": 1,
             "text": "A short question the reader has already passed.",
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
         },
     )
     page = open_page(browser, url)
@@ -284,7 +284,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     write(field, words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     expect(field).to_be_focused()
@@ -338,7 +338,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     expect(field).to_have_js_property("value", next_words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     rendered(page)
@@ -361,7 +361,7 @@ def opened_by_a_click(browser, serve, threads):
         "kind": "comment",
         "author": "user",
         "revision": 1,
-        "anchor": {"section": "bracket"},
+        "anchor": {"element": "bracket"},
     }
     said = ("First words.", "Second words.", "Third words.")[:threads]
     page = open_page(
@@ -390,7 +390,7 @@ def test_the_caret_an_opening_places_begins_no_reply(browser, serve, threads):
     page, card, _box, roots = opened_by_a_click(browser, serve, threads)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
     told(page)
     if threads == 1:
@@ -423,7 +423,7 @@ def test_the_user_s_own_act_in_an_opened_box_begins_their_reply(browser, serve, 
     expect(box).to_be_focused()
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
     told(page)
     rendered(page)
@@ -445,13 +445,13 @@ def test_a_tab_within_an_empty_reply_begins_no_reply(browser, serve):
     expect(box).to_be_focused()
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
     told(page)
     expect(card).to_be_hidden()
 
 
-def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
+def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_resolution(
     browser, serve
 ):
     """The empty box a click's opening leaves the caret in counts as written in once the
@@ -473,7 +473,7 @@ def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
     expect(field).to_have_js_property("value", words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     rendered(page)
@@ -489,7 +489,7 @@ def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
 def test_reply_editing_and_saved_words_have_separate_resolution_lifetimes(
     browser, serve, surface, resolution
 ):
-    """Only an external settlement interrupting active editing retains the editor.
+    """Only an external resolution interrupting active editing retains the editor.
 
     Deliberate Resolve and reload close it. Every path preserves the words, which the
     panel's reply box shows in the resolved thread and keeps through Reopen, while an
@@ -515,7 +515,7 @@ def test_reply_editing_and_saved_words_have_separate_resolution_lifetimes(
                 "kind": "resolve",
                 "author": "agent",
                 "agent": "Codex",
-                "parent": root,
+                "thread": root,
             },
         )
         told(page)
@@ -571,7 +571,7 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
     write(field, words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     if continuation == "clear":
@@ -648,7 +648,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -663,7 +663,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
     write(inline.locator("leaf-text"), words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     page.keyboard.press("Tab")
@@ -701,7 +701,7 @@ def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -747,7 +747,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -767,7 +767,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
     if resolved:
         events_model.append_event(
             serve.page_dir,
-            {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+            {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
         )
         told(page)
     page.keyboard.press("Tab")
@@ -822,7 +822,7 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
             "revision": 1,
             "text": "What about this return value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -889,7 +889,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -908,7 +908,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     page.keyboard.press("ArrowRight")
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     page.keyboard.press("Tab")

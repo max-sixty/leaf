@@ -172,7 +172,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
             "author": "agent",
             "agent": "Claude",
             "session": "s1",
-            "parent": wrote[1]["id"],
+            "thread": wrote[1]["id"],
         },
     )
     question = asked()
@@ -200,7 +200,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     ][0]
     question = f"message:{first['id']}"
     append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": first["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": first["id"]}
     )
     hook(capsys, "PostToolBatch")
 
@@ -297,7 +297,7 @@ def test_an_ask_quoting_a_sentence_round_a_gloss_from_the_fork_s_text_places(
     answer = json.loads(reply(page, "How static is it"))
     answer["asks"][0]["passage"] = lines[at - 1]
     [record] = take_answer("s1", json.dumps(answer), question["basis"])["wrote"]
-    assert record["anchor"]["section"] == "scope"
+    assert record["anchor"]["element"] == "scope"
     assert "Leaf's reading of the page's files finds" not in hook(
         capsys, "PostToolBatch"
     )
@@ -412,7 +412,7 @@ def test_a_question_asked_again_with_listable_answers_is_a_choice_in_its_thread(
         },
     )
     append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": first["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": first["id"]}
     )
     hook(capsys, "PostToolBatch")
     question = f"message:{first['id']}"
@@ -423,7 +423,7 @@ def test_a_question_asked_again_with_listable_answers_is_a_choice_in_its_thread(
     )["wrote"]
     assert (again["kind"], again["parent"]) == ("reply", first["id"])
     assert "obligation" not in again
-    state = cmd_page_state(claimed, include_settled=True)
+    state = cmd_page_state(claimed, include_finished=True)
     assert {t["id"]: t["resolved"] for t in state["threads"]}[first["id"]] is None
     records = {o["message"]: o for o in state["obligations"]}
     assert records[first["id"]]["answered"]
@@ -511,7 +511,7 @@ def test_a_choice_the_user_closed_is_asked_again_in_its_thread(claimed, capsys, 
         "s1", reply(page, "LRU or TTL", choice=caches()), asked()["basis"]
     )["wrote"]
     append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": first["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": first["id"]}
     )
     hook(capsys, "PostToolBatch")
     basis = asked()
@@ -554,7 +554,7 @@ def test_a_closed_choice_asked_again_with_html_leaf_refuses_is_handed_to_the_age
         "s1", reply(page, "LRU or TTL", choice=caches()), asked()["basis"]
     )["wrote"]
     append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": first["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": first["id"]}
     )
     hook(capsys, "PostToolBatch")
     answer = reply(page, "LRU or TTL", again=f"message:{first['id']}", choice=caches())

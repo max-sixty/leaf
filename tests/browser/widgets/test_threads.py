@@ -137,7 +137,7 @@ def test_a_drag_across_an_obligation_in_a_reply_is_not_a_passage_of_the_page(
 ):
     """A selection made in the panel is not the page's words, whatever it looks like.
 
-    `leaf thread create --section` refuses to anchor on a widget an agent sent, and it is the
+    `leaf thread create --element` refuses to anchor on a widget an agent sent, and it is the
     reading that is supposed to promise less than the browser's. A browser offering the
     💬 over a question in a reply would write an anchor onto that widget's own id into
     an append-only log — naming a section no version holds, so it could never paint and
@@ -231,7 +231,7 @@ def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
             "author": "user",
             "revision": 1,
             "text": "Which store?",
-            **({"anchor": {"section": "intro"}} if reader == "card" else {}),
+            **({"anchor": {"element": "intro"}} if reader == "card" else {}),
         },
     )
     append_carried_log_record(
@@ -301,7 +301,7 @@ def test_a_thread_seated_in_a_widget_is_not_a_change_to_the_document(browser, se
             "author": "user",
             "revision": 1,
             "text": "Does the tray fit the north bracket?",
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
         },
     )
     append_carried_log_record(
@@ -360,7 +360,7 @@ def test_an_agent_message_edit_updates_the_panel_and_its_inline_thread(browser, 
             "session": "worker-1",
             "revision": 1,
             "text": "The north bracket fit.",
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
         },
     )
     page = open_page(browser, url)
@@ -470,7 +470,7 @@ def thread_on_a_sent_widget(serve):
             "author": "user",
             "revision": 1,
             "text": "Redis, and say why in the patch.",
-            "anchor": {"section": "ps-decision-region"},
+            "anchor": {"element": "ps-decision-region"},
         },
     )
     return url
@@ -558,7 +558,7 @@ def test_a_thread_on_a_widget_an_agent_sent_stands_in_its_message(
             "author": "user",
             "revision": 1,
             "text": "This bit, whatever it was.",
-            "anchor": {"section": "ps-decision-region", "detached": True},
+            "anchor": {"element": "ps-decision-region", "detached": True},
         },
     )
     page = open_page(browser, url)

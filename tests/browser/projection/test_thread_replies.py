@@ -723,7 +723,7 @@ def test_closing_a_thread_withdraws_the_obligation_in_it(browser, serve):
     expect_obligations_answered(page, "0/1")
 
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "agent", "parent": "c-which"}
+        serve.page_dir, {"kind": "resolve", "author": "agent", "thread": "c-which"}
     )
     told(page)
     expect_on_me(page, 0)

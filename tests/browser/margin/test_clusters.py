@@ -51,7 +51,7 @@ COMMENT_ON_SECOND_SUGGESTION = {
     "author": "agent",
     "revision": 1,
     "text": "This one can wait for the autumn order.",
-    "anchor": {"section": "sug-thistle"},
+    "anchor": {"element": "sug-thistle"},
 }
 
 
@@ -271,7 +271,7 @@ def test_a_decided_suggestions_pin_stays_put_when_news_arrives_elsewhere(
                 "author": "agent",
                 "revision": 1,
                 "text": text,
-                "anchor": {"section": "crowded-line"},
+                "anchor": {"element": "crowded-line"},
             },
         )
         told(page)
@@ -796,7 +796,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     with sending(page, "the 👍 reaction"):
         reactions.get_by_role("button", name="👍", exact=True).click()
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert sent["emoji"] == "👍" and sent["anchor"] == {"section": "sug-refill"}
+    assert sent["emoji"] == "👍" and sent["anchor"] == {"element": "sug-refill"}
 
 
 def test_escape_from_reactions_raised_over_open_options_returns_to_the_option(
@@ -1138,7 +1138,7 @@ def test_margin_entry_order_and_page_map_actions_are_stable_at_both_widths(
 def test_a_reading_marker_remains_visible_beside_offered_actions(browser, serve):
     """Expanding offered actions keeps the target's thread marker reachable."""
     url = serve(PANEL_PAGE)
-    panel_comment(serve.page_dir, "Keep this thread visible.", {"section": "how-cap"})
+    panel_comment(serve.page_dir, "Keep this thread visible.", {"element": "how-cap"})
     page = open_page(browser, url)
     page.evaluate(
         """async () => {

@@ -1620,7 +1620,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     assert row("answered").bounding_box()["height"] == height
 
     # A comment on the open question hands it to the agent until a reply.
-    panel_comment(serve.page_dir, "Why only two routes?", {"section": "sent-ask"})
+    panel_comment(serve.page_dir, "Why only two routes?", {"element": "sent-ask"})
     status("sent", "waiting")
     expect(answer("sent")).to_have_text("")
     expect(row("sent")).to_have_accessible_name("Sent")
@@ -1871,7 +1871,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "p-ask"},
+            "anchor": {"element": "p-ask"},
             "obligation": True,
             "text": "Does Friday work?",
         },
@@ -1881,7 +1881,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "p-plus"},
+            "anchor": {"element": "p-plus"},
             "obligation": True,
             "text": "Confirm the rollback step too?",
         },
@@ -1891,7 +1891,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "p-fyi"},
+            "anchor": {"element": "p-fyi"},
             "text": "FYI: benchmarks are green.",
         },
     ]

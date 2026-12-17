@@ -106,7 +106,7 @@ def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str 
             thread = build_threads(events, {}).get(thread_names(events)[value])
             # The agent's resolve answers for its thread, whatever the user closed
             # after it; the user's settles nothing the agent owes
-            # (`events.owed_turns`).
+            # (`events.owed_updates`).
             resolution = thread["answered_by"] if thread else None
             if resolution is not None and (
                 resolution["kind"],

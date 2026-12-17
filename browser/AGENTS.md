@@ -90,7 +90,7 @@ header lists what it credits.
 - **Place a box's controls on the edge the box keeps fixed as its content changes**, or
   keep the box's size fixed while those controls act; each box's header specifies that
   edge (`panel/floating-panel.js`, **Opened**;
-  `annotations/annotation-overlay/thread-preview.js`). When siblings in a bounded box
+  `annotations/annotation-overlay/margin-card.js`). When siblings in a bounded box
   share height, cap the outer box so one sibling's growth trades space with the other
   instead of moving the box's opposite edge.
 - **Incoming thread updates move visible content only in the thread the user is in.**
@@ -128,7 +128,7 @@ header lists what it credits.
   room, and sending and later growth never scroll the page to make room. Only a freshly
   opened card scrolls, to open clear of its target, and a field in flow, to keep its
   controls in view (`records/thread/reply-landing.js`). Owners:
-  `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
+  `annotations/annotation-overlay/comment-placement.js` and `margin-card.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
   body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root on
   the parsed `<body>`, drawing the page and, last, `.lf-chrome`, and writing the

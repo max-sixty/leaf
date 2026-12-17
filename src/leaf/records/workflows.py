@@ -18,8 +18,8 @@ settled, and emits two readings of them, each the one home of its facts:
     stamping settles an owed page action.
 
   Every consumer that holds the agent to something — delivery, `page state`, activity
-  counts, the Stop hook, `leaf page close`, the On lists and thread attention — reads
-  these records rather than deciding again. `activity.turn_obligations` decides how long
+  counts, the Stop hook, `leaf page close`, the On lists and each thread's `leading`
+  record — reads these records rather than deciding again. `activity.turn_obligations` decides how long
   an owed update holds the agent's turn.
 
 - A **workflow** for each unsettled update: its delivery, the evidence of how far it
@@ -35,7 +35,7 @@ settled, and emits two readings of them, each the one home of its facts:
 A record exists only for an update an operation names: the newest input the agent owes
 an answer in a thread, the newest unsettled owed page action on a widget, an
 update a harness handed back, and every input a reply answered. A thread's waiting
-inputs are the user's turns there (`events.owed_turns`) and the user's newest owed
+inputs are the user's turns there (`events.owed_updates`) and the user's newest owed
 action on each unit of a widget a message there sent, such as a message and a pick after
 it. They wait side by side in the thread's history (`events.settle`) and owe one reply,
 since two would say the same thing twice. That reply is addressed to the newest and
@@ -52,7 +52,7 @@ that thread or a resolution after it. A settled page action leaves the inventory
 widget's own record carries its ending. A turn or an owed
 action the user's resolve closed over keeps its record and its workflow, since that
 resolve settles nothing the agent owes; a closing that answers for the thread, such as
-the agent's own resolve, leaves none (`events.owed_turns`). An update handed back waits
+the agent's own resolve, leaves none (`events.owed_updates`). An update handed back waits
 on the user, so closing the thread over it retires it.
 
 Whether an update needs delivering is decided apart from its workflow. Admission

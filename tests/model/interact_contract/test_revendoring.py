@@ -180,7 +180,7 @@ def test_init_allows_to_orphan_a_logged_visual_anchor(page_dir):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "flow", "visual": "node:A"},
+            "anchor": {"element": "flow", "part": "node:A"},
             "text": "keep this target",
         },
     )

@@ -33,7 +33,7 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
             "revision": 1,
             "kind": "comment",
             "author": "user",
-            "anchor": {"section": "policy"},
+            "anchor": {"element": "policy"},
             "text": "First incoming update",
         },
     )
@@ -83,7 +83,7 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
     # An existing row changing shape is news too, even with no newly added row.
     before = line.bounding_box()
     resolution = append_command(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": first["id"]}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": first["id"]}
     )
     told(page)
     control.click()

@@ -450,7 +450,7 @@ def test_a_written_anchor_keeps_its_copy_when_the_page_grows_another(browser, se
             "--title",
             "Version stamp",
             # Both copies stand in this section, so only the neighbours tell them apart.
-            "--section",
+            "--element",
             "twin",
             "--quote",
             "The version stamp never lands",
@@ -594,7 +594,7 @@ def test_a_failed_agent_root_restores_the_focused_first_message_composer(
                 "author": "agent",
                 "agent": "Codex",
                 "revision": 1,
-                "anchor": {"section": "proposal"},
+                "anchor": {"element": "proposal"},
                 "text": "candidate root",
             },
         )
@@ -638,7 +638,7 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "proposal"},
+            "anchor": {"element": "proposal"},
             "text": "keep discussing this",
         },
     )
@@ -669,7 +669,7 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
     ) as fault:
         append_carried_log_record(
             serve.page_dir,
-            {"kind": "resolve", "author": "agent", "parent": root["id"]},
+            {"kind": "resolve", "author": "agent", "thread": root["id"]},
         )
     page.lf_errors.remove(console_finding(fault.value))
 
@@ -737,7 +737,7 @@ def test_failed_resolve_candidate_restores_focused_reply(browser, serve):
     ) as fault:
         append_carried_log_record(
             page_dir,
-            {"kind": "resolve", "author": "agent", "parent": root["id"]},
+            {"kind": "resolve", "author": "agent", "thread": root["id"]},
         )
 
     page.lf_errors.remove(console_finding(fault.value))
@@ -997,7 +997,7 @@ def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, se
             "author": "user",
             "revision": 1,
             "text": "Swap this with the next block.",
-            "anchor": {"section": "lp-k-checks"},
+            "anchor": {"element": "lp-k-checks"},
         },
     )
     page = open_page(browser, url)
@@ -1298,7 +1298,7 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
             "author": "user",
             "revision": 1,
             "text": "Keep the focus visible.",
-            "anchor": {"section": "flow"},
+            "anchor": {"element": "flow"},
         },
     )
     page = open_page(browser, url)

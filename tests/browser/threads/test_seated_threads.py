@@ -112,12 +112,12 @@ def test_a_widget_seats_the_thread_about_itself_and_none_inside_it(browser, serv
             },
         )["id"]
 
-    own = comment({"section": "jobs"}, "About the whole task.")
+    own = comment({"element": "jobs"}, "About the whole task.")
     passage = comment(
-        {"section": "jobs", "quote": "The mounts came down in January."},
+        {"element": "jobs", "quote": "The mounts came down in January."},
         "About these words.",
     )
-    unseated = comment({"section": "quiet"}, "About a task that seats nothing.")
+    unseated = comment({"element": "quiet"}, "About a task that seats nothing.")
     page = open_page(browser, url)
     resized(page, 1440, 900)
     seat = page.locator("#jobs .lf-test-threads")
@@ -163,7 +163,7 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
             "revision": 1,
             "text": "Keep this check beside the changed line.",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -191,7 +191,7 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
     before = after.bounding_box()
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     notice = thread.get_by_role("button", name="1 new", exact=True)
@@ -338,10 +338,10 @@ def test_an_agent_settling_a_diff_thread_above_the_screen_moves_nothing_below(
     )
     rendered(page)
     before = read.bounding_box()["y"]
-    for kind, opened in [("resolve", False), ("unresolve", True)]:
+    for kind, opened in [("resolve", False), ("reopen", True)]:
         append_carried_log_record(
             serve.page_dir,
-            {"kind": kind, "author": "agent", "agent": "Codex", "parent": root},
+            {"kind": kind, "author": "agent", "agent": "Codex", "thread": root},
         )
         told(page)
         rendered(page)
@@ -459,14 +459,14 @@ def seated_thread(
         )
         page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
         anchor = {
-            "section": "patch",
+            "element": "patch",
             "datum": line,
             "source": "review-patch",
             "value": patch_value(serve.page_dir, "review-patch", line),
         }
     else:
         url, host = seated_page(serve, kind)
-        anchor = {"section": host[1:]}
+        anchor = {"element": host[1:]}
     root = append_carried_log_record(
         serve.page_dir,
         {
@@ -605,7 +605,7 @@ def test_an_edit_above_the_paragraph_read_holds_it_with_the_reply_box_scrolled_a
             "author": "user",
             "revision": 1,
             "text": "Opening remark.\n\n" + second,
-            "anchor": {"section": host[1:]},
+            "anchor": {"element": host[1:]},
         },
     )["id"]
     for n in range(8):
@@ -847,7 +847,7 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
     if resolved:
         append_carried_log_record(
             serve.page_dir,
-            {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+            {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
         )
         told(page)
         expect(box).to_be_focused()
@@ -1017,7 +1017,7 @@ def test_a_patch_taking_two_replies_off_the_diff_keeps_the_user_in_the_one_they_
             "revision": 1,
             "text": "Second remark.",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": line,
                 "source": "review-patch",
                 "value": patch_value(serve.page_dir, "review-patch", line),
@@ -1107,7 +1107,7 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     })"""
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     page_data_model.cmd_data_set(
@@ -1360,7 +1360,7 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
     """A page seat retains its native editor, words and caret through settlement."""
     if kind == "margin":
         url = serve(OBLIGATION_PAGE)
-        root = panel_comment(serve.page_dir, "Keep discussing", {"section": "bracket"})
+        root = panel_comment(serve.page_dir, "Keep discussing", {"element": "bracket"})
     else:
         url, root = seated_thread(serve, kind, 2)
     page = open_page(browser, url)
@@ -1376,7 +1376,7 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
     box.evaluate("box => box.setSelectionRange(4, 4)")
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     rendered(page)
@@ -1446,7 +1446,7 @@ def test_an_agent_resolving_the_thread_the_user_is_on_waits_behind_its_notice(
     expect(thread).to_be_focused()
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     notice = thread.get_by_role("button", name="1 new", exact=True)
@@ -1489,7 +1489,7 @@ def test_a_resolution_folding_the_thread_a_user_scrolled_away_from_leaves_them_r
     before = page.evaluate("() => document.scrollingElement.scrollTop")
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     expect(thread).to_be_hidden()
@@ -2044,7 +2044,7 @@ def test_a_reply_written_in_a_widget_that_fails_stays_where_the_user_can_send_it
             "revision": 1,
             "text": "Does this case cover the return route?",
             "anchor": {
-                "section": "review",
+                "element": "review",
                 "datum": first["id"],
                 "source": "run",
                 "identity": first["id"],

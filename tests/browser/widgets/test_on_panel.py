@@ -622,7 +622,7 @@ ORDERED_PAGE = leaf_page(
 
 def ask_in_thread(page_dir, section, question):
     """A question the agent asks the user in a thread of its own on `section`, as
-    `leaf thread create --section --obligation` does."""
+    `leaf thread create --element --obligation` does."""
     append_carried_log_record(
         page_dir,
         {
@@ -630,7 +630,7 @@ def ask_in_thread(page_dir, section, question):
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": section},
+            "anchor": {"element": section},
             "text": question,
             "obligation": True,
         },
@@ -1357,7 +1357,7 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
             "agent": "Claude",
             "revision": 1,
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -1415,7 +1415,7 @@ def test_a_thread_choice_s_card_shows_the_choice_once_as_its_thread_opens_and_cl
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "anchor": {"section": "risk"},
+            "anchor": {"element": "risk"},
             "text": "Ship on Friday?\n\n"
             '<lf-options id="ship">'
             '<lf-option id="ship-friday" label="Ship Friday"><strong>Ship Friday</strong></lf-option>'
@@ -1484,7 +1484,7 @@ def thread_about_the_timeline(d):
             "author": "user",
             "revision": 1,
             "text": "These need previews.",
-            "anchor": {"section": "timeline-ask"},
+            "anchor": {"element": "timeline-ask"},
         },
     )["id"]
     reply = append_carried_log_record(
@@ -1587,7 +1587,7 @@ def test_an_answer_about_two_decisions_stays_on_the_card_that_carried_it(
             "author": "user",
             "revision": 1,
             "text": "Both need previews.",
-            "anchor": {"section": "both-outer"},
+            "anchor": {"element": "both-outer"},
         },
     )["id"]
     append_carried_log_record(
@@ -1628,7 +1628,7 @@ def test_a_carried_answer_the_agent_ends_stays_on_its_card_not_in_done(browser, 
     told(page)
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Claude", "parent": reply},
+        {"kind": "resolve", "author": "agent", "agent": "Claude", "thread": reply},
     )
     told(page)
     expect(view.locator(".lf-fp-asked")).to_have_count(1)

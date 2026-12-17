@@ -95,7 +95,7 @@ def test_a_walked_thread_leaves_through_what_holds_it(browser, serve):
     asked = panel_comment(
         serve.page_dir,
         "Is this the passage you meant?",
-        {"section": "p2", "quote": "neighbouring block"},
+        {"element": "p2", "quote": "neighbouring block"},
         "agent",
     )
     page = open_page(browser, url)
@@ -188,7 +188,7 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     panel_comment(
         serve.page_dir,
         "Is this the passage you meant?",
-        {"section": "p2", "quote": "neighbouring block"},
+        {"element": "p2", "quote": "neighbouring block"},
         "agent",
     )
     page = open_page(browser, url)
@@ -220,11 +220,11 @@ def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, s
     the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in On Me
     goes on to the next thread rather than back into it."""
     url = serve(SEATED_THEN_BLOCK)
-    seated = panel_comment(serve.page_dir, "On the task", {"section": "jobs"}, "agent")
+    seated = panel_comment(serve.page_dir, "On the task", {"element": "jobs"}, "agent")
     after = panel_comment(
         serve.page_dir,
         "On the block",
-        {"section": "p2", "quote": "neighbouring block"},
+        {"element": "p2", "quote": "neighbouring block"},
         "agent",
     )
     page = open_page(browser, url)
@@ -1680,7 +1680,7 @@ def test_an_offline_walk_says_its_list_cannot_be_had(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": "Walk to me.",
-                "anchor": {"section": "said"},
+                "anchor": {"element": "said"},
             }
         ],
     )
@@ -1789,7 +1789,7 @@ def test_enter_and_space_at_a_margin_marker_scrolled_away_press_nothing(
                     "author": "user",
                     "revision": 1,
                     "text": "Worth a second look.",
-                    "anchor": {"section": "noted"},
+                    "anchor": {"element": "noted"},
                 }
             ],
         ),

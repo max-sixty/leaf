@@ -591,7 +591,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
             "author": "user",
             "revision": 1,
             "text": "Should we keep this?",
-            "anchor": {"section": "asking"},
+            "anchor": {"element": "asking"},
         },
         {
             "kind": "reply",
@@ -619,7 +619,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
             "author": "user",
             "revision": 1,
             "text": "Note the fix.",
-            "anchor": {"section": "fyi"},
+            "anchor": {"element": "fyi"},
         },
         {
             "kind": "reply",
@@ -637,7 +637,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
             "author": "user",
             "revision": 1,
             "text": "Check the logs.",
-            "anchor": {"section": "working"},
+            "anchor": {"element": "working"},
         },
         {
             "kind": "reply",
@@ -731,7 +731,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
             "agent": "Claude",
             "revision": 1,
             "text": "FYI note on the same paragraph.",
-            "anchor": {"section": "asking"},
+            "anchor": {"element": "asking"},
         },
     )
     told(page)
@@ -759,7 +759,7 @@ def test_a_thread_an_open_to_do_holds_says_so_beside_the_page(browser, serve):
     comment = {
         **COMMENT_ON_OBLIGATION,
         "text": "Can **these** share one visit?",
-        "anchor": {"section": "bracket"},
+        "anchor": {"element": "bracket"},
     }
     source = OBLIGATION_PAGE.replace(
         '<h1 id="h">Three jobs</h1>',
@@ -977,7 +977,7 @@ def test_a_reaction_s_thread_keeps_an_unided_selected_blocks_visual_coordinate(
         reactions.locator('.lf-react[data-lf-emoji="👍"]').click()
     expect(bar).to_be_hidden()
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert sent["anchor"]["section"] == "s-how" and sent["anchor"]["quote"]
+    assert sent["anchor"]["element"] == "s-how" and sent["anchor"]["quote"]
     receipt = page.locator(".lf-margin-cluster").filter(
         has=page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
     )

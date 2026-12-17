@@ -17,10 +17,10 @@ so an id is not a global identifier. Each kind's record schema is `$events.kinds
 | <a id="kind-seen"></a>`seen`                 | user          | `POST /api/event`                                                                                                                                         | `revision`                                                                                                                                                                                                                                                                                                                                               | records the newest live revision a tab showed the user, as they leave; bookkeeping ("Read state")                                                                                                                                      |
 | <a id="kind-thread_title"></a>`thread_title` | agent         | `leaf thread edit --title`, or Leaf's own title request (`thread_titles.py`)                                                                              | `thread`, `title`                                                                                                                                                                                                                                                                                                                                        | names a thread; the latest title wins                                                                                                                                                                                                  |
 | <a id="kind-activation"></a>`activation`     | page          | revision activation                                                                                                                                       | `revision`, `activation`, `replaced`, `restated`                                                                                                                                                                                                                                                                                                         | a revision a read activated after another went live here, before the reanchors it caused                                                                                                                                               |
-| <a id="kind-reanchor"></a>`reanchor`         | page          | revision activation                                                                                                                                       | `thread`, `revision`, `anchor: {section} or null`                                                                                                                                                                                                                                                                                                        | moves an open thread whose passage or visual part no longer resolves to its surviving section, or detaches it, adding no message ("Anchors")                                                                                           |
+| <a id="kind-reanchor"></a>`reanchor`         | page          | revision activation                                                                                                                                       | `thread`, `revision`, `anchor: {element} or null`                                                                                                                                                                                                                                                                                                        | moves an open thread whose passage or visual part no longer resolves to its surviving section, or detaches it, adding no message ("Anchors")                                                                                           |
 | <a id="kind-summary"></a>`summary`           | agent         | `leaf thread summarize`                                                                                                                                   | `thread`, `from`, `through`, `text`; optional `label`                                                                                                                                                                                                                                                                                                    | folds a contiguous range of a thread under optional Markdown; the originals stay revealable                                                                                                                                            |
-| <a id="kind-resolve"></a>`resolve`           | user or agent | `POST /api/event`, `leaf thread resolve`, or `leaf thread reply --resolve`                                                                                | `parent`                                                                                                                                                                                                                                                                                                                                                 | closes a thread                                                                                                                                                                                                                        |
-| <a id="kind-unresolve"></a>`unresolve`       | user or agent | `POST /api/event`, `leaf thread reopen`                                                                                                                   | `parent`                                                                                                                                                                                                                                                                                                                                                 | reopens a resolved thread                                                                                                                                                                                                              |
+| <a id="kind-resolve"></a>`resolve`           | user or agent | `POST /api/event`, `leaf thread resolve`, or `leaf thread reply --resolve`                                                                                | `thread`                                                                                                                                                                                                                                                                                                                                                 | resolves a thread                                                                                                                                                                                                                      |
+| <a id="kind-reopen"></a>`reopen`             | user or agent | `POST /api/event`, `leaf thread reopen`                                                                                                                   | `thread`                                                                                                                                                                                                                                                                                                                                                 | reopens a resolved thread                                                                                                                                                                                                              |
 | <a id="kind-action"></a>`action`             | user          | `POST /api/event` from a widget                                                                                                                           | `widget`, `verb`, `detail`, `answered`; server-stamped `meaning`                                                                                                                                                                                                                                                                                         | changes the document through the widget ("Admission")                                                                                                                                                                                  |
 | <a id="kind-report"></a>`report`             | agent         | `leaf page report`                                                                                                                                        | `widget`, `verb`, `detail`; server-stamped `meaning` (as for `action`, under a verb (`verbs`) declaring `writer: "agent"`)                                                                                                                                                                                                                               | provisional widget state, in force until a stamped version settles it                                                                                                                                                                  |
 | <a id="kind-pickup"></a>`pickup`             | page          | the delivery transport, or a harness's failure answer                                                                                                     | `events`, `phase` (`queued`, `opened` or `failed`), `session`, `turn`; `failure` (when `failed`); `refs`, the `answer.ref` its delivery gave each input owed an answer                                                                                                                                                                                   | the named inputs reached the Codex queue, entered an exact agent turn or the wake that follows it, or were given up with no answer coming; idempotent per event, phase, session and turn; never a `start` (`delivery.py`)              |
@@ -37,20 +37,20 @@ so an id is not a global identifier. Each kind's record schema is `$events.kinds
 
 ## Anchors
 
-An `anchor` identifies a passage by `section` and `quote`, along with `prefix` and
+An `anchor` identifies a passage by `element` and `quote`, along with `prefix` and
 `suffix` (the neighbouring words that distinguish identical passages). From a user's
 selection, the browser writes both `prefix` and `suffix` (using an empty string when the
 passage meets a fence, a reading ownership boundary such as a widget or native input).
-`leaf thread create` and reply commands that move a thread write the agent's `section`
+`leaf thread create` and reply commands that move a thread write the agent's `element`
 and `quote`: when Leaf's file reading finds the quote once, they also fill in both sides
 from that match; otherwise they omit both sides. An omitted side imposes no constraint,
 so the quote resolves only when it appears once. If an anchor's quote doesn't match
-uniquely, the page attaches the thread to its section, or leaves it unanchored if it has
-no section (`validation.md`, "Passages").
+uniquely, the page attaches the thread to its element, or shows it in Threads if it has
+no element (`validation.md`, "Passages").
 
 Anchors on something other than a unique authored passage use these fields:
 
-- **Projected data**: `datum` names the rendering key within its section, with `prefix`
+- **Projected data**: `datum` names the rendering key within its element, with `prefix`
   and `suffix` taken from the datum's own words, plus `source` when the projection names
   an external input (`inputs`).
   - A datum with an `identity` (a subject the emitter knows persists across source
@@ -60,38 +60,38 @@ Anchors on something other than a unique authored passage use these fields:
     (computed by its widget; stored unread by the server). The page marks the comment as
     referring to earlier data when the datum at that key shows a different value.
   - An anchor naming neither `source_revision` nor `value` follows its key.
-  - Admission checks that the section binds `source` and accepts an older revision (which
+  - Admission checks that the element binds `source` and accepts an older revision (which
     means the source moved on, not that this value was replaced).
 - **Multi-datum selections (`from` and `datum`):** A selection spanning from one datum
   into a later one that the widget drew from the same value (such as dragging across diff
   lines) sets `from` to the starting datum, `datum` to the ending datum, `prefix` from
   the first datum's words, and `suffix` from the last's.
-- **Visual and design targets (`visual`, `part`):** `visual` names a declared part of a
-  picture, and `part` names the control or region a design comment landed on. `part` is
-  an accessible name rather than an element identity: an authored id or a unique quote
-  locates the comment exactly, otherwise its section is only a description. A native
-  input's editable value never becomes a `part` or a quote.
+- **Visual parts and design targets (`part`, `name`):** `part` names a declared part of
+  a picture, and `name` is the accessible name of the control, region or picture a design
+  comment landed on. `name` is a description rather than an identity: an authored id or a
+  unique quote locates the comment exactly, otherwise its element is all it names. A
+  native input's editable value never becomes a `name` or a quote.
 - **Ambiguous selections (`detached: true`):** When surrounding context cannot distinguish
   which of several identical passages was selected, the anchor sets `detached: true`,
   preserving the quoted words without claiming a location.
 
-When a comment or reply anchor names a section with no datum, admission writes `element`:
-the section element's tag, name, and truncated text as read on the revision the message
-was made on. A thread about that element — or moved onto it after a revision rewrote its
+When a comment or reply anchor names an element with no datum, admission writes
+`element` beside the anchor: that element's tag, name, and truncated text as read on the
+revision the message was made on. A thread about that element — or moved onto it after a revision rewrote its
 quoted words — takes the element's name from that `element` record
 (`action_words.thread_element`), even if a later revision removes the element.
 
 When a revision removes an open thread's quoted passage or visual part, revision
 activation appends a `reanchor` event (`authored_checks.source_history.revision_reanchors`).
-An automatic reanchor never invents a new passage: it falls back to the surviving section
+An automatic reanchor never invents a new passage: it falls back to the surviving element
 or detaches the thread. Data updates don't create a revision and record no `reanchor`, so
 a thread on projected text keeps its anchor until a reply moves it. A reply may set a new
 passage; `events.build_threads` uses the latest reply transition or `reanchor` as the
 thread's current location. The opening comment always keeps its original anchor, naming
 the words or part the thread is about regardless of later moves.
 
-A comment written in the panel with nothing selected is about the whole page and has no
-anchor. With it, the browser sends `viewing`: the ids of the addressable elements around
+A comment written in the panel with nothing selected is a page comment: it is about the
+whole page and has no anchor. With it, the browser sends `viewing`: the ids of the addressable elements around
 the words and pictures visible on screen when the user sent the comment, in page order
 (`runtime/readings/reading-place.js`, `sectionsInView`), so on a page showing one section
 at a time the agent can tell which section "this one" meant. Page chrome with an
@@ -130,13 +130,13 @@ also carries two fields:
 
 ## Undo
 
-The user may withdraw a comment or reply (including reactions), resolve, unresolve,
+The user may withdraw a comment or reply (including reactions), resolve, reopen,
 action, or edit — the kinds marked `undoable` in `$events.kinds` — regardless of how far
 the agent has progressed with it. A withdrawn message is omitted from every reading
 unless a later message still in force or a to-do on the thread it opened depends on it;
 in that case, the message stays in place with no text and no mark, `withdrawn` records
 the undo and its original text or mark, and the browser draws it as **Deleted** so
-replies keep their context (`events.build_threads`). A withdrawn message is not a turn:
+replies keep their context (`events.build_threads`). A withdrawn message is not an update:
 the agent owes it no answer, it doesn't reopen a thread, and its edits ask for nothing,
 while an answer to it still settles earlier messages. The undo shortcut reaches a message
 only while it is the user's newest undoable event; to delete an older message, the user edits it
@@ -185,16 +185,16 @@ replies, revisions, and to-do endings (so a delivered cancellation remains input
 after the cancelled work ends). Reports, errors, every user message (including
 reactions), user edits, and render readings containing failures always set `attention`;
 agent messages, render advice (which rides along on the next delivery,
-`delivery.deliverable`), read marks, and closing or reopening an answered thread with no
+`delivery.deliverable`), read marks, and resolving or reopening an answered thread with no
 obligation don't set `attention`. An `undo` sets `attention` whenever the event it
 withdraws did — because the agent was notified of that event, it is notified of the
 withdrawal whether or not it has acted on it yet. `leaf wait`, delivery, pickup, the Stop
 guard, and the idle gate read `attention` through `transaction.requires_agent_attention`,
 and the pending count counts only user events.
 
-Either side can open or close a thread. Because a thread has served its purpose once the
-user has read it — and only the user knows when that is — the user ordinarily closes a
-thread; the panel and transcript indicate when the agent closed it.
+Either side can open or resolve a thread. Because a thread has served its purpose once the
+user has read it — and only the user knows when that is — the user ordinarily resolves a
+thread; the panel and transcript indicate when the agent resolved it.
 
 ## Admission
 
@@ -248,7 +248,7 @@ the event alone. Every `action` and `report` records:
   `awaits.value`) or transitions the obligation from open to answered. Holds the thread
   id from the widget's authored `resolves` attribute in the sending document, or `null`.
   When the deciding verb's `withdraws` outcome is chosen, the action declines the
-  proposal and doesn't close a thread.
+  proposal and doesn't resolve a thread.
 - **`creates`**: the tag of the child element added by a `creates` verb. That child is
   the action's unit, so it persists as long as the action stays in force, whether or not
   any revision contains it.
@@ -346,9 +346,9 @@ Every user message — text or reaction — reaches the agent and hands the agen
 must settle. A user's reaction also answers earlier agent questions in its thread, just
 like a text reply. When a reaction or brief acknowledgment needs no visible reply (such
 as a 👍 on the agent's answer), the agent settles it quietly with
-`leaf thread reply <ref> --no-reply` (`no_reply: true`), which settles the turn in
+`leaf thread reply <ref> --no-reply` (`no_reply: true`), which settles the update in
 `thread["turns"]` without adding a message to `thread["msgs"]`, marking the thread
-unread, or reopening a closed thread. An agent's reaction answers the user's turn just
+unread, or reopening a resolved thread. An agent's reaction answers the user's update just
 like a text reply. Admission accepts any single emoji matching the record schema's
 `emoji` pattern; the layer's `$reactions` lists the quick-pick emoji offered in the
 browser, held to the same pattern.
@@ -389,21 +389,21 @@ in the same transaction. The browser cannot write `todo`, `no_reply`, or `obliga
 Any user reply (text or reaction) hands the thread back to the agent ("Reactions").
 
 An agent reply records the delivery event it answers in `responds`; a proactive
-`leaf thread reply` omits `responds` and leaves any owed turn in that thread unanswered.
+`leaf thread reply` omits `responds` and leaves any owed update in that thread unanswered.
 A reply at a reference lands only while the named input is still the newest input in
 force in its thread (`thread.post_reply`), and it settles every waiting input up to that point
 in the thread — user messages and thread-widget actions alike (`events.settle`) — so an
 answer never settles input the agent hasn't seen. A reply targeting an already-answered
 input omits `responds`; if that earlier answer opened a to-do that is still open, the
 command prints its id for `leaf task status`. A substantive reply reopens a resolved
-thread without reopening questions that the resolve closed; failure answers, quiet
+thread without bringing back questions that the resolve ended; failure answers, quiet
 `no_reply` settlements, user reactions, and `unannounced` agent messages in a
-user-resolved thread (below) leave a resolved thread closed.
+user-resolved thread (below) leave a resolved thread resolved.
 
 A user's `resolve` takes a thread off their list and retires the questions the agent
-asked them there, without settling anything the agent owes: any unanswered user turn or
+asked them there, without settling anything the agent owes: any unanswered update or
 thread-widget answer stays owed, and the agent's reply lands in that thread
-(`events.owed_turns`). A thread that the user resolved reopens when either side sends `unresolve` (`leaf thread
+(`events.owed_updates`). A thread that the user resolved reopens when either side sends `reopen` (`leaf thread
 reopen` for the agent), when the user posts a substantive reply or edits a message there,
 or when the agent asks the user something there (in words or with a widget). Any other agent
 message in a user-resolved thread — including the result of promised work — is recorded
@@ -429,7 +429,7 @@ How user messages, resolves, and replies affect obligations in a thread:
 
 - **Widget obligations (state-answered):** While a thread is open, a user message sent
   after a thread widget's obligation hands that obligation to the agent (still open)
-  until the agent answers that turn (`obligations.thread_obligation_readings`). A thread
+  until the agent answers that update (`obligations.thread_obligation_readings`). A thread
   anchored on a page widget's obligation works the same way: commenting removes the
   obligation from the user's On Me list while the owed reply is on the agent's list, even
   if the user resolves the thread (`obligations.anchors_with_agent`). Once the agent
@@ -447,11 +447,11 @@ How user messages, resolves, and replies affect obligations in a thread:
   question ids via `--obligation message:<id>` still re-ask those questions).
 - **Resolving and reopening:** A `resolve` by either side ends every message question
   posted before it (which is how the agent retires a question the user answered
-  elsewhere). Reopening a thread with a reply doesn't bring those closed questions back.
-  An `unresolve` reopens the questions ended by resolves since the thread was last open —
-  except an agent's `unresolve` doesn't reopen questions that a user's `resolve` ended.
+  elsewhere). Reopening a thread with a reply doesn't bring those ended questions back.
+  A `reopen` brings back the questions ended by resolves since the thread was last open —
+  except an agent's `reopen` doesn't bring back questions that a user's `resolve` ended.
   Undoing a `resolve` also reopens the questions that `resolve` ended (`obligations`).
-- **Re-asking a closed question:** An agent reply whose `obligation` lists prior question
+- **Re-asking an ended question:** An agent reply whose `obligation` lists prior question
   ids (each using the id of the message that originally asked it) reopens each listed
   question regardless of how it ended. Each reopened question keeps its original id and
   words, attaches to the new reply, and stays open until the user's next message answers
@@ -485,12 +485,12 @@ are separate records; Leaf never creates a to-do from an obligation.
 - **Deleting via empty `edit`**: an `edit` with empty `text` deletes the message.
   Readings keep the message in place with empty `text` and `edited.was` holding the prior
   words, so replies to it keep their context; the browser draws it as **Deleted** and
-  offers no edit control. A user's deletion is a turn like any edit, and the agent's
+  offers no edit control. A user's deletion is an update like any edit, and the agent's
   answer says what the deletion changes. A message with a drawing keeps its drawing.
-- **Edit turns**: an agent's `edit` corrects its words and doesn't hand a turn to the
-  user. A user's `edit` is its own turn (`events.build_threads`, `edits`): it reopens
+- **Edits**: an agent's `edit` corrects its words and doesn't hand a turn to the
+  user. A user's `edit` is its own update (`events.build_threads`, `edits`): it reopens
   a resolved thread and is owed an answer naming the edit in `responds` and the rewritten
-  message as its parent. Only turn-ownership logic reads these edits; all other
+  message as its parent. Only the reading of owed updates reads these edits; all other
   readings read the messages (`events.exchange`).
 - **Thread titles**: a comment or reply's `title` names its thread atomically with the
   message, leaving any existing title unchanged. `thread_title` names or renames a thread
@@ -509,7 +509,7 @@ are separate records; Leaf never creates a to-do from an obligation.
   messages read.
 - **Progress messages (`ephemeral: true`)**: an agent `reply` with `ephemeral: true` is a
   progress message. It carries no `responds`, `todo`, markup, `failure`, or anchor
-  transition, and takes no part in turns, settlements, or reopening. Posted to an owed
+  transition, and takes no part in updates, settlements, or reopening. Posted to an owed
   update, it carries `start: {item}` alongside the reply's `turn`, so progress history
   and running work stay one fact (`todos.start_reading`). It is superseded by the agent's
   next message in that thread — or, if the user wrote in between, by the agent's next

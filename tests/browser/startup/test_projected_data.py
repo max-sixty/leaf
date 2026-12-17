@@ -97,7 +97,7 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     )
     assert comment["anchor"] == {
-        "section": "deployments",
+        "element": "deployments",
         "datum": "api",
         "quote": "Ready",
         "prefix": "",
@@ -540,7 +540,7 @@ export default defineWidget('lf-derived', Derived);
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     )
     assert comment["anchor"] == {
-        "section": "deployments",
+        "element": "deployments",
         "datum": "api",
         "quote": "Ready",
         "prefix": "",
@@ -688,7 +688,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     comment = next(
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     )
-    assert comment["anchor"]["section"] == "skill-source"
+    assert comment["anchor"]["element"] == "skill-source"
     assert comment["anchor"]["datum"] == "document"
 
     page_data_model.cmd_data_set(serve.page_dir, "leaf-skill", "Changed again.\n")
@@ -863,7 +863,7 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     # Its row in Threads says how long ago it was resolved.
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "user", "parent": "earlier", "ts": hour_ago},
+        {"kind": "resolve", "author": "user", "thread": "earlier", "ts": hour_ago},
     )
     page = open_page(browser, url)
     timestamp = thread_row(page, "earlier").locator("time")
@@ -1651,7 +1651,7 @@ def test_a_comment_on_a_whole_row_drawn_twice_is_saved_detached(request, serve, 
         page.keyboard.press("ControlOrMeta+Enter")
     comment = events_model.read_events(serve.page_dir)[-1]
     assert comment["anchor"] == {
-        "section": "revealing",
+        "element": "revealing",
         "datum": "dup",
         "quote": "First copy",
         "detached": True,

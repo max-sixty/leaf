@@ -91,7 +91,7 @@ def test_a_reply_refused_after_its_view_closed_says_where_its_words_wait(
     was sent from comes back to a box they can't see. The panel says so, that the draft
     is kept, and offers Resume writing."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Check the capacity.", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Check the capacity.", {"element": "how-cap"})
     page = open_page(browser, url)
     if surface == "margin":
         page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker').click()
@@ -140,13 +140,13 @@ def test_a_refused_reply_leaves_immediately_and_its_words_return_whole(
     Send (browser/AGENTS.md, "The page holds still under the user's aim")."""
     if surface == "margin":
         url = serve(PANEL_PAGE)
-        panel_comment(serve.page_dir, "Check the capacity.", {"section": "how-cap"})
+        panel_comment(serve.page_dir, "Check the capacity.", {"element": "how-cap"})
         page = open_page(browser, url)
         page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker').click()
         card = page.locator(".lf-margin-preview .lf-page-thread")
     else:
         url, host = seated_page(serve, "verdict")
-        panel_comment(serve.page_dir, "Check the capacity.", {"section": host[1:]})
+        panel_comment(serve.page_dir, "Check the capacity.", {"element": host[1:]})
         page = open_page(browser, url)
         card = page.locator(f"{host} {SEAT} > .lf-page-thread")
     page.emulate_media(reduced_motion="no-preference")
@@ -205,7 +205,7 @@ ON_IT = re.compile(r"^On it\b")
 def test_a_new_sent_message_does_not_hide_work_on_an_earlier_message(browser, serve):
     url = serve(PANEL_PAGE)
     record_claim(serve.page_dir)
-    root = panel_comment(serve.page_dir, "Check the capacity.", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Check the capacity.", {"element": "how-cap"})
     active = CliRunner().invoke(
         cli_model.cli,
         [
@@ -271,7 +271,7 @@ def long_seated_thread(serve):
             "author": "user",
             "revision": 1,
             "text": "Does the tray fit the north bracket?",
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
         },
     )["id"]
     return url, root
@@ -581,7 +581,7 @@ def test_a_thread_a_widget_starts_leaves_the_user_on_it(browser, serve):
                 "action": {
                     "kind": "start",
                     "text": "Why a queue?",
-                    "anchor": {"section": "how-store"},
+                    "anchor": {"element": "how-store"},
                 }
             },
         )
@@ -602,7 +602,7 @@ def test_a_thread_a_widget_starts_leaves_the_user_on_it(browser, serve):
     expect(view).to_be_focused()
     expect(view.locator(".lf-msg")).to_contain_text("Ship it?")
     comments = [
-        (event["text"], event.get("anchor", {}).get("section"))
+        (event["text"], event.get("anchor", {}).get("element"))
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]

@@ -79,11 +79,11 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     expect(page.get_by_role("dialog", name=re.compile("Thread for"))).to_be_visible()
     events = events_model.read_events(serve.page_dir)
     assert next(event for event in events if event["kind"] == "comment")["anchor"] == {
-        "section": "sort-film",
-        "visual": "moment:random:7:0",
+        "element": "sort-film",
+        "part": "moment:random:7:0",
     }
 
-    page.get_by_role("button", name="Dismiss thread view").click()
+    page.get_by_role("button", name="Close thread card").click()
     layout = page.evaluate(
         """async () => {
           const film = document.querySelector('#sort-film');
@@ -198,7 +198,7 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
             if thread["id"] in sample_threads
             and thread["anchor"] is None
             and thread["root"].get("anchor")
-            and thread["root"]["anchor"]["section"] not in page_ids
+            and thread["root"]["anchor"]["element"] not in page_ids
         }
         anchored = [
             thread["root"]
@@ -217,7 +217,7 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
         assert len(listed_threads(page)) == len(listed), (
             f"{example.stem}: Threads lists another number of threads than the log holds"
         )
-        open_targets = {event["anchor"]["section"] for event in anchored}
+        open_targets = {event["anchor"]["element"] for event in anchored}
         for thread in listed:
             if not thread["resolved"]:
                 continue
@@ -229,8 +229,8 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
             page.locator(".lf-fp-close").click()
             panel_settled(page, open=False)
             anchor = thread["anchor"]
-            if anchor and anchor["section"] not in open_targets:
-                item = page.locator(f'[data-lf-margin-for="{anchor["section"]}"]')
+            if anchor and anchor["element"] not in open_targets:
+                item = page.locator(f'[data-lf-margin-for="{anchor["element"]}"]')
                 expect(
                     item.locator(
                         '.lf-margin-marker[data-lf-kinds~="comment"], '
@@ -261,7 +261,7 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
         for event in anchored:
             if event in quoted:
                 continue
-            section = event["anchor"]["section"]
+            section = event["anchor"]["element"]
             holder = f"#{section}"
             if datum := event["anchor"].get("datum"):
                 holder += f" [data-lf-datum={json.dumps(datum)}]"

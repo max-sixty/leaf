@@ -21,7 +21,7 @@ import {
 import { threadReading, threadReadingAtom } from "./thread-card.js";
 import { ThreadCard } from "./card.js";
 import { messageReading,                     } from "./messages.js";
-import { threadAttention } from "./workflow.js";
+import { threadLeading } from "./workflow.js";
 import { ALONE, ThreadMessage } from "./transcript.js";
 import { REPLY_HINT } from "../../base/voice.js";
 import { ReplyBox } from "./reply-box.js";
@@ -576,7 +576,7 @@ export function createPrimaryReader(
     return messageReading(message, {
       agent,
       workflows: message.workflows,
-      userTurn: threadAttention(thread, agent)?.turn === "user",
+      userTurn: threadLeading(thread, agent)?.turn === "user",
     });
   };
   // A new part's view of the thread `item` nominates, in its box.
@@ -634,7 +634,7 @@ export function createPrimaryReader(
     nameDrawing(node, scopes.thread);
     declareThreadParts(node, {
       reply: () => replyOf(item.key),
-      settlement: () => null,
+      resolution: () => null,
       move: () => null,
       whole: (part) => part,
       controls: () => null,

@@ -36,4 +36,4 @@ exit: 1
 
 $ leaf thread resolve /page user-3
 exit: 0
-{"kind": "resolve", "parent": "user-3", "notes": []}
+{"kind": "resolve", "thread": "user-3", "notes": []}

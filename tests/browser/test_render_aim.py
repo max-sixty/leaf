@@ -1101,7 +1101,7 @@ def test_a_comment_on_a_whole_target_stands_by_the_row_it_was_pointed_at(
     with sending(page, "the comment on the whole section"):
         page.keyboard.press("Enter")
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert (sent["kind"], sent["anchor"]) == ("comment", {"section": "whole"})
+    assert (sent["kind"], sent["anchor"]) == ("comment", {"element": "whole"})
     rendered(page)
     at = page.evaluate(POINTED_ROW)
     assert abs(at["cluster"] - at["row"]) <= at["height"], (
@@ -1165,7 +1165,7 @@ def test_a_pointed_comment_keeps_the_rows_still_owed(browser, serve, case):
                 "author": "user",
                 "revision": 1,
                 "text": "The whole section first.",
-                "anchor": {"section": "whole"},
+                "anchor": {"element": "whole"},
             },
         )["id"]
         row = "#whole p >> nth=50"
@@ -1184,7 +1184,7 @@ def test_a_pointed_comment_keeps_the_rows_still_owed(browser, serve, case):
     write(open_compact_comment(page), "About this row.")
     with sending(page, "the pointed comment"):
         page.keyboard.press("Enter")
-    assert events_model.read_events(serve.page_dir)[-1]["anchor"] == {"section": target}
+    assert events_model.read_events(serve.page_dir)[-1]["anchor"] == {"element": target}
     page.keyboard.press("Escape")
     rendered(page)
     depth = pointed.evaluate(
@@ -1537,7 +1537,7 @@ def test_undoing_a_settle_brings_a_pointed_comment_back_to_its_row(browser, serv
             "author": "user",
             "revision": 1,
             "text": "Another thread, still open on the section.",
-            "anchor": {"section": "whole"},
+            "anchor": {"element": "whole"},
         },
     )
     page = open_page(browser, live_url(url))
@@ -1549,7 +1549,7 @@ def test_undoing_a_settle_brings_a_pointed_comment_back_to_its_row(browser, serv
     root = events_model.read_events(serve.page_dir)[-1]
     assert root["kind"] == "comment", root
     settle = append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": root["id"]}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": root["id"]}
     )
     told(page)
     rendered(page)
@@ -2164,7 +2164,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     events = events_model.read_events(serve.page_dir)
     posted = [e for e in events if e["kind"] == "comment"]
     assert [(e["about"], e["anchor"]) for e in posted] == [
-        ("design", {"section": "opt-shim"})
+        ("design", {"element": "opt-shim"})
     ]
     assert [e for e in events if e["kind"] == "action"] == []
     # The retained thread names the target the same way the composer named the box. The
@@ -2258,7 +2258,7 @@ def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode,
         for e in reversed(events_model.read_events(serve.page_dir))
         if e["kind"] == "comment"
     )
-    assert event["anchor"] == {"section": "subject"}
+    assert event["anchor"] == {"element": "subject"}
     assert event.get("about") == ("design" if mode == "l" else None)
     if mode == "l":
         page.keyboard.press("Escape")
@@ -2471,8 +2471,8 @@ def test_a_design_part_is_a_repeat_only_among_its_own_owner_s_parts(browser, ser
     labels = page.evaluate("""async () => {
       const {aimTargets, captured} = await window.__lfCheckApi();
       return aimTargets({design: true})
-        .filter((t) => t.anchor.part === 'Open')
-        .map((t) => [t.anchor.section, captured(t).label]);
+        .filter((t) => t.anchor.name === 'Open')
+        .map((t) => [t.anchor.element, captured(t).label]);
     }""")
     repeats = {section: [] for section, _ in labels}
     for section, label in labels:
@@ -2515,12 +2515,12 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
     page.keyboard.press("s")
     inventory = page.evaluate("""async () => {
       const {aimTargets, captured, resolveAnchor} = await window.__lfCheckApi();
-      return aimTargets({design: true}).filter(t => t.anchor.section === 'rows' && t.anchor.part).map(captured).map(t => ({
+      return aimTargets({design: true}).filter(t => t.anchor.element === 'rows' && t.anchor.name).map(captured).map(t => ({
         anchor: t.anchor, label: t.label, resolution: (() => { const resolved = resolveAnchor(t.anchor); return {exact: resolved?.exact, status: resolved?.status}; })()
       }));
     }""")
     assert len(inventory) == 3
-    assert all(item["anchor"]["part"] == "Delete row" for item in inventory)
+    assert all(item["anchor"]["name"] == "Delete row" for item in inventory)
     assert all(
         item["resolution"]
         == {"exact": not generated, "status": "fallback" if generated else "exact"}
@@ -2699,7 +2699,7 @@ CONTROL_SHAPES = {
         [
             ("First editor", None),
             ("Backup editor", None),
-            {"section": "authored-editor"},
+            {"element": "authored-editor"},
         ],
     ),
     "focusable-regions": (
@@ -2711,7 +2711,7 @@ CONTROL_SHAPES = {
         [
             ("Draft region", "First draft"),
             ("Draft region", "Backup draft"),
-            {"section": "authored-region"},
+            {"element": "authored-region"},
         ],
     ),
     # A region quotes its own words without its nested control's, and a list of options
@@ -2741,7 +2741,7 @@ CONTROL_SHAPES = {
         [
             ("Revenue chart", None),
             ("Cost chart", None),
-            {"section": "pictures"},
+            {"element": "pictures"},
             ("Open chart", None),
             ("Region chart", None),
             ("Margin chart", None),
@@ -2791,8 +2791,8 @@ READ_CONTROL_SHAPES = """async (shapes) => {
       design: anchorLabel(readAtom, target.anchor, "design"),
       listed: listed?.anchor ?? null,
       offers: inventory.filter(
-        (offer) => offer.anchor.section === target.anchor.section
-          && offer.anchor.part === target.anchor.part).length,
+        (offer) => offer.anchor.element === target.anchor.element
+          && offer.anchor.name === target.anchor.name).length,
       chosen: chosen ? {anchor: chosen.anchor, label: chosen.label} : null,
     };
   };
@@ -2880,18 +2880,18 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
                     assert anchor == want, target
                     continue
                 part, quote = want
-                assert target["listed"] == {"section": shape, "part": part}, target
+                assert target["listed"] == {"element": shape, "name": part}, target
                 # One offer per control of that name, a native label's included.
                 named = [w for w in wants if isinstance(w, tuple) and w[0] == part]
                 assert target["offers"] == len(named), target
                 if quote is None:
-                    assert anchor == {"section": shape, "part": part}, target
+                    assert anchor == {"element": shape, "name": part}, target
                     assert (target["exact"], target["status"]) == (
                         False,
                         "fallback",
                     ), target
                 else:
-                    assert (anchor["section"], anchor["part"], anchor["quote"]) == (
+                    assert (anchor["element"], anchor["name"], anchor["quote"]) == (
                         shape,
                         part,
                         quote,
@@ -2936,7 +2936,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
           range.selectNodeContents(document.querySelector('#icon'));
           return anchorForRange(range);
         }""")
-        assert captured == {"section": "icon"}
+        assert captured == {"element": "icon"}
 
     _back_in_design_mode(page)
     hints = page.locator(".lf-target-picker-hint")
@@ -3103,7 +3103,7 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
             "revision": 1,
             "text": "Keep this check beside the changed line.",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -3164,7 +3164,7 @@ def test_design_mode_settles_on_a_page_with_marked_elements(browser, serve):
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": anchor},
+                "anchor": {"element": anchor},
                 **extra,
             },
         )
@@ -3488,7 +3488,7 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
         page.keyboard.press("Enter")
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment"
-    assert sent["anchor"] == {"section": "fig-drawer"}
+    assert sent["anchor"] == {"element": "fig-drawer"}
 
 
 def test_a_generic_package_gets_nested_hits_and_can_narrow_a_paint_surface(
@@ -3554,7 +3554,7 @@ def test_a_part_drawn_in_another_state_stands_on_its_visual_until_travel_reveals
             "author": "user",
             "revision": 1,
             "text": "Why does this branch?",
-            "anchor": {"section": "visual", "visual": "inner"},
+            "anchor": {"element": "visual", "part": "inner"},
         },
     )
     page = open_page(browser, url)
@@ -3591,7 +3591,7 @@ def test_a_visual_part_replays_its_comment_and_takes_a_new_one_from_a_click(
             "author": "user",
             "revision": 1,
             "text": "Why does this branch?",
-            "anchor": {"section": "visual", "visual": "inner"},
+            "anchor": {"element": "visual", "part": "inner"},
         },
     )
     page = open_page(browser, url)
@@ -3630,7 +3630,7 @@ def test_a_visual_surface_narrows_paint_without_narrowing_semantic_interaction(
             "author": "user",
             "revision": 1,
             "text": "Keep the boundary visible.",
-            "anchor": {"section": "visual", "visual": "outer"},
+            "anchor": {"element": "visual", "part": "outer"},
         },
     )
     page = open_page(browser, url)
@@ -3687,7 +3687,7 @@ def test_a_non_geometry_visual_surface_uses_one_box_for_aim_and_mark(browser, se
             "author": "user",
             "revision": 1,
             "text": "Keep the small surface.",
-            "anchor": {"section": "visual", "visual": "html"},
+            "anchor": {"element": "visual", "part": "html"},
         },
     )
     page = open_page(browser, url)
@@ -3724,7 +3724,7 @@ def test_a_shadow_visual_surface_is_clipped_by_its_host(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Keep the clipped edge.",
-            "anchor": {"section": "shadow-visual", "visual": "wide"},
+            "anchor": {"element": "shadow-visual", "part": "wide"},
         },
     )
     page = open_page(browser, url)
@@ -3794,7 +3794,7 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
         if event["kind"] == "comment"
     ]
     assert [event["anchor"] for event in posted] == [
-        {"section": "flow", "visual": "node:S"}
+        {"element": "flow", "part": "node:S"}
     ]
     open_panel_thread(page, posted[0]["id"])
     expect(page.locator(PANEL_THREAD).locator(".lf-quote-label")).to_have_text(
@@ -3838,7 +3838,7 @@ def test_design_mode_treats_a_renderer_node_as_part_of_its_widget(browser, serve
         if event["kind"] == "comment"
     ]
     assert [(event["about"], event["anchor"]) for event in posted] == [
-        ("design", {"section": "flow"})
+        ("design", {"element": "flow"})
     ]
     # The thread stands on the whole diagram: its one margin entry is the diagram's, and
     # no node's stands beside it.
@@ -4436,7 +4436,7 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     page, words = _open_attachment_draft(
         browser, serve(COMPOSER_ATTACHMENT_PAGE), "#bg-contents a[href='#first']"
     )
-    context = 'composer:[["section","bg-contents"]]'
+    context = 'composer:[["element","bg-contents"]]'
     assert stored_draft_text(page, context) == words
     resized(page, 480, 900)
     rendered(page)
@@ -4456,7 +4456,7 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     assert _draft_in_view(page, words)
     draft = stored_draft(page, context)
     assert draft is not None
-    assert draft["payload"]["anchor"] == {"section": "bg-contents"}
+    assert draft["payload"]["anchor"] == {"element": "bg-contents"}
     assert draft["text"] == words
     page.keyboard.press("Escape")
     rendered(page)
@@ -4604,7 +4604,7 @@ def _drawn_on(section):
         "kind": "comment",
         "author": "user",
         "revision": 1,
-        "anchor": {"section": section},
+        "anchor": {"element": section},
         "drawing": {
             "strokes": [[[-20, -10], [200, 30], [420, 60]]],
             "box": [400, 40],
@@ -5195,7 +5195,7 @@ def test_a_unique_anonymous_control_captures_its_visible_face(browser, serve, ro
       return {anchor:target.anchor,label:target.label,exact:resolved.exact};
     }""")
     assert target["exact"] and target["anchor"]["quote"] == "Choice B"
-    assert target["anchor"]["part"] == "Choice B"
+    assert target["anchor"]["name"] == "Choice B"
     if route == "pointer":
         control.click()
     else:
@@ -5278,12 +5278,12 @@ def test_automatic_design_capture_never_borrows_mutable_editor_context(browser, 
     for target in (reading[0], reading[2]):
         assert "my notes" not in json.dumps(target["anchor"])
         if not target["exact"]:
-            assert target["anchor"] == {"section": "controls", "part": "Save"}
-    assert reading[1]["anchor"] == reading[3]["anchor"] == {"section": "controls"}
+            assert target["anchor"] == {"element": "controls", "name": "Save"}
+    assert reading[1]["anchor"] == reading[3]["anchor"] == {"element": "controls"}
     assert (
         reading[4]["anchor"]
         == reading[5]["anchor"]
-        == {"section": "controls", "part": "Equal editor"}
+        == {"element": "controls", "name": "Equal editor"}
     )
     assert not reading[4]["exact"] and not reading[5]["exact"]
     # An actual native selection still carries observed words and a writable live
@@ -5528,8 +5528,8 @@ def test_native_textarea_defaults_never_supply_design_passage_context(browser, s
     after = capture()
     assert before == after
     assert [field["anchor"] for field in after["fields"]] == [
-        {"section": "fields", "part": "textarea"},
-        {"section": "fields", "part": "Notes"},
+        {"element": "fields", "name": "textarea"},
+        {"element": "fields", "name": "Notes"},
     ]
     assert not any(field["exact"] for field in after["fields"])
     assert all(field["says"] == "" for field in after["fields"])

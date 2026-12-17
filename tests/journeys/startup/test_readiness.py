@@ -90,7 +90,7 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
             "revision": 1,
             "id": "rows",
             "text": "Which rows?",
-            "anchor": {"section": "result"},
+            "anchor": {"element": "result"},
         },
     )
     page = open_page(

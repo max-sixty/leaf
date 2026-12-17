@@ -143,7 +143,7 @@ def _sample_containment_page():
 <style>#host-controls { position: fixed; top: 90px; left: 20px; z-index: 2;
   background: white; padding: 8px; }</style>
 <script id="history" type="application/json">
-  [{"id":"question","kind":"comment","anchor":{"section":"destination"},
+  [{"id":"question","kind":"comment","anchor":{"element":"destination"},
     "text":"Can you check the destination?"},
    {"kind":"reply","author":"agent","parent":"question","ephemeral":true,
     "text":"Checking the nested reading region."},
@@ -1875,7 +1875,7 @@ def test_each_control_archetype_holds_its_neighbours_still(browser, serve, arche
                     "author": "user",
                     "revision": 1,
                     "text": "Does the narrower proof still cover every control?",
-                    "anchor": {"section": "stable-suggestion"},
+                    "anchor": {"element": "stable-suggestion"},
                 }
             ],
         ),
@@ -1978,7 +1978,7 @@ def test_a_sample_shown_nowhere_opens_its_panel_thread_without_motion(
         """,
         head="""
         <script id="history" type="application/json">
-          [{"id":"question","kind":"comment","anchor":{"section":"timetable"},
+          [{"id":"question","kind":"comment","anchor":{"element":"timetable"},
             "text":"Does Sunday keep this timetable?"}]
         </script>
         <script type="module">
@@ -2016,7 +2016,7 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         """,
         head="""
         <script id="history" type="application/json">
-          [{"id":"question","kind":"comment","anchor":{"section":"timetable"},
+          [{"id":"question","kind":"comment","anchor":{"element":"timetable"},
             "text":"Does Sunday keep this timetable?"},
            {"kind":"reply","author":"agent","parent":"question",
             "text":"Yes, both weekend days use the same hourly service."}]

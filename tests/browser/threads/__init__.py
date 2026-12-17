@@ -237,7 +237,7 @@ def long_diff_thread(serve, lead=""):
             "revision": 1,
             "text": "Keep this check beside the changed line.",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -365,7 +365,7 @@ def seed_reply(d, markup, anchor_id, chatter=0, after=0):
             "author": "user",
             "revision": 1,
             "text": "Redis, and say why in the patch.",
-            "anchor": {"section": anchor_id},
+            "anchor": {"element": anchor_id},
         },
     )
     for n in range(after):
@@ -604,7 +604,7 @@ def pressed_send_surface(browser, serve, surface):
         root = panel_comment(
             serve.page_dir,
             "Where should this explanation go?",
-            {"section": "how-store"},
+            {"element": "how-store"},
         )
         page = open_page(browser, url)
         field = page.locator(".lf-fp-field")

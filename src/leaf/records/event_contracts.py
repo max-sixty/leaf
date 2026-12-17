@@ -24,7 +24,7 @@ from leaf.log.event_log import (
 )
 from leaf.log.events import (
     build_threads,
-    spoken_turns,
+    spoken_messages,
     undo_error,
     unshown,
     withdrawn_ids,
@@ -293,28 +293,28 @@ def held_comment_error(event: dict, page_by_id: dict, registry: dict):
     if (
         rec is None
         or not registry.get(rec["tag"])
-        or event.get("anchor") != {"section": target}
+        or event.get("anchor") != {"element": target}
     ):
         return Finding("hold-target", values={"holds": target})
     return None
 
 
 def visual_anchor_error(event: dict, page_by_id: dict, registry: dict):
-    """Why a semantic visual coordinate is not authored on its section."""
+    """Why a visual part an anchor names is not declared on its element."""
     anchor = event.get("anchor") or {}
-    visual = anchor.get("visual")
-    if not visual:
+    part = anchor.get("part")
+    if not part:
         return None
     if anchor.get("quote") or anchor.get("datum"):
-        return Finding("visual-with-passage", values={"visual": visual})
-    section = anchor["section"]
-    available = visual_parts(page_by_id.get(section) or {}, registry)
-    if visual not in available:
+        return Finding("part-with-passage", values={"part": part})
+    element = anchor["element"]
+    available = visual_parts(page_by_id.get(element) or {}, registry)
+    if part not in available:
         return Finding(
-            "undeclared-visual",
+            "undeclared-part",
             values={
-                "visual": visual,
-                "section": section,
+                "part": part,
+                "element": element,
                 "prefixes": list(available.prefixes),
             },
         )
@@ -336,11 +336,11 @@ def datum_anchor_error(view, event: dict, page_by_id: dict, registry: dict):
     source = anchor.get("source")
     if source is None:
         return None
-    section = anchor["section"]
-    named = {"source": source, "section": section}
-    rec = page_by_id.get(section)
+    element = anchor["element"]
+    named = {"source": source, "element": element}
+    rec = page_by_id.get(element)
     if rec is None:
-        return Finding("datum-unknown-section", values=named)
+        return Finding("datum-unknown-element", values=named)
     entry = registry.get(rec["tag"]) or {}
     bindings = [
         spec
@@ -601,13 +601,13 @@ def _anchored_comment_error(view, event: dict, registry: dict):
     answered: the page holds words no file reading can produce — a widget's label,
     a module's own rendering — and an earlier runtime may spell the same words in
     whitespace this reading collapses away. Reading it back off the file would
-    refuse both. `leaf thread create` checks its anchor's section before it writes, and
+    refuse both. `leaf thread create` checks its anchor's element before it writes, and
     leaves its quote to the drawn page (`anchor_capture.capture_anchor`).
     """
     if event["kind"] != "comment":
         return None
     anchor = event.get("anchor") or {}
-    if not (event.get("holds") or anchor.get("visual") or anchor.get("source")):
+    if not (event.get("holds") or anchor.get("part") or anchor.get("source")):
         return None
     page_by_id = view.document(event["revision"]).by_id
     for error in (
@@ -706,18 +706,20 @@ def _edit_error(event: dict, events: list) -> Finding | None:
     return None
 
 
-def _thread_presentation_error(view, event: dict, events: list) -> Finding | None:
-    if event["kind"] not in {"summary", "thread_title"}:
+def _thread_error(view, event: dict, events: list) -> Finding | None:
+    """A summary, title, resolve or reopen names a thread some reading shows
+    (`build_threads`), and a summary spans messages spoken in it in order."""
+    if event["kind"] not in {"summary", "thread_title", "resolve", "reopen"}:
         return None
     threads = build_threads(events, view.within)
     thread = threads.get(event["thread"])
     named = {"thread": event["thread"]}
     if thread is None:
         return Finding("missing-thread", values=named)
-    if event["kind"] == "thread_title":
+    if event["kind"] != "summary":
         return None
     named |= {"from": event["from"], "through": event["through"]}
-    messages = [message["id"] for message in spoken_turns(thread)]
+    messages = [message["id"] for message in spoken_messages(thread)]
     try:
         start = messages.index(event["from"])
         end = messages.index(event["through"])
@@ -782,7 +784,7 @@ def admission_error(
         or _parent_error(event, events)
         or _named_question_error(event, events)
         or _edit_error(event, events)
-        or _thread_presentation_error(view, event, events)
+        or _thread_error(view, event, events)
         or _reanchor_error(view, event, events)
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
@@ -859,19 +861,19 @@ def _activation_error(view, event: dict) -> Finding | None:
 
 
 def _reanchor_error(view, event: dict, events: list) -> Finding | None:
-    """A revision falls back to a thread's surviving section, or detaches it."""
+    """A revision falls back to a thread's surviving element, or detaches it."""
     if event["kind"] != "reanchor":
         return None
     named = {"thread": event["thread"]}
     thread = build_threads(events, view.within).get(event["thread"])
     if thread is None or thread["resolved"] or not thread["anchor"]:
         return Finding("reanchor-thread", values=named)
-    section = thread["anchor"].get("section")
+    element = thread["anchor"].get("element")
     if event["anchor"] is not None and (
-        event["anchor"] != {"section": section}
-        or section not in view.document(event["revision"]).ids
+        event["anchor"] != {"element": element}
+        or element not in view.document(event["revision"]).ids
     ):
-        return Finding("reanchor-section", values={**named, "section": section})
+        return Finding("reanchor-element", values={**named, "element": element})
     return None
 
 
@@ -895,16 +897,16 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
 
 
 def placed_element(view, event: dict, registry: dict) -> dict:
-    """The message with what the element its anchor's section names is in the revision
-    it was made on (`action_words.element_words`), read under `registry`, that
-    revision's own. So a thread about the element, or moved onto it off words in it,
-    names it without reading that revision again (`action_words.thread_element`). A
-    message on a datum or on no section records none."""
+    """The message with what the element its anchor names is in the revision it
+    was made on (`action_words.element_words`), read under `registry`, that revision's own.
+    So a thread about the element, or moved onto it off words in it, names it without
+    reading that revision again (`action_words.thread_element`). A message on a datum
+    or on no element records none."""
     anchor = event.get("anchor") or {}
-    section = anchor.get("section")
-    if not section or "datum" in anchor:
+    named = anchor.get("element")
+    if not named or "datum" in anchor:
         return event
-    element = element_words(view.reading(event["revision"], registry), section)
+    element = element_words(view.reading(event["revision"], registry), named)
     return event if element is None else {**event, "element": element}
 
 

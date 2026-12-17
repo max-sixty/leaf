@@ -92,7 +92,7 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
         underlineLeft: underline.left,
         nameWidth: name.width,
         nameLeft: name.left,
-        aimSection: aimTargetAt(strip)?.anchor.section ?? null,
+        aimSection: aimTargetAt(strip)?.anchor.element ?? null,
       };
     }"""
     preview_strip = document.evaluate(strip_read)
@@ -1300,7 +1300,7 @@ def test_comments_on_closed_tabs_documents_mark_their_lines_once_the_page_arrive
             "author": "user",
             "revision": 1,
             "text": "Per tenant?",
-            "anchor": {"section": "intro", "quote": quotes[0]},
+            "anchor": {"element": "intro", "quote": quotes[0]},
         },
     )
     for at in (1, 2):
@@ -1313,7 +1313,7 @@ def test_comments_on_closed_tabs_documents_mark_their_lines_once_the_page_arrive
                 "revision": 1,
                 "text": f"Is line {5 + at} right?",
                 "anchor": {
-                    "section": f"doc-{at}",
+                    "element": f"doc-{at}",
                     "datum": "document",
                     "identity": "document",
                     "source": f"text-{at}",

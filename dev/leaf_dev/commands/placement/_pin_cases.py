@@ -31,7 +31,7 @@ VIEWPORTS = ("desktop", "phone")
 @dataclass(frozen=True)
 class Case:
     """`body` is the case's markup; each anchor is a comment's, as an event names it
-    (`{"section": id}` for an element, with `"quote"` for a passage inside it); `allow`
+    (`{"element": id}` for an element, with `"quote"` for a passage inside it); `allow`
     maps each fault kind the case accepts to the viewports it accepts it at, and `why`
     says why it accepts them."""
 
@@ -127,25 +127,25 @@ CASES = (
         "paragraph",
         "A short paragraph narrower than the window: room beside its corner.",
         f'<p id="paragraph-p" style="max-width:34ch">{WORDS}</p>',
-        ({"section": "paragraph-p"},),
+        ({"element": "paragraph-p"},),
     ),
     Case(
         "wide-paragraph",
         "A paragraph that runs the window's full width, so nothing stands beside it.",
         f'<p id="wide-paragraph-p">{WORDS} {MORE}</p>',
-        ({"section": "wide-paragraph-p"},),
+        ({"element": "wide-paragraph-p"},),
     ),
     Case(
         "heading",
         "A short heading over a paragraph.",
         f'<h2 id="heading-h">Release checklist</h2><p>{WORDS}</p>',
-        ({"section": "heading-h"},),
+        ({"element": "heading-h"},),
     ),
     Case(
         "quote-mid-line",
         "A passage in the middle of a line of a full-width paragraph.",
         f'<p id="quote-mid-line-p">{WORDS} {MORE}</p>',
-        ({"section": "quote-mid-line-p", "quote": "before it seats the pin"},),
+        ({"element": "quote-mid-line-p", "quote": "before it seats the pin"},),
         allow={"far": ("phone",)},
         why="Where a phone's narrower line puts the passage between full lines, as Linux's"
         " fonts do, every seat by it is on words, so the pin takes its paragraph's"
@@ -155,7 +155,7 @@ CASES = (
         "quote-paragraph-end",
         "A passage that ends its paragraph, short of the window's edge.",
         f'<p id="quote-paragraph-end-p">{WORDS}</p>',
-        ({"section": "quote-paragraph-end-p", "quote": "to read them."},),
+        ({"element": "quote-paragraph-end-p", "quote": "to read them."},),
     ),
     Case(
         "quote-above-control",
@@ -167,7 +167,7 @@ CASES = (
         '<button style="width:50%;height:52px">Next</button></div>',
         (
             {
-                "section": "quote-above-control-p",
+                "element": "quote-above-control-p",
                 "quote": "Updates to the release schedule",
             },
         ),
@@ -177,7 +177,7 @@ CASES = (
         "A passage in the middle line of a long paragraph, full lines above and below.",
         f'<p id="quote-deep-p">{WORDS} {MORE} {WORDS} {MORE} The pin for a passage'
         f" deep in a paragraph has words on every side. {MORE} {WORDS}</p>",
-        ({"section": "quote-deep-p", "quote": "deep in a paragraph"},),
+        ({"element": "quote-deep-p", "quote": "deep in a paragraph"},),
         allow={"far": ("desktop", "phone")},
         why="Every seat touching the words, and the end of their line, is on words, so"
         " the pin takes its paragraph's clear corner rather than covering them; the"
@@ -189,7 +189,7 @@ CASES = (
         f'<p id="quote-long-p">{f"{WORDS} {MORE} " * 7}The pin for a passage'
         f" deep in a long paragraph has words on every side. {f'{MORE} {WORDS} ' * 3}"
         "</p>",
-        ({"section": "quote-long-p", "quote": "deep in a long paragraph"},),
+        ({"element": "quote-long-p", "quote": "deep in a long paragraph"},),
         allow={"far": ("desktop",), "words": ("phone",)},
         why="On a desktop the paragraph's corner is within half a window of the words,"
         " so the pin takes it; on a phone it is not, and a pin there would be off screen"
@@ -199,7 +199,7 @@ CASES = (
         "one-word",
         "A single word inside a sentence.",
         f'<p id="one-word-p">{WORDS}</p>',
-        ({"section": "one-word-p", "quote": "seats"},),
+        ({"element": "one-word-p", "quote": "seats"},),
         allow={"far": ("phone",)},
         why="On a phone every seat touching the word is on words, so the pin takes its"
         " paragraph's clear corner rather than covering them; the word's highlight"
@@ -214,7 +214,7 @@ CASES = (
             for i in range(3)
         )
         + "</ul>",
-        tuple({"section": f"list-items-{i}"} for i in range(3)),
+        tuple({"element": f"list-items-{i}"} for i in range(3)),
     ),
     Case(
         "tight-list",
@@ -224,15 +224,15 @@ CASES = (
             f'<li id="tight-list-{i}">{WORDS[: 30 + 10 * i]}</li>' for i in range(3)
         )
         + "</ul>",
-        ({"section": "tight-list-0"},),
+        ({"element": "tight-list-0"},),
     ),
     Case(
         "two-comments-one-target",
         "Two comments on one short paragraph.",
         f'<p id="two-comments-p" style="max-width:34ch">{WORDS}</p>',
         (
-            {"section": "two-comments-p", "quote": "Placement reads the room"},
-            {"section": "two-comments-p", "quote": "to read them."},
+            {"element": "two-comments-p", "quote": "Placement reads the room"},
+            {"element": "two-comments-p", "quote": "to read them."},
         ),
     ),
     Case(
@@ -240,7 +240,7 @@ CASES = (
         "A figure narrower than the window.",
         '<svg id="image-svg" width="320" height="180" role="img" aria-label="chart">'
         '<rect width="320" height="180" fill="#9cc"/></svg>',
-        ({"section": "image-svg"},),
+        ({"element": "image-svg"},),
     ),
     Case(
         "wide-image",
@@ -248,7 +248,7 @@ CASES = (
         f'<p style="margin:0">{WORDS} {MORE}</p>'
         '<svg id="wide-image-svg" width="100%" height="160" role="img" '
         'aria-label="chart"><rect width="100%" height="160" fill="#9cc"/></svg>',
-        ({"section": "wide-image-svg"},),
+        ({"element": "wide-image-svg"},),
     ),
     Case(
         "table",
@@ -256,7 +256,7 @@ CASES = (
         '<table id="table-t" style="width:100%"><tr><th>Stage</th><th>Owner</th>'
         "<th>State</th></tr><tr><td>Build</td><td>Release</td><td>Green</td></tr>"
         "<tr><td>Deploy</td><td>Platform</td><td>Waiting on review</td></tr></table>",
-        ({"section": "table-t"},),
+        ({"element": "table-t"},),
     ),
     Case(
         "code-block",
@@ -264,7 +264,7 @@ CASES = (
         '<pre id="code-block-pre" style="overflow:auto"><code>'
         + escape("def seat(pin, target):\n    " + "return " + "target.corner() + " * 12)
         + "\n</code></pre>",
-        ({"section": "code-block-pre"},),
+        ({"element": "code-block-pre"},),
     ),
     Case(
         "toolbar",
@@ -273,21 +273,21 @@ CASES = (
         "<strong>Filters</strong><span style='flex:1'></span>"
         "<button>Reset</button><button>Apply</button>"
         "</div>",
-        ({"section": "toolbar-row"},),
+        ({"element": "toolbar-row"},),
     ),
     Case(
         "cards",
         "Cards edge to edge, each a header with Action at its right; the comment is on"
         " the second.",
         _cards("cards-", 4),
-        ({"section": "cards-1"},),
+        ({"element": "cards-1"},),
     ),
     Case(
         "tiles",
         "A grid of tiles across the window, tight together; comments on the second"
         " and the sixth.",
         _tiles("tiles-", 8),
-        ({"section": "tiles-1"}, {"section": "tiles-5"}),
+        ({"element": "tiles-1"}, {"element": "tiles-5"}),
     ),
     Case(
         "chart-rows",
@@ -297,7 +297,7 @@ CASES = (
         " meter, and past the row's start, where the panel stands in from the window's"
         " edge. The comments are on the second and fourth rows.",
         _chart_rows(),
-        ({"section": "chart-rows-1"}, {"section": "chart-rows-3"}),
+        ({"element": "chart-rows-1"}, {"element": "chart-rows-3"}),
         allow={"drawings": ("phone",)},
         why="On a phone a pin is a finger's width, too wide for the room past a row's"
         " start, and every other place by the row is on Ask, words or a drawing, so the"
@@ -322,7 +322,7 @@ CASES = (
             for i in range(3)
         )
         + "</div>",
-        ({"section": "bar-or-figure-1"},),
+        ({"element": "bar-or-figure-1"},),
         allow={"drawings": ("desktop", "phone")},
         why="No place by the row is clear, so the pin covers the end of the bar rather"
         " than the figure beside it, which it would misread.",
@@ -345,7 +345,7 @@ CASES = (
             for i in range(3)
         )
         + "</div>",
-        ({"section": "formula-or-bar-1"},),
+        ({"element": "formula-or-bar-1"},),
         allow={"drawings": ("desktop", "phone")},
         why="No place by the row is clear, so the pin covers the end of the bar rather"
         " than the formula beside it, whose figures it would hide.",
@@ -370,7 +370,7 @@ CASES = (
             )
         )
         + "</lf-board>",
-        ({"section": "board-now-0"},),
+        ({"element": "board-now-0"},),
     ),
     Case(
         "player",
@@ -379,21 +379,21 @@ CASES = (
         '<div style="display:flex;justify-content:flex-end"><audio controls></audio></div>'
         '<p id="player-p" style="text-align:justify;text-align-last:justify;margin:0">'
         f"{WORDS} {MORE}</p>",
-        ({"section": "player-p"},),
+        ({"element": "player-p"},),
     ),
     Case(
         "form-field",
         "A full-width labelled input.",
         '<label id="form-field-l" style="display:block">Release name '
         '<input style="width:100%;box-sizing:border-box" value="2026.10"></label>',
-        ({"section": "form-field-l"},),
+        ({"element": "form-field-l"},),
     ),
     Case(
         "details",
         "A closed disclosure, whose summary is a control.",
         '<details id="details-d"><summary>Why the deploy waited</summary>'
         f"<p>{WORDS}</p></details>",
-        ({"section": "details-d"},),
+        ({"element": "details-d"},),
     ),
     Case(
         "scroll-pane",
@@ -401,7 +401,7 @@ CASES = (
         '<div data-bound="start" style="height:120px;border:1px solid var(--lf-rule)">'
         f'<p id="scroll-pane-p" style="max-width:260px">{WORDS}</p>'
         f"<p>{WORDS}</p></div>",
-        ({"section": "scroll-pane-p"},),
+        ({"element": "scroll-pane-p"},),
     ),
     Case(
         "scroll-pane-cut",
@@ -410,7 +410,7 @@ CASES = (
         "<p>Placement reads the room.</p>"
         f'<p id="scroll-pane-cut-p" style="max-width:260px">{WORDS} {MORE}</p>'
         f"<p>{WORDS}</p></div>",
-        ({"section": "scroll-pane-cut-p"},),
+        ({"element": "scroll-pane-cut-p"},),
     ),
     Case(
         "paragraph-in-flow",
@@ -418,7 +418,7 @@ CASES = (
         f"<p>{WORDS} {MORE}</p>"
         f'<p id="paragraph-in-flow-p">{MORE} {WORDS}</p>'
         f"<p>{WORDS} {MORE}</p>",
-        ({"section": "paragraph-in-flow-p"},),
+        ({"element": "paragraph-in-flow-p"},),
         allow={"words": ("phone",)},
         why="On a phone every seat touching it is on words, its own or its"
         " neighbours'.",
@@ -431,7 +431,7 @@ CASES = (
         '<div id="dense-text-d" style="text-align:justify;text-align-last:justify">'
         + f"{WORDS} " * 6
         + "</div>",
-        ({"section": "dense-text-d"},),
+        ({"element": "dense-text-d"},),
         allow={"words": ("phone",)},
         why="On a phone the section runs past the window, and the seat below it is more"
         " than half a window down, so it is not searched. Every other seat by the section"
@@ -445,7 +445,7 @@ CASES = (
         '<div id="keypad-d" style="display:grid;grid-template-columns:repeat(4,1fr)">'
         + "".join(f"<button>{key}</button>" for key in "123456789*0#")
         + "</div>",
-        ({"section": "keypad-d"},),
+        ({"element": "keypad-d"},),
     ),
 )
 
@@ -510,7 +510,7 @@ READING = """async (anchors) => {
   };
   const boxes = (el, rects) => [...rects].map((r) => clipped(el, r)).filter(Boolean);
   const quoted = QUOTE_RANGE;
-  const target = document.getElementById(anchors[0].section);
+  const target = document.getElementById(anchors[0].element);
   const box = target.closest('.pin-case');
   // Near the window's top, with room above the case for a pin seated over it; a case taller
   // than the window is scrolled to its first passage instead, mid-window.
@@ -541,7 +541,7 @@ READING = """async (anchors) => {
     .filter((el) => el.checkVisibility())
     .flatMap((el) => boxes(el, el.getClientRects()));
   const targets = anchors.map((anchor) => {
-    const el = document.getElementById(anchor.section);
+    const el = document.getElementById(anchor.element);
     const rects = anchor.quote ? quoted(el, anchor.quote).getClientRects()
       : el.getClientRects();
     // Every other block in the case, as far as it shows: not a run of words, since an
@@ -552,22 +552,22 @@ READING = """async (anchors) => {
         !other.contains(el) && !el.contains(other) && other.checkVisibility() &&
         getComputedStyle(other).display !== 'inline')
       .flatMap((other) => boxes(other, [other.getBoundingClientRect()]));
-    return {for: anchor.section, parts: boxes(el, rects), blocks};
+    return {for: anchor.element, parts: boxes(el, rects), blocks};
   });
   // Each comment's row: its target's, one per passage, in the order the target's words
   // run, its own row first, as the margin orders its rows.
   const rows = [...document.querySelectorAll('[data-lf-margin-for]')];
   const runsAt = (anchor) => anchor.quote
-    ? document.getElementById(anchor.section).textContent.indexOf(anchor.quote)
+    ? document.getElementById(anchor.element).textContent.indexOf(anchor.quote)
     : -1;
   const pins = anchors.map((anchor, index) => {
     const ordered = anchors
-      .filter((other) => other.section === anchor.section)
+      .filter((other) => other.element === anchor.element)
       .sort((a, b) => runsAt(a) - runsAt(b));
-    const row = rows.filter((candidate) => candidate.dataset.lfMarginFor === anchor.section)[
+    const row = rows.filter((candidate) => candidate.dataset.lfMarginFor === anchor.element)[
       ordered.indexOf(anchor)];
     return {
-      for: anchor.section,
+      for: anchor.element,
       row: rows.indexOf(row),
       place: row?.dataset.lfPlace ?? null,
       entries: row ? [...row.querySelectorAll('.lf-margin-entry')]

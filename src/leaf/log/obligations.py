@@ -48,7 +48,7 @@ question asked in a thread message, in words or by a widget in it, also ends whe
 side resolves its thread after the message now asking it: it stays `waiting` with
 nobody's move, even where a later reply reopens the thread, until a message asks it again
 under its id (`question_ids`), the resolve is taken back, or the thread is reopened
-(`unresolve`, the user's Reopen or `leaf thread reopen`) while the resolve still closes
+(`reopen`, the user's Reopen or `leaf thread reopen`) while the resolve still closes
 it. A reopened thread shows its questions again, so each still unanswered waits on the
 user again, except that the agent's reopen leaves ended those the user's resolve ended,
 which the user chose not to answer (`events._ClosureHistory.closings`). That is how the agent ends
@@ -67,7 +67,7 @@ from math import inf
 from leaf.base import standing
 from leaf.base.standing import ended, is_open, on
 from leaf.log.events import (
-    owed_turns,
+    owed_updates,
     unanswered_agent_turn,
     widget_messages,
 )
@@ -225,7 +225,7 @@ def action_answers(
 
 def anchors_with_agent(threads: dict) -> list[dict]:
     """The anchors of threads holding a turn the agent has not answered
-    (`events.owed_turns`).
+    (`events.owed_updates`).
 
     An open obligation such a thread is about is the agent's turn rather than the user's:
     the user has said something about it and waits on the answer, so it leaves
@@ -243,7 +243,9 @@ def anchors_with_agent(threads: dict) -> list[dict]:
     return [
         anchor
         for thread in threads.values()
-        if owed_turns(thread) and (anchor := thread["anchor"]) and anchor.get("section")
+        if owed_updates(thread)
+        and (anchor := thread["anchor"])
+        and anchor.get("element")
     ]
 
 
@@ -251,7 +253,7 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
     """The reading of which obligations among `records` a thread anchored at a given
     anchor is about, as a function of the anchor.
 
-    A section is about the innermost obligation whose widget encloses it, answered or not;
+    An element is about the innermost obligation whose widget encloses it, answered or not;
     failing one, about every obligation whose widget it encloses; failing those, about
     every obligation whose prompt target (its group, `obligation_sources.widget_groups`)
     is the innermost to enclose it. So a note on one obligation's option, or on a part
@@ -275,13 +277,13 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
             enclosed.setdefault(around, []).append(record)
 
     def about(anchor: dict) -> list[dict]:
-        section = anchor["section"]
-        chain = within.get(section, ())
+        element = anchor["element"]
+        chain = within.get(element, ())
         item = next((items[i] for i in reversed(chain) if i in items), None)
         return list(
             item
             if item is not None
-            else enclosed.get(section)
+            else enclosed.get(element)
             or next((grouped[i] for i in reversed(chain) if i in grouped), [])
         )
 
@@ -290,12 +292,12 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
 
 def thread_topics(threads: dict, records: list[dict], within: dict) -> dict[str, list]:
     """Each thread's id → the page obligations among `records` it is about
-    (`discussed_by`), by the section its anchor names now; a thread with no section
+    (`discussed_by`), by the element its anchor names now; a thread with no element
     is about none."""
     about = discussed_by(records, within)
     return {
         identity: about(anchor)
-        if (anchor := thread["anchor"]) and "section" in anchor
+        if (anchor := thread["anchor"]) and "element" in anchor
         else []
         for identity, thread in threads.items()
     }
@@ -712,7 +714,7 @@ def discussed_in_thread(
         return [
             *(
                 {"id": record["id"], "text": record["prompt"]["text"]}
-                for record in (about(anchor) if anchor and "section" in anchor else ())
+                for record in (about(anchor) if anchor and "element" in anchor else ())
                 if record["next_actor"] == "agent"
             ),
             *(

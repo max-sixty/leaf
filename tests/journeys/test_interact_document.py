@@ -360,7 +360,7 @@ def test_retiring_suggestion_markup_is_independent_of_its_answer(page_dir):
             "kind": "comment",
             "id": "c1",
             "author": "user",
-            "anchor": {"section": "refill-camera"},
+            "anchor": {"element": "refill-camera"},
             "text": "cameras aren't reliable yet",
         },
     )

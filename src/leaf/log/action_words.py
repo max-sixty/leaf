@@ -29,7 +29,7 @@ document the action was made in.
 
 A comment on a whole element names it by id too, and a thread an agent moves names
 the element it moves to (`anchored_element`). Admission records with each message
-whose anchor names a section what that element is in the revision the message was made
+whose anchor names an element what that element is in the revision the message was made
 on (`element_words`). So a thread about the element, or moved onto it off words a
 revision rewrote (`reanchor`), names it from the log (`thread_element`), after a later
 revision takes it away too, as a quoted passage keeps its words.
@@ -423,18 +423,18 @@ class ActionWords:
         )
 
 
-# Bound section excerpts attached to section-anchored threads without a quote so an
-# agent sees what a bare section id points at without pulling a multi-KB section.
+# Bound excerpts attached to threads on a whole element without a quote so an agent
+# sees what a bare element id points at without pulling a multi-KB element.
 SECTION_EXCERPT_CHARS = 400
 
 
-def _placing_message(thread: dict, section: str) -> dict | None:
-    """The latest message in `thread` whose anchor named `section`."""
+def _placing_message(thread: dict, element: str) -> dict | None:
+    """The latest message in `thread` whose anchor named `element`."""
     return next(
         (
             message
             for message in reversed(thread["msgs"])
-            if (message.get("anchor") or {}).get("section") == section
+            if (message.get("anchor") or {}).get("element") == element
         ),
         None,
     )
@@ -465,7 +465,7 @@ def anchored_element(anchor: dict | None) -> str | None:
     a datum, or none."""
     if not anchor or "quote" in anchor or "datum" in anchor:
         return None
-    return anchor.get("section") or None
+    return anchor.get("element") or None
 
 
 def _standing(thread: dict) -> dict | None:
@@ -483,24 +483,24 @@ def thread_element(thread: dict) -> dict | None:
     """The element `thread` is about (`about_element`), as the revision of the latest
     message whose anchor names it read it, which the message records (`element`).
     None where the thread is about no element or no message records it."""
-    section = about_element(thread)
-    if section is None:
+    named = about_element(thread)
+    if named is None:
         return None
-    placing = _placing_message(thread, section)
+    placing = _placing_message(thread, named)
     return placing.get("element") if placing is not None else None
 
 
 def anchor_context(thread: dict) -> dict[str, str] | None:
-    """The heading and bounded excerpt of the section a whole-section thread points
-    at (`_standing`), or None where the thread already carries words or targets a
-    narrower anchor."""
+    """The heading and bounded excerpt of the element a thread on a whole element
+    points at (`_standing`), or None where the thread already carries words or targets
+    a narrower anchor."""
     about = _standing(thread)
-    if not about or any(key in about for key in ("quote", "datum", "visual", "part")):
+    if not about or any(key in about for key in ("quote", "datum", "part", "name")):
         return None
-    section = about.get("section")
-    if not section:
+    named = about.get("element")
+    if not named:
         return None
-    placing = _placing_message(thread, section)
+    placing = _placing_message(thread, named)
     if placing is not None and (placing.get("drawing") or {}).get("says"):
         return None
     element = thread_element(thread)

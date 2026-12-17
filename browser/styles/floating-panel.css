@@ -789,7 +789,7 @@
   /* A walk's stops as pips at the start of the panel's fields (panel-helpers.ts,
      `StopPips`), in
      Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
-     user, blue for an open thread whose move isn't theirs, hollow for a draft in the
+     user, blue for an open thread whose turn isn't theirs, hollow for a draft in the
      draft's grey and for a settled thread in the muted ink, news's dot on a stop with
      unread news, and the sheen of work under way on one the agent works on now. The
      stop the user is at is wider and at full strength in its kind's own colours, and

@@ -700,7 +700,7 @@ def test_offline_reaction_waits_for_its_saved_state(browser, serve):
         "author": "user",
         "revision": 1,
         "emoji": "👍",
-        "anchor": {"section": "target"},
+        "anchor": {"element": "target"},
     }
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     posts = []

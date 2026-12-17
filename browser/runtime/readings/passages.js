@@ -415,7 +415,7 @@ export const leafSurface = (node                                ) =>
 // this one — a declared label is nearer than the panel and answers for itself, so a
 // drag across a question an agent asked in a reply would read as a passage of the page,
 // raising the page's 💬 and writing an anchor onto a thread's own id, into an
-// append-only log, naming a section no revision holds. `leaf thread create --section`
+// append-only log, naming a section no revision holds. `leaf thread create --element`
 // refuses exactly that from the file side.
 export const pageWords = (node             ) => inPage(node) && !inUi(node);
 // The two readings, each one predicate over a text node and named for the question it

@@ -215,7 +215,8 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
                 line.replace(f"({written['id']})", "(own-id)") for line in heard_next()
             ]
             output = json.dumps(
-                {key: written[key] for key in ("kind", "parent")} | {"notes": notes}
+                {k: written[k] for k in ("kind", "parent", "thread") if k in written}
+                | {"notes": notes}
             )
             output += "\n"
         text = f"$ leaf {' '.join(args)}\nexit: {code}\n{output}"
@@ -675,7 +676,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (todo["parent"], todo["todo"]) == (later, {"title": "Trace"})
 
     closed = written(["thread", "resolve", str(page_dir), later])
-    assert (closed["kind"], closed["parent"]) == ("resolve", later)
+    assert (closed["kind"], closed["thread"]) == ("resolve", root)
 
 
 def test_init_help_names_the_source_revision_and_version_layout():

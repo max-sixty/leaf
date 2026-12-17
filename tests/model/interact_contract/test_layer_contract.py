@@ -664,7 +664,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **owes("reply"),
         },
         "resolve": {"kind": "resolve"},
-        "unresolve": {"kind": "unresolve"},
+        "reopen": {"kind": "reopen"},
         "undo": {"kind": "undo"},
         "report": {"kind": "report"},
         "error": {"kind": "error"},
@@ -711,7 +711,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "kind": "comment",
         "revision": 1,
         "text": "why here?",
-        "anchor": {"section": "plan", "quote": "moves to Tuesdays"},
+        "anchor": {"element": "plan", "quote": "moves to Tuesdays"},
         "attempt": "9f86d081884c7d659a2feaa0c55ad015",
     }
     status, answer = fetch(f"{server}/api/event", data=json.dumps(posted).encode())
@@ -913,7 +913,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         "kind": "comment",
         "revision": 1,
         "text": "why here?",
-        "anchor": {"section": "plan", "quote": "moves to Tuesdays"},
+        "anchor": {"element": "plan", "quote": "moves to Tuesdays"},
     }
     status, answer = fetch(f"{server}/api/event", data=json.dumps(posted).encode())
     assert status == 200, answer

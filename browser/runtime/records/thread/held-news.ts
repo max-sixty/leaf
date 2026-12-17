@@ -24,7 +24,7 @@
      turn; on the thread itself, as a send leaves them, its reply box stays. Where the
      page can't scroll by all of the growth, as when it is shorter than its window, the
      control moves by the rest. Its resolving or reopening waits as in the next case,
-     with whatever arrives with it, since a settlement moves the thread between the
+     with whatever arrives with it, since a resolution moves the thread between the
      seat's open threads and its Resolved disclosure, out from under the user;
    - any other thread drawn there keeps drawing what it drew, and says that news waits
      in its control row, the head row beside Resolve or Reopen, at a fixed size: its new
@@ -41,8 +41,8 @@
    active: its idle reply row and later cards may move, while existing messages keep
    their place. The margin's floating card grows at the edge it does not hold, so news
    at the thread's end shows at once where that edge keeps still what the user is on,
-   and waits otherwise (thread-preview.js, `endNewsMoves`);
-   everything else waits, but a settlement, which keeps the editor it interrupts
+   and waits otherwise (margin-card.js, `endNewsMoves`);
+   everything else waits, but a resolution, which keeps the editor it interrupts
    (`decide`). An answer ending the step before it is such an
    appended message where that step's face stands at the thread's end, as the agent's
    acknowledgement does. Ending a step above a user's later message changes earlier
@@ -58,7 +58,7 @@
    "1 new message", and "Work in progress" or "Work
    changed" where the working message changes alone, which repeat that receipt.
    A step goes when the message that ended it shows. Changes to other existing
-   messages, reactions, folds and settlement use the same hold as a seat in page flow,
+   messages, reactions, folds and resolution use the same hold as a seat in page flow,
    and a notice calls a changed message an edit.
    A closed card holds nothing, since its title row draws at one size whatever it says.
    A reply pinned to its scrollport lets a turn joining the thread's end grow up into
@@ -93,7 +93,7 @@
      `onCurrentLocation`). A press into it, such as into its reply box, puts the user in
      it, so what its news adds draws as in any thread they are in, the pressed control
      held still, though the margin's card keeps its own rule for that (inline.js), and a
-     settlement still waits for its notice. Coming back
+     resolution still waits for its notice. Coming back
      to the thread they were in is a stay, whatever puts them there, as when the runtime
      puts back a reply box a surface stopped drawing, and so is a move within it;
    - acting in it (`thread.gestured`): a reply, a reaction on one of its messages,
@@ -228,9 +228,9 @@ export type ChangeReading = Pick<
 
 // What of `now` the seat would draw differently from `was`, the thread as it drew it:
 // each message's words (`messageChange`), each reaction put on a reply or taken off it,
-// each summary that comes or goes, and the thread's settlement.
+// each summary that comes or goes, and the thread's resolution.
 // `changed` the keys of the messages the news changes in place, every one where the
-// settlement changes, which moves the thread's controls into or out of its head row;
+// resolution changes, which moves the thread's controls into or out of its head row;
 // `folds` the keys of the messages a summary that
 // comes or goes covers, and the ids of those that go, whose checkpoints a summary's
 // change redraws from their tops. A step a new message ends, as the agent's answer
@@ -381,7 +381,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
 }
 
 // The thread `now` with what `was`, the thread as the seat drew it, did not show held
-// back: what the log's news changed, as drawn. That is its settlement; its messages, the
+// back: what the log's news changed, as drawn. That is its resolution; its messages, the
 // new ones left out and a reaction taken off still present, and each one's words or
 // mark as drawn, which only an edit or an undo of a reaction changes; and its
 // summaries as drawn. A held thread is read from this as from
@@ -738,14 +738,14 @@ function heldReading(
 }
 
 /** What a place measured of a reading against what it draws: whether growth where the
- *  news lands would move what its reader sees (`moves`), and growth at the settlement it
- *  draws in its body (`settlement`); whether the user stands in it (`inside`) and whether
+ *  news lands would move what its reader sees (`moves`), and growth at the resolution it
+ *  draws in its body (`resolution`); whether the user stands in it (`inside`) and whether
  *  it stands folded in a closed disclosure (`folded`); and the summaries it keeps open
  *  once it shows the reading as it stands (`kept`): those it kept, and each arriving over
  *  a message the reader is on or reading (`keptOpenSummaries`). */
 export type Measure = Readonly<{
   moves: boolean;
-  settlement: boolean;
+  resolution: boolean;
   inside: boolean;
   folded: boolean;
   kept: readonly string[];
@@ -815,12 +815,12 @@ type Facts = Readonly<{
 // Whether `place` holds the news `change`, by what it measured: only once the page has
 // read the log, the reading goes on and no gesture of the user's stands in the thread,
 // and where the news would move what its reader sees, at what the news changes
-// (`moves`) or, for a settlement, at the settlement it draws (`settlement`); nothing
+// (`moves`) or, for a resolution, at the resolution it draws (`resolution`); nothing
 // moves in a closed disclosure. Each surface's own rule (the header): the floating
 // panel's view makes room itself for the answer to the user's last turn; the margin's
-// floating card shows a settlement at once, keeping the editor it interrupts; and a seat
+// floating card shows a resolution at once, keeping the editor it interrupts; and a seat
 // in the page's flow, whose control the page holds still for a reader in it
-// (readings/user-place.js), shows that reader all but a settlement, which moves the
+// (readings/user-place.js), shows that reader all but a resolution, which moves the
 // thread between its open threads and its Resolved disclosure.
 function holds(place: string, change: ThreadChange, measure: Measure, facts: Facts) {
   const { ready, continuous, gestured } = facts;
@@ -829,7 +829,7 @@ function holds(place: string, change: ThreadChange, measure: Measure, facts: Fac
   if (place === PANEL && change.answers) return false;
   if (place === FLOATING && settled) return false;
   if (place === SEAT && !settled && measure.inside) return false;
-  return measure.moves || Boolean(settled && measure.settlement);
+  return measure.moves || Boolean(settled && measure.resolution);
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) =>

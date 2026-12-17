@@ -71,7 +71,7 @@ test("a datum's quote is never found outside its datum", () => {
   Object.assign(registry, { $layer: { generation: "datum-quote-within" } });
   const datum = page("<p>Shared line</p>", "<p>Shared line</p>");
   const resolved = resolveAnchor({
-    section: "w",
+    element: "w",
     datum: "doc",
     quote: "Shared line",
   });
@@ -90,7 +90,7 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
     '<div data-lf-projection data-lf-datum="source"><p>Shared line</p></div>' +
     "</details></lf-w></main>";
   const hidden = document.querySelector('[data-lf-datum="source"]');
-  const quote = { section: "w", quote: "Shared line" };
+  const quote = { element: "w", quote: "Shared line" };
   const foundIn = (datum, copy) => {
     const resolved = resolveAnchor(quote);
     assert.equal(resolved?.kind, "passage", copy);
@@ -146,7 +146,7 @@ test("a quote naming no datum in a generated view holder stays on its first view
   const sourceTab = document.querySelector("#essay-doc--source");
 
   const resolved = resolveAnchor({
-    section: "essay-doc",
+    element: "essay-doc",
     quote: "Shared line with code.",
   });
   assert.equal(
@@ -159,7 +159,7 @@ test("a quote naming no datum in a generated view holder stays on its first view
   // Raw Markdown syntax that matches only Source must fall back to the section instead of
   // binding to Source and flipping the document out of Preview.
   const rawOnly = resolveAnchor({
-    section: "essay-doc",
+    element: "essay-doc",
     quote: "Shared line with `code`.",
   });
   assert.equal(rawOnly?.kind, "element");
@@ -170,7 +170,7 @@ test("a quote naming no datum in a generated view holder stays on its first view
   previewTab.setAttribute("hidden", "");
   sourceTab.removeAttribute("hidden");
   const whileOnSource = resolveAnchor({
-    section: "essay-doc",
+    element: "essay-doc",
     quote: "Shared line with code.",
   });
   assert.equal(whileOnSource?.kind, "passage");
@@ -178,7 +178,7 @@ test("a quote naming no datum in a generated view holder stays on its first view
 
   // An anchor that explicitly names `datum: "source"` still resolves to Source.
   const explicitSource = resolveAnchor({
-    section: "essay-doc",
+    element: "essay-doc",
     datum: "source",
     quote: "Shared line with `code`.",
   });
@@ -217,7 +217,7 @@ test("finding a datum's quote reads no words outside the datum", () => {
   const datum = page("<p>Alpha</p><p>Beta</p>", prose.join(""));
   const outside = readsOutside(datum, () => {
     const resolved = resolveAnchor({
-      section: "w",
+      element: "w",
       datum: "doc",
       quote: "Beta",
     });
@@ -367,7 +367,7 @@ test("pointing in a datum names the passage its widget marks there, by its words
   assert.equal(resolveAnchor(cell.anchor)?.place, table);
   const pictured = aimTargetAt(picture);
   assert.equal(pictured?.element, datum);
-  assert.deepEqual(pictured.anchor, { section: "w", datum: "doc" });
+  assert.deepEqual(pictured.anchor, { element: "w", datum: "doc" });
 });
 
 // Words on both sides of a datum's edge name no one passage anything finds again.

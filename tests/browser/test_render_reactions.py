@@ -174,7 +174,7 @@ def test_a_late_reaction_in_force_does_not_move_the_readable_column(browser, ser
             "author": "user",
             "revision": 1,
             "emoji": "👍",
-            "anchor": {"section": "how-store"},
+            "anchor": {"element": "how-store"},
         },
     )
     told(page)
@@ -247,7 +247,7 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     round_trip(page)
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and sent["emoji"] == "✂️" and "text" not in sent
-    assert sent["anchor"]["section"] == "how-store"
+    assert sent["anchor"]["element"] == "how-store"
     assert "holds every edit" in sent["anchor"]["quote"]
     expect(bar).to_be_hidden()  # the thread is the receipt
     assert shown["projected"] == 0
@@ -387,7 +387,7 @@ def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
         page.keyboard.press("2")
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and sent["emoji"] == "❌"
-    assert sent["anchor"]["section"] == "how-cap"
+    assert sent["anchor"]["element"] == "how-cap"
 
 
 def test_comment_reaction_digits_stop_at_nine_for_a_larger_vocabulary(browser, serve):
@@ -566,7 +566,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     with sending(page, "the ✂️ reaction"):
         page.keyboard.press("4")
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert (sent["kind"], sent["emoji"], sent["anchor"]["section"]) == (
+    assert (sent["kind"], sent["emoji"], sent["anchor"]["element"]) == (
         "comment",
         "✂️",
         "how-cap",
@@ -634,7 +634,7 @@ def test_e_with_the_other_responses_open_moves_to_their_first_reaction(browser, 
     with sending(page, "the 👍 Enter pressed"):
         page.keyboard.press("Enter")
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert (sent["kind"], sent["emoji"], sent["anchor"]["section"]) == (
+    assert (sent["kind"], sent["emoji"], sent["anchor"]["element"]) == (
         "comment",
         "👍",
         "how-cap",
@@ -673,7 +673,7 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     with sending(page, "the comment"):
         page.keyboard.press("Enter")
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert (sent["kind"], sent["text"], sent["anchor"]["section"]) == (
+    assert (sent["kind"], sent["text"], sent["anchor"]["element"]) == (
         "comment",
         "Why cap it?",
         "how-cap",
@@ -748,7 +748,7 @@ def test_reactions_keep_all_six_buttons_on_an_occupied_target(
     assert (sent["kind"], sent["emoji"], sent["anchor"]) == (
         "comment",
         "❌",
-        {"section": "sug-refill"},
+        {"element": "sug-refill"},
     )
     expect(item.locator(MARGIN_RESPONSES)).to_have_count(0)
 
@@ -843,7 +843,7 @@ def test_putting_a_reaction_down_folds_back_only_the_cluster_it_unfolded(
     borrows it, and putting the choices down leaves it open."""
     url = serve(SUGGESTION_PAGE)
     # A thread on the target gives its cluster more entries than it shows, so a fold.
-    panel_comment(serve.page_dir, "Why refill?", {"section": "sug-refill"})
+    panel_comment(serve.page_dir, "Why refill?", {"element": "sug-refill"})
     page = open_page(browser, url)
     resized(page, 1920, 900)
     item = page.locator('[data-lf-margin-for="sug-refill"]')
@@ -882,7 +882,7 @@ def test_putting_a_reaction_down_folds_back_only_the_cluster_it_unfolded(
 def test_the_fold_a_put_down_takes_back_does_not_take_the_users_focus(browser, serve):
     """Disarming a response does not redirect focus or a press to its former target."""
     url = serve(SUGGESTION_PAGE)
-    panel_comment(serve.page_dir, "Why refill?", {"section": "sug-refill"})
+    panel_comment(serve.page_dir, "Why refill?", {"element": "sug-refill"})
     page = open_page(browser, url)
     refill = page.locator('[data-lf-margin-for="sug-refill"]')
     thistle = page.locator('[data-lf-margin-for="sug-thistle"]')
@@ -1141,8 +1141,8 @@ def test_a_reaction_on_a_visual_part_names_that_part(browser, serve):
 
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["emoji"] == "🎯" and sent["anchor"] == {
-        "section": "flow",
-        "visual": "node:S",
+        "element": "flow",
+        "part": "node:S",
     }
     shown = painted(page, ["flow"])
     assert shown["washed"] == "", shown
@@ -1162,7 +1162,7 @@ def test_a_whole_visual_reaction_does_not_stand_on_one_of_its_parts(browser, ser
             "author": "user",
             "revision": 1,
             "emoji": "🎯",
-            "anchor": {"section": "flow"},
+            "anchor": {"element": "flow"},
         },
     )
     page = open_page(browser, url)
@@ -1270,10 +1270,10 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     )
     assert sorted(anchors, key=json.dumps) == sorted(
         [
-            {"section": "flow"},
-            {"section": "flow", "visual": "node:S"},
-            {"section": "flow", "visual": "node:H"},
-            {"section": "flow", "visual": "node:U"},
+            {"element": "flow"},
+            {"element": "flow", "part": "node:S"},
+            {"element": "flow", "part": "node:H"},
+            {"element": "flow", "part": "node:U"},
         ],
         key=json.dumps,
     )
@@ -1429,7 +1429,7 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
         write(field, "Keep the captured source coordinate.")
         page.keyboard.press("ControlOrMeta+Enter")
     assert events_model.read_events(serve.page_dir)[-1]["anchor"] == {
-        "section": "source",
+        "element": "source",
         "datum": "document",
     }
 
@@ -1462,7 +1462,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     )
     proxies = page.locator(".lf-visual-action")
     expect(proxies).to_have_count(1)
-    assert proxies.evaluate("node => node.lfAnchor") == {"section": "unlinked"}
+    assert proxies.evaluate("node => node.lfAnchor") == {"element": "unlinked"}
     # Each press moves focus to an element beside which the empty box may rest where
     # the margin has room, as it does beside the slider at this width; a raised bar is
     # one that is not resting.
@@ -1493,7 +1493,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
             write(field, "Keep this historical illustration.")
             page.keyboard.press("ControlOrMeta+Enter")
         assert events_model.read_events(serve.page_dir)[-1]["anchor"] == {
-            "section": "unlinked"
+            "element": "unlinked"
         }
 
 
@@ -1787,21 +1787,21 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
     page.wait_for_function(
         """() => JSON.stringify(
           [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.section === 'flow')
-            .map(node => node.lfAnchor.visual ?? null)
+            .filter(node => node.lfAnchor.element === 'flow')
+            .map(node => node.lfAnchor.part ?? null)
         ) === JSON.stringify([null, 'html', 'inner', 'outer'])"""
     )
     order = page.evaluate(
         """() => [...document.querySelectorAll('.lf-visual-action')]
-                .filter(node => node.lfAnchor.section === 'flow')
-                .map(node => node.lfAnchor.visual ?? null)"""
+                .filter(node => node.lfAnchor.element === 'flow')
+                .map(node => node.lfAnchor.part ?? null)"""
     )
     assert order == [None, "html", "inner", "outer"]
     assert page.evaluate(
         """() => window.lfRetainedVisualControl.isConnected &&
           document.activeElement === window.lfRetainedVisualControl &&
           [...document.querySelectorAll('.lf-visual-action')]
-            .filter(node => node.lfAnchor.section === 'flow').at(-1) ===
+            .filter(node => node.lfAnchor.element === 'flow').at(-1) ===
               window.lfRetainedVisualControl"""
     )
 
@@ -1827,7 +1827,7 @@ def test_a_commented_picture_a_script_replaces_keeps_its_note_and_responses(
             "author": "user",
             "revision": 1,
             "text": "Why square?",
-            "anchor": {"section": "pic"},
+            "anchor": {"element": "pic"},
         },
     )
     page = open_page(browser, url)
@@ -2527,7 +2527,7 @@ def test_a_margin_card_offers_a_reply_s_reactions(browser, serve):
     a passage doesn't take them only in the panel. Removing the last reaction returns the
     card to its pre-reaction height without leaving empty space below the message."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why this cap?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why this cap?", {"element": "how-cap"})
     reply = append_carried_log_record(
         serve.page_dir,
         {
@@ -2578,7 +2578,7 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     modifier is the platform's and reacts with nothing. The keyboard's focus on a
     choice reads nothing either, and its press reacts, once."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why this change?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why this change?", {"element": "how-cap"})
     reply = append_carried_log_record(
         serve.page_dir,
         {
@@ -2711,7 +2711,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
         serve.page_dir,
         "Why this change?",
         {
-            "section": "patch",
+            "element": "patch",
             "datum": '["app.py","new",1]',
             "source": "patch",
             "value": patch_value(serve.page_dir, "patch", '["app.py","new",1]'),
@@ -2784,7 +2784,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
 
 def _thread(page_dir):
     """A thread the agent spoke in last: the user's question and Claude's answer."""
-    root = panel_comment(page_dir, "Why forty?", {"section": "how-cap"})
+    root = panel_comment(page_dir, "Why forty?", {"element": "how-cap"})
     reply = append_carried_log_record(
         page_dir,
         {
@@ -2996,7 +2996,7 @@ def test_a_reaction_is_a_thread_before_any_reply_and_resolve_is_its_floor(
             "author": "user",
             "revision": 1,
             "emoji": "❌",
-            "anchor": {"section": "merge-both", "quote": "one document offline"},
+            "anchor": {"element": "merge-both", "quote": "one document offline"},
         },
     )
     page = open_page(browser, url)
@@ -3034,7 +3034,7 @@ def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, s
             "author": "user",
             "revision": 1,
             "emoji": "❌",
-            "anchor": {"section": "merge-both", "quote": "one document offline"},
+            "anchor": {"element": "merge-both", "quote": "one document offline"},
         },
     )
     thread_model.post_reply(

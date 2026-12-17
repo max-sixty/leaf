@@ -1041,7 +1041,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Steel, unless the sealing is quick?",
-            "anchor": {"section": "shape"},
+            "anchor": {"element": "shape"},
         },
     )
 
@@ -1139,9 +1139,9 @@ def test_c_in_a_thread_reaches_that_threads_own_box(browser, serve):
     """
     url = serve(PANEL_PAGE)
     d = serve.page_dir
-    live = panel_comment(d, "Six weeks reads long.", {"section": "lede"})
-    gone = panel_comment(d, "Settled already.", {"section": "how-cap"})
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": gone})
+    live = panel_comment(d, "Six weeks reads long.", {"element": "lede"})
+    gone = panel_comment(d, "Settled already.", {"element": "how-cap"})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": gone})
 
     page = open_page(browser, url)
 
@@ -1277,7 +1277,7 @@ def test_c_in_a_seated_thread_reaches_the_thread_it_is_in(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": text,
-                "anchor": {"section": "fitting"},
+                "anchor": {"element": "fitting"},
             },
         )
         said.append(events_model.read_events(d)[-1]["id"])
@@ -1527,7 +1527,7 @@ def test_c_enters_a_seated_reply_without_revealing_the_thread_heading(
             "revision": 1,
             "text": "A thread beside the task, whose head stands well above its reply. "
             * 12,
-            "anchor": {"section": "fitting"},
+            "anchor": {"element": "fitting"},
         },
     )
     page = open_page(browser, url)
@@ -1833,7 +1833,7 @@ def test_page_search_from_a_margin_thread_card_keeps_the_card_open(browser, serv
                 "id": "m1",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": "prose"},
+                "anchor": {"element": "prose"},
                 "text": "Margin thread",
             }
         ],

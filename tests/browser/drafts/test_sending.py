@@ -1042,7 +1042,7 @@ def test_a_first_answer_leaves_a_later_sends_words_masked(held_events, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Which job comes first?",
         },
     )
@@ -1372,7 +1372,7 @@ def test_a_held_thread_send_cannot_clear_a_newer_raw_draft(browser, serve, one_u
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "What should the order be?",
         },
     )
@@ -1482,7 +1482,7 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
     url = serve(LONG_PAGE)
     words = "Words the user wrote, then took back."
     sent = words if gesture == "comment" else "The words first sent."
-    root = panel_comment(serve.page_dir, sent, {"section": "p3"})
+    root = panel_comment(serve.page_dir, sent, {"element": "p3"})
     rewrites = ("The first rewrite.", words) if gesture == "rewrite" else ()
     base = root
     for text in rewrites:

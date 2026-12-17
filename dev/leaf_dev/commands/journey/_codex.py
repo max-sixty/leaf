@@ -243,22 +243,13 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
         started = time.monotonic()
         posted = user.comment(rich)
 
-        def rich_answers(responds=posted):
-            return [
-                event
-                for event in read_events(page)
-                if event["kind"] == "reply"
-                and event.get("responds") == responds
-                and "failure" not in event
-            ]
-
         codex.settle(
             lambda name=rich: user.answered(name), f"`{rich}` was not answered"
         )
-        [reply] = rich_answers()
+        [reply] = answers(page, posted)
         require(bool(reply.get("text")), "the rich reply has no prose")
         require(
-            reply.get("anchor", {}).get("section") == "triage-why",
+            reply.get("anchor", {}).get("element") == "triage-why",
             "rich reply did not relocate to the rationale",
         )
         if rich == "rich-choice":

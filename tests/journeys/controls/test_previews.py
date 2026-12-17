@@ -52,20 +52,20 @@ def test_a_link_into_the_page_previews_where_it_points(browser, serve):
     panel_comment(
         serve.page_dir,
         "Should this wait for the vendor's release?",
-        {"section": "stall"},
+        {"element": "stall"},
         author="agent",
         obligation=True,
     )
     panel_comment(
         serve.page_dir,
         "Does backgrounding always clear it?",
-        {"section": "stall-detail"},
+        {"element": "stall-detail"},
     )
     panel_comment(
-        serve.page_dir, "Does it cover queued edits?", {"section": "support-playbook"}
+        serve.page_dir, "Does it cover queued edits?", {"element": "support-playbook"}
     )
     panel_comment(
-        serve.page_dir, "Is this the right title?", {"section": "second-sibling"}
+        serve.page_dir, "Is this the right title?", {"element": "second-sibling"}
     )
     page = open_page(browser, url)
     preview = page.locator(PREVIEW)
@@ -214,11 +214,11 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
     _comment_on(
         serve.page_dir,
         [
-            {"section": "inside", "quote": "small cohort"},
-            {"section": "equal", "quote": "the whole link"},
-            {"section": "titled-block", "quote": "small group"},
-            {"section": "glossed", "quote": "a gate"},
-            {"section": "prose", "quote": "marked words"},
+            {"element": "inside", "quote": "small cohort"},
+            {"element": "equal", "quote": "the whole link"},
+            {"element": "titled-block", "quote": "small group"},
+            {"element": "glossed", "quote": "a gate"},
+            {"element": "prose", "quote": "marked words"},
         ],
     )
     page = open_page(clocked(browser), url)
@@ -406,7 +406,7 @@ def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
             "author": "user",
             "text": "Should we expand this rollout?",
             "anchor": {
-                "section": "marked",
+                "element": "marked",
                 "quote": "The rollout starts with a small cohort and uses a gate",
             },
         },
@@ -417,7 +417,7 @@ def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
             "kind": "comment",
             "author": "user",
             "text": "Check the first group only.",
-            "anchor": {"section": "partial", "quote": "This section keeps the first"},
+            "anchor": {"element": "partial", "quote": "This section keeps the first"},
         },
     )
     page = open_page(browser, url)

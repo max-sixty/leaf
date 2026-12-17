@@ -6,7 +6,7 @@
 
    Every unsent composition persists:
 
-   - the general comment box;
+   - the box that writes a page comment;
    - each thread reply;
    - the selection composer, including its anchor, mode and drawing;
    - a thread's first message and replies;

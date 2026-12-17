@@ -210,7 +210,7 @@ def build_remaining_review(run: Run, page: Path) -> None:
         FIXTURE_INPUTS["remaining-review"]["stamp"], check=True,
     )  # fmt: skip
     run.leaf(
-        "thread", "create", str(page), "--section", "remaining-next",
+        "thread", "create", str(page), "--element", "remaining-next",
         "--title", "#59: next extraction scope",
         "--text", f"My recommended next scope is #59.\n\n{question}", check=True,
     )  # fmt: skip
@@ -250,7 +250,7 @@ def build_resume(run: Run, page: Path) -> None:
         rerun,
         inputs["rerun_answer"],
     )
-    admit(run, page, {"kind": "resolve", "parent": rerun})
+    admit(run, page, {"kind": "resolve", "thread": rerun})
     admit(run, page, {
         "kind": "action", "revision": 2, "widget": "rollout", "verb": "choose",
         "detail": {'value': ["opt-per-tenant"]}, "answered": True,

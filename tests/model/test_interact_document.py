@@ -729,7 +729,7 @@ def test_a_quote_crosses_an_upgraded_verbatim_wrapper(page_dir):
     assert result.exit_code == 0, result.output
     anchor = json.loads(result.output)["anchor"]
     assert anchor["quote"] == quote
-    assert anchor["section"] == "plan"
+    assert anchor["element"] == "plan"
 
 
 def test_an_anchorless_comment_uses_the_last_good_revision_during_an_edit(page_dir):
@@ -1577,7 +1577,7 @@ def test_thread_read_reads_message_construction(page_dir):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "plan-choice-decision"},
+            "anchor": {"element": "plan-choice-decision"},
             "drawing": drawing,
         },
     )
@@ -2575,7 +2575,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         json.loads(line)
         for line in run("thread", "resolve", "t-store").output.splitlines()
     ]
-    assert (closed["kind"], closed["parent"]) == ("resolve", opened["id"])
+    assert (closed["kind"], closed["thread"]) == ("resolve", opened["id"])
 
     # So a page may not author an id the log already gives an event.
     (page_dir / "index.html").write_text(
@@ -3518,7 +3518,7 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
             "author": "user",
             "revision": 1,
             "text": "cameras are flaky",
-            "anchor": {"section": "s-1", "quote": "Ship dark"},
+            "anchor": {"element": "s-1", "quote": "Ship dark"},
         },
     )
     answered = append_carried_log_record(
@@ -3535,12 +3535,12 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
     assert state_json(page_dir)["threads"] == [
         {
             "id": opened["id"],
-            "anchor": {"section": "s-1", "quote": "Ship dark"},
+            "anchor": {"element": "s-1", "quote": "Ship dark"},
             "title": None,
             "resolved": None,
             "unread": [answered["id"]],
             # The reply names no `responds`, so the comment is still owed an answer.
-            "attention": f"update:{opened['id']}",
+            "leading": f"update:{opened['id']}",
         }
     ]
     history = leaf("page", "state", page_dir, opened["id"])
@@ -3695,7 +3695,7 @@ def test_page_state_marks_a_users_suggestion(page_dir):
             "author": "user",
             "revision": 1,
             "text": "Ship dark behind the importer flag.",
-            "anchor": {"section": "plan", "quote": "Ship dark"},
+            "anchor": {"element": "plan", "quote": "Ship dark"},
             "suggestion": True,
         },
     )
@@ -4335,7 +4335,7 @@ def test_page_state_skips_historical_revision_reads_for_history(page_dir, monkey
 
     events = events_model.read_events(page_dir)
     with fresh_process():
-        state = agent_state_model.page_state(page_dir, events, include_settled=False)
+        state = agent_state_model.page_state(page_dir, events, include_finished=False)
         assert state["active"]["revision"] == 2
         assert 1 not in read_revs
 
@@ -4486,7 +4486,7 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
         if event["kind"] == "version"
     ]
     assert (note["revision"], note["replaced"]["asked"]) == (2, ["choice"])
-    state = agent_state_model.cmd_page_state(page_dir, include_settled=True)
+    state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
     assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
         ("done", "dropped")
     ]
@@ -4532,7 +4532,7 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
         lambda document: authored.append(document.html) or native(document),
     )
     with fresh_process():
-        state = agent_state_model.cmd_page_state(page_dir, include_settled=True)
+        state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
     assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
         ("done", "dropped")
     ]
@@ -4962,7 +4962,7 @@ def test_revisions_drop_anchored_sections_and_relocate_lost_visual_parts(page_di
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "flow", "visual": "node:A"},
+            "anchor": {"element": "flow", "part": "node:A"},
             "text": "Explain this node.",
         },
     )
@@ -4975,7 +4975,7 @@ def test_revisions_drop_anchored_sections_and_relocate_lost_visual_parts(page_di
     )
     assert stamp(page_dir, "revise drawing").exit_code == 0
     [thread] = state_json(page_dir)["threads"]
-    assert thread["anchor"] == {"section": "flow"}
+    assert thread["anchor"] == {"element": "flow"}
     source.write_text(FLOW_PAGE.replace('id="flow"', 'id="new-flow"'))
     assert stamp(page_dir, "replace drawing").exit_code == 0
     [thread] = state_json(page_dir)["threads"]

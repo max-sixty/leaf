@@ -200,7 +200,7 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
             "author": "user",
             "revision": 1,
             "text": "A remark the export leaves behind",
-            "anchor": {"section": "seated"},
+            "anchor": {"element": "seated"},
         },
     )
     expect(live.locator("#seated .lf-msg")).to_contain_text(
@@ -794,7 +794,7 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
             "text": "Keep this check beside the changed line.\n\n"
             f"![Review evidence]({image_url})",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -821,7 +821,7 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
     if resolved:
         append_carried_log_record(
             serve.page_dir,
-            {"kind": "resolve", "author": "user", "parent": root["id"]},
+            {"kind": "resolve", "author": "user", "thread": root["id"]},
         )
     selector = f'lf-diff .lf-page-thread[data-lf-thread="{root["id"]}"]'
     live = open_page(browser, url)

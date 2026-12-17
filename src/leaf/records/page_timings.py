@@ -10,7 +10,7 @@ than recorded as a post-action pickup. Progress and answers count as first
 replies; answer time does not claim the task is finished. Answer and failure
 settlement follow `events.settle` — one agent reply or failure answer settles
 every waiting input at or before its `responds` in the same thread — and each
-sample's `owed` reflects `events.owed_turns` at the cutoff.
+sample's `owed` reflects `events.owed_updates` at the cutoff.
 `titled` is when the input's thread got its first title, for an input admitted while
 it had none. `activated` is when the page activated the revision the input's answer
 stands on, where that came after the input. Nothing records which input a revision
@@ -84,7 +84,7 @@ from functools import cache
 from pathlib import Path
 
 from leaf.base.files import list_revisions
-from leaf.log.events import build_threads, is_answer, owed_turns, settle, withdrawn_ids
+from leaf.log.events import build_threads, is_answer, owed_updates, settle, withdrawn_ids
 from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.reply_phases import (
@@ -258,7 +258,7 @@ def page_timings(
     folded = build_threads(events, {}, withdrawn=withdrawn)
     # Canonical thread settlement (`events.settle`): each agent answer or failure
     # answer settles every waiting input at or before its `responds` in the thread,
-    # and `events.owed_turns` gives the inputs still owed an answer at `until`.
+    # and `events.owed_updates` gives the inputs still owed an answer at `until`.
     settled_by: dict[str, list[str]] = {}
     owed: set[str] = set()
     for thread in folded.values():
@@ -266,7 +266,7 @@ def page_timings(
             settled_by[settlement.answer["id"]] = [
                 turn["id"] for turn in settlement.turns
             ]
-        owed.update(turn["id"] for turn in owed_turns(thread))
+        owed.update(turn["id"] for turn in owed_updates(thread))
     titled: set[str] = set()
     # The inputs admitted to each thread while it had no title.
     untitled: dict[str, list[str]] = {}

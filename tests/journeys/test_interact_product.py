@@ -244,7 +244,7 @@ def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypat
         "author": "user",
         "revision": 1,
         "text": "Why this plan?\u2028Spring is soon.",
-        "anchor": {"section": "plan"},
+        "anchor": {"element": "plan"},
         "attention": True,
     }
     source.with_suffix(".jsonl").write_text(

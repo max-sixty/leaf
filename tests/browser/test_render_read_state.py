@@ -612,7 +612,7 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
             "author": "user",
             "revision": 1,
             "text": "Which of these can wait until spring?",
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
         },
     )["id"]
     page = open_page(request.getfixturevalue(engine), url)

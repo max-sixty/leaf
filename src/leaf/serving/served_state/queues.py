@@ -87,7 +87,7 @@ def _ended_at(record: dict) -> str | None:
 def row_list(record: dict) -> str | None:
     """The list a record's row stands on: `done` once it ended, `on_user` while the move
     is the user's, and `on_agent` while it is the agent's on an update or a to-do. A
-    question whose move is the agent's stands on none, since the update or to-do it
+    question whose turn is the agent's stands on none, since the update or to-do it
     waits on stands there for it."""
     if not is_open(record):
         return "done"

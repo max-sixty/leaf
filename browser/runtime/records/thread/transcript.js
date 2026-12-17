@@ -1124,7 +1124,7 @@ const partKeys = (
       at: keys.thread,
       rows: threadRows({
         reply: keys.replies ? "runs" : null,
-        settlement: null,
+        resolution: null,
         move: null,
         news,
       }),

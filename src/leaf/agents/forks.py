@@ -45,7 +45,7 @@ the user accepted: the session sometimes speaks in the thread before the line fo
 answers, and that line then goes in nowhere.
 
 A thread awaits a line while it stands open and the user's turns waiting in it, its
-messages and rewrites the agent still owes an answer (`events.unanswered_turns`), have
+messages and rewrites the agent still owes an answer (`events.unanswered_updates`), have
 nothing of the agent's after the oldest of them, neither a message nor a rewrite of one
 (`events.unlined`): a round the user started that no line or answer has reached. A turn that joins such a round before its line goes
 in, such as a quick correction or "and also" right after the first message or the
@@ -128,7 +128,7 @@ from leaf.base.findings import Rejected
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
 from leaf.base.state import page_key
-from leaf.log.events import build_threads, unanswered_turns, unlined
+from leaf.log.events import build_threads, unanswered_updates, unlined
 from leaf.log.observation_log import note
 from leaf.records.transaction import PageTransaction
 from leaf.source.revision_artifact import active_enclosing
@@ -194,7 +194,7 @@ def look(session_id: str, page_dir: Path, after: int | None) -> tuple[list[dict]
         threads = _threads(page)
     reports = []
     for thread, held in threads.items():
-        owed = unanswered_turns(held)
+        owed = unanswered_updates(held)
         if (
             owed
             and owed[-1]["seq"] > after

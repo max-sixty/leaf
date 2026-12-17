@@ -1388,7 +1388,7 @@ def test_walking_to_an_obligation_shows_its_discussion_clear_of_its_choices(
     rather than starting another."""
     url = serve(TALL_OBLIGATION_THREAD_PAGE)
     root = answered_comment(
-        serve.page_dir, "The disk cache costs more.", {"section": "cache-ask"}
+        serve.page_dir, "The disk cache costs more.", {"element": "cache-ask"}
     )
     page = open_page(browser, url)
     page.set_viewport_size({"width": 1200, "height": 900})
@@ -1423,7 +1423,7 @@ def test_walking_to_an_obligation_on_a_phone_continues_its_discussion_in_the_pan
     rather than starting another (records/thread/destination.js)."""
     url = serve(TALL_OBLIGATION_THREAD_PAGE)
     root = answered_comment(
-        serve.page_dir, "The disk cache costs more.", {"section": "cache-ask"}
+        serve.page_dir, "The disk cache costs more.", {"element": "cache-ask"}
     )
     page = open_page(browser, url)
     page.set_viewport_size({"width": 390, "height": 900})
@@ -1454,10 +1454,10 @@ def test_walking_to_an_obligation_opens_its_discussion(browser, serve, family):
     )
     url = serve(source)
     passive = panel_comment(
-        serve.page_dir, "Remember the background.", {"section": "passage"}
+        serve.page_dir, "Remember the background.", {"element": "passage"}
     )
     root = answered_comment(
-        serve.page_dir, "Please compare the alternatives.", {"section": "work"}
+        serve.page_dir, "Please compare the alternatives.", {"element": "work"}
     )
     page = open_page(browser, url)
     card = page.locator(".lf-margin-preview")
@@ -1497,15 +1497,15 @@ def test_an_obligation_and_its_thread_are_one_current_target(browser, serve):
     url = serve(OBLIGATION_THREAD_PAGE)
     d = serve.page_dir
     panel_comment(
-        d, "Budgets are tight.", {"section": "lead", "quote": "latency budgets"}
+        d, "Budgets are tight.", {"element": "lead", "quote": "latency budgets"}
     )
     about_obligation = answered_comment(
-        d, "The disk cache costs more.", {"section": "cache-ask"}
+        d, "The disk cache costs more.", {"element": "cache-ask"}
     )
     about_task = panel_comment(
         d,
         "Doubling is a lot.",
-        {"section": "retry", "quote": "The retry budget doubles under load."},
+        {"element": "retry", "quote": "The retry budget doubles under load."},
     )
     page = open_page(browser, url)
     card = page.locator(".lf-margin-preview")
@@ -1571,7 +1571,7 @@ def test_c_continues_the_card_beside_an_obligation_in_a_commented_block(browser,
         )
     )
     root = answered_comment(
-        serve.page_dir, "Need better choices.", {"section": "calls"}
+        serve.page_dir, "Need better choices.", {"element": "calls"}
     )
     page = open_page(browser, url)
     thread = page.locator(
@@ -1660,7 +1660,7 @@ def test_an_obligation_in_a_reply_is_where_the_user_stands_once_answered(
     )
     d = serve.page_dir
     about_obligation = panel_comment(
-        d, "Which one lasts longer?", {"section": "cache-ask"}
+        d, "Which one lasts longer?", {"element": "cache-ask"}
     )
     append_carried_log_record(
         d,
@@ -1764,7 +1764,7 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
             "agent": "Claude",
             "revision": 1,
             "id": "ask",
-            "anchor": {"section": "release"},
+            "anchor": {"element": "release"},
             "text": "Should the charts stay images?\n\n"
             '<lf-options id="first"><lf-option id="first-keep">Keep them</lf-option>'
             '<lf-option id="first-inline">Inline them</lf-option></lf-options>',
@@ -1938,7 +1938,7 @@ def test_an_m_walk_between_thread_asks_is_a_back_step_naming_the_thread_it_left(
         comment = {"kind": "comment", "author": "user", "revision": 1, "text": f"Q{n}?"}
         if where == "margin":
             comment["anchor"] = {
-                "section": section,
+                "element": section,
                 "quote": f"Paragraph {section[1:]}.",
             }
         root = append_carried_log_record(serve.page_dir, comment)["id"]

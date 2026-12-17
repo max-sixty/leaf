@@ -725,7 +725,7 @@ def test_news_at_a_card_s_end_shows_where_its_held_edge_keeps_the_reply_still(
     down past the box. Once the user types there, a card beside its words keeps the
     box's top, so an answer shows at once and grows it up, the box staying where it
     stood; a card under its words keeps its top, so an answer waits behind the card's
-    notice (thread-preview.js, `keptLine`, `endNewsMoves`)."""
+    notice (margin-card.js, `keptLine`, `endNewsMoves`)."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     resized(page, *size)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
@@ -765,7 +765,7 @@ def test_news_under_a_card_s_words_waits_once_the_user_begins_in_its_reply_box(
     """Under its words a card keeps its top, so news at its end moves the reply box
     down. The empty box a click's opening leaves the caret in, and the thread a send
     leaves the user on, let the answer the user waits for show until they begin a reply
-    in the box (thread-preview.js, `endNewsMoves`; records/thread/replies.js): by typing, even
+    in the box (margin-card.js, `endNewsMoves`; records/thread/replies.js): by typing, even
     words they erase, or by coming back to it."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     resized(page, 1000, 600)
@@ -846,7 +846,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     """A send from a margin card beside its words, with room below it, keeps the
     card's outline, its head row and the turn already there where they stood, from the
     send's first frame to rest: the sent turn joins under them and the reply box moves
-    down, rather than the whole transcript moving up (thread-preview.js). Read at the
+    down, rather than the whole transcript moving up (margin-card.js). Read at the
     first frame, held, and again at rest."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     page.emulate_media(reduced_motion="no-preference")
@@ -1728,7 +1728,7 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     panel_comment(
         serve.page_dir,
         "A long comment about capacity. " + "Review the capacity limit. " * 250,
-        {"section": "how-cap"},
+        {"element": "how-cap"},
     )
     page = open_page(browser, url)
     resized(page, 1440, 700)
@@ -1915,7 +1915,7 @@ def test_anchored_thread_reading_keys_and_page_return(browser, serve):
     panel_comment(
         serve.page_dir,
         "A long comment about capacity. " + "Review the capacity limit. " * 250,
-        {"section": "how-cap"},
+        {"element": "how-cap"},
     )
     context = browser.new_context(
         viewport={"width": 1440, "height": 700}, reduced_motion="reduce"
@@ -1942,7 +1942,7 @@ def test_anchored_thread_reading_keys_and_page_return(browser, serve):
     expect(preview).to_be_visible()
     assert page.evaluate("() => document.activeElement === document.body")
 
-    preview.get_by_role("button", name="Dismiss thread view").focus()
+    preview.get_by_role("button", name="Close thread card").focus()
     page.keyboard.press("g")
     page.keyboard.press("p")
     expect(preview).to_be_visible()
@@ -2660,7 +2660,7 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how, side):
     admission, an answer, and the next draft typed in the box Send emptied. Under its
     words it keeps its top, so the sent turn and the answer move the reply row down:
     the answer shows at once, since the send left the user on the thread
-    (thread-preview.js, `endNewsMoves`). Clearing several lines may lower the editor's
+    (margin-card.js, `endNewsMoves`). Clearing several lines may lower the editor's
     top, but cannot move the card's column or the page, even for one frame."""
     page, preview, editor = drafting_in_a_short_card(browser, serve, *size)
     write(editor, "First point.\nSecond point.\nThird point.")
@@ -2910,7 +2910,7 @@ def test_a_press_on_a_cards_news_leaves_the_caret_in_its_reply(browser, serve):
     took focus from the box would land it on the thread, as a key on the notice does."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Where should this explanation go?", {"section": "how-store"}
+        serve.page_dir, "Where should this explanation go?", {"element": "how-store"}
     )
     page = open_page(browser, url)
     # Too narrow for the card beside the column, which shows the answer at once and
@@ -3092,7 +3092,7 @@ def test_a_wheel_up_a_card_as_its_answer_arrives_goes_where_it_takes_the_reader(
 def test_an_answer_that_widens_its_card_is_placed_in_the_card_at_its_new_width(
     browser, serve
 ):
-    """A long answer widens the slim card it arrives in (thread-preview.js,
+    """A long answer widens the slim card it arrives in (margin-card.js,
     `standsTall`), and the card places the answer once its box stands at the new width
     (card.ts, `CardWork`): with the user's comment above it, the answer fits the wider
     card, so the card shows it whole, where at the card's first width it ran past the

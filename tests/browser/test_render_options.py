@@ -2141,7 +2141,7 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
             "revision": 1,
             "text": "About the retry.",
             "anchor": {
-                "section": "rt-retry-p",
+                "element": "rt-retry-p",
                 "quote": "the run is retried until it lands",
             },
         },

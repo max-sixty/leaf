@@ -8,7 +8,7 @@ updates handed back to them among them; On <agent>
 returns the complete obligation inventory (`obligations`), the agent's to-dos and
 finished ones included, each saying where it stands (`standing`), for internal callers
 such as `turn_end_facts`. Whole-page CLI reads (`cmd_page_state`) compact that
-projection by default unless `include_settled=True` (`--all`), omitting finished
+projection by default unless `include_finished=True` (`--all`), omitting finished
 obligations, settled resolved threads, and older stale browser views while reporting
 their counts under `omitted`.
 `activity.obligations` names each answer the agent owes: its update's record `id` and,
@@ -99,12 +99,12 @@ def cmd_page_state(
     *,
     after: int | None = None,
     limit: int | None = None,
-    include_settled: bool = False,
+    include_finished: bool = False,
 ) -> dict:
     """The agent-side state from one transaction-consistent snapshot: the page's,
     or the part `target` names — a thread with a page of its history, or a
     widget. Whole-page state omits finished obligations, resolved threads, and
-    stale browser tabs unless `include_settled` is set (`--all`), reporting
+    stale browser tabs unless `include_finished` is set (`--all`), reporting
     their counts under `omitted`. Whole-page state also lists the page's data
     bindings (`page_data_binding_inventory`), which read the data consumers of every
     revision; `page_state` leaves them out, since its other callers don't read them.
@@ -112,7 +112,7 @@ def cmd_page_state(
     is read."""
     if target is None and (after is not None or limit is not None):
         raise Refused("--after and --limit page a thread; name one as ID")
-    if target is not None and include_settled:
+    if target is not None and include_finished:
         raise Refused(
             "--all applies only to whole-page state; omit it when naming a thread or widget"
         )
@@ -126,7 +126,7 @@ def cmd_page_state(
             target=target,
             after=after,
             limit=limit,
-            include_settled=include_settled,
+            include_finished=include_finished,
         )
         if target is None:
             registry = read_page(page_dir, page.events).registry
@@ -469,7 +469,7 @@ def page_state(
     target: str | None = None,
     after: int | None = None,
     limit: int | None = None,
-    include_settled: bool = True,
+    include_finished: bool = True,
 ) -> dict:
     """Where the page stands, as one JSON object — the agent-facing projection
     beside the browser projection in /api/state. A session picking a page up needs
@@ -584,7 +584,7 @@ def page_state(
         # taken in yet, at their current content version.
         for thread in state["threads"]:
             thread["unread"] = list(served_threads[thread["id"]]["unread"])
-            thread["attention"] = served_threads[thread["id"]]["attention"]
+            thread["leading"] = served_threads[thread["id"]]["leading"]
         state["obligations"] = view["obligations"]
         state["plan"] = browser["plan"]
         served_queues = view["queues"]
@@ -735,6 +735,6 @@ def page_state(
                 item for item in state["obligations"] if item["thread"] == thread_id
             ],
         }
-    elif not include_settled:
+    elif not include_finished:
         state = _compact_whole_page(state)
     return state

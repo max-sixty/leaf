@@ -220,9 +220,9 @@
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { Atom } from "/vendor/effect-ui.js";
-import { panelDrawnAtom, settle } from "../records/thread/card.js";
+import { panelDrawnAtom, pressResolution } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
-import { settlementProps, type ThreadCommands } from "../records/thread/thread-card.js";
+import { resolutionProps, type ThreadCommands } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
@@ -296,7 +296,7 @@ import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
-import { threadAttention } from "../records/thread/workflow.js";
+import { threadLeading } from "../records/thread/workflow.js";
 import { wordsText } from "../base/voice.js";
 import { threadHeadingWords } from "../records/thread/messages.js";
 import { drawnThreadId, messageWithId, THREAD } from "../records/thread/selectors.js";
@@ -374,7 +374,7 @@ export type FloatingPanelOptions = {
     "drawn" | "handedOn" | "primaryOwner" | "record" | "leave"
   >;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
-  // What a thread's messages the panel draws act by, its settlement among them
+  // What a thread's messages the panel draws act by, its resolution among them
   // (records/thread/thread-card.js).
   messageCommands: ThreadCommands;
   commentOnTarget: QueueControllerOptions["commentOnTarget"];
@@ -878,13 +878,13 @@ export function createFloatingPanel({
     host,
     field,
     threadActions,
-    // The field end's Reopen settles the thread as the head line's does
-    // (records/thread/card.js, `settle`).
+    // The field end's Reopen reopens the thread as the head line's does
+    // (records/thread/card.js, `pressResolution`).
     reopenThread: (id, key) =>
-      settle(
+      pressResolution(
         { key, id, reopen: true, surface: PANEL },
-        settling(key, true),
-        messageCommands.settlement,
+        resolving(key, true),
+        messageCommands.resolution,
       ),
     observeFeedback,
     getStatus: status,
@@ -1313,7 +1313,7 @@ export function createFloatingPanel({
     mountReplyOutlet,
     drawn: threadDrawn,
     showNews,
-    settling,
+    resolving,
     showOpened,
     hasPrimaryReader,
     isPackageReader,
@@ -1562,7 +1562,7 @@ export function createFloatingPanel({
       threadHead: shown && {
         resolved: shown.resolved,
         news: shown.news,
-        settlement: settlementProps(shown),
+        resolution: resolutionProps(shown),
         unread: state.unreadSeat ? shown.source.unread.length > 0 : null,
       },
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
@@ -1723,7 +1723,7 @@ export function createFloatingPanel({
       newsOnUser:
         news > 0 &&
         threads(get).some(
-          (thread) => isNews(thread) && threadAttention(thread, agent)?.turn === "user",
+          (thread) => isNews(thread) && threadLeading(thread, agent)?.turn === "user",
         ),
       kept: news ? 0 : get(putAwayDraftsAtom).length,
     };
@@ -1924,7 +1924,7 @@ export function createFloatingPanel({
     // `holdFocus`). Once a draw of new props has written, the panel's own work after it
     // runs (`afterCommit`). Each event the view says comes to `heardPanel`, and the open
     // thread's card reads the field's place for its reply box, the view's landing and
-    // its settlement's hold (records/thread/card.js, `PanelThread`).
+    // its resolution's hold (records/thread/card.js, `PanelThread`).
     drawPanel({
       props: Atom.make((get) => panelProps(get)),
       before: (props) => {
@@ -1948,7 +1948,7 @@ export function createFloatingPanel({
       heard: heardPanel,
       thread: {
         drawn: (key) => threadDrawn(key),
-        settling: (key, reopen) => settling(key, reopen),
+        resolving: (key, reopen) => resolving(key, reopen),
       },
     });
   }

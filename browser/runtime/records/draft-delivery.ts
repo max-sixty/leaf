@@ -141,7 +141,7 @@ function giveBackRefused(attempt: string) {
 // until the step that raises the refusal's error over their box (`keepRefusedWords`), so
 // no box shows them and none reopens on them before the error stands. A reading that
 // saw them in a focused box with no error over them would take them for words the user
-// is typing (annotations/annotation-overlay/thread-preview.js, `keptLine`). Delivery
+// is typing (annotations/annotation-overlay/margin-card.js, `keptLine`). Delivery
 // names each one before answering it.
 const refusing = new Map<string, (() => void)[]>();
 export const coverRefusal = (attempt: string) => {

@@ -1114,7 +1114,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
         claimed, {"kind": "comment", "author": "user", "text": "never mind"}
     )
     resolve = append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": withdrawn["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": withdrawn["id"]}
     )
     serving(claimed, 1)
     sessions_model.record_hook_seen("s1")

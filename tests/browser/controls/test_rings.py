@@ -641,7 +641,7 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": "Say more about this.",
-                "anchor": {"section": ident},
+                "anchor": {"element": ident},
             },
         )
     page = open_page(browser, url, context=context)
@@ -695,7 +695,7 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
                 "author": "user",
                 "revision": 1,
                 "text": "Say more about this.",
-                "anchor": {"section": ident},
+                "anchor": {"element": ident},
             },
         )
     page = open_page(request.getfixturevalue(engine), url)

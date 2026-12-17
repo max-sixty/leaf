@@ -96,7 +96,7 @@ import {
   lightSeat,
   rangeHoldsWords,
   resolveAnchor,
-  sectionOf,
+  elementOf,
   visualAt,
 } from "../../readings/anchor-resolution.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
@@ -157,7 +157,7 @@ import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
 import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { landInThread } from "../../records/thread/landing.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
-import { seatOf } from "../../state/thread/model.js";
+import { outletOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
@@ -324,7 +324,7 @@ export function createResponseSurface({
   // holds the widget it is about and nothing in it, so the hold is offered only on the
   // widget's own target.
   const fabHoldAt = (get           = readAtom) =>
-    seatOf({ anchor: get(fabAnchor.atom), about: composerAbout(get) })
+    outletOf({ anchor: get(fabAnchor.atom), about: composerAbout(get) })
       ? (get(commentSeatAtom)?.hold ?? null)
       : null;
 
@@ -423,7 +423,7 @@ export function createResponseSurface({
       anchor.quote &&
       !anchor.detached &&
       sameAnchor(anchor, fabAnchor.peek())
-      ? (found ?? (anchor.section ? resolveAnchor({ section: anchor.section }) : null))
+      ? (found ?? (anchor.element ? resolveAnchor({ element: anchor.element }) : null))
       : null;
   };
   const anchorStands = (anchor               ) => Boolean(responseTarget(anchor));
@@ -468,9 +468,8 @@ export function createResponseSurface({
   // subject has no parent to land on.
   const returnPlaces = (anchor               ) => {
     if (!anchor || anchor.quote) return [];
-    const drawing = anchor.visual ? sectionOf(anchor) : null;
-    const part =
-      drawing && anchor.visual ? addressedFocus(drawing, anchor.visual) : null;
+    const drawing = anchor.part ? elementOf(anchor) : null;
+    const part = drawing && anchor.part ? addressedFocus(drawing, anchor.part) : null;
     return [part, anchorTargetAt(anchor), visualActionAnchor(anchor)];
   };
   // Putting the bar away is closing a layer (dom/focus-layers.js, `closeLayer`): `showFab(null)`
@@ -560,7 +559,7 @@ export function createResponseSurface({
         stopFabPositioning({ reset: true });
       fabAnchor.set(anchor);
       // The bar paints in its target's plane: the chrome's for a target in it.
-      const target = anchor.section ? elementById(anchor.section) : null;
+      const target = anchor.element ? elementById(anchor.element) : null;
       barPlane.set(target && inChrome(target) ? "chrome" : "page");
       placing = place;
       paintFab();
@@ -1076,8 +1075,8 @@ export function createResponseSurface({
     const sameVisual =
       visual &&
       !anchor?.quote &&
-      anchor?.section === visual.id &&
-      anchor.visual === visual.part?.id;
+      anchor?.element === visual.id &&
+      anchor.part === visual.part?.id;
     return (
       !sameVisual &&
       !target?.closest(".lf-fab-bar, .lf-react-surface, .lf-composer") &&
@@ -1478,7 +1477,7 @@ export function createResponseSurface({
         ...commenting(
           anchor.quote
             ? "selection"
-            : kindWord(elementById(anchor.section)) || "element",
+            : kindWord(elementById(anchor.element)) || "element",
         ),
         box: commentBox(get)?.input ?? null,
         onWords: true,

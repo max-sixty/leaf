@@ -373,7 +373,7 @@ def test_a_messages_render_check_parses_none_of_the_pages_versions(
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "flag-first"},
+            "anchor": {"element": "flag-first"},
             "text": "Why lead with this?",
         },
     )

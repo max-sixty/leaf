@@ -118,12 +118,12 @@ export function createThreadActions({
     { attempt }: { attempt?: string } = {},
   ) => {
     if (typeof resolved !== "boolean")
-      throw new TypeError("A settlement needs its desired state");
+      throw new TypeError("A resolution needs its desired state");
     const thread = threadNamed(key, readAtom(threadStateAtom));
     if (!thread || Boolean(thread.resolved) === resolved) return null;
     return post({
-      kind: resolved ? "resolve" : "unresolve",
-      parent: thread.root.id,
+      kind: resolved ? "resolve" : "reopen",
+      thread: thread.root.id,
       ...(attempt && { attempt }),
     });
   };

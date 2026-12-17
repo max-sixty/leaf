@@ -165,7 +165,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         }""")
         assert captured == {
             "words": status,
-            "anchor": {"section": "goal", "quote": status, "prefix": "", "suffix": ""},
+            "anchor": {"element": "goal", "quote": status, "prefix": "", "suffix": ""},
             "kind": "passage",
             "exact": True,
         }
@@ -188,7 +188,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
             and event["text"] == f"Discuss {status} status"
         ]
         assert comment["anchor"] == {
-            "section": "goal",
+            "element": "goal",
             "quote": status,
             "prefix": "",
             "suffix": "",

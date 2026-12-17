@@ -653,7 +653,7 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "author": "user",
             "ts": "t",
             "text": "Refill less often?",
-            "anchor": {"section": "sug-a"},
+            "anchor": {"element": "sug-a"},
         },
         {
             "kind": "action",
@@ -881,7 +881,7 @@ def test_a_fixture_anchor_keeps_the_context_it_gives(page_dir):
     from leaf.records.authored_checks.documents import initial_sample_events
     from leaf.source.vocabulary import read_page_registry
 
-    anchor = {"section": "child-p", "quote": "preflight", "prefix": "First"}
+    anchor = {"element": "child-p", "quote": "preflight", "prefix": "First"}
     history = json.dumps(
         [{"kind": "comment", "author": "user", "text": "x", "anchor": anchor}]
     )

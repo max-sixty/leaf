@@ -113,7 +113,7 @@ def test_activity_prints_complete_history_even_when_closed_or_held(browser, serv
 
     control.click()
     resolution = append_command(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": comment["id"]}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": comment["id"]}
     )
     told(page)
     control.click()
@@ -158,7 +158,7 @@ def test_activity_holds_what_arrived_while_away_against_the_rows_its_tab_kept(
             "revision": 1,
             "kind": "comment",
             "author": "user",
-            "anchor": {"section": "policy"},
+            "anchor": {"element": "policy"},
             "text": "First incoming update",
         },
     )

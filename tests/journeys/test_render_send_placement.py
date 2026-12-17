@@ -85,7 +85,7 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
     and one on words in the pane takes the window's room: the answer that arrives grows
     the card, rather than scrolling inside a card the shot or the pane cuts short. The
     answer grows a card beside the shot past the window's foot, which lifts it
-    (thread-preview.js, `rises`). The window's foot then holds the card in, also where
+    (margin-card.js, `rises`). The window's foot then holds the card in, also where
     the shot's own foot stands on that line, so the card stands in the window's plane:
     a scroll of the page leaves it where it stands and writes nothing to it
     (comment-placement.js, `plane`)."""

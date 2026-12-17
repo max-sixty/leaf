@@ -526,10 +526,10 @@ test("a heading counts the conversations about what it titles, as about its own 
     attention: true,
     content_version: "c1",
   };
-  const thread = servedThread([comment], { anchor: { section: "second" } });
+  const thread = servedThread([comment], { anchor: { element: "second" } });
   // A thread about the section wrapping a question.
   const wrapped = servedThread([{ ...comment, id: "c2", content_version: "c2" }], {
-    anchor: { section: "third" },
+    anchor: { element: "third" },
   });
   try {
     applicationState.adopt(
@@ -673,7 +673,7 @@ test("a heading put in over a discussed passage counts its conversation at the n
     attention: true,
     content_version: "c1",
   };
-  const thread = servedThread([comment], { anchor: { section: "p1" } });
+  const thread = servedThread([comment], { anchor: { element: "p1" } });
   const count = (id) =>
     conversationsAbout(readAtom, document.getElementById(id))?.threads ?? 0;
   try {

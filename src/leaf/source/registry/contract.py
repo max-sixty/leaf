@@ -294,7 +294,7 @@ def created_child(event: dict, spec: dict) -> tuple[str, str] | None:
 
 @dataclass(frozen=True)
 class VisualParts:
-    """The part ids one authored element admits as `anchor.visual`: ids beginning one
+    """The part ids one authored element admits as `anchor.part`: ids beginning one
     of its widget's declared prefixes. Admission does not say a part is on screen; the
     browser resolves that, and `thread create --part` checks an agent's id against what
     the page drew (`anchor_capture.drawn_part`). An admitted id nothing renders

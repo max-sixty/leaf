@@ -37,7 +37,7 @@ for (const { id, markup, anchor, before, ...widgets } of cases)
         shadowStage(host, [...tree.content.childNodes]);
         host.innerHTML = light;
       }
-    const section = document.getElementById(anchor.section);
+    const section = document.getElementById(anchor.element);
     const reading = pageText();
     const found = findQuote(reading, anchor.quote, anchor, section);
     const [start] = spanIn(reading, textNodesUnder(/** @type {Element} */ (section)));

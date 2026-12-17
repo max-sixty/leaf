@@ -144,7 +144,7 @@ def test_later_events_do_not_veto_source_readings(page_dir):
             "id": "c1",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "flow"},
+            "anchor": {"element": "flow"},
             "text": "is this still the flow?",
         },
     )
@@ -157,9 +157,9 @@ def test_later_events_do_not_veto_source_readings(page_dir):
     assert removed.error is None and removed.created and removed.revision == 2
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["c1"]["anchor"] is None
-    assert threads["c1"]["root"]["anchor"] == {"section": "flow"}
+    assert threads["c1"]["root"]["anchor"] == {"element": "flow"}
     append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": "c1"}
+        page_dir, {"kind": "resolve", "author": "user", "thread": "c1"}
     )
     released = revisioning_model.activate_source(page_dir)
     assert released.error is None and not released.created and released.revision == 2
@@ -173,7 +173,7 @@ def test_later_events_do_not_veto_source_readings(page_dir):
             "id": "c2",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "flow"},
+            "anchor": {"element": "flow"},
             "text": "one more on the flow",
         },
     )
@@ -188,7 +188,7 @@ def test_later_events_do_not_veto_source_readings(page_dir):
     refused = revisioning_model.activate_source(page_dir)
     assert refused.error and refused.revision == 2 and not refused.created
     append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": "c2"}
+        page_dir, {"kind": "resolve", "author": "user", "thread": "c2"}
     )
     assert revisioning_model.activate_source(page_dir) is refused
     source.write_text(PAGE.replace("<title>t</title>", "<title>repaired</title>"))
@@ -1087,7 +1087,7 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
             "anchor",
             "resolved",
             "unread",
-            "attention",
+            "leading",
         }
         for thread in state["threads"]
     )
@@ -1209,7 +1209,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     assert owed_answers() == []
 
     append_command(
-        page_dir, {"kind": "resolve", "author": "user", "parent": asked["id"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": asked["id"]}
     )
     again = append_command(
         page_dir,
@@ -1245,7 +1245,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
         },
     )
     [thread] = state_json(page_dir)["threads"]
-    assert thread["attention"] == f"message:{json.loads(asking.output)['id']}"
+    assert thread["leading"] == f"message:{json.loads(asking.output)['id']}"
     assert [item[0] for item in owed_answers()] == [typo["id"]]
 
     # No words at all delete the message. It keeps its place, beneath the answers
@@ -1584,7 +1584,7 @@ def test_a_rewrite_lands_only_on_the_words_it_was_written_over(page_dir):
         "Heading south.",
         "Heading east.",
     ]
-    assert event_folds_model.unanswered_turns(thread) == []
+    assert event_folds_model.unanswered_updates(thread) == []
 
 
 def test_edit_uses_the_captured_contract_when_the_candidate_registry_is_invalid(
@@ -1718,7 +1718,7 @@ def test_page_state_reads_a_reaction_as_a_message(page_dir):
             "author": "user",
             "revision": 1,
             "emoji": "✂️",
-            "anchor": {"section": "plan", "quote": "Ship dark"},
+            "anchor": {"element": "plan", "quote": "Ship dark"},
         },
     )
     answered = append_carried_log_record(
@@ -1763,7 +1763,7 @@ def test_the_agent_answers_with_an_emoji_as_with_words(page_dir):
     [thread] = event_folds_model.build_threads(
         events_model.read_events(page_dir), {}
     ).values()
-    assert event_folds_model.owed_turns(thread) == []
+    assert event_folds_model.owed_updates(thread) == []
 
 
 def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
@@ -1781,7 +1781,7 @@ def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
             "author": "user",
             "revision": 1,
             "emoji": "✂️",
-            "anchor": {"section": "plan", "quote": "Ship dark"},
+            "anchor": {"element": "plan", "quote": "Ship dark"},
         },
     )
 
@@ -1836,7 +1836,7 @@ def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
         placed = next(m for m in thread["msgs"] if m["id"] == gesture["id"])
         assert "emoji" not in placed and placed["text"] == ""
         assert placed["withdrawn"] == {"id": undo["id"], "ts": undo["ts"], "was": said}
-    assert event_folds_model.unanswered_turns(thread) == []
+    assert event_folds_model.unanswered_updates(thread) == []
     # Taking back the reaction the resolve named leaves the thread closed.
     assert thread["resolved"]["kind"] == "resolve"
     state = state_json(page_dir, "--all")
@@ -1922,7 +1922,7 @@ def test_a_message_the_user_sent_is_taken_back_into_its_place(page_dir):
         "ts": undos[2]["ts"],
         "was": "The rollout section.",
     }
-    assert event_folds_model.unanswered_turns(thread) == []
+    assert event_folds_model.unanswered_updates(thread) == []
     state = state_json(page_dir)
     assert [t["id"] for t in state["threads"]] == [asked["id"]]
     assert owed(state) == []

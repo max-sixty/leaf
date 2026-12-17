@@ -10,7 +10,7 @@ import {
   keyLocation,
 } from "../../browser/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "../../browser/runtime/dom/keyboard/key-reading.js";
-import { selectableOffer } from "../../browser/runtime/lib/controls.js";
+import { selectableAttributes } from "../../browser/runtime/lib/controls.js";
 
 // `element` carries the scope `name`, whose one command answers `keys`.
 function scoped(element, name, keys) {
@@ -37,7 +37,11 @@ test("Enter and Space on a link or button inside a container stay the control's"
   const button = document.createElement("button");
   button.textContent = "Press";
   // A span offered as a button, so its words stay selectable, presses as a button does.
-  const words = selectableOffer("button", "words", "Step one");
+  const words = document.createElement("span");
+  for (const [name, value] of Object.entries(selectableAttributes("button", "words")))
+    words.setAttribute(name, value);
+  words.tabIndex = 0;
+  words.textContent = "Step one";
   container.append(link, button, words);
   document.body.append(container);
   const scope = scoped(container, "container", ["Enter", " "]);

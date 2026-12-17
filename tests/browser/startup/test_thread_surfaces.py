@@ -21,10 +21,11 @@ from render_harness import (
     write,
 )
 
+from browser.test_render_gate import AIM_BOXES, aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import SERVED_TIMEOUT_MS, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -776,12 +777,12 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
 
     # 1. lf-group's Comment button is visible at rest, stays inside the reading column
     #    on wide-reach groups, wraps long headings clear of it, and opens on #ship-q.
-    group_btn = page.locator("#ship-q > .lf-group-comment")
+    group_btn = page.locator("#ship-q > .lf-group-controls > .lf-group-comment")
     expect(group_btn).to_be_visible()
     expect(group_btn).to_have_css("opacity", "1")
     geom = page.evaluate("""() => {
       const h2 = document.querySelector("#ship-q > h2");
-      const btn = document.querySelector("#ship-q > .lf-group-comment");
+      const btn = document.querySelector("#ship-q > .lf-group-controls > .lf-group-comment");
       const range = document.createRange();
       range.selectNodeContents(h2);
       const b = btn.getBoundingClientRect();
@@ -810,7 +811,7 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_composer(
     expect(page.get_by_role("button", name="Copy link to section")).to_be_visible()
     after_hover = page.evaluate("""() => {
       const h2 = document.querySelector("#ship-q > h2").getBoundingClientRect();
-      const b = document.querySelector("#ship-q > .lf-group-comment").getBoundingClientRect();
+      const b = document.querySelector("#ship-q > .lf-group-controls > .lf-group-comment").getBoundingClientRect();
       return { h2Right: h2.right, btnRight: b.right, btnTop: b.top, h2Top: h2.top };
     }""")
     assert abs(after_hover["btnRight"] - geom["btn"]["right"]) <= 1, (after_hover, geom)
@@ -913,11 +914,11 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
 
     # Outer label-named group omits the corner mark; inner heading-led group's mark is
     # unobstructed at its center and opens a comment on #inner-g.
-    expect(page.locator("#outer-g > .lf-group-comment")).to_have_count(0)
-    inner_btn = page.locator("#inner-g > .lf-group-comment")
+    expect(page.locator("#outer-g > .lf-group-controls")).to_have_count(0)
+    inner_btn = page.locator("#inner-g > .lf-group-controls > .lf-group-comment")
     expect(inner_btn).to_be_visible()
     assert page.evaluate("""() => {
-      const btn = document.querySelector("#inner-g > .lf-group-comment");
+      const btn = document.querySelector("#inner-g > .lf-group-controls > .lf-group-comment");
       const r = btn.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return hit === btn || btn.contains(hit);
@@ -929,7 +930,7 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
     expect(editor).not_to_be_focused()
 
     # Code-led label-named group omits the corner mark; code Copy stays unobstructed.
-    expect(page.locator("#code-g > .lf-group-comment")).to_have_count(0)
+    expect(page.locator("#code-g > .lf-group-controls")).to_have_count(0)
     code_pre = page.locator("#code-g pre")
     code_pre.hover()
     copy_btn = page.get_by_role("button", name="Copy code")
@@ -941,9 +942,191 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
     }""")
 
     # `<hgroup>`-led group still draws its Comment mark and opens on #hg-g.
-    hg_btn = page.locator("#hg-g > .lf-group-comment")
+    hg_btn = page.locator("#hg-g > .lf-group-controls > .lf-group-comment")
     expect(hg_btn).to_be_visible()
     hg_btn.click()
     expect(editor).to_be_focused()
     assert composing_section() == "hg-g"
     editor.press("Escape")
+
+
+def test_lf_group_undo_button(browser, serve):
+    """A heading-led `lf-group` shows an Undo mark directly left of Comment while a user
+    widget action stands inside it: Comment stays pinned with 0px horizontal shift, the
+    heading stays clear of both marks, pressing Undo steps back B -> A -> unanswered and
+    keeps focus off `body`, comments do not trigger Undo, nested groups do not duplicate
+    it, and coarse touch targets keep clear separation."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Group undo button",
+                """<h1>Group undo button</h1>
+                <lf-group id="ship-q">
+                  <h2>Ship the change now after verifying every wrap, focus return, and undo step?</h2>
+                  <p>Both options take effect immediately.</p>
+                  <lf-options id="ship-opts" closed>
+                    <lf-option id="opt-a">Ship now</lf-option>
+                    <lf-option id="opt-b">Wait a day</lf-option>
+                  </lf-options>
+                </lf-group>
+                <lf-group id="nested-outer">
+                  <h2>Outer group</h2>
+                  <lf-group id="nested-inner">
+                    <h3>Inner group</h3>
+                    <lf-options id="inner-opts" closed>
+                      <lf-option id="inner-a">Keep inner</lf-option>
+                      <lf-option id="inner-b">Drop inner</lf-option>
+                    </lf-options>
+                  </lf-group>
+                </lf-group>""",
+            ),
+        ),
+    )
+
+    comment_btn = page.locator("#ship-q > .lf-group-controls > .lf-group-comment")
+    undo_btn = page.locator("#ship-q > .lf-group-controls > .lf-group-undo")
+
+    # 1. At rest: only Comment is shown; record its exact x-coordinate.
+    expect(comment_btn).to_be_visible()
+    expect(undo_btn).to_have_count(0)
+    rest_comment = comment_btn.bounding_box()
+    assert rest_comment is not None
+
+    # 2. Clicking Option A shows Undo directly left of Comment with 0px shift on Comment,
+    #    heading words clear of both marks, and canonical accessible name.
+    page.locator("#opt-a").click()
+    round_trip(page)
+    expect(undo_btn).to_be_visible()
+    expect(undo_btn).to_have_attribute("aria-label", "Undo: Chose “Ship now”")
+    expect(page.locator("#opt-a")).to_have_attribute("selected", "")
+
+    after_pick = page.evaluate("""() => {
+      const h2 = document.querySelector("#ship-q > h2");
+      const bar = document.querySelector("#ship-q > .lf-group-controls");
+      const undo = bar.querySelector(".lf-group-undo").getBoundingClientRect();
+      const comment = bar.querySelector(".lf-group-comment").getBoundingClientRect();
+      const barBox = bar.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(h2);
+      const lines = [...range.getClientRects()].map((r) => ({
+        left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+      }));
+      return {
+        undo: { left: undo.left, right: undo.right, top: undo.top, bottom: undo.bottom },
+        comment: { left: comment.left, right: comment.right, top: comment.top, bottom: comment.bottom },
+        bar: { left: barBox.left, right: barBox.right, top: barBox.top, bottom: barBox.bottom },
+        h2Right: h2.getBoundingClientRect().right,
+        lines,
+      };
+    }""")
+    assert abs(after_pick["comment"]["left"] - rest_comment["x"]) <= 0.5, (
+        after_pick["comment"],
+        rest_comment,
+    )
+    assert after_pick["undo"]["right"] <= after_pick["comment"]["left"], after_pick
+    assert after_pick["bar"]["right"] <= after_pick["h2Right"] + 1, after_pick
+    for line in after_pick["lines"]:
+        overlaps = (
+            line["left"] < after_pick["bar"]["right"]
+            and after_pick["bar"]["left"] < line["right"]
+            and line["top"] < after_pick["bar"]["bottom"]
+            and after_pick["bar"]["top"] < line["bottom"]
+        )
+        assert not overlaps, (line, after_pick["bar"])
+
+    # 3. Clicking Undo by mouse undoes Option A, removes Undo, and hands focus to Comment
+    #    without showing a keyboard focus ring (`:focus-visible`).
+    undo_btn.click()
+    round_trip(page)
+    expect(undo_btn).to_have_count(0)
+    expect(page.locator("#opt-a")).not_to_have_attribute("selected", "")
+    expect(comment_btn).to_be_focused()
+    assert not comment_btn.evaluate("el => el.matches(':focus-visible')")
+
+    # 4. Switching A -> B updates the Undo label; keyboard Enter steps back B -> A
+    #    (keeping focus on Undo) -> unanswered (moving focus cleanly to Comment with
+    #    `:focus-visible` shown).
+    page.locator("#opt-a").click()
+    round_trip(page)
+    page.locator("#opt-b").click()
+    round_trip(page)
+    expect(undo_btn).to_have_attribute("aria-label", "Undo: Chose “Wait a day”")
+    expect(page.locator("#opt-b")).to_have_attribute("selected", "")
+
+    undo_btn.focus()
+    expect(undo_btn).to_be_focused()
+    page.keyboard.press("Enter")
+    round_trip(page)
+    expect(undo_btn).to_be_visible()
+    expect(undo_btn).to_have_attribute("aria-label", "Undo: Chose “Ship now”")
+    expect(page.locator("#opt-a")).to_have_attribute("selected", "")
+    expect(page.locator("#opt-b")).not_to_have_attribute("selected", "")
+    expect(undo_btn).to_be_focused()
+
+    page.keyboard.press("Enter")
+    round_trip(page)
+    expect(undo_btn).to_have_count(0)
+    expect(page.locator("#opt-a")).not_to_have_attribute("selected", "")
+    expect(comment_btn).to_be_focused()
+    assert comment_btn.evaluate("el => el.matches(':focus-visible')")
+
+    # 5. Activating Undo while focus sits in an unrelated editor (as on WebKit mouse
+    #    clicks or programmatic `.click()`) must not steal focus from that editor, and
+    #    posting a thread comment on #ship-q must NOT light up Undo.
+    page.locator("#opt-a").click()
+    round_trip(page)
+    expect(undo_btn).to_be_visible()
+    comment_btn.click()
+    editor = page.locator(".lf-fab-input")
+    expect(editor).to_be_focused()
+    undo_btn.evaluate("el => el.click()")
+    round_trip(page)
+    expect(undo_btn).to_have_count(0)
+    expect(editor).to_be_focused()
+    write(editor, "Checking comment isolation")
+    editor.press("ControlOrMeta+Enter")
+    round_trip(page)
+    expect(undo_btn).to_have_count(0)
+
+    # 6. Nested groups: acting inside #nested-inner shows Undo on #nested-inner alone.
+    page.locator("#inner-a").click()
+    round_trip(page)
+    expect(
+        page.locator("#nested-inner > .lf-group-controls > .lf-group-undo")
+    ).to_be_visible()
+    expect(
+        page.locator("#nested-outer > .lf-group-controls > .lf-group-undo")
+    ).to_have_count(0)
+
+    # 7. Coarse touch pointer: Undo and Comment keep full 44px reach with zero overlap.
+    page.locator("#opt-a").click()
+    round_trip(page)
+    expect(undo_btn).to_be_visible()
+    with under_a_finger(page):
+        measured = page.locator("#ship-q > .lf-group-controls").evaluate_all(
+            AIM_BOXES,
+            {"selectors": aim_selectors(), "deadline": SERVED_TIMEOUT_MS},
+        )
+        assert measured["floor"] == 44, measured
+        assert measured["short"] == [], measured
+        reaches = page.evaluate("""() => {
+          const bar = document.querySelector("#ship-q > .lf-group-controls");
+          const reach = (el) => {
+            const box = el.getBoundingClientRect();
+            const after = getComputedStyle(el, "::after");
+            const dx = (parseFloat(after.width) - box.width) / 2;
+            const dy = (parseFloat(after.height) - box.height) / 2;
+            return {
+              left: box.left - dx,
+              right: box.right + dx,
+              top: box.top - dy,
+              bottom: box.bottom + dy,
+            };
+          };
+          return {
+            undo: reach(bar.querySelector(".lf-group-undo")),
+            comment: reach(bar.querySelector(".lf-group-comment")),
+          };
+        }""")
+        assert reaches["undo"]["right"] <= reaches["comment"]["left"] + 0.5, reaches

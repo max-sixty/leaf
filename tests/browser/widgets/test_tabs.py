@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from interact_support import append_command
 from playwright.sync_api import expect
-from render_cases_interaction import live_url, panel_comment
+from render_cases_interaction import HOLD_MOTION, live_url, panel_comment
 from render_cases_layout import SHOT_SRC, SHOTS, token_colour
 from render_harness import (
     clocked,
@@ -2552,3 +2552,59 @@ def test_pane_page_tabs_track_their_pane_scroller_and_pin_strip_flush(browser, s
         "#w-three",
         lambda: click_center(wrapped.get_by_role("tab", name="Three", exact=True)),
     ) == pytest.approx(strip_start, abs=1)
+
+
+def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
+    """Revealing a side tab flashes its row face; a horizontal tab still flashes its name."""
+
+    def tabs_html(tabs_id, prefix, attrs=""):
+        return (
+            f'<lf-tabs id="{tabs_id}"{attrs}>'
+            + "".join(
+                f'<lf-tab id="{prefix}-{n}" label="{n.title()}" summary="Summary {n}">'
+                f'<lf-group id="ask-{prefix}-{n}" label="Pick {n}?">'
+                f"<h2>Pick {n}?</h2>"
+                f'<lf-options id="opt-{prefix}-{n}">'
+                f'<lf-option id="y-{prefix}-{n}">Yes</lf-option>'
+                f'<lf-option id="n-{prefix}-{n}">No</lf-option>'
+                "</lf-options></lf-group></lf-tab>"
+                for n in ("one", "two")
+            )
+            + "</lf-tabs>"
+        )
+
+    source = leaf_page(
+        "Tab reveal cues",
+        "<h1>Review</h1>"
+        + tabs_html("side-tabs", "s", ' list="side"')
+        + tabs_html("horiz-tabs", "h"),
+    )
+    page = open_page(browser, serve(source))
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("() => {" + HOLD_MOTION + "}")
+
+    def flash_counts(tabs_id, panel_id):
+        return page.locator(f'#{tabs_id} [aria-controls="{panel_id}"]').evaluate(
+            """tab => ({
+              row: tab.getAnimations().length,
+              name: tab.querySelector('.lf-tab-name').getAnimations().length,
+            })"""
+        )
+
+    page.keyboard.press("m")
+    expect(page.locator("#ask-s-one")).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#ask-s-two")).to_be_focused()
+    expect(page.locator('#side-tabs [aria-controls="s-two"]')).to_have_attribute(
+        "aria-selected", "true"
+    )
+    assert flash_counts("side-tabs", "s-two") == {"row": 1, "name": 0}
+
+    page.keyboard.press("m")
+    expect(page.locator("#ask-h-one")).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#ask-h-two")).to_be_focused()
+    expect(page.locator('#horiz-tabs [aria-controls="h-two"]')).to_have_attribute(
+        "aria-selected", "true"
+    )
+    assert flash_counts("horiz-tabs", "h-two") == {"row": 0, "name": 1}

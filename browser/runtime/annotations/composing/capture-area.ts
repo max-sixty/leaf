@@ -31,7 +31,7 @@
  * panel included, so it holds what the area shows of the page, threads drawn inline in it
  * included. The crop is approximate browser rendering, not privileged access to screen
  * pixels. The closest containing target at the rectangle's centre anchors its comment. A
- * resize or a newer attempt supersedes a capture under way, which then attaches nothing.
+ * resize interrupts a capture under way, which then attaches nothing.
  * Failed rasterization keeps capture standing over the same rectangle: Enter retries it,
  * and a pointer drags again. A part that could not be drawn attaches the image anyway,
  * with a notice naming what may be missing. Image upload and draft ownership remain the
@@ -85,6 +85,8 @@ import type { createSelectMode } from "./select-mode.js";
 const MIN_SIZE = 8;
 const STEP = 10;
 const MOVES = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+const firstKey = (command: string) =>
+  command === "capture.area.resize" ? `Shift+${MOVES[0]}` : MOVES[0]!;
 
 type Anchor = NonNullable<EventMap["comment"]["anchor"]>;
 
@@ -170,8 +172,8 @@ type Window = typeof Window.Type;
 // and its pixels from the page, as they stand now.
 const Capture = Command.make(
   "CaptureArea.capture",
-  { args: { attempt: Schema.Number, box: Region } },
-  ({ attempt, box }) =>
+  { args: { box: Region } },
+  ({ box }) =>
     Effect.gen(function* () {
       const page = getService(CapturePage);
       const revision = runtime.currentRevision;
@@ -182,14 +184,13 @@ const Capture = Command.make(
           const { blob, warnings } = await pageImage(clip);
           if (revision !== runtime.currentRevision)
             throw new Error("The page changed. Select the area again.");
-          return AreaMessage.Captured({ attempt, blob, anchor, warnings });
+          return AreaMessage.Captured({ blob, anchor, warnings });
         },
         catch: (failure) => failure,
       }).pipe(
         Effect.catch((failure) =>
           Effect.succeed(
             AreaMessage.Failed({
-              attempt,
               message: `Not captured — ${describeFailure(failure)}`,
             }),
           ),
@@ -315,8 +316,6 @@ const AreaModel = Schema.Struct({
       from: Schema.NullOr(Region),
     }),
   ),
-  // The attempt a capture under way answers to, which a newer one or a resize replaces.
-  attempt: Schema.Number,
   busy: Schema.Boolean,
   failure: Schema.NullOr(Schema.String),
   closing: Schema.Boolean,
@@ -333,12 +332,11 @@ const AreaMessage = UiSchema.TaggedEnum({
   },
   Measured: { window: Window },
   Captured: {
-    attempt: Schema.Number,
     blob: Picture,
     anchor: Schema.NullOr(Schema.Unknown),
     warnings: Schema.Array(Schema.String),
   },
-  Failed: { attempt: Schema.Number, message: Schema.String },
+  Failed: { message: Schema.String },
   WentElsewhere: {},
 });
 
@@ -383,10 +381,11 @@ const elsewhere = Subscription.make("CaptureArea.elsewhere", null, () =>
   ),
 );
 
-// The capture's keys, from what they read of it: while it stands, whether the area
-// takes a key, and whether there is an area to attach.
-function areaKeys({ busy, drag, box, closing }: AreaModel): KeyScope {
-  const steers = !closing && !busy && !drag;
+// The capture's keys, from what they read of it: whether the area takes a key, and
+// whether there is an area to attach. A press `?` asks for without its key is the row's
+// first key's (`firstKey`).
+function areaKeys({ busy, drag, box }: AreaModel): KeyScope {
+  const steers = !busy && !drag;
   const whileSteering = steers ? "runs" : "unavailable";
   const rows: KeyRow[] = [
     {
@@ -414,7 +413,7 @@ function areaKeys({ busy, drag, box, closing }: AreaModel): KeyScope {
       command: "capture.area.cancel",
       keys: ["Escape"],
       title: "Cancel capture",
-      does: closing ? "unavailable" : "runs",
+      does: "runs",
     },
   ];
   return {
@@ -440,7 +439,6 @@ const Area = Html.component({
       window: null,
       box: null,
       drag: null,
-      attempt: 0,
       busy: false,
       failure: null,
       closing: false,
@@ -456,10 +454,10 @@ const Area = Html.component({
       if (model.busy || model.drag || !model.window) return model;
       if (command === "capture.area.attach") {
         if (!model.box) return model;
-        const { patch, run } = capturing(model, model.box);
+        const { patch, run } = capturing(model.box);
         return $.evolve(patch).run(run);
       }
-      const box = stepped(model.box, binding ?? "", model.window);
+      const box = stepped(model.box, binding ?? firstKey(command), model.window);
       return $.evolve({ box: fit(box, model.window), failure: null });
     },
     Pointed: ($, event) => {
@@ -486,26 +484,27 @@ const Area = Html.component({
           Math.abs(event.y - drag.y) >= MIN_SIZE);
       if (!drew) return $.evolve({ drag: null, box: fit(drag.from, model.window) });
       const box = fit(dragged(drag, event), model.window)!;
-      const { patch, run } = capturing(model, box);
+      const { patch, run } = capturing(box);
       return $.evolve({ ...patch, drag: null, box }).run(run);
     },
-    // A resize puts the area back in the window, and supersedes a capture under way.
-    Measured: ($, { window }) =>
-      $.evolve({
+    // A resize puts the area back in the window, and interrupts a capture under way.
+    Measured: ($, { window }) => {
+      const resized = $.evolve({
         window,
         box: fit($.model.box, window),
         drag: null,
         busy: false,
-        attempt: $.model.attempt + 1,
-      }),
-    Captured: ($, { attempt, blob, anchor, warnings }) =>
-      attempt !== $.model.attempt || $.model.closing
+      });
+      return $.model.busy ? resized.run(Command.interrupt(Capture)) : resized;
+    },
+    Captured: ($, { blob, anchor, warnings }) =>
+      $.model.closing
         ? $.model
         : $.evolve({ closing: true }).run(
             Attach.make({ key: $.props.key, blob, anchor, warnings }),
           ),
-    Failed: ($, { attempt, message }) =>
-      attempt !== $.model.attempt || $.model.closing
+    Failed: ($, { message }) =>
+      $.model.closing
         ? $.model
         : $.evolve({ busy: false, failure: message }).run(Raise.make({ message })),
     WentElsewhere: ($) =>
@@ -563,14 +562,11 @@ const Area = Html.component({
   },
 });
 
-// A capture of `box` under way, the next attempt.
-function capturing(model: AreaModel, box: Region) {
-  const attempt = model.attempt + 1;
-  return {
-    patch: { attempt, busy: true, failure: null },
-    run: Capture.make({ attempt, box }),
-  };
-}
+// A capture of `box` under way.
+const capturing = (box: Region) => ({
+  patch: { busy: true, failure: null },
+  run: Capture.make({ box }),
+});
 
 // The way in, which the page's scope holds.
 const doorKeys = (openable: boolean): KeyScope => ({

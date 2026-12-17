@@ -289,11 +289,6 @@ const StandTag = Mount.make(
 // heard either would never stop, and on a page with reactions it didn't, at thousands of
 // mutations a second. Naming the start of a scroller's words (`data-lf-content-start`)
 // or the elements holding marked words moves nothing either.
-// Writes `value` to `node`'s style `property` where it differs.
-const keepsStyle = (node: HTMLElement, property: string, value: string) => {
-  if (node.style.getPropertyValue(property) !== value)
-    node.style.setProperty(property, value);
-};
 function legendPlacement(root: HTMLElement, pageShifted: () => unknown) {
   type Entry = {
     key: string;
@@ -459,10 +454,12 @@ function legendPlacement(root: HTMLElement, pageShifted: () => unknown) {
         top += step;
         shift += step;
       }
-      keepsStyle(tag, "transform", shift ? `translateY(${layoutPx(shift)})` : "");
-      keepsStyle(tag, "top", inward ? "0" : "");
-      keepsStyle(tag, "bottom", inward ? "auto" : "");
-      keepsStyle(tag, "border-width", inward ? "0" : "");
+      Object.assign(tag.style, {
+        transform: shift ? `translateY(${layoutPx(shift)})` : "",
+        top: inward ? "0" : "",
+        bottom: inward ? "auto" : "",
+        borderWidth: inward ? "0" : "",
+      });
       said.push({ left, top, width });
     }
   }

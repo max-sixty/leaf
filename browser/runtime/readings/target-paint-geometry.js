@@ -712,7 +712,6 @@ export function paintHomes(name        ) {
   return {
     atom: homes.atom,
     place,
-    stand,
     /** A frame or box the view draws, standing as its key's, whose style the set writes
      *  before the draw commits. */
     Stand: Mount.make(

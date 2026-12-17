@@ -45,6 +45,10 @@ async function keyboard(t, view = null) {
     runs: (key) =>
       reading()?.bindings.find(({ binding }) => binding === key)?.to.command ?? null,
     closes: () => reading()?.closes?.command ?? null,
+    // Whether Capture area's row in the page's controls runs.
+    door: () =>
+      reading()?.touch.find(({ at }) => at.command === "capture.area.open")?.runs ??
+      null,
     press: async (key) => {
       const taken = handKey(new KeyboardEvent("keydown", { key, cancelable: true }));
       await settled();
@@ -158,13 +162,17 @@ test("Restore selection follows the first passage remembered", () => {
   }
 });
 
-test("Capture area's keys follow the capture under way and its area", async (t) => {
+test("Capture area's door and keys follow the capture under way and its area", async (t) => {
   setAnchoringReady(true);
   t.after(() => setAnchoringReady(false));
   const keys = await keyboard(t, CaptureArea);
-  assert.deepEqual([keys.runs("ArrowLeft"), keys.closes()], [null, null]);
+  assert.deepEqual(
+    [keys.door(), keys.runs("ArrowLeft"), keys.closes()],
+    [true, null, null],
+  );
   await keys.ask("page", "capture.area.open");
   for (let wait = 0; wait < 50 && !keys.closes(); wait++) await settled();
+  assert.equal(keys.door(), false, "a capture under way closes the door");
   // Its scope claims the page's keys, and Enter attaches nothing until an arrow draws
   // the preset area.
   assert.deepEqual(
@@ -176,5 +184,8 @@ test("Capture area's keys follow the capture under way and its area", async (t) 
   assert.equal(keys.runs("Enter"), "capture.area.attach");
   await keys.press("Escape");
   for (let wait = 0; wait < 50 && keys.closes(); wait++) await settled();
-  assert.deepEqual([keys.runs("ArrowLeft"), keys.closes()], [null, null]);
+  assert.deepEqual(
+    [keys.door(), keys.runs("ArrowLeft"), keys.closes()],
+    [true, null, null],
+  );
 });

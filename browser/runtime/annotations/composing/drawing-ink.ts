@@ -46,7 +46,6 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
-import { LAYOUT } from "../../lib/widget-events.js";
 import { drawStands, paintHomes } from "../../readings/target-paint-geometry.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { elementOf, resolveAnchor } from "../../readings/anchor-resolution.js";
@@ -81,10 +80,10 @@ export const liveStroke = createStateAtom<{
   readonly drawing: Ink;
 } | null>(null);
 
-// What moves the page under the ink, which the page's geometry says of a scroll and the
-// page's shell (panel/page-geometry.js) and the ink's placement of a layout change, a
-// resize and a change in a target's size: each mark stands again, and a draft's is read
-// again where it stands, as a picture inside its element replaced may park it.
+// What moves the page under the ink, which the page's geometry says of a scroll, a
+// layout change, a resize and the page's shell (panel/page-geometry.js), and the ink's
+// placement of a change in a target's size: each mark stands again, and a draft's is
+// read again where it stands, as a picture inside its element replaced may park it.
 const inkMoved = invalidation();
 /** The page moved under the ink: stand each mark again. */
 export const inkShifted = () => invalidate(inkMoved);
@@ -254,7 +253,9 @@ const Homes = UiAtom.share(ink.atom, { name: "DrawingInk.homes" });
 
 // Where `mark`'s box stands: the client point its strokes' extent starts at in its
 // frame, sized by the frame's scale along each axis and turned by the rest of the
-// frame's transform. Null where its frame stands nowhere.
+// frame's transform, and at least `FRAME_MIN` pixels along each axis about its middle,
+// since an engine draws nothing in a box that rounds to no size, as a straight stroke's
+// does on a picture shrunk far below its pixels. Null where its frame stands nowhere.
 function standing({ box, target, frame, at }: Mark) {
   const source = at ? target : resolveDrawingFrame(target, frame);
   const read = source && elementFrame(source);
@@ -265,24 +266,30 @@ function standing({ box, target, frame, at }: Mark) {
   const sx = Math.hypot(a, b);
   const sy = Math.hypot(c, d);
   if (!sx || !sy) return null;
-  const corner = matrix.transformPoint({ x, y });
-  const turned = [a / sx, b / sx, c / sy, d / sy];
+  const across = Math.max(width * sx, FRAME_MIN);
+  const down = Math.max(height * sy, FRAME_MIN);
+  const turned = [a / sx, b / sx, c / sy, d / sy] as const;
+  const middle = matrix.transformPoint({ x: x + width / 2, y: y + height / 2 });
+  const corner = {
+    x: middle.x - (turned[0] * across + turned[2] * down) / 2,
+    y: middle.y - (turned[1] * across + turned[3] * down) / 2,
+  };
   const still = Math.abs(turned[0]! - 1) < 1e-6 && Math.abs(turned[3]! - 1) < 1e-6;
   return {
     source,
     rect: {
       left: corner.x,
       top: corner.y,
-      right: corner.x + width * sx,
-      bottom: corner.y + height * sy,
+      right: corner.x + across,
+      bottom: corner.y + down,
     },
     style: { transform: still ? "" : `matrix(${turned.join(", ")}, 0, 0)` },
   };
 }
 
 // The ink's placement: every mark stood over its frame in a rendering pass, again as the
-// marks change, on layout, a resize, a scroll the page's geometry tells of (`inkShifted`)
-// and a change in a target's size.
+// marks change and as the page moves under them (`inkShifted`), which may leave every
+// mark as it was and move where its frame stands.
 const PlaceInk = Mount.make("DrawingInk.place", {}, (layer: HTMLElement) =>
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
@@ -290,6 +297,7 @@ const PlaceInk = Mount.make("DrawingInk.place", {}, (layer: HTMLElement) =>
     let frame = 0;
     let observed = new Set<Element>();
     const sizes = sizeObserver(inkShifted);
+    const unfollow = registry.subscribe(inkMoved, () => marks.length && schedule());
     const place = () => {
       frame = 0;
       const items = marks.flatMap((mark) => {
@@ -315,16 +323,11 @@ const PlaceInk = Mount.make("DrawingInk.place", {}, (layer: HTMLElement) =>
     const schedule = () => {
       if (!frame) frame = nextRender(place);
     };
-    document.addEventListener(LAYOUT, inkShifted);
-    window.addEventListener("resize", inkShifted, { passive: true });
-    const unfollow = registry.subscribe(inkMoved, () => marks.length && schedule());
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         cancelRender(frame);
         sizes.disconnect();
         unfollow();
-        document.removeEventListener(LAYOUT, inkShifted);
-        window.removeEventListener("resize", inkShifted);
       }),
     );
     yield* Atom.toStream(inkAtom).pipe(

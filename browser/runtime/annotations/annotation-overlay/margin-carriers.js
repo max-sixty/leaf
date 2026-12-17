@@ -107,10 +107,7 @@ const homeBoxes = new Map                     ();
 function writeHomeStyle(key        ) {
   const box = homeBoxes.get(key);
   const style = homeStyles.get(key);
-  if (!box || !style) return;
-  for (const [property, value] of Object.entries(style))
-    if (box.style.getPropertyValue(property) !== value)
-      box.style.setProperty(property, value);
+  if (box && style) Object.assign(box.style, style);
 }
 /** Stands `box` as the frame or carrier `key` names, until the release it returns. */
 export function standHome(key        , box             ) {
@@ -120,17 +117,8 @@ export function standHome(key        , box             ) {
     if (homeBoxes.get(key) === box) homeBoxes.delete(key);
   };
 }
-const setHomeStyle = (key        , style                                    ) => {
-  homeStyles.set(
-    key,
-    Object.fromEntries(
-      Object.entries(style).flatMap(([property, value]) =>
-        value
-          ? [[property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), value]]
-          : [],
-      ),
-    ),
-  );
+const setHomeStyle = (key        , style                                  ) => {
+  homeStyles.set(key, style);
   writeHomeStyle(key);
 };
 

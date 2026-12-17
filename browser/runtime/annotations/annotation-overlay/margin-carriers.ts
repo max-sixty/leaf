@@ -107,10 +107,7 @@ const homeBoxes = new Map<string, HTMLElement>();
 function writeHomeStyle(key: string) {
   const box = homeBoxes.get(key);
   const style = homeStyles.get(key);
-  if (!box || !style) return;
-  for (const [property, value] of Object.entries(style))
-    if (box.style.getPropertyValue(property) !== value)
-      box.style.setProperty(property, value);
+  if (box && style) Object.assign(box.style, style);
 }
 /** Stands `box` as the frame or carrier `key` names, until the release it returns. */
 export function standHome(key: string, box: HTMLElement) {
@@ -120,17 +117,8 @@ export function standHome(key: string, box: HTMLElement) {
     if (homeBoxes.get(key) === box) homeBoxes.delete(key);
   };
 }
-const setHomeStyle = (key: string, style: Record<string, string | undefined>) => {
-  homeStyles.set(
-    key,
-    Object.fromEntries(
-      Object.entries(style).flatMap(([property, value]) =>
-        value
-          ? [[property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), value]]
-          : [],
-      ),
-    ),
-  );
+const setHomeStyle = (key: string, style: Readonly<Record<string, string>>) => {
+  homeStyles.set(key, style);
   writeHomeStyle(key);
 };
 type RegionLevels = (Omit<CutLevel, "band"> & { band: Box | null })[];

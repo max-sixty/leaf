@@ -523,10 +523,18 @@ def settling_answer(page_dir: Path, events: list[dict], responds: str) -> dict |
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:
-    """Agent answers to this exact input (`events.is_answer`)."""
-    return [
-        event for event in events if is_answer(event) and event["responds"] == responds
-    ]
+    """Agent answers to the exact input `responds` (`events.is_answer`), in log
+    order, folded through `events.build_threads` so edits appear in `text`. Quiet
+    `no_reply` settlements stay included from `thread["turns"]`."""
+    replies: list[dict] = []
+    for thread in build_threads(events, {}).values():
+        folded = {message["id"]: message for message in thread["msgs"]}
+        replies.extend(
+            folded.get(turn["id"], turn)
+            for turn in thread["turns"]
+            if is_answer(turn) and turn["responds"] == responds
+        )
+    return replies
 
 
 @dataclass(frozen=True)

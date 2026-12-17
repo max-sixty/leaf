@@ -560,7 +560,11 @@ function landRequestedFocus(offered                    ) {
     requests.delete(offered);
     return;
   }
-  const control = contributionControl(offered, request.key, request.surface);
+  // A shown control first; else one its surface has yet to place, which the surface's
+  // own way puts up (`placeOnSurface`).
+  const control =
+    contributionControl(offered, request.key, request.surface, true) ??
+    contributionControl(offered, request.key, request.surface);
   if (!control) return;
   requests.delete(offered);
   focusContributionControl(control, request.cause);

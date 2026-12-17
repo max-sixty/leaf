@@ -42,8 +42,8 @@ implementation terms keep their exact spelling where the reader needs them.
 | **Page** | The document the user reads and acts on |
 | **Response** | Work owed to user input of unknown kind: “2 responses owed” |
 | **Answer** | The current value of an obligation, or the response that satisfies a user update; there is no separate Answer record |
-| **Queued for Claude** | An update no turn has taken in (`waiting` and not `seen`), whether or not the log has accepted it or a harness queue holds it, in Leaf's italic voice with the agent's name; past the pickup grace it reads **Still queued for Claude** |
-| **Delivered** | An update a harness has handed into the agent's turn (`waiting`, and a turn has `seen` it), in Leaf's italic voice. Delivered doesn't mean work has begun |
+| **Queued for Claude** | An update no turn has taken in (`waiting` and not `taken_in`), whether or not the log has accepted it or a harness queue holds it, in Leaf's italic voice with the agent's name; past the pickup grace it reads **Still queued for Claude** |
+| **Delivered** | An update a harness has handed into the agent's turn (`waiting`, and a turn has taken it in: `taken_in`), in Leaf's italic voice. Delivered doesn't mean work has begun |
 | **Starting the agent** | On leaf.page, an update sent while the page's agent has no running container, until the server has it (a `local` send that is `launching`), in Leaf's italic voice. The agent's container starts for that update, which waits seconds; updates sent after it reach the running container |
 | **On it** | The agent has explicitly started this update or to-do, or a progress message of its own follows the update in its thread, such as one a line fork posts (state `running`); page activity alone doesn't mean it has |
 | **Threads** | The On view's tab in the floating panel, listing threads, with the user's drafts under **Drafts**. Once the user closes a draft's comment box, the margin shows a reply or edit draft as a grey dot on its thread's entry (marking a resolved thread's entry **Resolved · Draft**), a new comment's draft as an entry of its own, and the leaf a grey dot |
@@ -164,10 +164,10 @@ text into an agent's context.
 
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
-| **Receipt** | What the page shows of how far a handed-over update has got; its record is the update's workflow | | `workflows`, `Workflow`, `seen`, `counts.unseen` | | **Queued for Claude**, **Delivered**, **On it** | *delivery*, *seen*, *unseen* |
+| **Receipt** | What the page shows of how far a handed-over update has got; its record is the update's workflow | | `workflows`, `Workflow`, `taken_in`, `counts.undelivered` | | **Queued for Claude**, **Delivered**, **On it** | *delivery*, *seen*, *unseen* |
 | **Delivery** | The envelope that hands an agent its pages' new updates, one batch per page | | | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn, or were given up | `pickup` (`queued`, `opened`, `failed`) | `delivery_seq`, `delivery_session`, `delivery_turn` | | **Delivered**, once `opened` | *receipt* |
-| **Ack** | The confirmation that a whole delivery reached the agent's context, which moves the page's acknowledgement cursor | `receipt` | `cursor`, `pending`, `unacked` | `leaf delivery ack`, `acknowledge`, `--no-ack` | | *receipt*, *pending* |
+| **Ack** | The confirmation that a whole delivery reached the agent's context, which moves the page's acknowledgement cursor | `ack` | `cursor`, `user_unacknowledged`, `unacknowledged`; a presented delivery's `ack` | `leaf delivery ack`, `acknowledge`, `--no-ack` | | *receipt*, *pending*, *unacked* |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | | | `leaf wait` | | |
 | **Adapter** | Codex's detached process per task, which holds the task's wait and queues or starts its turns (`agents/codex_adapter.py`) | | | `leaf codex run` | | |
 | **Follower** | The process that follows a session's held pages for its hooks module (`hooks.cmd_pages`) | | | `leaf hook --pages` | | *carrier* |
@@ -183,11 +183,11 @@ text into an agent's context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Agent session** | One harness session of the agent, the identity behind its events and claims | `session`, `agent` | `claim_session`, `session_name`, `session_alive` | | **Agent session** | |
-| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.sessions` | `page interactions --session` | **this tab** | *user session*, *browser session*, *session* |
+| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.sessions` | `page interactions --tab` | **this tab** | *user session*, *browser session*, *session*, *--session* |
 | **Claim** | A session's record that it holds a page | | `claim_session` | `page claim`, `page release`, `page close` | | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | | | `page list` | | *own* |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | | `activity.presence` | | **Away**, **Not on this page right now** | |
-| **Harness turn** | One turn of a session's harness, from its prompt to its end | `turn` | `turn`, `turn_opened`, `turn_closed`, `live_turn` | | **Stopped 3m ago** | |
+| **Harness turn** | One turn of a session's harness, from its prompt to its end | `turn` | `turn`, `turn_opened`, `turn_closed`, `live_turn` (`busy`, `terminal`, `idle`) | | **Stopped 3m ago** | *waiting* as `live_turn.state` |
 | **Worker** | A helper the agent starts, which writes as the agent | `report` | `reports` | `page report` | | *background subagent*, *background agent*, *delegate* |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | | | | | |
 

@@ -411,14 +411,14 @@ def test_page_list_keeps_a_page_live_when_its_row_lands_mid_scan(tmp_path, monke
     c_server_id = read_record(claimed / "service.json")["server_id"]
     rows_model.ROW.remove(rows_model.row_path(claimed))
 
-    real_live_leaves = presence_model.live_pages
+    real_live_pages = presence_model.live_pages
 
-    def live_leaves_then_publish(among=None):
-        result = real_live_leaves(among)
+    def live_pages_then_publish(among=None):
+        result = real_live_pages(among)
         RowPublisher(claimed, c_server_id).refresh()
         return result
 
-    monkeypatch.setattr(presence_model, "live_pages", live_leaves_then_publish)
+    monkeypatch.setattr(presence_model, "live_pages", live_pages_then_publish)
     entries = {entry["page"]: entry for entry in presence_model.page_list()}
     entry = entries[str(claimed.resolve())]
     assert entry["on_user"] == 0

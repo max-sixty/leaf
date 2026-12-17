@@ -5370,7 +5370,7 @@ def test_a_failed_save_is_an_error_until_the_next_valid_one(browser, serve):
 
 def test_a_hosted_copies_agent_is_on_call(browser, serve):
     """On a host that answers every comment itself, as Leaf's website does, the agent
-    is on call: the leaf wears listening's tone and the field says the host's agent
+    is on call: the leaf wears the ready tone and the field says the host's agent
     awaits."""
     page = floating(
         browser,

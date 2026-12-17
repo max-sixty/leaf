@@ -505,7 +505,7 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
         await window.__lfCheckApi();
       const {readApplication} = await window.__lfCheckApi();
       const ownReceipt = readApplication().effective.workflows.find(
-        item => item.state === 'waiting' && item.seen
+        item => item.state === 'waiting' && item.taken_in
       );
       let approving = false;
       const contribution = registerContribution({

@@ -3162,19 +3162,23 @@ def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
     browser, serve
 ):
     """New reply's wait is the thread's, so it goes with the thread from a margin card
-    to the panel's view (answers.ts, `answerWaitAtom`). Where the view, wider than the
-    card, opens with the answer whole in sight, the wait ends there, rather than
-    standing at the view's foot over the answer it says is below."""
+    to the panel's view (answers.ts, `answerWaitAtom`). The card keeps the user's long
+    turn in sight and has no room for the answer below it; the view opens at the
+    thread's end with the answer whole in sight, and the wait ends there, rather than
+    standing at the view's foot over the answer it says is below. The long turn, not the
+    answer's length, sets the two apart: a card beside the column stands taller than the
+    view, so an answer sized between them fits or not by how the platform's font wraps
+    it."""
     page, preview, _ = open_long_thread(browser, serve)
     preview.locator(".lf-thread-reply leaf-text").click()
-    page.keyboard.insert_text("And over the weekend?")
+    page.keyboard.insert_text("And over the weekend, who covers it? " * 24)
     with sending(page, "the turn"):
         page.keyboard.press("ControlOrMeta+Enter")
     rendered(page)
     agent_says(
         page,
         serve.page_dir,
-        "It would. " + "Someone stays on call through Sunday. " * 45,
+        "It would. " + "Someone stays on call through Sunday. " * 36,
     )
     expect(preview.locator(".lf-new-reply")).to_have_text("New reply")
     preview.get_by_role("button", name="Open in panel", exact=True).click()

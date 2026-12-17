@@ -150,9 +150,10 @@ def claims_lock() -> Path:
 
 
 def remove_claim(payload: Path) -> None:
-    """Remove a page's claim payload and the locator its claimant holds for it."""
+    """Remove a page's claim payload (across shapes) and the locator its claimant holds for it."""
     with flocked(claims_lock()):
         _drop_claim(payload, CLAIM.read(payload))
+        CLAIM.remove_all(payload)
 
 
 def retire_claim(payload: Path, stored: dict) -> None:

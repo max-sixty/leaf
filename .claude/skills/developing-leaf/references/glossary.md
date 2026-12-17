@@ -21,7 +21,10 @@ layer the row lists, and then search prose, CLI help and visible copy for the ro
 retired words, which a rename of identifiers leaves behind. The rename and the search
 both cover the hand-written JavaScript in examples, page widgets, tests and dev tools:
 `rg --hidden` already skips the generated `.js` that `.rgignore` lists, so add no `.js`
-exclusion of your own.
+exclusion of your own. Python files hold JavaScript too, in the scripts they pass to
+`evaluate`, so search them for a renamed field's JavaScript forms (`.name`, `name:`) as
+well as its Python ones (`["name"]`): a stale read there returns `undefined` and fails
+far from the line, if at all.
 
 The register's tables give each concept's **Identity** and its name in each layer:
 

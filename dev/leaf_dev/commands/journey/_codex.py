@@ -249,7 +249,7 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
         [reply] = answers(page, posted)
         require(bool(reply.get("text")), "the rich reply has no prose")
         require(
-            reply.get("anchor", {}).get("section") == "triage-why",
+            reply.get("anchor", {}).get("element") == "triage-why",
             "rich reply did not relocate to the rationale",
         )
         if rich == "rich-choice":

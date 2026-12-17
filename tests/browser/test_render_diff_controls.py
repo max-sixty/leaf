@@ -894,7 +894,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Tenant-scoped key computed once before the loop looks right.",
-            "anchor": {"section": "patch", "datum": '["uploader.py","new",4]'},
+            "anchor": {"element": "patch", "datum": '["uploader.py","new",4]'},
         },
     )
     reply = (

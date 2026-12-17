@@ -1206,7 +1206,7 @@ def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
             "author": "user",
             "revision": 1,
             "text": "Why is this empty?",
-            "anchor": {"section": "after", "visual": key},
+            "anchor": {"element": "after", "part": key},
         },
     )
     user = open_page(browser, url)

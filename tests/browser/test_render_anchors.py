@@ -351,7 +351,7 @@ def test_a_quote_of_words_a_script_draws_anchors_where_the_page_draws_them(
     created = create("Lantern words")
     assert created.exit_code == 0, created.output
     root = json.loads(created.output)
-    assert root["anchor"] == {"section": None, "quote": "Lantern words"}
+    assert root["anchor"] == {"element": None, "quote": "Lantern words"}
     assert [found["code"] for found in root["findings"]] == ["unplaced-quote"]
     page = open_page(browser, url)
     head = thread_head(page, root["id"])
@@ -417,7 +417,7 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
 
     root = thread(
         "create", str(serve.page_dir), "--title", "Dark path",
-        "--section", "readme", "--quote", CUT_PARAGRAPH, "--text", "Repeats the opening?",
+        "--element", "readme", "--quote", CUT_PARAGRAPH, "--text", "Repeats the opening?",
     )  # fmt: skip
     assert [found["code"] for found in root["findings"]] == ["unplaced-quote"]
     page = open_page(browser, url)
@@ -430,7 +430,7 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
     (serve.page_dir / "index.html").write_text(source.replace(CUT_PARAGRAPH, ""))
     reply = thread(
         "reply", str(serve.page_dir), root["id"],
-        "--section", "readme", "--quote", "once the sun goes down",
+        "--element", "readme", "--quote", "once the sun goes down",
         "--text", "Cut it; the opening says when the path goes dark.",
     )  # fmt: skip
     wait_for_revision(page, reply["revision"])
@@ -479,7 +479,7 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
                 str(serve.page_dir),
                 "--title",
                 "Slow step",
-                "--section",
+                "--element",
                 section,
                 "--part",
                 part,
@@ -491,14 +491,14 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
     refused = create("flow", "node:nope")
     assert refused.exit_code != 0
     assert (
-        "§ flow drew no part 'node:nope' when Leaf drew the page just now; it drew"
+        "#flow drew no part 'node:nope' when Leaf drew the page just now; it drew"
         " node:build, node:test, node:ship."
     ) in refused.output
 
     taken = create("deploy-order", "event:nope")
     assert taken.exit_code == 0, taken.output
     assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
-        "§ deploy-order drew no part 'event:nope' when the page was last checked,"
+        "#deploy-order drew no part 'event:nope' when the page was last checked,"
         " so the thread stands on the whole visual until the visual draws that part;"
         " it drew event:deploy-compile"
     ]
@@ -538,7 +538,7 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
                 str(serve.page_dir),
                 "--title",
                 "Release wording",
-                "--section",
+                "--element",
                 "revised-quotes",
                 "--quote",
                 quote,
@@ -575,7 +575,7 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
         if event["kind"] == "reanchor"
     ]
     assert {event["thread"] for event in moves} == {root["id"] for root in roots}
-    assert all(event["anchor"] == {"section": "revised-quotes"} for event in moves)
+    assert all(event["anchor"] == {"element": "revised-quotes"} for event in moves)
 
 
 def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
@@ -623,7 +623,7 @@ def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ][-1]
-    assert (actual["section"], actual["quote"]) == ("review", quote), actual
+    assert (actual["element"], actual["quote"]) == ("review", quote), actual
     assert "detached" not in actual, actual
     page.reload()
     held = thread_head(page, comment_ids(serve.page_dir)[-1])
@@ -1332,7 +1332,7 @@ def test_an_open_composer_does_not_eat_the_next_click(browser, serve):
             "kind": "comment",
             "revision": 1,
             "text": "on the passage",
-            "anchor": {"section": "p", "quote": "bold text"},
+            "anchor": {"element": "p", "quote": "bold text"},
         },
     )
     told(page)
@@ -1390,7 +1390,7 @@ def test_a_click_on_a_mark_decides_once(browser, serve):
             "kind": "comment",
             "revision": 1,
             "text": "on the caption",
-            "anchor": {"section": "fig", "quote": "A sample, for element anchors."},
+            "anchor": {"element": "fig", "quote": "A sample, for element anchors."},
         },
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
@@ -2098,7 +2098,7 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
             "revision": 1,
             "text": "does prod want --sql here?",
             "anchor": {
-                "section": "walk",
+                "element": "walk",
                 "quote": "alembic upgrade head",
                 "prefix": "on, then run the marked suite cd gateway &&",
                 "suffix": "",
@@ -2769,7 +2769,7 @@ def test_a_restaged_shadow_tree_keeps_what_stays_and_reads_as_its_host(browser, 
           return anchorForRange(range);
         }"""
     )
-    assert result["section"] == "late"
+    assert result["element"] == "late"
     assert result["quote"] == "first last"
 
 
@@ -3120,7 +3120,7 @@ def test_two_comments_on_one_element_both_stay_anchored(browser, serve):
                 "kind": "comment",
                 "revision": 1,
                 "text": text,
-                "anchor": {"section": "fig"},
+                "anchor": {"element": "fig"},
             },
         )
     told(page)
@@ -3215,7 +3215,7 @@ def mark_each_seam_line(serve):
                 "revision": 1,
                 "text": f"About the line {where}.",
                 "anchor": {
-                    "section": "seam-lines",
+                    "element": "seam-lines",
                     "quote": f"The line {where} the seam.",
                 },
             },
@@ -3277,7 +3277,7 @@ def mark_the_first_sentence(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "About the retry.",
-            "anchor": {"section": "edge", "quote": MARKED_SENTENCE},
+            "anchor": {"element": "edge", "quote": MARKED_SENTENCE},
         },
     )
     page = open_page(browser, url)
@@ -3449,7 +3449,7 @@ def test_pressing_the_current_mark_keeps_it_marked(browser, serve):
                 "author": "user",
                 "revision": 1,
                 **said,
-                "anchor": {"section": "q", "quote": quote},
+                "anchor": {"element": "q", "quote": quote},
             },
         )
     page = open_page(browser, url)
@@ -3547,7 +3547,7 @@ def test_the_pointer_stops_claiming_a_mark_it_scrolled_past(browser, serve):
             "kind": "comment",
             "revision": 1,
             "text": "up top",
-            "anchor": {"section": "p0", "quote": "Paragraph 0."},
+            "anchor": {"element": "p0", "quote": "Paragraph 0."},
         },
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
@@ -3618,7 +3618,7 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
             "reply",
             "--done",
             response_reference(d, root["id"]),
-            "--section",
+            "--element",
             "drift",
             "--quote",
             revised_passage,
@@ -3747,13 +3747,13 @@ def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
                 "kind": "comment",
                 "author": "user",
                 "text": "Why lead with this?",
-                "anchor": {"section": section},
+                "anchor": {"element": section},
             },
         )
         for section in ("flag-first", "lead-note", "flag-first")
     )
     append_carried_log_record(
-        d, {"kind": "resolve", "author": "user", "parent": reopened["id"]}
+        d, {"kind": "resolve", "author": "user", "thread": reopened["id"]}
     )
     stamp_page(
         d,
@@ -3765,7 +3765,7 @@ def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
         "Dropped Flag first",
     )
     append_carried_log_record(
-        d, {"kind": "unresolve", "author": "user", "parent": reopened["id"]}
+        d, {"kind": "reopen", "author": "user", "thread": reopened["id"]}
     )
     page = open_page(browser, live_url(url))
     quote = thread_head(page, option["id"])
@@ -4575,7 +4575,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     ]
     assert [comment["anchor"] for comment in comments] == [
         {
-            "section": "patch",
+            "element": "patch",
             "datum": '["app.py","file"]',
             "source": "review-patch",
             "value": value,
@@ -4601,7 +4601,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             "revision": 1,
             "text": "Check the new line.",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": value,
@@ -4685,7 +4685,7 @@ def test_a_drag_across_a_written_diff_line_is_the_passage_c_comments_on(browser,
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    assert comment["anchor"]["section"] == "patch", comment
+    assert comment["anchor"]["element"] == "patch", comment
     assert comment["anchor"]["quote"] == "request.token.id", comment
     assert comment["anchor"]["datum"] == '["app.py","new",2]', comment
 
@@ -4723,7 +4723,7 @@ def test_back_returns_from_a_thread_a_widget_surface_holds(browser, serve, arriv
             "revision": 1,
             "text": "Keep this check beside the changed line.",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "data_revision": 1,
@@ -4792,7 +4792,7 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Review the new value.",
-            "anchor": {"section": "patch", "datum": '["app.py","new",1]'},
+            "anchor": {"element": "patch", "datum": '["app.py","new",1]'},
         },
     )
     page = open_page(browser, url)
@@ -4947,7 +4947,7 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
             "author": "user",
             "revision": 1,
             "text": "Review the second value.",
-            "anchor": {"section": "patch", "datum": '["second.py","new",1]'},
+            "anchor": {"element": "patch", "datum": '["second.py","new",1]'},
         },
     )
     page = open_page(
@@ -5060,7 +5060,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
                 "author": "user",
                 "revision": 1,
                 "text": f"About the {section} line.",
-                "anchor": {"section": section, "datum": datum, **anchor},
+                "anchor": {"element": section, "datum": datum, **anchor},
             },
         )
     page = open_page(browser, url)
@@ -5147,23 +5147,23 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
     )
     page_data_model.cmd_data_set(serve.page_dir, "patch", TWO_FILE_MANIFEST)
     for anchor in (
-        {"section": "folded"},
-        {"section": "direct-fold", "quote": "Direct folded text."},
-        {"section": "summary-fold", "quote": "Notes summary"},
-        {"section": "tip"},
-        {"section": "rail"},
-        {"section": "laid-note"},
-        {"section": "unchosen"},
-        {"section": "patch", "datum": '["first.py","new",1]'},
+        {"element": "folded"},
+        {"element": "direct-fold", "quote": "Direct folded text."},
+        {"element": "summary-fold", "quote": "Notes summary"},
+        {"element": "tip"},
+        {"element": "rail"},
+        {"element": "laid-note"},
+        {"element": "unchosen"},
+        {"element": "patch", "datum": '["first.py","new",1]'},
     ):
         record = {
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "text": f"About {anchor.get('quote') or anchor['section']}.",
+            "text": f"About {anchor.get('quote') or anchor['element']}.",
             "anchor": anchor,
         }
-        if anchor["section"] == "unchosen":
+        if anchor["element"] == "unchosen":
             record["id"] = "t-unchosen"
         append_carried_log_record(serve.page_dir, record)
     page = open_page(browser, url)
@@ -5270,7 +5270,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             "revision": 1,
             "id": "c1",
             "text": "About card one.",
-            "anchor": {"section": "card-one"},
+            "anchor": {"element": "card-one"},
         },
     )
     # Answering card one's thread returns its obligation to On Me while the thread stays open.
@@ -5294,7 +5294,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             "revision": 1,
             "id": "c2",
             "text": "About card two.",
-            "anchor": {"section": "card-two"},
+            "anchor": {"element": "card-two"},
         },
     )
     page = open_page(browser, url)
@@ -5384,7 +5384,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
             "author": "user",
             "revision": 1,
             "text": "About line 280.",
-            "anchor": {"section": "patch", "datum": '["second.py","new",280]'},
+            "anchor": {"element": "patch", "datum": '["second.py","new",280]'},
         },
     )
     page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
@@ -5571,7 +5571,7 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "About the staged line.",
-            "anchor": {"section": "row"},
+            "anchor": {"element": "row"},
         },
     )
     told(page)
@@ -5585,7 +5585,7 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
     # Resolved, so the next repaint has nothing to say here: the count has to go, and
     # it can only go if the sweep that clears it reaches the tree that holds the row.
     append_carried_log_record(
-        d, {"kind": "resolve", "author": "user", "parent": "c-staged"}
+        d, {"kind": "resolve", "author": "user", "thread": "c-staged"}
     )
     told(page)
     page.wait_for_function(notes, arg=0)
@@ -5829,7 +5829,7 @@ new file mode 120000
         assert (
             page.locator("lf-diff").evaluate(
                 """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
-                  resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                  resolveAnchor({ element: diff.id, datum: JSON.stringify(key) })
                     .element.textContent.trim())""",
                 [path, "source", side, 1],
             )
@@ -5952,7 +5952,7 @@ def test_a_passage_staged_into_a_new_shadow_tree_keeps_its_mark(engine, request,
             "kind": "comment",
             "author": "user",
             "text": "Which passage?",
-            "anchor": {"section": "inside", "quote": "a marked passage"},
+            "anchor": {"element": "inside", "quote": "a marked passage"},
         },
     )
     page = open_page(request.getfixturevalue(engine), url)
@@ -6065,7 +6065,7 @@ def test_a_presentation_that_changes_no_mark_builds_none(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "About these?",
-            "anchor": {"section": "kept", "quote": "a thread"},
+            "anchor": {"element": "kept", "quote": "a thread"},
         },
     )
     page = open_page(browser, url)
@@ -6113,7 +6113,7 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
             "author": "user",
             "revision": 1,
             "text": "About the phrase?",
-            "anchor": {"section": "moved", "quote": "marked phrase"},
+            "anchor": {"element": "moved", "quote": "marked phrase"},
         },
     )
     page = open_page(browser, live_url(url))
@@ -6178,7 +6178,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, s
             "author": "user",
             "revision": 1,
             "text": "About the phrase?",
-            "anchor": {"section": "moved", "quote": "marked phrase"},
+            "anchor": {"element": "moved", "quote": "marked phrase"},
         },
     )
     page = open_page(browser, url)
@@ -6230,7 +6230,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, s
     expect(card).to_be_visible()
     # Read once, after every pass the opening queued has read the passage, so a reader
     # of where it stood would have closed the card; a closed card can open again later.
-    # It fades out still visible, but gives up its placement at once (thread-preview.js,
+    # It fades out still visible, but gives up its placement at once (margin-card.js,
     # `close`).
     rendered(page)
     assert page.evaluate(
@@ -6258,7 +6258,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(browser, ser
             "author": "user",
             "revision": 1,
             "text": "About the phrase?",
-            "anchor": {"section": "split", "quote": "marked phrase"},
+            "anchor": {"element": "split", "quote": "marked phrase"},
         },
     )
     page = open_page(browser, url)
@@ -6393,7 +6393,7 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
           const {saveDraft} = await load('runtime/records/drafts.js');
           const {DRAFT_FORMAT} = await load('runtime/state/kernel-facts.js');
           const {anchorKey} = await load('runtime/base/anchor-coordinate.js');
-          const anchor = {section: 'both', quote: 'match starts here and ends inside'};
+          const anchor = {element: 'both', quote: 'match starts here and ends inside'};
           saveDraft('composer:' + anchorKey(anchor), 'My draft words', {
             format: DRAFT_FORMAT, anchor, revision: 1, suggest: false, about: null,
             drawing: null, touched: Date.now(),
@@ -6462,7 +6462,7 @@ def _changed_page(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "About the phrase?",
-            "anchor": {"section": "changed", "quote": "marked phrase"},
+            "anchor": {"element": "changed", "quote": "marked phrase"},
         },
     )
     page = open_page(browser, url)
@@ -6625,7 +6625,7 @@ def test_words_a_script_puts_inside_a_passage_s_shadow_stage_unmark_it(browser, 
             "revision": 1,
             "text": "Across the root?",
             "anchor": {
-                "section": "both",
+                "element": "both",
                 "quote": "passage ends here. Its second line",
             },
         },
@@ -6669,7 +6669,7 @@ def test_a_passage_a_script_makes_editable_inside_is_marked_no_more(browser, ser
             "author": "user",
             "revision": 1,
             "text": "Through it?",
-            "anchor": {"section": "edit", "quote": "passage runs through this"},
+            "anchor": {"element": "edit", "quote": "passage runs through this"},
         },
     )
     page = open_page(browser, url)
@@ -6709,7 +6709,7 @@ def test_the_thread_walk_reads_threads_where_a_script_left_them(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": f"{name} discussion",
-                "anchor": {"section": "all", "quote": f"{name} marked words"},
+                "anchor": {"element": "all", "quote": f"{name} marked words"},
             },
         )
     page = open_page(browser, url)
@@ -6788,7 +6788,7 @@ def test_a_quote_follows_its_section_s_id_to_another_element(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Which phrase?",
-            "anchor": {"section": "a", "quote": "shared phrase"},
+            "anchor": {"element": "a", "quote": "shared phrase"},
         },
     )
     page = open_page(browser, url)
@@ -6868,7 +6868,7 @@ def test_a_section_staged_again_in_a_new_widget_keeps_its_thread(browser, serve)
             "author": "user",
             "revision": 1,
             "text": "About the section?",
-            "anchor": {"section": "inner", "quote": "The staged section."},
+            "anchor": {"element": "inner", "quote": "The staged section."},
         },
     )
     page = open_page(browser, url)
@@ -6911,7 +6911,7 @@ def test_words_a_script_sets_in_elements_of_their_own_keep_their_thread(browser,
             "author": "user",
             "revision": 1,
             "text": "About these?",
-            "anchor": {"section": "pair", "quote": "one two"},
+            "anchor": {"element": "pair", "quote": "one two"},
         },
     )
     page = open_page(browser, url)
@@ -7104,7 +7104,7 @@ def test_a_mark_in_a_widget_staged_again_moves_to_the_new_stage(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Inside?",
-            "anchor": {"section": "around", "quote": "inside the stage hold"},
+            "anchor": {"element": "around", "quote": "inside the stage hold"},
         },
     )
     page = open_page(browser, url)
@@ -7429,7 +7429,7 @@ def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(browser, ser
             "author": "user",
             "revision": 1,
             "text": "About all of it?",
-            "anchor": {"section": "tall", "quote": words},
+            "anchor": {"element": "tall", "quote": words},
         },
     )
     page = open_page(browser, url)
@@ -7515,7 +7515,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
             "author": "user",
             "revision": 1,
             "text": "About this?",
-            "anchor": {"section": "target", "quote": quote},
+            "anchor": {"element": "target", "quote": quote},
         },
     )
     page = open_page(request.getfixturevalue(engine), url)
@@ -7594,7 +7594,7 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
             "revision": 1,
             "text": "Across the root?",
             "anchor": {
-                "section": "both",
+                "element": "both",
                 "quote": "passage ends here. Its second line",
             },
         },
@@ -7764,14 +7764,14 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
             '<p id="line">A short line ending in <strong id="bold">bold</strong></p>',
         )
     )
-    for anchor in ({"section": "pic"}, {"section": "line", "quote": "bold"}):
+    for anchor in ({"element": "pic"}, {"element": "line", "quote": "bold"}):
         append_carried_log_record(
             serve.page_dir,
             {
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "text": f"About {anchor.get('quote', anchor['section'])}?",
+                "text": f"About {anchor.get('quote', anchor['element'])}?",
                 "anchor": anchor,
             },
         )

@@ -6,7 +6,7 @@ import {
   progressFace,
   strongestWorkflow,
   datedWords,
-  threadAttention,
+  threadLeading,
   todoSince,
   workflowSince,
   workflowWord,
@@ -238,7 +238,7 @@ test("a fork's progress message is the thread's live step while its update reads
   };
   const forked = workflow("root", { ...WORKING, taken_in: false });
   const [record] = readThreadRecords(
-    [servedThread([root, line], { attention: forked.obligation })],
+    [servedThread([root, line], { leading: forked.obligation })],
     THREAD_BOARD,
     new Map(),
     [forked],
@@ -262,7 +262,7 @@ test("a started update's status line says the agent's last word with its time", 
   const working = (detail, ts) => {
     const started = workflow("root", WORKING, { detail, detail_seq: 2, ts });
     const [record] = readThreadRecords(
-      [servedThread([root], { attention: started.obligation })],
+      [servedThread([root], { leading: started.obligation })],
       THREAD_BOARD,
       new Map(),
       [started],
@@ -302,7 +302,7 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
       ...standing,
     };
     const [record] = readThreadRecords(
-      [servedThread([root], { attention: todo.id })],
+      [servedThread([root], { leading: todo.id })],
       THREAD_BOARD,
       new Map(),
       [],
@@ -332,7 +332,7 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
   );
 });
 
-test("thread attention gives an open user obligation precedence over agent work", () => {
+test("the leading record gives an open user obligation precedence over agent work", () => {
   const work = workflow("a", WORKING);
   const question = record("message", "user");
   const thread = {
@@ -341,9 +341,9 @@ test("thread attention gives an open user obligation precedence over agent work"
     // The record the agent's work serves, which it still owes, beside the question
     // the server names as speaking for the thread.
     obligations: [owed(work, { state: "running" }), question],
-    attention: question,
+    leading: question,
   };
-  assert.deepEqual(threadAttention(thread, "Claude"), {
+  assert.deepEqual(threadLeading(thread, "Claude"), {
     turn: "user",
     state: "waiting",
     word: { text: "Your turn", voice: "agent" },
@@ -359,12 +359,12 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
       prompt: { text: "Rebuild the banner quieter" },
       ...changes,
     });
-  const attention = (held) =>
-    threadAttention(
-      { resolved: null, workflows: [], obligations: [held], attention: held },
+  const leading = (held) =>
+    threadLeading(
+      { resolved: null, workflows: [], obligations: [held], leading: held },
       "Claude",
     );
-  assert.deepEqual(attention(todo({ state: "waiting" })), {
+  assert.deepEqual(leading(todo({ state: "waiting" })), {
     turn: "agent",
     state: "waiting",
     word: { text: "Still to do", voice: "agent" },
@@ -372,36 +372,36 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     workflow: null,
   });
   // One the agent deferred to Later says so until started or promoted.
-  assert.deepEqual(attention(todo({ state: "later" })).word, {
+  assert.deepEqual(leading(todo({ state: "later" })).word, {
     text: "Later",
     voice: "agent",
   });
   // One the agent named its work waiting on says so until a start takes it up.
   assert.deepEqual(
-    attention(todo({ state: "on_hold", waiting_on: "Whose Words" })).word,
+    leading(todo({ state: "on_hold", waiting_on: "Whose Words" })).word,
     {
       text: "Waiting on Whose Words",
       voice: "agent",
     },
   );
-  assert.deepEqual(attention(todo({ state: "running" })).word, {
+  assert.deepEqual(leading(todo({ state: "running" })).word, {
     text: "On it",
     voice: "agent",
   });
   // A running one's On it is dated by its start, for the age every seat gives it.
   const started = { ts: "2026-12-12T10:00:00+00:00", text: "Drafting it" };
-  assert.equal(attention(todo({ state: "running", start: started })).since, started.ts);
+  assert.equal(leading(todo({ state: "running", start: started })).since, started.ts);
   // A start that went quiet says so in Leaf's voice, as an update's does.
-  assert.deepEqual(attention(todo({ state: "stalled", reason: "quiet" })).word, {
+  assert.deepEqual(leading(todo({ state: "stalled", reason: "quiet" })).word, {
     text: "Gone quiet",
     voice: "leaf",
   });
   // A terminal dialog or handed-back reason uses Leaf's reason word too.
-  assert.deepEqual(attention(todo({ state: "running", reason: "terminal" })).word, {
+  assert.deepEqual(leading(todo({ state: "running", reason: "terminal" })).word, {
     text: "Waiting in the terminal",
     voice: "leaf",
   });
-  assert.deepEqual(attention(todo({ state: "waiting", reason: "handed_back" })).word, {
+  assert.deepEqual(leading(todo({ state: "waiting", reason: "handed_back" })).word, {
     text: "Not answered",
     voice: "leaf",
   });
@@ -418,7 +418,7 @@ test("a thread move that owes nothing leaves an owed thread on the user alone", 
     workflows,
     obligations,
   );
-  assert.deepEqual(threadAttention(held, "Claude"), {
+  assert.deepEqual(threadLeading(held, "Claude"), {
     turn: "user",
     state: "waiting",
     word: { text: "Your turn", voice: "agent" },
@@ -469,7 +469,7 @@ test("a thread the user is still sending waits on that send", () => {
   const [thread] = foldThreads([], [root]);
   // The fold names the record the send publishes (`state/semantic-application.js`, `localUpdates`),
   // which the thread's reading then stands by.
-  assert.equal(thread.attention, sending.obligation);
+  assert.equal(thread.leading, sending.obligation);
   const publishes = owed(sending);
   const [held] = readThreadRecords(
     [{ ...thread, unread: {} }],
@@ -478,8 +478,8 @@ test("a thread the user is still sending waits on that send", () => {
     [sending],
     [publishes],
   );
-  assert.equal(held.attention, publishes);
-  assert.deepEqual(threadAttention(held, "Claude"), {
+  assert.equal(held.leading, publishes);
+  assert.deepEqual(threadLeading(held, "Claude"), {
     turn: "agent",
     state: "waiting",
     word: { text: "Queued for Claude", voice: "leaf" },
@@ -498,7 +498,7 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
   });
   const thread = servedThread(
     [{ id: "root", kind: "comment", author: "agent", text: "Which one?", ts: "now" }],
-    { attention: resend.id },
+    { leading: resend.id },
   );
   const reply = {
     id: "pending:retry",
@@ -525,7 +525,7 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
       ["pending:retry", ["pending:retry"]],
     ],
   );
-  assert.equal(record.attention, resend);
+  assert.equal(record.leading, resend);
 });
 
 test("a message being taken back stands as it was, marked, until the log answers", () => {
@@ -585,7 +585,7 @@ test("a message being taken back stands as it was, marked, until the log answers
   );
 });
 
-test("a local rewrite shows on its message and reopens a closed thread", () => {
+test("a local rewrite shows on its message and reopens a resolved thread", () => {
   const asked = {
     id: "root",
     kind: "comment",
@@ -661,21 +661,21 @@ test("pending thread gestures fold in the order the user made them, as the log w
   const undo = { id: "pending:undo", kind: "undo", author: "user", undoes: "kept" };
   const resolve = {
     kind: "resolve",
-    parent: "root",
+    thread: "root",
     attempt: "resolve",
     id: "pending:resolve",
     ts: "now",
   };
-  const unresolve = { ...resolve, kind: "unresolve" };
+  const reopen = { ...resolve, kind: "reopen" };
   const asks = "message:question";
   const fold = (changes, ...gestures) =>
     foldThreads([servedThread([asked, question], changes)], gestures)[0];
 
   // Whose turn the thread is stays as the server read it, whatever the user sends,
   // until the log answers.
-  for (const gesture of [reply, rewrite, keep, undo, resolve, unresolve])
-    assert.equal(fold({ attention: asks }, gesture).attention, asks, gesture.id);
-  // A resolve after a turn closes the thread the turn reopened, and a turn after a
+  for (const gesture of [reply, rewrite, keep, undo, resolve, reopen])
+    assert.equal(fold({ leading: asks }, gesture).leading, asks, gesture.id);
+  // A resolve after a turn resolves the thread the turn reopened, and a turn after a
   // resolve reopens it, while a reaction leaves it closed. The resolve is drawn with its
   // own fields, so Threads dates it from the press.
   const closed = { ...resolve, author: "user" };
@@ -683,7 +683,7 @@ test("pending thread gestures fold in the order the user made them, as the log w
   assert.deepEqual(fold({}, rewrite, resolve).resolved, closed);
   assert.equal(fold(resolved, resolve, reply).resolved, null);
   assert.deepEqual(fold({}, resolve, keep).resolved, closed);
-  assert.equal(fold(resolved, unresolve).resolved, null);
+  assert.equal(fold(resolved, reopen).resolved, null);
   // Taking back the resolve that closed the thread reopens it; taking back anything
   // else leaves it closed.
   assert.equal(fold(resolved, { ...undo, undoes: "closed" }).resolved, null);

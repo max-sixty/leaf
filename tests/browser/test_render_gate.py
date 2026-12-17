@@ -3486,7 +3486,7 @@ def test_a_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar(
         "A wide block that keeps its lines:\n\n"
         f'<pre style="white-space: pre"><code>{wide}\n{wide}</code></pre>'
         "\n\nAnd one that fits:\n\n```\nshort\n```",
-        {"section": "p"},
+        {"element": "p"},
         author="agent",
     )
     page = open_page(browser, url)

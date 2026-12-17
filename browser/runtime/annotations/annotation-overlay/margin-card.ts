@@ -1,4 +1,4 @@
-/* Contextual thread preview: an Effect UI card (`MarginCard`) that draws the open thread
+/* The margin card: an Effect UI card (`MarginCard`) that draws the open thread
    where the reading of where it is drawn puts it in the card
    (records/thread/destination.js, `drawnAtom`), at the place the card keeps for it
    (`CardIntent`, margin-place.js), against the annotation inventory the margin drew. The
@@ -319,8 +319,8 @@ type GripBounds = Parameters<typeof surfaceGrip>[0]["bounds"];
 // The margin's rail, which the margin's chrome draws after the card (`chrome`).
 type RailView = ReturnType<typeof createMarginRail>["MarginRail"];
 /** The margin's chrome layer, as the card composes it with the rail. */
-export type ThreadPreviewChrome = ReturnType<
-  ReturnType<typeof createThreadPreview>["chrome"]
+export type MarginCardChrome = ReturnType<
+  ReturnType<typeof createMarginCard>["chrome"]
 >;
 
 const ShownCard = Schema.NullOr(
@@ -443,7 +443,7 @@ function cardAriaLabel(entry: Entry, item: Item) {
   return `Thread for ${spokenSubject(title)}`;
 }
 
-export function createThreadPreview({
+export function createMarginCard({
   inventory,
   inventoryAtom,
   controlFor,

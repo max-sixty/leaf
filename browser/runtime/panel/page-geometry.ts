@@ -39,14 +39,14 @@ export function createPageGeometry({
   shiftDrawings,
   activeActionAnchor,
   refreshActionBar,
-  scheduleThreadPreviewPosition,
+  scheduleMarginCardPosition,
   syncReactLayout,
 }: {
   refreshAim?: (() => unknown) | undefined;
   shiftDrawings: () => unknown;
   activeActionAnchor: () => Anchor | null;
   refreshActionBar: () => unknown;
-  scheduleThreadPreviewPosition?: (() => unknown) | undefined;
+  scheduleMarginCardPosition?: (() => unknown) | undefined;
   syncReactLayout: () => boolean;
 }) {
   let actionFrame = 0;
@@ -61,7 +61,7 @@ export function createPageGeometry({
       cancelRender(actionFrame);
       actionFrame = 0;
     }
-    scheduleThreadPreviewPosition?.();
+    scheduleMarginCardPosition?.();
     if (syncReactLayout()) return;
     refreshActionBar();
   }

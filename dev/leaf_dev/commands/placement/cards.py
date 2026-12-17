@@ -199,7 +199,7 @@ LAYOUT_SHAPES = ("words", "words-long", "heading")
 @dataclass(frozen=True)
 class Case:
     """One configuration: `subject` is the id of the block the thread is on, `quote`
-    the words it quotes there, or `visual` the part of the picture it is on, as an
+    the words it quotes there, or `part` the part of the picture it is on, as an
     anchor names it, or neither for the whole block. `thread` holds its messages
     before the page opens, the agent's question first and then the reader's
     and the agent's in turn, ending with the agent's; a thread the reader starts by
@@ -213,7 +213,7 @@ class Case:
     subject: str
     quote: str | None = None
     thread: tuple[str, ...] = (QUESTION,)
-    visual: str | None = None
+    part: str | None = None
     route: str = "m"
     typed: str = "Why a week?"
     arrives: str | None = None
@@ -226,9 +226,9 @@ class Case:
         assert self.subject in SUBJECTS, f"{self.name}: add {self.subject} to SUBJECTS"
         assert self.route in ROUTE_WORDS, f"{self.name}: no route {self.route}"
         assert self.layout in LAYOUTS, f"{self.name}: no layout {self.layout}"
-        assert not (self.quote and self.visual), f"{self.name}: words or a part"
+        assert not (self.quote and self.part), f"{self.name}: words or a part"
         assert not self.carry or self.route == "comment", f"{self.name}: no box"
-        assert not self.visual or self.route not in ("tap", "comment"), (
+        assert not self.part or self.route not in ("tap", "comment"), (
             f"{self.name}: {self.route} aims at words or a block, not a part"
         )
         commented = self.route == "comment"
@@ -349,7 +349,7 @@ CASES = (
         "A question on one point of a chart",
         "moved",
         thread=(MEDIUM,),
-        visual="point:0;x=3;y=30",
+        part="point:0;x=3;y=30",
     ),
     Case(
         "words-long-near",
@@ -555,9 +555,9 @@ def log_lines(case: Case) -> list[dict]:
     if not case.thread:
         return []
     anchor = {
-        "section": case.subject,
+        "element": case.subject,
         **({"quote": case.quote} if case.quote else {}),
-        **({"visual": case.visual} if case.visual else {}),
+        **({"part": case.part} if case.part else {}),
     }
     return [
         {
@@ -979,8 +979,8 @@ def described(case: Case, window: Window) -> str:
         *([LAYOUTS[case.layout]] if case.layout != "column" else []),
         f"on “{case.quote}” in {SUBJECTS[case.subject]}"
         if case.quote
-        else f"on {case.visual} of {SUBJECTS[case.subject]}"
-        if case.visual
+        else f"on {case.part} of {SUBJECTS[case.subject]}"
+        if case.part
         else f"on {SUBJECTS[case.subject]}",
         thread,
         ROUTE_WORDS[case.route],

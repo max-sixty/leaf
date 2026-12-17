@@ -97,7 +97,7 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
   try {
     placeOnPage([own]);
     assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
-    const box = { anchor: { section: owner.id }, about: null };
+    const box = { anchor: { element: owner.id }, about: null };
     placeOnPage([own], { open: true, anchor: box.anchor });
     assert.equal(composerOutlet(readAtom, box)?.hold, "Send & pause");
     assert.equal(

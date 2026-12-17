@@ -1,4 +1,4 @@
-/* Compiled from thread-preview.ts by build/typescript.mjs; edit that file. */ /* Contextual thread preview: an Effect UI card (`MarginCard`) that draws the open thread
+/* Compiled from margin-card.ts by build/typescript.mjs; edit that file. */ /* The margin card: an Effect UI card (`MarginCard`) that draws the open thread
    where the reading of where it is drawn puts it in the card
    (records/thread/destination.js, `drawnAtom`), at the place the card keeps for it
    (`CardIntent`, margin-place.js), against the annotation inventory the margin drew. The
@@ -443,7 +443,7 @@ function cardAriaLabel(entry       , item      ) {
   return `Thread for ${spokenSubject(title)}`;
 }
 
-export function createThreadPreview({
+export function createMarginCard({
   inventory,
   inventoryAtom,
   controlFor,

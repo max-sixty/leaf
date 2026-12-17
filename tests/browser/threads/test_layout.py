@@ -63,7 +63,7 @@ def test_thread_actions_share_consistently_sized_message_headers(
     """
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "testing", None if surface == "panel" else {"section": "lede"}
+        serve.page_dir, "testing", None if surface == "panel" else {"element": "lede"}
     )
     append_carried_log_record(
         serve.page_dir,
@@ -197,7 +197,7 @@ def test_a_card_s_head_line_keeps_its_height_in_large_type(browser, serve, reque
     messages' heads do, so the placeholder and the title still move nothing."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Is the workshop room accessible?", {"section": "h-how"}
+        serve.page_dir, "Is the workshop room accessible?", {"element": "h-how"}
     )
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -214,7 +214,7 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     of the message whose words the user clicked, and with words selected it copies
     them."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Can it **wait**?", {"section": "lede"})
+    root = panel_comment(serve.page_dir, "Can it **wait**?", {"element": "lede"})
     source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away"
     append_agent_reply(serve.page_dir, root, source)
     context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
@@ -401,7 +401,7 @@ def test_a_head_s_words_take_its_controls_room_while_they_hide(
             "author": "user",
             "revision": 1,
             "text": "Can it wait until the ceiling is settled? " * 16,
-            "anchor": {"section": "lede"},
+            "anchor": {"element": "lede"},
             "ts": (datetime.now().astimezone() - timedelta(days=3)).isoformat(),
         },
     )
@@ -459,7 +459,7 @@ def test_a_margin_message_copy_keeps_its_edge_when_send_motion_ends(browser, ser
     ending where the card's own controls end (annotation-chrome.css,
     `--lf-margin-symbol-end`), less the transcript's scrollbar."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Opening turn.", {"section": "how-store"})
+    root = panel_comment(serve.page_dir, "Opening turn.", {"element": "how-store"})
     append_agent_reply(serve.page_dir, root, "A reply with words to copy. " * 8)
     page = open_page(browser, url)
     resized(page, 1200, 520)
@@ -518,7 +518,7 @@ def test_every_message_says_when_it_was_said(browser, serve):
             "revision": 1,
             "text": "Is the retry bounded?",
             "ts": then.isoformat(),
-            "anchor": {"section": "lede"},
+            "anchor": {"element": "lede"},
         },
     )["id"]
     for text, at in [
@@ -577,7 +577,7 @@ def test_the_user_s_words_end_where_the_agent_s_do(browser, serve, surface):
     )
     url = serve(PANEL_PAGE if surface == "panel" else THREAD_DIFF_PAGE)
     root = panel_comment(
-        serve.page_dir, words, None if surface == "panel" else {"section": "cd-q"}
+        serve.page_dir, words, None if surface == "panel" else {"element": "cd-q"}
     )
     append_agent_reply(serve.page_dir, root, words)
     page = open_page(browser, url)
@@ -1342,7 +1342,7 @@ def test_a_thread_card_opens_on_its_latest_message_and_fades_where_words_run_on(
     to that edge."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Opening turn. " + LANDING_WORDS, {"section": "how-store"}
+        serve.page_dir, "Opening turn. " + LANDING_WORDS, {"element": "how-store"}
     )
     for turn in range(1, 12):
         append_carried_log_record(
@@ -1533,7 +1533,7 @@ def test_a_dropped_surface_keeps_its_box_until_placement_commits(
     The comment box shares the same handoff even where hover happens to survive.
     """
     url = serve(PANEL_PAGE)
-    panel_comment(serve.page_dir, "Keep this explanation.", {"section": "how-store"})
+    panel_comment(serve.page_dir, "Keep this explanation.", {"element": "how-store"})
     page = open_page(browser, url)
     if surface == "card":
         page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
@@ -1591,7 +1591,7 @@ def test_a_carried_card_travels_with_the_pointer_when_turned(browser, serve, tur
     and zoomed, the card travels the way the pointer does, standing under it from the
     first frame of the move, rather than away from it."""
     url = serve(PANEL_PAGE)
-    panel_comment(serve.page_dir, "Keep this explanation.", {"section": "how-store"})
+    panel_comment(serve.page_dir, "Keep this explanation.", {"element": "how-store"})
     page = open_page(browser, url)
     page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
     card = page.locator(".lf-margin-preview")

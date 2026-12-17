@@ -423,7 +423,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         return (
             [entry["event"]["id"] for entry in view["thread"]["projection"]["entries"]],
             (item["id"], item["state"], item["outcome"]),
-            thread["attention"],
+            thread["leading"],
             [item["id"] for item in view["queues"]["on_user"]],
         )
 
@@ -626,7 +626,7 @@ def test_a_question_asked_again_after_a_resolve_stands_until_the_next():
     """A resolve ends a question asked before it: the user's later message, which
     reopens the thread, neither answers nor restores it, while asking it again in a
     reply stands until the thread is resolved again."""
-    resolved = {"kind": "resolve", "id": "first", "author": "agent", "parent": "t"}
+    resolved = {"kind": "resolve", "id": "first", "author": "agent", "thread": "t"}
     later = {"kind": "reply", "id": "later", "author": "user", "parent": "t"}
     again = {
         "kind": "reply",
@@ -648,11 +648,11 @@ def test_a_question_asked_again_after_a_resolve_stands_until_the_next():
 
 
 def test_reopening_a_thread_asks_again_only_what_its_newest_resolve_ended():
-    """An unresolve takes back the closings since the thread last stood open. A
+    """A reopen takes back the closings since the thread last stood open. A
     question an earlier resolve ended, before a reply reopened the thread, stays
     ended, and so does one the user's resolve ended when the agent reopens it."""
-    close = {"kind": "resolve", "id": "close", "author": "user", "parent": "t"}
-    reopen = {"kind": "unresolve", "id": "reopen", "author": "user", "parent": "t"}
+    close = {"kind": "resolve", "id": "close", "author": "user", "thread": "t"}
+    reopen = {"kind": "reopen", "id": "reopen", "author": "user", "thread": "t"}
     size = {
         "kind": "reply",
         "id": "size",
@@ -695,7 +695,7 @@ def test_a_served_record_says_whether_its_own_answer_stands():
         "parent": "asking",
         "text": "Weekly",
     }
-    resolved = {"kind": "resolve", "id": "close", "author": "agent", "parent": "t"}
+    resolved = {"kind": "resolve", "id": "close", "author": "agent", "thread": "t"}
     assert served()["answered"] is False
     assert served(words)["answered"] is True
     closed = served(resolved)
@@ -744,7 +744,7 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
                 "id": thread,
                 "author": "user",
                 "text": "Show me.",
-                "anchor": {"section": anchor},
+                "anchor": {"element": anchor},
             },
             *(
                 {
@@ -826,7 +826,7 @@ def test_a_pages_row_names_the_rows_on_me_holds():
             "responds": "t2",
             "text": "Yes.",
         },
-        {"kind": "resolve", "author": "user", "parent": "t2"},
+        {"kind": "resolve", "author": "user", "thread": "t2"},
     ]
     plain = model.leaf_page("Questions", '<p id="intro">Context.</p>')
 
@@ -901,12 +901,12 @@ FRAMED = model.leaf_page(
 @pytest.mark.parametrize(
     ("anchor", "held"),
     [
-        ({"section": "a", "quote": "A"}, ["widget:choice"]),
-        ({"section": "head", "quote": "Two"}, ["widget:choice", "widget:y-choice"]),
-        ({"section": "shown-a", "quote": "A"}, ["widget:choice", "widget:y-choice"]),
-        ({"section": "first"}, ["widget:choice"]),
-        ({"section": "case"}, ["widget:choice", "widget:y-choice"]),
-        ({"section": "intro", "quote": "Context"}, []),
+        ({"element": "a", "quote": "A"}, ["widget:choice"]),
+        ({"element": "head", "quote": "Two"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "shown-a", "quote": "A"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "first"}, ["widget:choice"]),
+        ({"element": "case"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "intro", "quote": "Context"}, []),
     ],
     ids=["option", "name", "display-only", "part", "section", "elsewhere"],
 )
@@ -931,7 +931,7 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     owed = sorted(set(items) - set(held))
     reading = model.reading(FRAMED, [comment])
     assert lists(reading) == (owed, ["update:c1"], held)
-    resolve = {"kind": "resolve", "author": "user", "parent": "c1"}
+    resolve = {"kind": "resolve", "author": "user", "thread": "c1"}
     assert lists(model.reading(FRAMED, [comment, resolve])) == (
         owed,
         ["update:c1"],
@@ -1179,7 +1179,7 @@ def test_repicking_a_withdrawn_request_records_provenance_without_reclosing_thre
     assert model.threads(closed)["thread"]["resolved"]
     events.extend(
         [
-            {"kind": "unresolve", "parent": "thread"},
+            {"kind": "reopen", "thread": "thread"},
             {
                 "kind": "action",
                 "widget": "choice",

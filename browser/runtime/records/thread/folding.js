@@ -1,21 +1,21 @@
-/* Compiled from folding.ts by build/typescript.mjs; edit that file. */ /* Settlement command continuations. Thread views own every generated control.
+/* Compiled from folding.ts by build/typescript.mjs; edit that file. */ /* Resolution command continuations. Thread views own every generated control.
 
-   A settlement's landing is the surface's own: `prepareLanding` returns the step that
+   A resolution's landing is the surface's own: `prepareLanding` returns the step that
    carries the user where the gesture leaves them, which may be away from the thread.
    The log refusing the gesture takes the way back to the thread here, while the user
    has not acted since, once the page presents the refusal, so the route to the thread
    reads it open again and opens it where every route opens it, by the user's choice of
-   where threads open (records/undo.js, `returnToThread`). records/undo.js notes the settlement for ⌘Z
+   where threads open (records/undo.js, `returnToThread`). records/undo.js notes the resolution for ⌘Z
    and the notice's Undo (`retainGesture`).
 
-   A sent settlement says what it did in the notice seat, since its landing may carry the
+   A sent resolution says what it did in the notice seat, since its landing may carry the
    user away from the thread and leave nothing on screen to say it was resolved, and
    offers the press that matters most next (`nextStep`). After a Resolve that is the
    next open thread, `t`'s press, while one stands open; after a Reopen, or a Resolve
-   that left none open, it is ⌘Z's Undo, while ⌘Z would take the settlement back
+   that left none open, it is ⌘Z's Undo, while ⌘Z would take the resolution back
    (records/undo.js, `offerUndo`). The user chose Next thread over Undo there; ⌘Z and the
    menu's Undo still take the Resolve back. The notice goes when the log refuses the
-   settlement or it is taken back, so its press never acts for a settlement that no
+   resolution or it is taken back, so its press never acts for a resolution that no
    longer stands. It names the thread by its name, as ⌘Z does and every surface that
    names a thread (`threadName`): "Resolved the thread" would stand under the next
    thread a panel's Resolve moves the user on to, and read as that thread's (the user's
@@ -46,9 +46,9 @@ import { readAtom,               } from "../../base/state-atom.js";
 // so a long name leaves the press beside it in view.
 const NAMED = 48;
 
-// The press a settlement's notice offers (the header's second paragraph): `t`'s next
+// The press a resolution's notice offers (the header's second paragraph): `t`'s next
 // open thread after a Resolve while one stands open, standing no longer than the
-// Resolve does, else the settlement's undo.
+// Resolve does, else the resolution's undo.
 const nextStep = (resolving         , undo             )              =>
   resolving && anyOpenThread(readAtom)
     ? {
@@ -59,7 +59,7 @@ const nextStep = (resolving         , undo             )              =>
     : undo;
 
 
-export async function settleThread({
+export async function changeResolution({
   parent,
   key,
   resolved,
@@ -86,7 +86,7 @@ export async function settleThread({
   const named = thread ? quotedInline(threadName(thread), NAMED) : "the thread";
   const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
-  undo.retainGesture(attempt, { settled: true });
+  undo.retainGesture(attempt, { resolution: true });
   const said = resolved
     ? inlineWords(joinInline(["Reopened ", named], ""))
     : anyOpenThread(readAtom)

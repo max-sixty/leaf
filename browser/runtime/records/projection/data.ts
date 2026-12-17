@@ -36,7 +36,7 @@
    This identity contract is experimental and open to change as more producers establish
    what persists through a replacement.
 
-   A selection wholly inside a derived datum captures `{section, datum, quote}`, with a
+   A selection wholly inside a derived datum captures `{element, datum, quote}`, with a
    `prefix` and `suffix` read from the datum's own words, never its neighbours', and
    detaches where those can't tell the quote from another copy in the datum. A datum
    projected from a bound input also captures `source`, with `source_revision` or `value`
@@ -54,13 +54,13 @@
    outdated. A key the widget draws twice fails it softly, naming the key, and names
    neither copy unless the rows' identities tell them apart, so a comment on it
    detaches rather than guessing; its other items stay data. A row with an empty key
-   names no datum, so a comment on it keeps only its section and words. A selection running from one datum into a later one the widget drew
+   names no datum, so a comment on it keeps only its element and words. A selection running from one datum into a later one the widget drew
    from the same value, as a drag across lines of a diff does, names the datum it ends
    in as `datum`, beside which a widget that seats threads by its data seats the thread,
    and the one it starts in as `from`. Its `prefix` is read from the first datum's words
    and its `suffix` from the last's, and it is found again in the words from the one to
    the other. Any other selection crossing a datum's edge is kept as a detached quote
-   (`{section, quote, detached: true}`): each datum is fenced in the page's reading, so
+   (`{element, quote, detached: true}`): each datum is fenced in the page's reading, so
    no search could find those words together.
 
    A datum is a node carrying both `data-lf-projection` and `data-lf-datum` (`DATUM`,

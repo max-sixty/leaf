@@ -262,7 +262,7 @@ test("a quoted passage is keyed by which copy of its target's words it is", () =
     content_version: "c1",
   };
   const thread = servedThread([comment], {
-    anchor: { section: "doc", datum: "doc", quote: "beta" },
+    anchor: { element: "doc", datum: "doc", quote: "beta" },
   });
   applicationState.adopt(
     servedState({ browser: { views: { 1: { thread: { threads: [thread] } } } } }),
@@ -312,9 +312,9 @@ test("a part's thread is at its picture where focus there stands on the part", (
     content_version: id,
   });
   const anchors = {
-    whole: { section: "plot" },
-    "on-p": { section: "plot", visual: "point:p" },
-    "on-q": { section: "plot", visual: "point:q" },
+    whole: { element: "plot" },
+    "on-p": { element: "plot", part: "point:p" },
+    "on-q": { element: "plot", part: "point:q" },
   };
   applicationState.adopt(
     servedState({
@@ -450,7 +450,7 @@ test("the threads at a node are read where it stands now, from one filing", () =
           1: {
             thread: {
               threads: Object.entries(sections).map(([id, section]) =>
-                servedThread([comment(id)], { anchor: { section } }),
+                servedThread([comment(id)], { anchor: { element: section } }),
               ),
             },
           },
@@ -483,11 +483,11 @@ test("each part of a picture threads are about stands its own entry, named and m
   applicationState.identify(1);
   const { element } = partsPage();
   const anchors = {
-    whole: { section: "plot" },
-    "on-p": { section: "plot", visual: "point:p" },
-    "on-q": { section: "plot", visual: "point:q" },
-    "on-gone": { section: "plot", visual: "point:gone" },
-    pointed: { section: "list" },
+    whole: { element: "plot" },
+    "on-p": { element: "plot", part: "point:p" },
+    "on-q": { element: "plot", part: "point:q" },
+    "on-gone": { element: "plot", part: "point:gone" },
+    pointed: { element: "list" },
   };
   applicationState.adopt(
     servedState({
@@ -550,7 +550,7 @@ test("a saved draft on a part stands its own entry, named and marked by the part
   applicationState.adopt(servedState());
   const { element } = partsPage();
   const context = commentContext("on-q");
-  const anchor = { section: "plot", visual: "point:q" };
+  const anchor = { element: "plot", part: "point:q" };
   saveDraft(context, "Why here?", { anchor });
   const inventory = inventoryOf({
     savedAt: (_get, /** @type {string} */ saved) =>
@@ -587,9 +587,9 @@ test("thread drafts mark their thread's item, keeping resolved threads standing"
     text: "Check this phrasing",
     content_version: "c1",
   };
-  const openThread = servedThread([comment], { anchor: { section: "p1" } });
+  const openThread = servedThread([comment], { anchor: { element: "p1" } });
   const resolvedThread = servedThread([comment], {
-    anchor: { section: "p1" },
+    anchor: { element: "p1" },
     resolved: { seq: 2, ts: "2026-09-19T12:05:00+00:00", author: "user" },
   });
   const adopt = (thread) =>
@@ -655,7 +655,7 @@ test("thread drafts mark their thread's item, keeping resolved threads standing"
 
     // A new comment draft on the same target as an open thread stays its own draft item.
     adopt(openThread);
-    saveDraft(newCommentCtx, "Separate new comment", { anchor: { section: "p1" } });
+    saveDraft(newCommentCtx, "Separate new comment", { anchor: { element: "p1" } });
     const [withNewComment] = inventory.collect(readingWith());
     assert.deepEqual(
       withNewComment.items.map((item) => [item.kind, item.draft ?? null]),

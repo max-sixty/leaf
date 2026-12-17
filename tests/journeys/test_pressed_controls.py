@@ -38,7 +38,7 @@ PAGES = {
     # A single choice in On Me, and threads with Resolve, Reopen and reactions.
     "ship-review": (
         {"Resolve thread", "Reopen", "👍"},
-        {"action", "undo", "unresolve"},
+        {"action", "undo", "reopen"},
     ),
     # A multiple choice with Done, and a suggestion's Accept.
     "deck": ({"Accept", "Done"}, {"action", "undo"}),
@@ -98,7 +98,7 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
         failures += found
         pressed |= names
         sent += settled
-        if not {kind for _, kind in settled} & {"resolve", "unresolve"}:
+        if not {kind for _, kind in settled} & {"resolve", "reopen"}:
             unsettled.append(key)
     assert not failures, "\n".join(failures)
     assert owed, "On Me lists nothing on this page"

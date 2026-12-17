@@ -271,13 +271,13 @@ def test_server_round_trip(server, page_dir):
                 "revision": 2,
                 "text": "the grip reads dim",
                 "about": "design",
-                "anchor": {"section": "feeder-board", "part": "grip"},
+                "anchor": {"element": "feeder-board", "name": "grip"},
             }
         ).encode(),
     )
     assert status == 200
     design = event_model.read_events(page_dir)[-1]
-    assert design["about"] == "design" and design["anchor"]["part"] == "grip"
+    assert design["about"] == "design" and design["anchor"]["name"] == "grip"
     status, _ = fetch(
         f"{server}/api/event",
         data=json.dumps(
@@ -287,8 +287,8 @@ def test_server_round_trip(server, page_dir):
                 "text": "Keep this control readable",
                 "about": "design",
                 "anchor": {
-                    "section": "feeder-board",
-                    "part": "grip",
+                    "element": "feeder-board",
+                    "name": "grip",
                     "quote": "Remove",
                 },
             }
@@ -296,7 +296,7 @@ def test_server_round_trip(server, page_dir):
     )
     assert status == 200
     quoted = event_model.read_events(page_dir)[-1]["anchor"]
-    assert (quoted["quote"], quoted["part"]) == ("Remove", "grip")
+    assert (quoted["quote"], quoted["name"]) == ("Remove", "grip")
     drawing = {
         "strokes": [[[-20, 74], [50, 10], [120, 74]]],
         "box": [640.5, 96],
@@ -314,7 +314,7 @@ def test_server_round_trip(server, page_dir):
             {
                 "kind": "comment",
                 "revision": 2,
-                "anchor": {"section": "feeder-board"},
+                "anchor": {"element": "feeder-board"},
                 "drawing": drawing,
             }
         ).encode(),
@@ -368,7 +368,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "emoji": "👍",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": drawing,
         },
         {"kind": "comment", "revision": 2, "text": "x", "anchor": "intro"},
@@ -392,7 +392,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 "strokes": [[[10, 60]]],
             },
@@ -401,7 +401,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 "strokes": [[[10], [50, 20]]],
             },
@@ -410,7 +410,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 "strokes": [[[10, 60], [33554433, 20]]],
             },
@@ -426,13 +426,13 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board", "part": "Move"},
+            "anchor": {"element": "feeder-board", "name": "Move"},
             "drawing": drawing,
         },
         {
             "kind": "comment",
             "revision": 2,
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 **drawing,
                 "frame": {"root": "figure", "path": [{"tag": "svg", "index": 0}]},
@@ -442,28 +442,28 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": [[[0.1, 0.2]] * 257]},
         },
         {
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": []},
         },
         {
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": drawing["strokes"] * 33},
         },
         {
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": [[[float("nan"), 0.2], [0.5, 0.2]]]},
         },
         # Every drawing stands on an element, whose box its offsets are measured in.
@@ -477,7 +477,7 @@ def test_server_round_trip(server, page_dir):
                 "kind": "comment",
                 "revision": 2,
                 "text": "x",
-                "anchor": {"section": "feeder-board"},
+                "anchor": {"element": "feeder-board"},
                 "drawing": {**drawing, **wrong},
             }
             for wrong in (
@@ -497,7 +497,7 @@ def test_server_round_trip(server, page_dir):
                 "kind": "comment",
                 "revision": 2,
                 "text": "x",
-                "anchor": {"section": "feeder-board"},
+                "anchor": {"element": "feeder-board"},
                 "drawing": {
                     key: value for key, value in drawing.items() if key != missing
                 },
@@ -521,10 +521,10 @@ def test_server_round_trip(server, page_dir):
             "parent": posted["id"],
             "revision": 2,
             "text": "hi",
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
         },
         {"kind": "reply", "parent": "nope", "revision": 2, "text": "hi"},
-        {"kind": "resolve", "parent": "nope"},
+        {"kind": "resolve", "thread": "nope"},
         # A report is agent-authored: its one door is `leaf page report`,
         # so the browser door refuses the kind outright rather than minting user
         # events that outrank nothing.

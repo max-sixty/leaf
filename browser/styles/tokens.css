@@ -284,8 +284,8 @@
      (surfaces.css), not a taller line; a finger's line is taller only because its typed
      words are (`--lf-entry-floor`). */
   --lf-line: 32px;
-  /* A view chooser's height: its words a line tall in the pill's 2px padding and 1px
-     rule (controls.css, `.lf-radio-group`), which the group holds from its first paint,
+  /* A view chooser's height: its words a line tall in the radio group's 2px padding and
+     1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first paint,
      before its radios draw, and a widget holding room for one before its module loads reads. */
   --lf-chooser: calc(var(--lf-line) + 2 * (2px + 1px));
   /* How far a line-tall control's reach stands past its face on each side: the room a
@@ -678,6 +678,11 @@
     color-mix(in oklab, var(--lf-paper), var(--lf-ink) 2.2%),
     oklab(from var(--lf-paper) calc(l - 0.012) a b)
   );
+  /* Recessed track and raised thumb shared by `.lf-radio-group` (controls.css) and
+     `fieldset.lf-radio-group` (idioms.css): darker than both paper and card in either
+     scheme, with an elevated neutral thumb. */
+  --lf-radio-track: light-dark(var(--lf-chip), var(--lf-settled-ground));
+  --lf-radio-thumb: light-dark(var(--lf-card), var(--lf-chip));
   /* What qualifies a line, in the page's prose and the interface alike: a caption, a
      row's end, a status, a group heading, a field's hint. On the reading theme's paper
      it holds 4.5:1 against every surface the layer paints, tints and washes included;

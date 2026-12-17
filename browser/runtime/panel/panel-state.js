@@ -1,11 +1,11 @@
 /* Compiled from panel-state.ts by build/typescript.mjs; edit that file. */ /* Pure UI state machine and document-scoped Effect Atom store for the floating panel
-   (`floating-panel.ts`, `panel-view.ts`, `queue-controller.ts`, `threads-controller.ts`,
+   (`floating-panel.ts`, `panel-view.ts`, `on-list-controller.ts`, `threads-controller.ts`,
    `menu-controller.ts`, `panel-keyboard-controller.ts`).
 
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
-   counts its changes), `searching`, `queueTab`, `threadExpanded`, `fieldExpanded`,
+   counts its changes), `searching`, `onListTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
    advances); `unreadSeatAt`, the opening that offers Next unread; and `copyRefused`,
    whether the clipboard refused a copy (`menu-controller.ts`).
@@ -145,7 +145,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   query: "",
   queryEdit: 0,
   searching: false,
-  queueTab: "you",
+  onListTab: "user",
   threadExpanded: false,
   fieldExpanded: false,
   unfolded: EMPTY_UNFOLDED,
@@ -211,7 +211,7 @@ function withTrail(
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
     ? overrides.entry
-      ? { ...overrides.entry, at: `${openingId}:${state.queueTab}` }
+      ? { ...overrides.entry, at: `${openingId}:${state.onListTab}` }
       : null
     : state.entry;
 
@@ -301,12 +301,12 @@ export function reducePanel(state              , action             )           
       return !state.searching && state.query === ""
         ? state
         : { ...withQuery(state, ""), searching: false };
-    case "SelectQueueTab":
-      return action.tab === state.queueTab
+    case "SelectOnListTab":
+      return action.tab === state.onListTab
         ? state
         : {
             ...state,
-            queueTab: action.tab,
+            onListTab: action.tab,
             openItem: null,
             entry: action.entry
               ? { ...action.entry, at: `${state.openingId}:${action.tab}` }

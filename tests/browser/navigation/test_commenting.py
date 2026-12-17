@@ -1824,6 +1824,31 @@ def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
     expect(page.locator(panel_view("thread"))).to_be_visible()
 
 
+def test_each_reading_surface_stands_a_comment_box_down_with_no_mode(browser, serve):
+    """Opening a reading or writing surface stands a floating comment box down with no
+    page mode standing, each time one opens (dom/page-modes.js, `leavePageModes`): a
+    box shown again after Threads closed gives way to Threads opening again, so Escape
+    there closes Threads rather than the box."""
+    page = open_page(browser, serve(TARGETS_PAGE))
+    box = page.locator(".lf-anchored-comment-box")
+    threads = page.locator(panel_view("threads"))
+    for _ in range(2):
+        prose = page.locator("#prose").bounding_box()
+        select(
+            page,
+            (prose["x"] + 2, prose["y"] + 4),
+            (prose["x"] + prose["width"] / 2, prose["y"] + 4),
+            steps=8,
+        )
+        expect(box).to_be_visible()
+        page.keyboard.press("g")
+        page.keyboard.press("Shift+t")
+        expect(threads).to_be_visible()
+        expect(box).to_be_hidden()
+        page.keyboard.press("Escape")
+        expect(threads).to_have_count(0)
+
+
 def test_reloading_with_a_design_draft_keeps_design_mode(browser, serve):
     """History draft restoration on reload does not call `leavePageModes()`, so Design
     mode and its draft survive reloading while writing a design comment in the anchored comment box."""

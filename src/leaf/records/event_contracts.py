@@ -844,7 +844,7 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
         element_error=element_error,
         owed=owed,
         page_batches=page_batches,
-        items=lambda: readings.work.all_obligations["all"],
+        items=lambda: readings.work.questions["all"],
     )
 
 
@@ -1059,11 +1059,11 @@ def append_all_admitted(
     return [append_admitted(page, event, view=view)[0] for event in events]
 
 
-def set_status(page: OpenTransaction) -> dict:
-    """Append a `status` declaration in the posting session's voice that
-    `activity.declaration` reads, and return the record.
+def hand_over(page: OpenTransaction) -> dict:
+    """Append a `handover` in the posting session's voice that `activity.handover`
+    reads, and return the record.
 
-    The work the agent has in hand is no status: it is the log's `start` events, and
-    a declaration puts every start before it down (`todos.item_starts`)."""
-    record, _ = append_admitted(page, {"kind": "status", "author": "agent"})
+    The work the agent has in hand is no handover: it is the log's `start` events, and
+    a handover puts every start before it down (`todos.item_starts`)."""
+    record, _ = append_admitted(page, {"kind": "handover", "author": "agent"})
     return record

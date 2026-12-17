@@ -76,7 +76,7 @@ import { getService } from "../base/document-context.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
-import { NEXT_ON_ME } from "./queue-walk.js";
+import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
@@ -229,7 +229,7 @@ export interface FieldControllerOptions {
   isFolded: (get?: AtomRead) => boolean;
   hasPointerAtom: Atom.Atom<boolean>;
   hasActiveSearch: (get?: AtomRead) => boolean;
-  // Whether a press of the On Me walk takes the user anywhere (queue-walk.ts, `leads`).
+  // Whether a press of the On Me walk takes the user anywhere (on-list-walk.ts, `leads`).
   onMeLeads: (get: AtomRead) => boolean;
   streamSend: () => void;
   // Opens a thread in the panel by the panel's own act, as a page comment's send

@@ -219,8 +219,8 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
     expect(first).to_be_visible()
     expect(picked).to_be_hidden()
     files = page.locator("#files")
-    first_item = files.get_by_role("treeitem", name="app.py", exact=True)
-    item = files.get_by_role("treeitem", name="lib.py", exact=True)
+    first_item = files.get_by_role("treeitem", name=re.compile(r"^app\.py,"))
+    item = files.get_by_role("treeitem", name=re.compile(r"^lib\.py,"))
     item.click()
     expect(picked).to_be_visible()
     page.wait_for_url(re.compile(r"#patch:"))
@@ -1085,7 +1085,7 @@ def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, 
         for (const el of root.querySelectorAll('[role="treeitem"]')) {
           const span = el.querySelector('[data-item-section="content"] span') || el;
           found.push({
-            name: el.getAttribute('aria-label') || el.textContent.trim(),
+            name: span.textContent.trim(),
             truncated: span.scrollWidth > span.clientWidth + 1,
           });
         }

@@ -1,11 +1,11 @@
-/* Compiled from queue-walk.ts by build/typescript.mjs; edit that file. */ /* The On Me walk: `m` and Shift+`m` page through everything waiting on the user,
+/* Compiled from on-list-walk.ts by build/typescript.mjs; edit that file. */ /* The On Me walk: `m` and Shift+`m` page through everything waiting on the user,
    in the order the floating panel's On Me view lists it (`groupsOf`). The view opens
    with `g M`, as Threads opens with `g T` and `t` walks the threads.
 
    On Me groups its items one of three ways, which the user picks at the view's foot
    and the browser keeps for every page (state/storage.js, `preference`): By place, under what
    names the part of the page each stands in (records/thread/placement.js, `partOver`); By kind,
-   under a word for what each is (`queueStop`); and By <agent>, under the goals of the
+   under a word for what each is (`onListStop`); and By <agent>, under the goals of the
    agent's plan whose steps name them, those no goal names last. Until the user picks, a
    plan that gives the user a step groups By <agent>, else By place. The walk steps
    through the groups' items in the list's one order (`groupsOf`), so successive
@@ -17,8 +17,8 @@
    user reads goes to the first item in that order after their place (`stepFrom`),
    which under By kind or By <agent> may not be the nearest one below.
 
-   What waits on the user is the application's one reading, `queues.on_user`
-   (the server's `served_state.queues`, with this tab's sends placed against it): each open
+   What waits on the user is the application's one reading, `on_lists.on_user`
+   (the server's `served_state.on_lists`, with this tab's sends placed against it): each open
    obligation on the user, each thread holding a resend, and each page widget action
    handed back to them. The walk does not decide membership; it stops once at each place
    an obligation is arrived at, so a thread holding an open obligation is reached as that obligation. `t` still walks every open thread
@@ -131,11 +131,11 @@ import {                readAtom } from "../base/state-atom.js";
 import {
   onUserCountAtom,
   planAtom,
-  queuesAtom,
+  onListsAtom,
 
 
-} from "../state/queue-api.js";
-import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
+} from "../state/on-list-api.js";
+import { asksQuestion, emptyOnList, itemNoun } from "../state/on-lists.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
@@ -152,7 +152,7 @@ import {
 
 
 } from "../records/walk-position.js";
-import { queueTitleWith } from "./queue-title.js";
+import { onListTitleWith } from "./on-list-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
@@ -190,14 +190,14 @@ const ON_ME_NEWS           = Object.freeze({ ...ON_ME, unread: true });
 
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
-const QUEUE_WALK = [
+const ON_LIST_WALK = [
   { command: "queue.next", key: "m", title: "Next On Me" },
   { command: "queue.previous", key: "Shift+m", title: "Previous On Me" },
 ]         ;
-const QUEUE_WALK_KEYS = QUEUE_WALK.map(({ key }) => key);
+const ON_LIST_WALK_KEYS = ON_LIST_WALK.map(({ key }) => key);
 export const NEXT_ON_ME = Object.freeze({
   action: "next-on-me",
-  command: QUEUE_WALK[0].command,
+  command: ON_LIST_WALK[0].command,
   tone: "user"         ,
 });
 const NOUNS = Object.freeze({
@@ -207,8 +207,8 @@ const NOUNS = Object.freeze({
 // What a stop is called: an obligation by its widget's own word, else by where it is arrived
 // at, but the agent's to-do is a To-do rather than the Update a subject's stop otherwise
 // is.
-const nounOf = (item           , stop      ) =>
-  carriesObligation(item)
+const nounOf = (item            , stop      ) =>
+  asksQuestion(item)
     ? obligationWord(item.obligation)
     : stop.kind === "subject" && itemNoun(item) === "todo"
       ? "To-do"
@@ -222,8 +222,8 @@ const nounOf = (item           , stop      ) =>
 // or else where its subject stands (`subjectPlace`), as an action
 // handed back is arrived at on the widget it was made on and the agent's to-do at its
 // element.
-const stopOf = (item           )       =>
-  carriesObligation(item) && (item.thread === null || item.kind === "widget")
+const stopOf = (item            )       =>
+  asksQuestion(item) && (item.thread === null || item.kind === "widget")
     ? {
         kind: "obligation",
         id: item.id,
@@ -247,7 +247,7 @@ const stopOf = (item           )       =>
 // An item as the walk reads it: where it is arrived at, the key the walk's position
 // names that stop by, and the word By kind groups it under. An On Me card reads the
 // same, so it knows when the walk stands on it.
-export function queueStop(item           )            {
+export function onListStop(item            )             {
   const stop = stopOf(item);
   return { ...stop, key: `${stop.kind}:${stop.id}`, noun: nounOf(item, stop) };
 }
@@ -266,25 +266,26 @@ export const chosenGrouping = preference({
 export const groupingLabel = (grouping          , agent        ) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
-// and whether a step, or one under it, names something asked of the user.
+// and whether a step, or one under it, names a question asked of the user, answered or
+// not.
 const namedIn = (step          )           => [
   ...(step.item ? [step.item.id] : []),
   ...step.steps.flatMap(namedIn),
 ];
 const givesUser = (step          )          =>
-  step.item?.kind === "obligation" || step.steps.some(givesUser);
+  step.item?.kind === "question" || step.steps.some(givesUser);
 
 // The whole page's list, which a tally's Next On Me, walking one region, is not. The
 // same shape as the thread walk: it moves the user from item to item rather than down
 // a level, so the current scope lets go of whichever one they end on. An item reached
 // through the panel leaves the panel a level of its own on the way out, whether this
 // walk opened it or the user already had it.
-const QueueWalkScope = UiAtom.share(
+const OnListWalkScope = UiAtom.share(
   Atom.make((get)           => ({
     scope: "page",
     stands: "page",
     title: null,
-    rows: QUEUE_WALK.map(({ command, key, title }) => ({
+    rows: ON_LIST_WALK.map(({ command, key, title }) => ({
       command,
       title,
       keys: [key],
@@ -293,7 +294,7 @@ const QueueWalkScope = UiAtom.share(
       travels: true,
     })),
   })).pipe(Atom.withEquality(Equal.equals)),
-  { name: "QueueWalkScope", schema: KeyScope },
+  { name: "OnListWalkScope", schema: KeyScope },
 );
 
 /** A press of the On Me walk: a step through On Me's list in `dir` where it holds
@@ -302,10 +303,10 @@ class WalkOnMe extends Command.Service          ()("leaf/WalkOnMe", {
   args: { dir: Schema.Literals([1, -1]) },
 }) {}
 /** The On Me walk's Command, which the application provides. The walk is the chrome's
- *  (`createQueueWalk`), which the application makes once the document's root has
+ *  (`createOnListWalk`), which the application makes once the document's root has
  *  mounted, after the root's layers are built, so the Command asks for it at the press. */
 export const walkOnMeLayer = (
-  walks                                                        ,
+  walks                                                         ,
 ) =>
   WalkOnMe.toLayer(
     Effect.gen(function* () {
@@ -313,21 +314,21 @@ export const walkOnMeLayer = (
       const notifications = yield* Notifications;
       return ({ dir }) =>
         Effect.sync(() => {
-          const reading = registry.get(queuesAtom);
+          const reading = registry.get(onListsAtom);
           if (reading.on_user.length) void walks().walk(dir);
           else notifications.notice(emptyOnList(reading.phase, "me"));
         });
     }),
   );
-const QueueWalkKeysMessage = UiSchema.TaggedEnum({
+const OnListWalkKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String },
 });
 /** The On Me walk's keys, reported while the chrome draws them (document-root.js). */
-export const QueueWalkKeys = Html.component({
-  name: "QueueWalkKeys",
+export const OnListWalkKeys = Html.component({
+  name: "OnListWalkKeys",
   model: Schema.Null,
-  message: QueueWalkKeysMessage,
-  reads: { scope: QueueWalkScope },
+  message: OnListWalkKeysMessage,
+  reads: { scope: OnListWalkScope },
 }).make({
   init: () => null,
   update: {
@@ -338,11 +339,11 @@ export const QueueWalkKeys = Html.component({
   view: (h) =>
     KeyScopeRows(h, {
       props: { scope: h.reads.scope },
-      onEmit: { Pressed: ({ command }) => QueueWalkKeysMessage.Pressed({ command }) },
+      onEmit: { Pressed: ({ command }) => OnListWalkKeysMessage.Pressed({ command }) },
     }),
 });
 
-export function createQueueWalk({
+export function createOnListWalk({
   arriveAtRecord,
   arriveAtThread,
   arrive,
@@ -352,7 +353,7 @@ export function createQueueWalk({
 
  ) {
   // Key a stop's page placement by a small plain record (`Equal.equals` compares it
-  // structurally without carrying full `QueueItem`/`ObligationRecord` payloads) and
+  // structurally without carrying full `OnListItem`/`ObligationRecord` payloads) and
   // resolve every stop's element through one lookup (`placeElement`).
 
 
@@ -390,16 +391,16 @@ export function createQueueWalk({
   );
   const seatsWith =
     (get          ) =>
-    (item           )       => {
-      const stop = queueStop(item);
+    (item            )       => {
+      const stop = onListStop(item);
       return { stop, ...get(seatPlaceAtom(placeKey(stop))) };
     };
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
-  const inWalkOrder =                      (
+  const inWalkOrder =                       (
     items              ,
-    seatOf                           ,
+    seatOf                            ,
   ) => byRenderedOrder(items, (item) => seatOf(item).place);
 
   // How On Me groups now: the user's choice, else By <agent> where the plan gives the
@@ -408,14 +409,14 @@ export function createQueueWalk({
     get(chosenGrouping) ??
     ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
-  const placeWith = (get          , item           )         => {
+  const placeWith = (get          , item            )         => {
     const { heading } = seatsWith(get)(item);
     return heading ? addressableLabelWith(get, heading) : "";
   };
   // Everything On Me has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
   // the list empties.
-  const heldOnMe = (reading        ) => [
+  const heldOnMe = (reading         ) => [
     ...reading.on_user,
     ...reading.done.filter((item) => item.owner === "user"),
   ];
@@ -435,18 +436,18 @@ export function createQueueWalk({
   // The view reads its seats through `get` (`seatsWith`), as the walk's stops do.
   const onMeGroupsWith = (
     get          ,
-    items                      ,
+    items                       ,
     by          ,
     carried             ,
   ) => groupsOf(get, seatsWith(get), items, by, carried);
   function groupsOf(
     get          ,
-    seatOf                           ,
-    items                      ,
+    seatOf                            ,
+    items                       ,
     by          ,
     carried             ,
   ) {
-    const heldItems = heldOnMe(get(queuesAtom));
+    const heldItems = heldOnMe(get(onListsAtom));
     const keyed = new Map(
       [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
         item.id,
@@ -475,7 +476,7 @@ export function createQueueWalk({
     );
     const unplanned =
       by === "plan" ? group(`goal:${goals.length}`, "Not in the plan") : null;
-    const groupOf = (item           ) => {
+    const groupOf = (item            ) => {
       if (unplanned)
         return planGroups.find((held) => held.named?.includes(item.id)) ?? unplanned;
       if (by === "kind") {
@@ -504,7 +505,7 @@ export function createQueueWalk({
     }
     // The basis establishes group order before the visible items select their seats.
     for (const item of basis) groupOf(item);
-    const stops = new Map                                            ();
+    const stops = new Map                                             ();
     basis.forEach((item, at) => {
       const key = seatOf(item).stop.key;
       const previous = stops.get(key);
@@ -512,7 +513,7 @@ export function createQueueWalk({
       else stops.set(key, { at, items: [item] });
     });
     const shown = new Set(items.map((item) => item.id));
-    const leads = new Set           ();
+    const leads = new Set            ();
     for (const stop of stops.values()) {
       const listed = stop.items.filter((item) => shown.has(item.id));
       const lead = listed[0];
@@ -545,7 +546,7 @@ export function createQueueWalk({
   // The walk's stops among `items`, in their order: an item's stop, once, where its
   // first item stands, with the obligation stops' records and their place names, so
   // that asking which holds a place costs the place's depth (`placeStop`).
-  function stopsAmong(get          , items                      )        {
+  function stopsAmong(get          , items                       )        {
     const list               = [];
     const labels           = [];
     const listed = new Set();
@@ -562,7 +563,7 @@ export function createQueueWalk({
       if (listed.has(at)) continue;
       listed.add(at);
       list.push({ ...stop, place });
-      labels.push(queueTitleWith(get, item.obligation));
+      labels.push(onListTitleWith(get, item.obligation));
     }
     const records = list.flatMap((stop) =>
       stop.kind === "obligation" ? [stop.obligation] : [],
@@ -586,14 +587,14 @@ export function createQueueWalk({
       groupsOf(
         get,
         seatsWith(get),
-        get(queuesAtom).on_user,
+        get(onListsAtom).on_user,
         groupingWith(get),
         new Set(),
       ).flatMap((group) => group.items),
     ),
   ).pipe(Atom.keepAlive);
   const pageStopsAtom = Atom.make((get) =>
-    stopsAmong(get, inWalkOrder(get(queuesAtom).on_user, seatsWith(get))),
+    stopsAmong(get, inWalkOrder(get(onListsAtom).on_user, seatsWith(get))),
   ).pipe(Atom.keepAlive);
 
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
@@ -604,7 +605,7 @@ export function createQueueWalk({
     return stopsAmong(
       readAtom,
       inWalkOrder(
-        readAtom(queuesAtom).on_user.filter((item) => held.has(item.id)),
+        readAtom(onListsAtom).on_user.filter((item) => held.has(item.id)),
         seatsWith(readAtom),
       ),
     );
@@ -636,7 +637,7 @@ export function createQueueWalk({
         list.find(
           (candidate) => candidate.kind === "thread" && candidate.id === thread,
         )) ||
-      (shown && list.find((candidate) => candidate.key === queueStop(shown).key)) ||
+      (shown && list.find((candidate) => candidate.key === onListStop(shown).key)) ||
       placeStop(stops, origin, get)
     );
   }
@@ -646,7 +647,7 @@ export function createQueueWalk({
   function cardItem(origin        , get          ) {
     const card = closestAcross(origin.node, ON_CARD)?.getAttribute("data-lf-key");
     if (card == null) return undefined;
-    return get(queuesAtom).on_user.find((item) => item.id === card) ?? null;
+    return get(onListsAtom).on_user.find((item) => item.id === card) ?? null;
   }
 
   // The obligation or subject stop the user is on, if any.
@@ -773,7 +774,7 @@ export function createQueueWalk({
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
-  const qualifier = (region                , list                      ) =>
+  const qualifier = (region                , list                       ) =>
     region && list.length < stopsOf(null).list.length ? WITHIN : QUALIFIER;
 
   // Resolves whether it arrived.
@@ -791,7 +792,7 @@ export function createQueueWalk({
     if (targetIndex !== undefined && !target) return Promise.resolve(false);
     return stepWalk({
       walk: "queue",
-      keys: region === null ? QUEUE_WALK_KEYS : [],
+      keys: region === null ? ON_LIST_WALK_KEYS : [],
       dir,
       ...(target !== undefined ? { target } : {}),
       stops: list,
@@ -816,7 +817,7 @@ export function createQueueWalk({
   }
 
   // An On Me row arrives where the walk would, whichever list its obligation is on.
-  const arriveAtItem = (item           ) => arriveAt(stopOf(item));
+  const arriveAtItem = (item            ) => arriveAt(stopOf(item));
 
   // A press naming one obligation outright, as a Page Map row or
   // `Navigate` does, arrives where the walk would and says where the
@@ -839,7 +840,7 @@ export function createQueueWalk({
               jump: (index) => walk(1, null, undefined, null, index),
             })
           : (retireWalk(), null)) ??
-        (record.state !== "done" ? null : obligationEnding(record));
+        (record.state !== "ended" ? null : obligationEnding(record));
       if (said) getService(Notifications).announce(said);
       return true;
     });
@@ -850,7 +851,7 @@ export function createQueueWalk({
   // offer: its place on the page, or a widget in a thread the page draws no passage for,
   // which the panel opens with the user on the widget. A question can also arrive at
   // its exact message, including in an unanchored thread.
-  const arrivesAtWith = (get          , item           ) => {
+  const arrivesAtWith = (get          , item            ) => {
     const stop = stopOf(item);
     return (
       Boolean(seatsWith(get)(item).place) ||

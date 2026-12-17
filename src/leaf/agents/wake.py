@@ -148,7 +148,7 @@ def wake_retry_at(claim: dict | None) -> float | None:
 class Left(NamedTuple):
     """What a closed turn left owed on a page and the agent has not been reminded of
     since it last moved: the updates no start holds (`activity.left_owed`), the
-    active to-dos nothing has in hand (`activity.due_todos`), and the items it marked
+    waiting to-dos nothing has in hand (`activity.due_todos`), and the items it marked
     running that the running check hasn't asked about (`activity.marked_running`)."""
 
     updates: list[dict]

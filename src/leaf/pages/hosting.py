@@ -655,10 +655,10 @@ def handoff_page(page_dir: Path) -> dict:
         if active is not None and served["browser"] is not None
         else None
     )
-    queues = view["queues"] if view is not None else {"on_user": [], "on_agent": []}
+    lists = view["on_lists"] if view is not None else {"on_user": [], "on_agent": []}
     return {
-        "on_user": len(queues["on_user"]),
-        "on_agent": len(queues["on_agent"]),
+        "on_user": len(lists["on_user"]),
+        "on_agent": len(lists["on_agent"]),
         "source_error": activation.error,
     }
 

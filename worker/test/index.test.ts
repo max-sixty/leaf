@@ -3005,7 +3005,7 @@ describe("website page agent", () => {
             needs_reply: true,
             state: {
               events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-              activity: { obligations: [`update:${eventId}`] },
+              activity: { obligations: [eventId] },
             },
           });
         }
@@ -3092,7 +3092,7 @@ describe("website page agent", () => {
           needs_reply: true,
           state: {
             events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { obligations: [`update:${eventId}`] },
+            activity: { obligations: [eventId] },
           },
         }),
       )
@@ -3141,7 +3141,7 @@ describe("website page agent", () => {
           needs_reply: true,
           state: {
             events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { obligations: [`update:${eventId}`] },
+            activity: { obligations: [eventId] },
           },
         }),
       )

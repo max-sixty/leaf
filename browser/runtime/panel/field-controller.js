@@ -76,7 +76,7 @@ import { getService } from "../base/document-context.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
-import { NEXT_ON_ME } from "./queue-walk.js";
+import { NEXT_ON_ME } from "./on-list-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {

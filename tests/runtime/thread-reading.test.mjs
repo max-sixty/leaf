@@ -372,7 +372,9 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
 // update of the user's is owed, so a record made from them carries every field the
 // server sends.
 const ASKED = servedReading("question").browser.views["1"].obligations[0];
-const OWED = servedReading("queues on both sides").browser.views["1"].obligations.find(
+const OWED = servedReading("on lists on both sides").browser.views[
+  "1"
+].obligations.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
 );
 
@@ -400,7 +402,7 @@ test("the leading record names the outstanding question rather than the latest m
   // The record an update in the thread publishes, and the workflow it stands by.
   const owed = (id, subject, changes) => ({
     ...OWED,
-    id: `update:${id}`,
+    id: id,
     source: { kind: "update", id, subject },
     thread: "question",
     message: null,

@@ -153,8 +153,8 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { agentLayout } from "./panel/queue-controller.js";
-export { chosenGrouping } from "./panel/queue-walk.js";
+export { agentLayout } from "./panel/on-list-controller.js";
+export { chosenGrouping } from "./panel/on-list-walk.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export {
   frameVisibility,

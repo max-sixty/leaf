@@ -36,7 +36,7 @@ from render_cases_layout import (
     assert_drawn_in,
     token_colour,
 )
-from render_cases_navigation import patch_value
+from render_cases_navigation import TARGETS_PAGE, patch_value
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
@@ -68,6 +68,7 @@ from render_harness import (
     open_page,
     open_threads,
     pane_scroll_behavior,
+    panel_menu,
     panel_settled,
     panel_view,
     regions_side_by_side,
@@ -3077,6 +3078,68 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect_design_mode(page, on=False)
     open_threads(page)
     expect(panel).to_be_visible()
+
+
+# A picture taller than the window, below a heading: wherever the panel's menu stood,
+# the page under it is the picture.
+TALL_FIGURE_PAGE = leaf_page(
+    "Tall figure",
+    '<h1 id="t">Tall figure</h1><figure id="fig" style="margin: 0">'
+    '<svg viewBox="0 0 10 10" preserveAspectRatio="none" role="img"'
+    ' aria-label="sample" style="display: block; inline-size: 100%; block-size: 150vh">'
+    '<rect width="10" height="10" fill="none" stroke="currentColor"></rect></svg>'
+    "</figure>",
+)
+
+
+def test_design_mode_from_the_menu_names_what_a_still_pointer_is_over(browser, serve):
+    """Turned on from the leaf's menu under full motion, Design mode names what the
+    pointer stands over once the menu has gone, with the pointer left where its row was.
+    The legend reads the aim as it mounts, while the panel's card closing over the point
+    is still drawn there, and again as the panel's cover stops moving
+    (annotations/design.js, `PaintLegend`)."""
+    page = open_page(browser, serve(TALL_FIGURE_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1280, 800)
+    menu = panel_menu(page, "annotate")
+    row = menu.locator('.lf-fp-item[data-lf-row="command:design.mode.enter"]')
+    box = row.bounding_box()
+    assert box
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.up()
+    expect_design_mode(page)
+    expect(page.locator(".lf-inspect.lf-shown")).to_have_text(re.compile("fig"))
+    assert (
+        page.evaluate(
+            "([x, y]) => document.elementFromPoint(x, y).closest('[data-lf-aimed]')?.id",
+            [x, y],
+        )
+        == "fig"
+    )
+
+
+def test_escape_from_select_mode_inside_design_mode_leaves_design_mode(browser, serve):
+    """Select mode nests inside Design mode (dom/page-modes.js, `nestIn`): its hints
+    name Design mode's targets, and Escape closes Select mode alone, leaving Design
+    mode standing with its legend and its line."""
+    page = open_page(browser, serve(TARGETS_PAGE))
+    page.keyboard.press("l")
+    expect_design_mode(page)
+    mode = page.locator(".lf-fp-mode")
+    expect(mode).to_have_text("Design")
+    page.keyboard.press("s")
+    hints = page.locator(".lf-select-mode-hint")
+    expect(hints.first).to_be_visible()
+    expect(mode).not_to_have_text("Design")
+    # The legend stands under the hints, its tags stepping aside for them.
+    expect(page.locator(".lf-legend")).to_have_class(re.compile("lf-picking"))
+    page.keyboard.press("Escape")
+    expect(hints).to_have_count(0)
+    expect_design_mode(page)
+    expect(mode).to_have_text("Design")
+    expect(page.locator(".lf-legend")).not_to_have_class(re.compile("lf-picking"))
 
 
 def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, serve):

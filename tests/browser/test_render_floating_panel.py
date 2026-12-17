@@ -1258,10 +1258,14 @@ def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
     )
 
 
-def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(browser, serve):
-    """On a narrow phone, a thread offering Next unread and Show on page has more
-    presses than its head line holds beside its way back. They take a line of their
-    own under its name, Close still last, so every press stays inside the panel."""
+@pytest.mark.parametrize("width", [300, 402])
+def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
+    browser, serve, width
+):
+    """On a phone, a thread offering Next unread and Show on page has more presses than
+    its head line holds beside ‹ and the name's minimum width. They wrap onto a line of
+    their own under its name, Close still last, leaving the title readable, every press
+    inside the panel, and the wrapped row unobstructed above the transcript."""
     url = serve(LONG_PAGE)
     root = panel_comment(
         serve.page_dir,
@@ -1269,15 +1273,25 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(browser, s
         {"element": "p0"},
         author="agent",
     )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "thread_title",
+            "author": "agent",
+            "agent": "Claude",
+            "thread": root,
+            "title": "Reasons for adding and reverting",
+        },
+    )
     agent_said(
         serve.page_dir, root, "The export first. " + "The reports read it. " * 120
     )
     context = browser.new_context(
-        viewport={"width": 300, "height": 700}, has_touch=True
+        viewport={"width": width, "height": 700}, has_touch=True
     )
     page = open_page(browser, url, context=context)
     open_threads(page)
-    page.locator(".lf-fp-thread", has_text="Which jobs should start first").click()
+    page.locator(".lf-fp-thread", has_text="Reasons for adding and reverting").click()
     expect(page.locator(".lf-fp-head .lf-next-unread")).to_be_visible()
     expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
     settled(page)
@@ -1305,6 +1319,27 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(browser, s
     assert max(middles) - min(middles) < 1, presses
     assert presses[0]["y"] >= back["y"] + back["height"] - 1, (back, presses)
     assert [box["x"] for box in presses] == sorted(box["x"] for box in presses)
+    title_sw, title_cw = page.locator(".lf-fp-head .lf-fp-title").evaluate(
+        "el => [el.scrollWidth, el.clientWidth]"
+    )
+    assert title_cw >= 160, (title_sw, title_cw)
+    if width == 402:
+        assert title_sw <= title_cw + 1, (title_sw, title_cw)
+    stage = page.locator(".lf-fp-stage").bounding_box()
+    head_box = head.bounding_box()
+    assert stage["y"] >= head_box["y"] + head_box["height"] - 0.5, (head_box, stage)
+    assert stage["y"] >= presses[-1]["y"] + presses[-1]["height"] - 0.5, (
+        presses[-1],
+        stage,
+    )
+    assert page.evaluate(
+        """() => {
+          const close = document.querySelector('.lf-fp-head .lf-fp-close');
+          const r = close.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return hit !== null && close.contains(hit);
+        }"""
+    )
 
 
 def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):

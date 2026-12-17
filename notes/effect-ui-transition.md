@@ -412,7 +412,7 @@ Each document-pass stage goes in the PR that removes its last user.
     it, and the withhold's `closeLayer` with its `data-lf-withheld` writes. Every
     margin entry's face is a view's (`entryFace`), and `uv run leaf-dev margin-entries`
     draws each one Leaf draws, on a generated page, for review beside a base, where the
-    feature gallery kept a catalogue of faces painted by hand (#PR). That deleted
+    feature gallery kept a catalogue of faces painted by hand (#10076). That deleted
     `paintFace`, `presentContributionEntry` and its `widget-api.ts` export.
   - **E. Reactions' margin form** keeps its look and its underlying disclosure, and
     becomes state: the temporary override (pressing `e` from an unfolded cluster replaces

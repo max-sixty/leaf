@@ -1730,7 +1730,7 @@
       "additionalProperties": false
     },
     "LivePage": {
-      "description": "One of the machine's other live pages, as its own server publishes its compact row (`server_rows.py`), named by `page_key` and linked by `url` (`presence.other_pages`). A row is open: a neighbor's Leaf may publish fields this one ignores.",
+      "description": "One of the machine's other live pages, as its own server publishes its compact page summary (`page_summary_publisher.py`), named by `page_key` and linked by `url` (`presence.other_pages`). A summary is open: a neighbor's Leaf may publish fields this one ignores.",
       "type": "object",
       "properties": {
         "page_key": { "type": "string" },

@@ -22,7 +22,7 @@ from leaf.base.files import (
     stamped_version,
     stamped_versions,
 )
-from leaf.base.rows import compact_activity
+from leaf.base.page_summaries import compact_activity
 from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
@@ -204,9 +204,10 @@ class LivePage:
 
 
 def _on_user_items(view: dict) -> list[dict]:
-    """On Me's rows in the served `view`, in On Me's order (`rows.ROW` owns the
-    item shape). A row in a thread takes its thread's title (null while untitled),
-    as the panel's card heads it (`queueItemProps` in `panel/on-list-controller.js`),
+    """On Me's rows in the served `view`, in On Me's order
+    (`page_summaries.PAGE_SUMMARY` owns the item shape). A row in a thread takes its
+    thread's title (null while untitled), as the panel's card heads it
+    (`queueItemProps` in `panel/on-list-controller.js`),
     never the Markdown it was asked in; any other row takes its record's prompt. Each
     names its record's source kind, which says what asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
@@ -279,13 +280,13 @@ class PageStateService:
         state["reading"] = self.source.state_reading(reading, state)
         return state
 
-    def activity_row(self) -> tuple[dict, str, dict]:
+    def page_summary(self) -> tuple[dict, str, dict]:
         """Compact delivery output of the same transaction and fold as the page's status.
 
         The reading and live facts name the inputs the publisher keeps, so a
         concurrent writer invalidates this publication on its next look. The answers
-        owed and reply bodies stay in the page's projection; the row carries their counts,
-        never their copies.
+        owed and reply bodies stay in the page's projection; the summary carries their
+        counts, never their copies.
         The user's lists are the active view's, as the floating panel counts them:
         its On Me rows (`_on_user_items`), its thread counts (`thread_counts`),
         and its open unread thread headers (`_unread_threads`), which neighbors
@@ -309,7 +310,7 @@ class PageStateService:
                 else ""
             )
             on_me = view if self.preview is None else None
-            row = {
+            summary = {
                 "title": title or self.page_dir.name,
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
@@ -319,7 +320,7 @@ class PageStateService:
                 "unread_threads": _unread_threads(threads),
             }
             live = {key: context.presence[key] for key in presence_model.LIVE_FACTS}
-        return row, reading, live
+        return summary, reading, live
 
     def page_comparison(self, revision: int, through_seq: int) -> dict:
         """The `/api/view` answer: what a comparison with `revision` folds, its

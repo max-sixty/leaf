@@ -1626,7 +1626,7 @@ def test_a_pick_the_server_admits_folds_the_log_once(
             assert status == 200, answer
             assert answer["event"]["attention"] is attention
             answered = server.page_state()
-            server.activity_row()
+            server.page_summary()
         held = len(events_model.read_events(page_dir))
         assert folds == [held - 1] * (1 if attention else 2) + [held] * (
             1 if attention else 2

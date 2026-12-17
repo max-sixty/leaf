@@ -59,7 +59,7 @@ from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
-from leaf.base import rows as rows_model
+from leaf.base import page_summaries as summaries_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
@@ -84,7 +84,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
-from leaf.serving import server_rows as server_rows_model
+from leaf.serving import page_summary_publisher as publisher_model
 from leaf.serving.http_assets import assets_path
 from leaf.serving.served_state import page as served_page
 from leaf.serving.served_state.context import read_page
@@ -1053,18 +1053,18 @@ def write_record(path, value):
     record.write(path, value)
 
 
-def write_row(path, page):
-    """Publish a neighbor row for `page` at `path` with every field a serving
+def write_page_summary(path, page):
+    """Publish a page summary for `page` at `path` with every field a serving
     page's producer writes, none of them saying anything."""
-    activity = dict.fromkeys(rows_model.ACTIVITY_FIELDS)
-    activity["counts"] = dict.fromkeys(rows_model.COUNT_FIELDS, 0)
-    rows_model.ROW.write(
+    activity = dict.fromkeys(summaries_model.ACTIVITY_FIELDS)
+    activity["counts"] = dict.fromkeys(summaries_model.COUNT_FIELDS, 0)
+    summaries_model.PAGE_SUMMARY.write(
         path,
         {
             "page": str(page),
             "page_key": cleanup_model.page_key(page),
             "server_id": "fixture-server",
-            "row": {
+            "summary": {
                 "title": page.name,
                 "session_cwd": None,
                 "agent": "Agent",
@@ -1899,7 +1899,7 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
         fixture_service(directory, port)
     else:
         serving(directory, port)
-    server_rows_model.RowPublisher(directory, "fixture-server").refresh()
+    publisher_model.PageSummaryPublisher(directory, "fixture-server").refresh()
     return server_model.page_url("127.0.0.1", port, server_model.host_key())
 
 

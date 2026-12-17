@@ -13,9 +13,9 @@ from process.test_interact_claude_code_module import band_lines
 
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
-from leaf.base import rows as rows_model
+from leaf.base import page_summaries as summaries_model
 from leaf.base import server as server_model
-from leaf.serving import server_rows as server_rows_model
+from leaf.serving import page_summary_publisher as publisher_model
 
 
 def test_the_band_follows_the_pages_the_session_holds(
@@ -25,10 +25,10 @@ def test_the_band_follows_the_pages_the_session_holds(
     session holds is a link with the marks its floating panel makes that aren't zero:
     what is On the user, with the name of the first of it, then the threads
     holding words the user hasn't read; an open thread alone makes no mark. The band
-    redraws as the page's row changes, and empties once the session holds no page."""
+    redraws as the summary changes, and empties once the session holds no page."""
 
     def band(expected):
-        server_rows_model.RowPublisher(page_dir, server_id).refresh()
+        publisher_model.PageSummaryPublisher(page_dir, server_id).refresh()
         return wait_for(
             lambda: {
                 surface: band_lines(drawn, surface)
@@ -41,10 +41,12 @@ def test_the_band_follows_the_pages_the_session_holds(
         )
 
     server_id = read_record(page_dir / "service.json")["server_id"]
-    server_rows_model.RowPublisher(page_dir, server_id).refresh()
-    read_result = rows_model.ROW.read(rows_model.row_path(page_dir))
+    publisher_model.PageSummaryPublisher(page_dir, server_id).refresh()
+    read_result = summaries_model.PAGE_SUMMARY.read(
+        summaries_model.page_summary_path(page_dir)
+    )
     assert read_result is not None
-    published = read_result["row"]
+    published = read_result["summary"]
     server = server_model.running_server(page_dir)
     assert server is not None
     url, title = server["url"], published["title"]

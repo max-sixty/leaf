@@ -261,6 +261,7 @@ composition and the layer record.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Page directory** | The directory holding a page's source, revisions, selected layer, data, media and event history | | `page` | `PAGE` | | |
+| **Page summary** | The disposable record a serving page publishes in `<state-home>/page-summaries/<page-key>.json` for neighbouring pages, `leaf page list`, and the Claude Code band (`base/page_summaries.py`) | | `LivePage` (plus `url` in `/api/pages`) | `page list` | | *row*, for a serving page's published summary; *neighbor row* |
 | **Package** | One composable source directory of declarations and their payload. Its code runs in the page document beside every other script, so a package bounds reuse, not reach | | `layer.packages` | `leaf package`, `page init --package` | | |
 | **Leaf layer** | One checked composition of the packages a page selects | | `layer` | `page vocabulary` | **Layer generation** | |
 | **Registry entry** | One keyed record of a layer's registry: a Leaf element type's, or an idiom's under its CSS selector | | | `page instructions --use ENTRY` | | |

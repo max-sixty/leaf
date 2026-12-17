@@ -26,7 +26,7 @@ def _named(event: dict) -> dict:
 
 def unread_open_threads(threads: list[dict]) -> list[dict]:
     """Open threads of `browser_thread`'s threads holding words the user hasn't read
-    (shared by `thread_counts` and neighbor rows' `unread_threads`)."""
+    (shared by `thread_counts` and page summaries' `unread_threads`)."""
     return [thread for thread in threads if not thread["resolved"] and thread["unread"]]
 
 

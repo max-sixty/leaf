@@ -32,7 +32,7 @@ HELD_KEYS_THREAD = {
     "author": "user",
     "revision": 1,
     "text": "Walk to me.",
-    "anchor": {"section": "said"},
+    "anchor": {"element": "said"},
 }
 
 
@@ -85,7 +85,7 @@ def test_response_reaction_controls_wait_for_history(browser, serve, route):
         if event.get("emoji") == "👍"
     ]
     assert len(reactions) == 1
-    assert reactions[0]["anchor"]["section"] == "said"
+    assert reactions[0]["anchor"]["element"] == "said"
 
 
 def test_package_reading_keys_work_while_history_waits_and_after_offline_fallback(
@@ -139,7 +139,7 @@ def test_a_failed_first_read_stays_unpresented_across_the_retry_clock(browser, s
         "author": "user",
         "revision": 1,
         "emoji": "👍",
-        "anchor": {"section": "target"},
+        "anchor": {"element": "target"},
     }
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     calls, held = [], []

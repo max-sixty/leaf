@@ -156,7 +156,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
       "refused",
     );
     assert.deepEqual(calls, [
-      ["start", { text: "On datum", anchor: { section: "box", datum: "row:1" } }],
+      ["start", { text: "On datum", anchor: { element: "box", datum: "row:1" } }],
       ["reply", ["t1", "Reply", { attempt: "a1" }]],
       ["edit", ["t1", "m1", "Fixed", { base: "v2" }]],
       ["resolve", ["t1", true]],

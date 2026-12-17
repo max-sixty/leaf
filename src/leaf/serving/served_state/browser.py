@@ -3,7 +3,7 @@
 from typing import NamedTuple
 
 from leaf.base.standing import answered, is_open, leading
-from leaf.log.events import UndoReading, is_reaction_chip, owed_turns
+from leaf.log.events import UndoReading, is_reaction_chip, owed_updates
 from leaf.log.gesture_words import GestureWords, RevisionReader
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
@@ -31,13 +31,13 @@ class BrowserReading(NamedTuple):
     documents: dict[int, DocumentReading]
 
 
-def _apply_thread_attention(
+def _apply_thread_leading(
     records: list[dict],
     threads: list[dict],
     raw_threads: dict[str, dict],
     workflows: list[dict],
 ):
-    """Attach each served thread's `attention`, the browser's one reading of whose turn
+    """Attach each served thread's `leading`, the browser's one reading of whose turn
     it is and where it stands: the id of the open obligation record that speaks for it
     (`standing.leading`), or None where nobody owes a move there. A resolved thread
     reads None whatever the agent still owes in it: the user took it off their list,
@@ -46,8 +46,8 @@ def _apply_thread_attention(
     action sharing the batch — stays quiet while queued so a nod on a reply shows no
     "Queued" chrome and never hides an open to-do on the same thread; once running or
     stalled it speaks as usual. `records` are the obligation records of the view these
-    threads are served in, so a pinned revision's threads take the attention its own
-    vocabulary reads; the updates' and to-dos' among them stand as `activity` read
+    threads are served in, so a pinned revision's threads take the leading record its
+    own vocabulary reads; the updates' and to-dos' among them stand as `activity` read
     them."""
     open_records: dict[str, list[dict]] = {}
     for record in records:
@@ -60,10 +60,10 @@ def _apply_thread_attention(
     }
     for thread in threads:
         if thread["resolved"]:
-            thread["attention"] = None
+            thread["leading"] = None
             continue
         raw = raw_threads[thread["id"]]
-        waiting_turns = owed_turns(raw)
+        waiting_turns = owed_updates(raw)
         quiet_reaction_only = bool(waiting_turns) and all(
             is_reaction_chip(turn, raw) for turn in waiting_turns
         )
@@ -79,7 +79,7 @@ def _apply_thread_attention(
             )
         ]
         speaks = leading(candidates)
-        thread["attention"] = speaks["id"] if speaks else None
+        thread["leading"] = speaks["id"] if speaks else None
 
 
 def browser_state(
@@ -153,7 +153,7 @@ def browser_state(
             {**record, "answered": answered(record)}
             for record in (*viewed.all_obligations["all"], *work.records)
         ]
-        _apply_thread_attention(items, thread["threads"], threads, workflows)
+        _apply_thread_leading(items, thread["threads"], threads, workflows)
         documents[revision] = reading
         views[str(revision)] = {
             "basis": {"revision": revision, "through_seq": through_seq},

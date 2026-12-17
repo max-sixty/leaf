@@ -14,8 +14,8 @@
    Where the container gives no head line, the view draws the notice and `.lf-thread-controls`
    as siblings anchored to the first header (surfaces.css, `.lf-thread-controls`).
 
-   Each surface places the thread's controls and chooses where a send and a settlement
-   land (card.ts, the header). The panel draws the thread's held news, settlement
+   Each surface places the thread's controls and chooses where a send and a resolution
+   land (card.ts, the header). The panel draws the thread's held news, resolution
    and Next unread on its own head line outside the scroller, using the same controls
    as a margin card (thread-head.js). Its reply box stands in the row's field and its
    messages quote the words the thread is about, since nothing beside it shows them.
@@ -64,12 +64,12 @@
    browser has yet to move the box (dom/arrivals.js, `readerScrolls`), or has moved it
    before the page heard the input, as it does for macOS's precise wheels. Until then
    the answer is this thread's to place (`answering`), and a box that follows its end,
-   as a card's transcript does (thread-preview.js), leaves it be. An answer the end
+   as a card's transcript does (margin-card.js), leaves it be. An answer the end
    followed into sight that grows afterwards, as a picture in it loads, is placed again
    by the same rule (`placesEnd`). The user chose New reply for the panel, and the rest
    of the floating panel's growth with it (panel/floating-panel.js, which records it); the
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
-   its end, under the user's request for one thread view (thread-preview.js).
+   its end, under the user's request for one thread view (margin-card.js).
 
    On a surface with its own scroller, once the card has fitted any pending answer against the transcript's settled height, a single new
    last row (message or working face) unfolds from collapsed height (`unfoldBlock`,
@@ -105,10 +105,10 @@ import {
   threadName,
   threadPassage,
 } from "./messages.js";
-import { settleThread } from "./folding.js";
+import { changeResolution } from "./folding.js";
 import { answeredInWords } from "../obligations/model.js";
 import {
-  threadAttention,
+  threadLeading,
   inHand,
   todoWord,
   workflowWord,
@@ -116,7 +116,7 @@ import {
 } from "./workflow.js";
 import { leafSays } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
-import type { SettlementProps } from "./thread-head.js";
+import type { ResolutionProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
@@ -151,9 +151,9 @@ export type ThreadReading = {
   id: string;
   attempt: string | null;
   resolved: boolean;
-  attention: ReturnType<typeof threadAttention>;
+  leading: ReturnType<typeof threadLeading>;
   resolvedBy: string;
-  settlement: { kind: "resolve" | "unresolve"; word: string; label: string };
+  resolution: { kind: "resolve" | "reopen"; word: string; label: string };
   summaries: ThreadRecord["summaries"];
   messages: readonly MessageReading[];
   working: WorkingMessage | null;
@@ -374,15 +374,15 @@ function workingMessage(
 // agent.
 export function threadReading(thread: ThreadRecord, agent: string): ThreadReading {
   const resolved = Boolean(thread.resolved);
-  // A settlement in flight has already flipped `resolved`, because what the page can
+  // A resolution in flight has already flipped `resolved`, because what the page can
   // draw of a gesture stands in the turn that sends it. The control the user is left
   // looking at is therefore the opposite one, live at once: a press sends the opposite
-  // settlement after the first, as the ledger orders them. A delivery status is not the
+  // resolution after the first, as the ledger orders them. A delivery status is not the
   // result, so there is no "Resolving…" state to name.
-  const kind = resolved ? "unresolve" : "resolve";
+  const kind = resolved ? "reopen" : "resolve";
   const word = resolved ? "Reopen" : "Resolve";
   const label = resolved ? word : "Resolve thread";
-  const attention = threadAttention(thread, agent);
+  const leading = threadLeading(thread, agent);
   // An answer says what it leaves (a question, `--todo`); its head says so while that
   // stands: a question the user still owes words to, a to-do still open on the
   // thread, in the word every other surface gives that to-do (`todoWord`). The to-do
@@ -418,7 +418,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
         agent,
         workflows: message.workflows,
         leaves: leaves(message),
-        userTurn: attention?.turn === "user",
+        userTurn: leading?.turn === "user",
       }),
     );
   return Object.freeze({
@@ -427,14 +427,14 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
     id: thread.id,
     attempt: thread.root.attempt ?? null,
     resolved,
-    attention,
+    leading,
     // Where a resolved thread stands already says it is resolved: in a seat's Resolved
     // disclosure (inline.js). Who resolved it is said only where it was the agent, in
     // Reopen's name and the words the panel's field says for the thread, which a finger
     // reads where it never reads that name.
     resolvedBy:
       thread.resolved?.author === "agent" ? `Resolved by ${thread.resolved.agent}` : "",
-    settlement: Object.freeze({
+    resolution: Object.freeze({
       kind,
       word,
       label,
@@ -473,22 +473,22 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
     | "afterPass"
   >;
   reaction: Omit<MessageCommands["reaction"], "pressed">;
-  settlement: Omit<
-    Parameters<typeof settleThread>[0],
+  resolution: Omit<
+    Parameters<typeof changeResolution>[0],
     "parent" | "key" | "resolved" | "prepareLanding"
   >;
 };
 
-// The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
+// The resolution as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one.
-export const settlementProps = ({
-  settlement,
+export const resolutionProps = ({
+  resolution,
   resolvedBy,
-}: Pick<ThreadReading, "settlement" | "resolvedBy">): SettlementProps => {
-  const reopen = settlement.kind === "unresolve";
+}: Pick<ThreadReading, "resolution" | "resolvedBy">): ResolutionProps => {
+  const reopen = resolution.kind === "reopen";
   return {
     reopen,
     label:
-      reopen && resolvedBy ? `${resolvedBy} · ${settlement.label}` : settlement.label,
+      reopen && resolvedBy ? `${resolvedBy} · ${resolution.label}` : resolution.label,
   };
 };

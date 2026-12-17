@@ -50,7 +50,7 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
     repaints: 0,
   };
   let reactActive = false;
-  let activeAnchor = { section: "intro" };
+  let activeAnchor = { element: "intro" };
 
   mountRepaint([() => counts.repaints++]);
   t.after(() => mountRepaint([]));
@@ -61,7 +61,7 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
     shiftDrawings: () => counts.drawings++,
     activeActionAnchor: () => activeAnchor,
     refreshActionBar: () => counts.actionBar++,
-    scheduleThreadPreviewPosition: () => counts.preview++,
+    scheduleMarginCardPosition: () => counts.preview++,
     syncReactLayout: () => reactActive,
   });
   geometry.mount();
@@ -86,7 +86,7 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
 
   // refreshLayout refreshes floating chrome synchronously without queuing a second actionBar pass.
   reactActive = false;
-  activeAnchor = { section: "intro" };
+  activeAnchor = { element: "intro" };
   geometry.refreshLayout();
   assert.equal(counts.preview, 2);
   assert.equal(counts.actionBar, 2);

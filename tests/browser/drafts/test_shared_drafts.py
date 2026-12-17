@@ -72,7 +72,7 @@ def seated_reply_page(serve):
             "id": SEAT_THREAD,
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Which job should come first?",
         },
     )
@@ -388,7 +388,7 @@ def test_a_question_reply_appends_one_event_across_tabs(browser, serve, one_user
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Which job should come first?",
         },
     )
@@ -936,7 +936,7 @@ def test_an_intentional_later_identical_reply_gets_a_fresh_attempt(browser, serv
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Repeat the confirmation if it remains true.",
         },
     )
@@ -1017,7 +1017,7 @@ def test_a_save_no_write_carries_outlives_the_box_it_was_typed_in(
                     "kind": "comment",
                     "author": "user",
                     "revision": 1,
-                    "anchor": {"section": "bracket"},
+                    "anchor": {"element": "bracket"},
                     "text": "Fit the north bracket.",
                 }
             ],

@@ -28,7 +28,7 @@ const props = {
     commands: { read: { observeMessage: () => () => {} }, reaction: {} },
   },
   news: null,
-  settlement: null,
+  resolution: null,
   unread: null,
   reply: null,
   keys: { scope: "thread.story", of: "t1", replies: false },

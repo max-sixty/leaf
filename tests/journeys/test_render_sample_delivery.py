@@ -46,7 +46,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         '<h1>Practice</h1><p id="inner">Child passage.</p>'
         "</template></lf-sample>",
         head="""<script id="history" type="application/json">
-          [{"id":"saved-thread","kind":"comment","anchor":{"section":"inner"},
+          [{"id":"saved-thread","kind":"comment","anchor":{"element":"inner"},
             "text":"A saved child conversation."}]
         </script>""",
     )

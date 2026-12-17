@@ -83,7 +83,7 @@ def test_a_thread_mark_inside_a_tab_panel_opens_on_press(browser, serve):
                     "author": "user",
                     "revision": 1,
                     "text": "About this paragraph.",
-                    "anchor": {"section": "inside", "quote": "Commented words"},
+                    "anchor": {"element": "inside", "quote": "Commented words"},
                 }
             ],
         ),
@@ -122,7 +122,7 @@ def test_an_armed_button_keeps_its_cursor_whether_or_not_a_thread_marks_it(
                     "author": "user",
                     "revision": 1,
                     "text": "About this button.",
-                    "anchor": {"section": "act"},
+                    "anchor": {"element": "act"},
                 },
             ],
         ),
@@ -176,7 +176,7 @@ def test_a_press_a_widget_takes_opens_no_thread_marked_over_it(browser, serve):
                     "author": "user",
                     "revision": 1,
                     "text": f"About {quote}?",
-                    "anchor": {"section": "cache-q", "quote": quote},
+                    "anchor": {"element": "cache-q", "quote": quote},
                 }
                 for quote in (
                     "Redis",
@@ -239,11 +239,11 @@ def test_a_thread_on_words_a_widget_renders_stands_where_the_widget_does(
         layer_widgets={"lf-words-tree.js": module},
     )
     d = serve.page_dir
-    lede = panel_comment(d, "Six weeks reads long.", {"section": "lede"})
+    lede = panel_comment(d, "Six weeks reads long.", {"element": "lede"})
     patch = panel_comment(
-        d, "Twelve is arbitrary.", {"section": "how-patch", "quote": "lf-words-tree"}
+        d, "Twelve is arbitrary.", {"element": "how-patch", "quote": "lf-words-tree"}
     )
-    both = panel_comment(d, "Answer this one first.", {"section": "merge-both"})
+    both = panel_comment(d, "Answer this one first.", {"element": "merge-both"})
 
     page = open_page(browser, url)
     # The passage really is inside the widget's shadow tree, so the reading under test is
@@ -327,9 +327,9 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
                 "anchor": anchor,
             }
             for section, anchor in (
-                ("marked", {"section": "marked"}),
-                ("stops", {"section": "stops", "quote": "holding a tab stop beside"}),
-                ("passage", {"section": "passage", "quote": "a marked passage"}),
+                ("marked", {"element": "marked"}),
+                ("stops", {"element": "stops", "quote": "holding a tab stop beside"}),
+                ("passage", {"element": "passage", "quote": "a marked passage"}),
             )
         ],
     )
@@ -516,7 +516,7 @@ def test_a_thread_on_a_rewrite_is_named_by_its_old_and_new_words(browser, serve)
             "<lf-old>red</lf-old><lf-new>blue</lf-new></lf-suggestion> now.</p>",
         )
     )
-    root = panel_comment(serve.page_dir, "Neither.", {"section": "swap"})
+    root = panel_comment(serve.page_dir, "Neither.", {"element": "swap"})
     page = open_page(browser, url)
     expect(open_from_threads(page, root).locator(".lf-quote-label")).to_have_text(
         "§ rewrite · red → blue"
@@ -547,7 +547,7 @@ def test_a_whole_item_s_comment_stays_on_the_item_a_revision_rewords(browser, se
     told(page)
     d = serve.page_dir
     root = next(e for e in events_model.read_events(d) if e["kind"] == "comment")
-    assert root["anchor"]["section"] == "item-54"
+    assert root["anchor"]["element"] == "item-54"
     stamp_page(
         d,
         source.replace(
@@ -557,7 +557,7 @@ def test_a_whole_item_s_comment_stays_on_the_item_a_revision_rewords(browser, se
     )
     wait_for_revision(page, 2)
     moved = next(e for e in events_model.read_events(d) if e["kind"] == "reanchor")
-    assert moved["anchor"] == {"section": "item-54"}
+    assert moved["anchor"] == {"element": "item-54"}
 
 
 @pytest.mark.parametrize(
@@ -745,12 +745,12 @@ def test_a_thread_s_head_names_the_headings_over_its_words(browser, serve):
         )
     )
     on_words = panel_comment(
-        serve.page_dir, "Which hosts?", {"section": "hosts", "quote": "Two hosts"}
+        serve.page_dir, "Which hosts?", {"element": "hosts", "quote": "Two hosts"}
     )
     on_lede = panel_comment(
-        serve.page_dir, "Is this needed?", {"section": "lede", "quote": "Read this"}
+        serve.page_dir, "Is this needed?", {"element": "lede", "quote": "Read this"}
     )
-    on_heading = panel_comment(serve.page_dir, "Rename this?", {"section": "rollout"})
+    on_heading = panel_comment(serve.page_dir, "Rename this?", {"element": "rollout"})
     page = open_page(clocked(browser), url)
     # The head is the panel view's: a card beside words no revision changed draws none.
     choose_threads_in_panel(page)
@@ -777,7 +777,7 @@ def test_a_retained_reference_with_nothing_hidden_offers_no_disclosure(
     )
     url = serve(source)
     anchor = {
-        "section": "plan",
+        "element": "plan",
         **({"quote": "Manual review first."} if quoted else {}),
     }
     root = panel_comment(serve.page_dir, "Does this still apply?", anchor)

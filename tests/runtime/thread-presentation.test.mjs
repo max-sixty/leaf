@@ -185,7 +185,7 @@ test("held news a page seat shows waits for no widget the primary reader holds",
 
 // A seat reads the replies being written in the presenter's reading, and no draw writes
 // anything that reading holds: a thread resolved while its reply is written in a seat
-// stays open there in the one pass its settlement claims.
+// stays open there in the one pass its resolution claims.
 test("a thread resolved while its reply is written in a seat is drawn in one pass", async (t) => {
   applicationState.setPhase("ready");
   const page = await seatOn("self-write-seat");
@@ -269,7 +269,7 @@ test("a reply's saved words claim no thread pass, and a comment draft's do", asy
   saveDraft(reply, "A reply being written");
   await turns();
   assert.equal(counts.passes - passes, 0);
-  const anchor = { section: page.owner.id };
+  const anchor = { element: page.owner.id };
   saveDraft(comment, "A comment being written", { anchor });
   await turns();
   assert.equal(counts.passes - passes, 1);

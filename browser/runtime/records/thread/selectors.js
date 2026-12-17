@@ -50,7 +50,7 @@ export const SAY_BOX = `${VIEW_SAY_ROW} ${TEXT_FIELD}, ${OWN_SAY_ROW} ${TEXT_FIE
 // panel's Show on page (threads-in-panel.js). A card draws all three inside itself. A
 // presentation that draws one elsewhere, as the floating panel draws the reply as its
 // field and Resolve and Show on page on its view's head line, declares on the thread
-// element where each stands (`declareThreadParts`): `reply`, `settlement` and `move`,
+// element where each stands (`declareThreadParts`): `reply`, `resolution` and `move`,
 // each a function of that element answering the part, or null while the thread has none
 // there. Every reading of a thread's parts goes through here (`threadPart`), so Enter,
 // `r`, `p` and `c` answer alike whichever chrome draws the thread. A thread drawn within one that
@@ -74,7 +74,7 @@ const ownControl = (thread         , selector        ) => {
 const ownParts                                                                  = {
   reply: (thread) => thread.querySelector(SAY_BOX),
   controls: (thread) => thread,
-  settlement: (thread) => ownControl(thread, ".lf-resolve, .lf-reopen"),
+  resolution: (thread) => ownControl(thread, ".lf-resolve, .lf-reopen"),
   move: (thread) => ownControl(thread, ".lf-thread-move"),
 };
 // The drawings of one thread from `thread` outward: itself, then each drawing of the

@@ -320,7 +320,7 @@ function createApplication({
     shiftDrawings: drawingPaint.shifted,
     activeActionAnchor: () => responseSurface.fabAnchorAt(readAtom),
     refreshActionBar: () => responseSurface.refreshFab(),
-    scheduleThreadPreviewPosition: () => overlay?.scheduleThreadPreviewPosition(),
+    scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
     syncReactLayout: () => reactions.syncReactLayout(),
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
@@ -500,7 +500,7 @@ function createApplication({
     landSent,
     landInThread,
   };
-  const settlementView = {
+  const resolutionView = {
     pendingEntries,
     actions: threadActions,
     undo,
@@ -508,7 +508,7 @@ function createApplication({
   const reactionView = { actions: threadActions };
   const inlineView = {
     reply: replyView,
-    settlement: settlementView,
+    resolution: resolutionView,
     reaction: reactionView,
     read,
     openThread: openPageThread,
@@ -597,7 +597,7 @@ function createApplication({
     revealThread: anchorTravel.revealThread,
     arrive: anchorTravel.arrive,
     travellingTo: anchorTravel.travellingTo,
-    ...(overlay ? { preview: overlay.threadPreview } : {}),
+    ...(overlay ? { preview: overlay.marginCard } : {}),
   });
 
   threadPresenter = createThreadPresentation({
@@ -721,7 +721,7 @@ function createApplication({
       });
     }
     const matchesRegion =
-      sourceSectionInRegion(get, anchor.section, region) ||
+      sourceSectionInRegion(get, anchor.element, region) ||
       Boolean(pending?.place && nodeInRegion(pending.place, region));
     if (!matchesRegion) return null;
     const outlet = seat && elementById(seat.outlet);
@@ -865,8 +865,8 @@ function createApplication({
       messageCommands: inlineView,
       commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     });
-    // The page's general comment box is the floating panel's field.
-    const generalComment = floatingPanel.pageComment;
+    // The box that writes a page comment is the floating panel's field.
+    const pageCommentBox = floatingPanel.pageComment;
     const passageSelection = createPassageSelection({
       restore: anchorTravel.restoreSelection,
     });
@@ -890,7 +890,7 @@ function createApplication({
       captureActive: () => regionCapture.active(),
       refreshThread,
       dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
-      pageComment: generalComment,
+      pageComment: pageCommentBox,
       revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
       createComment: (command) => threadActions.create(command)?.delivery ?? null,
       drawingEdits,

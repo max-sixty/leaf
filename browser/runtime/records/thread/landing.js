@@ -122,7 +122,7 @@ export const PANEL_THREAD_SCOPE = "panel.thread";
 export const PANEL_MESSAGES_SCOPE = "panel.thread.messages";
 export const PANEL_THREAD_SCOPES = `${PANEL_THREAD_SCOPE} ${messageScopes(PANEL_MESSAGES_SCOPE)}`;
 
-/** Say that the thread `id` is settled already, and offer Reopen while it stays so. */
+/** Say that the thread `id` is resolved already, and offer Reopen while it stays so. */
 export function sayAlreadyResolved(id        ) {
   const stands = (get          ) =>
     Boolean(threadNamed(id, get(threadStateAtom))?.resolved);

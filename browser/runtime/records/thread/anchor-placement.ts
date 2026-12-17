@@ -150,7 +150,7 @@ const samePlacement = (
 // identifies nothing and it stays detached.
 function heldIn(anchor: Anchor, threads: readonly Thread[]) {
   const held =
-    anchor.section && !anchor.detached ? messageHolding(anchor.section) : null;
+    anchor.element && !anchor.detached ? messageHolding(anchor.element) : null;
   return held &&
     threads.some((thread) => thread.msgs.some(({ id }) => id === held.message))
     ? held
@@ -264,7 +264,7 @@ function createAnchorPlacement(
   // Every placement as the page stands now, which its readers take through `get`
   // (`placedThread`, `pendingPlacement`).
   // The presentation making it follows what the page's words are read from, the
-  // settlements and the document presented, so it places again as either moves
+  // resolutions and the document presented, so it places again as either moves
   // (records/thread/presentation.js).
   function read({
     threads: all,
@@ -298,7 +298,7 @@ function createAnchorPlacement(
       ...savedAnchors,
     ]) {
       if (anchor?.quote) file(byQuote, anchor.quote, id);
-      if (anchor?.section) file(bySection, anchor.section, id);
+      if (anchor?.element) file(bySection, anchor.element, id);
     }
     walk.quotes.trackQuotes(byQuote.keys());
     const pointable = [];
@@ -308,7 +308,7 @@ function createAnchorPlacement(
       if (!placement) continue;
       const target = targetElement(placement) ?? placement.place;
       placed.set(thread.id, placement);
-      if (!thread.resolved && !thread.anchor.visual && target)
+      if (!thread.resolved && !thread.anchor.part && target)
         pointable.push({ id: thread.id, key: threadKey(thread), target, placement });
     }
     const pointed = placePoints(pointable, new Set(all.map(threadKey)), pass);

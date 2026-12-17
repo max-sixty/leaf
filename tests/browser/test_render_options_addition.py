@@ -200,7 +200,7 @@ def test_an_option_mark_keeps_addition_and_clarification_as_separate_routes(
             "kind": "comment",
             "author": "agent",
             "revision": 1,
-            "anchor": {"section": "storage-options"},
+            "anchor": {"element": "storage-options"},
             "text": "Archive them locally or remotely?",
         },
     )
@@ -497,7 +497,7 @@ def test_an_arrival_cannot_hide_an_obligation_draft(browser, serve):
             "author": "agent",
             "agent": "Indexer",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "A separate note on this question.",
         },
     )
@@ -515,7 +515,7 @@ def test_an_arrival_cannot_hide_an_obligation_draft(browser, serve):
     expect(added).to_have_attribute("selected", "")
     roots = [e for e in events_model.read_events(d) if e["kind"] == "comment"]
     assert [(e["anchor"], e["text"]) for e in roots] == [
-        ({"section": "jobs"}, "A separate note on this question."),
+        ({"element": "jobs"}, "A separate note on this question."),
     ]
     action = next(e for e in events_model.read_events(d) if e["kind"] == "action")
     assert action["detail"] == {"option": added.get_attribute("id"), "text": draft}

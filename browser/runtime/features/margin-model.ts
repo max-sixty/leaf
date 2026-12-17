@@ -32,7 +32,7 @@ import {
   contributionState,
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
-import { threadAttention, threadWords } from "../records/thread/workflow.js";
+import { threadLeading, threadWords } from "../records/thread/workflow.js";
 import { leafSays, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
@@ -364,8 +364,8 @@ export function readingState(choice: ReadingChoice | null | undefined) {
 export const readingBehavior = (face: KindFace) =>
   face.indication ? "status" : "disclosure";
 
-// Each member already carries canonical Thread attention. An aggregate keeps a concrete
-// obligation ahead of a resend; it never re-derives attention from turns or
+// Each member already carries the record leading its thread. An aggregate keeps a
+// concrete obligation ahead of a resend; it never re-derives that record from turns or
 // workflow stages.
 const userAttention = (items: readonly AnnotationItem[]) => {
   let first = null;
@@ -400,7 +400,7 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 };
 
 // What a thread's margin item and its Page Map row carry of it beside its name and
-// place, from the one reading of the thread's state (`threadAttention`, `threadWords`)
+// place, from the one reading of the thread's state (`threadLeading`, `threadWords`)
 // that Threads paints as its status: whose turn it is; the workflow its progress
 // decoration paints while the thread waits on the agent, saying that workflow's word
 // (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
@@ -408,9 +408,9 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 // reply or edit the user put away waits. A stalled receipt, or one waiting on a dialog
 // in the terminal, paints no progress (`progressFace`), so the line says its word.
 export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
-  const attention = threadAttention(thread, agent);
-  const onUser = attention?.turn === "user";
-  const receipt = attention?.turn === "agent" ? attention.workflow : null;
+  const leading = threadLeading(thread, agent);
+  const onUser = leading?.turn === "user";
+  const receipt = leading?.turn === "agent" ? leading.workflow : null;
   const unread = thread.unread.length;
   // The thread's word, said by whoever says it, with its On it's age (`threadWords`), or Leaf's count of what
   // it holds unread, with Draft appended while a reply or edit the user put away waits.
@@ -423,8 +423,8 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
   return {
     userAttention: onUser
       ? {
-          word: attention.word,
-          reason: thread.attention?.source.kind === "update" ? "resend" : "obligation",
+          word: leading.word,
+          reason: thread.leading?.source.kind === "update" ? "resend" : "obligation",
         }
       : null,
     unread,

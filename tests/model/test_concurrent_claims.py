@@ -1,5 +1,6 @@
 """Ownership discovery must not mutate a claim that a new page has acquired."""
 
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
@@ -10,7 +11,9 @@ from interact_support import STATED_TIMEOUT, leaf, record_claim
 from leaf.base import claims, state
 from leaf.base.claims import claim_path, held_claims
 from leaf.base.service import claim_records, page_claim
+from leaf.records import render_reading
 from leaf.records.transaction import PageTransaction
+from leaf.serving import http_connections
 
 
 def test_session_discovery_reads_only_its_canonical_claim_partition(
@@ -155,3 +158,34 @@ def test_initializing_a_recreated_page_releases_its_old_claimant(tmp_path):
     assert not (
         claims.session_claims("prior") / claims.CLAIM.file(claim_path(page)).name
     ).is_symlink()
+
+
+def test_initializing_a_recreated_page_clears_state_home_files(tmp_path, monkeypatch):
+    """Fresh init at a deleted page's path clears prior claims, connection grants, and
+    render readings across record shapes; re-initializing keeps connection grants."""
+    monkeypatch.setenv("CONN_SECRET", "old-token")
+    page = tmp_path / "recreated"
+    assert leaf("page", "init", page).exit_code == 0
+    http_connections.bind(
+        page, "api", "https://example.com", credential_env="CONN_SECRET"
+    )
+    old_conn = (
+        state.state_home() / "http-connections" / f"{state.page_key(page)}@1.json"
+    )
+    old_conn.write_text("{}")
+    render_reading.write_reading(page, "d", None, [], {})
+
+    # Re-initializing an existing page preserves its connection grant.
+    assert leaf("page", "init", "--package", "ui", page).exit_code == 0
+    assert list((state.state_home() / "http-connections").glob("*.json"))
+
+    shutil.rmtree(page)
+    old_claim = claim_path(page).with_name(f"{state.page_key(page)}@1.json")
+    old_claim.parent.mkdir(parents=True, exist_ok=True)
+    old_claim.write_text("{}")
+    assert leaf("page", "init", page).exit_code == 0
+    assert not list(
+        (state.state_home() / "http-connections").glob(f"{state.page_key(page)}@*.json")
+    )
+    assert not old_claim.exists()
+    assert render_reading.read_reading(page) is None

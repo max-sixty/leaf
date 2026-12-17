@@ -442,15 +442,15 @@ def test_sample_fixture_accepts_native_message_markup(page_dir):
 @pytest.mark.parametrize(
     ("anchor", "valid", "complaint"),
     [
-        ({"section": "outer-only"}, False, "no element id 'outer-only'"),
+        ({"element": "outer-only"}, False, "no element id 'outer-only'"),
         (
-            {"section": "child", "quote": "Words only in the parent"},
+            {"element": "child", "quote": "Words only in the parent"},
             True,
-            "finds 'Words only in the parent' nowhere in § child",
+            "finds 'Words only in the parent' nowhere in #child",
         ),
-        ({"section": "child", "quote": "Child passage"}, True, ""),
-        ({"section": "generated-option", "quote": "Generated passage"}, True, ""),
-        ({"section": "message-widget"}, True, ""),
+        ({"element": "child", "quote": "Child passage"}, True, ""),
+        ({"element": "generated-option", "quote": "Generated passage"}, True, ""),
+        ({"element": "message-widget"}, True, ""),
         (None, True, ""),
     ],
 )
@@ -470,7 +470,7 @@ def test_sample_fixture_anchors_are_captured_in_the_child_reading(
             **({"anchor": anchor} if anchor is not None else {}),
         },
     ]
-    if anchor and anchor.get("section") == "generated-option":
+    if anchor and anchor.get("element") == "generated-option":
         history.insert(
             1,
             {

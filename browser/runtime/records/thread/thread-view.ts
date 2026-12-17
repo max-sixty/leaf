@@ -7,11 +7,11 @@
    the jumps to the messages' start and end where a box
    scrolls them, the words the thread is about (`quoteView`), the thread's messages
    (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
-   notice of held news and the settlement after them; then the reply box (replies.js,
+   notice of held news and the resolution after them; then the reply box (replies.js,
    `ReplyBox`), which says the surface's words, where it says more than the thread's
    own.
 
-   The settlement (`Settlement`), the notice (`newsNoticeView`, held-news.js) and Next
+   The resolution (`Resolution`), the notice (`newsNoticeView`, held-news.js) and Next
    unread (`nextUnreadView`) are drawn inline wherever the thread keeps them, and the
    thread's keys (thread-keys.ts, `ThreadKeys`) come from the same props that draw them.
 
@@ -39,7 +39,7 @@ import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
 import {
   headControls,
   headNewsView,
-  Settlement,
+  Resolution,
   nextUnreadView,
 } from "./thread-head.js";
 import { ThreadKeys, threadRows } from "./thread-keys.js";
@@ -76,7 +76,7 @@ export type QuoteReading = {
 
 const ThreadCardProps = Schema.Struct({
   // The container's head line, where it stands in the thread, which holds the
-  // notice, Next unread and the settlement.
+  // notice, Next unread and the resolution.
   line: Schema.NullOr(Schema.declare((value): value is HeadLine => isObject(value))),
   // Whether a box scrolls the messages, which the jumps stand over.
   scrolls: Schema.Boolean,
@@ -116,7 +116,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   ClickedQuoteLabel: {},
   // Whether three lines cut the shut quote, as the quote's size says.
   MeasuredQuote: { cut: Schema.Boolean },
-  PressedSettlement: {},
+  PressedResolution: {},
   // A key, or a pick from `?`, asked for one of the thread's commands.
   PressedKey: { command: Schema.String },
   ReplyChanged: {},
@@ -132,9 +132,9 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   RequestedReply: {},
   RequestedNews: {},
   RequestedAlreadyResolved: {},
-  // A press of the settlement, by pointer or key, which means what it drew: Reopen where
+  // A press of the resolution, by pointer or key, which means what it drew: Reopen where
   // it drew `reopen`.
-  RequestedSettlement: { reopen: Schema.Boolean },
+  RequestedResolution: { reopen: Schema.Boolean },
   // The words in the reply box changed, and ↑ from it asked to rewrite the message
   // `id` names (reply-box.js, `ReplyBox`).
   ReplyChanged: {},
@@ -320,12 +320,12 @@ export const ThreadCardView = Html.component({
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
     ReplyChanged: ($) => $.emit(ThreadCardEvent.ReplyChanged()),
     EditLast: ($, { id }) => $.emit(ThreadCardEvent.RequestedEditLast({ id })),
-    // A press of the settlement asks the owner to settle the thread as it drew it.
-    PressedSettlement: ($) =>
-      $.props.settlement
+    // A press of the resolution asks the owner to resolve or reopen the thread as it drew it.
+    PressedResolution: ($) =>
+      $.props.resolution
         ? $.emit(
-            ThreadCardEvent.RequestedSettlement({
-              reopen: $.props.settlement.reopen,
+            ThreadCardEvent.RequestedResolution({
+              reopen: $.props.resolution.reopen,
             }),
           )
         : $.model,
@@ -335,10 +335,10 @@ export const ThreadCardView = Html.component({
           return $.emit(ThreadCardEvent.RequestedReply());
         case "thread.resolution.resolve":
         case "thread.resolution.reopen":
-          return $.props.settlement
+          return $.props.resolution
             ? $.emit(
-                ThreadCardEvent.RequestedSettlement({
-                  reopen: $.props.settlement.reopen,
+                ThreadCardEvent.RequestedResolution({
+                  reopen: $.props.resolution.reopen,
                 }),
               )
             : $.model;
@@ -359,16 +359,16 @@ export const ThreadCardView = Html.component({
       props: props.transcript,
       onEmit: () => ThreadCardMessage.PressedNewReply(),
     });
-    const { news, settlement, line, keys } = props;
-    const settle = settlement
-      ? Settlement(h, {
-          key: "settlement",
+    const { news, resolution, line, keys } = props;
+    const resolutionControl = resolution
+      ? Resolution(h, {
+          key: "resolution",
           props: {
             at: { scope: keys.scope, of: keys.of },
-            reopen: settlement.reopen,
-            label: settlement.label,
+            reopen: resolution.reopen,
+            label: resolution.label,
           },
-          onEmit: { Pressed: () => ThreadCardMessage.PressedSettlement() },
+          onEmit: { Pressed: () => ThreadCardMessage.PressedResolution() },
         })
       : null;
     const reports = ThreadKeys(h, {
@@ -379,7 +379,7 @@ export const ThreadCardView = Html.component({
         at: keys.scope,
         rows: threadRows({
           reply: keys.replies ? "runs" : null,
-          settlement: settlement && { reopen: settlement.reopen, drawn: true },
+          resolution: resolution && { reopen: resolution.reopen, drawn: true },
           move: line ? "Open in panel" : null,
           news: Boolean(news),
         }),
@@ -405,18 +405,20 @@ export const ThreadCardView = Html.component({
             reflows: true,
           })
         : null,
-      !line && settlement
+      !line && resolution
         ? h.div
             .key("controls")
             .class("lf-thread-controls")
             .attr("data-lf-reflow", "text")
-            .children(h.span.class("lf-thread-meta-actions").children(settle))
+            .children(
+              h.span.class("lf-thread-meta-actions").children(resolutionControl),
+            )
         : null,
     ];
     // A head line standing in the thread stands over its messages in the card's grid
     // (annotation-chrome.css), so the two stand as the view's own children rather than
     // in a content region. Its title and its own controls are the container's, each in
-    // a box laid out as what it holds; the notice, Next unread and the settlement stand
+    // a box laid out as what it holds; the notice, Next unread and the resolution stand
     // among them, first the notice, held news taking its room from the title.
     return h.div.class("lf-thread-view").children(
       reports,
@@ -498,12 +500,12 @@ export const ThreadCardView = Html.component({
                           .attr("data-lf-carry", "expand")
                           .on("click", ThreadCardMessage.ClickedOpenInPanel()),
                     ),
-                    settle,
+                    resolutionControl,
                     actionPress(
                       h,
                       "symbol",
                       "lf-margin-preview-close",
-                      "Dismiss thread view",
+                      "Close thread card",
                       { action: "close", key: "dismiss" },
                       (press) =>
                         press

@@ -63,6 +63,8 @@
    Visibility reads `shownParts`, not the target's raw client rect: a project may set
    `display: contents` while its rendered descendants remain usable, and a collapsed
    target has no rendered part to offer. */
+import { createStateAtom } from "../../base/state-atom.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
@@ -117,16 +119,17 @@ import {
   SURFACES,
   clearFolded,
   pinSeating,
+  publishFolded,
   seatEntry,
   standsFolded,
 } from "./pin-seating.js";
 import {
+  ROOT_LANE,
   arrangeLanesAndCarriers,
   hasVerticalCarriers,
-  isCarrier,
-  laneOf,
   paintCarrier,
   readCarriersAndRegions,
+  stoodAt,
   targetBox,
 } from "./margin-carriers.js";
 
@@ -141,6 +144,7 @@ import type {
   CarrierPaint,
   CarrierStand,
   HeaderLevel,
+  LaneHome,
   Layer,
 } from "./margin-carriers.js";
 
@@ -163,7 +167,7 @@ type TargetRead = {
   preformatted: Box | null;
   anchor: Element;
   scroller: Element;
-  lane: HTMLElement | null;
+  lane: string | null;
   shown: boolean;
   place: "pin" | "rail";
   box: DOMRect;
@@ -175,19 +179,19 @@ type TargetRead = {
   cutKey: string;
   carrierStand: CarrierStand | null;
   carrierPaint: CarrierPaint | null;
-  home?: Element;
-  container?: Element;
+  home?: string;
+  container?: string;
   axes?: "xy" | "y";
 };
 type ShownRead = TargetRead & { shown: true; extent: Box; top: number };
 type HiddenRead = {
   row: HTMLElement;
   options: RowOptions;
-  lane: HTMLElement;
+  lane: string;
   shown: false;
   target?: never;
-  home?: Element;
-  container?: Element | null;
+  home?: string | undefined;
+  container?: string | null | undefined;
 };
 type Read = CompleteUnion<TargetRead | HiddenRead>;
 type Move = { x: number; y: number };
@@ -243,6 +247,9 @@ type PassContext = {
 const shownRead = (read: Read): read is ShownRead => read.shown;
 
 const rows = new Map<HTMLElement, RowOptions>();
+// Whether `rows` stands in the rows' declared order (`order`), which a row registered
+// new or at another place breaks and the next pass restores, once.
+let rowsInOrder = true;
 // A contents target's first shown part can leave while its declaration remains.
 // Withhold its row at the mutation checkpoint, before another frame can paint it.
 const anchors = new WeakMap<HTMLElement, Element>();
@@ -290,8 +297,7 @@ const onSurface = (node: Node) => Boolean(closestAcross(node, SURFACES));
 export const THREAD_CARD = "lf-margin-preview";
 // A row the user holds, which packing seats before every other (`packRow`): one under
 // the pointer, with focus in it, with its options open, or whose entry has the thread
-// card open, as that entry's disclosure relation says (margin-projection.js,
-// `syncReadingRelation`). Opening options can move focus before the next layout pass;
+// card open, as that entry's disclosure relation says (margin-rail.js, `relation`). Opening options can move focus before the next layout pass;
 // the open face itself keeps its controls reachable. The card stands relative to its
 // row (thread-preview.js), so a seated row whose target moves into it would
 // otherwise push the row down and the card the user is reading with it.
@@ -554,6 +560,10 @@ export function syncMarginContentLayout(changed: boolean) {
 export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
   layer = { root, projection, lanes: new Map(), sizes: sizeObserver(layoutMovedPage) };
   seatings.clear();
+  // Rows the rail registered as it drew them, before the layer stood, start the body's
+  // and the column's watch with the page's first paint, as the first row's registration
+  // would (`registerMarginRow`).
+  if (rows.size) watchFirstGeometry(layer);
   // A window resize can change the posture and bounds of every row.
   window.addEventListener("resize", () => {
     seatings.clear();
@@ -591,13 +601,13 @@ export function mountMarginLayer(root: HTMLElement, projection: HTMLElement) {
   });
 }
 
-// A row's face redrawn. The projection draws a row whenever what it shows changes, and a
+// A row's face redrawn. The rail draws a row whenever what it shows changes, and a
 // seat reads a face only through its size and the controls it holds, so controls put in or
 // taken out bring a pass, and a changed attribute or text brings one only where the face
 // no longer measures the size the last pass seated it at (`seatedFaces`). Either is a
 // change to that row alone, which drops its record (`seatings`). A face can be redrawn
 // and laid out in one task, as a contribution's hand-off lays out a row its draw just
-// made before it places focus there (margin-projection.js, `placeContribution`), before
+// made before it places focus there (margin-projection.js, `place`), before
 // these records are delivered, so a pass first hears the ones still waiting
 // (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
 // end, so they bring no pass of their own.
@@ -809,8 +819,8 @@ export function standsWithheld(node: Element, clips: ClipCache = new Map()) {
   if (!row) return false;
   if (row.classList.contains("lf-withheld")) return true;
   if (!layer) return false;
-  const lane = laneOf(row, layer);
-  if (lane === layer.root) return false;
+  const lane = stoodAt(row)?.lane ?? ROOT_LANE;
+  if (lane === ROOT_LANE) return false;
   for (const [scroller, owned] of layer.lanes) {
     if (owned !== lane) continue;
     const band = shownBand(scroller);
@@ -891,7 +901,9 @@ function drawnAgain(event: Event) {
 
 // Each row states its target (`anchor`), the row inside it it stands level with, if any
 // (`point`, readings/pointed-place.js), and its place among the others in the layer
-// (`order`). The projection registers every row each time it renders, so a pass is asked
+// (`order`), which orders its lane's children and settles which of two rows asking for
+// one seat takes it. The rail registers a row again each time what it registers may have changed
+// (margin-projection.js, `registration`), so a pass is asked
 // for only where a row is new or names another target, point, passage or place in the
 // order, and it reads again only a row that is new or names another target, point or
 // passage.
@@ -903,6 +915,7 @@ export function registerMarginRow(row: HTMLElement, options: RowOptions) {
     order: options.order,
   };
   const was = registered.get(row);
+  if (was?.order !== named.order) rowsInOrder = false;
   rows.set(row, options);
   // The first row starts the body's and the column's watch, so their first deliveries
   // come with the page's first paint: started by a later pass, they land while the page
@@ -910,10 +923,7 @@ export function registerMarginRow(row: HTMLElement, options: RowOptions) {
   // ResizeObserver loop error). The pass keeps the column watched as it changes, so the
   // rows after the first read no column: a column read restyles the page, and a first
   // paint registers every row.
-  if (layer && !observedGeometry.size && !geometryObservation) {
-    wantedGeometry = new Set([document.body, marginColumn()]);
-    subscribe(layer);
-  }
+  if (layer) watchFirstGeometry(layer);
   registered.set(row, named);
   if (
     was &&
@@ -927,6 +937,11 @@ export function registerMarginRow(row: HTMLElement, options: RowOptions) {
   }
   seatings.delete(row);
   scheduleRowLayout();
+}
+function watchFirstGeometry(layer: Layer) {
+  if (observedGeometry.size || geometryObservation) return;
+  wantedGeometry = new Set([document.body, marginColumn()]);
+  subscribe(layer);
 }
 // What each row named when it was last registered (`registerMarginRow`).
 const registered = new WeakMap<
@@ -1152,6 +1167,14 @@ function readRows(layer: Layer, context: PassContext) {
         if (!inChrome(sibling)) geometry.add(sibling);
     }
   }
+  // The rows in their place in the order, which decides between rows that ask for one
+  // seat, whatever order they registered in.
+  if (!rowsInOrder) {
+    const ordered = [...rows].sort(([, a], [, b]) => a.order - b.order);
+    rows.clear();
+    for (const [row, options] of ordered) rows.set(row, options);
+    rowsInOrder = true;
+  }
   for (const [row, options] of rows) {
     const seating = keptSeating(row, options, context);
     if (seating) {
@@ -1165,7 +1188,7 @@ function readRows(layer: Layer, context: PassContext) {
     const target = options.anchor();
     if (!target?.isConnected) {
       present.push({ row, at: null });
-      reads.push({ row, options, lane: layer.root, shown: false });
+      reads.push({ row, options, lane: ROOT_LANE, shown: false });
       continue;
     }
     // A target inside skipped content or a closed box (a closed disclosure, an unchosen
@@ -1175,14 +1198,13 @@ function readRows(layer: Layer, context: PassContext) {
     // (`unshown`), and keeps the lane it stands in meanwhile.
     if (unshown(target, options)) {
       present.push({ row, at: null });
-      const home = row.parentElement ?? layer.root;
-      const container = isCarrier(home) ? home.parentElement : home;
+      const at = stoodAt(row);
       reads.push({
         row,
         options,
-        lane: laneOf(container, layer),
-        container,
-        home,
+        lane: at?.lane ?? ROOT_LANE,
+        container: at?.container,
+        home: at?.home,
         shown: false,
       });
       continue;
@@ -1250,7 +1272,7 @@ function readRows(layer: Layer, context: PassContext) {
       preformatted: preformatted || null,
       anchor,
       scroller,
-      lane: rootLane ? layer.root : null,
+      lane: rootLane ? ROOT_LANE : null,
       shown,
       place,
       box,
@@ -1439,7 +1461,7 @@ function writeLayout(
   }
 
   readWindow = checked;
-  document.dispatchEvent(new CustomEvent("lf-margin-layout"));
+  publishFolded();
 }
 
 // A pass prepares fresh seats only where a row has no usable record (`seatings`).
@@ -1453,15 +1475,35 @@ function layoutMountedRows(layer: Layer) {
   const { reads, keeping, geometry, crossed } = readRows(layer, context);
   writePostures(reads, keeping);
   const { placed, taken } = solveSeating(reads, keeping, context);
-  const regions = readCarriersAndRegions(reads, keeping, layer.root, {
+  const regions = readCarriersAndRegions(reads, keeping, {
     bands: context.bands,
     shell: context.shell,
     stands: context.stands,
   });
-  arrangeLanesAndCarriers(layer, reads, regions);
+  const homes = arrangeLanesAndCarriers(layer, reads, regions);
   if (rows.size) geometry.add(document.body).add(context.main);
   for (const scroller of layer.lanes.keys()) geometry.add(scroller);
   watchGeometry(geometry, layer);
   covered = crossed;
   writeLayout(placed, taken, context);
+  publishHomes(homes);
 }
+
+// Where each row stands, as the last pass placed it (margin-carriers.js, `LaneHome`),
+// which the rail draws (margin-rail.js). A pass whose homes stand as the last one's were
+// is laid out once it ends; one that moves a row is laid out once the rail has drawn it
+// where it now stands (`homesDrawn`), so what reads a row's box after a pass finds it in
+// its home. Homes compare by value (`Equal.equals`), their rows by identity.
+const homesState = createStateAtom<readonly LaneHome[]>([], { equals: Equal.equals });
+export const marginHomesAtom = homesState.atom;
+let homesAwaited = false;
+function publishHomes(homes: readonly LaneHome[]) {
+  if (homesState.set(homes)) homesAwaited = true;
+  else if (!homesAwaited) laidOut();
+}
+export function homesDrawn() {
+  if (!homesAwaited) return;
+  homesAwaited = false;
+  laidOut();
+}
+const laidOut = () => document.dispatchEvent(new CustomEvent("lf-margin-layout"));

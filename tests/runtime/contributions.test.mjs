@@ -151,7 +151,7 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
 test("a chosen contribution offer retains its exact reading across a later update", async () => {
   const { registerContribution, contributionEntries } =
     await import("/runtime/features/contributions.js");
-  const { materializeContributionControls, activateContributionControl } =
+  const { materializeContributionControls } =
     await import("/runtime/features/contribution-controls.js");
   const owner = document.createElement("section");
   document.body.append(owner);
@@ -171,17 +171,9 @@ test("a chosen contribution offer retains its exact reading across a later updat
     registration.update();
     assert.equal(chosen.source(), source);
     assert.equal(chosen.source, source.model.source);
-    const before = materializeContributionControls(
-      chosen,
-      "margin",
-      activateContributionControl,
-    )(chosen.reading.entries[0]);
+    const [before] = materializeContributionControls(chosen);
     assert.equal(before.title, "Before the update");
-    const after = materializeContributionControls(
-      source.model,
-      "margin",
-      activateContributionControl,
-    )(source.model.reading.entries[0]);
+    const [after] = materializeContributionControls(source.model);
     assert.equal(after, before);
     assert.equal(after.title, "After the update");
   } finally {

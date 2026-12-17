@@ -599,12 +599,12 @@ def preparing_delivery(
 ) -> contextlib.AbstractContextManager:
     """Prepare `harness`'s watcher before the caller publishes its page, and retain
     it until then. A harness whose delivery travels through the detached adapter's
-    record (`Harness.delivery_receipt == "record"`) starts or joins it
+    record (`Harness.delivery_ack == "record"`) starts or joins it
     (`codex_adapter.preparing_adapter`, which a hook's `deadline` bounds); hooks,
     push wakes, or a host own every other harness's delivery, which needs no
     process of its own. It comes before the page's serving lock
     (`leases.serving_locked`), since the adapter takes that lock under its own."""
-    if harness.delivery_receipt != "record":
+    if harness.delivery_ack != "record":
         return contextlib.nullcontext()
     from leaf.agents.codex_adapter import preparing_adapter
 
@@ -739,7 +739,7 @@ def cmd_close(page_dir: Path) -> dict:
         debt = page_debt(page_dir, events)
         active = claim if claim_is_active(claim) else None
         harness = claim_harness(active)
-        if debt.pending:
+        if debt.unacknowledged:
             holder = page_holder(page_dir, claim, None)
             if harness:
                 remedy = harness.input_unpicked(
@@ -753,7 +753,7 @@ def cmd_close(page_dir: Path) -> dict:
             else:
                 remedy = "`leaf wait` prints them."
             raise Refused(
-                f"{debt.pending} event{'s' if debt.pending != 1 else ''} nobody has picked up, "
+                f"{debt.unacknowledged} event{'s' if debt.unacknowledged != 1 else ''} not acknowledged, "
                 f"so the page cannot close yet. {remedy}"
             )
         if debt.owed:
@@ -791,10 +791,10 @@ def cmd_release(page_dir: Path) -> dict:
         if claim is not None and write_refusal(page_dir) is None:
             with contextlib.suppress(PageUnreadable), reading_page(page_dir):
                 debt = page_debt(page_dir, read_events(page_dir))
-                if debt.pending or debt.owed or debt.todos:
+                if debt.unacknowledged or debt.owed or debt.todos:
                     left_behind = {
                         "page": str(page_dir),
-                        "pending": debt.pending,
+                        "unacknowledged": debt.unacknowledged,
                         "owed": len(debt.owed),
                         "todos": len(debt.todos),
                     }

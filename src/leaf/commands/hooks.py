@@ -25,7 +25,7 @@ hook. Hooks reconcile that provider evidence before checking their turn identity
 to the one hook-delivery pipeline (`hook_transport.carry_turn`).
 An accepted TurnStart opens the same lifecycle as UserPromptSubmit without
 reading or receiving page input. Pi calls it after its SDK reserves the run;
-accepted message finalization or a live turn boundary confirms the receipt.
+accepted message finalization or a live turn boundary records the ack.
 
 The payload names the session and turn: hook subprocesses need not have the tool
 process's environment. It also names the session's directory (`cwd`), and a claim
@@ -55,10 +55,10 @@ with `--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). `leaf
 hook` (`cli.hook`) dispatches here.
 
 Claude Code's PostToolBatch carries pending input before the next model call,
-after successful or failed tools, using the same envelope and receipt as its
+after successful or failed tools, using the same envelope and ack as its
 prompt hook. A boundary with nothing pending adds no response-debt reminders.
 Claude Code may still drop what a hook hands over, so each of its hooks first
-records the receipt of what its transcript shows entered the model's context
+records the ack of what its transcript shows entered the model's context
 (`delivery.confirm_entered`). Its hooks name the turn by `prompt_id`
 (`ClaudeCodeHarness.hook_payload`).
 
@@ -181,7 +181,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             # so the turn a claim joins opens here, before the command.
             prompt_turn(sid, payload.get("turn_id"))
             return
-        if hooked.delivery_receipt == "transcript":
+        if hooked.delivery_ack == "transcript":
             from leaf.agents.delivery import confirm_entered
 
             confirm_entered(hooked, payload)
@@ -233,7 +233,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         return
     if (
         event in {"UserPromptSubmit", "PostToolBatch", "Stop"}
-        and hooked.delivery_receipt == "transcript"
+        and hooked.delivery_ack == "transcript"
     ):
         from leaf.agents.delivery import confirm_entered
 

@@ -754,7 +754,7 @@ def test_page_release_drops_own_claim_and_refuses_foreign_holder(page_dir, monke
     body = json.loads(with_work.output)
     assert body["session"] == "s-owner"
     assert [f["code"] for f in body["findings"]] == ["page-released-with-work"]
-    assert "1 unread update" in body["findings"][0]["text"]
+    assert "1 unacknowledged event" in body["findings"][0]["text"]
     assert f"leaf page claim {page_dir}" in body["findings"][0]["text"]
     assert transaction_model.owned_pages("s-owner") == []
     assert page_state(page_dir)["activity"]["presence"] == "gone"

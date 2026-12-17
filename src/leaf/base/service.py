@@ -154,7 +154,7 @@ def claim_names_session(claim: dict | None, session_id: str) -> bool:
 
 
 def may_receive(page_dir: Path, claim: dict | None, session_id: str | None) -> bool:
-    """Whether `session_id` may take receipt of `page_dir`'s input under `claim`
+    """Whether `session_id` may ack `page_dir`'s input under `claim`
     (`delivery.receive_batch`): the claim names it, or, for a reader with no
     session, no one holds the page (`page_holder`)."""
     if session_id is None:

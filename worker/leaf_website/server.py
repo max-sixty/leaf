@@ -27,10 +27,10 @@ answers each update with `leaf thread reply`, as on every other harness.
 so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for those the
 follower interrupts the provider turn, since nothing else is reading it. Every ending
 closes the Leaf turn and gives each update the turn still owed an answer the
-`turn_failed` receipt. The ending then starts the page's next owed update
+`turn_failed` failure answer. The ending then starts the page's next owed update
 (`_continue_page`), because no other code looks for it.
 
-`write_failure_receipt` writes every failure receipt, whichever boundary gave up: the
+`write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
 container writes `startup_failed` for a next update it could not start and
 `turn_failed` for a turn it followed. `worker/README.md`, "Hosted turns", lists the
@@ -71,10 +71,10 @@ from leaf.agents.codex import (
     delivery_owed_updates,
     open_app_server_delivery,
     prepare_codex_delivery,
-    recover_codex_receipt,
+    recover_codex_acks,
     start_app_server_delivery,
 )
-from leaf.agents.delivery import pickup_receipts, read_delivery
+from leaf.agents.delivery import read_delivery, select_pickups
 from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
@@ -174,13 +174,13 @@ TURN_ABORT_WAIT = 20.0
 # sentence a boundary writes, short enough that one that writes a file cannot fill
 # the log with it.
 FAULT_DETAIL_LIMIT = 500
-# Every failure a harness receipt reports, and the words the user gets for it. A code
+# Every failure a harness's failure answer reports, and the words the user gets for it. A code
 # and its wording are one fact told to two audiences — `failure` is what the deployment
 # verifier and the page read, the text is what the user reads — so they are declared
 # together, here, rather than split across the boundaries that give up. The voice is the harness's, not the agent's: a
-# receipt written in the agent's first person is indistinguishable from an answer,
+# failure answer written in the agent's first person is indistinguishable from an answer,
 # which is the failure this whole path exists to make visible.
-FAILURE_RECEIPTS = {
+FAILURE_ANSWERS = {
     "startup_failed": ("The agent could not be started. Send it again to retry."),
     "rate_limited": (
         "This public demo is busy right now. Wait a minute, then send it again."
@@ -194,7 +194,7 @@ FAILURE_RECEIPTS = {
 }
 # The one code the container writes from its own reading of a turn it followed. The
 # rest arrive from the Worker, whose type for the codes it sends leaves this one out
-# (`worker/src/agent.ts`), so that a receipt claiming a turn was observed comes only
+# (`worker/src/agent.ts`), so that a failure answer claiming a turn was observed comes only
 # from the code that observed it.
 CONTAINER_FAILURE = "turn_failed"
 AGENT_START_PATH = "/_leaf/agent/start"
@@ -331,14 +331,15 @@ def agent_attempt(event_id: str) -> str:
     return f"website-agent-{event_id}"
 
 
-def write_failure_receipt(
+def write_failure_answer(
     page_dir: Path,
     responds: str,
     failure: str,
     *,
     only_if_unclaimed: bool = True,
 ) -> dict | None:
-    """Write the one receipt that tells a user no answer to their move is coming.
+    """Write the one failure answer that tells a user no answer to their move is
+    coming.
 
     This is the only harness writer of `failure`, so a user meets every giving-up
     boundary — the Worker's rate limiter, a dispatch that threw, a turn this
@@ -351,25 +352,25 @@ def write_failure_receipt(
     the writer resolves that from the same reading either way, so naming it here would
     be a second answer to a question the writer already answers. It would also be the
     wrong one on a repeat: the Worker retries the same request, and once the first
-    receipt has settled the move, nothing outside the log can say where its reply went.
+    failure answer has settled the move, nothing outside the log can say where its reply went.
     The durable `attempt` is what makes that repeat idempotent, and the writer consults
     it before the address.
 
     `only_if_unclaimed` names who is asking. A boundary that gave up before any turn
     took the move must not answer for the turn that did, so it leaves a picked-up move
     alone. The turn that took it is the one writer for which the pickup is its own, and
-    it says so, because otherwise a turn that ends without an answer can be receipted
-    by nobody at all.
+    it says so, because otherwise a turn that ends without an answer can be given a
+    failure answer by nobody at all.
     """
 
     def unclaimed(page: PageTransaction) -> bool:
-        return not pickup_receipts(page.events, phase=None, input_id=responds)
+        return not select_pickups(page.events, phase=None, input_id=responds)
 
     accepted = fail_answer(
         page_dir,
         responds,
         failure,
-        FAILURE_RECEIPTS[failure],
+        FAILURE_ANSWERS[failure],
         attempt=agent_attempt(responds),
         identity={"agent": WEBSITE_AGENT, "session": WEBSITE_AGENT_SESSION},
         fence=unclaimed if only_if_unclaimed else None,
@@ -385,7 +386,7 @@ def write_failure_receipt(
     return accepted
 
 
-def receipt_unanswered(
+def fail_unanswered(
     page_dir: Path,
     session_id: str,
     started_with: list[dict],
@@ -400,7 +401,7 @@ def receipt_unanswered(
     moves, and this passes over them. What is left is every other way a turn
     can end — failed, interrupted, or completed without writing an answer — where
     the page would otherwise show a move picked up by a turn that is gone, with no
-    answer and nothing to redeliver it. The receipt claims no more than the absence
+    answer and nothing to redeliver it. The failure answer claims no more than the absence
     of an answer, because that is all this observed.
 
     The moves are the ones the thread's turns picked up, which include any the
@@ -410,10 +411,10 @@ def receipt_unanswered(
     lock keeps the next from starting until this returns, so every such pickup
     belongs to a turn that has ended. An acknowledgement cut short between accepting a
     hook's offer and writing its pickup leaves that pickup to
-    `recover_codex_receipt`, so the recovery runs first, as the terminal Codex
+    `recover_codex_acks`, so the recovery runs first, as the terminal Codex
     adapter runs it before each offer.
     """
-    while recover_codex_receipt(session_id):
+    while recover_codex_acks(session_id):
         pass
     with PageTransaction(page_dir) as page:
         obligations = read_work(page_dir, page.events).obligations
@@ -429,10 +430,10 @@ def receipt_unanswered(
     settled = outstanding = 0
     fault: Exception | None = None
     for target in targets:
-        # Each move is owed its own receipt, so one that cannot be written leaves
+        # Each move is owed its own failure answer, so one that cannot be written leaves
         # the rest still to try. Its fault belongs to whoever sees it raised.
         try:
-            receipt = write_failure_receipt(
+            answer = write_failure_answer(
                 Path(target["page"]),
                 target["responds"],
                 CONTAINER_FAILURE,
@@ -442,9 +443,9 @@ def receipt_unanswered(
             fault = fault or error
             outstanding += 1
             continue
-        settled += receipt is not None
+        settled += answer is not None
     # A turn that answered everything it was given owes no record of how far its
-    # receipts got.
+    # failure answers got.
     if settled or fault is not None:
         record("turn_failure_reported", settled=settled, outstanding=outstanding)
     if fault is not None:
@@ -480,7 +481,7 @@ def next_unaccepted_agent_event(
     condition in front of a reading that does not need one: obligations and workflows
     come out of the log either way. The refusing belongs at the door, and the door
     already holds it — `attach` reaches `pending_agent_inputs`, which raises on such a
-    page — so a start there throws to a caller that receipts the move. Held here
+    page — so a start there throws to a caller that writes the move's failure answer. Held here
     instead, the refusal would come before any move was named, which is the one shape
     that answers none of them: a turn whose own work left the page unopenable faults
     while closing, and the ending that has to tell its user so cannot get as far as
@@ -503,7 +504,7 @@ class AgentHarness(Protocol):
 
     def attach(self, page_dir: Path, event_id: str) -> str | None: ...
 
-    def failure_receipt(
+    def failure_answer(
         self, page_dir: Path, event_id: str, failure: str
     ) -> dict | None: ...
 
@@ -528,7 +529,7 @@ TokenUsage = TypedDict(  # noqa: UP013
 
 
 class HostedTurn:
-    """One delivery's hosted turn, from the start that made it to its receipt.
+    """One delivery's hosted turn, from the start that made it to its accounting.
 
     The turn exists because `turn/start` answered with it, so the follower knows
     which turn is its own before reading a notification. `thread/start` and
@@ -541,7 +542,7 @@ class HostedTurn:
     silence past `STREAM_SILENCE`, and any fault in this code are endings as well,
     and this host closes those by interrupting the provider turn, so a turn the
     page has stopped watching is not left running. Every ending closes the turn on
-    the page and writes a receipt for any move the turn was carrying that still has
+    the page and writes a failure answer for any move the turn was carrying that still has
     no answer.
 
     Boundary readings also enter the page's private diagnostic log, content-free.
@@ -730,7 +731,7 @@ class HostedTurn:
         }
 
     def commit(self, terminal: dict) -> None:
-        """Account for the turn on the page: its claim, and a receipt for each move
+        """Account for the turn on the page: its claim, and a failure answer for each move
         it leaves unanswered.
 
         Under the harness's lock, because a turn ending and a turn starting read and
@@ -738,7 +739,7 @@ class HostedTurn:
         first left. The record goes out before it, so that what it carries is how
         the turn ended rather than how accounting for it went. Closing the turn
         re-reads the page, which the turn's own work may have left unopenable, and
-        the user is owed the receipts whether or not it does, so they run from the
+        the user is owed the failure answers whether or not it does, so they run from the
         `finally`.
         """
         self.record(
@@ -754,10 +755,10 @@ class HostedTurn:
                     self.page_dir, self.session_id, terminal, expected=self.epoch()
                 )
             finally:
-                self._receipt_unanswered()
+                self._fail_unanswered()
 
-    def _receipt_unanswered(self) -> None:
-        receipt_unanswered(
+    def _fail_unanswered(self) -> None:
+        fail_unanswered(
             self.page_dir,
             self.session_id,
             delivery_owed_updates(read_delivery(self.delivery_id)),
@@ -857,9 +858,9 @@ class WebsiteCodexHarness:
 
     def close(self) -> None:
         """Stop the App Server and release this harness's listening proof, and return
-        once each turn it followed has ended. A turn the stop cuts off receipts its
-        move as it ends, and the server's stop publishes the page only after this
-        returns (`close_on_signal`), so the receipt reaches the page store."""
+        once each turn it followed has ended. A turn the stop cuts off writes its
+        move's failure answer as it ends, and the server's stop publishes the page only
+        after this returns (`close_on_signal`), so the answer reaches the page store."""
         self.stop_event.set()
         with self.lock:
             for lease in self.waiter_leases.values():
@@ -954,14 +955,14 @@ class WebsiteCodexHarness:
                 self.followers.discard(threading.current_thread())
 
     def _continue_page(self, page_dir: Path, excluding: tuple[str, ...]) -> None:
-        """Start the page's next unanswered move, receipting each start that cannot.
+        """Start the page's next unanswered move, failing each start that cannot.
 
         This is `next_unaccepted_agent_event`'s only caller and it runs once per turn
         ending, so a move still outstanding when it returns has no delivery holding
         it, no dispatch behind it and no later scan coming: the page reads
         `listening` against that move until its user sends another one. A start
         that throws therefore cannot be the end of the chain. Its move gets the
-        `startup_failed` receipt — nobody else can write one, because the user's
+        `startup_failed` failure answer — nobody else can write one, because the user's
         request for it was answered `started` on the turn that was already running,
         which ended the Worker's dispatch — and the scan runs again for the next
         move. A candidate that settled before attachment also leaves no handoff,
@@ -987,11 +988,9 @@ class WebsiteCodexHarness:
                 # is owed does not depend on which one: this is the top of a daemon
                 # thread, and anything not caught here is a traceback on stdout and a
                 # page that waits forever.
-                accepted = self.failure_receipt(
-                    page_dir, continuation, "startup_failed"
-                )
+                accepted = self.failure_answer(page_dir, continuation, "startup_failed")
                 log_agent(
-                    "container_continuation_receipted",
+                    "container_continuation_failure_answered",
                     eventId=continuation,
                     settled=accepted is not None,
                 )
@@ -1257,7 +1256,7 @@ class WebsiteCodexHarness:
             # No turn runs on the thread now, so the moves its earlier turns took
             # and left unanswered have no turn coming for them, whether the last
             # one ended just now or while no follower watched it.
-            receipt_unanswered(
+            fail_unanswered(
                 page_dir, thread_id, [], partial(log_agent, eventId=event_id)
             )
             close_session_turn(thread_id)
@@ -1349,17 +1348,18 @@ class WebsiteCodexHarness:
             )
         return attached
 
-    def failure_receipt(
+    def failure_answer(
         self, page_dir: Path, event_id: str, failure: str
     ) -> dict | None:
-        """Receipt a move the Worker could not hand to an agent at all.
+        """Write the failure answer for a move the Worker could not hand to an agent at
+        all.
 
         The lock is what keeps this from racing a turn that is starting: attachment
         holds it too, so whichever arrives second reads a page the first has already
         changed.
         """
         with self.lock:
-            return write_failure_receipt(page_dir, event_id, failure)
+            return write_failure_answer(page_dir, event_id, failure)
 
 
 # One published page as the router reads it: its URL root ("" for the site root) and
@@ -1553,7 +1553,7 @@ class WebsitePageEndpoint(PageEndpoint):
     def _fail_agent(self) -> Response:
         assert self.agent_harness is not None
         try:
-            accepted = self.agent_harness.failure_receipt(
+            accepted = self.agent_harness.failure_answer(
                 self.page_dir, self.posted["event"], self.posted["failure"]
             )
         except Refused as error:

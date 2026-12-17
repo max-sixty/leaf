@@ -3,7 +3,7 @@
    Python says where every obligation record and every update's delivery (its
    workflow) stands, in one vocabulary (`standing.py`): whose move it is (`next_actor`),
    `state` (waiting, running, stalled, later, on_hold, done), the `reason` a state leaves out, and on an
-   update whether a turn has taken it in (`seen`). It names the record that speaks for
+   update whether a turn has taken it in (`taken_in`). It names the record that speaks for
    each thread (`attention`), the workflow each update's record stands by (`workflow`),
    which thread each workflow stands in (`thread`) and the workflows strongest first
    (`served_workflows`). The application publisher adds the unresolved local send after
@@ -86,7 +86,7 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
   if (state === "running")
     return reason === "terminal" ? leafSays(REASON_WORDS.terminal) : agentSays("On it");
   if (reason === "handed_back") return NOT_ANSWERED;
-  return workflow.seen
+  return workflow.taken_in
     ? leafSays("Delivered")
     : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
 };
@@ -135,7 +135,7 @@ export const progressFace = (workflow: Workflow | null | undefined) =>
     ? null
     : workflow.state === "running"
       ? "working"
-      : workflow.state === "waiting" && workflow.seen
+      : workflow.state === "waiting" && workflow.taken_in
         ? "delivered"
         : null;
 

@@ -9,7 +9,7 @@ PAGE is a page directory, or any directory holding a page's `events.jsonl` and
 `observations.jsonl`, as a journey's evidence directory does. The records it reads:
 
 - the page's log and diagnostics (`leaf.log.interaction_log.read_interactions`): each
-  message and the agent's words, pickups and receipts, and the records Leaf's hooks
+  message and the agent's words, pickups and acks, and the records Leaf's hooks
   and commands leave: `follower`, as the session's pages follower first reads the page
   (`leaf.commands.hooks.cmd_pages`), so a message that got no line fork shows whether one ran;
   `fork_asked`, as Leaf gave a line fork its question; `fork_outcome`, what came of it
@@ -73,7 +73,7 @@ DIAGNOSTICS = (
     "reply_visible",
 )
 # Events no step of a message's story turns on.
-QUIET = {"seen", "read", "reanchor", "receipt"}
+QUIET = {"seen", "read", "reanchor", "ack"}
 # How long after a message `--message` reads where nothing answered it.
 UNANSWERED_WINDOW = timedelta(minutes=10)
 # A shell command that runs `leaf`, anywhere in it, as `hooks/claude-code.ts` finds one.

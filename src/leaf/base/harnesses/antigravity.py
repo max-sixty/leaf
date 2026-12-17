@@ -115,7 +115,7 @@ class AntigravityHarness(EnvironmentHarness):
         "ANTIGRAVITY_AGENTAPI_EXE",
         "ANTIGRAVITY_APP_DATA_DIR",
     )
-    delivery_receipt = "on_return"
+    delivery_ack = "on_return"
     # Measured at agy 1.5.11: a 50,000-byte PreInvocation systemMessage was
     # truncated by 1,160 bytes at Antigravity's 48 KiB step cap (wrapper included).
     hook_context_bytes = 48_000

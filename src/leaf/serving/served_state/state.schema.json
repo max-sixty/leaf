@@ -157,11 +157,11 @@
           ]
         },
         "cursor": {
-          "description": "The acknowledgement cursor, the greatest `through` a `receipt` in the log holds: the updates through it reached their durable consumer.",
+          "description": "The acknowledgement cursor, the greatest `through` an `ack` in the log holds: the updates through it reached their durable consumer.",
           "type": "integer"
         },
-        "pending": {
-          "description": "How many of the user's events past the cursor the agent hasn't taken in.",
+        "user_unacknowledged": {
+          "description": "How many of the user's events past the cursor the agent hasn't acknowledged.",
           "type": "integer"
         },
         "agent": {
@@ -284,7 +284,7 @@
         "session_alive",
         "live_turn",
         "cursor",
-        "pending",
+        "user_unacknowledged",
         "agent",
         "claim_session",
         "session_name",
@@ -436,15 +436,15 @@
           "anyOf": [{ "$ref": "#/$defs/WorkKind" }, { "type": "null" }]
         },
         "counts": {
-          "description": "The answers the agent owes, each counted once: as `unseen` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
+          "description": "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
           "type": "object",
           "properties": {
             "running": { "type": "integer" },
             "waiting": { "type": "integer" },
             "stalled": { "type": "integer" },
-            "unseen": { "type": "integer" }
+            "undelivered": { "type": "integer" }
           },
-          "required": ["running", "waiting", "stalled", "unseen"],
+          "required": ["running", "waiting", "stalled", "undelivered"],
           "additionalProperties": false
         },
         "ts": { "type": ["string", "null"] },
@@ -515,8 +515,8 @@
         },
         "state": { "$ref": "#/$defs/WorkflowState" },
         "reason": { "$ref": "#/$defs/WorkReason" },
-        "seen": {
-          "description": "Whether a turn of the agent's has taken it in: a harness opened it into one, or the agent started or began answering it.",
+        "taken_in": {
+          "description": "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
           "type": "boolean"
         },
         "ts": { "type": ["string", "null"] },
@@ -582,7 +582,7 @@
         "obligation",
         "state",
         "reason",
-        "seen",
+        "taken_in",
         "ts",
         "delivery_seq",
         "delivery_session",
@@ -1142,7 +1142,7 @@
           "description": "Whether the answer its source takes stands on it (`standing.answered`): the user's own answer to a question, or the reply to an update, and not an end the agent recorded.",
           "type": "boolean"
         },
-        "seen": {
+        "taken_in": {
           "description": "On an update: whether a turn of the agent's has taken it in.",
           "type": "boolean"
         },
@@ -1232,7 +1232,7 @@
               ]
             }
           },
-          "required": ["seen", "workflow"]
+          "required": ["taken_in", "workflow"]
         },
         {
           "properties": {

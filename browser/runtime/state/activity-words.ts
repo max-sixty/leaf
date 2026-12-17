@@ -75,7 +75,7 @@ const COUNT_PHRASES = {
   running: "being worked on",
   waiting: "owed",
   stalled: "held up",
-  unseen: "owed on updates awaiting delivery",
+  undelivered: "owed on updates awaiting delivery",
 };
 const phrased = (counts: Activity["counts"], kinds: (keyof typeof COUNT_PHRASES)[]) =>
   kinds
@@ -110,7 +110,7 @@ export function activityFacts(
     ),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: Object.freeze(phrased(counts, ["unseen"])),
+    waiting: Object.freeze(phrased(counts, ["undelivered"])),
     owed: Object.freeze(phrased(counts, ["running", "waiting", "stalled"])),
   });
 }

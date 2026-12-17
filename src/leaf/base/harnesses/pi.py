@@ -39,7 +39,7 @@ class PiHarness(EnvironmentHarness):
     default_agent = "Pi"
     session_variables = ("PI_SESSION_ID",)
     identity_variables = (*session_variables, "LEAF_PI_PID")
-    delivery_receipt = "on_return"
+    delivery_ack = "on_return"
     # The extension adds a hook's whole context to the session as text, at any
     # size, so `hook_context_bytes` stays None.
     inference = "pi-completion"

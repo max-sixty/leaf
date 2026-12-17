@@ -18,14 +18,14 @@ from leaf.base.sessions import hooks_ran
 # How a harness confirms hook-delivered input into a turn:
 # - `none`: hooks do not carry page input (the base default and embedded hosts).
 # - `on_return`: the hook's return commits context to the session, so the hook
-#   records pickup and receipt immediately.
+#   records pickup and ack immediately.
 # - `transcript`: the harness may still drop hook context (for example, Escape
 #   before hooks finish), so the hook records an opened pickup and later hooks
-#   confirm receipt from the harness's transcript (`entered_context`).
+#   record the ack from the harness's transcript (`entered_context`).
 # - `record`: hooks offer from the detached adapter's shared delivery record and
 #   the agent confirms deliveries via `leaf delivery read` (for pointers) or
 #   `leaf delivery ack`.
-DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
+DeliveryAck = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
 # `timeout` (`hooks/codex.json`, `hooks.json`) and the bound Pi's extension and
@@ -53,8 +53,8 @@ class Harness:
 
     What differs between harnesses is how a page's input reaches the session:
 
-    - `delivery_receipt` (fixed per class): how hooks hand input into a turn and
-      confirm receipt (`none`, `on_return`, `transcript`, or `record`). Also
+    - `delivery_ack` (fixed per class): how hooks hand input into a turn and
+      record its ack (`none`, `on_return`, `transcript`, or `record`). Also
       selects whether the detached Codex delivery adapter and record apply
       (`"record"`).
     - `watches_between_turns()` (live per session): whether a hook or extension
@@ -71,8 +71,8 @@ class Harness:
     agent: str
 
     name: ClassVar[str]
-    # How a hook confirms input it hands into a turn (`DeliveryReceipt`).
-    delivery_receipt: ClassVar[DeliveryReceipt] = "none"
+    # How a hook confirms input it hands into a turn (`DeliveryAck`).
+    delivery_ack: ClassVar[DeliveryAck] = "none"
     # The most UTF-8 bytes of hook context the harness shows the model whole, or
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
@@ -134,13 +134,13 @@ class Harness:
 
     def hooks_carry(self) -> bool:
         """Whether this harness's hooks directly carry and confirm page input
-        (`delivery_receipt` is `"on_return"` or `"transcript"`) and a hook has
+        (`delivery_ack` is `"on_return"` or `"transcript"`) and a hook has
         run in this instance.
 
         This is capability evidence for hook transport and turn activity, not
         proof that a future hook will succeed. Explicit waits deliver directly.
         """
-        return self.delivery_receipt in {"on_return", "transcript"} and hooks_ran(
+        return self.delivery_ack in {"on_return", "transcript"} and hooks_ran(
             self.session
         )
 
@@ -219,7 +219,7 @@ class Harness:
     def entered_context(self, payload: dict, marker: str) -> list[str]:
         """The contexts this session's hooks handed over, of those holding
         `marker`, that the harness's own record, named in hook `payload`, shows
-        in the model's context. Only a harness with `delivery_receipt == "transcript"`
+        in the model's context. Only a harness with `delivery_ack == "transcript"`
         is asked, and the asker reads its inputs out of each
         (`delivery.confirm_entered`)."""
         return []

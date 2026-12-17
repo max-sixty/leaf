@@ -31,7 +31,7 @@
  * there, as an Escape leaves it, starts the watch with the Interrupt payload:
  * it closes the turn, and wakes for input that never entered the stopped turn,
  * including a held notification Escape cleared before `turn_end`. Input the run
- * received has a completed receipt cursor, so Escape is not undone by that input.
+ * received has a completed ack cursor, so Escape is not undone by that input.
  *
  * The session's shell-tool commands find the launcher on PATH,
  * and Pi's process as LEAF_PI_PID, which is the session's lifetime. While the
@@ -336,7 +336,7 @@ export default function leaf(pi: ExtensionAPI) {
 
   function wake(woke: string) {
     if (!woke.trim()) return;
-    // A notification can be queued or cleared by Pi. Receipt belongs only to
+    // A notification can be queued or cleared by Pi. The ack belongs only to
     // accepted message finalization or a live turn boundary Pi persists.
     handOff = true;
     if (running) return;
@@ -409,7 +409,7 @@ export default function leaf(pi: ExtensionAPI) {
   });
 
   async function takeInput(ctx: ExtensionContext): Promise<string | undefined> {
-    // Cancelled boundaries cannot receive held input. A receipt started while
+    // Cancelled boundaries cannot receive held input. An ack started while
     // live is committed by Pi even if cancellation arrives during the hook.
     if (!handOff || ctx.signal?.aborted) return undefined;
     handOff = false;
@@ -474,7 +474,7 @@ export default function leaf(pi: ExtensionAPI) {
     const interrupted = running && !settledByStop;
     running = false;
     // The queued handoff is gone. The new watch finds input this run never
-    // received; its receipt cursor keeps handed input for the next prompt.
+    // received; its ack cursor keeps handed input for the next prompt.
     handOff = false;
     follow();
     await ensureWatch(interrupted);

@@ -23,7 +23,7 @@ ACTIVITY_FIELDS = frozenset(
         Path(__file__).parents[1] / "serving" / "served_state" / "state.schema.json"
     )["$defs"]["LivePage"]["properties"]["activity"]["required"]
 )
-COUNT_FIELDS = frozenset({"running", "waiting", "stalled", "unseen"})
+COUNT_FIELDS = frozenset({"running", "waiting", "stalled", "undelivered"})
 
 
 def compact_activity(activity: dict) -> dict:
@@ -123,7 +123,7 @@ ROW = Record(
             }
         ),
     ),
-    since=74,
+    since=75,
 )
 
 

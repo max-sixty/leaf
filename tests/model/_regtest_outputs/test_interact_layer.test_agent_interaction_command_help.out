@@ -18,13 +18,13 @@ Usage: leaf delivery read [OPTIONS] DELIVERY_ID
 
   Print DELIVERY_ID, or one part of a large one.
 
-  Follow each part's `next` command. Reading the last part confirms receipt,
+  Follow each part's `next` command. Reading the last part acknowledges it,
   unless `--no-ack` is given or the delivery's `acknowledge` names its own
   command, as `leaf wait`'s does.
 
 Options:
   --part INTEGER RANGE  this numbered part of a large delivery  [x>=1]
-  --no-ack              print without confirming receipt (for read-only
+  --no-ack              print without acknowledging it (for read-only
                         inspection)
   --help                Show this message and exit.
 
@@ -86,9 +86,9 @@ Usage: leaf page release [OPTIONS] PAGE
   Drop this session's claim on PAGE, leaving the page's files in place.
 
   Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
-  readable page, notes any unread updates, owed answers, or open to-dos left
-  behind. A session server stops once no session holds its page; a persistent
-  one keeps running. Refuses while another session holds PAGE.
+  readable page, notes any unacknowledged events, owed answers, or open to-dos
+  left behind. A session server stops once no session holds its page; a
+  persistent one keeps running. Refuses while another session holds PAGE.
 
 Options:
   --help  Show this message and exit.

@@ -1030,7 +1030,7 @@ def release(page_dir: Path) -> dict:
     """Drop this session's claim on PAGE, leaving the page's files in place.
 
     Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
-    readable page, notes any unread updates, owed answers, or open to-dos left
+    readable page, notes any unacknowledged events, owed answers, or open to-dos left
     behind. A session server stops once no session holds its page; a persistent
     one keeps running. Refuses while another session holds PAGE.
     """
@@ -1042,11 +1042,11 @@ def release(page_dir: Path) -> dict:
 @cli.group(short_help="Read a delivery by its id, or confirm one explicitly.")
 def delivery() -> None:
     """Read a delivery that Leaf names by its id instead of printing it, as a
-    `<leaf-delivery>` pointer, or confirm one whose `receipt` is `required`.
+    `<leaf-delivery>` pointer, or acknowledge one whose `ack` is `required`.
 
     Run `leaf delivery read <id>` and follow each part's `next` command; reading
-    the single or final part confirms receipt automatically (`receipt: "confirmed"`).
-    Pass `--no-ack` for read-only inspection. Confirming a delivery marks its
+    the single or final part acknowledges it automatically (`ack: "confirmed"`).
+    Pass `--no-ack` for read-only inspection. Acknowledging a delivery marks its
     updates Delivered for the user."""
 
 
@@ -1061,12 +1061,12 @@ def delivery() -> None:
 @click.option(
     "--no-ack",
     is_flag=True,
-    help="print without confirming receipt (for read-only inspection)",
+    help="print without acknowledging it (for read-only inspection)",
 )
 def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
     """Print DELIVERY_ID, or one part of a large one.
 
-    Follow each part's `next` command. Reading the last part confirms receipt,
+    Follow each part's `next` command. Reading the last part acknowledges it,
     unless `--no-ack` is given or the delivery's `acknowledge` names its own
     command, as `leaf wait`'s does."""
     from leaf.commands.delivery_ack import cmd_delivery_read
@@ -1074,7 +1074,7 @@ def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
     return cmd_delivery_read(delivery_id, part=part, no_ack=no_ack)
 
 
-@delivery.command("ack", short_help="Confirm receipt of a delivery explicitly.")
+@delivery.command("ack", short_help="Acknowledge a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 def delivery_ack(delivery_id: str) -> dict:
     """Confirm that every part of DELIVERY_ID is in your context, so its updates

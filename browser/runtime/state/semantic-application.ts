@@ -957,7 +957,7 @@ export function createSemanticApplication({
         obligation: null,
         state: "waiting",
         reason: null,
-        seen: false,
+        taken_in: false,
         ts: turn.ts ?? null,
         detail: null,
         detail_seq: null,

@@ -58,16 +58,16 @@ the thread shows until the session's own words replace it. It goes in only while
 round still awaits it (`_awaits_line`): while the thread's waiting turns are the ones
 its line fork was asked about and the agent has said nothing in the thread since the
 oldest of them. Leaf asks this under the page's lock as it appends the line
-(`thread.Receipt`'s `fence`), so a line never lands after the session's own words in
+(`thread.OwedOnly`'s `fence`), so a line never lands after the session's own words in
 its thread or speaks for a round a later turn joined. A line that fails it drops, and
 the page's diagnostics say so.
 
 While the line stands, the waiting messages before it read On it, as they do before
 any progress message of the agent's (`work_state.lined`, which `activity` reads
 as a waiting update `running`, so every surface showing whether the agent is at work
-agrees), as the user chose. That word is all the line changes: as a receipt's progress
-it takes nothing in hand (`thread.Receipt`), so every reader that ages, nudges or holds
-a turn reads the message's delivery. A start would read as the session's turn, renewing
+agrees), as the user chose. That word is all the line changes: as an `OwedOnly`
+writer's progress it takes nothing in hand (`thread.OwedOnly`), so every reader that
+ages, nudges or holds a turn reads the message's delivery. A start would read as the session's turn, renewing
 it after an interrupt and holding the message as started before the session had taken
 it in, which would hide it from the nudge.
 
@@ -122,8 +122,8 @@ from pathlib import Path
 
 from leaf.agents import summary_fork
 from leaf.agents.carrier import WORDS, light_fork, read_answer, run_facts
-from leaf.agents.delivery import ReceiptRefused, batch_data, current_responses
-from leaf.agents.thread import Receipt, post_reply
+from leaf.agents.delivery import DeliveryRefused, batch_data, current_responses
+from leaf.agents.thread import OwedOnly, post_reply
 from leaf.base.findings import Rejected
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
@@ -443,14 +443,14 @@ def _line(session_id: str, basis: dict, text: str) -> dict:
                 Path(basis["page"]),
                 {"responds": owed},
                 text,
-                settlement=Receipt(fence=lambda page: _awaits_line(page, basis)),
+                settlement=OwedOnly(fence=lambda page: _awaits_line(page, basis)),
                 claimed_session=session_id,
                 ephemeral=True,
             )
             if owed is not None
             else None
         )
-    except (FileNotFoundError, ReceiptRefused) as error:
+    except (FileNotFoundError, DeliveryRefused) as error:
         return {"outcome": "dropped", "why": str(error), "text": text}
     except (Rejected, Refused) as error:
         why = f"the message was refused: {error}"

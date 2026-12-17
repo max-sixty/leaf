@@ -697,7 +697,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
         workflow["input"],
         workflow["subject"],
         workflow["state"],
-        workflow["seen"],
+        workflow["taken_in"],
     ) == (moved["id"], {"kind": "widget", "id": "feeder-board"}, "waiting", False)
     assert workflow["obligation"] is None
     assert owed_answers(page_dir) == []
@@ -762,7 +762,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
     assert (
         workflow["input"],
         workflow["state"],
-        workflow["seen"],
+        workflow["taken_in"],
         workflow["obligation"],
     ) == (later["id"], "waiting", False, None)
     assert attention is None
@@ -839,14 +839,14 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
     thread; a thread move that owes nothing serves none, so how far it got never
     stands in for the owed reply's."""
 
-    def workflow(id, seq, state, reason=None, *, seen=False, obligation=None):
+    def workflow(id, seq, state, reason=None, *, taken_in=False, obligation=None):
         return {
             "id": id,
             "input": id,
             "seq": seq,
             "state": state,
             "reason": reason,
-            "seen": seen,
+            "taken_in": taken_in,
             "obligation": obligation,
         }
 
@@ -858,14 +858,14 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
     cases = [
         (
             [
-                workflow("older", 1, "running", seen=True, obligation=serves),
+                workflow("older", 1, "running", taken_in=True, obligation=serves),
                 workflow("newer", 2, "waiting", obligation=serves),
             ],
             ("older", "running", None, True),
         ),
         (
             [
-                workflow("older", 1, "waiting", seen=True, obligation=serves),
+                workflow("older", 1, "waiting", taken_in=True, obligation=serves),
                 workflow("newer", 2, "waiting", obligation=serves),
             ],
             ("older", "waiting", None, True),
@@ -873,7 +873,7 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
         (
             [
                 workflow("newer", 1, "waiting", obligation=serves),
-                workflow("card-move", 2, "running", seen=True),
+                workflow("card-move", 2, "running", taken_in=True),
             ],
             ("newer", "waiting", None, False),
         ),
@@ -884,7 +884,7 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
             record["workflow"],
             record["state"],
             record["reason"],
-            record["seen"],
+            record["taken_in"],
         ) == expected
     todo = {
         "id": "t1",
@@ -901,10 +901,10 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
 def test_served_workflows_list_the_strongest_first():
     """Every surface that shows one workflow of several shows the first, so the served
     order is the one comparator: a move handed back to the user, then where it stands
-    (work under way, then stopped, then waiting, a seen one ahead of an unseen one),
+    (work under way, then stopped, then waiting, one a turn has taken in ahead of one it hasn't),
     then the newer input."""
 
-    def workflow(id, seq, state, reason=None, *, seen=True, obligation=None):
+    def workflow(id, seq, state, reason=None, *, taken_in=True, obligation=None):
         return {
             "id": id,
             "input": id,
@@ -912,7 +912,7 @@ def test_served_workflows_list_the_strongest_first():
             "subject": {"kind": "thread", "id": "root"},
             "state": state,
             "reason": reason,
-            "seen": seen,
+            "taken_in": taken_in,
             "obligation": obligation,
         }
 
@@ -945,7 +945,7 @@ def test_served_workflows_list_the_strongest_first():
         (
             [
                 workflow("opened", 1, "waiting"),
-                workflow("sent", 2, "waiting", seen=False),
+                workflow("sent", 2, "waiting", taken_in=False),
             ],
             ["opened", "sent"],
         ),
@@ -981,7 +981,9 @@ def test_a_weaker_old_receipt_does_not_duplicate_a_thread_claim(page_dir):
     )
 
     interactions = page_state(page_dir)["workflows"]
-    assert [(item["input"], item["state"], item["seen"]) for item in interactions] == [
+    assert [
+        (item["input"], item["state"], item["taken_in"]) for item in interactions
+    ] == [
         ("c1", "running", True),
         ("c2", "waiting", False),
     ]
@@ -1019,7 +1021,7 @@ def test_pickup_from_an_older_turn_reads_blocked_quiet(claimed, capsys):
     assert claim_record["turn"] != old["turn"]
 
     [workflow] = page_state(claimed)["workflows"]
-    assert (workflow["state"], workflow["reason"], workflow["seen"]) == (
+    assert (workflow["state"], workflow["reason"], workflow["taken_in"]) == (
         "stalled",
         "quiet",
         True,

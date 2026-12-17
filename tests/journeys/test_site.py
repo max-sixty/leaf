@@ -667,8 +667,8 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
                 for seeded in read_event_lines(seed)
             ), f"{seed.name} is not in the published log"
             # The seed is history, so the page acknowledges all of it.
-            receipt = next(event for event in events if event["kind"] == "receipt")
-            assert acknowledged(events) == receipt["seq"] - 1
+            ack = next(event for event in events if event["kind"] == "ack")
+            assert acknowledged(events) == ack["seq"] - 1
         else:
             assert acknowledged(events) == 0
         # A bound file is a data source under its binding's id, beside the sources

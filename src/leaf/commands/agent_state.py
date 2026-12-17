@@ -202,9 +202,9 @@ def _base_state(
             "error": source_error,
         },
         **presence_reading,
-        # The watcher's number where `pending` is the user's: everything a
-        # wait would still print, workers' reports included.
-        "unacked": len(unacknowledged(events, presence_reading["cursor"])),
+        # The watcher's number where `user_unacknowledged` is the user's: everything
+        # a wait would still print, workers' reports included.
+        "unacknowledged": len(unacknowledged(events, presence_reading["cursor"])),
         # The last physical log record folded into this transaction-consistent
         # snapshot. This is the continuation boundary for `page events --after`, not
         # the watcher's acknowledgement cursor above.
@@ -514,7 +514,7 @@ def page_state(
                 "status",
                 "listening",
                 "cursor",
-                "pending",
+                "user_unacknowledged",
                 "agent",
                 "session_alive",
                 "claim_session",

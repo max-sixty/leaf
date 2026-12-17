@@ -246,7 +246,7 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
         assert delivery_model.reminded(page.events, {comment["id"]}, sid) is True
         assert (
             len(
-                delivery_model.pickup_receipts(
+                delivery_model.select_pickups(
                     page.events, phase="opened", input_id=comment["id"]
                 )
             )
@@ -288,7 +288,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     hook_transport.pick_up_acknowledged(sid, plans)
     with PageTransaction(page_dir) as page:
         assert (
-            delivery_model.pickup_receipts(
+            delivery_model.select_pickups(
                 page.events, phase="opened", input_id=queued_comment["id"]
             )
             == []
@@ -319,7 +319,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     with PageTransaction(page_dir) as page:
         opened_by_codex = [
             p
-            for p in delivery_model.pickup_receipts(
+            for p in delivery_model.select_pickups(
                 page.events, phase="opened", input_id=transferred["id"]
             )
             if p["session"] == sid

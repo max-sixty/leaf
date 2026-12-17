@@ -1,5 +1,5 @@
 """What a hosted turn hands on when it ends: the next owed move it reaches, and the
-receipts for moves a continuation could not start."""
+failure answers for moves a continuation could not start."""
 
 import json
 import os
@@ -117,21 +117,21 @@ def test_continuation_reaches_the_next_move_when_the_named_one_settles(
         RuntimeError("Codex App Server did not start a turn: refused"),
         # The connection's own class, which descends from `Exception` alone: a start
         # can fail on the handshake or a dropped socket before it reaches the turn,
-        # and the user is owed the same receipt either way.
+        # and the user is owed the same failure answer either way.
         ConnectionClosedError(None, None),
     ],
     ids=["refused", "disconnected"],
 )
-def test_a_continuation_that_cannot_start_receipts_the_move_it_was_for(
+def test_a_continuation_that_cannot_start_fails_the_move_it_was_for(
     page_dir, monkeypatch, capsys, error
 ):
     """A move that arrived while a turn was running is the container's to answer for.
 
     Its own request was answered `started` on the running turn's thread, so the
-    Worker's dispatch is over and the `startup_failed` receipt it writes when a start
+    Worker's dispatch is over and the `startup_failed` failure answer it writes when a start
     throws cannot reach this one. Nothing scans for the move again either — the scan
     that would find it is the one that just produced it — so a start that throws here
-    leaves the user on a turn that never began unless this writes the receipt.
+    leaves the user on a turn that never began unless this writes the failure answer.
     """
     comment = append_event(
         page_dir,
@@ -146,14 +146,14 @@ def test_a_continuation_that_cannot_start_receipts_the_move_it_was_for(
     monkeypatch.setattr(harness, "attach", attach)
     harness._run_follow_turn(unfollowed_turn(harness, page_dir))
 
-    [receipt] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    assert receipt["responds"] == comment["id"]
-    assert receipt["failure"] == "startup_failed"
-    assert "Send it again to retry" in receipt["text"]
+    [answer] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert answer["responds"] == comment["id"]
+    assert answer["failure"] == "startup_failed"
+    assert "Send it again to retry" in answer["text"]
     [record] = [
         json.loads(line)
         for line in capsys.readouterr().out.splitlines()
-        if json.loads(line)["event"] == "container_continuation_receipted"
+        if json.loads(line)["event"] == "container_continuation_failure_answered"
     ]
     assert (record["eventId"], record["settled"]) == (comment["id"], True)
 
@@ -161,7 +161,7 @@ def test_a_continuation_that_cannot_start_receipts_the_move_it_was_for(
 def test_a_move_queued_behind_one_that_could_not_start_is_reached_too(
     page_dir, monkeypatch
 ):
-    """Receipting a move the container could not start is not the end of the chain.
+    """Failing a move the container could not start is not the end of the chain.
 
     Two messages sent during a turn are two obligations, both answered `started` on
     that turn's thread, and a start that fails gives back every move it carried. The
@@ -185,9 +185,9 @@ def test_a_move_queued_behind_one_that_could_not_start_is_reached_too(
     harness._run_follow_turn(unfollowed_turn(harness, page_dir))
 
     assert attempted == [comment["id"] for comment in comments]
-    receipts = [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    assert [receipt["responds"] for receipt in receipts] == attempted
-    assert {receipt["failure"] for receipt in receipts} == {"startup_failed"}
+    answers = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert [answer["responds"] for answer in answers] == attempted
+    assert {answer["failure"] for answer in answers} == {"startup_failed"}
     assert owed_answers(page_dir) == []
 
 
@@ -235,7 +235,7 @@ def test_an_ending_on_an_unopenable_page_still_answers_every_move(
     faults there — the named fault class that reaches the hand-on. The hand-on has to
     answer for every move on that page, and it can: what it needs is the log, which
     reads fine. Refusing the scan on activation instead put a start-door condition in
-    front of it, and it fired before any move was named, so none was receipted and
+    front of it, and it fired before any move was named, so none was failed and
     the scan's complaint replaced the ending's own fault on the way out.
     """
     comments = [
@@ -260,9 +260,9 @@ def test_an_ending_on_an_unopenable_page_still_answers_every_move(
 
     # The ending's own fault, not the hand-on's complaint about the same page.
     assert raised.value is ending
-    receipts = [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    assert [receipt["responds"] for receipt in receipts] == [
+    answers = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert [answer["responds"] for answer in answers] == [
         comment["id"] for comment in comments
     ]
-    assert {receipt["failure"] for receipt in receipts} == {"startup_failed"}
+    assert {answer["failure"] for answer in answers} == {"startup_failed"}
     assert owed_answers(page_dir) == []

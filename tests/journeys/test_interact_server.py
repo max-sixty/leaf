@@ -729,7 +729,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     await_row(
         lambda row: (
             row["title"] == "Revised unseen"
-            and row["activity"]["counts"]["unseen"] == 1
+            and row["activity"]["counts"]["undelivered"] == 1
         )
     )
     end_work(neighbor)

@@ -388,7 +388,7 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # The user's number, not the watcher's: their own messages the agent
         # hasn't taken in. Reports ride the same cursor but are the agent's debt,
         # so the panel never tells a user that a worker's news is waiting on them.
-        "pending": sum(
+        "user_unacknowledged": sum(
             1 for e in unacknowledged(events, cursor) if e["author"] == "user"
         ),
         # The page's agent, by the name every label naming the agent's side reads
@@ -521,23 +521,22 @@ def presence_reading(page_dir: Path, files: str) -> str:
 
 
 class PageDebt(NamedTuple):
-    """Unfinished work still on a page: unread events, owed answers, and open
-    to-dos, read once so `leaf page close` and `leaf page release` share one
+    """Unfinished work still on a page: events not yet acknowledged, owed answers,
+    and open to-dos, read once so `leaf page close` and `leaf page release` share one
     definition of what a page still owes."""
 
-    pending: int
+    unacknowledged: int
     owed: list[dict]
     todos: list[dict]
     state: dict
 
 
 def page_debt(page_dir: Path, events: list) -> PageDebt:
-    """Unread events, owed answers, and open to-dos standing on `page_dir`."""
+    """Unacknowledged events, owed answers, and open to-dos standing on `page_dir`."""
     work = read_work(page_dir, events)
     state: dict = work.activity_state()
-    pending = len(unacknowledged(events, acknowledged(events)))
     return PageDebt(
-        pending=pending,
+        unacknowledged=len(unacknowledged(events, acknowledged(events))),
         owed=blocking_obligations(state),
         todos=work.durable.log.owed,
         state=state,

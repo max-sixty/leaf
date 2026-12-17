@@ -101,7 +101,7 @@ class _StateReads:
 
 
 class _FailedTurn:
-    """A deployed page whose turn ends with a failure receipt."""
+    """A deployed page whose turn ends with a failure answer."""
 
     def __init__(self, failure: str = "startup_failed"):
         self.failure = failure
@@ -675,7 +675,7 @@ def test_a_turn_that_never_answered_is_reported_before_the_threads_panel():
 
     A hosted turn that publishes nothing and replies nothing leaves Threads with no
     reply to draw, so the panel reading is a symptom. The complaint has to carry the
-    revision the page reached, the activity it stood under, and the receipts it
+    revision the page reached, the activity it stood under, and the failure answers it
     collected, because that reading is the only account of why the turn stopped.
     """
     stalled = journey.TurnReading(
@@ -925,7 +925,7 @@ def test_the_deploy_gate_reads_a_durable_harness_failure(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    reply = harness.failure_receipt(page_dir, comment["id"], "startup_failed")
+    reply = harness.failure_answer(page_dir, comment["id"], "startup_failed")
     replies = [event for event in read_events(page_dir) if event["kind"] == "reply"]
     assert reply is not None
     assert [event["id"] for event in replies] == [reply["id"]]
@@ -938,7 +938,7 @@ def test_the_deploy_gate_reads_a_durable_harness_failure(page_dir):
 
 
 def test_the_deploy_gate_stops_on_the_first_failure():
-    """Failure receipts are evidence; the verifier sends no second model task."""
+    """Failure answers are evidence; the verifier sends no second model task."""
     context = _FailedTurn()
     session = journey.Session(
         cast(BrowserContext, context),
@@ -961,7 +961,7 @@ def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
     """`failure` decides, so the wording may change and old pages still read right."""
     for text in (
         "deployment verified",
-        *website_server.FAILURE_RECEIPTS.values(),
+        *website_server.FAILURE_ANSWERS.values(),
         # Wordings this adapter has already written into pages that outlive it.
         "I couldn’t generate a reply just now. Please send a new message to try again.",
         "I finished without posting a reply. Please send a new message to try again.",
@@ -977,9 +977,9 @@ def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
         assert journey.deployment_answer([answer], "comment") is answer
         assert not journey.turn_failed([answer])
         for failure in ("startup_failed", "rate_limited"):
-            receipt = {**answer, "failure": failure}
-            assert journey.deployment_answer([receipt], "comment") is None
-            assert journey.turn_failed([receipt])
+            failed = {**answer, "failure": failure}
+            assert journey.deployment_answer([failed], "comment") is None
+            assert journey.turn_failed([failed])
 
 
 def test_startup_line_distinguishes_an_unobserved_state_request():
@@ -1042,7 +1042,7 @@ def test_startup_line_distinguishes_an_unobserved_first_paint():
 def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
     failure,
 ):
-    """A failure receipt ends the wait without spending a live turn's patience."""
+    """A failure answer ends the wait without spending a live turn's patience."""
     comment = {"id": "comment-id"}
     working = {
         "active": {"revision": 1, "url": "revisions/1.html"},

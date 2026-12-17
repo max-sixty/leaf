@@ -380,7 +380,7 @@ def test_an_acknowledged_comment_nobody_answered_holds_the_turn(
     # what was said under it, so the instruction that reaches it has to carry the
     # reading that recovers the exchange.
     assert schema_model.ANSWER_INSTRUCTION in continued(answer)
-    # The receipt recorded the delivery's reference, so the reminder names the
+    # The pickup recorded the delivery's reference, so the reminder names the
     # complete command rather than a placeholder nothing on hand fills.
     assert f"`leaf thread reply {delivered_ref(claimed, asked['id'])}`" in continued(
         answer
@@ -522,7 +522,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     )
     refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)])
     assert refused.exit_code == 1
-    assert "1 event nobody has picked up" in refused.output
+    assert "1 event not acknowledged" in refused.output
     # The claimant's harness names the remedy: Claude Code's hook carries them.
     assert "Leaf's hook puts them in your context" in refused.output
     assert transaction_model.owned_pages("s1") == [claimed.resolve()]
@@ -583,7 +583,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     )
     refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)])
     assert refused.exit_code == 1
-    assert "1 event nobody has picked up" in refused.output
+    assert "1 event not acknowledged" in refused.output
     sessions_model.prompt_turn("s1")
     report = str(events_model.read_events(claimed)[-1]["seq"])
     assert (
@@ -719,7 +719,7 @@ cli_model.cli()
 
     out, err = process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 1, f"{out}{err}"
-    assert "1 event nobody has picked up" in out
+    assert "1 event not acknowledged" in out
     assert service_model.page_claim(page_dir) is not None
 
 
@@ -1218,7 +1218,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
     assert (
         receipt["input"],
         receipt["state"],
-        receipt["seen"],
+        receipt["taken_in"],
         receipt["obligation"],
     ) == (edit["id"], "waiting", False, None)
     assert edited["activity"]["obligations"] == []
@@ -1226,7 +1226,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
         "running": 0,
         "waiting": 0,
         "stalled": 0,
-        "unseen": 0,
+        "undelivered": 0,
     }
     picked = append_command(
         claimed,
@@ -1250,7 +1250,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
         "running": 0,
         "waiting": 0,
         "stalled": 0,
-        "unseen": 1,
+        "undelivered": 1,
     }
 
     delivery = delivery_through(claimed, last_deliverable_seq(claimed))
@@ -1808,7 +1808,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
         "running": 0,
         "waiting": 0,
         "stalled": 0,
-        "unseen": 0,
+        "undelivered": 0,
     }
 
     assert transaction_model.unacknowledged(events_model.read_events(claimed), 0) == []

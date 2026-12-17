@@ -59,7 +59,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     # Leaf's context with it (measured at 2.1.304 with a second prompt hook
     # sleeping 6 s). No hook says the output was taken; the transcript does
     # (`entered_context`).
-    delivery_receipt = "transcript"
+    delivery_ack = "transcript"
     # It writes a larger hook context to a file and hands the turn a 2 KB preview
     # and the path instead: measured at 2.1.283 with ASCII, 9,990 characters
     # arrived whole and 10,010 did not. Which unit it counts is unmeasured, so the
@@ -139,7 +139,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         dropped prompt belongs to a turn that never ran. A typed prompt Escape drops
         goes back to the composer instead (2.1.316). Releases before 2.1.196 send no
         `prompt_id` (found in each npm release's hook input), so their turns are
-        Leaf's, and a resubmitted prompt renews the dropped one's; receipt then stops
+        Leaf's, and a resubmitted prompt renews the dropped one's; the ack then stops
         short of its handover (`delivery.confirm_entered`), which is input again once
         the turn ends.
 

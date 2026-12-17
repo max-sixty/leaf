@@ -66,7 +66,7 @@ test.beforeEach((t) => {
 
 test("working says the agent's own sentence, dated only in the disclosure", () => {
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
-  assert.deepEqual(said({ ...work, counts: { unseen: 1 } }), [
+  assert.deepEqual(said({ ...work, counts: { undelivered: 1 } }), [
     "revising the plan",
     "revising the plan (just now). 1 response owed on updates awaiting delivery.",
   ]);
@@ -139,7 +139,7 @@ test("a step the transport watched names the work and stands beside the agent's 
       ...work,
       observed_kind: "working",
       observed: "in the background",
-      counts: { unseen: 1 },
+      counts: { undelivered: 1 },
     }),
     [
       "revising the plan",
@@ -181,7 +181,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
 
 test("listening says the agent awaits, with input on its way counted after", () => {
   assert.equal(said({ ...LISTENING, detail: "" })[0], "Claude awaits");
-  assert.deepEqual(said({ ...LISTENING, detail: "", counts: { unseen: 1 } }), [
+  assert.deepEqual(said({ ...LISTENING, detail: "", counts: { undelivered: 1 } }), [
     "Claude awaits",
     "Claude awaits. 1 response owed on updates awaiting delivery.",
   ]);
@@ -194,7 +194,7 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
   const quiet = {
     ...QUIET,
     detail: "revising the plan",
-    counts: { unseen: 1 },
+    counts: { undelivered: 1 },
   };
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(20) }), [
     "Last checked in 20m ago",
@@ -394,7 +394,7 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(asks({ ...WORKING, detail: "revising the plan" }), false);
   assert.equal(asks({ ...AWAY, detail: "" }), false);
   assert.equal(asks({ ...LISTENING, detail: "" }), false);
-  assert.equal(asks({ ...LISTENING, detail: "", counts: { unseen: 1 } }), false);
+  assert.equal(asks({ ...LISTENING, detail: "", counts: { undelivered: 1 } }), false);
   assert.equal(asks({ ...QUIET, ts: minutesAgo(20) }), false);
   assert.equal(asks(GONE), false);
   // A server that went away reconnects by itself; a refused key waits on the user.
@@ -512,7 +512,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
     "",
   );
   assert.equal(
-    adds({ ...LISTENING, detail: "", counts: { unseen: 1 } }),
+    adds({ ...LISTENING, detail: "", counts: { undelivered: 1 } }),
     "1 response owed on updates awaiting delivery.",
   );
   assert.equal(
@@ -555,7 +555,7 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
       ...WORKING,
       detail: "",
       observed_kind: "working",
-      counts: { unseen: 3 },
+      counts: { undelivered: 3 },
     }),
     "Working · 3 responses owed on updates awaiting delivery",
   );
@@ -580,7 +580,7 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
   ]);
   assert.equal(row({ ...LISTENING, detail: "" }), "Ready");
   assert.equal(
-    row({ ...LISTENING, detail: "", counts: { unseen: 1 } }),
+    row({ ...LISTENING, detail: "", counts: { undelivered: 1 } }),
     "Ready · 1 response owed on updates awaiting delivery",
   );
   assert.equal(
@@ -600,7 +600,7 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
 test("the facts both seats share count what the agent owes apart from what waits", () => {
   const facts = activityFacts(
     readAtom,
-    state({ counts: { running: 1, waiting: 2, stalled: 1, unseen: 3 } }),
+    state({ counts: { running: 1, waiting: 2, stalled: 1, undelivered: 3 } }),
   );
   assert.deepEqual(facts.waiting, ["3 responses owed on updates awaiting delivery"]);
   assert.deepEqual(facts.owed, [

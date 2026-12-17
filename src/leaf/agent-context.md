@@ -170,23 +170,23 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 Each hook-registered harness (`HOOK_HARNESSES` in `src/leaf/base/harness.py`)
 declares its inline hook budget (`Harness.hook_context_bytes`) and delivery
-receipt rule (`Harness.delivery_receipt`). When a delivery batch is present and
+ack rule (`Harness.delivery_ack`). When a delivery batch is present and
 either the combined hook output exceeds `hook_context_bytes` or `CONFIRM_WITHIN`
 expires, Leaf sends a pointer for `leaf delivery read` instead. Each offer leaves
 a `hook_delivery` observation on its pages with the recipient, the bytes of the
 inline candidate and chosen context, and the reason for a pointer. A partial
-inline offer names the pages omitted. Pickups and receipts establish how far
+inline offer names the pages omitted. Pickups and acks establish how far
 the input reached after the offer.
 `EmbeddedHarness` (`embedded`) carries deliveries directly as App Server
 `leaf_delivery` tool outputs with no hook byte limit (`hook_context_bytes = None`,
-`delivery_receipt = "none"`).
+`delivery_ack = "none"`).
 
-| Harness       | `hook_context_bytes` | `delivery_receipt` | Hook registration      |
-| ------------- | -------------------- | ------------------ | ---------------------- |
-| `claude-code` | `9990`               | `transcript`       | `hooks/claude-code.ts` |
-| `codex`       | `10000`              | `record`           | `hooks/codex.json`     |
-| `pi`          | `none`               | `on_return`        | `hooks/pi.ts`          |
-| `antigravity` | `48000`              | `on_return`        | `hooks.json`           |
+| Harness       | `hook_context_bytes` | `delivery_ack` | Hook registration      |
+| ------------- | -------------------- | -------------- | ---------------------- |
+| `claude-code` | `9990`               | `transcript`   | `hooks/claude-code.ts` |
+| `codex`       | `10000`              | `record`       | `hooks/codex.json`     |
+| `pi`          | `none`               | `on_return`    | `hooks/pi.ts`          |
+| `antigravity` | `48000`              | `on_return`    | `hooks.json`           |
 
 ## Bounds
 

@@ -455,20 +455,20 @@ def test_agent_context_map_matches_code():
     harness_section = _section_text(text, "Harness hook limits")
     harness_rows = _markdown_table_rows(harness_section)
     documented_harnesses: dict[str, tuple[str, str, str]] = {}
-    for name, limit, receipt, reg_path in harness_rows:
+    for name, limit, ack, reg_path in harness_rows:
         assert name not in documented_harnesses, f"duplicate harness row {name!r}"
-        documented_harnesses[name] = (limit, receipt, reg_path)
+        documented_harnesses[name] = (limit, ack, reg_path)
     assert set(documented_harnesses) == set(HOOK_HARNESSES)
     for name, cls in HOOK_HARNESSES.items():
-        limit, receipt, reg_path = documented_harnesses[name]
+        limit, ack, reg_path = documented_harnesses[name]
         expected_limit = (
             "none" if cls.hook_context_bytes is None else str(cls.hook_context_bytes)
         )
         assert limit == expected_limit, (
             f"{name}: hook_context_bytes is {expected_limit}, map says {limit}"
         )
-        assert receipt == cls.delivery_receipt, (
-            f"{name}: delivery_receipt is {cls.delivery_receipt}, map says {receipt}"
+        assert ack == cls.delivery_ack, (
+            f"{name}: delivery_ack is {cls.delivery_ack}, map says {ack}"
         )
         reg_file = _REPO_ROOT / reg_path
         assert reg_file.exists(), f"missing hook file {reg_path}"

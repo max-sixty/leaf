@@ -36,7 +36,7 @@ class CodexHarness(EnvironmentHarness):
     default_agent = "Codex"
     session_variables = ("LEAF_SESSION_ID", "CODEX_THREAD_ID")
     identity_variables = session_variables
-    delivery_receipt = "record"
+    delivery_ack = "record"
     # Codex 0.160.0 spills hook context above 2,500 approximate tokens, counted as
     # ceil(UTF-8 bytes / 4), Stop continuations included, and the preview it
     # shows instead is incomplete JSON.

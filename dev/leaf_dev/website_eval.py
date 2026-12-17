@@ -132,7 +132,7 @@ def turn_timings(log: Path) -> list[dict]:
 def grade(
     case: str, turns: list[dict], statuses: list[str], *, unchanged: bool
 ) -> dict[str, bool]:
-    """Partial execution and failure receipts cannot establish successful replies."""
+    """Partial execution and failure answers cannot establish successful replies."""
     count = len(CASES[case])
     return {
         "completed": len(turns) == count

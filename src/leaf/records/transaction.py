@@ -273,13 +273,13 @@ def owned_pages(session_id: str | None) -> list:
 
 def acknowledged(events: list) -> int:
     """The acknowledgement cursor: the seq this log's input is confirmed received
-    through, the greatest `through` among its `receipt` events, or 0 before any.
+    through, the greatest `through` among its `ack` events, or 0 before any.
 
-    Receipt (`delivery.receive_batch`) writes the event under the page transaction
+    The ack (`delivery.receive_batch`) writes the event under the page transaction
     in the log whose position it confirms, so a cursor is never past its own log's
     end, and a log `page init` starts afresh has none."""
     return max(
-        (event["through"] for event in events if event["kind"] == "receipt"),
+        (event["through"] for event in events if event["kind"] == "ack"),
         default=0,
     )
 
@@ -288,7 +288,7 @@ def unacknowledged(events: list, cursor: int) -> list:
     """Attention-marked events past the page's acknowledgement cursor.
 
     Delivery, the unpicked-input Stop guard and the idle gate read the same
-    admission decision. The user-facing pending count includes only user input;
+    admission decision. The user-facing count (`user_unacknowledged`) includes only user input;
     workers' reports and page errors wake the agent without increasing that count.
     """
     return [e for e in events if e["seq"] > cursor and requires_agent_attention(e)]

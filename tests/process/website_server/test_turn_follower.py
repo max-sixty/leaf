@@ -36,7 +36,7 @@ def test_a_turn_that_will_not_stop_leaves_the_thread_rather_than_the_user(
     """A dispatch holds the user's request open, so it does not wait forever.
 
     The turn being stopped belongs to a container that is already gone. If App
-    Server does not report it ended, this start raises, the Worker receipts the
+    Server does not report it ended, this start raises, the Worker fails the
     message as one the agent could not be started for, and the thread is left to
     whichever container start meets it next.
     """
@@ -100,15 +100,15 @@ def test_an_interrupt_refused_by_an_idle_thread_is_recorded_not_raised(
     assert socket.closed
 
 
-def test_a_turn_whose_stream_drops_is_stopped_and_its_move_receipted(
+def test_a_turn_whose_stream_drops_is_stopped_and_its_move_given_a_failure_answer(
     page_dir, monkeypatch
 ):
     """A follower that stops ends its turn and answers for it.
 
     The connection is the only thing Leaf loses; the provider turn goes on
     running, answering into nobody, and its pickup of this move stops every other
-    writer from receipting it. So the follower that took the move is the one that
-    has to close both: `turn/interrupt` for the turn, and the receipt that tells
+    writer from failing it. So the follower that took the move is the one that
+    has to close both: `turn/interrupt` for the turn, and the failure answer that tells
     the user to send again — which the move's own pickup would otherwise refuse,
     leaving the page showing a message picked up by a turn that is gone.
     """
@@ -148,7 +148,7 @@ def test_a_turn_whose_stream_drops_is_stopped_and_its_move_receipted(
     assert interrupts == [("hosted-thread", "app-server-turn")]
     [reply] = [event for event in events if event["kind"] == "reply"]
     assert (reply["responds"], reply["failure"]) == (comment["id"], "turn_failed")
-    assert reply["text"] == website_server.FAILURE_RECEIPTS["turn_failed"]
+    assert reply["text"] == website_server.FAILURE_ANSWERS["turn_failed"]
     claim_record = website_server.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
@@ -156,13 +156,13 @@ def test_a_turn_whose_stream_drops_is_stopped_and_its_move_receipted(
     assert activity["obligations"] == []
 
 
-def test_closing_the_harness_waits_for_each_turn_to_receipt_its_move(
+def test_closing_the_harness_waits_for_each_turn_to_fail_its_move(
     page_dir, monkeypatch
 ):
     """A container stops in the middle of a turn, as a deploy stops one. Stopping App
-    Server drops the turn's connection, and its follower then receipts the move. The
+    Server drops the turn's connection, and its follower then fails the move. The
     server's stop publishes the page once the harness has closed (`close_on_signal`),
-    so `close` returns only once the receipt is on the page."""
+    so `close` returns only once the failure answer is on the page."""
     comment = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
@@ -347,7 +347,7 @@ def test_the_follower_records_each_item_of_its_turn_without_its_content(
 
     Each item the turn starts and completes is recorded with its type, timing and
     outcome, and the turn's ending with how it ended. The agent answers with
-    `leaf thread reply` before its turn completes, so the turn owes no receipt.
+    `leaf thread reply` before its turn completes, so the turn owes no failure answer.
     """
     comment = append_event(
         page_dir,
@@ -523,7 +523,7 @@ def test_a_follower_fault_of_any_shape_still_releases_its_website_turn(
 
     A fault the stream handler does not name would otherwise leave the claim's turn
     open, which is a page that reads working for as long as the container lives and
-    never reaches a receipt. Catching it takes the traceback the excepthook would
+    never reaches a failure answer. Catching it takes the traceback the excepthook would
     print, so the turn's own record has to name the fault.
     """
     comment = append_event(
@@ -602,14 +602,16 @@ def test_an_invalid_source_still_releases_a_finished_website_turn(page_dir):
     ]
 
 
-def test_a_turn_that_leaves_its_page_unopenable_still_closes_and_receipts(page_dir):
+def test_a_turn_that_leaves_its_page_unopenable_still_closes_and_fails_its_move(
+    page_dir,
+):
     """The page stops saying the agent is working, however the turn left it.
 
     Closing the turn re-reads the page's source, which the turn's own work may have
     left unopenable, and that refusal is the ending's own fault to raise. The turn
     has ended either way: until its Leaf turn closes the page tells its user the
     agent is working, with nothing but the claim's grace to correct it — and the
-    move it was carrying goes without the receipt that says no answer is coming.
+    move it was carrying goes without the failure answer that says no answer is coming.
     """
     comment = append_event(
         page_dir,
@@ -630,8 +632,8 @@ def test_a_turn_that_leaves_its_page_unopenable_still_closes_and_receipts(page_d
     claim_record_4 = website_server.page_claim(page_dir)
     assert claim_record_4 is not None
     assert claim_record_4["turn_closed"] is not None
-    [receipt] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    assert (receipt["responds"], receipt["failure"]) == (comment["id"], "turn_failed")
+    [answer] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert (answer["responds"], answer["failure"]) == (comment["id"], "turn_failed")
 
 
 def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):

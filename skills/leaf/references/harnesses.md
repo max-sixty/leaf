@@ -14,7 +14,7 @@ pass `--lifetime persistent` on `server start` to serve unclaimed).
 
 Once the page is handed over, end your turn and do not run `leaf wait`. Your harness watches
 every page this session holds and delivers input mid-turn or by waking an idle session.
-Handle each delivery's `receipt` state per `conversation-loop.md`, "Delivered event
+Handle each delivery's `ack` state per `conversation-loop.md`, "Delivered event
 batches". Follow every event's `handling` and post replies with
 `leaf thread reply <answer.ref>` — chat replies stay in the harness and never reach the
 page.

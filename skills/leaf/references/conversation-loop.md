@@ -23,14 +23,14 @@ means no browser reported; a region on screen doesn't mean the user read it.
 
 ## Delivered event batches
 
-Each delivery carries a `receipt` state:
+Each delivery carries an `ack` state:
 
-- `confirmed` — nothing to run; Leaf records receipt itself (`acknowledge` is `null`),
+- `confirmed` — nothing to run; Leaf records the ack itself (`acknowledge` is `null`),
   including the single or final part of a pointer's `leaf delivery read`.
 - `pending_parts` — follow `next` until the final part (`acknowledge` is `null`).
 - `required` — run `acknowledge` once every part is in context.
 
-Confirming marks updates **Delivered**, not answered.
+Acknowledging marks updates **Delivered**, not answered.
 
 Process every event in order following its `handling` clauses (clause ids are per batch),
 rereading current state when later input could change the work, and avoiding repeated

@@ -369,8 +369,8 @@ sequenceDiagram
                 <strong>Leaf delivers the update.</strong> The harness brings the choice
                 and its context into the agent’s session. Its
                 <strong>workflow</strong>
-                tracks delivery and work, distinguishing receipt from the agent
-                explicitly starting it.
+                tracks delivery and work, distinguishing an acknowledged delivery from
+                the agent explicitly starting it.
               </li>
               <li id="exchange-answer">
                 <strong>The agent incorporates the decision.</strong> It updates the
@@ -459,7 +459,7 @@ sequenceDiagram
                 <li>
                   <a href="#communication-commands">Agent command inventory</a>
                 </li>
-                <li><a href="#delivery">Harness connections and receipt</a></li>
+                <li><a href="#delivery">Harness connections and acks</a></li>
                 <li><a href="#leaf-copy">Which Leaf a session runs</a></li>
               </ul>
             </nav>
@@ -473,8 +473,7 @@ sequenceDiagram
                 follows a queue-policy review from the first page to the answer.
                 <a href="#communication-commands">Command inventory</a> lists the
                 available operations;
-                <a href="#delivery">Harness connections</a> explains delivery and
-                receipt.
+                <a href="#delivery">Harness connections</a> explains delivery and acks.
               </p>
               <section id="loop-shell">
                 <h3>Publish a page</h3>
@@ -582,10 +581,10 @@ leaf server start ./review</code></pre>
                 </lf-sample>
                 <p id="answer-flow">
                   For a comment requesting a policy change, the agent follows the
-                  delivery’s receipt instructions and first posts a progress message
-                  naming the work. This also starts the event, so the user sees which
-                  update it is handling. It then reads the current page and thread,
-                  revises the policy, and replies.
+                  delivery’s ack instructions and first posts a progress message naming
+                  the work. This also starts the event, so the user sees which update it
+                  is handling. It then reads the current page and thread, revises the
+                  policy, and replies.
                 </p>
                 <pre
                   id="response-commands"
@@ -656,7 +655,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     thread context, and handling instructions. A delivery id supplied by
                     the harness names this whole envelope; an event’s
                     <code>id</code> names one recorded event.
-                    <a href="#wait-ack">Harness connections and receipt</a>
+                    <a href="#wait-ack">Harness connections and acks</a>
                     describes how to read and confirm a delivery pointer.
                     <a href="/data-structures/#record-delivery">Data structures</a>
                     lists every field.
@@ -670,10 +669,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     </thead>
                     <tbody>
                       <tr>
-                        <td><code>receipt</code>, <code>acknowledge</code></td>
+                        <td><code>ack</code>, <code>acknowledge</code></td>
                         <td>
-                          <code>receipt</code> is <code>confirmed</code> when Leaf
-                          records receipt itself (<code>acknowledge</code> is
+                          <code>ack</code> is <code>confirmed</code> when Leaf records
+                          the ack itself (<code>acknowledge</code> is
                           <code>null</code>), <code>pending_parts</code> while more
                           parts remain, or <code>required</code> when the agent must run
                           <code>acknowledge</code>.
@@ -805,7 +804,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <p id="page-ending">
                   <code>leaf page close ./review</code> drops this session’s claim and
                   stops watching the page (a session server stops once no session holds
-                  it). Leaf refuses it while an update awaits receipt or an answer, or
+                  it). Leaf refuses it while an update awaits its ack or an answer, or
                   an agent to-do is open. If the agent ends a turn with a delivered
                   update unanswered, the Stop hook tells it so (<a href="#turn-end"
                     >Stop hook checks</a
@@ -1058,8 +1057,7 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Read page evidence</strong><br />Read current JSON state
-                        or raw JSONL events. These reads do not confirm receipt of
-                        input.
+                        or raw JSONL events. These reads do not acknowledge input.
                       </td>
                       <td>
                         <code>leaf page state</code><br /><code>leaf page events</code>
@@ -1067,9 +1065,9 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Receive updates</strong><br />Read a delivery, confirm
-                        receipt when its transport requires it, or wait for updates
-                        directly.
+                        <strong>Receive updates</strong><br />Read a delivery,
+                        acknowledge it when its transport requires it, or wait for
+                        updates directly.
                       </td>
                       <td>
                         <code>leaf delivery read</code><br /><code
@@ -1164,25 +1162,25 @@ flowchart TD
               </details>
             </section>
             <section id="delivery">
-              <h2>Harness connections and receipt</h2>
+              <h2>Harness connections and acks</h2>
               <p id="wait-trick" class="gist">
-                Each harness supplies the same delivery format and states who confirms
-                receipt; <a href="#harnesses">Harnesses</a> compares every harness
-                capability side by side.
+                Each harness supplies the same delivery format and states who
+                acknowledges it; <a href="#harnesses">Harnesses</a> compares every
+                harness capability side by side.
               </p>
               <ol id="wait-ack">
                 <li>
-                  <strong>Confirm receipt separately from transport.</strong> Leaf
-                  counts an update as received only when the agent or harness confirms
-                  it. Hooks confirm before their deadline and inject an inline delivery
-                  only after confirmation.
+                  <strong>Acknowledge separately from transport.</strong> Leaf counts an
+                  update as received only when the agent or harness confirms it. Hooks
+                  confirm before their deadline and inject an inline delivery only after
+                  confirmation.
                 </li>
                 <li>
                   <strong>Use a pointer when the whole delivery cannot fit.</strong>
                   An oversized or unconfirmed delivery arrives as an id; the agent reads
                   it with <code>leaf delivery read &lt;delivery-id&gt;</code>, following
                   each part’s <code>next</code> command, and reading the last part
-                  confirms receipt.
+                  acknowledges it.
                 </li>
                 <li>
                   <strong>Direct waits confirm on the next call.</strong> A loop without
@@ -1561,8 +1559,8 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                   </tr>
-                  <tr id="harness-row-receipt">
-                    <th scope="row">Automatic inline receipt</th>
+                  <tr id="harness-row-ack">
+                    <th scope="row">Automatic inline ack</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
@@ -1829,9 +1827,9 @@ flowchart TD
               <h2>Delivery and idle wakes</h2>
               <p id="harness-delivery-summary">
                 Every harness injects page updates mid-turn and holds turn completion
-                when obligations remain (<a href="#delivery">receipt rules</a>); they
-                differ in how Leaf wakes an idle session and reads live turn state
-                between hooks.
+                when obligations remain (<a href="#delivery">ack rules</a>); they differ
+                in how Leaf wakes an idle session and reads live turn state between
+                hooks.
               </p>
               <details id="harness-delivery-details">
                 <summary>Per-harness wake and status mechanics</summary>
@@ -3340,7 +3338,7 @@ flowchart TD
                     <td>
                       The harness put the update into the agent’s turn (<a
                         href="#host-routes"
-                        >receipt rules</a
+                        >ack rules</a
                       >)
                       <lf-gloss class="note-cue"
                         >Claude Code<span popover

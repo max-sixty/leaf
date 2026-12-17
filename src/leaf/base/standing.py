@@ -18,7 +18,8 @@ they stand in the same fields, and no surface reads another vocabulary:
   grace, so nobody can say whether it moves; `undelivered`, no turn has taken it in
   past the pickup grace.
 - `outcome`: how a `done` one ended, `done`, `failed` or `dropped`.
-- `seen`, on an update and its delivery: whether a turn of the agent's has taken it in.
+- `taken_in`, on an update and its delivery: whether a turn of the agent's has taken it
+  in.
   It is the agent's side of what a thread's `unread` is for the user.
 
 The log decides `next_actor`, durable open states (`waiting`, `later`, `on_hold`),
@@ -86,7 +87,7 @@ def strength(standing: dict) -> tuple:
     """How strongly one standing speaks among several of the same actor's: work under
     way ahead of work that stopped, ahead of what waits, and of those the one a turn
     has taken in."""
-    return (_STATE_RANK[standing["state"]], bool(standing.get("seen")))
+    return (_STATE_RANK[standing["state"]], bool(standing.get("taken_in")))
 
 
 def leading(records: list[dict]) -> dict | None:

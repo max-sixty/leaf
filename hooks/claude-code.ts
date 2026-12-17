@@ -370,7 +370,7 @@ const SESSION_END_TIMEOUT_MS = 3_000;
  * the module's launches. One that runs out of `timeoutMs`, as on a loaded machine, or
  * that the event's hooks were cancelled under (`signal`), as Escape cancels a
  * prompt's, misses its event alone, and the next event's hook tries again; Leaf's
- * receipt finds that its context never entered (`delivery.confirm_entered`). */
+ * ack finds that its context never entered (`delivery.confirm_entered`). */
 async function hook(
   $: EngineInterface,
   args: string[],

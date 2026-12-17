@@ -1038,9 +1038,9 @@ def acknowledged_through(page_dir):
 
 
 def acknowledge_through(page_dir, seq):
-    """Confirm receipt of the page's input through `seq`, as a receipt does."""
+    """Acknowledge the page's input through `seq`, as an ack does."""
     with transaction_model.PageTransaction(page_dir) as page:
-        delivery_model.record_receipt(page, seq)
+        delivery_model.record_ack(page, seq)
 
 
 def read_record(path):
@@ -2111,13 +2111,13 @@ class ContextRecord:
         self.dropped: set[str] = set()
 
     def entered(self, harness) -> set[str]:
-        from leaf.agents.delivery import pickup_receipts
+        from leaf.agents.delivery import select_pickups
         from leaf.log.event_log import read_events
 
         return {
             event_id
             for page in transaction_model.owned_pages(harness.session)
-            for pickup in pickup_receipts(read_events(page), phase="opened")
+            for pickup in select_pickups(read_events(page), phase="opened")
             if pickup["session"] == harness.session
             for event_id in pickup["events"]
             if pickup["turn"] not in self.dropped

@@ -15,7 +15,7 @@ def browser_document(page: PageReading) -> dict:
         "revision": page.revision,
         "projection": browser_projection(
             page.projection,
-            scope="document",
+            scope="page",
             within=page.within,
             floors=page.floors,
         ),

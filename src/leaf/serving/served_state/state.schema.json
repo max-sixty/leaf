@@ -995,7 +995,7 @@
               "value": {
                 "description": "The record of the action as it stands, which the browser folds rather than the event's own detail: a version that rewrote a member of the set an `attribute` record holds leaves the set without that member."
               },
-              "scope": { "enum": ["document", "thread"] },
+              "scope": { "enum": ["page", "thread"] },
               "restated": { "type": "array", "items": { "type": "string" } },
               "rank": {
                 "description": "The rank a revision since this move's own translated it to (`projection.translated_ranks`), which places its unit in place of its detail's rank; null where none did.",

@@ -871,16 +871,12 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
         "always": False,
         "description": "Select this package for the analytics team's pages. "
         "It charts in their house style.",
-        "entries": {
-            "lf-trend": packages_model.starter_element_declaration("lf-trend")[
-                "description"
-            ]
-        },
-        "contracts": {},
+        "entries": ["lf-trend"],
+        "contracts": [],
     }
     assert packages["diagram"]["installed"] is True
     assert packages["diagram"]["always"] is False
-    assert packages["diagram"]["entries"] == {}
+    assert packages["diagram"]["entries"] == []
     assert packages["playwright"]["installed"] is False
     assert "lf-trace" in packages["playwright"]["entries"]
     assert "playwright-trace" in packages["playwright"]["contracts"]

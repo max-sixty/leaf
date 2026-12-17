@@ -569,8 +569,8 @@ def package_install(package_path: Path) -> dict:
 @package.command("list", short_help="List bundled and installed packages.")
 def package_list() -> dict:
     """Print each bundled or installed package, including `default` (`always: true`),
-    with the first paragraph of its author instructions, its declared entries, and
-    its `$data.contracts`."""
+    with the first paragraph of its author instructions and the names of its declared
+    entries and `$data.contracts`."""
     from leaf.pages.packages import cmd_package_list
 
     return cmd_package_list()

@@ -1692,7 +1692,7 @@ def ask(page, built, target, place):
     """The agent asks on `target`, a part of the page above the card the user is on,
     whose card joins On Me above that card: the page's opening part, at On Me's head,
     or a paragraph between two cards in sight."""
-    asked = ["--element", target, "--obligation", "--text", "One more ask?"]
+    asked = ["--element", target, "--question", "--text", "One more ask?"]
     arriving(
         page,
         place,

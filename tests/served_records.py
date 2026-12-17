@@ -10,8 +10,8 @@ reading the browser holds, each beside that reading and the whole answer;
 `question_values` holds typed values
 folded by Python for comparison with the browser; `state_definitions` holds the
 operation definitions Python records, for the browser's comparison of them; `readings`
-holds served readings whose premise is the case under test, each its threads, workflows
-and obligation records. `served.mjs` reads this output directly, so its
+holds served readings whose premise is the case under test, each its threads, workflows,
+questions and tasks. `served.mjs` reads this output directly, so its
 assertions always consume this checkout's server rather than a recorded copy.
 """
 
@@ -46,14 +46,15 @@ PAGE = leaf_page("Served records", '<h1 id="h">Steps</h1><p id="p">Two steps.</p
 
 
 def _served(events: tuple[dict, ...]) -> dict:
-    """The threads, workflows and obligation records one log's reading serves, so a
+    """The threads, workflows, questions and tasks one log's reading serves, so a
     thread's `attention`, the id of the record that speaks for it, joins its record."""
     state = served_reading(PAGE, events)
     [view] = state["browser"]["views"].values()
     return {
         "threads": view["thread"]["threads"],
         "workflows": state["workflows"],
-        "obligations": view["obligations"],
+        "questions": view["questions"],
+        "tasks": view["tasks"],
     }
 
 
@@ -64,12 +65,12 @@ QUESTION = {
     "agent": "Agent",
     "session": "served-records",
     "text": "Can you try the build on a phone, and reply once it opens?",
-    "obligation": True,
+    "question": True,
 }
 
-# Something of every kind on each list: a widget obligation, a question, a reply that
-# failed and a page action whose pickup failed are on On Me; a comment owed a reply and
-# a to-do the agent has in hand are on On <agent>.
+# Something of every kind on each list: a widget's question, a question in words, a reply
+# that failed and a page action whose pickup failed are on On Me; a comment owed a reply
+# and a promise the agent has in hand are on On <agent>.
 BOTH_SIDES = (
     {"kind": "comment", "text": "Weekly?"},
     {
@@ -79,7 +80,7 @@ BOTH_SIDES = (
         "parent": "e1",
         "responds": "e1",
         "text": "Weekly or daily?",
-        "obligation": True,
+        "question": True,
     },
     {"kind": "comment", "text": "Tighten this."},
     {"kind": "comment", "text": "Rebuild the chart."},
@@ -91,7 +92,7 @@ BOTH_SIDES = (
         "parent": "e4",
         "responds": "e4",
         "text": "On it after CI.",
-        "todo": {"title": "Rebuild the chart"},
+        "task": {"title": "Rebuild the chart"},
     },
     {"kind": "comment", "text": "Retitle it."},
     {
@@ -231,7 +232,7 @@ def build() -> dict:
         "activity": served_reading(PAGE, presence=HELD)["activity"],
         "gestures": gesture_sequence(),
         "tails": tail_cases(),
-        "obligation_row": _served_obligation_row(),
+        "question_row": _served_question_row(),
         "state_definitions": state_definition_cases(),
         "readings": {
             # The agent asks a question over a board it sent, and the user moves a
@@ -248,7 +249,7 @@ def build() -> dict:
                         "responds": "e1",
                         "text": "Here is the board. Which card goes first?\n\n"
                         + model_layer()["lf-board"]["example"],
-                        "obligation": True,
+                        "question": True,
                     },
                     {
                         "kind": "action",
@@ -268,19 +269,19 @@ def build() -> dict:
             # The agent asked the user a question, the only thing On Me holds.
             "question": served_answer(PAGE, (QUESTION,)),
             "on lists on both sides": served_reading(
-                OBLIGATION_PAGE,
+                ON_LISTS_PAGE,
                 BOTH_SIDES,
                 presence=HELD,
             ),
-            # Two to-dos on a page the agent is working on: a start another session
+            # Two promises on a page the agent is working on: a start another session
             # left on one went quiet past the working grace, and the agent's own on
             # the other is current.
             "quiet start": served_reading(
-                OBLIGATION_PAGE,
+                ON_LISTS_PAGE,
                 (
                     *(
                         {
-                            "kind": "todo",
+                            "kind": "task",
                             "author": "agent",
                             "agent": "Agent",
                             "session": "served-records",
@@ -325,10 +326,10 @@ def build() -> dict:
                     },
                 ),
             ),
-            # One obligation answered and one open, and a to-do the agent ended beside one it
-            # still holds: only the answered obligation and the ended to-do are done.
+            # One question answered and one open, and a promise the agent ended beside one
+            # it still holds: only the answered question and the ended promise are done.
             "done": served_reading(
-                OBLIGATION_PAGE,
+                ON_LISTS_PAGE,
                 (
                     {
                         "kind": "action",
@@ -346,7 +347,7 @@ def build() -> dict:
                         "parent": "e2",
                         "responds": "e2",
                         "text": "Rebuilding it.",
-                        "todo": {"title": "Rebuild the chart"},
+                        "task": {"title": "Rebuild the chart"},
                     },
                     {
                         "kind": "reply",
@@ -355,7 +356,7 @@ def build() -> dict:
                         "session": "served-records",
                         "parent": "e2",
                         "text": "And checking the colours.",
-                        "todo": {"title": "Check the colours"},
+                        "task": {"title": "Check the colours"},
                     },
                     {
                         "kind": "task_status",
@@ -385,7 +386,7 @@ HELD = {
 }
 QUIET = "2026-09-19T11:30:00+00:00"
 
-OBLIGATION_PAGE = leaf_page(
+ON_LISTS_PAGE = leaf_page(
     "Served On lists",
     '<lf-group id="pick-ask" label="Which one?"><h2 id="pick-ask-h">Which one?</h2><lf-options id="pick">'
     '<lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option>'
@@ -396,13 +397,13 @@ OBLIGATION_PAGE = leaf_page(
 )
 
 
-def _served_obligation_row() -> dict:
-    """One obligation's row as On Me lists it (`served_state.on_lists`)."""
-    state = served_reading(OBLIGATION_PAGE, BOTH_SIDES)
+def _served_question_row() -> dict:
+    """One page widget's question's row as On Me lists it (`served_state.on_lists`)."""
+    state = served_reading(ON_LISTS_PAGE, BOTH_SIDES)
     return next(
         row
         for row in state["browser"]["views"]["1"]["on_lists"]["on_user"]
-        if row["kind"] == "widget"
+        if row["kind"] == "question" and row["thread"] is None
     )
 
 
@@ -411,7 +412,7 @@ def question_value_cases():
 
     These isolate the state boundary from event admission, pairing authored markup
     with its browser initial state and value actions in force. Both runtimes fold
-    the same operation specs; no obligation-specific store participates.
+    the same operation specs; no question-specific store participates.
     """
     cases = []
 

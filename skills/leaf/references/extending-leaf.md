@@ -214,7 +214,7 @@ Leaf's event log, and keep view-only UI state tab-local.
 | Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> the input's reading on `h.props` (under the input's `property`)                                           |
 | Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                   |
 
-### Verbs, `state`, obligations, and bound data
+### Verbs, `state`, questions, and bound data
 
 Declare scalar attribute state with `record: { attr }` (defaults to `kind: "value"`).
 Declare child-member id sets on `"markup"` or `"members"` containers with

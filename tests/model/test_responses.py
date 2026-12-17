@@ -48,7 +48,7 @@ from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
 from leaf.log.events import build_threads, logged_fragment
 from leaf.records import revisioning as revisioning_model
-from leaf.records import todos as todos_model
+from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
 from leaf.source.revision_artifact import active_enclosing
 
@@ -156,7 +156,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     )
     assert titles()[quoted["id"]] == "Export runs nightly"
 
-    # Reopening a resolved untitled thread via `--obligation` stamps its fallback title.
+    # Reopening a resolved untitled thread via `--question` stamps its fallback title.
     reopened = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Retry backoff?"}
     )
@@ -168,7 +168,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
             "thread",
             "reply",
             response_reference(page_dir, reopened),
-            "--obligation",
+            "--question",
             "--text",
             "Should we cap at 30s?",
         )
@@ -191,11 +191,11 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
 def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
     page_dir,
 ):
-    """Under bare `--obligation`, an asking widget in the message owns the On Me item
+    """Under bare `--question`, an asking widget in the message owns the On Me item
     without duplicating `message:<id>`. On `thread reply <ref>`, an answer requires one
-    of the four declaration flags (`--done`, `--no-reply`, `--todo`, or `--obligation`),
+    of the four declaration flags (`--done`, `--no-reply`, `--task`, or `--question`),
     even when the body holds an asking widget. Re-asking explicit prior question IDs
-    (`--obligation message:<id>`) alongside a new widget keeps the prior IDs."""
+    (`--question message:<id>`) alongside a new widget keeps the prior IDs."""
     revisioning_model.activate_source(page_dir)
     asked = append_command(
         page_dir,
@@ -211,7 +211,7 @@ def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
             QUESTION.replace("question", "again"),
         ),
     ):
-        result = leaf(*command, "--obligation", "--text", f"Which?\n\n{question}")
+        result = leaf(*command, "--question", "--text", f"Which?\n\n{question}")
         assert result.exit_code == 0, result.output
         posted = events_model.read_events(page_dir)[-1]
         assert "obligation" not in posted
@@ -233,7 +233,7 @@ def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
         f"Pick one:\n\n{QUESTION.replace('question', 'flagless-reply')}",
     )
     assert flagless_reply.exit_code != 0
-    assert "--obligation" in flagless_reply.output
+    assert "--question" in flagless_reply.output
 
     # Explicit prior-question re-ask alongside a new asking widget keeps its IDs.
     prior = append_command(
@@ -261,7 +261,7 @@ def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
         "thread",
         "reply",
         response_reference(page_dir, user_reply),
-        "--obligation",
+        "--question",
         f"message:{prior['id']}",
         "--text",
         f"Still need the budget cap; also pick a region:\n\n{reask_widget}",
@@ -425,7 +425,7 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
 
 
 def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_dir):
-    """An agent answers with `--todo` while the work runs, then with `--done` on the
+    """An agent answers with `--task` while the work runs, then with `--done` on the
     same reference once it finishes. Both go in: the second posts in the thread and
     answers nothing, and the command names the to-do the first opened, still open,
     with the command that ends it. Repeated word for word it adds nothing."""
@@ -439,19 +439,19 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
         assert posted.exit_code == 0, posted.output
         return json.loads(posted.stdout)
 
-    promise = reply("--todo", "Rebuild the chart", "--text", "Rebuilding it.")
+    promise = reply("--task", "Rebuild the chart", "--text", "Rebuilding it.")
     delivered = reply("--done", "--text", "Rebuilt it.")
     assert delivered["parent"] == asked["id"]
     assert "responds" not in delivered
     [noted] = delivered.pop("findings")
-    assert noted["code"] == "promised-todo"
+    assert noted["code"] == "promised-task"
     assert (
         f'`leaf task status {page_dir} {promise["id"]} done --text "<where the result'
         in noted["text"]
     )
     events = events_model.read_events(page_dir)
     assert events[-1] == delivered
-    assert [todo["id"] for todo in todos_model.TaskReading(events).owed] == [
+    assert [todo["id"] for todo in task_records.TaskReading(events).owed] == [
         promise["id"]
     ]
     assert thread_model.successful_replies(events, asked["id"]) == [promise]
@@ -534,7 +534,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
         "thread",
         "reply",
         selected_ref,
-        "--obligation",
+        "--question",
         "--text",
         f"Which store owns it?\n\n{QUESTION}",
         "--detach",
@@ -828,7 +828,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert [event["kind"] for event in events] == ["comment", "reply"]
     assert progress is not None
     assert progress["start"]["item"] == comment["id"]
-    assert todos_model.item_starts(events)[comment["id"]]["id"] == progress["id"]
+    assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]
     assert comment["id"] in delivery_model.current_answers(page_dir, events)
     # Progress by message id names no pending input, so it posts taking nothing in
     # hand, and the update stays owed under the start the addressed progress wrote.
@@ -838,7 +838,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert proactive is not None
     assert "start" not in proactive
     events = events_model.read_events(page_dir)
-    assert todos_model.item_starts(events)[comment["id"]]["id"] == progress["id"]
+    assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]
     assert comment["id"] in delivery_model.current_answers(page_dir, events)
     source.write_text(original + "<!-- pending edit -->")
     thread_model.post_answer(reference, "Verifying the store.", ephemeral=True)
@@ -1019,7 +1019,7 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
 def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     """`leaf thread reply --resolve` appends `reply` + `resolve` atomically with
     `--done`, `--no-reply`, or `PAGE MESSAGE`, suppresses `stays-closed`, stays
-    idempotent on retry, and refuses open work (`--obligation`, `--todo`,
+    idempotent on retry, and refuses open work (`--question`, `--task`,
     `--ephemeral`, bare `<ref>`, or an asking widget) before mutating the log."""
     revisioning_model.activate_source(page_dir)
 
@@ -1099,8 +1099,8 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     fourth_ref = response_reference(page_dir, fourth)
     before_refusals = events_model.read_events(page_dir)
     for bad_args in (
-        [fourth_ref, "--obligation", "--resolve", "--text", "A or B?"],
-        [fourth_ref, "--todo", "Investigate", "--resolve", "--text", "On it."],
+        [fourth_ref, "--question", "--resolve", "--text", "A or B?"],
+        [fourth_ref, "--task", "Investigate", "--resolve", "--text", "On it."],
         [fourth_ref, "--ephemeral", "--resolve", "--text", "Checking."],
         [fourth_ref, "--resolve", "--text", "Missing declaration."],
         [fourth_ref, "--done", "--resolve", "--text", f"Pick:\n\n{QUESTION}"],

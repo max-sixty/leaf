@@ -14,7 +14,6 @@ obligation and the undo list."""
 import model_folds as model
 
 from leaf.base import standing as standing_model
-from leaf.log import obligations as obligations_model
 
 CHOOSE = ("choice", "choice", "choose")
 DONE = ("choice", "choice", "answer")
@@ -93,7 +92,7 @@ def done(state: dict, revision: int = 2) -> bool:
 
 
 def question(state: dict, revision: int = 2) -> dict:
-    [item] = obligations_model.collection(
+    [item] = standing_model.collection(
         [
             item
             for item in state["views"][str(revision)]["obligations"]

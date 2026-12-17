@@ -8,7 +8,7 @@
    every surface, mode and selection standing beside it has had its turn.
 
    That step depends on where the user is, one at a time: letting go of a thread, an
-   obligation or a control of the page's, which waits for the page's own listeners
+   question or a control of the page's, which waits for the page's own listeners
    (`last`), since a popup of the page's may close on the same Escape and keep focus on its
    trigger; back to the page from Leaf's chrome; and, in a live sample or an embedded page
    with nothing held, back to the containing page. What is open nearer, a box, a mode, the
@@ -36,7 +36,7 @@ import { focused } from "../../dom/focus.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
-import { heldObligation } from "../../records/current-target.js";
+import { heldQuestion } from "../../records/current-target.js";
 import { MAC } from "../../lib/keys.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { DISCLOSE } from "./disclosure.js";
@@ -96,7 +96,7 @@ const escapeAt = (get          )                => {
       keys: ["Escape"],
       does: "runs",
     };
-  const held = heldThread(get) || heldObligation(get) || !inUi(focused(get));
+  const held = heldThread(get) || heldQuestion(get) || !inUi(focused(get));
   return held
     ? { command: LET_GO, title: "let go", keys: ["Escape"], does: "runs", last: true }
     : {

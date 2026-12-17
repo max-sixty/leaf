@@ -142,20 +142,20 @@ Start every active item (including workers') so its line appears in its thread, 
 or settle the item, across turns, so start an update before ending a turn if a
 worker is answering it, and settle each item when the work behind it ends.
 
-For work outlasting the turn, reply with `--todo` rather than `--done`. Say it is
+For work outlasting the turn, reply with `--task` rather than `--done`. Say it is
 `--running` where work of yours carries it, such as a worker, a build or a
 watch on CI, and `--on-hold` where it waits on anything else, such as another session,
 a review or a person:
 
 ```bash
-leaf thread reply <answer.ref> --todo "<what you owe>" --running "<what is running>" --text "<your answer>"
-leaf thread reply <answer.ref> --todo "<what you owe>" --on-hold "<what it waits on>" --text "<your answer>"
+leaf thread reply <answer.ref> --task "<what you owe>" --running "<what is running>" --text "<your answer>"
+leaf thread reply <answer.ref> --task "<what you owe>" --on-hold "<what it waits on>" --text "<your answer>"
 ```
 
 The to-do persists under the reply's id even if the user resolves the thread or the
-session ends. Add `--gates widget:<id>` (repeatable, on `--todo`, `task create`, or
+session ends. Add `--gates widget:<id>` (repeatable, on `--task`, `task create`, or
 `task status`) to hold dependent decisions off On Me until the to-do ends. On
-`leaf thread reply --todo`, use `--running "<line>"`, `--later`, or `--on-hold "<what>"`
+`leaf thread reply --task`, use `--running "<line>"`, `--later`, or `--on-hold "<what>"`
 (`threads.md`). On `leaf task create`, use `--status waiting|running|later|on_hold`
 (with `--text "<detail>"` required for `running` and `on_hold`), mirroring
 `leaf task status`. Move existing to-dos between `waiting`, `later`, and `on_hold` with
@@ -193,7 +193,7 @@ resolving their thread.
 | Request                                                                          | Register it                                                                                | What answers it                                                                                                            |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | A decision or input recorded by a widget                                         | Author a widget that records it, on the page or in a thread message (`authoring-on-me.md`) | The widget's declared answer                                                                                               |
-| A question answered in words                                                     | `--obligation` on `thread create` or `thread reply` (`threads.md`)                         | The user's next message there                                                                                              |
+| A question answered in words                                                     | `--question` on `thread create` or `thread reply` (`threads.md`)                         | The user's next message there                                                                                              |
 | Permission for an action you take, such as merging a pull request                | Options to take the action or keep things as they are (`authoring-on-me.md`, "Permission") | The user's pick and its row in On Me                                                                                       |
 | An action only the user can take, such as trying a build or connecting a browser | A thread saying what to do and asking for the result (below)                               | Your resolve of its thread once you see its effect, which you check yourself wherever you can; or the user's pick or reply |
 
@@ -203,14 +203,14 @@ action or hold off. An action only they can take (trying a build on their phone,
 command needing their login) is a step: state what to do, check its effect yourself
 wherever possible, and ask for an answer only for what only they can report or what blocks
 your next step. Offer a choice widget when outcomes are listable (`threads.md`, "Ask for a
-pick"); use `--obligation` when the answer needs words or returns an existing question.
+pick"); use `--question` when the answer needs words or returns an existing question.
 Progress and FYI messages create no obligation.
 
 Obligation ids are `message:<id>` and `widget:<id>` for questions, and an update's or a
 to-do's own event id. Any user reply
 in a thread clears prior conversational requests (listed in `settled`); if a clarification
-leaves a request standing, reply with `--obligation <id>` (`threads.md`), using bare
-`--obligation` for new questions. An answer grants only what its question asked.
+leaves a request standing, reply with `--question <id>` (`threads.md`), using bare
+`--question` for new questions. An answer grants only what its question asked.
 
 Inspect canonical lists before handing over, before waiting, and after taking in an
 answer:

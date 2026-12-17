@@ -248,7 +248,7 @@ def _orders(
     """Each position verb the element `record` owns → container id → its units in
     the order the page draws them (`folded_positions`), or None for an element that
     records no positions. A revision that changes a container writes each moved unit
-    where this order puts it (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data")."""
+    where this order puts it (`extending-leaf.md`, "Verbs, `state`, questions, and bound data")."""
     owner = record["attrs"].get("id")
     specs = [
         (verb, spec["record"])

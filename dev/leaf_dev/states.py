@@ -1596,7 +1596,7 @@ def card_held_step(page: Page) -> None:
 
 
 def card_promise(page: Page) -> None:
-    """A margin card whose agent reply promises work with `--todo`: its head's
+    """A margin card whose agent reply promises work with `--task`: its head's
     underlined Still to do, which opens the to-do's row in On <agent>."""
     open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
     thread = page.locator(".lf-margin-preview .lf-page-thread")
@@ -1606,7 +1606,7 @@ def card_promise(page: Page) -> None:
         "thread",
         "reply",
         root,
-        "--todo",
+        "--task",
         "Rerun the stop check on staging",
         "--text",
         "I'll rerun the stop check on staging and post what it finds.",
@@ -1876,7 +1876,7 @@ def on_me(page: Page) -> None:
 
 def on_me_question(page: Page) -> None:
     """On Me opened on the card of a question the agent asked in a thread with
-    `--obligation`, its whole words over the card's Reply."""
+    `--question`, its whole words over the card's Reply."""
     question = (
         "Can you review the change or name a reviewer, then merge it after checking "
         "the build?"
@@ -1890,7 +1890,7 @@ def on_me_question(page: Page) -> None:
         "plan-context",
         "--text",
         question,
-        "--obligation",
+        "--question",
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
@@ -2067,7 +2067,7 @@ def thread_todo_on_it(page: Page) -> None:
         "7b3e0a41",
         "--text",
         "Rerunning the stall test before the release.",
-        "--todo",
+        "--task",
         "Rerun the stall test",
         "--running",
         "Forcing 500 stalls on the patched build",

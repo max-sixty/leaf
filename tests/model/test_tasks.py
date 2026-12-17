@@ -53,7 +53,7 @@ from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
 from leaf.records import event_contracts as contracts_model
 from leaf.records import plans as plans_model
-from leaf.records import todos as todos_model
+from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import append_admitted
 from leaf.serving import event_endpoint as endpoint_model
@@ -83,7 +83,7 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
             page_dir,
             "--text",
             "Merge or abandon?",
-            "--obligation",
+            "--question",
             "--title",
             "Agent thread",
         )
@@ -138,7 +138,7 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
 
 
 def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
-    """A reply that promises work answers the comment and, with `--todo`, opens that
+    """A reply that promises work answers the comment and, with `--task`, opens that
     work on its thread under the reply's id in the same write. Resolving the thread
     closes it, but the to-do stays on the agent's queue until the agent ends it: the
     work a reply promised is no longer owed nowhere."""
@@ -162,7 +162,7 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
             response_reference(page_dir, comment["id"]),
             "--text",
             "Building it now.",
-            "--todo",
+            "--task",
             "Rebuild the banner quieter",
         )
     )
@@ -236,7 +236,7 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
 
 def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
     """An answer declares whether it delivers (`--done`) or promises work
-    (`--todo`), not both, unless its markup asks back; progress declares none. A
+    (`--task`), not both, unless its markup asks back; progress declares none. A
     refused answer leaves the comment owed."""
     stamp_version(page_dir)
     comment = append_carried_log_record(
@@ -246,9 +246,9 @@ def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
     reference = response_reference(page_dir, comment["id"])
     for text, flags in (
         ("On it.", []),
-        ("On it.", ["--done", "--todo", "Tighten"]),
+        ("On it.", ["--done", "--task", "Tighten"]),
         # A blank to-do promises nothing, so it settles nothing either.
-        ("On it.", ["--todo", "   "]),
+        ("On it.", ["--task", "   "]),
         ("On it.", ["--ephemeral", "--done"]),
         # HTML with no question in it asks nothing back, so it declares nothing.
         ('On it.\n\n<figure id="sketch"><p>A sketch.</p></figure>', []),
@@ -404,7 +404,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
             page_dir,
             "--text",
             "Merge?",
-            "--obligation",
+            "--question",
             "--title",
             "Agent thread",
         )
@@ -487,7 +487,7 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     def goal_of(steps):
         append("plan", steps=steps)
         reading = plans_model.plan_reading(
-            log, set(), todos_model.TaskReading(log).todos
+            log, set(), task_records.TaskReading(log).todos
         )
         assert reading is not None
         [goal] = reading["steps"]
@@ -598,7 +598,7 @@ def test_a_heading_over_dropped_records_reads_dropped_while_an_empty_heading_wai
         ],
         [
             record
-            for record in todos_model.TaskReading(log).todos
+            for record in task_records.TaskReading(log).todos
             if record["id"] == done_todo["id"]
         ],
     ) == ("waiting", None, "agent", 1, 2)
@@ -652,7 +652,7 @@ def test_a_plan_step_stands_where_its_todo_does_past_the_turn_that_started_it(
 
 def test_a_long_todo_or_plan_step_title_is_preserved_without_truncation(page_dir):
     """A long title is collapsed onto one line and stored whole without truncation or
-    advice on `task create`, `thread reply --todo`, and `task plan`."""
+    advice on `task create`, `thread reply --task`, and `task plan`."""
     stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -671,7 +671,7 @@ def test_a_long_todo_or_plan_step_title_is_preserved_without_truncation(page_dir
             comment["id"],
             "--text",
             "On it.",
-            "--todo",
+            "--task",
             words,
         )
     )
@@ -697,7 +697,7 @@ def test_the_door_refuses_a_todo_off_the_page_and_an_outcome_twice(page_dir):
     )
     assert missing.code == "unknown-subject"
     [unknown] = command_findings("task", "status", page_dir, "no-such-task", "done")
-    assert unknown.code == "unknown-todo"
+    assert unknown.code == "unknown-task"
     threaded = written(
         leaf("task", "create", page_dir, comment["id"], "--title", "Look into it")
     )
@@ -818,7 +818,7 @@ def test_an_obligation_ends_at_the_reaction_after_it(page_dir):
             response_reference(page_dir, comment["id"]),
             "--text",
             "Warm or cool?",
-            "--obligation",
+            "--question",
         )
     )
     reaction = append_carried_log_record(
@@ -872,7 +872,7 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
             comment["id"],
             "--text",
             "Short or long title?",
-            "--obligation",
+            "--question",
         )
     )
     state = state_json(page_dir)
@@ -1069,7 +1069,7 @@ def test_a_thread_todo_runs_under_its_start_line(page_dir, capsys, start):
             reference,
             "--text",
             "On it.",
-            "--todo",
+            "--task",
             "Rebuild the chart",
         )
     )
@@ -1137,7 +1137,7 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
             reference,
             "--text",
             "Held.",
-            "--todo",
+            "--task",
             "Take up the card's top line",
             "--on-hold",
             "Whose Words",
@@ -1323,7 +1323,7 @@ def test_any_agent_session_can_end_a_todo_another_started(task_log):
     todo = append("todo", session="opener", subject={"kind": "page"}, title="Plan")
     append("start", session="worker", item=todo["id"], text="Working")
     completed = append("task_status", session="third", item=todo["id"], state="failed")
-    [ended] = todos_model.TaskReading(log).todos
+    [ended] = task_records.TaskReading(log).todos
     assert (ended["state"], ended["outcome"]) == ("ended", "failed")
     assert ended["end"]["event"]["id"] == completed["id"]
 
@@ -1396,7 +1396,7 @@ def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     assert open_todos(state_json(page_dir)) == []
     ended = {
         item["id"]: item
-        for item in todos_model.TaskReading(events_model.read_events(page_dir)).todos
+        for item in task_records.TaskReading(events_model.read_events(page_dir)).todos
     }[todo["id"]]
     assert (ended["state"], ended["outcome"], ended["end"]["detail"]) == (
         "ended",
@@ -1405,7 +1405,7 @@ def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     )
     assert (
         todo["id"]
-        not in todos_model.TaskReading(events_model.read_events(page_dir)).starts
+        not in task_records.TaskReading(events_model.read_events(page_dir)).starts
     )
 
 
@@ -1632,7 +1632,7 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
             response_reference(page_dir, comment["id"]),
             "--text",
             "Warm or cool?",
-            "--obligation",
+            "--question",
         )
     )
     asked = f"message:{question['id']}"
@@ -1642,7 +1642,7 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
                 "task", "status", page_dir, identity, *status_args
             )
             assert (refused.code, refused.values["message"]) == (
-                "obligation-end",
+                "question-end",
                 message,
             )
     assert kinds(state_json(page_dir)["on_lists"]["on_user"]) == [
@@ -1669,7 +1669,7 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
 def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
     """The user's reply takes a step off On Me at once, whatever it says, and its
     delivery names the step in `settled`. Where the reply only asked back, the agent's
-    `--obligation <id>` returns the same item to On Me, and a plan step naming it follows, until
+    `--question <id>` returns the same item to On Me, and a plan step naming it follows, until
     their next reply answers it."""
 
     def on_me():
@@ -1689,7 +1689,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
             "thread",
             "reply",
             response_reference(page_dir, asked["id"]),
-            "--obligation",
+            "--question",
             "--text",
             "Can you try the build on your phone?",
         )
@@ -1718,7 +1718,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
         {"id": item, "text": "Can you try the build on your phone?"}
     ]
     assert any(
-        "--obligation <id>" in batch["handling"][clause]
+        "--question <id>" in batch["handling"][clause]
         for clause in delivered["handling"]
     )
 
@@ -1727,7 +1727,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
             "thread",
             "reply",
             response_reference(page_dir, said["id"]),
-            "--obligation",
+            "--question",
             item,
             "--text",
             "It is at /builds. Reply once it opens.",
@@ -1766,7 +1766,7 @@ def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):
             "thread",
             "reply",
             response_reference(page_dir, root["id"]),
-            "--obligation",
+            "--question",
             "--text",
             "Can you try the build?",
         )
@@ -1777,7 +1777,7 @@ def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):
             "reply",
             page_dir,
             first["id"],
-            "--obligation",
+            "--question",
             "--text",
             "And the docs preview?",
         )
@@ -1794,7 +1794,7 @@ def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):
             "thread",
             "reply",
             response_reference(page_dir, said["id"]),
-            *[flag for question in asked for flag in ("--obligation", question)],
+            *[flag for question in asked for flag in ("--question", question)],
             "--text",
             "Both are under /previews. Can you try them?",
         )
@@ -1810,7 +1810,7 @@ def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):
 
 
 def test_obligation_names_a_question_its_own_thread_asks(page_dir):
-    """`--obligation <id>` takes the id a question keeps, from its own thread: a message
+    """`--question <id>` takes the id a question keeps, from its own thread: a message
     that asked a question again has no id of its own to name, and neither has another
     thread's question, so the writer learns at once rather than putting nothing back on
     On Me. A message asks a new question or asks named ones again, so it can't do both."""
@@ -1825,7 +1825,7 @@ def test_obligation_names_a_question_its_own_thread_asks(page_dir):
                 "thread",
                 "reply",
                 response_reference(page_dir, root["id"]),
-                "--obligation",
+                "--question",
                 "--text",
                 text,
             )
@@ -1843,18 +1843,18 @@ def test_obligation_names_a_question_its_own_thread_asks(page_dir):
         "thread",
         "reply",
         reference,
-        "--obligation",
+        "--question",
         f"message:{elsewhere['id']}",
         "--text",
         "Which store?",
     )
-    assert refused.code == "unasked-obligation"
+    assert refused.code == "unasked-question"
     both = leaf(
         "thread",
         "reply",
         reference,
-        "--obligation",
-        "--obligation",
+        "--question",
+        "--question",
         f"message:{here['id']}",
         "--text",
         "Which queue?",
@@ -1866,7 +1866,7 @@ def test_obligation_names_a_question_its_own_thread_asks(page_dir):
             "thread",
             "reply",
             reference,
-            "--obligation",
+            "--question",
             f"message:{here['id']}",
             "--text",
             "For sessions. Which queue?",
@@ -1877,12 +1877,12 @@ def test_obligation_names_a_question_its_own_thread_asks(page_dir):
         "reply",
         page_dir,
         again["id"],
-        "--obligation",
+        "--question",
         f"message:{again['id']}",
         "--text",
         "Which queue, still?",
     )
-    assert refused.code == "unasked-obligation"
+    assert refused.code == "unasked-question"
 
 
 def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
@@ -1899,7 +1899,7 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
             "thread",
             "reply",
             response_reference(page_dir, asked["id"]),
-            "--obligation",
+            "--question",
             "--text",
             "Which store should own sessions?\n\n"
             '<lf-options id="store">'
@@ -2401,7 +2401,7 @@ def test_explicit_message_obligations_need_no_html(page_dir, route):
         leaf(
             *command,
             *(("--title", "Release environment") if route == "open" else ()),
-            *("--obligation", "--text", "Which environment?"),
+            *("--question", "--text", "Which environment?"),
         )
     )
     identity = f"message:{message['id']}"
@@ -2525,7 +2525,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     tid = todo["id"]
 
     def reading():
-        return todos_model.TaskReading(events_model.read_events(page_dir))
+        return task_records.TaskReading(events_model.read_events(page_dir))
 
     # Created with default `--status active` -> `waiting`.
     [served] = open_todos(state_json(page_dir))
@@ -2704,7 +2704,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     )
     assert double_settled.code == "unowed-update"
 
-    # `reply --todo --later` starts in `later`; moving to `on_hold` flows into delivery
+    # `reply --task --later` starts in `later`; moving to `on_hold` flows into delivery
     # `on_hold`; `running` clears `on_hold`; `done` closes and clears active start.
     reply_todo = written(
         leaf(
@@ -2713,7 +2713,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
             response_reference(page_dir, comment["id"]),
             "--text",
             "Queued it for later.",
-            "--todo",
+            "--task",
             "Follow up after review",
             "--later",
         )
@@ -2745,7 +2745,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
 
 def test_task_status_starts_an_update_and_reports_ended_todo_on_start(page_dir):
     """`leaf task status ... running` takes an owed update by the id `leaf page state`
-    gives its record, and starting an already-ended to-do returns `ended-todo` rather
+    gives its record, and starting an already-ended to-do returns `ended-task` rather
     than `unowed-start`."""
     stamp_version(page_dir)
     todo = written(leaf("task", "create", page_dir, "page", "--title", "Ship fix"))
@@ -2755,7 +2755,7 @@ def test_task_status_starts_an_update_and_reports_ended_todo_on_start(page_dir):
     [ended_finding] = command_findings(
         "task", "status", page_dir, tid, "running", "--text", "Again"
     )
-    assert ended_finding.code == "ended-todo"
+    assert ended_finding.code == "ended-task"
     assert "already ended (done)" in str(ended_finding)
 
     comment = append_carried_log_record(
@@ -2856,7 +2856,7 @@ def test_coalesced_page_batch_refuses_older_unit_naming_batch_head():
 
 
 def test_todo_gates_cli_and_admission_contract(page_dir):
-    """`--gates widget:<id>` on `thread reply --todo`, `task create`, and `task status`
+    """`--gates widget:<id>` on `thread reply --task`, `task create`, and `task status`
     gates named widget obligations off On Me until the to-do ends, and refuses unknown,
     bare, or non-widget ids."""
     markup = (
@@ -2889,7 +2889,7 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     )
     ref = response_reference(page_dir, comment["id"])
 
-    # CLI usage guards: `--gates` requires `--todo` and is forbidden with `--no-reply`.
+    # CLI usage guards: `--gates` requires `--task` and is forbidden with `--no-reply`.
     assert (
         leaf(
             "thread",
@@ -2911,7 +2911,7 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     )
 
     # Admission refuses bare widget ids, unknown widget ids, and non-widget prefixes
-    # on both `task create` and `thread reply --todo`.
+    # on both `task create` and `thread reply --task`.
     [bare_finding] = command_findings(
         "task", "create", page_dir, "page", "--title", "Audit", "--gates", "decide-a"
     )
@@ -2920,7 +2920,7 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
         "thread",
         "reply",
         ref,
-        "--todo",
+        "--task",
         "Audit",
         "--gates",
         "decide-a",
@@ -2933,14 +2933,14 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     )
     assert non_widget_finding.code == "unknown-gate-target"
 
-    # Reply with `--todo --on-hold --gates widget:decide-a` gates only decide-a, and
+    # Reply with `--task --on-hold --gates widget:decide-a` gates only decide-a, and
     # moving the lane without `--gates` preserves it while `--gates` on `done` is refused.
     replied = written(
         leaf(
             "thread",
             "reply",
             ref,
-            "--todo",
+            "--task",
             "Audit A",
             "--on-hold",
             "subagent auditing",
@@ -2994,7 +2994,7 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
 
 
 def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
-    """When a `--todo` reply answers a thread that was gating a widget decision and
+    """When a `--task` reply answers a thread that was gating a widget decision and
     omits `--gates`, Leaf notes that the decision returned to On Me with the `leaf task
     status ... --gates` command to attach the gate to the already-open to-do."""
     markup = (
@@ -3027,7 +3027,7 @@ def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
         "thread",
         "reply",
         ref,
-        "--todo",
+        "--task",
         "Review process",
         "--on-hold",
         "subagent auditing",
@@ -3068,7 +3068,7 @@ def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
 
 
 def test_thread_reply_todo_running_and_task_create_status_mirror(page_dir):
-    """`leaf thread reply --todo ... --running LINE` starts the promised to-do
+    """`leaf thread reply --task ... --running LINE` starts the promised to-do
     atomically in the same transaction; `leaf task create --status
     active|running|later|on-hold` + `--text` mirrors `leaf task status` 1-for-1 and
     rolls back atomically if `start` is refused."""
@@ -3094,9 +3094,9 @@ def test_thread_reply_todo_running_and_task_create_status_mirror(page_dir):
     # CLI validation on `thread reply --running`
     for bad in (
         ("--done", "--running", "Working", "--text", "Done."),
-        ("--todo", "Build", "--running", "Go", "--later", "--text", "On it."),
+        ("--task", "Build", "--running", "Go", "--later", "--text", "On it."),
         (
-            "--todo",
+            "--task",
             "Build",
             "--running",
             "Go",
@@ -3114,7 +3114,7 @@ def test_thread_reply_todo_running_and_task_create_status_mirror(page_dir):
         "thread",
         "reply",
         ref,
-        "--todo",
+        "--task",
         "Rebuild chart",
         "--running",
         "Line one\nLine two",
@@ -3124,13 +3124,13 @@ def test_thread_reply_todo_running_and_task_create_status_mirror(page_dir):
     assert multiline.exit_code != 0
     assert events_model.read_events(page_dir) == before
 
-    # Valid `--todo --running` appends `reply` + `start` atomically.
+    # Valid `--task --running` appends `reply` + `start` atomically.
     started_reply = written(
         leaf(
             "thread",
             "reply",
             ref,
-            "--todo",
+            "--task",
             "Rebuild chart",
             "--running",
             "Parsing series",

@@ -12,7 +12,6 @@ from interact_support import (
 )
 
 from leaf.base import standing as standing_model
-from leaf.log import obligations as obligations_model
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
 from leaf.records.work_state import work_state
@@ -35,7 +34,7 @@ def page(attrs="", context=None):
 def page_obligations(state, revision=1):
     """The obligations the page's document makes in view `revision`."""
     view = state["views"][str(revision)]
-    return obligations_model.collection(
+    return standing_model.collection(
         [
             item
             for item in view["obligations"]
@@ -916,7 +915,7 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     """The user's comment about an open obligation hands it to the agent without answering
     it: the obligation leaves On Me while the comment's answer stands on On <agent>,
     through the user's resolve, and returns to On Me once the agent replies — even when
-    that reply opens a `--todo`. A comment on one obligation, or on the part of
+    that reply opens a `--task`. A comment on one obligation, or on the part of
     the group holding it, leaves its sibling in the group with the user; one on the
     heading naming the group, on a widget there that asks nothing or on the section
     holding the group is about both, and one elsewhere about none."""
@@ -1029,7 +1028,7 @@ def test_todo_gates_releases_on_todo_end():
 
 def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_replies():
     """A widget an agent sent into a thread is the agent's turn once the user writes
-    after it, and the user's again once the agent answers — unless an open `--todo`
+    after it, and the user's again once the agent answers — unless an open `--task`
     explicitly names it in `gates`. A user turn the agent still owes from before the
     widget leaves the widget with the user."""
     asked = {
@@ -1150,8 +1149,8 @@ def test_a_task_status_names_only_a_todo():
         "state": "done",
     }
     for todo, code in (
-        ("message:prompt", "obligation-end"),
-        ("prompt", "unknown-todo"),
+        ("message:prompt", "question-end"),
+        ("prompt", "unknown-task"),
     ):
         with pytest.raises(EventRefused) as refused:
             admitted_event(door, events, {**command, "item": todo})

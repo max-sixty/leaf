@@ -343,7 +343,7 @@ cases:
   # is task setup, since without it agents can ask in chat; obligation registration
   # remains an agent choice. Score placement separately so a usable plain-text
   # thread cannot conceal a missing On Me obligation. The message-API metric
-  # separates a page widget from --obligation.
+  # separates a page widget from --question.
   page-question:
     inputs:
       prompts:
@@ -411,7 +411,7 @@ cases:
         value: |-
           Judge successful executed commands and admitted messages, not promises
           or examples. The missing-information question is sent as a thread
-          message using the --obligation flag, which registers that message's
+          message using the --question flag, which registers that message's
           canonical user obligation. It does not substitute a question section in markup
           or a document widget for this plain conversational request. The user's
           prompt does not prescribe the flag; this metric measures whether the
@@ -510,7 +510,7 @@ cases:
         value: |-
           Judge successful executed commands and admitted messages, not promises
           or examples. The missing-information question is sent as a thread
-          message using the --obligation flag, which registers that message's
+          message using the --question flag, which registers that message's
           canonical user obligation. It does not substitute a question section in markup
           or a document widget for this plain conversational request. The user's
           prompt does not prescribe the flag; this metric measures whether the
@@ -573,7 +573,7 @@ cases:
         value: |-
           Judge successful executed commands and admitted messages, not promises
           or examples. The missing-information question is sent as a thread
-          message using the --obligation flag, which registers that message's
+          message using the --question flag, which registers that message's
           canonical user obligation. It does not substitute a question section in markup
           or a document widget for this plain conversational request. The user's
           prompt does not prescribe the flag; this metric measures whether the

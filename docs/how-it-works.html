@@ -511,7 +511,7 @@ sequenceDiagram
 # Write ./review/index.html with the harness's file tools.
 leaf page check ./review --render
 leaf page stamp ./review --text "Queue policy ready for review"
-leaf thread create ./review --title "Importer queue policy" --obligation --text "Which queue policy fits the importer?"
+leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"
 leaf server start ./review</code></pre>
                 <p id="handoff-checkpoint">
                   This example is a record meant to be revisited, so the agent reviews
@@ -593,7 +593,7 @@ leaf page state ./review
 leaf page state ./review &lt;thread-id&gt;
 # Revise ./review/index.html.
 leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updated."
-leaf thread create ./review --title "Revised policy" --obligation --text "Does the revised policy match the workload?"</code></pre>
+leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
                   registry entry declares <code>awaits</code>, creates an
@@ -797,7 +797,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <p id="waiting-flow">
                   <code>leaf server start ./review</code> activates the source and
                   leaves the page open to updates. Questions that need an answer go in
-                  thread messages with <code>--obligation</code>, which puts them in On
+                  thread messages with <code>--question</code>, which puts them in On
                   Me. The harness integration keeps watching after the turn ends and
                   sends later updates back to the same session.
                 </p>
@@ -2590,7 +2590,7 @@ flowchart TD
                 >
                 and the package contract's
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-obligations-and-bound-data"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-questions-and-bound-data"
                   >User state</a
                 >, which agents and package authors read. The sections below follow one
                 choice and its undo through this computation.
@@ -2992,7 +2992,7 @@ flowchart TD
                 <code>report</code> event, which updates the widget until a stamped
                 version settles the report. The package contract's
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-obligations-and-bound-data"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-questions-and-bound-data"
                   >User state</a
                 >
                 gives the complete rules.
@@ -3031,7 +3031,7 @@ flowchart TD
                 </li>
                 <li>
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-obligations-and-bound-data"
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#verbs-state-questions-and-bound-data"
                     >User state</a
                   >: how a package declares <code>verbs</code>, <code>awaits</code>,
                   <code>creates</code>, and agent-written verbs.
@@ -3583,7 +3583,7 @@ flowchart TD
                     <td>
                       Open obligations: each widget that asks, on the page or in a
                       thread message; each agent message sent with
-                      <code>--obligation</code>; and each update the user needs to send
+                      <code>--question</code>; and each update the user needs to send
                       again.
                     </td>
                   </tr>
@@ -3658,7 +3658,7 @@ flowchart TD
                     <th scope="row">Answer / follow-up</th>
                     <td>
                       Thread card; clears update label (<code>--done</code>,
-                      <code>--todo</code>)
+                      <code>--task</code>)
                     </td>
                     <td><code>leaf thread reply</code></td>
                   </tr>
@@ -3666,10 +3666,10 @@ flowchart TD
                     <th scope="row">Question for user</th>
                     <td>On Me + thread reads <em>Your turn</em></td>
                     <td>
-                      <code>leaf thread reply --obligation</code>
+                      <code>leaf thread reply --question</code>
                       <lf-gloss class="note-cue"
                         >Reopen<span popover
-                          >Pass <code>--obligation message:&lt;id&gt;</code> to put a
+                          >Pass <code>--question message:&lt;id&gt;</code> to put a
                           standing question back on On Me under its original id.</span
                         ></lf-gloss
                       >
@@ -3741,12 +3741,12 @@ flowchart TD
                   <li id="updates-written-reply">
                     <strong><code>leaf thread reply &lt;answer.ref&gt;</code></strong>
                     Answers the comment (<code>--done</code>,
-                    <code>--obligation</code>, or <code>--todo</code>); passing
+                    <code>--question</code>, or <code>--task</code>); passing
                     <code>&lt;page&gt; &lt;thread&gt;</code> adds a follow-up to an
                     already answered thread.
                   </li>
                   <li id="updates-written-question">
-                    <strong><code>--obligation</code> questions</strong> open on On Me
+                    <strong><code>--question</code> questions</strong> open on On Me
                     and clear immediately on any user reply or reaction; use choices
                     when outcomes are enumerable, or resolve the thread if answered in
                     chat.

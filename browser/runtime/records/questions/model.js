@@ -1,15 +1,15 @@
-/* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* What an obligation record says of how it is answered, read from the record and the
+/* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* What a question record says of how it is answered, read from the record and the
    registry alone: the `awaits` its widget declares, and whether it is answered in
-   words. The records themselves are the page's reading (place.js, `readObligations`). */
+   words. The records themselves are the page's reading (place.js, `readWork`). */
 import { registry } from "../../state/registry.js";
-import { hasObligationSource } from "../../state/obligations/source.js";
+import { hasSource } from "../../state/questions/source.js";
 
 
-export const obligationEntry = (obligation                                     ) =>
-  obligation?.source.kind === "widget"
-    ? registry[obligation.source.tag]?.awaits
+export const questionEntry = (question                                    ) =>
+  question?.source.kind === "widget"
+    ? registry[question.source.tag]?.awaits
     : undefined;
-// An agent message's obligation is answered in words: in its thread, it reads and is
+// An agent message's question is answered in words: in its thread, it reads and is
 // answered as a message.
-export const answeredInWords = (obligation                                     ) =>
-  hasObligationSource(obligation, "message");
+export const answeredInWords = (question                                    ) =>
+  hasSource(question, "message");

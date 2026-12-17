@@ -118,10 +118,10 @@ and `src/leaf/records/tasks.py` and `src/leaf/records/plans.py` own to-dos and t
 |---|---|---|---|---|---|---|
 | **Obligation** | What one side owes the other, under a stable id; the parent of the four kinds below. A thread is never one | | `obligations`, `Obligation`, `readWork()` | | | *item* |
 | **Widget question** | A widget's question to the user, declared by `awaits`; id `widget:<id>` | `action`'s `answered` | `source.kind: "widget"` | `--gates widget:<id>` | the widget's own word | *widget decision* |
-| **Message question** | A question an agent message asks in words; id `message:<id>` of the message that first asked it | `obligation` on a `comment` or `reply` | `source.kind: "message"` | `--obligation`, which declares the user's move | **Reply** | |
+| **Message question** | A question an agent message asks in words; id `message:<id>` of the message that first asked it | `obligation` on a `comment` or `reply` | `source.kind: "message"` | `--question`, which declares the user's move | **Reply** | |
 | **Owed update** | An update the agent owes an answer; id the update's event id | the user's event | `source.kind: "update"` | `thread reply <answer.ref>` | **Reply** | *`update:`* |
 | **Owed page action** | An owed update on a page widget, settled by `done` rather than a reply | `action`; `task_status` with `done` | `answer.kind: "task"` | `task status PAGE ID done` | **Answer** | *owed page update* |
-| **To-do** | Work the agent promised of its own accord, owed until it ends | `todo` | `source.kind: "todo"` | `task create`, `--todo` | **Still to do**, **Later**, **Waiting on …** | *task* |
+| **To-do** | Work the agent promised of its own accord, owed until it ends | `todo` | `source.kind: "todo"` | `task create`, `--task` | **Still to do**, **Later**, **Waiting on …** | *task* |
 | **Task** | An item on On *agent*: an owed update or a to-do, which `leaf task status` acts on | `start`, `task_status` | | `leaf task` | | |
 | **On list** | On Me, the open obligations on the user, or On *agent*, the updates the agent owes and its to-dos | | `on_lists.on_user`, `on_lists.on_agent` | `on_user`, `on_agent` | **On Me**, **On Claude** | *queue*, *`queues`*, *Tasks* |
 | **Done items** | Finished obligations, listed under **Done** at the foot of the On view | | `on_lists.done` | | **Done** | |

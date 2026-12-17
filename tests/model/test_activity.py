@@ -49,7 +49,6 @@ from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
-from leaf.log import obligations as obligations_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import activity as activity_model
 from leaf.records import revisioning as revisioning_model
@@ -611,7 +610,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         [],
         events,
         now.isoformat(),
-        updates=obligations_model.collection([]),
+        updates=standing_model.collection([]),
     )
     assert (waiting["state"], waiting["reason"], waiting["observed_kind"]) == (
         "running",

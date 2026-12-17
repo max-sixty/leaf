@@ -622,7 +622,7 @@ ORDERED_PAGE = leaf_page(
 
 def ask_in_thread(page_dir, section, question):
     """A question the agent asks the user in a thread of its own on `section`, as
-    `leaf thread create --element --obligation` does."""
+    `leaf thread create --element --question` does."""
     append_carried_log_record(
         page_dir,
         {

@@ -162,7 +162,7 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
                     root,
                     "--text",
                     event["text"],
-                    *(["--obligation"] if event.get("obligation") else []),
+                    *(["--question"] if event.get("obligation") else []),
                 ],
             )
             assert posted.exit_code == 0, (

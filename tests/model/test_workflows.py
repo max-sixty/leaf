@@ -47,12 +47,12 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
-from leaf.log import obligations as obligations_model
 from leaf.log import projection as projection_model
 from leaf.log.events import ThreadStructure
 from leaf.records import activity as activity_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
 from leaf.records import work_reading as work_reading_model
 from leaf.records import work_state as work_state_model
@@ -851,7 +851,7 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
         }
 
     thread = {"kind": "thread", "id": "root"}
-    owed = obligations_model.update_task(
+    owed = task_records.update_task(
         "newer", thread, "root", "newer", next_actor="agent"
     )
     serves = owed["id"]
@@ -916,7 +916,7 @@ def test_served_workflows_list_the_strongest_first():
             "obligation": obligation,
         }
 
-    handed_back = obligations_model.update_task(
+    handed_back = task_records.update_task(
         "back", {"kind": "thread", "id": "root"}, "root", "back", next_actor="user"
     )
 
@@ -954,7 +954,7 @@ def test_served_workflows_list_the_strongest_first():
     thread_reading = projection_model.ThreadMarkupReading(
         ThreadStructure(set(), {}, {}, {}, {}), {}, {}, {}, empty
     )
-    records = obligations_model.collection([handed_back])
+    records = standing_model.collection([handed_back])
     for workflows, expected in cases:
         served = work_state_model.served_workflows(workflows, thread_reading, records)
         assert [item["id"] for item in served] == expected
@@ -1465,7 +1465,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
 def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
     """Server-owned `thread.leading` stays None for a standalone waiting reaction
     chip, surfaces queued attention when words share the batch, falls through to an
-    open `--todo` on the same thread, and surfaces once a reaction chip starts running."""
+    open `--task` on the same thread, and surfaces once a reaction chip starts running."""
     from interact_support import record_claim
 
     assert revisioning_model.activate_source(page_dir).error is None
@@ -1522,7 +1522,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
     )
     assert thread2["leading"] == chip2["id"]
 
-    # 3. Open `--todo` + waiting reaction chip -> falls through to the `--todo`.
+    # 3. Open `--task` + waiting reaction chip -> falls through to the `--task`.
     t3 = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Rebuild it."},

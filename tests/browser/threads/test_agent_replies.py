@@ -163,7 +163,7 @@ def test_a_message_obligation_opens_its_question_and_accepts_an_answer(
             "reply",
             str(serve.page_dir),
             root["id"],
-            "--obligation",
+            "--question",
             "--text",
             question,
         ],

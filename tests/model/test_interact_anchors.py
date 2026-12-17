@@ -463,7 +463,7 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     assert resolved.exit_code == 0, resolved.output
     assert says() == ("agent", True)
     # A question brings the thread back by itself.
-    assert says("--obligation") == (None, None)
+    assert says("--question") == (None, None)
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "user", "thread": root["id"]}
     )
@@ -493,7 +493,7 @@ def test_the_result_of_promised_work_stays_in_the_thread_the_user_closed(page_di
         page_dir,
         {"kind": "resolve", "author": "user", "thread": root["id"]},
     )
-    for text, flags in (("On it.", ["--todo", "Check it"]), ("Checked.", ["--done"])):
+    for text, flags in (("On it.", ["--task", "Check it"]), ("Checked.", ["--done"])):
         said = leaf("thread", "reply", reference, "--text", text, *flags)
         assert said.exit_code == 0, said.output
         [thread] = state_json(page_dir, "--all")["threads"]

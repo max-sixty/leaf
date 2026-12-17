@@ -1,20 +1,20 @@
 /* Compiled from current-target.ts by build/typescript.mjs; edit that file. */ /* The current target: the page node represented by the current browser location.
    Every feature reads this interpretation (glossary, Current target).
 
-   An ordinary page node represents itself. So does a node inside any obligation source,
-   answered or not: an obligation in a reply is the user's current target when
-   they work on it, rather than the page obligation the thread discusses.
+   An ordinary page node represents itself. So does a node inside any question source,
+   answered or not: a question in a reply is the user's current target when
+   they work on it, rather than the page question the thread discusses.
 
    A presentation can represent its source target in authored flow or chrome, as its
    owner declares with `declareSide`: a margin cluster or thread card, a details shelf's
-   note, a floating panel's thread target, or an On card's obligation. A control inside
+   note, a floating panel's thread target, or an On card's question. A control inside
    such a presentation resolves through that declaration unless it belongs to an
-   obligation of its own. Unclaimed chrome, including the panel's row, menu and lists,
+   question of its own. Unclaimed chrome, including the panel's row, menu and lists,
    has no page target; a comment from there addresses the whole page.
 
-   Each feature derives its answer from that target: the obligation view finds the
-   obligation source or the group it stands at alone; `c` and `e` use its semantic
-   target; walks use its position in page order. An open obligation represented by its
+   Each feature derives its answer from that target: the question view finds the
+   question source or the group it stands at alone; `c` and `e` use its semantic
+   target; walks use its position in page order. An open question represented by its
    card still wears its ring and takes its digits. At an element represented by its own
    thread, `c` continues the thread, `r` settles it, and `m` and `t` step from the target.
    A thread's view stands at the thread's target but is in the question the thread asks
@@ -22,10 +22,10 @@
    digits and is the walk's stop the user is on, from anywhere in the view.
 
    Current location does not imply arrival at the target. The floating panel shows a
-   thread or obligation beside the page (`declareSide`'s `beside`). Features that follow
+   thread or question beside the page (`declareSide`'s `beside`). Features that follow
    an arrival, such as the margin card and its folded pins, use `arrivalOf`, which
    excludes those presentations. Chrome is appended after the page, so measuring its
-   DOM position would incorrectly place the user after every obligation and thread.
+   DOM position would incorrectly place the user after every question and thread.
 
    `currentLocationOrigin` reads focus, then the caret (dom/native-selection.js,
    `userCaret`), then the page place the floating panel holds while the user stands in it
@@ -36,7 +36,7 @@
    from one origin (`walkOrigin`): the node the user's place was read from, the place
    it stands for, and whether that is a current location. The user is on a stop while
    their current location is in the stop's destination, where the walk's own arrival
-   puts them: an obligation's place or a presentation of it, a thread's view. A press
+   puts them: a question's place or a presentation of it, a thread's view. A press
    steps off that stop to its neighbour. Anywhere else the user is at most at a stop,
    and the press arrives at the stop at their place (`stepFrom`), else at the nearest
    one in the press's direction. A thread's target, with the thread's card open beside
@@ -90,11 +90,11 @@ import { seenAhead } from "../readings/scroll-containers.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { threadNamed, threadStateAtom } from "./thread/state.js";
 import {
-  obligationPlace,
-  obligationSource,
-  readObligations,
-} from "./obligations/place.js";
-import { ON_CARD } from "./obligations/view-elements.js";
+  questionPlace,
+  questionSource,
+  readWork,
+} from "./questions/place.js";
+import { ON_CARD } from "./questions/view-elements.js";
 import {
   byRenderedOrder,
   isElement,
@@ -110,10 +110,10 @@ import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
 import {
-  threadAskedObligations,
+  threadAskedQuestions,
 
 
-} from "../state/obligations/source.js";
+} from "../state/questions/source.js";
 
 
 
@@ -132,48 +132,48 @@ export function declareSide(bridge      , { beside = false } = {}) {
   return () => sides.delete(bridge);
 }
 
-// The innermost obligation whose source, or whose own place, is or holds `node`: the
-// group the author declares round a widget, or the element a to-do is on. A group
+// The innermost question whose source, or whose own place, is or holds `node`: the
+// group the author declares round a widget, or the element a task is on. A group
 // holding several sources cannot identify one of them on its own, so only a source
-// stands for such an obligation (`obligationPlace`). Obligations nest, as a question
+// stands for such a question (`questionPlace`). Questions nest, as a question
 // inside a proposal's new text does, so the nearest place holding the node names the
-// obligation rather than the kind of place: in the inner question's group the user is
+// question rather than the kind of place: in the inner question's group the user is
 // on that question, not on the proposal whose source holds it. Of two standing at one
 // place, the first the list names it. The candidates are a list with its place names
-// (state/obligations/source.js, `obligationPlaceNames`), the inventory's own
-// (`readObligations(get)`) or a selection's, such as a walk's stops, each placed as the
-// inventory's `contexts` place them. Only the obligations whose place names one of the
+// (state/questions/source.js, `questionPlaceNames`), the inventory's own
+// (`readWork(get)`) or a selection's, such as a walk's stops, each placed as the
+// inventory's `contexts` place them. Only the questions whose place names one of the
 // node's ancestors are placed, so a keystroke, which asks this many times, costs the
 // node's depth rather than the list.
-export function obligationHolding(
-  candidates                                               ,
+export function questionHolding(
+  candidates                                             ,
   node             ,
 ) {
   if (!node) return null;
   const scope = closestAcross(node, MESSAGE_BODY);
   const holds = (element                ) => element && under(node, element);
-  let held                                                 = null;
-  for (const item of obligationsAround(candidates, node)) {
-    const { source, node: target } = obligationPlace(item, candidates, scope);
+  let held                                                = null;
+  for (const item of questionsAround(candidates, node)) {
+    const { source, node: target } = questionPlace(item, candidates, scope);
     const at = holds(source) ? source : holds(target) ? target : null;
     if (at && (!held || (at !== held.at && under(at, held.at)))) held = { item, at };
   }
   return held?.item ?? null;
 }
 
-// A list of obligations with where each id that names a place stands in it.
+// A list of questions with where each id that names a place stands in it.
 
 
 
 
 
-// The obligations of a list whose place an id on `node`'s path names, each once, in
+// The questions of a list whose place an id on `node`'s path names, each once, in
 // the list's order: those whose source or context could hold it. The walk costs the
 // node's depth, not the list.
-export function obligationsAround(
+export function questionsAround(
   { all, placeNames }            ,
   node      ,
-)                     {
+)                      {
   const near = new Set        ();
   for (let at              = node; at; at = composedParentNode(at)) {
     if (!isElement(at) || !at.id) continue;
@@ -188,28 +188,28 @@ export const placeOf = (get          , node                         ) =>
 // page shows the node, which arrives nowhere.
 export const arrivalOf = (get          , node                         ) =>
   placeFrom(get, node, new Set(), false);
-// The obligation, answered or not, holding the place `node` stands for, read from the
+// The question, answered or not, holding the place `node` stands for, read from the
 // inventory the state publishes with its place names, so the lookup costs the node's
-// depth (`obligationHolding`). DOM containment says where the node is; it never decides
-// whether the obligation belongs to that inventory.
-export const obligationAt = (get          , node                         ) =>
-  obligationHolding(readObligations(get), placeOf(get, node));
+// depth (`questionHolding`). DOM containment says where the node is; it never decides
+// whether the question belongs to that inventory.
+export const questionAt = (get          , node                         ) =>
+  questionHolding(readWork(get), placeOf(get, node));
 
-// The obligation, answered or not, the user at `node` is in: the question a thread's view
+// The question, answered or not, the user at `node` is in: the question a thread's view
 // asks them (`questionAsked`), else the one holding the place the node stands for
-// (`obligationAt`). The decision stamp and the digits read it.
-export const obligationIn = (get          , node                         ) =>
-  questionAsked(get, node) ?? obligationAt(get, node);
+// (`questionAt`). The decision stamp and the digits read it.
+export const questionIn = (get          , node                         ) =>
+  questionAsked(get, node) ?? questionAt(get, node);
 
 // The question a thread asks the user at `node`, where `node` is in a view of the thread
-// outside any obligation drawn there: the first still open of those drawn in the agent's
+// outside any question drawn there: the first still open of those drawn in the agent's
 // latest message in it. A thread and the question it asks are one target, as an
-// obligation and the thread about it are, and the question comes before the obligation
+// question and the thread about it are, and the question comes before the question
 // the thread is about: it is what the thread asks of the user now, drawn where they are
-// reading, while the obligation stands on the page, where they answer it. A message
+// reading, while the question stands on the page, where they answer it. A message
 // asking several moves the user on to the next one still open as they answer, as a form
 // does. Once none is open the thread asks nothing, and the view stands for the
-// obligation it is about again, so a digit there never revises an answer given in the
+// question it is about again, so a digit there never revises an answer given in the
 // thread; Tab and a click reach the question for that. The thread asks what its newest
 // agent message asks: a question an older message left open stays in On Me, where `m`
 // reaches it.
@@ -217,16 +217,16 @@ export function questionAsked(get          , node                         ) {
   const view = closestAcross(node ?? null, THREAD);
   if (!view) return null;
   const whole = wholeThread(view);
-  const inventory = readObligations(get);
-  const held = obligationHolding(inventory, node ?? null);
-  if (held && under(obligationPlace(held, inventory, whole).source, whole)) return null;
+  const inventory = readWork(get);
+  const held = questionHolding(inventory, node ?? null);
+  if (held && under(questionPlace(held, inventory, whole).source, whole)) return null;
   const thread = threadNamed(drawnThreadId(view) ?? "", get(threadStateAtom));
   // The live open widget questions this drawing of the thread draws, in rendered order.
   const drawn = byRenderedOrder(
-    threadAskedObligations(thread).filter(
-      (item) => obligationSource(item, whole) !== null,
+    threadAskedQuestions(thread).filter(
+      (item) => questionSource(item, whole) !== null,
     ),
-    (item) => obligationSource(item, whole),
+    (item) => questionSource(item, whole),
   );
   return drawn[0] ?? null;
 }
@@ -240,23 +240,23 @@ function placeFrom(
   const at = node instanceof Element ? node : node?.parentElement;
   if (!at || at === document.body || visited.has(at)) return null;
   visited.add(at);
-  const inventory = readObligations(get);
-  // An obligation is the user's current action wherever it is rendered. A source-linked
+  const inventory = readWork(get);
+  // A question is the user's current action wherever it is rendered. A source-linked
   // presentation may otherwise stand in authored flow as well as fixed chrome.
-  if (obligationHolding(inventory, at)) return at;
+  if (questionHolding(inventory, at)) return at;
   for (const [side, beside] of sides) {
     const place = side(get, at);
     if (place && beside && !countBeside) return null;
     if (place)
-      return inChrome(place) && !obligationHolding(inventory, place)
+      return inChrome(place) && !questionHolding(inventory, place)
         ? placeFrom(get, place, visited, countBeside)
         : place;
   }
   return inChrome(at) ? null : at;
 }
 
-// The panel's views of one thread or one obligation, where a user stands even when the
-// thread or obligation has no place on the page.
+// The panel's views of one thread or one question, where a user stands even when the
+// thread or question has no place on the page.
 const PLACELESS = `${THREAD}, ${ON_CARD}`;
 
 // The page place a surface beside the page holds while the user stands in it, as the
@@ -309,13 +309,13 @@ let flightHandle
 // its place; a `view` origin, read from what the window shows, arrives at a stop the
 // user sees before it (`stepFrom`); an `enter` origin starts inside its region, from
 // either direction.
-// A selected tab enters its panel instead of being on an obligation it may hold. Each
+// A selected tab enters its panel instead of being on a question it may hold. Each
 // names the element it was read from, `node`, and the thread the user is in, `thread`;
 // `place` is null for a thread with no place on the page.
 export function currentLocationOrigin()                    {
   for (const { node, place, thread } of locations()) {
-    // A thread or an obligation with no page place, such as a general thread open in the
-    // panel or a to-do on the whole page on its On card, is still where a user in it is.
+    // A thread or a question with no page place, such as a general thread open in the
+    // panel or a task on the whole page on its On card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
       const tab = place?.closest('[role="tab"][aria-selected="true"]');
       const panel = tab?.ariaControlsElements?.[0];
@@ -664,11 +664,11 @@ export function stepFrom   (
   return enter(reach) ?? enter(list);
 }
 
-// The obligation holding the user's place, answered or not: where letting go lands, and
+// The question holding the user's place, answered or not: where letting go lands, and
 // the extent of what `c` counts as the element they are at.
-export function heldObligation(get          , node = focused(get)) {
-  const inventory = readObligations(get);
+export function heldQuestion(get          , node = focused(get)) {
+  const inventory = readWork(get);
   const place = placeOf(get, node);
   const scope = closestAcross(place, MESSAGE_BODY);
-  return obligationPlace(obligationHolding(inventory, place), inventory, scope).node;
+  return questionPlace(questionHolding(inventory, place), inventory, scope).node;
 }

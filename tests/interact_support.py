@@ -70,13 +70,13 @@ from leaf.base.harness import session_harness
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
+from leaf.base.standing import collection
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import thread_context as thread_context_model
-from leaf.log.questions import collection
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model

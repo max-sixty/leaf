@@ -284,7 +284,7 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
         )
     assert events_model.read_events(page) == answered_events
     record(
-        ["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--obligation"],
+        ["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--question"],
         0,
     )
     followup = events_model.read_events(page)[-1]
@@ -671,7 +671,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert "No such option '--for'" in both.output
 
     todo = written(
-        ["thread", "reply", str(page_dir), later, "--text", "On it.", "--todo", "Trace"]
+        ["thread", "reply", str(page_dir), later, "--text", "On it.", "--task", "Trace"]
     )
     assert (todo["parent"], todo["todo"]) == (later, {"title": "Trace"})
 

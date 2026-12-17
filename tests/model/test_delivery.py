@@ -229,7 +229,7 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
         question["id"],
         "--text",
         "Checking the change.",
-        "--todo",
+        "--task",
         "Check the change",
     )
     assert opened.exit_code == 0, opened.output
@@ -1418,7 +1418,7 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
 
 def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_dir):
     """The user's comment on a decision takes it off On Me until the agent answers,
-    and an answer's `--todo` returns it unless `--gates` names it. So the comment's
+    and an answer's `--task` returns it unless `--gates` names it. So the comment's
     delivery carries in `discussed` each decision it is about, with the clause that
     says so: one option's decision alone, both of a group's from its heading, and
     none from elsewhere."""

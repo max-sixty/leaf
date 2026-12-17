@@ -8,13 +8,16 @@
  */
 import {
   ended,
-  hasObligationSource,
-  liveWidgetObligations,
-  obligationContexts,
-  obligationPlaceNames,
+  hasSource,
+  isTask,
+  liveWidgetQuestions,
+  questionContexts,
+  questionPlaceNames,
   on,
-  updateObligation,
-} from "./obligations/source.js";
+  updateTask,
+
+
+} from "./questions/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
@@ -22,7 +25,7 @@ import {
   foldProjection,
   foldedValue,
   foldWidgetStates,
-  obligationValue,
+  questionValue,
   isProjectionEntry,
   stateCoordinate,
 } from "./projection/model.js";
@@ -39,8 +42,6 @@ import {
   turnMessage,
 } from "./pending/model.js";
 import { PENDING } from "./thread/identity.js";
-
-
 
 
 
@@ -169,8 +170,8 @@ function advance(
 /** A server view with its basis, the transport identity, left off. */
 
 
-/** The selections `readObligations` publishes from a view's one list of obligation
- * records. */
+/** The selections `readWork` publishes from a view's questions and tasks
+ * (`standing.collection`). */
 
 
 
@@ -178,10 +179,13 @@ function advance(
 
 
 /** One row of On Me, On <agent> or Done, as `served_state.on_lists` serves it or this
- * tab places it: `owner` names the list. A row names its record by `id`, and `also`
- * the other records the user answers at its place. `localOnLists` joins the current
- * obligation record before publication (`CurrentOnListItem`), which says where the item
- * stands: whether the agent has it in hand, and how a done one ended. */
+ * tab places it: `owner` names the list and `kind` its record's side. A row names its
+ * record by `id`, and `also` the other questions the user answers at its place.
+ * `localOnLists` joins the current record before publication (`CurrentOnListItem`),
+ * which says where the item stands: whether the agent has it in hand, and how a done
+ * one ended. */
+
+
 
 
 
@@ -303,7 +307,7 @@ const NO_WITHDRAWALS                    = [];
 
 
 
-// What this tab's gestures the log has yet to read say of each widget's obligation: the
+// What this tab's gestures the log has yet to read say of each widget's question: the
 // word the newest of them carries, by widget.
 const gestureAnswers = (
   local                        ,
@@ -315,26 +319,26 @@ const gestureAnswers = (
   return said;
 };
 
-/* The admitted inventory owns membership. Whether a widget's obligation is answered is
+/* The admitted inventory owns membership. Whether a widget's question is answered is
  * the widget's own word, which its gesture carries (`awaits`), so a gesture this tab
- * has sent answers or reopens the obligation as it is drawn, before its POST settles
+ * has sent answers or reopens the question as it is drawn, before its POST settles
  * it: the deck moves on, and On Me lets the item go, in the press's task. The served
  * record takes over once the log holds the gesture, and a refusal leaves the served
  * record as it was. Widget values come from the same local-inclusive fold used by their
- * controls, so a partial answer is visible before its POST settles the obligation. */
-// A widget's obligation record as this tab reads it, from the served record, its
+ * controls, so a partial answer is visible before its POST settles the question. */
+// A widget's question as this tab reads it, from the served record, its
 // widget's state, the verb it awaits, that widget's withdrawals and its gestures' word.
-const widgetObligation = (
-  served                                                           ,
+const widgetQuestion = (
+  served                                                   ,
   widget              ,
   verb        ,
   withdrawals                            ,
   said                     ,
-)                   => {
+)           => {
   // An undo of the answer carries the widget's word for the state after it, so the
   // word, not the served record, says whether the answer still stands.
   const item = said === undefined ? served : saidAnswered(served, said);
-  const { value, present } = obligationValue(widget, verb, item.answered);
+  const { value, present } = questionValue(widget, verb, item.answered);
   const pendingValue =
     (widget.entries                  ).some(
       ({ e }) => e.verb === verb && !Number.isInteger(e.seq),
@@ -349,7 +353,7 @@ const widgetObligation = (
 // A served widget record as the widget's gesture leaves it: answered, or open on the
 // user again where the server had it answered. One the server withdrew stays withdrawn,
 // and an open one keeps its next actor, which only the log decides.
-const saidAnswered =                             (item   , said         )    =>
+const saidAnswered =                     (item   , said         )    =>
   item.state === "ended" && item.outcome !== "done"
     ? item
     : said
@@ -358,24 +362,24 @@ const saidAnswered =                             (item   , said         )    =>
         ? { ...item, ...on("user"), answered: false }
         : item;
 
-/** The served records as this tab reads them. A widget's record keeps where the server
- * says it stands and its next actor, which only the log decides, apart from what its
- * widget's own gestures say of its answer.
- * @param said what this tab's gestures say of each widget's obligation
+/** The served questions as this tab reads them. A widget's question keeps where the
+ * server says it stands and its next actor, which only the log decides, apart from what
+ * its widget's own gestures say of its answer.
+ * @param said what this tab's gestures say of each widget's question
  *   (`gestureAnswers`) */
-function normalizedObligations(
-  obligations                                     ,
+function normalizedQuestions(
+  questions                                   ,
   widgets                                   ,
   descriptors                                 ,
   pendingWithdrawals                                                         ,
   said                              ,
-)                     {
+)             {
   const withdrawing = Map.groupBy(
     pendingWithdrawals.values(),
     (withdrawal) => withdrawal.e.widget,
   );
-  return (obligations ?? []).map((item)                   => {
-    if (!hasObligationSource(item, "widget")) return item;
+  return (questions ?? []).map((item)           => {
+    if (!hasSource(item, "widget")) return item;
     const sourceId = item.source.id;
     const widget = widgets.get(sourceId);
     const declaration = descriptors.get(item.source.id)?.declaration.awaits;
@@ -383,12 +387,12 @@ function normalizedObligations(
     const word = said.get(sourceId);
     if (!verb || !widget) return word === undefined ? item : saidAnswered(item, word);
     const withdrawals = withdrawing.get(sourceId) ?? NO_WITHDRAWALS;
-    return widgetObligation(item, widget, verb, withdrawals, word);
+    return widgetQuestion(item, widget, verb, withdrawals, word);
   });
 }
 
-// The selections a list of records publishes (`obligations.collection`).
-const collection = (all                             )                  => ({
+// The selections a list of records publishes (`standing.collection`).
+const collection = (all                              )            => ({
   all,
   user: all.filter((item) => item.next_actor === "user"),
   unanswered: all.filter((item) => item.state !== "ended"),
@@ -398,7 +402,7 @@ const NO_ON_LISTS              = { on_user: [], on_agent: [], done: [] };
 
 // The ids of the captured widgets that declare `awaits`, of the page's markup and of
 // messages': whether a region's markup asks the user something, whatever the inventory
-// says of its obligation (records/obligations/place.js, `asks`).
+// says of its question (records/questions/place.js, `asks`).
 function askingWidgets(descriptors                                 ) {
   const declaring = [...descriptors.values()].filter(
     ({ declaration }) => declaration.awaits !== undefined,
@@ -413,9 +417,10 @@ function askingWidgets(descriptors                                 ) {
   };
 }
 
-// Each obligation by its id, indexed as the reading arrives, so a reader asking for one
-// does no walk of its own.
-const obligationIndex = (all                             ) =>
+// Each question and task by its id, indexed as the reading arrives, so a reader asking
+// for one does no walk of its own. Question ids name their source's kind and task ids
+// an event, so the two never collide.
+const recordIndex = (all                              ) =>
   new Map(all.map((item) => [item.id, item]));
 // The thread each name names and the threads about each element, indexed as the
 // threads arrive, so a reader asking any of them does no walk of its
@@ -435,8 +440,8 @@ const threadIndex = (
 const servingIndex = (workflows                     ) => {
   const serving                        = new Map();
   for (const workflow of workflows)
-    if (workflow.obligation !== null && !serving.has(workflow.obligation))
-      serving.set(workflow.obligation, workflow);
+    if (workflow.task !== null && !serving.has(workflow.task))
+      serving.set(workflow.task, workflow);
   return serving;
 };
 
@@ -510,42 +515,41 @@ function currentWidgetRelations(
  * gesture moves a row only through its record: a widget's word answers or reopens its
  * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
  * every update open in its thread, as the server's reply to the newest answers them all.
- * Which other obligations a send answers waits for the server's reading of it. A row
+ * Which other questions a send answers waits for the server's reading of it. A row
  * keeps the place the server gave it, and one that ended in this tab lists first in
  * Done, newest first as the server serves it. */
 // The list a record's row stands on (`on_lists.row_list`).
-const rowList = (record                  )                           =>
+const rowList = (record                 )                           =>
   record.state === "ended"
     ? "done"
     : record.next_actor === "user"
       ? "on_user"
-      : record.next_actor === "agent" &&
-          (record.source.kind === "update" || record.source.kind === "todo")
+      : record.next_actor === "agent" && isTask(record)
         ? "on_agent"
         : null;
-// A record this tab published, as the row the server would list it under.
-const localRow = (item                  )             => ({
-  kind: "update",
+// A task this tab published, as the row the server would list it under.
+const localRow = (item      )             => ({
+  kind: "task",
   id: item.id,
   owner: "agent",
-  subject: (item.source                              ).subject,
+  subject: item.source.subject,
   thread: item.thread,
   also: [],
 });
 
 /** Each row carries its record and the strongest workflow serving it.
- * @param record each obligation by its id, in the inventory's order
+ * @param records each question and task by its id, in the inventory's order
  * @param sendingIn the record a send this tab has in flight publishes, by its thread
  * @param serving the strongest workflow serving each record (`servingIndex`) */
 function localOnLists(
   served             ,
-  local                             ,
-  record                                       ,
+  local                 ,
+  records                                      ,
   sendingIn                             ,
   serving                               ,
 ) {
-  const inventoryAt = new Map([...record.keys()].map((id, at) => [id, at]));
-  const ours = new Set(local);
+  const inventoryAt = new Map([...records.keys()].map((id, at) => [id, at]));
+  const ours = new Set                 (local);
   const listed
 
 
@@ -556,23 +560,23 @@ function localOnLists(
     ...local.map(localRow),
     ...served.done,
   ]) {
-    const obligation = record.get(item.id);
-    if (!obligation) throw new Error(`On-list item ${item.id} names no obligation`);
-    const list = rowList(obligation);
+    const record = records.get(item.id);
+    if (!record) throw new Error(`On-list item ${item.id} names no question or task`);
+    const list = rowList(record);
     // A served update open in a thread this tab is sending to is the send's to answer,
-    // and the record the send publishes stands for it.
+    // and the task the send publishes stands for it.
     const sentOver =
       list !== "done" &&
-      obligation.source.kind === "update" &&
-      obligation.thread !== null &&
-      sendingIn.has(obligation.thread) &&
-      !ours.has(obligation);
+      record.source.kind === "update" &&
+      record.thread !== null &&
+      sendingIn.has(record.thread) &&
+      !ours.has(record);
     if (list && !sentOver)
       listed[list].push({
         ...item,
-        obligation,
+        record,
         workflow: serving.get(item.id) ?? null,
-      });
+      }                                                     );
   }
   return {
     on_user: listed.on_user.toSorted(
@@ -581,29 +585,29 @@ function localOnLists(
         inventoryAt.get(a.id)  - inventoryAt.get(b.id) ,
     ),
     on_agent: listed.on_agent.toSorted(
-      (a, b) => Number(a.kind === "todo") - Number(b.kind === "todo"),
+      (a, b) => Number(promised(a)) - Number(promised(b)),
     ),
     done: listed.done,
   };
 }
 
-/* The records this tab's sends publish before the server has read them, in the served
- * record's shape (`obligations.update_obligation`): the answer a message it is sending
+/* The tasks this tab's sends open before the server has read them, in the served
+ * task's shape (`tasks.update_task`): the answer a message it is sending
  * is owed, one per thread for the newest, as the server's reply to the newest answers
- * every message before it. Each local workflow names the record it serves. */
+ * every message before it. Each local workflow names the task it serves. */
 function localUpdates(workflows                     ) {
   const newest                               = new Map();
   for (const workflow of workflows)
     if (workflow.local) newest.set(workflow.thread, workflow);
-  const records                     = [];
+  const records         = [];
   const named = workflows.map((workflow)           => {
     if (!workflow.local) return workflow;
     const owner = newest.get(workflow.thread) ;
     const id = owner.id;
-    // The record stands where its workflow does (`activity._stand_records`).
+    // The task stands where its workflow does (`activity._stand_records`).
     if (owner === workflow)
       records.push({
-        ...updateObligation(
+        ...updateTask(
           workflow.input,
           workflow.subject,
           workflow.thread,
@@ -613,14 +617,17 @@ function localUpdates(workflows                     ) {
         answered: false,
         workflow: workflow.id,
       });
-    return { ...workflow, obligation: id };
+    return { ...workflow, task: id };
   });
   return { workflows: named, records };
 }
 
-// The order the server lists On Me in: obligations, then updates to send again;
-// records of a kind among themselves in the order the view's inventory holds them.
-const onUserRank = (item            ) => (item.kind === "update" ? 1 : 0);
+// The order the server lists On Me in: questions, then tasks to send again;
+// records of a side among themselves in the order the view's inventory holds them.
+const onUserRank = (item            ) => (item.kind === "task" ? 1 : 0);
+// Whether a row's task is the agent's own promise, which On <agent> lists after the
+// updates' tasks.
+const promised = (item                   ) => item.record.source.kind === "promise";
 
 
 
@@ -846,7 +853,7 @@ export function createSemanticApplication({
     });
     // A local comment belongs to the shown document even before saved history arrives.
     // Fold it through the same ledger and receipt path in every phase; collection.phase
-    // still says whether this is a complete reading. The obligations need the log to say which
+    // still says whether this is a complete reading. The questions need the log to say which
     // of them the page still holds, so their inventory waits for that reading.
     const ready = phase === "ready";
     // The ledger's thread gestures, in the order the user made them.
@@ -874,15 +881,18 @@ export function createSemanticApplication({
       widgets,
       projection.desired,
     );
-    const servedItems = obligationIndex(
+    const servedItems = recordIndex(
       ready
-        ? normalizedObligations(
-            view?.obligations,
-            widgets,
-            document.descriptors,
-            projection.pendingWithdrawals,
-            gestureAnswers(local),
-          )
+        ? [
+            ...normalizedQuestions(
+              view?.questions,
+              widgets,
+              document.descriptors,
+              projection.pendingWithdrawals,
+              gestureAnswers(local),
+            ),
+            ...(view?.tasks ?? []),
+          ]
         : [],
     );
     // The thread a gesture stands in. A message stands in the thread that draws it,
@@ -956,7 +966,7 @@ export function createSemanticApplication({
         thread,
         local: true,
         coordinate: ["thread", thread],
-        obligation: null,
+        task: null,
         state: "waiting",
         reason: null,
         taken_in: false,
@@ -999,10 +1009,10 @@ export function createSemanticApplication({
         ? { ...thread, leading: sent }
         : thread;
     });
-    // The records this tab's sends publish join the served inventory once it is read.
+    // The tasks this tab's sends open join the served inventory once it is read.
     const localRecords = ready ? sends.records : [];
     const items = collection([...servedItems.values(), ...localRecords]);
-    const obligationsById = obligationIndex(items.all);
+    const recordsById = recordIndex(items.all);
     const threads = readThreadRecords(
       obligated,
       document,
@@ -1018,7 +1028,7 @@ export function createSemanticApplication({
       ...localOnLists(
         ready ? (view?.on_lists ?? NO_ON_LISTS) : NO_ON_LISTS,
         localRecords,
-        obligationsById,
+        recordsById,
         sendingIn,
         servingIndex(workflows),
       ),
@@ -1027,13 +1037,13 @@ export function createSemanticApplication({
       hostAvailable,
       projection,
       widgets,
-      obligations: {
+      work: {
         phase,
         ...items,
-        byId: obligationsById,
-        placeNames: obligationPlaceNames(items.all),
-        contexts: obligationContexts(items.all),
-        liveWidgets: liveWidgetObligations(items.all),
+        byId: recordsById,
+        placeNames: questionPlaceNames(items.all),
+        contexts: questionContexts(items.all),
+        liveWidgets: liveWidgetQuestions(items.all),
       },
       workflows,
       asking: askingWidgets(document.descriptors),
@@ -1275,7 +1285,7 @@ export function createSemanticApplication({
     // Take the user's gesture into the ledger, in one publication that draws it. An
     // action, or an undo of one, carries what its widget says of its question as the
     // gesture leaves the widget's state (`answered`), asked of the root this publication
-    // installs before anyone reads it, so the same publication draws the obligation
+    // installs before anyone reads it, so the same publication draws the question
     // answered or open and the POST carries the word to the log (`awaits`).
     enqueue(
       event         ,

@@ -50,7 +50,7 @@ from leaf.log import events as event_folds_model
 from leaf.log.events import logged_fragment
 from leaf.log.thread_context import thread_digest
 from leaf.records import revisioning as revisioning_model
-from leaf.records import todos as todos_model
+from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.admission import (
     check_markup,
@@ -59,7 +59,7 @@ from leaf.records.authored_checks.admission import (
 from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.records.markup_checks.instances import question_errors
 from leaf.source import layer as layer_model
-from leaf.source import question_sources as obligation_sources_model
+from leaf.source import question_sources as question_sources_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.registry.validation import incoming_registry
@@ -294,7 +294,7 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
 
     def prompts(body):
         document = SourceDocument(f"<main>{body}</main>")
-        return obligation_sources_model.question_sources(document, registry).prompts
+        return question_sources_model.question_sources(document, registry).prompts
 
     # The label or opening heading (alone or in an <hgroup>) names the question,
     # wherever the widget stands in the group; several widgets in one group share it.
@@ -953,7 +953,7 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
     assert posted.exit_code == 0, posted.output
     update = json.loads(posted.output)
     assert update["ephemeral"] is True and "responds" not in update
-    start = todos_model.start_reading(update)
+    start = task_records.start_reading(update)
     assert start is not None
     assert (start["item"], start["text"]) == (root["id"], "Checking the camera.")
     assert events_model.read_events(claimed)[-1] == update
@@ -982,7 +982,7 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
 
 def test_an_agent_reply_asks_the_user_only_through_a_declared_obligation(page_dir):
     """A reply leaves the user something to answer only by declaring an obligation,
-    such as `--obligation` on a question asked in words; its words alone ask
+    such as `--question` on a question asked in words; its words alone ask
     nothing."""
     stamped(page_dir)
     root = append_carried_log_record(
@@ -1004,7 +1004,7 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_obligation(page_di
     assert answered.exit_code == 0, answered.output
     worded = reply("--text", "Which store?")
     assert worded.exit_code == 0, worded.output
-    asking = reply("--text", "Which store?", "--obligation")
+    asking = reply("--text", "Which store?", "--question")
     assert asking.exit_code == 0, asking.output
     assert [item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]] == [
         f"message:{json.loads(asking.output)['id']}"
@@ -1232,7 +1232,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
         response_reference(page_dir, again["id"]),
         "--text",
         "Which year goes first?",
-        "--obligation",
+        "--question",
     )
     assert asking.exit_code == 0, asking.output
     typo = append_command(
@@ -1858,7 +1858,7 @@ def test_a_message_the_user_sent_is_taken_back_into_its_place(page_dir):
         "thread",
         "reply",
         response_reference(page_dir, asked),
-        "--obligation",
+        "--question",
         "--text",
         "Which part?",
     )

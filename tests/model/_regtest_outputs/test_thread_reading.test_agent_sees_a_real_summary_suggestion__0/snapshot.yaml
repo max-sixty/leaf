@@ -75,13 +75,13 @@ delivery:
           reply.md`: what changed and where it shows, in a sentence or two (or answer
           at once if no work is needed). The reply checks your saved source and
           activates it before posting. The declaration says whose turn your answer
-          leaves, which completing what was asked doesn't settle. `--obligation`
+          leaves, which completing what was asked doesn't settle. `--question`
           when it is the user's (a decision, something to try or review before deciding,
           or an answer or permission) — puts the reply on On Me even where the decision
           itself is already there. When choices are listable, put them in an asking
           widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
           choice so the user answers with a press (`references/threads.md`, "Ask
-          for a pick"). `--todo "<what you owe>"` when it is yours beyond this turn,
+          for a pick"). `--task "<what you owe>"` when it is yours beyond this turn,
           with `--running "<line>"` to start now, `--later` for deferred work, or
           `--on-hold "<what>"` if blocked externally. `--done` when nobody has a
           next move, or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!";

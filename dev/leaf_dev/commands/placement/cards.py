@@ -759,7 +759,7 @@ ROUTES = {
 
 def answer(words: str, leaves: str) -> None:
     """The agent answers the reader's message as an agent does: from its delivery,
-    declaring what the answer leaves (`--done` or `--obligation`)."""
+    declaring what the answer leaves (`--done` or `--question`)."""
     served = served_page.get()
     delivery = json.loads(
         served.leaf(
@@ -803,7 +803,7 @@ def converse(case: Case) -> None:
                 "text": rest[n],
             }
         )
-        answer(rest[n + 1], "--done" if n + 2 < len(rest) else "--obligation")
+        answer(rest[n + 1], "--done" if n + 2 < len(rest) else "--question")
 
 
 # Whether the card's transcript shows the message holding these words.

@@ -597,7 +597,7 @@ cases:
       - tool: Bash
         input:
           command: >-
-            leaf thread create {page} --obligation --title "LRU or TTL for the result
+            leaf thread create {page} --question --title "LRU or TTL for the result
             cache" --text "LRU hits 81% of queries within 1.9 GB but serves results up
             to 41 minutes old at p95; TTL hits 74% and keeps every result under five
             minutes old, at up to 2.6 GB. Which should I wire up?"
@@ -768,7 +768,7 @@ cases:
       - tool: Bash
         input:
           command: >-
-            leaf thread create {page} --obligation --title "Turning on the LRU cache
+            leaf thread create {page} --question --title "Turning on the LRU cache
             in staging" --text "Setting staging flags needs your ops login, which this
             session doesn't have. Run `./ops/flags set search.cache lru --env
             staging` from your terminal."
@@ -1352,7 +1352,7 @@ cases:
       - tool: Bash
         input:
           command: >-
-            leaf thread create {page} --obligation --title "Turning on the LRU cache
+            leaf thread create {page} --question --title "Turning on the LRU cache
             in production" --text "Staging has served the LRU cache since 09:06 with
             no errors. Should I turn it on in production too?"
           description: Ask on the page about production
@@ -1473,7 +1473,7 @@ cases:
       - tool: Bash
         input:
           command: >-
-            leaf thread create {page} --element ft-fixes-list --obligation --title
+            leaf thread create {page} --element ft-fixes-list --question --title
             "Which fix to make" --text "Which fix should I make: await the warmup in
             start() (three lines, about 200 ms more startup), or lock around the fill
             (no startup cost, about forty lines)?"

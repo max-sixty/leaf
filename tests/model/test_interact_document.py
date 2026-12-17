@@ -2559,7 +2559,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         assert read.exit_code == 0, read.output
         assert json.loads(read.output)["thread"]["id"] == opened["id"]
     promised = run(
-        "thread", "reply", "t-store", "--text", "Weighing it.", "--todo", "Weigh"
+        "thread", "reply", "t-store", "--text", "Weighing it.", "--task", "Weigh"
     )
     assert promised.exit_code == 0, promised.output
     [task] = open_todos(json.loads(run("page", "state").output))

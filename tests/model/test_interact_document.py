@@ -49,8 +49,8 @@ from interact_support import (
     leaf,
     lock_contention,
     model_layer,
-    obligations_on_user,
-    open_todos,
+    open_promises,
+    questions_on_user,
     read_page_data,
     refused_on,
     response_reference,
@@ -1458,7 +1458,10 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
     assert rejected["active"] == accepted["active"]
     assert rejected["source"]["error"]
     assert not rejected["source"]["live"]
-    assert rejected["obligations"] == accepted["obligations"]
+    assert (rejected["questions"], rejected["tasks"]) == (
+        accepted["questions"],
+        accepted["tasks"],
+    )
     assert check(page_dir).exit_code != 0
 
     repaired = {**declaration, "description": "Revised plan"}
@@ -2244,7 +2247,7 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
     assert "c1" in delivery_model.current_answers(page_dir, before)
 
 
-def test_response_reference_selects_one_of_several_obligations(page_dir):
+def test_response_reference_selects_one_of_several_questions(page_dir):
     initial = revisioning_model.activate_source(page_dir)
     assert initial.error is None and initial.revision == 1
     comments = []
@@ -2485,7 +2488,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
     and the thread commands alike. Narrowed to a widget, the reading holds what
-    stands inside it: the obligation carries the pick on its choice."""
+    stands inside it: the question carries the pick on its choice."""
     live = OPTIONS.format(a="", b="", shim="Keep the old API.", stage="Two.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live)
@@ -2559,10 +2562,10 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         assert read.exit_code == 0, read.output
         assert json.loads(read.output)["thread"]["id"] == opened["id"]
     promised = run(
-        "thread", "reply", "t-store", "--text", "Weighing it.", "--todo", "Weigh"
+        "thread", "reply", "t-store", "--text", "Weighing it.", "--task", "Weigh"
     )
     assert promised.exit_code == 0, promised.output
-    [task] = open_todos(json.loads(run("page", "state").output))
+    [task] = open_promises(json.loads(run("page", "state").output))
     assert (task["id"], task["source"]["subject"]) == (
         json.loads(promised.output)["id"],
         {"kind": "thread", "id": opened["id"]},
@@ -2875,9 +2878,9 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
     }.items() <= state["source"].items()
     assert state["data"] == {"dir": "data", "errors": []}
     assert state["event_seq"] == events_model.read_events(page_dir)[-1]["seq"]
-    # The one asking group: PAGE's own is settled. The obligation names the region the
+    # The one asking group: PAGE's own is settled. The question names the region the
     # user is sent to and the group that answers it.
-    assert obligations_on_user(state) == [
+    assert questions_on_user(state) == [
         {
             "id": "widget:g1",
             "tag": "lf-options",
@@ -2902,7 +2905,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
         },
     )
     state = state_json(page_dir)
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
     assert state["state"] == [
         {
             "widget": "g1",
@@ -3438,10 +3441,10 @@ def test_data_set_wraps_an_unproductive_recursive_schema(page_dir):
     )
 
 
-def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
+def test_page_state_names_the_question_region_but_keeps_state_on_its_request(
     page_dir,
 ):
-    """An obligation retains its source identity under an authored context wrapper.
+    """A question retains its source identity under an authored context wrapper.
     The nested widget remains the canonical answer owner."""
     opts = """<lf-options id="g1">
       <lf-option id="o-shim" label="Shim it"><strong>Shim it</strong> Fastest to ship.</lf-option>
@@ -3456,7 +3459,7 @@ def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
     stamp_version(page_dir)
 
     state = state_json(page_dir)
-    assert obligations_on_user(state) == [
+    assert questions_on_user(state) == [
         {
             "id": "widget:g1",
             "tag": "lf-options",
@@ -3479,7 +3482,7 @@ def test_page_state_names_the_obligation_region_but_keeps_state_on_its_request(
         },
     )
     state = state_json(page_dir)
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
     assert state["state"][0]["widget"] == "g1"
 
 
@@ -3492,7 +3495,7 @@ def test_page_state_asks_a_question_whose_pick_only_the_markup_holds(page_dir):
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + opts)
     )
     stamp_version(page_dir)
-    assert [item["id"] for item in obligations_on_user(state_json(page_dir))] == [
+    assert [item["id"] for item in questions_on_user(state_json(page_dir))] == [
         "widget:g1"
     ]
     (page_dir / "index.html").write_text(
@@ -3503,7 +3506,7 @@ def test_page_state_asks_a_question_whose_pick_only_the_markup_holds(page_dir):
         )
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
 def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
@@ -3722,8 +3725,8 @@ def test_page_state_marks_a_users_suggestion(page_dir):
     assert read()["suggestion"] is True
 
 
-def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
-    """A widget in thread markup presents an obligation like one on the page; `until` holds a
+def test_page_state_holds_a_thread_question_open_until_its_verb(page_dir):
+    """A widget in thread markup presents a question like one on the page; `until` holds a
     `multiple` group open across picks, and only the named verb closes it."""
     (page_dir / "index.html").write_text(PAGE)
     stamp_version(page_dir)
@@ -3740,7 +3743,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "</lf-options></lf-group>",
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:gm",
             "tag": "lf-options",
@@ -3761,7 +3764,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "answered": False,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:gm",
             "tag": "lf-options",
@@ -3782,7 +3785,7 @@ def test_page_state_holds_a_thread_obligation_open_until_its_verb(page_dir):
             "answered": True,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
 def test_tasks_roll_up_explicit_requests_without_asking_themselves(page_dir):
@@ -3814,7 +3817,7 @@ def test_tasks_roll_up_explicit_requests_without_asking_themselves(page_dir):
     )
     stamp_version(page_dir)
 
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:future-review",
             "tag": "lf-options",
@@ -3844,7 +3847,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasks)
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
     rep = append_command(
         page_dir,
         {
@@ -3858,7 +3861,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
         },
     )
     state = state_json(page_dir)
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
     assert state["reports"] == [
         {
             "id": rep["id"],
@@ -3914,7 +3917,7 @@ def test_page_state_carries_a_report_until_a_version_answers_it(page_dir):
             "disposition": "settled",
         }
     ]
-    assert obligations_on_user(state) == []
+    assert questions_on_user(state) == []
 
 
 def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
@@ -3967,11 +3970,11 @@ def test_page_state_before_first_stamp(page_dir):
     assert state["active"]["revision"] == 1
     assert state["active"]["version"] is None
     assert state["active"]["label"] == "Draft"
-    assert state["elements"] and obligations_on_user(state) == []
+    assert state["elements"] and questions_on_user(state) == []
     assert state["title"] == "t"
 
 
-def test_a_quoted_obligation_does_not_hide_a_real_request_in_the_same_goal(page_dir):
+def test_a_quoted_question_does_not_hide_a_real_request_in_the_same_goal(page_dir):
     markup = (
         '<lf-test-plan id="hub">'
         '<lf-test-task id="goal" status="blocked"><strong>Blocked goal</strong>'
@@ -3987,7 +3990,7 @@ def test_a_quoted_obligation_does_not_hide_a_real_request_in_the_same_goal(page_
         PAGE.replace("</section>", markup + "</section>")
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:real",
             "tag": "lf-options",
@@ -4014,7 +4017,7 @@ def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
         PAGE.replace("</section>", markup + "</section>")
     )
     stamp_version(page_dir)
-    assert state_json(page_dir)["obligations"] == []
+    assert state_json(page_dir)["questions"] == []
     pick = append_command(
         page_dir,
         {
@@ -4028,7 +4031,7 @@ def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
         },
     )
     assert not pick["attention"]
-    assert state_json(page_dir)["obligations"] == []
+    assert state_json(page_dir)["questions"] == []
 
 
 def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
@@ -4049,7 +4052,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
         PAGE.replace("</section>", command("active", True, "paste") + "</section>")
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == [
+    assert questions_on_user(state_json(page_dir)) == [
         {
             "id": "widget:cargo",
             "tag": "lf-draft",
@@ -4071,7 +4074,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
             "answered": True,
         },
     )
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
     (page_dir / "index.html").write_text(
         PAGE.replace(
@@ -4080,7 +4083,7 @@ def test_page_state_and_browser_share_a_conditional_edit_decision(page_dir):
         )
     )
     stamp_version(page_dir)
-    assert obligations_on_user(state_json(page_dir)) == []
+    assert questions_on_user(state_json(page_dir)) == []
 
 
 # The colour-vision maths the series palette is stepped against, written out here because
@@ -4454,7 +4457,7 @@ def test_a_cold_source_check_reads_no_revision_history(page_dir, monkeypatch):
 
 def withdrawn_after_three_versions(page_dir) -> Path:
     """A page whose first version asks and whose three later ones settle the
-    question, so its obligation is known only from the version that asked; the live
+    question, so its question is known only from the version that asked; the live
     revision's file."""
     source = PAGE.replace(PAGE_GROUP, ASKING)
     for edit in range(4):
@@ -4474,7 +4477,7 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
     """A stamp that publishes the saved source names the new revision on its note,
     which records what the version it replaces held (`replaced_revisions`), as an
     activation does. Here the question the first version asked, which the stamped
-    version settles without restating, so the obligation stands withdrawn."""
+    version settles without restating, so the question stands withdrawn."""
     source = PAGE.replace(PAGE_GROUP, ASKING)
     (page_dir / "index.html").write_text(source)
     assert revisioning_model.activate_source(page_dir).error is None
@@ -4487,15 +4490,15 @@ def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
     ]
     assert (note["revision"], note["replaced"]["asked"]) == (2, ["choice"])
     state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
-    assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
+    assert [(item["state"], item["outcome"]) for item in state["questions"]] == [
         ("ended", "dropped")
     ]
 
 
 def test_a_cold_work_reading_parses_the_live_version_alone(page_dir, monkeypatch):
     """What earlier versions asked comes from the log (`replaced_revisions`), so a new
-    process reads the page's obligations from the live version alone, however many
-    versions came before. The withdrawn obligation is the control: only the first
+    process reads the page's questions from the live version alone, however many
+    versions came before. The withdrawn question is the control: only the first
     version asked."""
     from leaf.agents.presence import read_work
 
@@ -4533,7 +4536,7 @@ def test_a_cold_page_state_reads_only_the_element_index_of_history(
     )
     with fresh_process():
         state = agent_state_model.cmd_page_state(page_dir, include_finished=True)
-    assert [(item["state"], item["outcome"]) for item in state["obligations"]] == [
+    assert [(item["state"], item["outcome"]) for item in state["questions"]] == [
         ("ended", "dropped")
     ]
     assert set(authored) == {active.read_text()}
@@ -4833,7 +4836,7 @@ def test_revisions_change_decision_words_labels_and_defaults_without_retracting(
     ]
     assert current["detail"] == {"value": ["o-shim"]}
     source.write_text(PAGE)
-    assert stamp(page_dir, "retire answered obligation").exit_code == 0
+    assert stamp(page_dir, "retire answered question").exit_code == 0
     assert picked in events_model.read_events(page_dir)
     assert not any(
         event.get("restated") for event in events_model.read_events(page_dir)
@@ -4841,7 +4844,7 @@ def test_revisions_change_decision_words_labels_and_defaults_without_retracting(
 
 
 def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir):
-    """An action admitted by an earlier Leaf stays in force, and keeps its obligation
+    """An action admitted by an earlier Leaf stays in force, and keeps its question
     answered, under a Leaf that records the same operation's definition with other
     fields. An earlier Leaf's definition carries `update` where this one names the
     verb flag `text`; matching every recorded field would drop each decision on a
@@ -4880,7 +4883,7 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
     [current] = [item for item in reading["state"] if item["verb"] == "choose"]
     assert current["detail"] == {"value": ["o-shim"]}
     [item] = [
-        item for item in reading["obligations"] if item["source"]["kind"] == "widget"
+        item for item in reading["questions"] if item["source"]["kind"] == "widget"
     ]
     assert (item["state"], item["outcome"], item["end"]) == ("ended", "done", None)
     assert item["answer"]["event"]["id"] == picked["id"]

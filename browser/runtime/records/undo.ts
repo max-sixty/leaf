@@ -623,11 +623,11 @@ const next = (get: AtomRead) => local(get) ?? head(get);
 
 // TODO(2026-12-16): This whole region-undo / group-corner-controls area needs a review
 // and rationalization — reconciling region-scoped `readUndo` / `TakeBack`, per-widget
-// undo controls, `lf-group`'s corner toolbar, and the projection/obligation retirement
+// undo controls, `lf-group`'s corner toolbar, and the projection/question retirement
 // checks below into one simpler model.
 const hostAvailablePart = selectPart((root) => root.effective.hostAvailable);
 const projectionPart = selectPart((root) => root.effective.projection);
-const obligationsByIdPart = selectPart((root) => root.effective.obligations.byId);
+const recordsByIdPart = selectPart((root) => root.effective.work.byId);
 type RegionUndoEntry = Readonly<{
   event: UndoEvent;
   action: ServedActionWords | undefined;
@@ -639,15 +639,15 @@ const declarationForTag = (
   tag: string,
 ) => docRegistry[tag] ?? registry[tag];
 
-// A widget that previously registered an obligation (`widget:<id>` in the server
+// A widget that previously registered a question (`widget:<id>` in the server
 // inventory) and whose `awaits.when` no longer matches (such as `<lf-options settled>`)
 // has been retired. Optional interactive widgets whose `awaits.when` never matched (such
-// as optional `<lf-draft>` or `<lf-playground explore>`) register no obligation and stay
+// as optional `<lf-draft>` or `<lf-playground explore>`) register no question and stay
 // active for region undo.
 const activeWidgetForRegionUndo = (
   widget: SourceElement | undefined,
   doc: ReturnType<typeof readApplication>["document"],
-  obligationsById: ReadonlyMap<string, unknown>,
+  recordsById: ReadonlyMap<string, unknown>,
 ): boolean => {
   if (!widget || widget.inExhibit) return false;
   const awaits = declarationForTag(doc.registry, widget.tag)?.awaits as
@@ -655,7 +655,7 @@ const activeWidgetForRegionUndo = (
     | undefined;
   return !(
     awaits?.when &&
-    obligationsById.has(`widget:${widget.attrs.id}`) &&
+    recordsById.has(`widget:${widget.attrs.id}`) &&
     !holdsForAttrs(widget.attrs, { when: awaits.when })
   );
 };
@@ -673,13 +673,13 @@ const regionUndoIndexAtom: Atom.Atom<ReadonlyMap<string, RegionUndoEntry>> = Ato
     const parents = sourceParentsOf(sourceIndex);
     const doc = get(runtimeAtoms.document);
     const projection = get(projectionPart.atom);
-    const obligationsById = get(obligationsByIdPart.atom);
+    const recordsById = get(recordsByIdPart.atom);
     const byRegion = new Map<string, RegionUndoEntry>();
     const file = (event: UndoEvent, action: ServedActionWords | undefined) => {
       if (event.kind !== "action" || !event.widget) return;
       if (projection.pendingWithdrawals.has(event.id)) return;
       const widget = sourceIndex.get(event.widget);
-      if (!activeWidgetForRegionUndo(widget, doc, obligationsById)) return;
+      if (!activeWidgetForRegionUndo(widget, doc, recordsById)) return;
       for (let cur: SourceElement | undefined = widget; cur; cur = parents.get(cur)) {
         const id = cur.attrs.id;
         if (id && !byRegion.has(id)) byRegion.set(id, { event, action });

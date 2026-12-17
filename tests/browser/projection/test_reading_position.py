@@ -761,8 +761,8 @@ def test_revision_reveals_an_active_region_without_any_reading_landmark(browser,
     expect(page.locator("#focused-control")).to_be_visible()
 
 
-def test_obligation_repaints_keep_the_on_me_view_s_reading(browser, serve):
-    """Obligation repaint keeps the reading of the panel's On Me view the user scrolled."""
+def test_question_repaints_keep_the_on_me_view_s_reading(browser, serve):
+    """Question repaint keeps the reading of the panel's On Me view the user scrolled."""
     questions = "".join(
         f'<lf-group id="ask-{index}" label="Question {index} about this project"><h2 id="ask-{index}-h">Question {index} about this project</h2>'
         f'<lf-options id="options-{index}">'
@@ -785,13 +785,13 @@ def test_obligation_repaints_keep_the_on_me_view_s_reading(browser, serve):
     view = page.locator(list_selector)
     view.evaluate(
         """list => list.addEventListener('scroll', () => {
-          if (list.scrollTop > 100) window.readLaterObligations = true;
+          if (list.scrollTop > 100) window.readLaterQuestions = true;
         })"""
     )
     box = view.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.wheel(0, 700)
-    page.wait_for_function("() => window.readLaterObligations")
+    page.wait_for_function("() => window.readLaterQuestions")
     scroll_settled(page, list_selector)
     reading = view.evaluate("list => list.scrollTop")
     assert reading > 100, "painting the current card must not undo scrolling the list"

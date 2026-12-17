@@ -23,7 +23,7 @@ from render_cases_navigation import (
 from render_harness import (
     EXAMPLE_PACKAGES,
     draft_control,
-    expect_obligations_answered,
+    expect_questions_answered,
     leaf_page,
     names,
     open_page,
@@ -406,7 +406,7 @@ def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
 )
 def test_command_hub_an_absorbed_input_stays_fulfilled(browser, serve, provided):
     """An input action discharges the request live; the honoring version removes its
-    authored `required` condition and its obligation, so incorporating its state into source
+    authored `required` condition and its question, so incorporating its state into source
     cannot turn the input back into a decision."""
     url = serve(COMMAND_HUB_EXAMPLE)
     d = serve.page_dir
@@ -425,7 +425,7 @@ def test_command_hub_an_absorbed_input_stays_fulfilled(browser, serve, provided)
     expect(text_field(draft)).to_have_js_property("value", provided)
     press_draft_control(page, "save", "ledger-cargo")
     round_trip(page)
-    expect_obligations_answered(page, "1/5")
+    expect_questions_answered(page, "1/5")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^On Me · [1-9]\d* waiting on me")
     )
@@ -437,7 +437,7 @@ def test_command_hub_an_absorbed_input_stays_fulfilled(browser, serve, provided)
         COMMAND_HUB_PAGE,
         flags=re.DOTALL,
     )
-    # A draft without `required` is optional editing, not an obligation its group asks.
+    # A draft without `required` is optional editing, not a question its group asks.
     honoring = re.sub(
         r'<section\s+id="decision-ledger-fixture-region"[^>]*>',
         '<div id="decision-ledger-fixture-region">',
@@ -449,9 +449,9 @@ def test_command_hub_an_absorbed_input_stays_fulfilled(browser, serve, provided)
     assert '<section id="decision-ledger-fixture-region"' not in honoring
     stamp_page(d, honoring, "input absorbed")
     wait_for_revision(page, 2)
-    # The saved answer remains in the reviewable obligation inventory after the source
+    # The saved answer remains in the reviewable question inventory after the source
     # drops `required`; it is completed, not newly owed to the user.
-    expect_obligations_answered(page, "1/5")
+    expect_questions_answered(page, "1/5")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^On Me · [1-9]\d* waiting on me")
     )

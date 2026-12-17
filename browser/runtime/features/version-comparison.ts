@@ -57,7 +57,7 @@ import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { declaredElements } from "../state/registry.js";
-import { foldWidgetStates, obligationValue } from "../state/projection/model.js";
+import { foldWidgetStates, questionValue } from "../state/projection/model.js";
 import {
   bodyIsData,
   inputBinding,
@@ -786,10 +786,10 @@ export function diffWith(
         }
         continue;
       }
-      const { value } = obligationValue(now, verb, true);
+      const { value } = questionValue(now, verb, true);
       if (
         JSON.stringify(value) ===
-        JSON.stringify(obligationValue(before, verb, true).value)
+        JSON.stringify(questionValue(before, verb, true).value)
       )
         continue;
       // The option now picked is where a pick reads; anything else reads on its

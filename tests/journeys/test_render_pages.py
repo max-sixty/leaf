@@ -823,7 +823,7 @@ def test_sort_film_playback_keeps_the_stage_and_controls_still(browser, serve):
         assert len(layouts) == 1, (width, layouts)
 
 
-def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold(
+def test_a_question_and_a_callout_keep_the_column_and_widen_to_what_they_hold(
     browser, serve
 ):
     """A framed holder, a callout, requests its own width on a column page: its
@@ -860,8 +860,8 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
         const box = document.getElementById(id).getBoundingClientRect();
         return [id, {width: Math.round(box.width), left: Math.round(box.left)}];
       }))"""
-    # The obligation spans its block wherever the block breaks out. In a list obligation,
-    # which stands in from the column, and where the page arranged the obligation, in a
+    # The question spans its block wherever the block breaks out. In a list question,
+    # which stands in from the column, and where the page arranged the question, in a
     # grid track, it doesn't grow.
     extras = (
         "<ol><li>"
@@ -911,7 +911,7 @@ def test_an_obligation_and_a_callout_keep_the_column_and_widen_to_what_they_hold
     assert at["listed"] == at["listed-t"], at
     assert at["listed"]["width"] < at["prose"]["width"], at
     assert at["tracked"]["width"] == 350, at
-    # An obligation inside a breakout takes its holder's room, as any block
+    # A question inside a breakout takes its holder's room, as any block
     # there does, however much room its own block asks for.
     assert at["wrapped"] == at["wrapper"], at
     # The column's room beside its prose is the page's: negative margins can leave the

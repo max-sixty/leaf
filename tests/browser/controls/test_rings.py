@@ -535,7 +535,7 @@ def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, e
 
 def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
     """Clicking an option inside a decision keeps focus visually quiet while recording
-    the decision (`data-lf-obligation`). The first key after it, Shift alone, makes
+    the decision (`data-lf-question`). The first key after it, Shift alone, makes
     Chromium show the delegated row's focus ring with no move of focus. Firefox doesn't
     start matching `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
     page = open_page(
@@ -556,7 +556,7 @@ def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
         ),
     )
     page.locator("#left .lf-pick").click()
-    expect(page.locator("#decision")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#decision")).to_have_attribute("data-lf-question", "1")
     rendered(page)
     assert (
         page.locator("#decision").evaluate("el => getComputedStyle(el).outlineStyle")
@@ -1398,8 +1398,8 @@ def test_the_ring_reading_passes_over_a_reach_inside_the_control_that_paints_not
     assert any("left edge" in c for c in current_location_ring(page)["covers"])
 
 
-def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, serve):
-    """A marker's quiet target trace cannot paint over the current obligation's ring."""
+def test_a_questions_margin_marker_keeps_its_location_ring_whole(browser, serve):
+    """A marker's quiet target trace cannot paint over the current question's ring."""
     page = open_page(
         browser,
         serve(
@@ -1427,7 +1427,7 @@ def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, ser
         if marker.evaluate("node => node === document.activeElement"):
             break
     else:
-        pytest.fail("Tab did not reach the obligation's margin marker")
+        pytest.fail("Tab did not reach the question's margin marker")
     rendered(page)
     # The focused margin marker wears the single Tier 1 ring, while the decision wears
     # the subordinate 1.5px Tier 2 trace brackets.
@@ -1436,7 +1436,7 @@ def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, ser
     assert trace and trace["width"] in (1, 1.5) and trace["brackets"], trace
     drawn = rings_drawn(page)
     assert any(ring["who"] == marker.evaluate(NAMED) for ring in drawn), drawn
-    assert not ring_faults(drawn, "on the obligation's margin marker")
+    assert not ring_faults(drawn, "on the question's margin marker")
 
 
 def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):

@@ -5,10 +5,10 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
-  obligationPlace,
-  readObligations,
+  questionPlace,
+  readWork,
   subjectPlace,
-} from "/runtime/records/obligations/place.js";
+} from "/runtime/records/questions/place.js";
 import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import {
   pendingPlacement,
@@ -17,21 +17,22 @@ import {
   savedDraftPlace,
 } from "/runtime/records/thread/placement.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
+import { questionAt, questionHolding } from "/runtime/records/current-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
 import {
-  obligationContexts,
-  obligationPlaceNames,
-} from "/runtime/state/obligations/source.js";
-import { servedObligationRow, servedState, servedThread } from "../served.mjs";
+  isTask,
+  questionContexts,
+  questionPlaceNames,
+} from "/runtime/state/questions/source.js";
+import { servedOnListRow, servedState, servedThread } from "../served.mjs";
 
-// A list of obligations with the indexes the page's inventory publishes.
+// A list of questions with the indexes the page's inventory publishes.
 const indexed = (items) => ({
   all: items,
-  placeNames: obligationPlaceNames(items),
-  contexts: obligationContexts(items),
+  placeNames: questionPlaceNames(items),
+  contexts: questionContexts(items),
 });
 
 // Resolves once placement tells the thread `id` a change to the page placed again
@@ -47,7 +48,7 @@ const placedAgain = (/** @type {string} */ id) =>
     );
   });
 
-test("shared context keeps placement and containment specific to each obligation", () => {
+test("shared context keeps placement and containment specific to each question", () => {
   document.body.innerHTML =
     '<section id="context"><div id="first"><button>One</button></div><div id="second"><button>Two</button></div></section>';
   const item = (id) => ({
@@ -61,21 +62,21 @@ test("shared context keeps placement and containment specific to each obligation
   const second = item("second");
   const items = indexed([first, second]);
   try {
-    assert.equal(obligationPlace(first, indexed([first])).node.id, "context");
+    assert.equal(questionPlace(first, indexed([first])).node.id, "context");
     for (const record of [first, second]) {
-      const place = obligationPlace(record, items);
+      const place = questionPlace(record, items);
       assert.equal(place.source.id, record.source.id);
       assert.equal(place.node, place.source);
       assert.equal(place.context.id, "context");
-      assert.equal(obligationHolding(items, place.source.firstElementChild), record);
+      assert.equal(questionHolding(items, place.source.firstElementChild), record);
     }
-    assert.equal(obligationHolding(items, document.getElementById("context")), null);
+    assert.equal(questionHolding(items, document.getElementById("context")), null);
   } finally {
     document.body.replaceChildren();
   }
 });
 
-test("the innermost obligation holding a node is where the user stands", () => {
+test("the innermost question holding a node is where the user stands", () => {
   // A question inside a proposal's new text: the proposal's source holds the section
   // framing the question, where arrival puts the user on the question. Nothing frames
   // the proposal, so it stands at its own source.
@@ -93,18 +94,18 @@ test("the innermost obligation holding a node is where the user stands", () => {
   const at = (id) => document.getElementById(id);
   try {
     for (const items of [indexed([change, route]), indexed([route, change])]) {
-      assert.equal(obligationHolding(items, at("ask")), route);
-      assert.equal(obligationHolding(items, at("ask").firstElementChild), route);
-      assert.equal(obligationHolding(items, at("route").firstElementChild), route);
-      assert.equal(obligationHolding(items, at("text")), change);
-      assert.equal(obligationPlace(change, items).node, at("change"));
+      assert.equal(questionHolding(items, at("ask")), route);
+      assert.equal(questionHolding(items, at("ask").firstElementChild), route);
+      assert.equal(questionHolding(items, at("route").firstElementChild), route);
+      assert.equal(questionHolding(items, at("text")), change);
+      assert.equal(questionPlace(change, items).node, at("change"));
     }
   } finally {
     document.body.replaceChildren();
   }
 });
 
-test("the obligation at a node costs as much on a page of 64 obligations as of 8", () => {
+test("the question at a node costs as much on a page of 64 questions as of 8", () => {
   // A keystroke asks where the user stands many times over, so once the page's
   // inventory is published, a lookup in it reads only the places named at the node's
   // ancestors. Its work is counted in the map entries it writes.
@@ -121,7 +122,7 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
     document.body.innerHTML = ids
       .map((id) => `<section id="${id}"><button>${id}</button></section>`)
       .join("");
-    const obligations = ids.map((id) => ({
+    const questions = ids.map((id) => ({
       id: `widget:${id}`,
       source: { kind: "widget", id },
       thread: null,
@@ -134,9 +135,9 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
       reason: null,
       outcome: null,
     }));
-    applicationState.adopt(servedState({ browser: { views: { 1: { obligations } } } }));
+    applicationState.adopt(servedState({ browser: { views: { 1: { questions } } } }));
     const button = document.querySelector("#w3 button");
-    assert.equal(obligationAt(readAtom, button)?.id, "widget:w3");
+    assert.equal(questionAt(readAtom, button)?.id, "widget:w3");
     const set = Map.prototype.set;
     let count = 0;
     Map.prototype.set = function (...entry) {
@@ -144,7 +145,7 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
       return set.apply(this, entry);
     };
     try {
-      assert.equal(obligationAt(readAtom, button)?.id, "widget:w3");
+      assert.equal(questionAt(readAtom, button)?.id, "widget:w3");
     } finally {
       Map.prototype.set = set;
     }
@@ -157,18 +158,20 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
   }
 });
 
-// The page's published obligations (and optional threads / on_user queue rows), as the
-// server serves them. When `onUser` is omitted, each live `next_actor === "user"`
-// obligation gets its own queue row.
-/** @param {readonly any[]} obligations @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
-function publish(obligations, threads = [], onUser) {
+// The side a record stands on, which its On list row names.
+const side = (item) => (isTask(item) ? "task" : "question");
+// The page's published questions and tasks (and optional threads / on_user queue rows),
+// as the server serves them. When `onUser` is omitted, each live `next_actor === "user"`
+// record gets its own queue row.
+/** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
+function publish(records, threads = [], onUser) {
   const rows =
     onUser ??
-    obligations
+    records
       .filter((item) => item.next_actor === "user" && item.outcome !== "dropped")
       .map((item) =>
-        servedObligationRow(item, {
-          kind: item.source.kind,
+        servedOnListRow(item, {
+          kind: side(item),
           owner: "user",
           subject:
             item.source.kind === "update"
@@ -185,7 +188,8 @@ function publish(obligations, threads = [], onUser) {
         browser: {
           views: {
             1: {
-              obligations,
+              questions: records.filter((item) => !isTask(item)),
+              tasks: records.filter(isTask),
               on_lists: { on_user: rows },
               thread: { threads },
             },
@@ -201,7 +205,7 @@ function publish(obligations, threads = [], onUser) {
     ),
   );
 }
-// A served widget obligation waiting on `next_actor`, in a message's markup where
+// A served widget question waiting on `next_actor`, in a message's markup where
 // `thread` names one.
 const served = (
   id,
@@ -240,8 +244,8 @@ test("a region's reading is the page's, holding what the region holds in the pag
     served("c", { next_actor: null, state: "ended" }),
   ]);
   try {
-    const page = readObligations(readAtom);
-    const queue = readObligations(readAtom, document.getElementById("queue"));
+    const page = readWork(readAtom);
+    const queue = readWork(readAtom, document.getElementById("queue"));
     const ids = (/** @type {readonly {id: string}[]} */ items) =>
       items.map((item) => item.id);
     assert.equal(queue.phase, page.phase);
@@ -255,10 +259,9 @@ test("a region's reading is the page's, holding what the region holds in the pag
         ids(queue[list]),
         ids(page[list].filter((item) => queue.all.includes(item))),
       );
-    assert.deepEqual(
-      ids(readObligations(readAtom, document.getElementById("sent")).all),
-      ["widget:sent"],
-    );
+    assert.deepEqual(ids(readWork(readAtom, document.getElementById("sent")).all), [
+      "widget:sent",
+    ]);
   } finally {
     document.body.replaceChildren();
   }
@@ -272,9 +275,7 @@ test("a region no Source drew is read where the page stands it", () => {
     '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
   publish([served("ask")]);
   const held = (/** @type {string} */ region) =>
-    readObligations(readAtom, document.getElementById(region)).all.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, document.getElementById(region)).all.map((item) => item.id);
   try {
     assert.deepEqual([held("first"), held("second")], [["widget:ask"], []]);
     document
@@ -308,7 +309,7 @@ test("a region's reading through get follows a revision that moves a widget to a
   );
   publish([served("ask")]);
   const held = Atom.make((get) =>
-    readObligations(get, sourceNodeById(get, "first")).all.map((item) => item.id),
+    readWork(get, sourceNodeById(get, "first")).all.map((item) => item.id),
   );
   let latest = null;
   const stop = documentRuntime.registry.subscribe(held, (value) => (latest = value), {
@@ -338,7 +339,7 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
     await import("/runtime/state/widget-output.js");
   const { declareContainerScope, keyLocation } =
     await import("/runtime/dom/keyboard/key-location.js");
-  const { questionScope } = await import("/runtime/state/obligations/source.js");
+  const { questionScope } = await import("/runtime/state/questions/source.js");
   const { registry } = documentRuntime;
   const roots = { held: null, arriving: null };
   const parse = (/** @type {string} */ markup, scope) => {
@@ -370,7 +371,7 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
   registry.set(pageSourceAtom, v1);
   publish([served("q1"), served("anon-q")]);
   declareContainerScope((get, container) => {
-    const held = readObligations(get, container).all;
+    const held = readWork(get, container).all;
     return held.length === 1 ? questionScope(held[0].id) : null;
   });
   let latest = [];
@@ -403,7 +404,7 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
     registry.set(pageSourceAtom, v2);
     expectScope("question:widget:q1");
     assert.deepEqual(
-      readObligations(readAtom, anon).all.map((item) => item.id),
+      readWork(readAtom, anon).all.map((item) => item.id),
       ["widget:anon-q"],
     );
     panel.lfDrawn = { source: v2[0] };
@@ -438,8 +439,7 @@ test("a live DOM element's region reading follows revisions before lfDrawn updat
     expectScope("question:widget:q2");
 
     // A message-scoped panel never falls back to a page element with the same id.
-    const msgHeld = () =>
-      readObligations(readAtom, msgPanel).all.map((item) => item.id);
+    const msgHeld = () => readWork(readAtom, msgPanel).all.map((item) => item.id);
     assert.deepEqual(msgHeld(), []);
     const msgV2 = reviseSource(
       msgV1,
@@ -519,9 +519,7 @@ test("a region of the Source holds a message's widget where the widget seating i
     saved: [],
   });
   const held = (region) =>
-    readObligations(readAtom, sourceNodeById(readAtom, region)).user.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, sourceNodeById(readAtom, region)).user.map((item) => item.id);
   try {
     assert.deepEqual([held("tab"), held("other")], [[], []]);
     offer([{ outlet: "review-outlet", datum: null, hold: null }]);
@@ -566,7 +564,7 @@ const descriptor = (id, kind, awaits) => [
 
 test("whether a region asks the user is read from the captured widgets, not its elements", () => {
   // A side list keeps room on a panel's row for the answer to what its markup asks,
-  // from before the first reading lists the obligation, in the page or in a message's
+  // from before the first reading lists the question, in the page or in a message's
   // markup. A panel can hold a text document of 100,000 rows, so the answer comes from
   // the captured widgets, each climbing once, and no region is searched: rows cost
   // nothing, and a widget that asks nothing marks no region.
@@ -601,9 +599,7 @@ test("whether a region asks the user is read from the captured widgets, not its 
   };
   try {
     assert.deepEqual(
-      regions
-        .filter((region) => readObligations(readAtom, region).asks)
-        .map(({ id }) => id),
+      regions.filter((region) => readWork(readAtom, region).asks).map(({ id }) => id),
       ["page", "asks", "message"],
     );
   } finally {
@@ -630,11 +626,11 @@ test("a region read in the batch that captured a message's asking widget asks", 
   applicationState.identify(1);
   try {
     assert.ok(applicationState.adopt(servedState(), capture(false)));
-    assert.equal(readObligations(readAtom, region).asks, false);
+    assert.equal(readWork(readAtom, region).asks, false);
     let asked = null;
     Atom.batch(() => {
       assert.ok(applicationState.adopt(servedState(), capture(true)));
-      asked = readObligations(readAtom, region).asks;
+      asked = readWork(readAtom, region).asks;
     });
     assert.equal(asked, true);
   } finally {
@@ -711,8 +707,8 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
   const agentMsg = messageItem("e-agent", "t-agent", "agent", "waiting");
   const unanchoredMsg = messageItem("e-unanchored", "t-unanchored");
   const row = (item, also = []) =>
-    servedObligationRow(item, {
-      kind: item.source.kind,
+    servedOnListRow(item, {
+      kind: side(item),
       owner: "user",
       subject:
         item.source.kind === "update"
@@ -769,13 +765,9 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     ],
   );
   const allIds = (/** @type {string} */ region) =>
-    readObligations(readAtom, document.getElementById(region)).all.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, document.getElementById(region)).all.map((item) => item.id);
   const userIds = (/** @type {string} */ region) =>
-    readObligations(readAtom, document.getElementById(region)).user.map(
-      (item) => item.id,
-    );
+    readWork(readAtom, document.getElementById(region)).user.map((item) => item.id);
   try {
     // Widget progress in `.all` stays stable; conversational On Me rows live in `.user`.
     assert.deepEqual(allIds("prose"), []);
@@ -821,8 +813,7 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
   const mw2 = served("mw-2", { thread: "t-surface" });
   const row = (item) => ({
     id: item.id,
-    kind: "widget",
-    obligation: item,
+    kind: "question",
     thread: item.thread,
     owner: "user",
     subject: { kind: "thread", id: item.thread },
@@ -854,47 +845,47 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
     const outer = document.getElementById("outer");
     const page = document.getElementById("page");
     // Prime the cached index before mounting widgets into the message surface.
-    assert.deepEqual(ids(readObligations(readAtom, msgBody).all), []);
-    assert.deepEqual(ids(readObligations(readAtom, msgBody).user), []);
-    assert.deepEqual(ids(readObligations(readAtom, outer).user), [
+    assert.deepEqual(ids(readWork(readAtom, msgBody).all), []);
+    assert.deepEqual(ids(readWork(readAtom, msgBody).user), []);
+    assert.deepEqual(ids(readWork(readAtom, outer).user), [
       "widget:mw-1",
       "widget:mw-2",
     ]);
 
     // Mounting into the Leaf surface updates `.all` and `.user` immediately.
     msgBody.innerHTML = '<div id="mw-1"></div><div id="mw-2"></div>';
-    assert.deepEqual(ids(readObligations(readAtom, msgBody).all), [
+    assert.deepEqual(ids(readWork(readAtom, msgBody).all), [
       "widget:mw-1",
       "widget:mw-2",
     ]);
-    assert.deepEqual(ids(readObligations(readAtom, msgBody).user), [
+    assert.deepEqual(ids(readWork(readAtom, msgBody).user), [
       "widget:mw-1",
       "widget:mw-2",
     ]);
-    assert.deepEqual(ids(readObligations(readAtom, outer).user), [
+    assert.deepEqual(ids(readWork(readAtom, outer).user), [
       "widget:mw-1",
       "widget:mw-2",
     ]);
     // Shared ancestor (`#page`) sees each queue row once, not twice.
-    assert.deepEqual(ids(readObligations(readAtom, page).user), [
+    assert.deepEqual(ids(readWork(readAtom, page).user), [
       "widget:mw-1",
       "widget:mw-2",
     ]);
 
     // Removing a widget from the surface removes it from `.user` immediately too.
     document.getElementById("mw-2").remove();
-    assert.deepEqual(ids(readObligations(readAtom, msgBody).all), ["widget:mw-1"]);
-    assert.deepEqual(ids(readObligations(readAtom, msgBody).user), ["widget:mw-1"]);
+    assert.deepEqual(ids(readWork(readAtom, msgBody).all), ["widget:mw-1"]);
+    assert.deepEqual(ids(readWork(readAtom, msgBody).user), ["widget:mw-1"]);
     assert.equal(
-      readObligations(readAtom, msgBody).places.get("widget:mw-1"),
+      readWork(readAtom, msgBody).places.get("widget:mw-1"),
       document.getElementById("mw-1"),
     );
     assert.equal(
-      readObligations(readAtom, outer).places.get("widget:mw-1"),
+      readWork(readAtom, outer).places.get("widget:mw-1"),
       document.getElementById("outer-p"),
     );
     assert.equal(
-      readObligations(readAtom, page).places.get("widget:mw-1"),
+      readWork(readAtom, page).places.get("widget:mw-1"),
       document.getElementById("outer-p"),
     );
   } finally {
@@ -902,7 +893,7 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
   }
 });
 
-test("readThreads(region) and readObligations(region).places share canonical resolved thread placement", async () => {
+test("readThreads(region) and readWork(region).places share canonical resolved thread placement", async () => {
   document.body.innerHTML =
     '<main id="doc"><section id="outer"><h2>Outer</h2><p id="outer-p">Intro words.</p>' +
     '<section id="inner"><h3>Inner</h3><p id="inner-p">Distinct inner quote phrase.</p></section>' +
@@ -930,8 +921,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
   };
   const row = (item) => ({
     id: item.id,
-    kind: "message",
-    obligation: item,
+    kind: "question",
     thread: item.thread,
     owner: "user",
     subject: { kind: "thread", id: item.thread },
@@ -985,7 +975,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     const innerP = document.getElementById("inner-p");
     const docThreads = readThreads(readAtom, doc);
     const innerThreads = readThreads(readAtom, inner);
-    const docObs = readObligations(readAtom, doc);
+    const docObs = readWork(readAtom, doc);
     assert.deepEqual(
       docThreads.threads.map((t) => t.id),
       ["t-broad", "t-quote"],
@@ -1065,17 +1055,17 @@ test("readThreads(region) and readObligations(region).places share canonical res
       ["t-broad", "t-quote"],
     );
     assert.equal(trackedDoc.places.get("t-broad"), innerP);
-    assert.equal(readObligations(readAtom, doc).places.get("message:e-broad"), innerP);
+    assert.equal(readWork(readAtom, doc).places.get("message:e-broad"), innerP);
 
     // Writing a placed thread's words into another region invalidates both
-    // `readThreads(region)` and `readObligations(region)` once placement tells the
+    // `readThreads(region)` and `readWork(region)` once placement tells the
     // move. (A browser also places a thread again when its element alone moves, as the
     // move collapses the live ranges over its words, which happy-dom leaves standing.)
     const moved = document.createElement("section");
     moved.id = "moved";
     document.getElementById("outer").append(moved);
     assert.deepEqual(readThreads(readAtom, moved).threads, []);
-    assert.deepEqual(readObligations(readAtom, moved).user, []);
+    assert.deepEqual(readWork(readAtom, moved).user, []);
     const told = placedAgain("t-broad");
     const movedP = /** @type {Element} */ (innerP.cloneNode(true));
     innerP.remove();
@@ -1086,7 +1076,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       ["t-broad", "t-quote"],
     );
     assert.deepEqual(
-      readObligations(readAtom, moved).user.map((item) => item.id),
+      readWork(readAtom, moved).user.map((item) => item.id),
       ["message:e-broad", "message:e-quote"],
     );
 
@@ -1137,10 +1127,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     readWith({ threads: readThreads(readAtom).threads });
     assert.equal(readThreads(readAtom, doc).places.get("t-broad"), undefined);
     assert.equal(readThreads(readAtom, doc).places.get("t-detached"), undefined);
-    assert.equal(
-      readObligations(readAtom, doc).places.get("message:e-broad"),
-      undefined,
-    );
+    assert.equal(readWork(readAtom, doc).places.get("message:e-broad"), undefined);
   } finally {
     placeThreads({
       threads: [],
@@ -1152,7 +1139,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
   }
 });
 
-test("Source-region readObligations and readThreads file once in O(1) and preserve exact quote placement", async () => {
+test("Source-region readWork and readThreads file once in O(1) and preserve exact quote placement", async () => {
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
@@ -1198,7 +1185,7 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
     try {
       assert.deepEqual(
         regions.map((region) => {
-          const held = readObligations(readAtom, region);
+          const held = readWork(readAtom, region);
           return [...held.all, ...held.user].map((item) => item.id);
         }),
         ids.map((id) => [`widget:${id}-ask`, `widget:${id}-ask`]),
@@ -1215,7 +1202,7 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
   assert.equal(sourceLookups(64), sourceLookups(8));
 });
 
-test("multi-copy message obligations require an explicit scope and resolve per region", () => {
+test("multi-copy message questions require an explicit scope and resolve per region", () => {
   document.body.innerHTML =
     '<div id="surface-a"><div class="lf-msg" data-lf-event="m1"><div class="lf-msg-body">' +
     '<div id="reply-pick"><button id="btn-a">Pick</button></div>' +
@@ -1237,10 +1224,10 @@ test("multi-copy message obligations require an explicit scope and resolve per r
   const copyB = surfaceB.querySelector("#reply-pick");
   const btnB = surfaceB.querySelector("#btn-b");
   try {
-    assert.equal(obligationPlace(record, items).source, null);
-    assert.equal(obligationPlace(record, items, surfaceA).source, copyA);
-    assert.equal(obligationPlace(record, items, surfaceB).source, copyB);
-    assert.equal(obligationHolding(items, btnB), record);
+    assert.equal(questionPlace(record, items).source, null);
+    assert.equal(questionPlace(record, items, surfaceA).source, copyA);
+    assert.equal(questionPlace(record, items, surfaceB).source, copyB);
+    assert.equal(questionHolding(items, btnB), record);
   } finally {
     document.body.replaceChildren();
   }

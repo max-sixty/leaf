@@ -138,7 +138,7 @@ export const AdvertisesKeys = UiAtom.share(
  *  (`data-lf-key-for`), and draws it empty where none does or the page advertises no
  *  keys, as on a touch screen.
  *  `answers` is the address of the question its owner asks, whose commands' keys these
- *  give too (state/obligations/source.ts, `questionScope`). */
+ *  give too (state/questions/source.ts, `questionScope`). */
 export const ScopeKeys = Html.component({
   name: "ScopeKeys",
   props: ScopeAt,

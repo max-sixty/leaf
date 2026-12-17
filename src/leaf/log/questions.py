@@ -1,36 +1,33 @@
-"""Canonical obligations from messages, widgets and updates.
+"""The questions on the user: what a widget or an agent's message asks them.
 
 One record contains its prompt, typed answer, completion and next actor. Its thread
 and exact owning message locate thread sources without depending on a live renderer.
 A widget source owns identity; the group the author declares round it contributes
-only prompt words and arrival (`obligation_sources.widget_groups`). A widget that asks
-owes one obligation, identified by the widget's id.
+only prompt words and arrival (`question_sources.widget_groups`). A widget that asks
+asks one question, identified by the widget's id.
 The inventory is complete even when a work queue hides a resolved thread or an
 older prompt.
 
-On the page, the user answers an obligation only through its source: a widget
+On the page, the user answers a question only through its source: a widget
 through their own actions on it, an agent message through a message of theirs in
 its thread, words or a reaction. Leaf adds no control of its own, such as a generic
-Done, and nothing reaches On Me unless a widget or a thread answers it (`todos` records
+Done, and nothing reaches On Me unless a widget or a thread answers it (`tasks` records
 the decision). Any widget may ask by declaring `awaits`; content that doesn't is
-asked about in a thread anchored to it. Whether a widget's obligation is answered is
+asked about in a thread anchored to it. Whether a widget's question is answered is
 the widget's own word, which its actions carry (`action_answers`), so this module
 reads it and keeps no rule of its own for it. The browser draws the same word in the
 input's task, and this reading takes over once it arrives.
 
-An update the user handed over publishes a record of its own (`update_obligation`),
-built by the fold that decides which updates are handed over and settled
-(`workflows.handed_over`). Its next actor is the agent while it owes the update an
-answer, the user once a harness handed the update back, and nobody once a reply
-answered it; `answer_address` derives the operation that answers it. A thread is
-never an obligation itself: its messages publish them.
+What the agent owes is a task (`tasks`): an update the user handed over opens one
+(`tasks.update_task`), as the agent's own promise does. A thread is never a question
+itself: its messages ask them.
 
-An agent message carrying `obligation` asks a question the user answers in words:
+An agent message carrying `question` asks a question the user answers in words:
 their next message in its thread, words or a reaction, is its answer. The message owns identity and prompt; its thread only locates it.
 
 That answer takes effect at once, whatever the words say, so the user can clear On Me
 without waiting for the agent. Only the agent can read whether they answered, and
-where they asked back or the step is still to do, its reply's `obligation` names the
+where they asked back or the step is still to do, its reply's `question` names the
 question by id, as one reply can name each question the user's message answered. The
 question then stands open again under the id and the words of the message that first
 asked it, so a plan step naming it follows under the same title, and stands on that
@@ -38,12 +35,12 @@ reply, which On Me shows and the user's next message answers. The user chose thi
 over handing the question to the agent until it replied, as a widget's
 does, which left On Me full until the agent had read each reply, and over asking again
 under a new id, which left the plan step reading done. Asking again is the declaration
-asking is, an `obligation` naming the questions, rather than a second one beside it.
+asking is, a `question` naming the questions, rather than a second one beside it.
 
 A record says where it stands in the fields every record does (`standing`), and this
 module is their producer for what the user owes. An open one is `waiting` on its next
 actor. A `done` one ended one of two ways: answered, its typed answer in the record
-(`standing.answered`), or `dropped`, an obligation the document no longer makes. A
+(`standing.answered`), or `dropped`, a question the document no longer asks. A
 question asked in a thread message, in words or by a widget in it, also ends when either
 side resolves its thread after the message now asking it: it stays `waiting` with
 nobody's move, even where a later reply reopens the thread, until a message asks it again
@@ -65,10 +62,10 @@ from collections.abc import Callable, Sequence
 from math import inf
 
 from leaf.base import standing
-from leaf.base.standing import ended, is_open, on
+from leaf.base.standing import ended, event_reference, is_open, on
 from leaf.log.events import (
-    owed_updates,
     unanswered_agent_turn,
+    updates_to_answer,
     widget_messages,
 )
 from leaf.log.projection import (
@@ -76,36 +73,36 @@ from leaf.log.projection import (
     StateProjection,
     ThreadMarkupReading,
     attribute_marks,
-    obligation_value,
+    question_value,
 )
 from leaf.log.replaced_revisions import once_asked
-from leaf.source.obligation_sources import ObligationSources, obligation_sources
 from leaf.source.passages import enclosing_of
+from leaf.source.question_sources import QuestionSources, question_sources
 from leaf.source.registry.contract import matches_when
 
 
 def question_ids(message: dict) -> list[str]:
     """The ids of the questions an agent message asks in words: the ones its
-    `obligation` lists, each the id of the message that first asked it, or where it is
+    `question` lists, each the id of the message that first asked it, or where it is
     `true`, its own."""
-    asked = message["obligation"]
+    asked = message["question"]
     return [f"message:{message['id']}"] if asked is True else asked
 
 
 def questions_in_words(events: list, names: dict, thread: str) -> set[str]:
     """The questions `thread`'s messages ask in words (`question_ids`), which a
-    message's `obligation` names to ask one again; `names` is `events`'
+    message's `question` names to ask one again; `names` is `events`'
     `thread_context.thread_names`."""
     return {
         question
         for event in events
-        if event.get("obligation") and names.get(event["id"]) == thread
+        if event.get("question") and names.get(event["id"]) == thread
         for question in question_ids(event)
     }
 
 
 def settle_by_words(record: dict, answer: dict | None) -> None:
-    """Settle a message obligation from the user's message that answers it, if any."""
+    """Settle a message question from the user's message that answers it, if any."""
     if answer is not None:
         record.update(ended("done"))
         record["answer"] = {
@@ -114,77 +111,13 @@ def settle_by_words(record: dict, answer: dict | None) -> None:
         }
 
 
-def event_reference(event: dict | None) -> dict | None:
-    """The admitted event that supplied an answer; authored state has none."""
-    if event is None:
-        return None
-    return {
-        key: event[key] for key in ("id", "kind", "seq", "ts", "author") if key in event
-    }
-
-
-def collection(records: list[dict]) -> dict:
-    """Select obligations from an inventory without deciding membership again."""
-    return {
-        "all": records,
-        "user": [record for record in records if record["next_actor"] == "user"],
-        "unanswered": [record for record in records if is_open(record)],
-    }
-
-
-def update_obligation(
-    source: str,
-    subject: dict,
-    thread: str | None,
-    message: str | None,
-    *,
-    next_actor: str | None,
-    answer: dict | None = None,
-) -> dict:
-    """The record an update the user handed over publishes: `source` is the input's
-    event id, which is the record's id too, and `subject` the thread or widget it stands
-    on. Open while someone owes it a move, ended once `answer`, the reply that answered
-    it, stands. Its prompt names no words of its own: a row reads its thread's or
-    widget's name. `activity` adds how far the agent has got with an open one (`taken_in`,
-    `workflow`)."""
-    return {
-        "id": source,
-        "source": {"kind": "update", "id": source, "subject": subject},
-        "thread": thread,
-        "message": message,
-        "prompt": {"text": None, "target": subject["id"]},
-        "answer": {"value": None, "event": event_reference(answer)} if answer else None,
-        "end": None,
-        **(ended("done") if answer else on(next_actor)),
-        "taken_in": answer is not None,
-        "workflow": None,
-    }
-
-
-def answer_address(record: dict) -> dict:
-    """The operation that answers an update: a thread reply or `leaf task status … done`.
-    Reply addresses use the logged event's `parent` (message) and `responds` (exact
-    input), which differ for edits and widget actions in thread markup.
-    """
-    source = record["source"]
-    if record["thread"] is None:
-        return {"kind": "task", "action": source["id"]}
-    return {
-        "kind": "reply",
-        "parent": record["message"]
-        if source["subject"]["kind"] == "thread"
-        else record["thread"],
-        "responds": source["id"],
-    }
-
-
 def action_answers(
     events: list, projection: StateProjection, within: dict, revision: int | None
 ) -> dict[str, bool]:
-    """Each widget's word on whether its obligation is answered: widget id → the newest
+    """Each widget's word on whether its question is answered: widget id → the newest
     word said of it. Each of the widget's actions in force in `projection`, and the
     user's undo of one, carries its `answered`, which the widget worked out in the
-    browser as the action left its state (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"),
+    browser as the action left its state (`extending-leaf.md`, "Verbs, `state`, questions, and bound data"),
     so this reads the word and decides nothing again. A revision that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier revision that arrives after it. The user's
@@ -226,43 +159,43 @@ def action_answers(
 
 def anchors_with_agent(threads: dict) -> list[dict]:
     """The anchors of threads holding a turn the agent has not answered
-    (`events.owed_updates`).
+    (`events.updates_to_answer`).
 
-    An open obligation such a thread is about is the agent's turn rather than the user's:
+    An open question such a thread is about is the agent's turn rather than the user's:
     the user has said something about it and waits on the answer, so it leaves
     their list until the agent answers, through the user's resolve, which takes the
     thread off their list and settles nothing the agent owes. Once the agent replies,
-    the obligation returns to On Me unless an open to-do names it in `gates`
-    (`apply_todo_gates`).
+    the question returns to On Me unless an open task names it in `gates`
+    (`apply_task_gates`).
     The comment is not an answer, since the widget's state is untouched, and the
-    obligation stays open, its controls live. The browser receives the lists this
+    question stays open, its controls live. The browser receives the lists this
     leaves rather than deciding again, so On Me's count and `page state` cannot
     disagree about whose turn it is.
 
-    Which kind of thread does not enter into it: a seat's, a quote on the obligation's
+    Which kind of thread does not enter into it: a seat's, a quote on the question's
     words, a design note, or one the agent opened that the user has answered."""
     return [
         anchor
         for thread in threads.values()
-        if owed_updates(thread)
+        if updates_to_answer(thread)
         and (anchor := thread["anchor"])
         and anchor.get("element")
     ]
 
 
 def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dict]]:
-    """The reading of which obligations among `records` a thread anchored at a given
+    """The reading of which questions among `records` a thread anchored at a given
     anchor is about, as a function of the anchor.
 
-    An element is about the innermost obligation whose widget encloses it, answered or not;
-    failing one, about every obligation whose widget it encloses; failing those, about
-    every obligation whose prompt target (its group, `obligation_sources.widget_groups`)
-    is the innermost to enclose it. So a note on one obligation's option, or on a part
-    of a group holding one obligation, leaves its sibling in the group out, while one on
+    An element is about the innermost question whose widget encloses it, answered or not;
+    failing one, about every question whose widget it encloses; failing those, about
+    every question whose prompt target (its group, `question_sources.widget_groups`)
+    is the innermost to enclose it. So a note on one question's option, or on a part
+    of a group holding one question, leaves its sibling in the group out, while one on
     anything else in the group, such as the heading naming it where the group holds that
     heading, or on a section holding the group, is about them all. A note on a name that
     stands outside its group, as a workspace header's heading can, is about none of the
-    group's obligations. `within` is the document's containment (`Passages.enclosing`).
+    group's questions. `within` is the document's containment (`Passages.enclosing`).
 
     The records are indexed once by source, prompt target and each id enclosing
     their source, so a caller asking for every thread on the page reads each
@@ -292,7 +225,7 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
 
 
 def thread_topics(threads: dict, records: list[dict], within: dict) -> dict[str, list]:
-    """Each thread's id → the page obligations among `records` it is about
+    """Each thread's id → the page questions among `records` it is about
     (`discussed_by`), by the element its anchor names now; a thread with no element
     is about none."""
     about = discussed_by(records, within)
@@ -308,8 +241,8 @@ def waiting_about(
     records: list[dict], threads: dict, within: dict
 ) -> Callable[[str], list[dict]]:
     """The records among `records` that still wait on the user's words in a thread
-    about an obligation of a given widget (`thread_topics`), as a function of the
-    widget: the questions the agent asked there, which an answer to that obligation
+    about a question of a given widget (`thread_topics`), as a function of the
+    widget: the questions the agent asked there, which an answer to that question
     may or may not settle. Each is its `id` and the words that asked it
     (`prompt.text`).
 
@@ -344,7 +277,7 @@ def waiting_about(
 
 
 def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
-    """Hand each open obligation discussed by `anchors` (`discussed_by`) to the agent."""
+    """Hand each open question discussed by `anchors` (`discussed_by`) to the agent."""
     about = discussed_by(records, within)
     for anchor in anchors:
         for record in about(anchor):
@@ -352,9 +285,9 @@ def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
                 record["next_actor"] = "agent"
 
 
-def apply_todo_gates(records: list[dict], owed_todos: Sequence[dict]) -> None:
-    """Hand each open widget obligation named in an open to-do's `gates` to the agent."""
-    gated = {target for todo in owed_todos for target in (todo.get("gates") or ())}
+def apply_task_gates(records: list[dict], open_promises: Sequence[dict]) -> None:
+    """Hand each open widget question named in an open task's `gates` to the agent."""
+    gated = {target for task in open_promises for target in (task.get("gates") or ())}
     if not gated:
         return
     for record in records:
@@ -366,12 +299,12 @@ def apply_todo_gates(records: list[dict], owed_todos: Sequence[dict]) -> None:
             record["next_actor"] = "agent"
 
 
-class _ObligationReducer:
-    """One page or thread-markup obligation fold over a shared state projection."""
+class _QuestionReducer:
+    """One page or thread-markup question fold over a shared state projection."""
 
     def __init__(
         self,
-        sources: ObligationSources,
+        sources: QuestionSources,
         projection,
         byid,
         spk,
@@ -416,7 +349,7 @@ class _ObligationReducer:
     def inventory(self, settled_away: set[str]) -> list:
         """Every present source remains identifiable after completion or withdrawal.
 
-        A widget's obligation stands while it asks, once an earlier revision asked
+        A widget's question stands while it asks, once an earlier revision asked
         (`replaced_revisions.once_asked`), or once the user answered it."""
         records = []
         asked = once_asked(self.events, self.revision)
@@ -445,7 +378,7 @@ class _ObligationReducer:
                 else ended("dropped")
             )
             value_verb = entry["awaits"]["value"]
-            value, has_content = obligation_value(
+            value, has_content = question_value(
                 unit,
                 value_verb,
                 entry["verbs"][value_verb],
@@ -490,8 +423,8 @@ class _ObligationReducer:
         return records
 
 
-def page_obligation_readings(
-    sources: ObligationSources,
+def page_question_readings(
+    sources: QuestionSources,
     projection,
     byid,
     spk,
@@ -504,10 +437,10 @@ def page_obligation_readings(
     revision: int | None = None,
     events: list | None = None,
 ) -> list[dict]:
-    """Obligations in one document basis; a discussion changes attention, not answer:
-    an obligation a thread with the agent is about (`anchors_with_agent`) is the
+    """Questions in one document basis; a discussion changes attention, not answer:
+    a question a thread with the agent is about (`anchors_with_agent`) is the
     agent's."""
-    reducer = _ObligationReducer(
+    reducer = _QuestionReducer(
         sources, projection, byid, spk, registry, dropped, revision, events
     )
     records = reducer.inventory(settled_away or set())
@@ -515,20 +448,20 @@ def page_obligation_readings(
     return records
 
 
-def thread_obligation_readings(
+def thread_question_readings(
     events: list,
     registry: dict,
     threads: dict,
     *,
     reading: ThreadMarkupReading,
 ) -> list[dict]:
-    """Message and thread widget obligations retain inventory when their thread closes,
+    """Message and thread widget questions retain inventory when their thread closes,
     with no next actor. While the thread is open, a user turn after the message
-    that asks hands the obligation to the agent until the agent answers that turn,
-    as a thread anchored on a page obligation does (`anchors_with_agent`). That turn
-    instead answers a message obligation, whether it says words or an emoji."""
-    reducer = _ObligationReducer(
-        obligation_sources(reading.structure, registry),
+    that asks hands the question to the agent until the agent answers that turn,
+    as a thread anchored on a page question does (`anchors_with_agent`). That turn
+    instead answers a message question, whether it says words or an emoji."""
+    reducer = _QuestionReducer(
+        question_sources(reading.structure, registry),
         reading.projection,
         reading.by_id,
         reading.spoken,
@@ -548,7 +481,7 @@ def thread_obligation_readings(
     newest: dict[str, tuple[str, dict]] = {}
     for identity, thread in threads.items():
         for message in thread["msgs"]:
-            if message.get("obligation"):
+            if message.get("question"):
                 for question in question_ids(message):
                     first.setdefault(question, message["text"])
                     newest[question] = (identity, message)
@@ -602,7 +535,7 @@ def thread_obligation_readings(
 
 
 class ThreadAnswers:
-    """What answers the questions one thread asks, read once for every obligation
+    """What answers the questions one thread asks, read once for every question
     in it: where each message stands, the user's messages, and the turn the agent
     owes (`unanswered_agent_turn`)."""
 
@@ -643,7 +576,7 @@ def settled_by_message(records: list[dict]) -> dict[str, list[dict]]:
 
 def answered_in_words(record: dict) -> bool:
     """Whether a conversational answer can settle this source: an agent message's
-    obligation."""
+    question."""
     return record["source"]["kind"] == "message"
 
 
@@ -654,7 +587,7 @@ def waiting_in_thread(
     still wait on the user's pick, as a function of the thread and that seq: the
     user's words there may or may not answer them. Each is its `id` and the words
     that asked it: its prompt, the name of the group the message writes round the
-    widget or else the widget's own (`obligation_sources.obligation_sources`), else the
+    widget or else the widget's own (`question_sources.question_sources`), else the
     message holding it.
 
     The open questions are grouped by thread once, so a batch asking for each of
@@ -692,9 +625,9 @@ def discussed_in_thread(
     """The widget decisions a thread's unanswered turn holds off On Me, as a function
     of the thread: the page decisions it is about (`thread_topics`,
     `anchors_with_agent`) and those its own widgets ask
-    (`thread_obligation_readings`), each while it waits on the agent. The agent's
-    answer returns each to On Me unless an open to-do names it in `gates`
-    (`apply_todo_gates`). Each is its `id` and the words that asked it."""
+    (`thread_question_readings`), each while it waits on the agent. The agent's
+    answer returns each to On Me unless an open task names it in `gates`
+    (`apply_task_gates`). Each is its `id` and the words that asked it."""
     widgets = [record for record in records if record["source"]["kind"] == "widget"]
     about = discussed_by(
         [record for record in widgets if record["thread"] is None], within

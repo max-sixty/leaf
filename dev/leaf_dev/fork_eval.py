@@ -948,8 +948,8 @@ def score_turn_end(
                 # The thread a follow-up replies in; an ask in a new thread has none.
                 "thread": record.get("parent"),
                 # Asked by a widget in its text, such as a choice, rather than in
-                # words, which an obligation declares.
-                "choice": not record.get("obligation"),
+                # words, which the message's `question` field declares.
+                "choice": not record.get("question"),
             }
             for record in applied["wrote"]
         ),

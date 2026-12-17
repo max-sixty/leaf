@@ -606,7 +606,7 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
 ):
     """Answering a card while the deck's bar is already on screen keeps the page's
     scroll position and bar top still even when the next card is taller — neither
-    transient height collapse nor obligation navigation shifts the page. Once the
+    transient height collapse nor question navigation shifts the page. Once the
     user scrolls past the deck's top on a tall card, answering returns to the deck."""
     page = open_page(browser, serve(TALL_DECK_PAGE))
     page.set_viewport_size({"width": 1280, "height": 640})

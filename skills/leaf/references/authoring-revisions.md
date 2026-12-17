@@ -50,7 +50,7 @@ entry for its HTML.
 
 The event log is the sole store of the user's choices, added options, edits, moves and
 suggestion outcomes — leave them out of the markup rather than copying them back in.
-Settle an owed page action with `leaf task status <page> <event-id> done` once its work
+Settle a press on a page widget with `leaf task status <page> <event-id> done` once its work
 is finished (with `--text "<where the result is>"` when helpful), and update the page as
 the widget's instructions describe (such as marking a decided `lf-options` `settled` or
 folding a decided suggestion into prose). Revise your own markup when the content needs
@@ -111,5 +111,5 @@ resolves the question or completes the work discussed in an open thread, reply t
 with the result and where the page shows it, so the thread is not left looking
 unanswered.
 
-Before handing the page back, check that its status, open to-dos and outstanding work
+Before handing the page back, check that its status, open tasks and outstanding work
 agree with what you tell the user.

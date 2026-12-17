@@ -16,26 +16,22 @@ import {
 
 } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
-import {
-  agentName,
-  answerWords,
-  nameOf,
-  readObligations,
-} from "/runtime/widget-api.js";
+import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
 import { gatingTasks, outline } from "./plan.js";
 
+// What waits on the user: a question, or a task handed back to send again.
 
 
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
-    const { phase, work, unanswered } = readObligations(get);
+    const { phase, work, unanswered } = readWork(get);
     const { goals } = get(outline);
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );
-    const prompt = (question          , related         ) => {
-      const { id, source, thread } = question;
-      const name = nameOf(get, question);
+    const prompt = (item      , related         ) => {
+      const { id, source, thread } = item;
+      const name = nameOf(get, item);
       const namePlain = inlineText(name);
       const label = source.kind === "widget" ? nameOf(get, source.id) : "";
       const context                =
@@ -57,18 +53,18 @@ const MyWorkReading = UiAtom.share(
       };
     };
     const requests = work.on_user.flatMap((group) =>
-      group.map((question, i) => prompt(question, i > 0)),
+      group.map((item, i) => prompt(item, i > 0)),
     );
 
     const gates = get(gatingTasks);
     const waiting = unanswered
       .filter((q) => q.source.kind === "widget" && q.next_actor === "agent")
       .map((q) => ({ id: q.id, name: nameOf(get, q), tasks: gates.open.get(q.id) }));
-    const finished = work.answered.map((obligation) => ({
-      id: obligation.id,
-      name: nameOf(get, obligation),
-      answer: answerWords(get, obligation),
-      dropped: obligation.outcome === "dropped",
+    const finished = work.answered.map((question) => ({
+      id: question.id,
+      name: nameOf(get, question),
+      answer: answerWords(get, question),
+      dropped: question.outcome === "dropped",
     }));
     return {
       phase,
@@ -92,7 +88,7 @@ const MyWork = Html.component({
 }).make({
   init: () => null,
   update: {
-    Open: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+    Open: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
   },
   view: (h) =>
     drawRoot(h, (root) => {

@@ -9,7 +9,7 @@ from render_cases_interaction import live_url
 from render_cases_layout import SHOT_SRC, SHOTS, mark_edges, token_colour
 from render_harness import (
     displayed,
-    expect_obligations_answered,
+    expect_questions_answered,
     fills_the_window,
     held_frames,
     hold_routes,
@@ -375,7 +375,7 @@ def test_a_workspace_reaches_the_window_foot_and_leaves_nothing_to_scroll(
 def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser, serve):
     """On a phone the workspace flows and the page scrolls, and its header sticks at the
     window's top, so a tally's Next On Me stays under the pointer that pressed it. The
-    obligation it lands on stands below the header, which the landing clears, and a
+    question it lands on stands below the header, which the landing clears, and a
     view holder's sticky strip sticks under it."""
 
     def item(key):
@@ -546,8 +546,8 @@ SECTIONED_PANE_PAGE = leaf_page(
 )
 
 
-THREE_PART_OBLIGATION_PAGE = leaf_page(
-    "a three-part obligation as the workspace",
+THREE_PART_QUESTION_PAGE = leaf_page(
+    "a three-part question as the workspace",
     """
   <lf-group id="workspace-ask" label="Which release should go out?">
     <h2 id="workspace-ask-h">Which release should go out?</h2>
@@ -658,7 +658,7 @@ def test_a_question_filling_a_workspace_gives_its_height_to_the_children_that_fi
     and in a window with room to spare they grow no taller. A playground between a
     premise and a note takes all the two leave, its controls scrolling within the
     window."""
-    page = open_page(browser, serve(THREE_PART_OBLIGATION_PAGE))
+    page = open_page(browser, serve(THREE_PART_QUESTION_PAGE))
     resized(page, 1280, 720)
     geometry = page.evaluate(
         """() => ({
@@ -1684,10 +1684,10 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
     """Replaceable log evidence does not become the authority for release state.
 
     The release escape path is a question the operator answers: the page lists it
-    among its obligations, and the pick reaches the agent as an action naming the option."""
+    among its questions, and the pick reaches the agent as an action naming the option."""
     example = named_source("live-progress")
     page = open_page(browser, live_url(serve(example)))
-    expect_obligations_answered(page, "0/1")
+    expect_questions_answered(page, "0/1")
     with sending(page, "the rollback pick"):
         page.locator("#lp-rollback-now").click()
     pick = events_model.read_events(serve.page_dir)[-1]
@@ -1697,7 +1697,7 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
         "choose",
     )
     assert pick["detail"] == {"value": ["lp-rollback-now"]}
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
 
     log = page.locator("#lp-live-log")
     listing = log.locator("pre")

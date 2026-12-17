@@ -1106,7 +1106,7 @@ def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch
     must not carry it into the next document or every later wait there runs its
     timeout out.
 
-    Accept-all is how a real sweep gets here: it answers its obligations one awaited
+    Accept-all is how a real sweep gets here: it answers its questions one awaited
     trip at a time, so a reload after the press lands mid-cascade and kills an
     /api/event POST that then produces no `response` and no `requestfailed`.
     The held answer puts the navigation on that exact edge. The ledger is the
@@ -1156,7 +1156,7 @@ def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch
         release_answer.set()
     # The first trip of the new document's own cascade, which is the whole of what a
     # ledger carried across the navigation can get wrong. Waiting the answer-all out
-    # instead ties this reading to how many obligations the page happens to carry.
+    # instead ties this reading to how many questions the page happens to carry.
     #
     # The trip is over when that first attempt leaves `pending`, which is the outbox's
     # own list of attempts with no outcome — a failed post keeps its attempt there and
@@ -2618,7 +2618,7 @@ def unshown_key_findings(page, source):
     """Each command in a widget that declares context keys the page never shows
     (`shows-context-keys`, widget_quality.py), in the page and each Leaf document it
     frames. A worked example shows one state of its widget, and a command a widget
-    declares only in another, such as a multiple-choice obligation's Done, goes unseen
+    declares only in another, such as a multiple-choice question's Done, goes unseen
     there; the corpus holds those states."""
     local = source.with_suffix(".page")
     tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
@@ -4331,8 +4331,8 @@ def test_display_contents_overflow_clip_neither_clips_nor_hides_outer_clip(
     assert "really-cut-btn" in ctrl_ids, clipped_ctrls
 
 
-def test_an_obligation_spanning_its_block_is_a_breakout(browser, serve):
-    """An obligation holding a wide block keeps it inside the ring. Boxes pulled or
+def test_a_question_spanning_its_block_is_a_breakout(browser, serve):
+    """A question holding a wide block keeps it inside the ring. Boxes pulled or
     sized past the actual page edge remain render-check findings: each is past the
     column, and a box pulled off the leading edge, which no scroll reaches, is also
     clipped out. A box sized past only the trailing edge is reached by the root's
@@ -4880,7 +4880,7 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
 def test_a_table_keeps_its_columns_natural_width_wherever_it_stands(browser, serve):
     """A table's rows are as wide as its columns hold wherever it stands: bare in the
     column, in a panel, in a figure granted the page's room, granted the room itself,
-    which is a limit rather than a size, and in an obligation, even an obligation inside the granted
+    which is a limit rather than a size, and in a question, even a question inside the granted
     figure. Spreading the columns over a frame worked in Chrome alone, since Firefox
     never widens a table's grid to its caption. One granted room stands where the prose
     starts. A table too wide for the wide room still scrolls inside it, and its section

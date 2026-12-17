@@ -1,5 +1,5 @@
-"""Workflows and the record leading each thread: each user input's response
-obligation, where it stands and who acts next, the order surfaces show them in, and
+"""Workflows and the record leading each thread: the task each user input opens,
+where it stands and who acts next, the order surfaces show them in, and
 the record a thread's `leading` names from them."""
 
 import json
@@ -21,12 +21,12 @@ from interact_support import (
     freeze_events,
     fresh_process,
     last_deliverable_seq,
-    obligations_on_user,
     owed,
     owed_answers,
     page_state,
+    questions_on_user,
     receive_through,
-    served_obligations,
+    served_questions,
     served_thread,
     served_updates,
     serving,
@@ -47,12 +47,12 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
-from leaf.log import obligations as obligations_model
 from leaf.log import projection as projection_model
 from leaf.log.events import ThreadStructure
 from leaf.records import activity as activity_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
 from leaf.records import work_reading as work_reading_model
 from leaf.records import work_state as work_state_model
@@ -84,7 +84,7 @@ def test_a_users_turns_are_the_gestures_the_browser_hands_over(case):
     assert turns == case["turns"]
 
 
-def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
+def test_consecutive_user_inputs_share_one_exact_task(page_dir):
     """Each input keeps progress while the newest address owns batch settlement."""
     first = append_carried_log_record(
         page_dir,
@@ -102,7 +102,7 @@ def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
     )
 
     state = page_state(page_dir)
-    assert [(item["input"], item["obligation"]) for item in state["workflows"]] == [
+    assert [(item["input"], item["task"]) for item in state["workflows"]] == [
         (first["id"], second["id"]),
         (second["id"], second["id"]),
     ]
@@ -127,7 +127,7 @@ def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
     assert page_state(page_dir)["workflows"] == []
 
 
-def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligation(
+def test_terminal_harness_failure_keeps_exact_user_recovery_without_a_stop_answer(
     page_dir,
 ):
     stamp_version(page_dir)
@@ -146,7 +146,7 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligat
     [workflow] = state["workflows"]
     assert (
         workflow["input"],
-        workflow["obligation"],
+        workflow["task"],
         workflow["state"],
         workflow["reason"],
         workflow["ts"],
@@ -230,7 +230,7 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
     )
 
     state = page_state(page_dir)
-    assert [(item["input"], item["obligation"]) for item in state["workflows"]] == [
+    assert [(item["input"], item["task"]) for item in state["workflows"]] == [
         (resent["id"], resent["id"])
     ]
     [thread] = served_thread(state["browser"])["threads"]
@@ -239,7 +239,7 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
     assert (record["next_actor"], record["workflow"]) == ("agent", resent["id"])
 
 
-def test_answering_an_older_input_leaves_the_newer_response_obligation(page_dir):
+def test_answering_an_older_input_leaves_the_newer_inputs_task(page_dir):
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "older-first", "author": "user", "text": "A"},
@@ -268,7 +268,7 @@ def test_answering_an_older_input_leaves_the_newer_response_obligation(page_dir)
 
     state = page_state(page_dir)
     [workflow] = state["workflows"]
-    assert (workflow["input"], workflow["obligation"]) == (
+    assert (workflow["input"], workflow["task"]) == (
         second["id"],
         second["id"],
     )
@@ -315,12 +315,12 @@ def test_input_after_a_settled_response_batch_does_not_revive_older_inputs(page_
     )
 
     state = page_state(page_dir)
-    assert [(item["input"], item["obligation"]) for item in state["workflows"]] == [
+    assert [(item["input"], item["task"]) for item in state["workflows"]] == [
         (third["id"], third["id"])
     ]
 
 
-def test_unrelated_agent_update_does_not_clear_an_open_user_obligation(page_dir):
+def test_unrelated_agent_update_does_not_clear_an_open_question(page_dir):
     stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
@@ -335,7 +335,7 @@ def test_unrelated_agent_update_does_not_clear_an_open_user_obligation(page_dir)
             "parent": root["id"],
             "responds": root["id"],
             "text": "Which option?",
-            "obligation": True,
+            "question": True,
             "revision": 1,
         },
     )
@@ -352,7 +352,7 @@ def test_unrelated_agent_update_does_not_clear_an_open_user_obligation(page_dir)
 
     browser = page_state(page_dir)["browser"]
     [thread] = served_thread(browser)["threads"]
-    [owed] = served_obligations(browser)["user"]
+    [owed] = served_questions(browser)["user"]
     assert owed["message"] == question["id"]
     assert thread["leading"] == owed["id"]
 
@@ -373,7 +373,7 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
         [thread] = state["threads"]
         return (
             thread["resolved"],
-            [(item["input"], item["obligation"]) for item in owed(state)],
+            [(item["input"], item["task"]) for item in owed(state)],
             [row["id"] for row in state["on_lists"]["on_agent"]],
         )
 
@@ -418,10 +418,10 @@ def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
     """The user's reaction on the agent's question answers it and hands the thread to
     the agent, which `--no-reply` settles quietly without adding a visible message."""
     stamp_version(page_dir)
-    question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
+    question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", question=True)
     browser = page_state(page_dir)["browser"]
     [before] = served_thread(browser)["threads"]
-    [asked_ob] = served_obligations(browser)["user"]
+    [asked_ob] = served_questions(browser)["user"]
     assert asked_ob["message"] == question["id"]
     assert before["leading"] == asked_ob["id"]
 
@@ -437,7 +437,7 @@ def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
 
     browser = page_state(page_dir)["browser"]
     [after] = served_thread(browser)["threads"]
-    assert served_obligations(browser)["user"] == []
+    assert served_questions(browser)["user"] == []
     # Inline reaction chips stay quiet in the thread's leading record while waiting,
     # even though the agent still owes an answer or `--no-reply`.
     assert after["leading"] is None
@@ -537,7 +537,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
     [workflow] = state["workflows"]
     assert (
         workflow["input"],
-        workflow["obligation"],
+        workflow["task"],
         workflow["state"],
         workflow["reason"],
     ) == (answered["id"], answered["id"], "waiting", "handed_back")
@@ -616,9 +616,7 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
     def on_me() -> tuple[list[str], str | None]:
         state = state_json(page_dir, "--all")
         [record] = [
-            item
-            for item in state["obligations"]
-            if item["id"] == "widget:thread-region"
+            item for item in state["questions"] if item["id"] == "widget:thread-region"
         ]
         assert record["state"] == "waiting"
         return [row["id"] for row in state["on_lists"]["on_user"]], record["next_actor"]
@@ -643,11 +641,11 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
     assert on_me() == ended
 
 
-def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothing(
+def test_a_thread_move_that_answers_no_question_keeps_a_receipt_and_owes_nothing(
     page_dir,
 ):
     """A card moved on a board sent in a reply is a page move in another document:
-    it keeps its delivery receipt, owes the agent nothing, publishes no obligation
+    it keeps its delivery receipt, owes the agent nothing, opens no task
     and leaves the thread nobody's turn. A start makes it Working without making the
     thread the agent's, and the agent's next turn in the thread takes it in."""
     claim_page(page_dir)
@@ -699,7 +697,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
         workflow["state"],
         workflow["taken_in"],
     ) == (moved["id"], {"kind": "widget", "id": "feeder-board"}, "waiting", False)
-    assert workflow["obligation"] is None
+    assert workflow["task"] is None
     assert owed_answers(page_dir) == []
     assert attention is None
 
@@ -763,7 +761,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
         workflow["input"],
         workflow["state"],
         workflow["taken_in"],
-        workflow["obligation"],
+        workflow["task"],
     ) == (later["id"], "waiting", False, None)
     assert attention is None
 
@@ -833,13 +831,13 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
 
 def test_thread_attention_names_the_record_the_thread_waits_on():
     """A thread's attention is the record that speaks for it (`standing.leading`), an
-    update ahead of a to-do, and an update's record stands where the strongest
+    update's task ahead of a promise, and an update's task stands where the strongest
     workflow serving it does, which it names. An input a newer one covers serves the
     newer one's record, so its pickup or the work started on it keeps reading on the
     thread; a thread move that owes nothing serves none, so how far it got never
     stands in for the owed reply's."""
 
-    def workflow(id, seq, state, reason=None, *, taken_in=False, obligation=None):
+    def workflow(id, seq, state, reason=None, *, taken_in=False, task=None):
         return {
             "id": id,
             "input": id,
@@ -847,32 +845,32 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
             "state": state,
             "reason": reason,
             "taken_in": taken_in,
-            "obligation": obligation,
+            "task": task,
         }
 
     thread = {"kind": "thread", "id": "root"}
-    owed = obligations_model.update_obligation(
+    owed = task_records.update_task(
         "newer", thread, "root", "newer", next_actor="agent"
     )
     serves = owed["id"]
     cases = [
         (
             [
-                workflow("older", 1, "running", taken_in=True, obligation=serves),
-                workflow("newer", 2, "waiting", obligation=serves),
+                workflow("older", 1, "running", taken_in=True, task=serves),
+                workflow("newer", 2, "waiting", task=serves),
             ],
             ("older", "running", None, True),
         ),
         (
             [
-                workflow("older", 1, "waiting", taken_in=True, obligation=serves),
-                workflow("newer", 2, "waiting", obligation=serves),
+                workflow("older", 1, "waiting", taken_in=True, task=serves),
+                workflow("newer", 2, "waiting", task=serves),
             ],
             ("older", "waiting", None, True),
         ),
         (
             [
-                workflow("newer", 1, "waiting", obligation=serves),
+                workflow("newer", 1, "waiting", task=serves),
                 workflow("card-move", 2, "running", taken_in=True),
             ],
             ("newer", "waiting", None, False),
@@ -886,16 +884,16 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
             record["reason"],
             record["taken_in"],
         ) == expected
-    todo = {
+    promise = {
         "id": "t1",
-        "source": {"kind": "todo", "id": "t1", "subject": thread},
+        "source": {"kind": "promise", "id": "t1", "subject": thread},
         "thread": "root",
         **standing_model.on("agent"),
     }
-    # With no record open in it, an open to-do keeps the thread on the agent; an
-    # owed update there speaks ahead of it.
-    assert standing_model.leading([todo]) is todo
-    assert standing_model.leading([todo, owed]) is owed
+    # With no record open in it, an open task keeps the thread on the agent; an
+    # update's task there speaks ahead of it.
+    assert standing_model.leading([promise]) is promise
+    assert standing_model.leading([promise, owed]) is owed
 
 
 def test_served_workflows_list_the_strongest_first():
@@ -904,7 +902,7 @@ def test_served_workflows_list_the_strongest_first():
     (work under way, then stopped, then waiting, one a turn has taken in ahead of one it hasn't),
     then the newer input."""
 
-    def workflow(id, seq, state, reason=None, *, taken_in=True, obligation=None):
+    def workflow(id, seq, state, reason=None, *, taken_in=True, task=None):
         return {
             "id": id,
             "input": id,
@@ -913,10 +911,10 @@ def test_served_workflows_list_the_strongest_first():
             "state": state,
             "reason": reason,
             "taken_in": taken_in,
-            "obligation": obligation,
+            "task": task,
         }
 
-    handed_back = obligations_model.update_obligation(
+    handed_back = task_records.update_task(
         "back", {"kind": "thread", "id": "root"}, "root", "back", next_actor="user"
     )
 
@@ -936,9 +934,7 @@ def test_served_workflows_list_the_strongest_first():
         (
             [
                 workflow("work", 1, "running"),
-                workflow(
-                    "back", 2, "waiting", "handed_back", obligation=handed_back["id"]
-                ),
+                workflow("back", 2, "waiting", "handed_back", task=handed_back["id"]),
             ],
             ["back", "work"],
         ),
@@ -954,7 +950,7 @@ def test_served_workflows_list_the_strongest_first():
     thread_reading = projection_model.ThreadMarkupReading(
         ThreadStructure(set(), {}, {}, {}, {}), {}, {}, {}, empty
     )
-    records = obligations_model.collection([handed_back])
+    records = standing_model.collection([handed_back])
     for workflows, expected in cases:
         served = work_state_model.served_workflows(workflows, thread_reading, records)
         assert [item["id"] for item in served] == expected
@@ -1139,7 +1135,7 @@ def test_a_reply_and_a_pick_in_one_thread_owe_one_answer(page_dir, pick_first):
     state = state_json(page_dir)
     [answer] = owed(state)
     assert answer["input"] == newer["id"]
-    assert {item["input"]: item["obligation"] for item in state["workflows"]} == {
+    assert {item["input"]: item["task"] for item in state["workflows"]} == {
         older["id"]: newer["id"],
         newer["id"]: newer["id"],
     }
@@ -1252,12 +1248,11 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
     assert owed(failed) == []
     assert {
         record["id"]: record["next_actor"]
-        for record in failed["obligations"]
+        for record in failed["tasks"]
         if record["source"]["kind"] == "update"
     } == {message["id"]: "user"}
     assert {
-        item["input"]: (item["obligation"], item["reason"])
-        for item in failed["workflows"]
+        item["input"]: (item["task"], item["reason"]) for item in failed["workflows"]
     } == {
         picked["id"]: (message["id"], "handed_back"),
         message["id"]: (message["id"], "handed_back"),
@@ -1308,7 +1303,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
         },
     )
     selecting = state_json(page_dir)
-    assert [item["widget"] for item in obligations_on_user(selecting)] == ["regions"]
+    assert [item["widget"] for item in questions_on_user(selecting)] == ["regions"]
     assert owed(selecting) == []
     assert selecting["workflows"] == []
     assert transaction_model.unacknowledged(events_model.read_events(page_dir), 0) == []
@@ -1328,7 +1323,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
         },
     )
     completed = state_json(page_dir)
-    assert obligations_on_user(completed) == []
+    assert questions_on_user(completed) == []
     assert [item["input"] for item in owed(completed)] == [answered["id"]]
     sessions_model.prompt_turn("s1")
     receive_through(page_dir, last_deliverable_seq(page_dir))
@@ -1343,7 +1338,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
         {"kind": "undo", "author": "user", "undoes": answered["id"]},
     )
     resumed = state_json(page_dir)
-    assert [item["widget"] for item in obligations_on_user(resumed)] == ["regions"]
+    assert [item["widget"] for item in questions_on_user(resumed)] == ["regions"]
     assert owed(resumed) == []
     answered = append_command(
         page_dir,
@@ -1465,7 +1460,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
 def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
     """Server-owned `thread.leading` stays None for a standalone waiting reaction
     chip, surfaces queued attention when words share the batch, falls through to an
-    open `--todo` on the same thread, and surfaces once a reaction chip starts running."""
+    open `--task` on the same thread, and surfaces once a reaction chip starts running."""
     from interact_support import record_claim
 
     assert revisioning_model.activate_source(page_dir).error is None
@@ -1522,7 +1517,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
     )
     assert thread2["leading"] == chip2["id"]
 
-    # 3. Open `--todo` + waiting reaction chip -> falls through to the `--todo`.
+    # 3. Open `--task` + waiting reaction chip -> falls through to the `--task`.
     t3 = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Rebuild it."},
@@ -1531,7 +1526,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         page_dir,
         {"parent": t3["id"], "responds": t3["id"]},
         "On it.",
-        todo="Rebuild the banner",
+        task="Rebuild the banner",
     )
     assert todo_reply is not None
     append_carried_log_record(
@@ -1650,8 +1645,8 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     log it admitted against is the reading of that log alone, so a later read in the
     process answers from the log the page holds."""
     stamp_version(page_dir)
-    todo = {
-        "kind": "todo",
+    promise = {
+        "kind": "task",
         "author": "agent",
         "agent": "Claude",
         "session": "task-test",
@@ -1661,7 +1656,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     with transaction_model.PageTransaction(page_dir) as page:
         with pytest.raises(Rejected):
             event_contracts_model.append_all_admitted(
-                page, [todo, {"kind": "plan", "author": "agent", "steps": "none"}]
+                page, [promise, {"kind": "plan", "author": "agent", "steps": "none"}]
             )
         work = presence_model.read_work(page_dir, page.events)
-    assert work.durable.log.owed == []
+    assert work.durable.log.open_promises == []

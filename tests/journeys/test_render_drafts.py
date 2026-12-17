@@ -6,7 +6,7 @@ from browser.threads import open_panel_thread, seated_reply
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    SEATED_OBLIGATION_PAGE,
+    SEATED_QUESTION_PAGE,
     live_url,
 )
 from render_cases_navigation import (
@@ -174,7 +174,7 @@ def test_a_failed_concurrent_question_send_keeps_the_accepted_attempt(
     """One request may lose its answer while another tab gets the same attempt
     accepted. The first tab adopts that durable outcome instead of reporting failure
     or offering the words as a second message."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = append_carried_log_record(
         serve.page_dir,
         {

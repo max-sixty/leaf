@@ -11,8 +11,8 @@ from render_cases_layout import token_colour
 from render_harness import (
     PANEL,
     PREVIEW,
-    expect_obligations_answered,
     expect_panel_says,
+    expect_questions_answered,
     field_press,
     holding,
     issue,
@@ -49,7 +49,7 @@ ON_ME = """async () => {
 
 
 def expect_on_me(page, count):
-    """Wait until On Me counts `count` obligations waiting on the user."""
+    """Wait until On Me counts `count` questions waiting on the user."""
     page.evaluate(ON_ME)
     page.wait_for_function("count => window.__lfOnMe() === count", arg=count)
 
@@ -84,7 +84,7 @@ def test_m_keeps_its_position_at_a_chrome_stop_without_a_page_target(browser, se
             "responds": comment["id"],
             "revision": 1,
             "text": "Which channel?",
-            "obligation": True,
+            "question": True,
         },
     )
     page = open_page(browser, url)
@@ -137,7 +137,7 @@ def test_m_walks_questions_in_the_order_a_live_revision_moved_them_to(browser, s
                 "responds": asked["id"],
                 "revision": 1,
                 "text": f"Which {passage}?",
-                "obligation": True,
+                "question": True,
             },
         )
         questions[passage] = (
@@ -289,7 +289,7 @@ def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_na
 
 def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
     """`m` stops, in page order, at a thread whose question waits on the user as well
-    as at an open obligation, and passes a thread waiting on the agent; `t` still walks both
+    as at an open question, and passes a thread waiting on the agent; `t` still walks both
     threads. The panel's leaf counts what waits on the user. A reply the user
     sends takes its thread off that count and out of the walk once the server has read
     the reply."""
@@ -315,7 +315,7 @@ def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
             "responds": asked["id"],
             "revision": 1,
             "text": "Weekly or daily?",
-            "obligation": True,
+            "question": True,
         },
     )
     owed = append_carried_log_record(
@@ -462,7 +462,7 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
             "responds": asked["id"],
             "revision": 1,
             "text": "Weekly or daily?",
-            "obligation": True,
+            "question": True,
         },
     )
     page = open_page(browser, url)
@@ -555,7 +555,7 @@ def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, ser
             "responds": asked["id"],
             "revision": 1,
             "text": "Which way should the rollout go first?",
-            "obligation": True,
+            "question": True,
         },
     )
     page = open_page(browser, url)
@@ -623,7 +623,7 @@ def test_travel_reads_the_landing_through_every_region_it_scrolls(browser, serve
             "responds": asked["id"],
             "revision": 1,
             "text": "Which way should the rollout go first?",
-            "obligation": True,
+            "question": True,
         },
     )
     page = open_page(browser, url)
@@ -737,12 +737,12 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serv
     expect(shown).to_have_count(0)
 
 
-def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
-    """An `lf-tally` counts the obligations its region holds, by the rule a queue row's mark
+def test_a_tally_counts_its_regions_questions_and_walks_them(browser, serve):
+    """An `lf-tally` counts the questions its region holds, by the rule a queue row's mark
     reads, and leaves out one outside it. Its Next On Me is `m` within the region: a
     press keeps the user located where they are and steps on, coming round at the end,
-    and the walk announces its place among the region's obligations. Reached by Shift+Tab from
-    an obligation, through the queue's own rows, Enter counts from that obligation, so the keyboard
+    and the walk announces its place among the region's questions. Reached by Shift+Tab from
+    a question, through the queue's own rows, Enter counts from that question, so the keyboard
     steps on too. An answer leaves the count once the log admits it; with none left the
     tally says so and hides Next On Me. One the user commented on is the agent's
     turn, which the tally names instead of calling it the user's to answer."""
@@ -781,7 +781,7 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     settled_color = token_colour(page, "--lf-ink-2")
     expect(count).to_have_css("color", user_color)
 
-    # The row opens the obligation the user reads. Enter its obligation before deciding: the
+    # The row opens the question the user reads. Enter its question before deciding: the
     # strip itself precedes every panel in DOM order, but is not the walk's origin.
     page.get_by_role("tab", name="Second", exact=True).click()
     page.keyboard.press("Shift+m")
@@ -852,7 +852,7 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     expect(count).to_have_text("1 left to answer")
     expect(count).to_have_css("color", user_color)
     expect(button).to_be_enabled()
-    # A comment on the open obligation hands it to the agent until a reply: the tally and
+    # A comment on the open question hands it to the agent until a reply: the tally and
     # the item's row say so rather than calling it the user's to answer, and Next On Me
     # hides while nothing waits on the user.
     panel_comment(serve.page_dir, "Why Alpha?", {"element": "first-decision"})
@@ -866,7 +866,7 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
 
 def test_a_tally_s_widening_count_leaves_next_on_me_in_place(browser, serve):
     """Next On Me leads its tally, so a count whose words widen while it shows, as when a
-    comment passes one obligation to the agent, leaves it under the pointer. A tally
+    comment passes one question to the agent, leaves it under the pointer. A tally
     without `next` shows the count alone."""
     page = open_page(
         browser,
@@ -902,7 +902,7 @@ def test_a_tally_s_widening_count_leaves_next_on_me_in_place(browser, serve):
 
 @pytest.mark.parametrize("idle_setup", ["at_rest", "layout_clamp"])
 def test_an_idle_m_arrival_paints_in_its_first_frame(browser, serve, idle_setup):
-    """`m` to an obligation already in view moves nothing, so the user is on it in the
+    """`m` to a question already in view moves nothing, so the user is on it in the
     first frame after the press, also once a layout change has clamped the page's
     scroll back to where it stood."""
     page = open_page(browser, serve(QUEUE_PAGE))
@@ -960,7 +960,7 @@ def test_an_m_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, se
             "responds": asked["id"],
             "revision": 1,
             "text": "Weekly or daily?",
-            "obligation": True,
+            "question": True,
         },
     )
     page = open_page(browser, url)
@@ -995,8 +995,8 @@ def test_an_m_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, se
     expect(page.locator(f'.lf-msg[data-lf-event="{question["id"]}"]')).to_be_focused()
 
 
-def test_going_to_an_obligation_by_name_says_its_place_in_on_me(browser, serve):
-    """A press naming one obligation, as a Page Map row or a deck's arrival does, says
+def test_going_to_a_question_by_name_says_its_place_in_on_me(browser, serve):
+    """A press naming one question, as a Page Map row or a deck's arrival does, says
     where it stands in On Me as `m` landing there says it, counting the same list: with
     the first of three questions answered, the third is the second of three, beside the
     proposal still open. An answered question inside that proposal has no place in On
@@ -1021,24 +1021,24 @@ def test_going_to_an_obligation_by_name_says_its_place_in_on_me(browser, serve):
         serve(leaf_page("three questions", f"<h1>Questions</h1>{asks}{proposal}")),
     )
 
-    def open_obligation(id_):
-        issue(page, "Navigate", {"to": {"obligation": id_}})
+    def open_question(id_):
+        issue(page, "Navigate", {"to": {"work": id_}})
 
     page.keyboard.press("m")
     expect(page.locator("#ask-1")).to_be_focused()
     page.keyboard.press("1")
-    expect_obligations_answered(page, "1/5")
+    expect_questions_answered(page, "1/5")
     page.keyboard.press("Escape")
-    open_obligation("widget:pick-3")
+    open_question("widget:pick-3")
     expect(page.locator("#ask-3")).to_be_focused()
     expect_walk_position(page, "2 of 4 waiting on me")
 
     page.locator("#step .lf-pick").first.click()
-    expect_obligations_answered(page, "2/5")
+    expect_questions_answered(page, "2/5")
     page.keyboard.press("Escape")
-    open_obligation("widget:plan")
+    open_question("widget:plan")
     expect_walk_position(page, "3 of 3 waiting on me")
-    open_obligation("widget:step")
+    open_question("widget:step")
     expect(page.locator("#step-ask")).to_be_focused()
     expect(page.locator(".lf-live")).to_have_text("Answered: Keep it")
     expect_walk_position(page, None)
@@ -1066,7 +1066,7 @@ def test_the_page_s_press_holds_under_a_resting_pointer_until_a_key(browser, ser
     stamp_page(
         serve.page_dir,
         leaf_page("No decisions", "<h1>No decisions remain</h1>"),
-        "remove the last obligation",
+        "remove the last question",
     )
     wait_for_revision(page, 2)
     expect_on_me(page, 0)
@@ -1075,7 +1075,7 @@ def test_the_page_s_press_holds_under_a_resting_pointer_until_a_key(browser, ser
     expect(press).to_have_count(0)
 
 
-def test_on_me_says_when_a_revision_removes_its_last_obligation(browser, serve):
+def test_on_me_says_when_a_revision_removes_its_last_question(browser, serve):
     """An empty On Me list says the panel rendered, rather than looking broken."""
     source = leaf_page(
         "One decision",
@@ -1097,7 +1097,7 @@ def test_on_me_says_when_a_revision_removes_its_last_obligation(browser, serve):
     stamp_page(
         serve.page_dir,
         leaf_page("No decisions", "<h1>No decisions remain</h1>"),
-        "remove the last obligation",
+        "remove the last question",
     )
     wait_for_revision(page, 2)
     expect(cards).to_have_count(0)

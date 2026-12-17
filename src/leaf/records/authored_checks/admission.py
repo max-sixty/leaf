@@ -45,7 +45,7 @@ def checked_text(
     return text
 
 
-def thread_obligation(events: list, responses: dict, message: str) -> dict | None:
+def thread_answer_owed(events: list, responses: dict, message: str) -> dict | None:
     """What the thread holding one message still owes, if anything.
 
     A thread's response is owed by the thread rather than by the message inside it
@@ -85,7 +85,7 @@ def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str 
     message is the one id whose writer turns on its thread rather than on
     itself — a proactive message to a thread that owes a response answers nothing,
     whichever of its messages is owed it — so it is read through
-    `thread_obligation`, the same reading `post_reply` notes beside such a message. A
+    `thread_answer_owed`, the same reading `post_reply` notes beside such a message. A
     thread's id is its opening comment's, so an agent holding a thread id names it
     as a message.
     """
@@ -101,12 +101,12 @@ def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str 
         and kind in kinds_declaring("message")
         and not event.get("no_reply")
     ):
-        owed = thread_obligation(events, responses, value)
+        owed = thread_answer_owed(events, responses, value)
         if owed is None:
             thread = build_threads(events, {}).get(thread_names(events)[value])
             # The agent's resolve answers for its thread, whatever the user closed
             # after it; the user's settles nothing the agent owes
-            # (`events.owed_updates`).
+            # (`events.updates_to_answer`).
             resolution = thread["answered_by"] if thread else None
             if resolution is not None and (
                 resolution["kind"],

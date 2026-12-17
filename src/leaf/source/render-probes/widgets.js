@@ -369,8 +369,8 @@ export function heldScrollers(tags) {
 // answering it (features/contribution-controls.ts, `paintFace`). A key the page never
 // shows works only for a user who already knows it (extending-leaf.md, "Commands and
 // keyboard routes"). The widget offers its question's answers whatever the user is on
-// (records/obligations/offered.ts), and the question's name stands on the asking widget
-// (state/obligations/source.ts, `questionScope`), so the reading is the same wherever
+// (records/questions/offered.ts), and the question's name stands on the asking widget
+// (state/questions/source.ts, `questionScope`), so the reading is the same wherever
 // the user is. A dependency's widget nested in one of `tags`' answers for its own
 // questions.
 /** @param {string[]} tags */

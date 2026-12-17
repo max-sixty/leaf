@@ -21,8 +21,8 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     consume_browser_errors,
-    expect_obligations_answered,
     expect_panel_offers,
+    expect_questions_answered,
     hold_routes,
     holding,
     is_problem,
@@ -306,7 +306,7 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
 
 
 def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
-    """Chrome may not publish stale obligations before the log has answered.
+    """Chrome may not publish stale questions before the log has answered.
 
     The log has accepted the page's one suggestion. Holding the first replay makes the
     dangerous interval deterministic: discussion stays available, but the leaf
@@ -354,7 +354,7 @@ def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     expect(page.locator("#sug")).to_have_attribute("data-lf-state", "accept")
     # Nothing waits on the user, which the leaf says by counting nothing.
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("")
-    expect_obligations_answered(page, "1/1")
+    expect_questions_answered(page, "1/1")
     expect_panel_offers(page, "blanket:accept", offered=False)
 
 

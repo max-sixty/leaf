@@ -10,7 +10,7 @@
  * - Everything else is the unwrapped stage, left directly inside `<lf-playground>` via
  *   `contents(h, [...])` so authored DOM structure, child/sibling selectors, and narrow
  *   grids stay intact with no `overflow: clip` pane wrapper.
- * - Boolean `explore` turns the playground into a zero-obligation appearance explorer
+ * - Boolean `explore` turns the playground into a zero-question appearance explorer
  *   with no Submit/Reset bar, no `<lf-playground-output>`, and no `tune`/`choose` log
  *   traffic.
  *

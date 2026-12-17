@@ -1,4 +1,4 @@
-"The floating panel: Leaf's one chrome, a box over the page's foot.\n\nEach test is one journey a user takes through the panel: writing a page comment and replying in the same field, settling the thread, finding\nthreads and taking in news, answering obligations, travelling between versions, and\nfolding the panel to the leaf in the window's corner and back."
+"The floating panel: Leaf's one chrome, a box over the page's foot.\n\nEach test is one journey a user takes through the panel: writing a page comment and replying in the same field, settling the thread, finding\nthreads and taking in news, answering questions, travelling between versions, and\nfolding the panel to the leaf in the window's corner and back."
 
 import re
 from datetime import datetime, timedelta

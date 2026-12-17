@@ -4,7 +4,7 @@
  * A place is what an anchor names (readings/anchor-resolution.js): an element with an id, a
  * passage inside one, or a part of a widget, such as a projected datum or a visual
  * part. A thread travels to its anchor's place, a fragment link to its element or to
- * the part a widget's key names, an obligation to its own arrival region, and a
+ * the part a widget's key names, a question to its own arrival region, and a
  * module's `Navigate` to the part its reference names (`navigateToDatum`). Every route shares three
  * steps: `revealAddressed` draws the part (`revealAnchor` each part an anchor names),
  * `reveal` opens what holds it and what takes focus, and `clearFor` puts away a surface that would stand
@@ -33,7 +33,7 @@
  * entry though its target already shows. Leaf once let a run of steps share one entry while
  * the last landing still showed, so one Back undid a whole `t` or `m` walk. That skipped
  * the item a step left: after `t` then `m`, Back passed over the thread, and once the
- * user answered an obligation, which takes it out of On Me, neither Back nor Shift+m
+ * user answered a question, which takes it out of On Me, neither Back nor Shift+m
  * returned to it. Limiting the sharing to one walk still missed the second case, so no
  * steps share an entry. Rejected: a step only where the arrival moves the page, under
  * which the first `t` to a thread on screen added none, so Back from its card left the

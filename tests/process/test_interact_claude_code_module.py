@@ -974,7 +974,7 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         for event in events_model.read_events(page_dir)
         if event["kind"] == "comment"
     ]
-    assert (asked["author"], asked["title"], asked["text"], asked["obligation"]) == (
+    assert (asked["author"], asked["title"], asked["text"], asked["question"]) == (
         "agent",
         "The retry limit for uploads",
         message,

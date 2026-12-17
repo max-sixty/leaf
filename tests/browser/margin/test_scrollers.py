@@ -6,7 +6,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, PANEL_PAGE, answered_comment
+from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, answered_comment
 from render_cases_layout import MARK
 from render_harness import (
     FOLLOWER_MARK,
@@ -22,8 +22,8 @@ from render_harness import (
 )
 
 from browser.margin import (
-    ACTION_ON_OBLIGATION,
-    COMMENT_ON_OBLIGATION,
+    ACTION_ON_QUESTION,
+    COMMENT_ON_QUESTION,
     PANE_PIN_PAGE,
     _comment_on,
 )
@@ -107,7 +107,7 @@ def test_the_margin_keeps_its_page_coordinate_while_the_user_scrolls(browser, se
     """Runtime chrome and authored content share one document-space coordinate."""
     page = open_page(
         browser,
-        serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
+        serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1440, 900)
     marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
@@ -175,10 +175,10 @@ def test_a_passage_s_row_moves_with_the_page_s_scroll_in_the_task_that_scrolls(
 
 
 def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve):
-    """`m` to an obligation below a pane's fold scrolls it into view from outside the
+    """`m` to a question below a pane's fold scrolls it into view from outside the
     pane's clipped lane. The card of the thread the user leaves goes at once, and the
-    obligation's row and card stand in view once the scroll lands, keeping focus on
-    the obligation."""
+    question's row and card stand in view once the scroll lands, keeping focus on
+    the question."""
     item = (
         '<lf-group id="work" label="Choose"><h2 id="work-h">Choose</h2><lf-options id="options">'
         '<lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option>'
@@ -876,8 +876,8 @@ SEATED_PANE_PAGE = leaf_page(
 def test_a_pin_in_a_pane_takes_one_seat_at_every_scroll(browser, serve):
     """A pin whose corner covers words is seated beside its target, and in a pane that
     seat is found in the pane's whole content, not the part it shows: seated against the
-    shown part and the pane header's controls, the same obligation's pin stood 28px above its
-    heading at one scroll and 55px down inside the obligation at another. Seated outside its
+    shown part and the pane header's controls, the same question's pin stood 28px above its
+    heading at one scroll and 55px down inside the question at another. Seated outside its
     target, a pin can leave the pane while its target is still in view, so it is
     withheld by where it stands rather than by where its target does."""
     page = open_page(browser, serve(SEATED_PANE_PAGE))
@@ -888,7 +888,7 @@ def test_a_pin_in_a_pane_takes_one_seat_at_every_scroll(browser, serve):
     expect(row).to_have_attribute("data-lf-place", "pin")
 
     def seat_at(gap):
-        """The pin's offset from its obligation, laid out with the obligation `gap` below the pane's
+        """The pin's offset from its question, laid out with the question `gap` below the pane's
         top, and where the pin's top stands against that top."""
         body.evaluate(
             """(body, gap) => {
@@ -927,7 +927,7 @@ def test_a_pin_in_a_pane_takes_one_seat_at_every_scroll(browser, serve):
     assert not far["withheld"], far
     near = seat_at(40)
     assert (near["dx"], near["dy"]) == (far["dx"], far["dy"]), (far, near)
-    # Scrolled to the pane's top, the obligation's heading is in view, and the pin keeps
+    # Scrolled to the pane's top, the question's heading is in view, and the pin keeps
     # its seat without drawing or catching hits above the pane.
     top = seat_at(2)
     assert (top["dx"], top["dy"]) == (far["dx"], far["dy"]), (far, top)

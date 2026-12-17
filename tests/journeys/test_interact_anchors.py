@@ -177,8 +177,8 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     """A source save repairs all affected threads, including those not answered.
 
     Opening records remain historical, closed threads stay put, and reaction
-    marks follow their subject. Automatic anchor bookkeeping leaves messages and exact
-    response obligations intact. Repeated reads append no duplicate transition.
+    marks follow their subject. Automatic anchor bookkeeping leaves messages and the
+    answers the agent owes intact. Repeated reads append no duplicate transition.
     """
     original = PAGE.replace(
         "<h2>Plan</h2>",
@@ -216,7 +216,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
             "emoji": "✂️",
         },
     )
-    before = state_json(page_dir)["activity"]["obligations"]
+    before = state_json(page_dir)["activity"]["answers"]
     assert before
     messages = [
         e
@@ -242,7 +242,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         assert threads[roots[quote]["id"]]["anchor"] == {"element": "labels"}
     assert threads[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
     assert threads[closed["id"]]["anchor"] == closed["anchor"]
-    assert state["activity"]["obligations"] == before
+    assert state["activity"]["answers"] == before
     events = events_model.read_events(page_dir)
     moves = [e for e in events if e["kind"] == "reanchor"]
     assert {e["thread"] for e in moves} == {

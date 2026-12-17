@@ -317,11 +317,11 @@ def _validate_widget_predicates(tag: str, entry: dict, properties: dict, path) -
 def _validate_widget_interactions(
     tag: str, entry: dict, registry: dict, awaits: dict, path
 ) -> None:
-    # The user answers their own obligation, so its answer is a verb the user writes.
+    # The user answers the question put to them, so its answer is a verb the user writes.
     user_verbs = {verb for verb, _spec in state_specs(entry, writer="user")}
     if awaits and awaits["value"] not in user_verbs:
         raise registry_error("awaits-value", path, tag)
-    # A blanket answer is one decision per obligation, taken through the widget's deciding
+    # A blanket answer is one decision per question, taken through the widget's deciding
     # verb, so it names an outcome that verb declares.
     if (blanket := awaits.get("all")) and blanket not in deciding_outcomes(entry):
         raise registry_error("awaits-blanket", path, tag, outcome=blanket)

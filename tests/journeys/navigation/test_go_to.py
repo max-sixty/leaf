@@ -5,7 +5,7 @@ import re
 import pytest
 from browser.threads import open_panel_thread
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATIONS_PAGE, serve_obligations
+from render_cases_interaction import QUESTIONS_PAGE, serve_questions
 from render_cases_navigation import _publish
 from render_harness import PANEL, open_page, panel_view, resized
 
@@ -16,8 +16,8 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 def test_global_destinations_switch_from_a_covering_workspace(browser, serve):
     """An open view keeps the global Go-to addresses that can replace it."""
-    url = serve_obligations(serve, comments=1)
-    _publish(serve.page_dir, 2, OBLIGATIONS_PAGE, "two")
+    url = serve_questions(serve, comments=1)
+    _publish(serve.page_dir, 2, QUESTIONS_PAGE, "two")
     page = open_page(browser, url)
     resized(page, 420, 800)
 

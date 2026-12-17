@@ -3,7 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    OBLIGATION_PAGE,
+    QUESTION_PAGE,
 )
 from render_harness import (
     open_page,
@@ -16,8 +16,8 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_the_draft_binding_badge_and_send_press_share_the_row_end(browser, serve):
     """The empty route's badge stands in the cards' digit column, then both actions keep
     stable seats."""
-    page = open_page(browser, serve(OBLIGATION_PAGE))
-    # The second obligation carries the card presentation, which is where the row's trailing
+    page = open_page(browser, serve(QUESTION_PAGE))
+    # The second question carries the card presentation, which is where the row's trailing
     # room is contested: its options wear their binding badges at the corner, so the
     # draft's badge is the one that had the edge.
     page.keyboard.press("m")
@@ -70,7 +70,7 @@ def test_the_draft_binding_badge_and_send_press_share_the_row_end(browser, serve
     expected_right = shown["centerX"] + add_box["width"] / 2
 
     page.close()
-    page = open_page(browser, serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(QUESTION_PAGE))
     gaps = {}
     for group in ("#jobs", "#bracket"):
         row = page.locator(f"{group} .lf-another")

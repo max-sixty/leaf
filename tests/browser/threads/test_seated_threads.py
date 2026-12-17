@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, live_url, panel_comment
+from render_cases_interaction import QUESTION_PAGE, live_url, panel_comment
 from render_cases_layout import solid_png
 from render_cases_navigation import patch_value
 from render_harness import (
@@ -1359,7 +1359,7 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
 ):
     """A page seat retains its native editor, words and caret through settlement."""
     if kind == "margin":
-        url = serve(OBLIGATION_PAGE)
+        url = serve(QUESTION_PAGE)
         root = panel_comment(serve.page_dir, "Keep discussing", {"element": "bracket"})
     else:
         url, root = seated_thread(serve, kind, 2)

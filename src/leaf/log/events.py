@@ -167,14 +167,14 @@ def is_reaction_chip(turn: dict, thread: dict) -> bool:
 
 def standing_withdrawn(events: list, withdrawn: set) -> set:
     """The withdrawn messages something still in force stands on: a message naming
-    one as its parent, or a to-do attached to the thread one opened. Each keeps its
+    one as its parent, or a task attached to the thread one opened. Each keeps its
     place in its thread with nothing in it (`build_threads`), so what answered it
     keeps its context and its thread its name. Quiet `--no-reply` settlements leave
     no visible message, so nothing stands on their parent. A parent is always older
     than its message, so one pass from the newest event finds a chain of them."""
     standing = set()
     for event in reversed(events):
-        if event["kind"] == "todo" and event["subject"]["kind"] == "thread":
+        if event["kind"] == "task" and event["subject"]["kind"] == "thread":
             standing.add(event["subject"]["id"])
         elif (
             event["kind"] in kinds_declaring("message")
@@ -323,16 +323,16 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
     nothing.
     ``closings`` holds each closing still in force that no reopen took back
     (`_ClosureHistory.closings`), in log order, however a reply reopened the thread
-    since, which ends every question asked before it (`obligations`).
+    since, which ends every question asked before it (`questions`).
     ``answered_by`` is the closing that answers for a closed thread
-    (`_ClosureHistory.answering`), or null (`owed_updates`), and ``closed_by_user`` says
+    (`_ClosureHistory.answering`), or null (`updates_to_answer`), and ``closed_by_user`` says
     whether the user's own resolve is among the closings in force since the thread
     last stood open, whatever closed it after (`thread.post_reply`). Only the server
     reads these three. ``resolved`` is the closing that stands at the end of the log,
     or null.
 
     Each thread is keyed by, and carries as ``id``, the id of the comment that
-    opened it, its ``root``: the name every obligation, workflow, summary, and title
+    opened it, its ``root``: the name every question, task, workflow, summary, and title
     uses for it. Admission names as a parent only a message some reading shows
     (`event_contracts._parent_error`), so each reply it admits lands in a thread.
 
@@ -530,7 +530,7 @@ def _resumes(reply: dict) -> bool:
 
 def _users_resolve(closing: dict) -> bool:
     """Whether a closing is the user's own resolve, which takes the thread off their
-    list and answers nothing in it (`owed_updates`)."""
+    list and answers nothing in it (`updates_to_answer`)."""
     return closing["kind"] == "resolve" and closing["author"] == "user"
 
 
@@ -554,7 +554,7 @@ class _ClosureHistory:
         """The newest closing that answers for the thread, of those in force since
         it last stood open, or None: any closing but the user's own resolve, which
         takes the thread off their list and settles nothing the agent owes
-        (`owed_updates`). The user resolving a thread the agent already closed leaves
+        (`updates_to_answer`). The user resolving a thread the agent already closed leaves
         the agent's closing answering for it."""
         return next(
             (
@@ -756,7 +756,7 @@ def unanswered_updates(thread: dict) -> list[dict]:
     A reaction is an update as words are, so a 👍 the user puts on the agent's answer
     hands the thread back and is settled either with a reply or quietly with
     `no_reply: true` (`events.md`, "Reactions"). Resolution does not enter here:
-    `owed_updates` says which closings settle these. A user's edit is an update
+    `updates_to_answer` says which closings settle these. A user's edit is an update
     here (`exchange`), and only those still in the exchange can be owed.
 
     The newest of these is not always where the thread's answer goes: an owed action
@@ -843,7 +843,7 @@ def unanswered_agent_turn(thread: dict) -> dict | None:
     return owed[-1] if owed else None
 
 
-def owed_updates(thread: dict) -> list[dict]:
+def updates_to_answer(thread: dict) -> list[dict]:
     """The updates the agent owes an answer now, in a closed thread as in an open one,
     oldest first (`unanswered_updates`).
 
@@ -863,8 +863,8 @@ def owed_updates(thread: dict) -> list[dict]:
     This reading says nothing about whether the user owes a word: an ordinary agent
     message may leave the thread awaiting nobody, while one holding a widget that
     asks, such as an `lf-options`, awaits the user. The browser does not receive it:
-    each browser Thread's `leading` aggregates these updates with the workflows and
-    obligations open on the thread, so the panel, its filters and the margin read
+    each browser Thread's `leading` aggregates these updates with the workflows,
+    questions and tasks open on the thread, so the panel, its filters and the margin read
     one answer to whose turn it is."""
     return [] if thread["answered_by"] else unanswered_updates(thread)
 

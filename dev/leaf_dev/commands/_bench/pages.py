@@ -112,7 +112,7 @@ def long_patch(n: int) -> str:
 
 
 def ask_sections(n: int) -> str:
-    """`PATCH`, then `n` sections, each an `ask`, so widgets, obligations on the user,
+    """`PATCH`, then `n` sections, each an `ask`, so widgets, questions on the user,
     headings and margin pins all grow with `n`. A comment box opened on a line of the
     patch stands in the page's flow, so opening it moves every section and pin below."""
     return page("Questions", PATCH + "".join(ask(g) for g in range(1, n + 1)))
@@ -168,7 +168,7 @@ def board_sections(boards: int, cards: int, done: int = 0) -> str:
 
 def draft_sections(n: int) -> str:
     """`n` sections, each a heading and a question asking for an edit of a required
-    `lf-draft` of a few Markdown blocks, so drafts, obligations on the user and
+    `lf-draft` of a few Markdown blocks, so drafts, questions on the user and
     headings grow with `n`."""
     return page(
         "Drafts",
@@ -470,8 +470,8 @@ def side_documents(n: int) -> str:
 
 def side_asks(n: int) -> str:
     """A side list of `n` tabs, each holding one section's ask, so each tab marks the
-    state of the obligation its panel holds. A click on an option redraws every tab's
-    mark, so the CPU of that click reads what counting each panel's obligations costs
+    state of the question its panel holds. A click on an option redraws every tab's
+    mark, so the CPU of that click reads what counting each panel's questions costs
     (#5722)."""
     tabs = "".join(
         f'<lf-tab id="t{g}" label="Tab {g}">{ask(g)}</lf-tab>' for g in range(1, n + 1)
@@ -693,7 +693,7 @@ def exchange(m: int) -> list[dict]:
             **answer(0),
             "id": f"m{m}",
             "text": f"Answer {m}, and a question: which way?",
-            "obligation": True,
+            "question": True,
         }
     else:
         message = {

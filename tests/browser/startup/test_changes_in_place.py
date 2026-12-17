@@ -790,15 +790,15 @@ def test_a_bar_follows_its_block_through_a_scroll_a_resize_and_paper(browser, se
     assert page.evaluate(BAR_OFF) <= 1
 
 
-def test_a_to_do_running_on_an_element_marks_it(browser, serve):
+def test_a_task_running_on_an_element_marks_it(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
     record_claim(d)
     page = open_page(browser, url)
-    todo = append_command(
+    task = append_command(
         d,
         {
-            "kind": "todo",
+            "kind": "task",
             "author": "agent",
             "agent": "Claude",
             "subject": {"kind": "element", "id": "c"},
@@ -806,10 +806,10 @@ def test_a_to_do_running_on_an_element_marks_it(browser, serve):
         },
     )
     bars = page.locator(".lf-at-work-bar")
-    # The page has taken in the to-do, which is open with nothing running on it yet.
+    # The page has taken in the task, which is open with nothing running on it yet.
     told(page)
     expect(bars).to_have_count(0)
-    _start(d, todo["id"], "Rewriting Gamma")
+    _start(d, task["id"], "Rewriting Gamma")
     expect(bars).to_have_count(1)
     expect(bars).to_have_attribute("data-lf-for", "c")
 
@@ -848,11 +848,11 @@ def test_the_bar_beside_a_list_item_stands_clear_of_its_marker(browser, serve):
         ("g2", "Second card."),
     ):
         _start(d, _comment_on(d, section, words)["id"], "Rewording it")
-    # A to-do on the wrapper is about the wrapper itself, where a quote in it would be
+    # A task on the wrapper is about the wrapper itself, where a quote in it would be
     # about the paragraph holding the words.
     wrapper = {"kind": "element", "id": "w"}
-    todo = {"kind": "todo", "author": "agent", "agent": "Claude", "title": "Reword it"}
-    _start(d, append_command(d, {**todo, "subject": wrapper})["id"], "Rewording it")
+    task = {"kind": "task", "author": "agent", "agent": "Claude", "title": "Reword it"}
+    _start(d, append_command(d, {**task, "subject": wrapper})["id"], "Rewording it")
     expect(page.locator(".lf-at-work-bar")).to_have_count(4)
     placed = page.evaluate(
         """() => {

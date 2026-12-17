@@ -110,7 +110,7 @@ export const kindWord = (node: Nameable | null | undefined) =>
 // nothing: chrome inside the element,
 // asked about the element's own insides, since a section an agent sent in a reply
 // stands inside the floating panel's chrome and its heading is still its name. An
-// element the contract gives no name answers "". The server names an obligation's
+// element the contract gives no name answers "". The server names a question's
 // element by the same rule off the document (`passages.element_name`), and
 // `tests/name_cases.json` holds both to the same cases.
 //

@@ -2147,7 +2147,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Trial (pointer-control field end): an external action at the floating panel field's end
    that has no adjacent control in the row (`data-lf-control`) wears a compact framed
    button face within one line height so swapping with placeholder text never shifts row
-   height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions. */
+   height. Tones distinguish On Me (`user`) and Threads (`thread`) from neutral actions,
+   each setting its role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
@@ -2165,7 +2166,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-inline-action[data-lf-control][data-lf-tone="thread"] {
   color: var(--lf-accent);
-  background-color: color-mix(in srgb, var(--lf-accent) 9%, transparent);
+  background-color: var(--lf-accent-tint);
   border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
 }
 /* Inside a framed field-end control, the key badge drops its own box so it never crowds

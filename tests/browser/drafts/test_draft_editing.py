@@ -623,7 +623,7 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
     url = serve(
         leaf_page(
             "Draft link mark",
-            '<h1>Draft link mark</h1><lf-draft id="ending" style="display: block">'
+            '<h1>Draft link mark</h1><lf-draft id="ending">'
             "<pre>Read on at https://foo.net/a/b tail</pre></lf-draft>"
             '<lf-draft id="entity"><pre>See [&amp;amp;](https://e.com) end'
             "</pre></lf-draft>",

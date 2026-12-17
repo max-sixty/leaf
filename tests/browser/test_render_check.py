@@ -4388,7 +4388,8 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     `min-width: 0` first and keeps the other remedies after it; a box the page sized,
     and an item whose minimum the page set, are offered only the other remedies.
     Non-replaced inline elements and non-root SVG descendants carry `kind` so their
-    remedy matches what applies to them, while root `<svg>` and replaced elements stay
+    remedy matches what applies to them (distinguishing an inline element widened by an
+    atomic child from text wrapping), while root `<svg>` and replaced elements stay
     untagged."""
     line = '<div style="overflow-x: auto"><span style="white-space: nowrap">' + (
         "2026-11-05T13:04:22Z INFO worker-7 shipped batch 4412 to the export bucket"
@@ -4403,6 +4404,11 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
 <div id="sized" style="width: 600px">A box the page sized past the column.</div>
 <p id="alerts"><a id="long-link" href="https://example.com" style="white-space: nowrap">
   https://example.com/a-very-long-unwrapped-link-segment-past-the-column-edge</a></p>
+<p><a id="nowrap-child" href="#"><code style="white-space: nowrap">unbroken-token-inside-inline-code-past-the-column-edge-here</code></a></p>
+<p><a id="link-with-icon" href="#" style="white-space: nowrap">https://example.com/unwrapped-link-with-a-trailing-icon-past-column <svg width="14" height="14"></svg></a></p>
+<p><a id="img-link" href="#"><img style="width: 900px; height: 20px; max-width: none"></a></p>
+<p><span id="inline-block-wrap"><span style="display: inline-block; width: 900px">x</span></span></p>
+<p><a id="nested-atomic" href="#"><span style="display: inline"><canvas width="900" height="20" style="max-width: none; width: 900px"></canvas></span></a></p>
 <svg id="diagram" width="200" height="40" viewBox="0 0 200 40" style="overflow: visible">
   <text id="edge-label" x="180" y="24">Label sticking far past the column edge</text>
 </svg>
@@ -4416,17 +4422,32 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
     resized(page, 390, 844)
     misplaced = render_probes_model.evaluate_probe(page, "misplacedBoxes")
     past = {m["at"]: m for m in misplaced if m["code"] == "past-column"}
-    assert {at: (m.get("item"), m.get("kind")) for at, m in past.items()} == {
-        "<div id=flexed>": ("flex", None),
-        "<p id=beside>": ("flex", None),
-        "<div id=tracked>": ("grid", None),
-        "<p id=track-beside>": ("grid", None),
-        "<div id=minimum>": (None, None),
-        "<div id=sized>": (None, None),
-        "<a id=long-link>": (None, "inline"),
-        "<text id=edge-label>": (None, "svg-child"),
-        "<svg id=wide-svg>": (None, None),
-        "<canvas id=wide-canvas>": (None, None),
+    assert {
+        at: (m.get("item"), m.get("kind"), m.get("child")) for at, m in past.items()
+    } == {
+        "<div id=flexed>": ("flex", None, None),
+        "<p id=beside>": ("flex", None, None),
+        "<div id=tracked>": ("grid", None, None),
+        "<p id=track-beside>": ("grid", None, None),
+        "<div id=minimum>": (None, None, None),
+        "<div id=sized>": (None, None, None),
+        "<a id=long-link>": (None, "inline", None),
+        "<a id=nowrap-child>": (None, "inline", None),
+        "<a id=link-with-icon>": (None, "inline", None),
+        "<a id=img-link>": (None, "inline-child", "<img> in <a id=img-link>"),
+        "<span id=inline-block-wrap>": (
+            None,
+            "inline-child",
+            "<span> in <span id=inline-block-wrap>",
+        ),
+        "<a id=nested-atomic>": (
+            None,
+            "inline-child",
+            "<canvas> in <a id=nested-atomic>",
+        ),
+        "<text id=edge-label>": (None, "svg-child", None),
+        "<svg id=wide-svg>": (None, None, None),
+        "<canvas id=wide-canvas>": (None, None, None),
     }, misplaced
     offered = str(Finding.read(past["<div id=flexed>"]))
     assert offered.index("min-width: 0") < offered.index('data-width="wide"'), offered

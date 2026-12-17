@@ -387,7 +387,14 @@ def _past_column(at: str, v: dict) -> str:
     if kind == "inline":
         return (
             f"{head}data-width does not widen an inline element — remove white-space:"
-            " nowrap if set and set overflow-wrap: anywhere so long tokens wrap"
+            " nowrap (on it or its children) if set and set overflow-wrap: anywhere"
+            " so long tokens wrap"
+        )
+    if kind == "inline-child":
+        return (
+            f"{head}data-width does not widen an inline element, and it overflows"
+            f" because of {v['child']} — constrain that child to fit the column, or"
+            " move it into a block of its own"
         )
     if kind == "svg-child":
         return (

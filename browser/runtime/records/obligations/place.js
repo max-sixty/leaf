@@ -75,7 +75,11 @@ import {
   sourceParentsOf,
 
 } from "../../state/page-source.js";
-import { planAtom, onListsAtom,                        } from "../../state/on-list-api.js";
+import {
+  planAtom,
+  onListsAtom,
+
+} from "../../state/on-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { seatedThreadsAtom } from "../thread/outlets.js";

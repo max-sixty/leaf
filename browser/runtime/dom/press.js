@@ -16,8 +16,9 @@
    focus.ts's listeners, once the last of the items that move focus.ts's readers into
    components (notes/effect-ui-transition.md, items 2, 8 to 11 and 13) has done so.
 
-   Depends only on input observation, pointer activation classification, and composed
-   ancestry. */
+   Depends only on input observation, focus targets, pointer activation classification,
+   and composed ancestry. */
+import { deepFocus, onDocumentKeyboardFocus } from "./focus-targets.js";
 import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { renderedParent } from "../lib/shadow-tree.js";
@@ -135,25 +136,32 @@ export const claimReleaseClick = () => {
 // mode claims, a stroke or a capture, is one away from it. A control standing in for a
 // place elsewhere (`standsFor`), as the beacon stands for the comment box it points at
 // (annotations/annotation-overlay/writing-beacon.js), is pressed at that place: its path is the
-// place's, so pressing it puts away nothing a press in the place would keep.
+// place's, so pressing it puts away nothing a press in the place would keep. Because
+// the browser delivers neither pointer events from inside a child `<iframe>` nor a
+// signal separating a click there from Tabbing into it, focus leaving this document
+// for an `<iframe>` (`onDocumentKeyboardFocus` + `deepFocus`) also treats the frame's
+// own path as a press away; Tabbing into a child frame therefore dismisses open
+// surfaces outside it (panel views, composers, margin previews), unlike Tabbing to
+// another element in this document.
 const standIns                                         = new WeakMap();
 export const standsFor = (control         , place                      ) => {
   standIns.set(control, place);
 };
+const pathOf = (node      )                => {
+  const at                = [];
+  for (let cur              = node; cur; cur = renderedParent(cur)) at.push(cur);
+  return [...at, document, window];
+};
 const pressedAt = (path               )                => {
   const control = path.find((node) => node instanceof Element && standIns.has(node));
   const place = control instanceof Element ? standIns.get(control)?.() : null;
-  if (!place) return path;
-  const at                = [];
-  for (let node = place               ; node; node = renderedParent(node))
-    at.push(node);
-  return [...at, document, window];
+  return place ? pathOf(place) : path;
 };
 export const onPressAway = (
   away                                  ,
   dismiss                                                    ,
-) =>
-  onPress((start, begun) => {
+) => {
+  const stopPress = onPress((start, begun) => {
     const from = pressedAt(begun);
     return start.button === 0 && away(from)
       ? (end, completed) => {
@@ -162,6 +170,20 @@ export const onPressAway = (
         }
       : null;
   });
+  // Pointer presses inside a child frame never reach this document; focus moving from
+  // this document into that frame dismisses surfaces outside the frame's ancestors.
+  const stopFrame = onDocumentKeyboardFocus((focused) => {
+    if (focused) return;
+    const frame = deepFocus();
+    if (frame?.localName !== "iframe") return;
+    const path = pathOf(frame);
+    if (away(path)) dismiss(path, path);
+  });
+  return () => {
+    stopPress();
+    stopFrame();
+  };
+};
 
 function endPress(event       , completed         ) {
   if (!press) return;

@@ -23,17 +23,27 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { KeepChromeKeys } from "../base/field-keys.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { leafSays } from "../base/voice.js";
+import { isHTML } from "../lib/shadow-tree.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
-import { flushSubscription } from "../readings/authored-tree.js";
+import {
+  flushSubscription,
+  mergeSourceAttrs,
+  withSource,
+} from "../readings/authored-tree.js";
+import { blockAttributes } from "../readings/block-anchors.js";
+import { PanelTriggerFeature } from "../readings/seat.js";
 import { offlineInteractive } from "../state/context.js";
+import { PanelSeat, registerPanelTrigger, setTriggerOpen } from "./panel-trigger.js";
 import {
   FloatingPanelEvents,
   type FloatingPanelProps,
   FloatingPanelView,
   type PanelAct,
   PanelActs,
+  panelLeafView,
 } from "./panel-view.js";
 import { LEAF_PRESSES } from "./panel-routes.js";
 
@@ -57,6 +67,7 @@ export const SEARCH_PROMPTS = Object.freeze({
 // The panel's props before its controller draws any: folded at rest, connecting.
 const INITIAL: FloatingPanelProps = {
   rest: null,
+  flipped: false,
   long: false,
   offers: false,
   asks: false,
@@ -219,3 +230,78 @@ export const FloatingPanel = Html.component({
         }),
       ),
 });
+
+const WatchTrigger = Mount.make(
+  "PanelTrigger.watch",
+  { args: { id: Schema.String, open: Schema.Boolean } },
+  (
+    node: unknown,
+    initial: { id: string; open: boolean },
+    changes: Stream.Stream<{ id: string; open: boolean }>,
+  ) =>
+    Effect.gen(function* () {
+      if (!isHTML(node)) return Component.noop;
+      setTriggerOpen(node, initial.open);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => registerPanelTrigger(initial.id, node)),
+        (stop) =>
+          Effect.sync(() => {
+            setTriggerOpen(node, false);
+            stop();
+          }),
+      );
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => setTriggerOpen(node, next.open)),
+      );
+      return Component.noop;
+    }),
+);
+
+const PanelTrigger = Html.component({
+  name: "leaf/PanelTrigger",
+  props: PanelTriggerFeature.props,
+  model: Schema.Null,
+  message: PanelMessage,
+  reads: { props: PanelProps, seat: PanelSeat },
+}).make({
+  init: () => null,
+  update: {
+    Heard: ($, { event }) => $.run(HearPanel.make({ event })),
+  },
+  view: (h) => {
+    const { node, overrides } = h.props;
+    const id = h.id("seat");
+    const seated = h.reads.seat === id;
+    const { props } = h.reads;
+    const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
+    const el = withSource(
+      h
+        .el("lf-panel-trigger")
+        .attrs(attrs)
+        .attr("data-lf-panel-seat", seated ? "" : undefined)
+        .onMount(WatchTrigger({ id, open: seated && props.rest === "row" })),
+      node,
+    );
+    return seated
+      ? el.children(
+          h.span
+            .class("lf-chrome lf-fp-seat")
+            .onMount(KeepChromeKeys())
+            .children(
+              panelLeafView(h, {
+                leaf: props.leaf,
+                badges: props.badges,
+                seated: true,
+                unfocused: props.unfocused && props.stage === null,
+                onPress: PanelMessage.Heard({
+                  event: FloatingPanelEvents.PressedLeaf(),
+                }),
+              }),
+            ),
+        )
+      : el;
+  },
+});
+
+/** Document layer providing `PanelTriggerFeature` to the document root. */
+export const panelTriggerLayer = PanelTriggerFeature.toLayer(PanelTrigger);

@@ -89,6 +89,8 @@ import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
+import { panelTriggerLayer } from "./runtime/panel/panel-host.js";
+import { definePanelTrigger } from "./runtime/panel/panel-trigger.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
@@ -245,9 +247,11 @@ async function boot() {
     const appWithSeats = app.overlay
       ? app.overlay.chrome.pipe(Layer.provideMerge(withSeats))
       : withSeats;
-    const rootLayer = Layer.mergeAll(appWithSeats, AgeElement).pipe(
-      Layer.provideMerge(Layer.succeedContext(baseAndEnv)),
-    );
+    const rootLayer = Layer.mergeAll(
+      appWithSeats,
+      AgeElement,
+      ...(offlineInteractive ? [] : [panelTriggerLayer]),
+    ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
     const { version, aim, pageGeometry, designMode, drawingPaint, anchorTravel } = app;
     let chrome                                     ;
 
@@ -313,6 +317,7 @@ async function boot() {
       connection: await window.lfSampleConnection,
     };
     if (!offlineInteractive) {
+      definePanelTrigger();
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);

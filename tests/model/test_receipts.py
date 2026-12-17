@@ -427,14 +427,11 @@ def test_reading_a_pointer_auto_confirms_unless_no_ack_is_given(claimed):
         == 1
     )
 
-    # Explicit `delivery ack` is idempotent and confirms with its own note.
+    # Explicit `delivery ack` is idempotent; its result is the confirmation.
     acked = leaf("delivery", "ack", payload["id"])
     assert acked.exit_code == 0, acked.output
     assert json.loads(acked.stdout) == {"id": payload["id"], "receipt": "confirmed"}
-    assert heard_next() == [
-        f"Leaf's note on `leaf delivery ack` ({payload['id']}): delivery "
-        f"{payload['id']} acknowledged"
-    ]
+    assert heard_next() == []
     assert (
         len(
             delivery_model.pickup_receipts(
@@ -530,10 +527,7 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
             "id": payload["id"],
             "receipt": "confirmed",
         }
-        assert heard_next() == [
-            f"Leaf's note on `leaf delivery ack` ({payload['id']}): delivery "
-            f"{payload['id']} acknowledged"
-        ]
+        assert heard_next() == []
         assert acknowledged_through(claimed) == event["seq"]
 
 

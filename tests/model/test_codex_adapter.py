@@ -2533,13 +2533,13 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
 
     [first_ack] = _read_in("first-queued-turn", path.stem, capsys)
     assert first_ack["code"] == "delivery-acknowledged"
-    assert first_ack["values"] == {"delivery": path.stem, "auto": True}
+    assert first_ack["values"] == {"delivery": path.stem}
     owed = f"`leaf thread reply {delivered_ref(page_dir, comment['id'])}`"
     if answered:
         thread_model.post_reply(
             page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Named it."
         )
-    [second_ack, repeat] = _read_in("second-queued-turn", path.stem, capsys)
+    [repeat, second_ack] = _read_in("second-queued-turn", path.stem, capsys)
     assert second_ack["code"] == "delivery-acknowledged"
     assert repeat["code"] == "delivery-repeated"
     assert repeat["values"]["turns"] == ["first-queued-turn"]

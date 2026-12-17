@@ -22,7 +22,7 @@ def choose_comment_target(page, selector):
     page.keyboard.press("s")
     expect(page.locator(".lf-select-mode-hint")).not_to_have_count(0)
     page.locator(selector).click()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
 
 def cancel_draft(page, draft_id="draft-ops"):

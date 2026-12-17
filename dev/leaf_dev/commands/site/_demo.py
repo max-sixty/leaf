@@ -237,7 +237,7 @@ def record(
 
     select_text(page, "#ar-canary-decision p", DEMO_ANCHOR)
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.wait_for(state="visible")
     page.keyboard.insert_text(DEMO_QUESTION)
     page.wait_for_function(

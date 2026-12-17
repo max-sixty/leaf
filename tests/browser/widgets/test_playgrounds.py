@@ -1425,7 +1425,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     page.locator("#target-reader-heading").scroll_into_view_if_needed()
     page.keyboard.press("l")
     page.locator("#target-reader-heading").click()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     write(field, "Keep the heading aligned with the reader's first line.")
     send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
     # Over the draft's words, Send takes a press only after the pointer rests

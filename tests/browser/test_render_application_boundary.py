@@ -1944,7 +1944,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         { id: 'actions', tag: 'lf-thread-actions', scope: { kind: 'page' } },
       );
     }""")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     isolation = page.evaluate("""async () => {
       'use strict';
       const { readThreads } = await window.__lfThreadsApi();

@@ -202,24 +202,24 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     select_paragraph(page, "#how-store")
     bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
-    expect(bar.locator(".lf-fab-input")).to_be_visible()
-    expect(bar.locator(".lf-fab-input")).not_to_be_focused()
+    expect(bar.locator(".lf-response-control")).to_be_visible()
+    expect(bar.locator(".lf-response-control")).not_to_be_focused()
     page.keyboard.press("c")
-    expect(bar.locator(".lf-fab-input")).to_have_attribute(
+    expect(bar.locator(".lf-response-control")).to_have_attribute(
         "placeholder", re.compile(r"^Comment… .*⏎$")
     )
-    expect(bar.locator(".lf-fab-input")).to_have_attribute(
+    expect(bar.locator(".lf-response-control")).to_have_attribute(
         "aria-label", re.compile(r"^Comment")
     )
     expect(
         bar.get_by_role("button", name="Other responses", exact=True)
     ).to_be_visible()
     expect(bar.locator(".lf-react:visible")).to_have_count(0)
-    expect(bar.locator(".lf-fab-input")).to_be_focused()
+    expect(bar.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Tab")
     surface = bar
     expect(bar).to_be_visible()
-    expect(bar.locator(".lf-fab-input")).to_be_visible()
+    expect(bar.locator(".lf-response-control")).to_be_visible()
     expect(surface.locator(".lf-response-options")).to_be_visible()
     expect(surface.locator(".lf-react:visible")).to_have_count(6)
     assert surface.locator(
@@ -515,7 +515,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     select_paragraph(page, "#how-cap")
     bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
-    expect(bar.locator(".lf-fab-input")).not_to_be_focused()
+    expect(bar.locator(".lf-response-control")).not_to_be_focused()
     page.keyboard.press("c")
     page.keyboard.press("Tab")
     surface = bar.locator(".lf-response-options")
@@ -523,7 +523,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     expect(surface.locator(".lf-react:visible")).to_have_count(6)
     expect(surface.locator(".lf-react.lf-response-action:visible")).to_have_count(6)
     expect(surface.get_by_role("button", name="Suggest", exact=True)).to_be_visible()
-    expect(bar.locator(".lf-fab-input")).to_be_visible()
+    expect(bar.locator(".lf-response-control")).to_be_visible()
     labels = surface.locator(".lf-react:visible").evaluate_all(
         "els => els.map(el => el.getAttribute('aria-label'))"
     )
@@ -554,7 +554,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
         is None
     )
     assert (
-        surface.locator(".lf-fab-input:visible, .lf-react:visible").evaluate_all(
+        surface.locator(".lf-response-control:visible, .lf-react:visible").evaluate_all(
             """els => new Set(els.map(el => {
               const box = el.getBoundingClientRect();
               return Math.round(box.y + box.height / 2);
@@ -642,7 +642,7 @@ def test_e_with_the_other_responses_open_moves_to_their_first_reaction(browser, 
 
 
 @ENGINES
-def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_the_bar(
+def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_the_box(
     request, serve, engine
 ):
     """The other responses stand over the bar that opened them. Their keys work on a
@@ -651,7 +651,7 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     page = open_page(request.getfixturevalue(engine), serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
     bar = page.locator(".lf-anchored-comment-box")
-    field = bar.locator(".lf-fab-input")
+    field = bar.locator(".lf-response-control")
     options = bar.locator(".lf-response-options")
     more = bar.get_by_role("button", name="Other responses", exact=True)
     page.keyboard.press("c")
@@ -680,7 +680,7 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     )
 
 
-def test_tab_walks_through_the_other_responses_and_out_of_the_bar(browser, serve):
+def test_tab_walks_through_the_other_responses_and_out_of_the_box(browser, serve):
     """Tab walks the open choices and on out of the bar, which closes them and leaves
     the user where Tab went rather than back in the field, which would open them again
     and hold the keyboard in the bar."""
@@ -958,7 +958,7 @@ def test_suggestion_picker_preserves_the_comment_draft(browser, serve, width):
     resized(page, width, 900)
     select_paragraph(page, "#how-cap")
     bar = page.locator(".lf-anchored-comment-box")
-    field = bar.locator(".lf-fab-input")
+    field = bar.locator(".lf-response-control")
     write(field, "Keep this draft")
     original = field.element_handle()
     for label in ["Suggest", "Comment"]:
@@ -988,7 +988,7 @@ def test_comment_more_keeps_the_field_when_suggest_is_the_only_secondary_respons
     )
     select_paragraph(page, "#how-cap")
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     write(field, "Keep this draft")
     page.keyboard.press("Tab")
     bar = page.locator(".lf-anchored-comment-box")
@@ -1026,7 +1026,7 @@ FLOAT_ROOM = """async (selector) => {
 }"""
 
 
-def test_the_response_field_grows_across_its_bar(browser, serve):
+def test_the_response_field_grows_across_its_box(browser, serve):
     """A one-line note uses the shared action corner. A longer one uses the width of
     its chosen rail and then wraps, growing through the room placement states — a dozen
     lines shows them all, and only one taller than the window the page shows scrolls,
@@ -1037,7 +1037,7 @@ def test_the_response_field_grows_across_its_bar(browser, serve):
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-store")
     bar = page.locator(".lf-anchored-comment-box")
-    field = bar.locator(".lf-fab-input")
+    field = bar.locator(".lf-response-control")
     expect(field).to_be_visible()
     shared_radius = button_radius(page)
     field.click()
@@ -1057,7 +1057,7 @@ def test_the_response_field_grows_across_its_bar(browser, serve):
     assert shown["h"] > tall["h"] and not shown["scrolls"], (tall, shown)
 
     write(field, "\n".join(f"line {n}" for n in range(1, 80)))
-    rendered(page)  # placeFab answers the input a frame later
+    rendered(page)  # placeBox answers the input a frame later
     room = page.evaluate(FLOAT_ROOM, ".lf-anchored-comment-box")
     bounds = bar.bounding_box()
     assert field.evaluate(FIELD_BOX)["scrolls"], bounds
@@ -1089,7 +1089,7 @@ def test_the_response_field_grows_across_its_bar(browser, serve):
         "This paragraph reads well, but the second sentence assumes the user already "
         "knows what the earlier decision was.",
     )
-    rendered(page)  # placeFab answers the input a frame later
+    rendered(page)  # placeBox answers the input a frame later
     bounds = bar.bounding_box()
     narrow_field = field.bounding_box()
     assert bounds and 8 <= bounds["x"] and bounds["x"] + bounds["width"] <= 382, bounds
@@ -1153,7 +1153,7 @@ def test_a_reaction_on_a_visual_part_names_that_part(browser, serve):
 
 def test_a_whole_visual_reaction_does_not_stand_on_one_of_its_parts(browser, serve):
     """Whole and part anchors differ in both directions: a reaction on the diagram
-    must not read pressed when the action bar moves to one declared node."""
+    must not read pressed when the anchored comment box moves to one declared node."""
     url = serve(PART_DIAGRAM_PAGE)
     append_carried_log_record(
         serve.page_dir,
@@ -1174,10 +1174,10 @@ def test_a_whole_visual_reaction_does_not_stand_on_one_of_its_parts(browser, ser
     ).to_have_attribute("aria-pressed", "false")
 
 
-def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_reflow(
+def test_a_visual_target_places_the_box_from_the_target_and_keeps_it_through_reflow(
     browser, serve
 ):
-    """The target, not the point inside it, places the action bar. A layout change
+    """The target, not the point inside it, places the anchored comment box. A layout change
     resolves that same target again, and the quiet outline stays on it until an
     outside press dismisses both."""
     page = open_page(
@@ -1321,7 +1321,7 @@ graph LR
 """,
     )
     page = open_page(browser, serve(page_markup))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     start = page.locator('#flow g[data-id="S"]')
 
     for selector in ("#prose", "#figure svg", '#flow g[data-id="S"]'):
@@ -1389,7 +1389,7 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
             },
         ),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     page.locator("#projected-source").evaluate(
         """figure => Object.assign(figure.dataset, {
           lfProjection: '', lfDatum: 'document',
@@ -1439,7 +1439,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
 ):
     """A linked picture, a button icon and a picture in an ARIA widget retain their own
     activation: the shared interaction boundary adds no nested proxy, no second
-    activation target, and a press does not raise the visual action bar. Only an actual
+    activation target, and a press does not raise the anchored comment box. Only an actual
     link owns picture activation, so an anchor without a destination is content, and its
     picture takes a proxy and a comment."""
     page = open_page(
@@ -1467,7 +1467,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
     # the margin has room, as it does beside the slider at this width; a raised bar is
     # one that is not resting.
     raised = page.locator(".lf-anchored-comment-box:not([data-lf-rest])")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
 
     with subtests.test(picture="linked"):
         page.locator("#linked").click()
@@ -1523,7 +1523,7 @@ graph LR
         expect(page.get_by_role("button", name=f"Respond to {name}")).to_have_count(1)
 
 
-def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
+def test_a_declared_visual_part_can_raise_the_same_box_from_the_keyboard(
     browser, serve
 ):
     """A declared visual part is a keyboard target as well as a pointer target.
@@ -1571,7 +1571,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     assert page.evaluate("() => getSelection().toString().trim()") == ""
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
     # Escape hands the user back to the part itself, not the proxy they pressed, which
     # shows nothing of its own.
@@ -1630,7 +1630,7 @@ def test_one_semantic_visual_target_takes_one_proxy_and_hands_back_its_subject(
         expect(page.locator(".lf-response-options :focus")).to_have_count(1)
         page.keyboard.press("Escape")
         expect(page.locator(".lf-response-options")).to_be_hidden()
-        expect(bar.locator(".lf-fab-input")).to_be_focused()
+        expect(bar.locator(".lf-response-control")).to_be_focused()
         page.keyboard.press("Escape")
         # The empty box may rest beside the gallery where the margin has room; no
         # field stays open.
@@ -1774,7 +1774,7 @@ def test_a_visual_proxy_keeps_user_current_location_across_provider_updates(
           document.activeElement === window.lfRetainedVisualControl"""
     )
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator("#flow #outer")).to_be_focused()
     page.evaluate("() => window.lfRetainedVisualControl.focus()")
@@ -2030,7 +2030,7 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     control = page.get_by_role("button", name="Respond to Start request")
     control.focus()
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     rendered(page)
     before_target = start.bounding_box()
     before_bar = bar.bounding_box()
@@ -2068,11 +2068,11 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
         abs((away_bar["x"] - before_bar["x"]) - (away_target["x"] - before_target["x"]))
         <= 2
     ), (before_target, before_bar, away_target, away_bar)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     scroller.evaluate("element => { element.scrollLeft = 0; }")
     expect(bar).to_be_visible()
     expect(bar).to_have_attribute("data-lf-plane", "page")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
     # The registered provider declares geometry changes inside the same SVG host.
     # That publication invalidates the native attachment without a scroll callback.
@@ -2102,8 +2102,10 @@ def test_a_visual_action_follows_its_own_scroller_even_when_the_target_is_gone(
     rendered(page)
     assert page.evaluate("() => document.querySelector('#flow svg') !== window.lfDrawn")
     expect(bar).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_js_property("value", "Why here?")
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_have_js_property(
+        "value", "Why here?"
+    )
 
 
 def test_dragging_a_diagram_label_keeps_the_passage_and_plain_click_dismisses_it(
@@ -2202,7 +2204,7 @@ def test_the_response_surface_preserves_a_backward_drag(browser, serve):
 @pytest.mark.parametrize("entry", ["keyboard", "aim"])
 def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
     """A completed action returns to its target, regardless of keyboard or pointer
-    entry, instead of remaining in a hidden action bar."""
+    entry, instead of remaining in a hidden anchored comment box."""
     page = open_page(browser, serve(PART_DIAGRAM_PAGE))
     control = page.get_by_role("button", name="Respond to Start request")
     part = page.locator('#flow g[data-id="S"]')
@@ -2211,7 +2213,7 @@ def test_a_reaction_returns_focus_to_the_visual_target(browser, serve, entry):
         page.keyboard.press("Enter")
     else:
         part.click(modifiers=["Alt"])
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Tab")
     # The options take focus on the frame after they open.
     expect(page.locator(".lf-response-options :focus")).to_have_count(1)

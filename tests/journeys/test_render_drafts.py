@@ -346,7 +346,7 @@ def test_resume_writing_keeps_editor_identity_caret_and_sent_conversation(
         ),
     )
     compose(page, "#subject", "My original comment")
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     page.keyboard.press("ArrowRight")

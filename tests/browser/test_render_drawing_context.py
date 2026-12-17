@@ -112,7 +112,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     draw_over(page, target)
     preview = page.locator(".lf-compose-drawing canvas")
     expect(preview).to_have_attribute("data-lf-drawing-context", "ready")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     pixels = preview.evaluate("""canvas => {
       const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
       let red = 0, ink = 0;
@@ -186,7 +186,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     page.keyboard.press("Escape")
     expect(viewer).not_to_be_visible()
     expect(inspect).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "A comment about this area"
     )
     assert preview.evaluate("canvas => canvas.toDataURL()") == pixels["picture"]

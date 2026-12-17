@@ -561,7 +561,7 @@ export function createDesignMode({
   pageShifted: () => unknown;
   anchoredCommentBox: Pick<
     ReturnType<typeof createResponseSurface>,
-    "showFab" | "openAnchoredCommentBox"
+    "showBox" | "openAnchoredCommentBox"
   >;
   marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
 }) {
@@ -596,7 +596,7 @@ export function createDesignMode({
   // The one way a design target becomes the anchored comment box's anchor: the element by id, and the
   // control's word where the press landed on one.
   function openOnDesign({ anchor }: AimTarget) {
-    anchoredCommentBox.showFab(null);
+    anchoredCommentBox.showBox(null);
     anchoredCommentBox.openAnchoredCommentBox(anchor, "");
   }
 

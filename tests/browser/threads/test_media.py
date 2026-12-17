@@ -697,7 +697,7 @@ def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keep
     page = open_page(browser, serve(LONG_PAGE))
     resized(page, width, 844)
     page.locator("#p1").click(click_count=3)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     rendered(page)
@@ -801,7 +801,7 @@ def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
     # Under a finger the panel's field offers the selected words, and a press there
     # opens the comment box on them.
     page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.click()
     paste_image(field, picture())
     remove = page.get_by_role("button", name="Remove image", exact=True)
@@ -840,7 +840,7 @@ def test_a_box_held_at_the_window_s_top_hangs_its_pictures_inside_the_window(
         draw_over(page, sketch)
     else:
         sketch.click(modifiers=["Alt"], position={"x": 200, "y": 100})
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
         field.click()
         paste_image(field, solid_png(240, 160, (64, 64, 64)))
     assert page.evaluate("scrollY") == 0
@@ -1037,7 +1037,7 @@ def test_capture_replaces_draw_mode_and_owns_page_input(browser, serve):
         expect(selection).to_be_hidden()
         expect(control).not_to_be_checked()
         expect(page.locator(".lf-drawing-mark")).to_have_count(0)
-        expect(page.locator(".lf-fab-input")).to_be_hidden()
+        expect(page.locator(".lf-response-control")).to_be_hidden()
         page.mouse.move(left, top)
         page.mouse.down()
         page.mouse.move(left + 180, top + 100, steps=5)
@@ -1075,12 +1075,12 @@ def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):
     target.scroll_into_view_if_needed()
     target.click(click_count=3)
     page.keyboard.press("c")
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     write(box, "Words a refusal handed back.")
     page.evaluate(
         """async () => (await window.__lfCheckApi()).raiseError(
           "Not taken — refused before append",
-          { subject: document.querySelector('.lf-fab-input')
+          { subject: document.querySelector('.lf-response-control')
               .closest('[data-lf-draft]').dataset.lfDraft })"""
     )
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
@@ -1179,7 +1179,7 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(page.locator(".lf-compose-media-item img")).to_be_visible()
     with sending(page, "the capture of the middle repeated control"):
         field.press("ControlOrMeta+Enter")

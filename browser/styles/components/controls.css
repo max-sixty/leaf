@@ -1723,7 +1723,7 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-card);
 }
 /* The comment box's face while the box rests (`data-lf-rest`; annotations/composing/surface.js,
-   `restFab`) wears the corner of the card the box becomes, as the open box's field
+   `letBoxRest`) wears the corner of the card the box becomes, as the open box's field
    does (annotation-chrome.css). */
 [data-lf-rest] > .lf-response-face {
   border-radius: var(--lf-r-l);
@@ -1881,8 +1881,8 @@ input[data-lf-voice="leaf"]::placeholder {
    of lines: a fixed height can stop a long comment with the screen mostly empty.
    Both selectors: the panel's boxes sit inside .lf-ui, a widget's own box wears the
    class itself. */
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-fab-input)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-fab-input)) {
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
   padding: var(--lf-compose-pad-block, 8px) var(--lf-compose-pad-inline-start, 10px);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -2008,8 +2008,8 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-quiet);
   opacity: 1;
 }
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-fab-input)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-fab-input)) {
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
   --lf-ring-at: 0px;
   &:is(:focus-visible, leaf-text:focus) {
     border-color: transparent;

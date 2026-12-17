@@ -16,28 +16,28 @@ const { applicationState } = await import("/runtime/state/semantic-state.js");
 // `createReactionController` registers page-wide reaction commands once per document.
 let hooks = {
   openMarginEntryOptions: () => null,
-  fabAnchorAt: () => null,
-  fabTargetAt: () => null,
-  showFab: () => {},
+  boxAnchorAt: () => null,
+  boxTargetAt: () => null,
+  showBox: () => {},
 };
 const reactions = createReactionController({
   openMarginEntryOptions: (target, owner) =>
     hooks.openMarginEntryOptions(target, owner),
   response: {
-    fabAnchorAt: () => hooks.fabAnchorAt(),
-    fabTargetAt: () => hooks.fabTargetAt(),
+    boxAnchorAt: () => hooks.boxAnchorAt(),
+    boxTargetAt: () => hooks.boxTargetAt(),
     hasPageSelectionTarget: () => false,
-    hideAnchoredCommentBox: () => {},
-    showFab: (...args) => hooks.showFab(...args),
-    showFabOptions: () => {},
+    closeBox: () => {},
+    showBox: (...args) => hooks.showBox(...args),
+    showBoxOptions: () => {},
     syncResponseOptions: () => {},
-    updateFab: () => {},
-    fabReturnPlaces: () => [],
+    updateBox: () => {},
+    boxReturnPlaces: () => [],
   },
   commentTarget: () => null,
   designModeActive: () => false,
 });
-reactions.buildReactBar({
+reactions.buildReactBox({
   withdrawReaction: () => Promise.resolve(true),
   postReaction: () => Promise.resolve(true),
 });
@@ -56,9 +56,9 @@ test("failing to open margin reaction options neither leaks the bar's raise nor 
   let openResult = null;
   hooks = {
     openMarginEntryOptions: () => openResult,
-    fabAnchorAt: () => ({ element: "p1" }),
-    fabTargetAt: () => target,
-    showFab: () => {},
+    boxAnchorAt: () => ({ element: "p1" }),
+    boxTargetAt: () => target,
+    showBox: () => {},
   };
   try {
     // When openMarginEntryOptions returns null, the bar must not stay raised, which would

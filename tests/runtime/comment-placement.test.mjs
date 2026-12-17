@@ -1479,30 +1479,29 @@ test("commentAttachment falls back contextNode to target when a passage has no d
   assert.equal(place?.column, null);
 });
 
+const setViewport = (t, width, height) => {
+  const root = document.documentElement;
+  const origW = Object.getOwnPropertyDescriptor(root, "clientWidth");
+  const origH = Object.getOwnPropertyDescriptor(root, "clientHeight");
+  const origBody = document.body.getBoundingClientRect;
+  Object.defineProperties(root, {
+    clientWidth: { configurable: true, get: () => width },
+    clientHeight: { configurable: true, get: () => height },
+  });
+  document.body.getBoundingClientRect = () => new DOMRect(0, 0, width, height);
+  t.after(() => {
+    if (origW) Object.defineProperty(root, "clientWidth", origW);
+    if (origH) Object.defineProperty(root, "clientHeight", origH);
+    document.body.getBoundingClientRect = origBody;
+  });
+};
+
 test("commentBoundary unwraps in-flow and sticky widget scrollers while keeping panes and full-height workspace regions bounded", async (t) => {
   const { registerReadingRegion } =
     await import("/runtime/readings/reading-regions.js");
   const { flowOf } =
     await import("/runtime/annotations/annotation-overlay/margin-layout.js");
-
-  const origDocWidth = Object.getOwnPropertyDescriptor(
-    document.documentElement,
-    "clientWidth",
-  );
-  const origDocHeight = Object.getOwnPropertyDescriptor(
-    document.documentElement,
-    "clientHeight",
-  );
-  const origBodyRect = document.body.getBoundingClientRect;
-  Object.defineProperty(document.documentElement, "clientWidth", {
-    configurable: true,
-    get: () => 1440,
-  });
-  Object.defineProperty(document.documentElement, "clientHeight", {
-    configurable: true,
-    get: () => 900,
-  });
-  document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1440, 900);
+  setViewport(t, 1440, 900);
 
   const stops = [];
   const makeBox = (
@@ -1621,11 +1620,6 @@ test("commentBoundary unwraps in-flow and sticky widget scrollers while keeping 
       authoredPane.host,
     ])
       node.remove();
-    if (origDocWidth)
-      Object.defineProperty(document.documentElement, "clientWidth", origDocWidth);
-    if (origDocHeight)
-      Object.defineProperty(document.documentElement, "clientHeight", origDocHeight);
-    document.body.getBoundingClientRect = origBodyRect;
   });
 
   // Sticky widget toolbar and in-flow generated controls bar unwrap to page flow, take
@@ -1642,7 +1636,11 @@ test("commentBoundary unwraps in-flow and sticky widget scrollers while keeping 
   ]) {
     assert.deepEqual(
       flowOf(el),
-      { blocks: [el], flow: document.scrollingElement },
+      {
+        blocks: [el],
+        flow: document.scrollingElement,
+        frame: document.scrollingElement,
+      },
       label,
     );
     const room = commentBoundary({ scroller: el, at: insideAt });
@@ -1659,9 +1657,182 @@ test("commentBoundary unwraps in-flow and sticky widget scrollers while keeping 
     ["authored pane", authoredPane.el, 700 - 16],
     ["workspace body", workspaceBody, 840 - 16],
   ]) {
-    assert.deepEqual(flowOf(box), { blocks: [], flow: box }, label);
+    assert.deepEqual(flowOf(box), { blocks: [], flow: box, frame: box }, label);
     const room = commentBoundary({ scroller: box, at: { x: 400, y: 200 } });
     assert.equal(room.height, expectedHeight, label);
     assert.notEqual(room.cut, null, label);
   }
+});
+
+test("commentBoundary bounds a bounded pane's header and footer to its host while keeping flow and narrow panes clear", async (t) => {
+  const { COMMENT_GAP, commentAttachment, makeRoom } =
+    await import("/runtime/annotations/annotation-overlay/comment-placement.js");
+  const { registerReadingRegion } =
+    await import("/runtime/readings/reading-regions.js");
+  setViewport(t, 1440, 900);
+
+  const stops = [];
+  const rectOf = (el, [x, y, w, h]) => {
+    el.getBoundingClientRect = () => new DOMRect(x, y, w, h);
+    el.checkVisibility = () => true;
+    Object.defineProperties(el, {
+      clientWidth: { configurable: true, get: () => w },
+      clientHeight: { configurable: true, get: () => h },
+    });
+  };
+  const makePane = (
+    id,
+    [x, y, w, h],
+    { overflowY = "auto", parent = document.body } = {},
+  ) => {
+    const [head, body, foot] = ["header", "div", "footer"].map((tag) =>
+      document.createElement(tag),
+    );
+    const [host, headChild, bodyChild, footChild] = ["div", "h2", "p", "div"].map(
+      (tag) => document.createElement(tag),
+    );
+    const footText = document.createTextNode("Decision");
+    host.id = id;
+    host.setAttribute("data-lf-reading-role", "pane");
+    body.id = `${id}-body`;
+    body.style.overflowY = overflowY;
+    rectOf(host, [x, y, w, h]);
+    rectOf(head, [x, y, w, 40]);
+    rectOf(headChild, [x, y, w, 40]);
+    rectOf(body, [x, y + 40, w, h - 100]);
+    rectOf(bodyChild, [x, y + 50, w, 24]);
+    rectOf(foot, [x, y + h - 60, w, 60]);
+    rectOf(footChild, [x, y + h - 60, w, 60]);
+    head.append(headChild);
+    body.append(bodyChild);
+    footChild.append(footText);
+    foot.append(footChild);
+    host.append(head, body, foot);
+    parent.append(host);
+    stops.push(registerReadingRegion({ id: `lf-region:${id}:body`, host, body }));
+    return { host, headChild, body, bodyChild, footChild, footText };
+  };
+
+  const ws = document.createElement("main");
+  ws.style.setProperty("--lf-full-height", "1");
+  rectOf(ws, [0, 0, 1440, 900]);
+  const grid = document.createElement("div");
+  grid.id = "ws-grid";
+  grid.style.overflowY = "auto";
+  rectOf(grid, [16, 48, 1408, 840]);
+  Object.defineProperty(grid, "scrollHeight", { configurable: true, get: () => 3000 });
+  ws.append(grid);
+  document.body.append(ws);
+  stops.push(
+    registerReadingRegion({ id: "lf-region:ws-grid:layout", host: grid, body: grid }),
+  );
+
+  const review = makePane("review", [1064, 48, 360, 840], { parent: grid });
+  const narrow = makePane("narrow", [16, 48, 260, 840], { parent: grid });
+  const flowing = makePane("flowing", [100, 100, 400, 500], { overflowY: "visible" });
+  const outer = makePane("outer", [400, 48, 600, 800]);
+  const innerFlow = makePane("inner-flow", [420, 120, 500, 260], {
+    overflowY: "visible",
+    parent: outer.body,
+  });
+  const innerBounded = makePane("inner-bounded", [420, 400, 400, 360], {
+    parent: outer.body,
+  });
+
+  t.after(() => {
+    for (const stop of stops) stop();
+    for (const node of [ws, flowing.host, outer.host]) node.remove();
+  });
+
+  const roomFor = (target, passage = null, at = null) => {
+    const { scroller: s, contextNode: context } = commentAttachment({
+      target,
+      passage,
+    });
+    return commentBoundary({ scroller: s, context, at });
+  };
+  const doc = document.scrollingElement;
+  const g = COMMENT_GAP;
+  const revCut = { left: 1064, top: 48, right: 1424, bottom: 888 };
+  const revEdge = { inRegion: true, left: 1064 + g, right: 1424 - g, cut: revCut };
+  const winEdge = { inRegion: false, width: 1440 - 2 * g, cut: null };
+  const footQuote = {
+    contextNode: review.footText,
+    attachment: block(1070, 60, 840, 860),
+  };
+  const cases = [
+    ["footer", review.footChild, null, { x: 1070, y: 840 }, review.host, grid, revEdge],
+    [
+      "footer text",
+      review.footChild,
+      footQuote,
+      { x: 1070, y: 840 },
+      review.host,
+      grid,
+      revEdge,
+    ],
+    ["header", review.headChild, null, { x: 1070, y: 60 }, review.host, grid, revEdge],
+    [
+      "body",
+      review.bodyChild,
+      null,
+      null,
+      review.body,
+      review.body,
+      { top: 88 + g, bottom: 828 - g },
+    ],
+    ["pane host", review.host, null, null, grid, grid, { inRegion: true }],
+    ["narrow", narrow.footChild, null, null, narrow.host, grid, winEdge],
+    ["flowing", flowing.footChild, null, null, doc, doc, winEdge],
+    ["nested flow", innerFlow.footChild, null, null, outer.body, outer.body, {}],
+    [
+      "nested",
+      innerBounded.footChild,
+      null,
+      null,
+      innerBounded.host,
+      outer.body,
+      { left: 420 + g, right: 820 - g },
+    ],
+  ];
+  for (const [label, target, passage, at, frame, scrollerEl, extra] of cases) {
+    const room = roomFor(target, passage, at);
+    for (const [k, v] of Object.entries({ frame, scroller: scrollerEl, ...extra }))
+      assert.deepEqual(room[k], v, `${label}.${k}`);
+  }
+  assert.equal(commentBoundary({ context: review.footChild }).frame, review.host);
+
+  // `makeRoom` and `commentSide` cap travel to `frame`'s clipped overhang when
+  // `inRegion && frame !== scroller`: unclipped never loops, clipped stops at overhang,
+  // and a narrow pane yielded to the window still scrolls.
+  const noRoom = { left: 0, top: 0, right: 0, bottom: 0 };
+  const checkMove = (side, el, clear, h, moved, top) => {
+    const read = () => ({ clear, extent: clear, room: noRoom, element: el });
+    assert.equal(makeRoom(side, read, h, roomFor(el), grid), moved);
+    assert.equal(grid.scrollTop, top);
+  };
+  grid.scrollTop = 300;
+  checkMove("bottom", review.headChild, block(1064, 360, 100, 140), 760, false, 300);
+  const clipped = makePane("clipped", [600, 400, 360, 508], { parent: grid });
+  checkMove("bottom", clipped.headChild, block(600, 360, 450, 490), 420, true, 320);
+  rectOf(clipped.host, [600, 18, 360, 600]);
+  checkMove("top", clipped.footChild, block(600, 360, 530, 570), 500, true, 290);
+  checkMove("bottom", narrow.footChild, block(16, 260, 780, 820), 200, true, 426);
+
+  grid.scrollTop = 0;
+  const shortPane = makePane("short", [600, 48, 360, 200], { parent: grid });
+  const clear = block(600, 360, 134, 174);
+  assert.equal(
+    commentSide({
+      clear,
+      extent: clear,
+      room: noRoom,
+      boundary: roomFor(shortPane.footChild),
+      width: 320,
+      scroller: grid,
+      element: shortPane.footChild,
+      coarse: false,
+    }),
+    "top",
+  );
 });

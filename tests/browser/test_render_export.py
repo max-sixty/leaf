@@ -250,7 +250,7 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     expect(page.locator("#seated")).to_contain_text("Discuss this.")
     expect(page.locator("#seated .lf-msg")).to_have_count(0)
     expect(page.locator("#seated .lf-test-comment")).to_be_hidden()
-    expect(page.locator("#seated .lf-fab-input")).to_have_count(0)
+    expect(page.locator("#seated .lf-response-control")).to_have_count(0)
     assert (
         page.locator("#offline-widget #local").evaluate(
             "control => getComputedStyle(control).color"

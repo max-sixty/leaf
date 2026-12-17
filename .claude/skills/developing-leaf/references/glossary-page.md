@@ -79,11 +79,12 @@ open in the panel” and “Threads open beside their passages”; this preferen
 mode, because it changes only where threads open and not what input means. A comment on
 selected words is written in the **anchored comment box**, which opens beside them and
 becomes their thread card on Send. It also opens beside the focused target, where it
-**rests** beforehand, empty, showing the shortcut that opens it.
+**rests** beforehand, empty, showing the shortcut that opens it. Code in the anchored
+comment box's own modules may shorten its name to *box* (`showBox`, `boxAnchor`).
 
 Don't say *Leaf panel* for the floating panel, *Page menu* for the leaf's menu, or
-*composer*, *comment bar*, *response bar*, *floating bar* or `lf-fab-bar` for a comment
-box.
+*composer*, *bar*, *comment bar*, *response bar*, *floating bar*, *action bar*, *fab* or
+`lf-fab-bar` for a comment box.
 
 ## The margin and Page Map
 

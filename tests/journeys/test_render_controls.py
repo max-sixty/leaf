@@ -336,7 +336,11 @@ RING_CASES = (
     (
         "an inline response",
         (),
-        {"pr-walkthrough": (("leaf-text.lf-fab-input", ".lf-response-control"),)},
+        {
+            "pr-walkthrough": (
+                ("leaf-text.lf-response-control", ".lf-response-control"),
+            )
+        },
     ),
     # `g T` stands in Threads, on its view, and the walk's first step lands on a row.
     (
@@ -388,7 +392,7 @@ RING_CASES = (
     (
         "the comment box",
         ("Tab", "s", "Shift+Tab", "Tab", "Enter"),
-        {RING_CHROME: ((".lf-fab-input", OVER_RING),)},
+        {RING_CHROME: ((".lf-response-control", OVER_RING),)},
     ),
     # These controls live behind exact page-owned view states: a settled group's
     # disclosure, and the options it puts away.

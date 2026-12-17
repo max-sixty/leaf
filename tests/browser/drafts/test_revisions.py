@@ -173,8 +173,8 @@ def test_an_untouched_and_an_emptied_reply_follow_live_revisions(browser, serve)
     page = open_page(browser, live_url(serve(NOTED_PAGE)))
     resized(page, 1440, 900)
     select_words(page, "#p1")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Follow this discussion.",
@@ -766,7 +766,7 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
     y = bounds["top"] + bounds["height"] / 2
     select(page, (bounds["left"] + 1, y), (bounds["right"] - 1, y))
     page.keyboard.press("c")
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     words = "Keep this unfinished observation."
     write(editor, words)
     editor.press("Home")
@@ -785,7 +785,7 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
         page.mouse.up()
         page.wait_for_function(
             """before => {
-              const box = document.querySelector('.lf-fab-input').getBoundingClientRect();
+              const box = document.querySelector('.lf-response-control').getBoundingClientRect();
               return Math.abs(box.x - before.x + 60) < 1 &&
                      Math.abs(box.y - before.y - 80) < 1;
             }""",
@@ -865,7 +865,7 @@ def test_revisiting_a_passage_recaptures_its_revision_without_losing_words(
     select_words(page, "#passage")
     page.keyboard.press("c")
     words = "An observation captured on the first revision."
-    write(page.locator(".lf-fab-input"), words)
+    write(page.locator(".lf-response-control"), words)
     select_words(page, "#subject")
     rendered(page)
     _publish(
@@ -881,7 +881,7 @@ def test_revisiting_a_passage_recaptures_its_revision_without_losing_words(
     wait_for_revision(page, 2)
     select_words(page, "#passage")
     page.keyboard.press("c")
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_have_js_property("value", words)
     editor.press("ControlOrMeta+Enter")
     round_trip(page)
@@ -902,7 +902,7 @@ def test_a_shared_anchored_comment_box_sends_the_revision_its_draft_last_aimed_a
     first = open_page(browser, url, context=one_user)
     choose_comment_target(first, "#passage")
     first.keyboard.press("c")
-    editor = first.locator(".lf-fab-input")
+    editor = first.locator(".lf-response-control")
     write(editor, "First words.")
     _publish(
         serve.page_dir,
@@ -916,7 +916,7 @@ def test_a_shared_anchored_comment_box_sends_the_revision_its_draft_last_aimed_a
     choose_comment_target(second, "#passage")
     second.keyboard.press("c")
     words = "Both views now hold this revision's draft."
-    write(second.locator(".lf-fab-input"), words)
+    write(second.locator(".lf-response-control"), words)
     expect(editor).to_have_js_property("value", words)
     second.keyboard.press("Escape")
     editor.press("ControlOrMeta+Enter")

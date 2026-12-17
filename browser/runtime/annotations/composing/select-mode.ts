@@ -140,7 +140,7 @@ type PlacementReading = ReturnType<typeof keyBadgePlacement>;
 type PickerTarget = AimTarget;
 type SelectModeOptions = {
   commentOnTarget: (target: PickerTarget) => unknown;
-  updateFab: () => unknown;
+  updateBox: () => unknown;
   readTargets: () => PickerTarget[];
   armChanged: () => unknown;
   searchPanel: {
@@ -410,7 +410,7 @@ export const PickerKeys = Html.component({
 
 export function createSelectMode({
   commentOnTarget,
-  updateFab,
+  updateBox,
   readTargets,
   armChanged,
   searchPanel,
@@ -987,7 +987,7 @@ export function createSelectMode({
     const first = segments[0];
     const last = segments.at(-1);
     if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
-    updateFab();
+    updateBox();
     return beginMatchWalk(query, NEXT_MATCH);
   }
   // The active match's place, for a listener where the walk can't place the match it

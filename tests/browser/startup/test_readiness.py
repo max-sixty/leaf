@@ -225,7 +225,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
     expect(comment_selection).to_be_visible()
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     comment_selection.click()
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     assert posts == [], "an anchored comment posted before the first state projection"
     page.keyboard.press("Escape")
     frames = page.evaluate("() => window.__lfPresentation.frames")

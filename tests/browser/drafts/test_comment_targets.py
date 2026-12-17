@@ -55,7 +55,7 @@ def test_completed_page_selection_opens_its_own_comment(browser, serve):
             )
         ),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     for gesture, later in (
         ("mouse", "#later"),
         ("mouse-in-scroller", "#later-box"),
@@ -120,7 +120,7 @@ def test_observed_selection_offers_comment_without_replacing_the_editor(
         context=context,
     )
     page.locator("#earlier").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     write(field, words)
     field.evaluate("el => { window.heldSelectionEditor = el; }")
     action = selection_field(page)
@@ -183,7 +183,7 @@ def test_a_passages_comment_box_undoes_only_its_own_draft(browser, serve):
     the draft it stands on: words typed and deleted on one passage are not what ⌘Z
     brings into the next one's draft, even when both drafts read the same."""
     page = open_page(browser, serve(LONG_PAGE))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     compose(page, "#p0")
     page.keyboard.type("x")
     page.keyboard.press("ArrowLeft")  # a caret move ends the typing's undo step
@@ -214,7 +214,7 @@ def test_an_unsent_comment_stays_with_its_passage_when_another_is_selected(
             )
         ),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     original = "These words belong to the first passage."
 
     select_words(page, "#p1")
@@ -263,14 +263,14 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
     resized(page, 880, 900)
     words = "Unfinished words that stay with the paragraph they are about."
     choose_comment_target(page, "#p3")
-    write(page.locator(".lf-fab-input"), words)
+    write(page.locator(".lf-response-control"), words)
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     rendered(page)
     expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile("^bottom")
     )
-    earlier = page.locator(".lf-fab-input")
+    earlier = page.locator(".lf-response-control")
     earlier.evaluate("node => {window.earlierEditor = node;}")
     before_field, before_target = _draft_attachment_boxes(earlier, "#p3")
     page.keyboard.press("Shift+Tab")
@@ -304,7 +304,7 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
     # Comment at the later item opens that item's own draft; the earlier words stay
     # with Paragraph 3, where Resume writing still leads.
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "")
     expect(field).to_have_attribute("aria-label", re.compile("Paragraph 41"))
@@ -353,24 +353,26 @@ def test_an_explicit_target_does_not_overwrite_its_existing_draft(
     source = "This paragraph buries the point."
     destination = "This later paragraph already has its own note."
     choose_comment_target(first, "#p3")
-    expect(first.locator(".lf-fab-input")).to_have_attribute(
+    expect(first.locator(".lf-response-control")).to_have_attribute(
         "aria-label", re.compile("Paragraph 3")
     )
-    write(first.locator(".lf-fab-input"), source)
+    write(first.locator(".lf-response-control"), source)
     choose_comment_target(second, "#p9")
-    expect(second.locator(".lf-fab-input")).to_have_attribute(
+    expect(second.locator(".lf-response-control")).to_have_attribute(
         "aria-label", re.compile("Paragraph 9")
     )
-    write(second.locator(".lf-fab-input"), destination)
+    write(second.locator(".lf-response-control"), destination)
 
     first.keyboard.press("Escape")
     expect(first.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     choose_comment_target(first, "#p9")
-    expect(first.locator(".lf-fab-input")).to_have_js_property("value", destination)
+    expect(first.locator(".lf-response-control")).to_have_js_property(
+        "value", destination
+    )
 
     first.keyboard.press("Escape")
     choose_comment_target(first, "#p3")
-    expect(first.locator(".lf-fab-input")).to_have_js_property("value", source)
+    expect(first.locator(".lf-response-control")).to_have_js_property("value", source)
 
 
 def test_a_draft_stays_with_its_subject_where_threads_lists_it(browser, serve):
@@ -380,7 +382,7 @@ def test_a_draft_stays_with_its_subject_where_threads_lists_it(browser, serve):
     page's order, each reading its words, what it is about and what Send makes of it,
     and a press on one resumes it in its own box with the caret after its words."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     ninth = "About the ninth paragraph."
     choose_comment_target(page, "#p9")
     write(field, ninth)
@@ -434,7 +436,7 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
     press on the leaf opens Threads, where Drafts lists it. A draft whose box stands
     open, a comment's or a reply's, is not put away, so writing in it dots nothing."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     mark = page.locator(".lf-fp-leaf")
     dot = mark.locator(".lf-fp-news-dot")
     expect(dot).to_be_hidden()
@@ -489,7 +491,7 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     grey and keeps one Page Map row marked Draft. While the box is open, the box is the
     draft's only mark."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]')
     ninth = "About the ninth paragraph."
     choose_comment_target(page, "#p9")
@@ -626,7 +628,7 @@ def test_page_map_reads_a_listed_draft_as_it_now_stands(browser, serve):
     """Words added to a draft already in the margin reach its Page Map row, though the
     drafts list publishes no keystroke."""
     page = open_page(browser, serve(LONG_PAGE))
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     draft = page.locator('.lf-margin-face[data-lf-kinds="draft"]')
     choose_comment_target(page, "#p9")
     write(field, "About the ninth paragraph.")
@@ -658,7 +660,7 @@ def test_drafts_stand_by_their_own_passage_and_outlast_a_resolved_thread(
             anchored=[("two", "The first passage")],
         ),
     )
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]')
     for words in ("first passage", "second passage"):
         page.evaluate(
@@ -785,10 +787,10 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
     )
     select_words(page, "#words")
     page.keyboard.press("c")
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     page.keyboard.press("Tab")
-    page.locator(".lf-fab-suggest").click()
+    page.locator(".lf-anchored-comment-box-suggest").click()
     expect(editor).to_have_attribute("placeholder", re.compile(r"^Replacement text"))
     words = "My replacement" if edited else "The same selected passage."
     if edited:
@@ -894,7 +896,7 @@ def test_changed_datum_words_keep_the_draft_on_that_datum(browser, serve):
     page = open_page(browser, datum_draft_url(serve))
     select_words(page, "#subject p:first-child")
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     write(field, "Keep this datum's original quotation.")
     page.locator("#subject").evaluate("el => el.show('Changed datum words.')")
     rendered(page)
@@ -914,7 +916,7 @@ def test_a_mirrored_datum_retarget_does_not_reopen_a_dismissed_response(
     url = datum_draft_url(serve, identified=True)
     first = open_page(browser, url, context=one_user)
     first.locator("#subject p:first-child").click(modifiers=["Alt"])
-    write(first.locator(".lf-fab-input"), "A shared identified subject.")
+    write(first.locator(".lf-response-control"), "A shared identified subject.")
     first.keyboard.press("Escape")
     first.mouse.click(5, 600)
     expect(first.locator(".lf-anchored-comment-box")).not_to_be_visible()
@@ -926,6 +928,6 @@ def test_a_mirrored_datum_retarget_does_not_reopen_a_dismissed_response(
     rendered(second)
     second.locator("#subject p:first-child").click(modifiers=["Alt"])
     words = "This rendering is now the shared draft's subject."
-    write(second.locator(".lf-fab-input"), words)
-    expect(first.locator(".lf-fab-input")).to_have_js_property("value", words)
+    write(second.locator(".lf-response-control"), words)
+    expect(first.locator(".lf-response-control")).to_have_js_property("value", words)
     expect(first.locator(".lf-anchored-comment-box")).not_to_be_visible()

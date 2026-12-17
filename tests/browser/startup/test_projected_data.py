@@ -87,8 +87,8 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     expect(api).to_have_attribute("data-lf-source", "deployments")
     expect(api).to_have_attribute("data-lf-value", value_digest("Ready"))
     api.click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Which readiness check is this?",
@@ -232,7 +232,7 @@ export default defineWidget('lf-feed', Feed);
     )
     page = open_page(browser, url)
     page.locator('[data-lf-datum="a-1"]').click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Check this deployment.",
@@ -261,7 +261,7 @@ export default defineWidget('lf-feed', Feed);
     assert "quote" not in marked["anchor"]
 
     page.locator('[data-lf-datum="a-1"]').click(click_count=3)
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Keep this draft with the row.")
     expect(draft).to_be_focused()
 
@@ -538,7 +538,7 @@ export default defineWidget('lf-derived', Derived);
     )
 
     page.locator('[data-lf-datum="api"]').click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Which readiness check is this?",
@@ -691,7 +691,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "“Original instructions.”"
     )
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert (
         anchored_comment_box_quote(page)["text"].strip("“”") == "Original instructions."
     )
@@ -1660,7 +1660,7 @@ def test_a_comment_on_a_whole_row_drawn_twice_is_saved_detached(request, serve, 
     than moving to the other copy once one goes."""
     page = open_revealing(request.getfixturevalue(engine), serve)
     page.get_by_text("First copy").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     with sending(page, "the comment on a row drawn twice"):
         write(field, "Which copy is this?")

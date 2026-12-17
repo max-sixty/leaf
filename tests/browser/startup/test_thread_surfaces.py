@@ -504,7 +504,7 @@ export default defineWidget('lf-test-card', TestCard);
     expect(page.locator("lf-test-card:not([id]) .lf-test-comment")).to_be_hidden()
     named = page.locator("#named")
     named.locator(".lf-test-comment").click()
-    expect(named.locator(".lf-test-threads .lf-fab-input")).to_be_focused()
+    expect(named.locator(".lf-test-threads .lf-response-control")).to_be_focused()
 
 
 def test_a_component_that_mounts_its_seat_after_it_draws_seats_its_threads(
@@ -700,7 +700,7 @@ export default defineWidget('lf-test-seat', MoveSeat);
     )
     expect(page.locator("[data-seat=a] .lf-page-thread")).to_have_count(1)
     page.locator("#seat .open-compose").click()
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     write(editor, "Keep this typing place.")
     editor.press("ArrowLeft")
@@ -802,7 +802,7 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
           return readThreads(readAtom).composing?.anchor?.element ?? null;
         }""")
 
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
 
     # 1. lf-group's Comment button is visible at rest, stays inside the reading column
     #    on wide-reach groups, wraps long headings clear of it, and opens on #ship-q.
@@ -1000,7 +1000,7 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
           return readThreads(readAtom).composing?.anchor?.element ?? null;
         }""")
 
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
 
     # Outer label-named group omits the corner mark; inner heading-led group's mark is
     # unobstructed at its center and opens a comment on #inner-g.
@@ -1168,7 +1168,7 @@ def test_lf_group_undo_button(browser, serve):
     round_trip(page)
     expect(undo_btn).to_be_visible()
     comment_btn.click()
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     undo_btn.evaluate("el => el.click()")
     round_trip(page)

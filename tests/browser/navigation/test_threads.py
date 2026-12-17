@@ -576,7 +576,7 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
         anchored=[("second", "open thread")],
     )
     page = open_page(browser, url)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     box = page.locator("#lf-anchored-comment-box-draft .lf-compose-field")
     page.locator("#first").click(modifiers=["Alt"])
     write(field, "About the first.")
@@ -2087,8 +2087,8 @@ def test_thread_url_takes_priority_over_automatic_draft_recovery(browser, serve)
     expect(linked_thread(page, "general1")).to_be_focused()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "Keep this unsent comment"
     )
 

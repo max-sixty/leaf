@@ -80,7 +80,7 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
         box = page.evaluate(WORDS_BOX, list(PASSAGES["draft"]))["box"]
         middle = box["y"] + box["height"] / 2
         select(page, (box["x"] + 1, middle), (box["x"] + box["width"] - 1, middle))
-        page.locator(".lf-fab-input").click()
+        page.locator(".lf-response-control").click()
         wait_for_pending_mark(page)
         assert pending_text(page) == PASSAGES["draft"][1]
         page.mouse.move(0, 0)

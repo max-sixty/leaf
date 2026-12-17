@@ -247,8 +247,9 @@ To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 - `file="/absolute/path"` (optional `label`) — embeds an image or `.diff` in place, or links other files.
 - `links` — renders inline links instead of captures/embeds.
 
-The report selects the `reading`, `diff` and `diagram` packages and keeps any already on the page;
-select another with `leaf page init PAGE --package NAME` before regenerating it.
+A new report selects `ui`, `diff`, and `diagram`. On an existing page, the report keeps
+the packages already selected and adds `diff` and `diagram`; run
+`leaf page init PAGE --package NAME` before regenerating to change them.
 
 `pnpm run eval:view` opens Promptfoo's diagnostic viewer on every run recorded on
 this machine, each named by branch, commits and cases. It shows each sample's

@@ -1394,10 +1394,11 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
 
 
 def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
-    """On a phone the On view's four tabs keep their words whole, and turning between
-    them moves no tab. At 390px they share their line with Close, giving up their
-    insets to fit rather than sending Close to a line of its own; narrower, the presses
-    may stand on a line over them. Close stays put on every tab."""
+    """On a phone the On view's four tabs keep their words whole and share one line with
+    Close at every width, giving up their insets first and then scrolling sideways rather
+    than sending Close to a line of its own. Turning between tabs keeps each tab's size
+    and vertical position (and its offset inside the strip) fixed, brings a clipped tab
+    into view, keeps the aux controls unobstructed, and leaves Close stationary."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     context = browser.new_context(
@@ -1407,8 +1408,13 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
     page.locator(".lf-fp-leaf").tap()
     strip = page.locator(".lf-fp-controls .lf-fp-filters")
     close = page.locator(".lf-fp-controls .lf-fp-close")
-    tabs = """() => [...document.querySelectorAll('.lf-fp-controls .lf-fp-filters button')]
-      .map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width]; })"""
+    tabs = """() => {
+      const strip = document.querySelector('.lf-fp-controls .lf-fp-filters');
+      return [...strip.querySelectorAll('button')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return [Math.round((r.x + strip.scrollLeft) * 10) / 10, r.y, r.width];
+      });
+    }"""
     for width in (390, 340):
         with subtests.test(width=width):
             page.set_viewport_size({"width": width, "height": 844})
@@ -1428,21 +1434,78 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 page.wait_for_function(
                     "() => !document.querySelector('.lf-fp-controls :active')"
                 )
-                assert strip.evaluate("el => el.scrollWidth <= el.clientWidth"), tab
+                if width == 390:
+                    assert strip.evaluate("el => el.scrollWidth <= el.clientWidth"), tab
+                else:
+                    assert strip.evaluate("el => el.scrollWidth > el.clientWidth"), tab
                 now = page.evaluate(tabs)
                 assert stood in (None, now), (tab, stood, now)
                 stood = now
                 box = close.bounding_box()
                 assert closed in (None, box), (tab, closed, box)
                 closed = box
-                if width == 390:
-                    line = strip.bounding_box()
-                    middle = box["y"] + box["height"] / 2
-                    assert line["y"] <= middle <= line["y"] + line["height"], (
-                        f"Close left the tabs' line on {tab}",
-                        line,
-                        box,
-                    )
+                line = strip.bounding_box()
+                middle = box["y"] + box["height"] / 2
+                assert line["y"] <= middle <= line["y"] + line["height"], (
+                    f"Close left the tabs' line on {tab}",
+                    line,
+                    box,
+                )
+                active_box = panel_tab(page, tab).bounding_box()
+                assert line["x"] <= active_box["x"], (tab, line, active_box)
+                assert (
+                    active_box["x"] + active_box["width"] <= line["x"] + line["width"]
+                ), (
+                    tab,
+                    line,
+                    active_box,
+                )
+            if width == 340:
+                # Arrow navigation and direct tap on a clipped tab both reveal it without
+                # relying on Playwright's own scroll-into-view, while the leading aux
+                # control stays unobstructed beside the overflowing strip.
+                expect(strip).to_have_attribute("data-lf-more-after", "")
+                panel_tab(page, "Menu").focus()
+                page.keyboard.press("ArrowRight")
+                panel_settled(page, view="queue")
+                assert page.evaluate(
+                    """() => {
+                      const aux = document.querySelector('.lf-fp-controls .lf-fp-aux');
+                      const first = aux.querySelector('button, .lf-fp-chooser');
+                      if (!first || first.classList.contains('lf-fp-close')) return false;
+                      const r = first.getBoundingClientRect();
+                      const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);
+                      return hit !== null && aux.contains(hit);
+                    }"""
+                )
+                for _ in range(2):
+                    page.keyboard.press("ArrowRight")
+                panel_settled(page, view="threads")
+                assert strip.evaluate("el => el.scrollLeft > 0")
+                line = strip.bounding_box()
+                threads_box = panel_tab(page, "Threads").bounding_box()
+                assert (
+                    threads_box["x"] + threads_box["width"] <= line["x"] + line["width"]
+                )
+                expect(strip).not_to_have_attribute("data-lf-more-after", "")
+                for _ in range(3):
+                    page.keyboard.press("ArrowLeft")
+                panel_settled(page, view="menu")
+                assert strip.evaluate("el => el.scrollLeft === 0")
+                # Tap the visible leading slice of clipped Threads directly.
+                threads_before = panel_tab(page, "Threads").bounding_box()
+                aux_before = page.locator(".lf-fp-controls .lf-fp-aux").bounding_box()
+                tap_x = min(threads_before["x"] + 8, aux_before["x"] - 8)
+                page.touchscreen.tap(
+                    tap_x, threads_before["y"] + threads_before["height"] / 2
+                )
+                panel_settled(page, view="threads")
+                assert strip.evaluate("el => el.scrollLeft > 0")
+                threads_after = panel_tab(page, "Threads").bounding_box()
+                assert (
+                    threads_after["x"] + threads_after["width"]
+                    <= line["x"] + line["width"]
+                )
 
 
 def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):

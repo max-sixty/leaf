@@ -10,7 +10,7 @@ from render_cases_interaction import KEYBOARD_HINT_REGISTRY
 from render_cases_navigation import go_to_address
 from render_harness import TEST_KEYS, available_commands, leaf_page, open_page
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

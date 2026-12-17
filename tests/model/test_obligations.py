@@ -14,7 +14,7 @@ from interact_support import (
 from leaf.base import standing as standing_model
 from leaf.log import obligations as obligations_model
 from leaf.log.projection import page_reading
-from leaf.log.replaced_versions import replaced
+from leaf.log.replaced_revisions import replaced
 from leaf.records.work_state import work_state
 from leaf.serving.served_state.browser import browser_state
 from leaf.source import structure as structure_model
@@ -52,7 +52,7 @@ def test_context_changes_prompt_target_without_changing_obligation_identity_or_v
             {
                 "kind": "action",
                 "widget": "choice",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": ["a"]},
                 "answered": True,
             }
@@ -80,7 +80,7 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
         "kind": "action",
         "id": "approval",
         "widget": "permit",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["publish"]},
         "answered": True,
     }
@@ -97,7 +97,7 @@ def test_a_decision_is_independent_and_survives_revision_until_restated():
     # Explicit `task_status` `done` settles the agent's update while the log keeps the pick.
     revised = document.replace("Permission", "Permission and progress")
     stamp = {
-        "kind": "note",
+        "kind": "version",
         "author": "agent",
         "version": 1,
         "revision": 2,
@@ -134,7 +134,7 @@ def test_obligations_name_their_exact_owning_message_without_conflating_thread_i
     document = page()
     events: list[dict] = [
         {
-            "kind": "note",
+            "kind": "version",
             "id": "stamp",
             "author": "agent",
             "version": 1,
@@ -226,7 +226,7 @@ def test_partial_and_completed_empty_values_are_distinct_from_no_answer_and_undo
         {
             "kind": "action",
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": []},
             "answered": False,
         }
@@ -239,7 +239,7 @@ def test_partial_and_completed_empty_values_are_distinct_from_no_answer_and_undo
         {
             "kind": "action",
             "widget": "choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         }
@@ -265,7 +265,7 @@ def test_a_widget_never_asked_is_absent_and_one_that_stops_asking_withdraws_its_
         withdrawn["next_actor"],
     ) == ("done", "dropped", None, None)
     restating = {
-        "kind": "note",
+        "kind": "version",
         "author": "agent",
         "version": 1,
         "revision": 2,
@@ -308,7 +308,7 @@ def test_a_widget_an_earlier_version_showed_in_an_exhibit_never_asked():
 
 def test_a_view_reads_what_earlier_versions_asked_from_the_log():
     """Which widgets once asked is read from what the log records of each replaced
-    version (`replaced_versions`), so serving versions 3 and 4 reads neither 1 nor
+    version (`replaced_revisions`), so serving versions 3 and 4 reads neither 1 nor
     2, though only version 2 asked."""
     registry = model.model_layer()
     readings = {
@@ -326,7 +326,7 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
             "kind": "activation",
             "attention": False,
             "revision": index,
-            "publication": f"r{index}-{'0' * 16}",
+            "activation": f"r{index}-{'0' * 16}",
             "replaced": replaced(
                 page_reading(readings[index - 1], [], index - 1), readings[index]
             ),
@@ -394,7 +394,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
             {
                 "kind": "action",
                 "widget": "typed",
-                "action": "set",
+                "verb": "set",
                 "detail": {"value": True},
                 "answered": True,
             },
@@ -471,7 +471,7 @@ def test_false_and_zero_are_typed_answers(value):
                 {
                     "kind": "action",
                     "widget": "typed",
-                    "action": "set",
+                    "verb": "set",
                     "detail": {"value": value},
                     "answered": True,
                 }
@@ -490,21 +490,21 @@ def test_changed_value_does_not_reuse_an_earlier_completion_event():
         {
             "kind": "action",
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["a"]},
             "answered": False,
         },
         {
             "kind": "action",
             "widget": "choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
         {
             "kind": "action",
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["b"]},
             "answered": True,
         },
@@ -776,7 +776,7 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
     chosen = {
         "kind": "action",
         "widget": "choice",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["a"]},
         "answered": True,
     }
@@ -997,7 +997,7 @@ def test_todo_gates_releases_on_todo_end():
         "id": "a1",
         "author": "user",
         "widget": "choice",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["a"]},
         "answered": True,
     }
@@ -1095,14 +1095,14 @@ def test_settled_request_repicks_keep_the_new_user_gesture_as_provenance():
             {
                 "kind": "action",
                 "widget": "choice",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": ["a"]},
                 "answered": True,
             },
             {
                 "kind": "action",
                 "widget": "choice",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": ["b"]},
                 "revision": 2,
                 "answered": True,
@@ -1170,7 +1170,7 @@ def test_repicking_a_withdrawn_request_records_provenance_without_reclosing_thre
         {
             "kind": "action",
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["a"]},
             "answered": True,
         },
@@ -1183,7 +1183,7 @@ def test_repicking_a_withdrawn_request_records_provenance_without_reclosing_thre
             {
                 "kind": "action",
                 "widget": "choice",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": ["b"]},
                 "revision": 2,
                 "answered": True,
@@ -1286,7 +1286,7 @@ def decided(step: str, answered: bool, outcome: str = "signed") -> dict:
     return {
         "kind": "action",
         "widget": "release",
-        "action": "decide",
+        "verb": "decide",
         "detail": {"step": step, "outcome": outcome},
         "answered": answered,
     }
@@ -1318,7 +1318,7 @@ def test_the_widgets_word_on_each_gesture_answers_or_reopens_its_question():
     assert standing(two, [*third, {"kind": "undo", "undoes": "e3", "answered": True}])
     restated = {1: two, 2: signoff("notes", "rollback", restated=("rollback",))}
     stamp = {
-        "kind": "note",
+        "kind": "version",
         "author": "agent",
         "version": 1,
         "revision": 2,
@@ -1340,7 +1340,7 @@ def test_restating_a_step_decided_before_the_last_asks_again():
         2: signoff("notes", "rollback", restated=("rollback",)),
     }
     stamp = {
-        "kind": "note",
+        "kind": "version",
         "author": "agent",
         "version": 1,
         "revision": 2,
@@ -1373,7 +1373,7 @@ def test_a_view_of_an_earlier_version_reads_no_later_restatement():
         return {
             "kind": "action",
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": [value]},
             "revision": revision,
             "answered": True,
@@ -1381,7 +1381,7 @@ def test_a_view_of_an_earlier_version_reads_no_later_restatement():
 
     def note(version, revision, **restating):
         return {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": version,
             "revision": revision,

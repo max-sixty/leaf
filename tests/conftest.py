@@ -29,8 +29,8 @@ from leaf.base import machine as machine_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.pages.render_gate import browser as browser_model
-from leaf.pages.render_gate import command as render_command_model
+from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check import command as render_command_model
 from leaf.serving import handover_pass as handover_pass_model
 from leaf.source import layer as layer_model
 from leaf.source.registry.schema import schema_error, with_leaf_resources
@@ -836,7 +836,7 @@ def scaled_firefox(_playwright, request):
 @pytest.fixture
 def bidi_firefox(_playwright, request):
     """Playwright's own Firefox, driven over WebDriver BiDi as `page check` drives a
-    reader's installed Firefox (`render_gate.browser.launch_browser`): a route there is
+    reader's installed Firefox (`render_check.browser.launch_browser`): a route there is
     handed no post's body, and no DevTools session opens."""
     from render_harness import WatchedBrowser, clean_browser
 

@@ -27,7 +27,7 @@ const spec = { unit: "widget" };
 const action = (seq) => ({
   kind: "action",
   widget: "choice",
-  action: "decide",
+  verb: "decide",
   detail: {},
   revision: 1,
   attempt: `attempt-${seq}`,
@@ -36,9 +36,9 @@ const action = (seq) => ({
 });
 let log = [action(1)];
 let taken = 0;
-const reading = (events, restated = [], { stands = true } = {}) => {
+const reading = (events, restated = [], { inForce = true } = {}) => {
   log = events;
-  const inForce = stands ? events : [];
+  const current = inForce ? events : [];
   return servedState({
     taken: ++taken,
     events,
@@ -58,10 +58,10 @@ const reading = (events, restated = [], { stands = true } = {}) => {
                 value: "decide",
                 restated,
                 rank: null,
-                stands,
+                in_force: inForce,
               })),
-              actions: inForce.filter((e) => e.kind === "action").map((e) => e.id),
-              desired: inForce.slice(-1).map((e) => e.id),
+              actions: current.filter((e) => e.kind === "action").map((e) => e.id),
+              desired: current.slice(-1).map((e) => e.id),
             },
           },
         },
@@ -160,7 +160,7 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(choice.getAttribute("data-lf-reported"), "1");
     assert.ok(originIds().includes("state-origin:reported:choice"));
 
-    applicationState.adopt(reading(withReport, [], { stands: false }));
+    applicationState.adopt(reading(withReport, [], { inForce: false }));
     await whenApplicationPresented();
     await afterDraw(() => {});
     assert.equal(choice.hasAttribute("data-lf-reported"), false);

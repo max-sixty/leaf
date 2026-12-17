@@ -16,8 +16,8 @@ from pathlib import Path
 from leaf.base.files import (
     latest_revision,
     list_revisions,
-    published_versions,
     revision_path,
+    stamped_versions,
     version_name,
     version_revisions,
 )
@@ -98,7 +98,7 @@ def write_live_shell(
             write(relative_root / logical.lstrip("/"), resource.data)
 
     write(Path("index.html"), documents[active])
-    for version in published_versions(page_dir, events):
+    for version in stamped_versions(page_dir, events):
         write(Path("versions") / version_name(version), documents[versions[version]])
     for revision in list_revisions(page_dir):
         write(

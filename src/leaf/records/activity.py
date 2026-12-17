@@ -30,7 +30,7 @@ from typing import NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.log.obligations import response_address
+from leaf.log.obligations import answer_address
 from leaf.records.todos import TodoReading, last_start
 
 WORKING_GRACE = timedelta(minutes=15)
@@ -652,7 +652,7 @@ def canonical_activity(
     `obligations` are the answers the agent owes: for each update record whose next
     actor is the agent, the workflow of the input it names, carrying the record's id as
     `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
-    operation that answers it (`obligations.response_address`) with what its workflow
+    operation that answers it (`obligations.answer_address`) with what its workflow
     gives it: the markup a stamped version must hold, and its pickup's `ref`
     (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
@@ -714,7 +714,7 @@ def canonical_activity(
 
     def owed_answer(item: dict) -> dict:
         return {
-            **response_address(owing[item["input"]]),
+            **answer_address(owing[item["input"]]),
             **bindings[item["input"]],
         }
 

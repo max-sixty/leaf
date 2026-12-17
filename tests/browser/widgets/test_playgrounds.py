@@ -34,13 +34,13 @@ from render_harness import (
     write,
 )
 
-from browser.test_render_gate import AIM_BOXES, aim_selectors, under_a_finger
+from browser.test_render_check import AIM_BOXES, aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from browser.widgets import (
     PLAYGROUND_PAGE,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -225,7 +225,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
         lambda: [
             event["detail"]["values"]
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "tune"
+            if event.get("verb") == "tune"
         ],
         lambda tunes: tunes[-1:] == [{"filters": {"region": "us-east-1"}}],
         failure="the paused edit was never recorded",
@@ -590,7 +590,7 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
     choice = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
-        if event.get("widget") == "query-config" and event.get("action") == "choose"
+        if event.get("widget") == "query-config" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"]["stream"] == "billing"
     assert choice["detail"]["instruction"] == (
@@ -632,7 +632,7 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
     choice = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
-        if event.get("widget") == "rollout" and event.get("action") == "choose"
+        if event.get("widget") == "rollout" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"] == {"regions": ["eu-west", "ap-south"]}
     page.reload()
@@ -707,7 +707,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
 
     # Each committed edit records the settings, asking nothing of the agent.
     tunes = events_model.read_events(serve.page_dir)[before:]
-    assert {event["action"] for event in tunes} == {"tune"}
+    assert {event["verb"] for event in tunes} == {"tune"}
     assert not any(event["attention"] for event in tunes)
     assert tunes[-1]["detail"]["values"] == _field_values(playground)
     assert _field_values(playground) == {
@@ -743,7 +743,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     with sending(page, "the playground configuration"):
         playground.get_by_role("button", name="Use these settings").click()
     action = events_model.read_events(serve.page_dir)[-1]
-    assert action["action"] == "choose"
+    assert action["verb"] == "choose"
     assert action["detail"] == {
         "values": {
             "accent": "#8b4a5f",
@@ -1276,6 +1276,19 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
         slider_box,
         controls_box,
     )
+    # Radio capsule groups span the same narrow rail column as full-width fields, with
+    # their labels dividing the row instead of shrinking to text width.
+    tone_box = playground.locator("#tone").bounding_box()
+    title_box = playground.locator("#title").bounding_box()
+    assert tone_box["width"] == pytest.approx(title_box["width"], abs=1), (
+        tone_box,
+        title_box,
+    )
+    calm_box = playground.locator("#tone-calm").bounding_box()
+    urgent_box = playground.locator("#tone-urgent").bounding_box()
+    assert calm_box["width"] + urgent_box["width"] == pytest.approx(
+        tone_box["width"], abs=1
+    ), (calm_box, urgent_box, tone_box)
     presets_top = presets.first.bounding_box()["y"]
     controls.evaluate("body => body.scrollTop = body.scrollHeight")
     assert controls.evaluate("body => body.scrollTop") > 0
@@ -1821,7 +1834,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
         return [
             event["detail"]["values"]["scale"]
             for event in events_model.read_events(serve.page_dir)
-            if event.get("action") == "tune"
+            if event.get("verb") == "tune"
         ]
 
     deep.click()
@@ -1917,7 +1930,7 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     `controls="rail"`, the same `.lf-playground-controls` container sits beside fluid
     stages at `>= 44rem` and stacks above below `44rem`."""
 
-    def comparison(columns, controls_attr=""):
+    def comparison(columns, controls_attr="", extra_aside=""):
         cells = "".join(
             '<label style="block-size: 360px">'
             f'<input type="radio" name="design" value="d{n}"> Design {n}</label>'
@@ -1931,7 +1944,7 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
             '<label><input type="radio" name="walk" value="threads"> Threads</label>'
             "</fieldset>"
             '<label id="compact-opt"><input type="checkbox" name="compact"> Compact</label>'
-            "</aside>"
+            f"{extra_aside}</aside>"
             f'<div id="sizes-stage" style="display: grid; grid-template-columns: {columns}; gap: 16px">'
             f"{cells}</div>"
             "<lf-playground-output>Build the design.</lf-playground-output>"
@@ -1955,6 +1968,9 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     todos = page.get_by_role("radio", name="To-dos").bounding_box()
     threads = page.get_by_role("radio", name="Threads").bounding_box()
     assert todos["y"] == pytest.approx(threads["y"], abs=1)
+    wide_walk = page.locator("#walk").bounding_box()
+    wide_aside = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
+    assert wide_walk["width"] < wide_aside["width"] - 200, (wide_walk, wide_aside)
 
     # In a short window, what the preview brings into view lands below the sticking deck:
     # a design the keys reach, and one a link scrolls to the top.
@@ -1984,6 +2000,14 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
         compact_box["y"] + compact_box["height"]
         <= aside_box["y"] + aside_box["height"] + 1
     ), (aside_box, walk_box, compact_box)
+    assert page.locator("#sizes > .lf-playground-controls > aside").evaluate(
+        """aside => {
+          const walk = document.getElementById("walk");
+          const s = getComputedStyle(aside);
+          const inner = aside.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+          return Math.abs(walk.getBoundingClientRect().width - inner) <= 1;
+        }"""
+    )
 
     # With `controls="rail"`, the same deck sits beside a fluid stage at >= 44rem and
     # stacks above below 44rem.
@@ -1991,12 +2015,25 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
         browser,
         serve(
             leaf_page(
-                "Sizes", comparison("repeat(4, minmax(0, 1fr))", ' controls="rail"')
+                "Sizes",
+                comparison(
+                    "repeat(4, minmax(0, 1fr))",
+                    ' controls="rail"',
+                    '<fieldset id="long-walk"><legend>Long</legend>'
+                    '<label><input type="radio" name="long" value="a" checked> '
+                    "A very long single radio option label that exceeds a narrow rail width"
+                    "</label>"
+                    '<label><input type="radio" name="long" value="b"> Short</label>'
+                    "</fieldset>",
+                ),
             )
         ),
     )
     resized(page, 1280, 900)
     assert placement(page) == "beside"
+    assert page.locator("#sizes > .lf-playground-controls > aside").evaluate(
+        "aside => aside.scrollWidth === aside.clientWidth"
+    )
     resized(page, 640, 900)
     assert placement(page) == "above"
 
@@ -2181,7 +2218,7 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
             "kind": "action",
             "revision": events_model.read_events(serve.page_dir)[-1]["revision"],
             "widget": "notification-playground",
-            "action": "tune",
+            "verb": "tune",
             "detail": {"values": {**values, "retired": "kept"}},
             # A tune answers nothing until the choice that follows it.
             "answered": False,
@@ -2893,7 +2930,7 @@ def test_explore_playground_syncs_locally_without_actions_or_obligations(
     # Neither `tune` nor `choose` events are posted for `explore` playgrounds.
     round_trip(page)
     after = events_model.read_events(serve.page_dir)[before:]
-    assert not any(e.get("action") in ("tune", "choose") for e in after), after
+    assert not any(e.get("verb") in ("tune", "choose") for e in after), after
 
 
 def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, serve):
@@ -3412,3 +3449,88 @@ def test_narrow_rail_column_flex_aside_scrolls_vertically_without_wrapping(
     for child in reading["children"]:
         assert abs(child["left"] - reading["contentLeft"]) <= 1, (child, reading)
         assert child["right"] <= reading["asideRight"] + 1, (child, reading)
+
+
+def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, serve):
+    """Below `44rem`, a stacked `controls="rail"` playground separates its deck, Preview
+    bar, and stage with `row-gap` without adding a top margin; at `>= 44rem` it returns
+    to single margins without doubling gaps. A neutral Preview radio thumb stays distinct
+    from its track, and under a coarse pointer a short radio capsule centers its label
+    inside its 44 px tap target."""
+    source = leaf_page(
+        "Stacked rail spacing",
+        """<lf-group id="rail-gap-ask" label="Tune notice">
+  <lf-playground id="rail-gap-pg" controls="rail" data-width="available">
+    <aside>
+      <fieldset id="radius-field">
+        <legend>Radius</legend>
+        <label id="r-8"><input type="radio" name="radius" value="8" checked /><span>8</span></label>
+        <label id="r-16"><input type="radio" name="radius" value="16" /><span>16</span></label>
+      </fieldset>
+    </aside>
+    <form method="dialog" id="preview-bar">
+      <fieldset id="scene-field">
+        <legend>Scene</legend>
+        <label><input type="radio" name="scene" value="light" checked /><span>Light</span></label>
+      </fieldset>
+    </form>
+    <div id="stage-a"><p>Stage A</p></div>
+    <div id="stage-b"><p>Stage B</p></div>
+    <lf-playground-output>Use radius <output for="radius"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 390, 844)
+    pg = page.locator("#rail-gap-pg")
+
+    stacked = pg.evaluate("""pg => {
+      const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-sp-3'));
+      const b = s => pg.querySelector(s).getBoundingClientRect();
+      const pr = pg.getBoundingClientRect();
+      const c = b(':scope > .lf-playground-controls');
+      const f = b('#preview-bar');
+      const a = b('#stage-a');
+      const sb = b('#stage-b');
+      const sceneLbl = pg.querySelector('#scene-field label');
+      const sceneThumbBg = getComputedStyle(sceneLbl, '::before').backgroundColor;
+      const sceneTrackBg = getComputedStyle(sceneLbl).backgroundColor;
+      return { gap, top: c.top - pr.top, cToF: f.top - c.bottom, fToA: a.top - f.bottom, aToB: sb.top - a.bottom, sceneThumbBg, sceneTrackBg };
+    }""")
+    assert stacked["gap"] > 0, stacked
+    assert stacked["sceneThumbBg"] != stacked["sceneTrackBg"], stacked
+    assert stacked["top"] == pytest.approx(0, abs=1), stacked
+    assert stacked["cToF"] == pytest.approx(stacked["gap"], abs=1), stacked
+    assert stacked["fToA"] == pytest.approx(stacked["gap"], abs=1), stacked
+    assert stacked["aToB"] == pytest.approx(stacked["gap"], abs=1), stacked
+
+    # At >= 44rem, two-column rail layout swaps back to margins with no doubled gap.
+    resized(page, 900, 600)
+    wide = pg.evaluate("""pg => {
+      const b = s => pg.querySelector(s).getBoundingClientRect();
+      const f = b('#preview-bar');
+      const a = b('#stage-a');
+      const sb = b('#stage-b');
+      const c = b(':scope > .lf-playground-controls');
+      return { fToA: a.top - f.bottom, fToC: c.top - f.bottom, aToB: sb.top - a.bottom, beside: c.left >= a.right - 1 };
+    }""")
+    assert wide["beside"], wide
+    assert wide["fToA"] == pytest.approx(stacked["gap"], abs=1), wide
+    assert wide["fToC"] == pytest.approx(stacked["gap"], abs=1), wide
+    assert wide["aToB"] == pytest.approx(stacked["gap"], abs=1), wide
+
+    # Under a coarse pointer, a narrow capsule centers its digit horizontally.
+    with under_a_finger(page):
+        resized(page, 390, 844)
+        touch = pg.evaluate("""pg => {
+          const r8 = pg.querySelector('#r-8');
+          const r8Span = r8.querySelector('span').getBoundingClientRect();
+          const r8Box = r8.getBoundingClientRect();
+          return {
+            r8Width: r8Box.width,
+            r8LeftPad: r8Span.left - r8Box.left,
+            r8RightPad: r8Box.right - r8Span.right,
+          };
+        }""")
+        assert touch["r8Width"] >= 44, touch
+        assert touch["r8LeftPad"] == pytest.approx(touch["r8RightPad"], abs=1.5), touch

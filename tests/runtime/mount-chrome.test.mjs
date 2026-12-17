@@ -67,7 +67,7 @@ const unframed = {
   authored: { lang: null, dir: null, title: "" },
   connection: undefined,
 };
-import { LayerClient } from "/runtime/transport/layer-client.js";
+import { ServerClient } from "/runtime/transport/server-client.js";
 import { MarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
@@ -689,7 +689,7 @@ test("mountDocument draws the page and then the chrome into the parsed body, bin
   const rootLayer = Layer.unwrap(
     Effect.gen(function* () {
       const core = yield* Layer.build(coreServicesLayer);
-      return Layer.succeedContext(Context.omit(LayerClient)(core));
+      return Layer.succeedContext(Context.omit(ServerClient)(core));
     }),
   );
   closeDocument = await mountDocument(withMargin(rootLayer), unframed);
@@ -711,7 +711,7 @@ test("mountDocument draws the page and then the chrome into the parsed body, bin
   );
   raised.clear();
 
-  // Opening About without LayerClient fails inside AboutView and routes through ReportAboutError -> Errors.
+  // Opening About without ServerClient fails inside AboutView and routes through ReportAboutError -> Errors.
   let unsubscribe = () => {};
   const aboutFailed = new Promise((resolve) => {
     unsubscribe = documentRuntime.registry.subscribe(errorsAtom, (entries) => {
@@ -1139,7 +1139,7 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
     entryScope,
     memoMap,
   );
-  const layerClient = Context.get(coreContext, LayerClient);
+  const serverClient = Context.get(coreContext, ServerClient);
 
   const seenErrors = [];
   const envContext = await acquireEnvironment(
@@ -1149,7 +1149,7 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
     Effect.succeed(Layer.effectDiscard(Effect.fail(new Error("devtools init failed")))),
     (error) => {
       seenErrors.push(error);
-      layerClient.reportPageError(error, "Effect UI DevTools failed to start");
+      serverClient.reportPageError(error, "Effect UI DevTools failed to start");
     },
   );
   assert.ok(envContext);
@@ -1164,7 +1164,7 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   assert.equal(seenErrors.length, 1);
   assert.match(seenErrors[0].message, /devtools init failed/);
   assert.match(document.body.textContent ?? "", /Body/);
-  assert.equal(typeof getService(LayerClient).reportPageError, "function");
+  assert.equal(typeof getService(ServerClient).reportPageError, "function");
   assert.match(
     reportedLine,
     /Effect UI DevTools failed to start:.*devtools init failed/,

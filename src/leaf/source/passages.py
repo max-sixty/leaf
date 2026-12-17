@@ -29,7 +29,7 @@ from leaf.source.structure import (
 # ---------- passages: the page's words as a reader reads them ----------
 # The browser alone finds an anchor's words, in the page it draws. This reading of the
 # files gives the rest of Leaf the page's words: what an element says (`spoken`), the
-# page's text the turn-end fork reads, the words a gesture names, word counts, and the
+# page's text the turn-end fork reads, the words an action names, word counts, and the
 # advice `leaf thread create` gives on a quote (`anchor_capture`). It reads by the
 # runtime's rules for words (readings/passages.js): the same skip list, the same space
 # between blocks and between elements' words, the same collapse, so the words read as
@@ -422,9 +422,10 @@ class _Context(NamedTuple):
 
 
 class _Reader:
-    """A version's prose as the anchor pass reads it. `text` is the whole page collapsed
-    the way a captured quote is; `owner[i]` is the ids enclosing text[i], outermost
-    first, so a match can name the section it fell in and be re-read within it.
+    """A document's prose as the anchor pass reads it. `text` is the whole page
+    collapsed the way a captured quote is; `owner[i]` is the ids enclosing text[i],
+    outermost first, so a match can name the section it fell in and be re-read within
+    it.
 
     `decided` is the outcome each suggestion stands under (`retirement_outcomes`). A
     decision retires a slot — the registry's `retired-when` names which outcome —
@@ -435,7 +436,7 @@ class _Reader:
     markup. `rewrites` is the user's current text per element whose element declaration
     records a verb as the body (`rewritten_bodies`): their words stand in the authored
     body's place, because replay writes exactly that into the DOM. Without either, the
-    reading is the version as authored — every slot pending, every body Claude's.
+    reading is the document as authored — every slot pending, every body Claude's.
     `additions` supplies the generated children in force from the same projection. They
     pass through the ordinary element reading at the end of their declared owner,
     including retirement, ancestry, and the fences around opaque widgets.
@@ -650,7 +651,7 @@ class _Reader:
 
 
 class Passages(NamedTuple):
-    """A version's words, and what a search over them needs to know."""
+    """A document's words, and what a search over them needs to know."""
 
     text: str  # collapsed the way a captured quote is
     owner: list  # per character: the tuple of enclosing ids, outermost first
@@ -696,7 +697,7 @@ class Spoken(NamedTuple):
     within: tuple  # the ids enclosing it, outermost first, itself last
 
 
-# An id this version doesn't carry — nothing said, and nowhere it sits. An element
+# An id this document doesn't carry — nothing said, and nowhere it sits. An element
 # that is here and silent is not this: it has a chain, which is what lets a fold
 # reach a card holding one diagram.
 EMPTY = Spoken("", ())

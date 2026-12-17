@@ -11,7 +11,8 @@
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
  * it copies where it copies one (`copies`), its structured label/value pairs where About
- * lays them out instead of one flat block (`facts`), whether
+ * lays them out instead of one flat block (`facts`, with an optional `kind` selecting
+ * display format while `copies` keeps the raw `value`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
@@ -72,6 +73,15 @@ export const PageControlGroup = Schema.Literals([
 const rows                                                  = new Map();
 let sequence = 0;
 const revision = invalidation();
+
+export const PageControlFactKind = Schema.Literals([
+  "code",
+  "time",
+  "boolean",
+  "number",
+]);
+
+
 
 
 

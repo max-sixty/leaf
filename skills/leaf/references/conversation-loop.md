@@ -37,7 +37,7 @@ rereading current state when later input could change the work, and avoiding rep
 edits or external actions on retried input. `DELIVERY` in `src/leaf/agents/delivery.py`
 declares every field; key semantics:
 
-- `says` / `names`: `says` maps every element id the gesture names (such as a picked
+- `says` / `names`: `says` maps every element id the event names (such as a picked
   option, moved card and column, or committed selection) to its authored words on that
   revision, unchanged by later rewording; `names` maps referenced and `viewing` element
   ids to declared `label`/heading, else full words.

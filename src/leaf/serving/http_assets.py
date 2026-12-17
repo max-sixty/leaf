@@ -50,8 +50,9 @@ IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable"
 def scope_page_urls(value, page_root: str):
     """Address a state response's documents at a page root.
 
-    A response carries version addresses in their canonical, root-relative form;
-    beneath a prefix they answer at the page root, as the live page's media does. A
+    A response carries revision and version addresses in their canonical,
+    root-relative form; beneath a prefix they answer at the page root, as the live
+    page's media does. A
     message's media is the browser's to address as it renders the message
     (`scopedMediaUrl` in records/page-markdown.js and records/thread/messages.js), since only its
     rendering tells a reference from words that spell one.
@@ -164,7 +165,7 @@ def page_delivery(
     (`leaf_website.live_shell`).
 
     `probe` is where a tab asks whether its source has moved on to another layer or
-    release (`bootstrap.js`'s startup recovery, and for a layer `transport/layer-client.js`'s
+    release (`bootstrap.js`'s startup recovery, and for a layer `transport/server-client.js`'s
     `sourceMovedOn`), so its answer must name the layer or release a fresh document
     would start under. It defaults to the page's `/registry.json`, whose answer names
     its release. `runtime_identity` is the runtime a host without a release serves the

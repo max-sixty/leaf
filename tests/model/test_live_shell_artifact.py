@@ -56,7 +56,7 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         append_event(
             page_dir,
             {
-                "kind": "note",
+                "kind": "version",
                 "author": "agent",
                 "version": version,
                 "revision": activation.revision,

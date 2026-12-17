@@ -49,9 +49,9 @@ import {
   completeState,
   heldHeaders,
   heldReading,
-  LayerClient,
+  ServerClient,
 
-} from "../transport/layer-client.js";
+} from "../transport/server-client.js";
 
 import { StateApplication } from "./state-application.js";
 
@@ -92,14 +92,14 @@ class NewsLookError extends Schema.TaggedError
 //
 // Reading and applying are separate acts because the page must stay free to ask again
 // while an application is still running. Applying can take arbitrarily long and can be
-// held open deliberately — a version activation runs inside a view transition, which
+// held open deliberately — a revision activation runs inside a view transition, which
 // waits on a frame and on whatever a module does during one — and an ear that waited
 // for that would stop hearing. The page would then go silent for a reason none of its
 // news is about, which is a wedge rather than a delay: nothing else would ever ask.
 function readStateEffectWith({
   config,
   httpClient,
-  layerClient,
+  serverClient,
   traffic,
   signal,
 }
@@ -126,7 +126,7 @@ function readStateEffectWith({
         const fetched = yield* executeHttp(
           config.pageUrl("api/state"),
           {
-            headers: layerClient.layerHeaders(heldHeaders(held)),
+            headers: serverClient.layerHeaders(heldHeaders(held)),
             signal: globalThis.AbortSignal.any([
               globalThis.AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
               ...(signal !== undefined ? [signal] : []),
@@ -134,7 +134,7 @@ function readStateEffectWith({
           },
           (res) =>
             Effect.gen(function* () {
-              if (!layerClient.admitResponse(res))
+              if (!serverClient.admitResponse(res))
                 return { kind: "done", value: NOTHING }         ;
               // A refusal is not state: the server answers a missing key with error-shaped JSON
               // at 401. A live server refusing the key and a dead one both leave the page
@@ -167,7 +167,7 @@ function readStateEffectWith({
         if (fetched.kind === "done") return fetched.value;
         return yield* Effect.try({
           try: () => {
-            const state              = JSON.parse(fetched.text);
+            const state                = JSON.parse(fetched.text);
             return { state: completeState(state, held), fault: null };
           },
           catch: (error) => error,
@@ -185,18 +185,18 @@ function readStateEffectWith({
 // startup fault; buffering changes when the network work runs, not what its answer
 // means. Initial presentation waits for this answer, or its bounded offline result.
 export function beginRead(
-  ctx                                                                                 ,
+  ctx                                                                                  ,
 )                        {
   return Effect.runPromise(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const httpClient = yield* HttpClient.HttpClient;
-      const layerClient = yield* LayerClient;
+      const serverClient = yield* ServerClient;
       const traffic = yield* Traffic;
       return yield* readStateEffectWith({
         config,
         httpClient,
-        layerClient,
+        serverClient,
         traffic,
       });
     }).pipe(
@@ -308,7 +308,7 @@ export class StateFeed extends Context.Service                             ()(
         const registry = yield* AtomRegistry.AtomRegistry;
         const serverClock = yield* ServerClock;
         const traffic = yield* Traffic;
-        const layerClient = yield* LayerClient;
+        const serverClient = yield* ServerClient;
         const livePages = yield* LivePages;
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
@@ -345,7 +345,7 @@ export class StateFeed extends Context.Service                             ()(
           readStateEffectWith({
             config,
             httpClient,
-            layerClient,
+            serverClient,
             traffic,
             signal,
           });
@@ -373,7 +373,7 @@ export class StateFeed extends Context.Service                             ()(
         // its producer already reported (a paint, a state application) is reported once.
         function failed(error         ) {
           readAnswered = false;
-          layerClient.reportCarried(error, `read failed`);
+          serverClient.reportCarried(error, `read failed`);
           applicationState.setReach({ reach: "broken" });
         }
 
@@ -382,7 +382,7 @@ export class StateFeed extends Context.Service                             ()(
         async function tick() {
           if (readAtom(stateApplying.atom)) return;
           // A repaint through a reading paint has already reported its own failure.
-          serverClock.tickClock(layerClient.reportCarried);
+          serverClock.tickClock(serverClient.reportCarried);
           if (readAtom(stateApplying.atom)) return;
           registry.update(ticksAtom, (n) => n + 1);
         }
@@ -402,8 +402,8 @@ export class StateFeed extends Context.Service                             ()(
         }
 
         // A read and its application together, for the callers that want to be told when the
-        // page has taken the answer in: the buffered first read, and a version activation,
-        // which asks for the state it is about to show.
+        // page has taken the answer in: the buffered first read, and a revision
+        // activation, which asks for the state it is about to show.
         async function readAndApply(
           read                        = buffer(abandonment.signal),
         ) {
@@ -432,7 +432,7 @@ export class StateFeed extends Context.Service                             ()(
             await tick();
           } catch (error) {
             readAnswered = false;
-            layerClient.reportCarried(error, `tick failed`);
+            serverClient.reportCarried(error, `tick failed`);
           }
         }
 
@@ -529,7 +529,7 @@ export class StateFeed extends Context.Service                             ()(
                       // Presentation's own fault is reported as its own: the read behind it
                       // stands, and the tick retries the presentation rather than the read.
                       .catch((error) => {
-                        layerClient.reportCarried(error, `presentation failed`);
+                        serverClient.reportCarried(error, `presentation failed`);
                       })
                       .finally(() => {
                         applyingReads -= 1;
@@ -579,7 +579,7 @@ export class StateFeed extends Context.Service                             ()(
               disposed ||
               ear.phase !== "stopped" ||
               !pageIsVisible() ||
-              !layerClient.sessionIsActive()
+              !serverClient.sessionIsActive()
             )
               return;
             const state                           = {
@@ -594,16 +594,16 @@ export class StateFeed extends Context.Service                             ()(
                 reading: observed,
                 pages,
                 drafts: draftsNews,
-              }                   = yield* executeHttp(
+              }                     = yield* executeHttp(
                 config.pageUrl("api/news"),
                 {
-                  headers: layerClient.layerHeaders(),
+                  headers: serverClient.layerHeaders(),
                   signal: globalThis.AbortSignal.timeout(NEWS_TIMEOUT_MS),
                 },
                 (response) =>
                   Effect.gen(function* () {
                     const admitted = yield* Effect.try(() =>
-                      layerClient.admitResponse(response),
+                      serverClient.admitResponse(response),
                     );
                     if (!admitted)
                       return yield* new NewsLookError({
@@ -615,7 +615,7 @@ export class StateFeed extends Context.Service                             ()(
                       });
                     return (yield* Effect.tryPromise(() =>
                       response.json(),
-                    ))                    ;
+                    ))                      ;
                   }),
               ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
               const needsReturnPresentation = yield* Effect.try(() => {
@@ -682,18 +682,18 @@ export class StateFeed extends Context.Service                             ()(
             const returned = readingReturn();
             // The clock stood still while the page was hidden, so it reads the time again
             // before the return presents anything that says an age.
-            serverClock.tickClock(layerClient.reportCarried);
+            serverClock.tickClock(serverClient.reportCarried);
             // Revealing cached news needs no network round trip. A live page keeps
             // continuity interrupted until its freshness/state answer is presented;
             // offline pages already have their complete reading.
             void invalidateDom()
               .then(present)
               .then(() => {
-                if (config.offlineInteractive || !layerClient.sessionIsActive())
+                if (config.offlineInteractive || !serverClient.sessionIsActive())
                   completeReadingReturn(returned);
               })
               .catch((error) =>
-                layerClient.reportCarried(error, `return presentation failed`),
+                serverClient.reportCarried(error, `return presentation failed`),
               );
             listen();
           };
@@ -701,7 +701,7 @@ export class StateFeed extends Context.Service                             ()(
           cleanups.push(() =>
             document.removeEventListener("visibilitychange", onVisibility),
           );
-          cleanups.push(layerClient.onSessionActive(listen));
+          cleanups.push(serverClient.onSessionActive(listen));
           // The ear opens after the first answer or startup fault. A successful read holds
           // a freshness token, so an unchanged page is not asked for twice; a failed read
           // releases its slot for recovery on the shared clock.
@@ -722,7 +722,7 @@ export class StateFeed extends Context.Service                             ()(
               // in since that look, settles it instead, and if it fails the next tick asks.
               const action = nextTickAction({
                 readAnswered,
-                sessionActive: layerClient.sessionIsActive(),
+                sessionActive: serverClient.sessionIsActive(),
                 activityDue: serverClock.activityTransitionDue(stateInHand()),
                 crossed: ear.phase === "listening" ? ear.freshness.crossed : null,
                 readingInHand: readingInHand(),
@@ -738,7 +738,7 @@ export class StateFeed extends Context.Service                             ()(
                 (cause) => !Cause.hasInterruptsOnly(cause),
                 (cause) =>
                   Effect.sync(() =>
-                    layerClient.reportCarried(Cause.squash(cause), "tick failed"),
+                    serverClient.reportCarried(Cause.squash(cause), "tick failed"),
                   ),
               ),
             );
@@ -759,7 +759,7 @@ export class StateFeed extends Context.Service                             ()(
               try {
                 listener();
               } catch (error) {
-                layerClient.reportCarried(error, "Clock listener failed");
+                serverClient.reportCarried(error, "Clock listener failed");
               }
             }),
         };

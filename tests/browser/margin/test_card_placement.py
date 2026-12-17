@@ -36,7 +36,7 @@ from browser.margin import (
 from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
 from leaf.log import event_log
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL, PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 

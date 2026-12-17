@@ -70,7 +70,7 @@ it("bundles each document's static graph without fetching optional modules or ch
         [`vendor/revision-${revision}.js`]: `export const revision = ${revision};`,
         "runtime/optional.js": "window.optionalLoaded = true;",
         "runtime/records/media.js": "export const media = 1;",
-        "runtime/transport/layer-client.js": "export const client = 1;",
+        "runtime/transport/server-client.js": "export const client = 1;",
         "runtime/widget-api.js": "export const api = 1;",
         "runtime/check-api.js": "export const checks = 1;",
         // The bundler's other entries, such as the library's modules, and no
@@ -82,7 +82,7 @@ it("bundles each document's static graph without fetching optional modules or ch
                 path !== "leaf.js" &&
                 ![
                   "records/media.js",
-                  "transport/layer-client.js",
+                  "transport/server-client.js",
                   "widget-api.js",
                   "check-api.js",
                 ].includes(path.slice("runtime/".length)),

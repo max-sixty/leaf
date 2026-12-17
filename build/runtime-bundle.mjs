@@ -57,7 +57,7 @@ export const publicRuntimeEntries = [
 
 export const runtimeEntries = [
   "leaf.js",
-  "runtime/transport/layer-client.js",
+  "runtime/transport/server-client.js",
   "runtime/records/media.js",
   ...publicRuntimeEntries,
   "runtime/check-api.js",

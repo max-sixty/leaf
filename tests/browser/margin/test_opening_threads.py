@@ -58,8 +58,8 @@ from browser.margin import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.rings import current_location_ring
 
@@ -90,7 +90,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     expect(
         item.locator('.lf-margin-reading-option[data-lf-kinds="comment"]')
     ).to_be_visible()
-    deadline = monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
+    deadline = monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
     while not item.evaluate(
         """cluster => Boolean(cluster.querySelector('.lf-margin-spill')?.checkVisibility())
           && !cluster.querySelector('.lf-margin-reading-option[data-lf-kinds="comment"]')
@@ -404,7 +404,7 @@ LONG_STRIP_PAGE = leaf_page(
 
 
 def open_where_the_user_stands(page, section, **options):
-    """Open the thread about `section` without travel, as the render gate does, and
+    """Open the thread about `section` without travel, as the render check does, and
     say whether it opened, or "late" where it had not answered within five seconds."""
     return page.evaluate(
         """async ([section, options]) => {

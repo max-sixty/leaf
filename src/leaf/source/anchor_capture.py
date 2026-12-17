@@ -8,13 +8,13 @@ anchor names none. So a capture here checks only what the files settle, the elem
 agent names, and stores the quote it was given. The file's reading of the page
 (`passages.page_passages`) stands in for the drawn page only as evidence. Where it finds
 the words once, the anchor stores the words around them there, as a selection stores
-its neighbours, so the page tells that copy from any other it draws or a later version
+its neighbours, so the page tells that copy from any other it draws or a later revision
 adds, and the element around them where the agent named none, so the thread has an
 element to stand on. Where it finds them zero or several times, the agent gets a note
 (`unplaced-quote`) and the anchor stores no neighbours.
 
 An element can also draw words from a data source's value, as a bound file's preview
-does. No version holds those words, so the reading counts them in the value
+does. No revision holds those words, so the reading counts them in the value
 (`value_copies`), toward the note and to find the threads whose words a change to the
 data dropped (`source.dropped_quotes`). An anchor stores no neighbours from them, since
 the page looks for a quote in data only when the quote has none (`quoteInData`).
@@ -76,7 +76,7 @@ def copies(passages, quote: str, element: str | None) -> list[tuple[int, int]]:
 
 def value_copies(value, quote: str) -> int:
     """How many times the data `value` holds `quote`: the file's side of the words a
-    widget draws from a source, as `copies` is of a version's. Each text in the value
+    widget draws from a source, as `copies` is of a revision's. Each text in the value
     reads as written or as a Markdown file shows it (`passages.file_words`), whichever
     holds more copies, since a document draws its text as either."""
     wanted = collapse(quote)
@@ -135,7 +135,7 @@ def capture_anchor(
 ) -> tuple[dict, Finding | None]:
     """The anchor a target makes, written the way a selection's is, and the note to
     give beside the thread, or None. Raises ValueError with what to do about a
-    structural target the files refuse: an `element` this version doesn't hold, one a
+    structural target the files refuse: an `element` this revision doesn't hold, one a
     decision took off the page, or a `part` its visual doesn't declare. A refusal names
     what the reading found and a recourse in the reader's terms; only a refusal about a
     CLI-only input, such as `--part`, names its flag.
@@ -155,7 +155,7 @@ def capture_anchor(
     draws it is `drawn_part`'s to say, since only a drawing of the page knows.
 
     `decided` and `rewrites` make this the reading the user is looking at rather
-    than the version as authored: a slot their decision retired is off the page, and a
+    than the revision as authored: a slot their decision retired is off the page, and a
     body their edit rewrote holds their words. `additions` supplies the declared
     children of events in force, so user-created elements are reachable before
     an author incorporates them in source."""
@@ -169,7 +169,7 @@ def capture_anchor(
         # Against the structure, not the text: an element anchor is the one a click makes
         # on a diagram or an image, and those hold no text to look for.
         if element not in passages.enclosing:
-            raise ValueError(f"no element id {element!r} in this version")
+            raise ValueError(f"no element id {element!r} in this revision")
         if element in retired:
             assert decided is not None
             sid = retired[element]
@@ -189,7 +189,7 @@ def capture_anchor(
         available = visual_parts(record or {}, registry)
         if not available:
             raise ValueError(
-                f"#{element} declares no commentable visual parts in this version"
+                f"#{element} declares no commentable visual parts in this revision"
             )
         if part not in available:
             raise ValueError(f"#{element} has no visual part {part!r}; {available}")
@@ -226,7 +226,7 @@ def capture_anchor(
 
 
 class Drawing(NamedTuple):
-    """What one drawing of a version read of each visual, by the visual's id, as the
+    """What one drawing of a revision read of each visual, by the visual's id, as the
     render reading keeps it (`render_reading.READING`, `visuals`); None where no
     browser could draw the page. `when` names the drawing in a message's words, such
     as "when the page was last checked"."""

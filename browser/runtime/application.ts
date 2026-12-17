@@ -73,12 +73,8 @@ import {
   annotationInventory,
   createItemActs,
 } from "./features/annotation-inventory.js";
-import { createInlineContributions } from "./features/inline-contributions.js";
-import {
-  contributionEntries,
-  presentingContributions,
-  watchContributions,
-} from "./features/contributions.js";
+import { contributionEntries } from "./features/contributions.js";
+import { onPaper } from "./lib/paper.js";
 import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
@@ -135,7 +131,7 @@ import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex, type WidgetIdentity } from "./state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
-import { LayerClient, type CompletedState } from "./transport/layer-client.js";
+import { ServerClient, type CompletedState } from "./transport/server-client.js";
 import type { ContentVersion } from "../types/domain.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
@@ -405,7 +401,7 @@ function createApplication({
       if (entry.event.kind === "edit")
         getService(Notifications).announce("Message edited");
     } catch (error) {
-      getService(LayerClient).reportPageError(error, "optimistic presentation");
+      getService(ServerClient).reportPageError(error, "optimistic presentation");
     } finally {
       getService(Delivery).drain();
     }
@@ -446,7 +442,7 @@ function createApplication({
     }
   };
   // The revision a visible tab showed, sent as the user leaves; the event door keeps a
-  // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
+  // send alive past its document (transport/server-client.js, `postEvent`). Nothing draws it ahead
   // of the answer.
   const appSinceSeenLayer = sinceSeenLayer({
     markSeen: (revision) =>
@@ -534,28 +530,26 @@ function createApplication({
     goToObligation: (record) => queueWalk.goToObligation(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
-  const inlineContributions = createInlineContributions(annotations);
   const marginBars = createMarginBars();
   // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
   // inventory (features/annotation-inventory.js), where what the thread pass decides
   // about each thread reaches it; and the settlements, which take words, and the room
   // round them, off the page. A draw reads each as it stands, as the reading does.
-  const annotationReading = (get: AtomRead) => ({
-    inventory: get(annotations.atom),
-    settled: settlementsWith(get),
-  });
-  type AnnotationReading = ReturnType<typeof annotationReading>;
-  // Print hides contributed controls and cannot supply their visibility reading.
-  // Refuse the annotation pass whole until the document returns to screen media.
-  const onPaper = matchMedia("print");
+  // Print hides contributed controls and cannot supply their visibility reading, so the
+  // pass reads nothing while the page is on paper (lib/paper.js), and its return to the
+  // screen draws it again.
+  const annotationReading = (get: AtomRead) =>
+    get(onPaper)
+      ? null
+      : {
+          inventory: get(annotations.atom),
+          settled: settlementsWith(get),
+        };
+  type AnnotationReading = NonNullable<ReturnType<typeof annotationReading>>;
   // What follows the annotations beside the margin's rail, which the margin's chrome
-  // draws itself (annotations/annotation-overlay/margin-rail.js): the bars, inline
-  // contributions and the reaction offer, which follow it on a page that draws its own
-  // annotations too. A contribution's change draws through the presenter (below).
+  // draws itself (annotations/annotation-overlay/margin-rail.js): the bars and the
+  // reaction offer, which follow it on a page that draws its own annotations too.
   const paintAnnotations = ({ inventory }: AnnotationReading) => {
-    if (onPaper.matches) return;
-    presentingContributions();
-    inlineContributions.present();
     marginBars.work(inventory);
     reactions.marginPainted();
   };
@@ -566,14 +560,6 @@ function createApplication({
       paint: paintAnnotations,
     });
     void presentation.present();
-    // A pass on paper draws nothing, so the return to screen draws through the
-    // presenter.
-    onPaper.addEventListener("change", () => {
-      if (!onPaper.matches) void presentation.present();
-    });
-    // A contribution's change draws through the annotations presenter, so a press
-    // paints the inline seats once, on its presentation pass in the press's task.
-    watchContributions(() => void presentation.present());
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
@@ -636,7 +622,7 @@ function createApplication({
     settleRejected: async (entry, state, cover) => {
       if (state)
         await receiveState(state).catch((error) =>
-          getService(LayerClient).reportCarried(
+          getService(ServerClient).reportCarried(
             error,
             "state in refused event response",
           ),

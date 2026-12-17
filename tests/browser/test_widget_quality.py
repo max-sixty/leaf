@@ -12,10 +12,10 @@ from render_harness import ROOT, consume_browser_errors
 
 from leaf.commands import cli as cli_model
 from leaf.pages import exporting as exporting_model
-from leaf.pages.render_gate import command as render_command_model
-from leaf.pages.render_gate.widget_quality import UnreadablePage, widget_findings
+from leaf.pages.render_check import command as render_command_model
+from leaf.pages.render_check.widget_quality import UnreadablePage, widget_findings
 from leaf.serving.revision_delivery import json_script
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 
 def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):

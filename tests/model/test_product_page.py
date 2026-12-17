@@ -300,7 +300,7 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
         "kind",
         "revision",
         "widget",
-        "action",
+        "verb",
         "detail",
         "answered",
         "attempt",

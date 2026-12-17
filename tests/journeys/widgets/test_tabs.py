@@ -18,7 +18,7 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 
 def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serve):

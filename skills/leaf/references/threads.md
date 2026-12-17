@@ -286,6 +286,6 @@ leaf thread summarize <page> --from <first-message-id> --through <last-message-i
 The second form folds without summary prose; both accept `--label <name>` (shown bold
 ahead of the summary). Summaries replace the range in the thread (originals stay
 unfoldable) and answer no update; a recap in a normal reply folds nothing. Because
-summaries stay as written when a folded message is edited or undone, re-summarize the
+summaries stay as written when a folded message is edited or withdrawn, re-summarize the
 range whenever a change alters what the summary reports (`summaries` in deliveries and
 `thread edit` notes name covering summaries).

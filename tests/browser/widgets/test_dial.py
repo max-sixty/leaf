@@ -17,7 +17,7 @@ from render_harness import (
     resized,
 )
 
-from leaf.source.render_checks import one_frame, rendered
+from leaf.source.render_probes import one_frame, rendered
 from leaf_dev.example_data import named_source
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 from leaf_dev.page_css import KEPT_IN_VIEW

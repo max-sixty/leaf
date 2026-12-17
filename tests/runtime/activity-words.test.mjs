@@ -307,7 +307,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     tone: "blocked",
     summary: "Lost the connection — reconnecting",
     explanation:
-      "Lost the connection — reconnecting. Keep this page open so changes made here go through.",
+      "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
     adds: "",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
@@ -332,8 +332,8 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "broken" }), {
     kind: "broken",
     tone: "blocked",
-    summary: "Couldn't show the latest — reload",
-    explanation: "Couldn't show the latest — reload",
+    summary: "Latest changes not shown — reload",
+    explanation: "Latest changes not shown — reload",
     adds: "",
     asks: true,
   });
@@ -437,7 +437,7 @@ test("the explanation names what waits on each side", () => {
   );
   assert.equal(
     offline.explanation,
-    "Lost the connection — reconnecting. Keep this page open so changes made here go through.",
+    "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
   );
 });
 

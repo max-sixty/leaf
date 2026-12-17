@@ -1,87 +1,189 @@
-/* Contributed controls inside Thread messages' markup.
+/* Contributed controls inside thread messages.
 
-   They belong to the Thread's local flow whichever annotation presentation the
-   page selects. This owner seats the native controls the shared control owner keeps
-   (features/contribution-controls.js) beside the currently connected target, after
-   conversation commits; a user on one follows its entry to the margin's control when
-   the target moves to the page, and back. */
-import { kindWord } from "../readings/addressable-names.js";
-import { setChildren } from "../dom/dom-children.js";
-import { contributionEntries } from "./contributions.js";
+   A contribution whose target stands in a Thread, inside Leaf's chrome, has no margin
+   there: the drawing of the message that holds the widget contributing it draws its
+   controls in a group right after the widget, whichever annotation presentation the
+   page selects. The widget's seat draws the group beside the widget
+   (host/widget-seat.js, `Seat`), so the group comes and goes with the widget and the
+   message's view stays the one owner of its tree. The group draws the controls of the
+   contributions whose source is that widget as that drawing drew it (`seated`), faces
+   included (`entryFace`), as the margin's rail draws its own; with none, it draws no
+   element, so it takes no place among the message's blocks.
+
+   Each control stands as its contribution's inline control for its entry while it is
+   drawn (features/contribution-controls.js, `standContributionControl`), so a user on
+   one follows its entry to the margin when the target moves to the page, and back, and
+   a focus asked for the entry lands on it. */
 import {
-  clearContributionControls,
-  materializeContributionControls,
-} from "./contribution-controls.js";
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Option,
+  Renderer,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { kindWord } from "../readings/addressable-names.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
-import { holdFocus } from "../dom/focus-holds.js";
-import { move } from "../dom/dom-move.js";
-import { generatedElement } from "../dom/widget-elements.js";
-import { el } from "../lib/elements.js";
-import { keeps } from "../lib/keeps.js";
-import { inChrome } from "../base/ui-marks.js";
-import type { ContributionSource } from "./contributions.js";
+import { drawnFrom, inChrome, MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { closestAcross } from "../lib/shadow-tree.js";
+import { contents } from "../lib/effect-helpers.js";
+import { contributionEntries, followContributions } from "./contributions.js";
+import { annotationInventory } from "./annotation-inventory.js";
+import {
+  contributedControl,
+  pressContributionControl,
+} from "./contribution-controls.js";
+import type { ContributionOffer, ContributionSource } from "./contributions.js";
 
-type Source = ContributionSource;
-type Seat = { host: HTMLDivElement; offers: Source[] };
-export function createInlineContributions({
-  targetPath,
-}: {
-  targetPath: (element: Element) => string;
-}) {
-  const hosts = new Map<Element, Seat>();
+// What one widget's group draws: the widget, as the margin names a target
+// (`targetPath`) and as a listener hears it, and each contribution's latest reading, in
+// the group's order.
+type Seat = {
+  readonly widget: string;
+  readonly label: string;
+  readonly offers: readonly ContributionOffer[];
+};
 
-  function present() {
-    const grouped = new Map<Element, Source[]>();
-    for (const offered of contributionEntries()) {
-      const target = offered.target();
-      if (
-        !target?.isConnected ||
-        !inChrome(target) ||
-        !offered.reading.entries.some((entry) => entry.visible)
-      )
-        continue;
-      const offers = grouped.get(target) ?? [];
-      offers.push(offered);
-      grouped.set(target, offers);
-    }
-    // Retire the old seat before a new one tracks the same retained controls.
-    for (const [target, { host, offers }] of hosts)
-      if (!grouped.has(target)) {
-        for (const offered of offers)
-          clearContributionControls(offered, "inline", new Set());
-        host.replaceChildren();
-        host.remove();
-        hosts.delete(target);
-      }
-    for (const [target, offers] of grouped) {
-      let seat = hosts.get(target);
-      if (!seat) {
-        const host = el("div", "lf-ui lf-margin-inline");
-        generatedElement(host);
-        host.setAttribute("role", "group");
-        seat = { host, offers: [] };
-        hosts.set(target, seat);
-      }
-      const { host } = seat;
-      for (const offered of seat.offers)
-        if (!offers.includes(offered))
-          clearContributionControls(offered, "inline", new Set());
-      seat.offers = offers;
-      host.lfTarget = target;
-      keeps(host, "data-lf-margin-for", target.id || targetPath(target));
-      keeps(host, "aria-label", `Actions for ${spokenSubject(kindWord(target))}`);
-      const controls = (side: "before" | "after") =>
-        offers
-          .filter((offered) => offered.reading.side === side)
-          .sort((left, right) => compareContributions(left.model, right.model))
-          .flatMap((offered) => materializeContributionControls(offered.model));
-      const nodes = [...controls("before"), ...controls("after")];
-      const restoreFocus = holdFocus(host);
-      setChildren(host, nodes);
-      restoreFocus?.();
-      const parent = target.parentNode;
-      if (parent && target.nextSibling !== host) move(parent, host, target.nextSibling);
-    }
+/** The key of one widget as one drawing of a message drew it, by the drawing and the
+ *  key of the widget's Source, which its group is drawn for (`InlineContributions`). */
+export const inlineGroupKey = (drawing: string, node: string) =>
+  JSON.stringify([drawing, node]);
+
+// Every widget's group, by `inlineGroupKey`: the contributions showing an entry whose target
+// stands in a Thread, each under the widget its source is, those that stand before the
+// rest (`side`) first.
+const seatsAtom = Atom.make((get) => {
+  followContributions(get);
+  const grouped = new Map<string, { widget: Element; offers: ContributionSource[] }>();
+  for (const offered of contributionEntries()) {
+    const target = offered.target();
+    const widget = offered.source();
+    const node = widget && drawnFrom(widget);
+    const drawing =
+      widget &&
+      closestAcross(widget, `[${MESSAGE_DRAWING}]`)?.getAttribute(MESSAGE_DRAWING);
+    if (
+      !node ||
+      !drawing ||
+      !target?.isConnected ||
+      !inChrome(target) ||
+      !offered.reading.entries.some((entry) => entry.visible)
+    )
+      continue;
+    const key = inlineGroupKey(drawing, node.key);
+    const seat = grouped.get(key) ?? { widget, offers: [] };
+    seat.offers.push(offered);
+    grouped.set(key, seat);
   }
-  return Object.freeze({ present });
-}
+  const seats = new Map<string, Seat>();
+  for (const [key, { widget, offers }] of grouped) {
+    const side = (side: "before" | "after") =>
+      offers
+        .filter((offered) => offered.reading.side === side)
+        .map((offered) => offered.model)
+        .sort(compareContributions);
+    seats.set(key, {
+      widget: widget.id || annotationInventory.targetPath(widget),
+      label: `Actions for ${spokenSubject(kindWord(widget))}`,
+      offers: [...side("before"), ...side("after")],
+    });
+  }
+  return seats;
+});
+
+const sameSeat = (a: Seat | null, b: Seat | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.widget === b.widget &&
+    a.label === b.label &&
+    a.offers.length === b.offers.length &&
+    a.offers.every((offer, index) => offer === b.offers[index]));
+
+// One widget's group, by `inlineGroupKey`, read again only where it changes.
+const seated = Atom.family((key: string) =>
+  Atom.make((get) => get(seatsAtom).get(key) ?? null).pipe(Atom.withEquality(sameSeat)),
+);
+const Seated = UiAtom.family(seated, { name: "InlineContributions.seat" });
+
+// The id a control's element wears, which a disclosure among its entries names in
+// `aria-controls`.
+const controlDomId = (seat: string, record: { owner: string; key: string }) =>
+  `lf-inline-control-${encodeURIComponent(JSON.stringify([seat, record.owner, record.key]))}`;
+const controlId = (record: { owner: string; key: string }) =>
+  JSON.stringify([record.owner, record.key]);
+
+const ControlRef = Html.ref("InlineContributions.control", "button");
+
+// A press on a control: its contribution's activation, with the node pressed.
+const Press = Command.make(
+  "InlineContributions.press",
+  { args: { id: Schema.String } },
+  ({ id }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const control = Option.getOrNull(yield* refs.lookup(ControlRef.at(id)));
+      if (control) pressContributionControl(control);
+      return Component.noop;
+    }),
+);
+
+const Message = UiSchema.TaggedEnum({ Pressed: { id: Schema.String } });
+
+/** The group of controls a widget in a thread message draws right after itself, for the
+ *  widget as one drawing of the message drew it (`seat`, `inlineGroupKey`). */
+export const InlineContributions = Html.component({
+  name: "InlineContributions",
+  props: Schema.Struct({ seat: Schema.String }),
+  model: Schema.Null,
+  message: Message,
+  reads: {
+    seat: {
+      provider: Seated,
+      select: (_model, props) => props.seat,
+    },
+  },
+}).make({
+  init: () => null,
+  update: { Pressed: ($, { id }) => $.run(Press.make({ id })) },
+  view: (h) => {
+    const seat = h.reads.seat;
+    if (!seat) return contents(h, []);
+    const key = h.props.seat;
+    const drawn = seat.offers.flatMap((offer) =>
+      offer.reading.entries
+        .filter((entry) => entry.visible)
+        .map((record) => ({ offer, record })),
+    );
+    const shown = new Set(drawn.map(({ record }) => controlId(record)));
+    return h.div
+      .class("lf-ui lf-margin-inline")
+      .attrs({
+        "data-lf-gen": "1",
+        role: "group",
+        "data-lf-margin-for": seat.widget,
+        "aria-label": seat.label,
+      })
+      .children(
+        drawn.map(({ offer, record }) => {
+          const id = controlId(record);
+          return contributedControl(h, {
+            surface: "inline",
+            offer,
+            record,
+            receipt: record.workflowReceipt ?? null,
+            id,
+            attrs: { id: controlDomId(key, record) },
+            related: (entry) =>
+              shown.has(controlId(entry)) ? controlDomId(key, entry) : null,
+            ref: ControlRef.at(id),
+            pressed: Message.Pressed({ id }),
+          });
+        }),
+      );
+  },
+});

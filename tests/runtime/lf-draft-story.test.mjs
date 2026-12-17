@@ -9,6 +9,7 @@ import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import {
+  ClearSaved,
   Draft,
   DraftName,
   FocusDraft,
@@ -28,6 +29,7 @@ const rest = {
   held: null,
   submitted: null,
   failed: false,
+  confirming: false,
   typing: false,
   pointed: false,
   hovering: false,
@@ -76,8 +78,9 @@ const save = (/** @type {any} */ s) =>
       attempt: "a1",
       focused: true,
     })
+    .keepPending(ClearSaved)
     .keepPending(RecordAction)
-    .expectExact(FocusDraft.make(), saving)
+    .expectExact(FocusDraft.make(), ClearSaved.make(), saving)
     .resolve(FocusDraft, Component.noop);
 
 test("a press opens the editor on the words the draft store holds, else the saved ones", () =>
@@ -185,8 +188,10 @@ test("the modifier held over the prose arms Edit, and leaving the prose disarms 
 test("a save records the edit under the draft and holds its words until Leaf answers", () =>
   story((s) => {
     save(s);
-    assert.deepEqual(s.model, { ...rest, submitted: "New words" });
+    assert.deepEqual(s.model, { ...rest, submitted: "New words", confirming: true });
     s.resolve(RecordAction, "admitted");
+    assert.deepEqual(s.model, { ...rest, confirming: true });
+    s.resolve(ClearSaved, { _tag: "ClearedSaved" });
     assert.deepEqual(s.model, rest);
   }));
 
@@ -196,10 +201,13 @@ test("a press that would open the editor while a save travels says to wait", () 
     s.send({ _tag: "AskedToOpen", at: null, arrive: true, kept: null });
     assert.equal(s.model.editing, false);
     const [{ command }] = s.pending.filter(
-      (/** @type {any} */ { command }) => command.name !== "leaf/RecordAction",
+      (/** @type {any} */ { command }) =>
+        command.name !== "leaf/RecordAction" && command.name !== "ClearDraftSaved",
     );
     assert.equal(command.name, "SayWaitForDraftSave");
-    s.resolve(command, Component.noop).resolve(RecordAction, "admitted");
+    s.resolve(command, Component.noop)
+      .resolve(RecordAction, "admitted")
+      .resolve(ClearSaved, { _tag: "ClearedSaved" });
   }));
 
 test("a refused save shows Retry on the reopened editor until the user types", () =>
@@ -217,13 +225,37 @@ test("a refused save shows Retry on the reopened editor until the user types", (
     });
     type(s, "New words.");
     assert.equal(s.model.failed, false);
-    s.resolve(RestTyping, { _tag: "RestedTyping" });
+    s.resolve(RestTyping, { _tag: "RestedTyping" }).resolve(ClearSaved, {
+      _tag: "ClearedSaved",
+    });
   }));
 
 test("a save whose words another tab sent or discarded first leaves nothing to retry", () =>
   story((s) => {
     save(s).resolve(RecordAction, "unrecorded");
+    assert.deepEqual(s.model, { ...rest, confirming: true });
+    s.resolve(ClearSaved, { _tag: "ClearedSaved" });
     assert.deepEqual(s.model, rest);
+  }));
+
+test("the saved confirmation clears on reopen, refusal, or timer and skips unchanged closes", () =>
+  story((s) => {
+    open(s).send({ _tag: "ClosedEditor", focused: false, fold: null });
+    assert.equal(s.model.confirming, false);
+    assert.equal(s.pending.length, 0);
+
+    save(s).resolve(RecordAction, "admitted");
+    assert.equal(s.model.confirming, true);
+    open(s);
+    assert.equal(s.model.confirming, false);
+    s.resolve(ClearSaved, { _tag: "ClearedSaved" });
+    assert.equal(s.model.confirming, false);
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null });
+
+    save(s).resolve(RecordAction, "refused");
+    assert.equal(s.model.confirming, false);
+    assert.equal(s.model.failed, true);
+    s.resolve(ClearSaved, { _tag: "ClearedSaved" });
   }));
 
 test("closing the editor gives the toolbar back at rest", () =>

@@ -74,7 +74,7 @@ export function addressableWord(addressable                                     
 }
 
 /** The word for the kind of element `tag` names, from the tag alone, as for an element
- * no version the page shows holds: a widget's tag without its `lf-` prefix, else the
+ * no revision the page shows holds: a widget's tag without its `lf-` prefix, else the
  * word for the HTML element, else the tag. */
 export const tagWord = (tag        ) => widgetWord(tag) || (HTML_WORDS[tag] ?? tag);
 

@@ -17,7 +17,7 @@ from render_harness import (
 )
 
 from leaf.base import server as server_model
-from leaf.source.render_checks import HANDOVER_DEADLINE_MS
+from leaf.source.render_probes import HANDOVER_DEADLINE_MS
 
 from ..journeys.test_render_export import (  # noqa: F401
     preview_slot_fixture,

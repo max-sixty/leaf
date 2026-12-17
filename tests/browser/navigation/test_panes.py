@@ -35,7 +35,7 @@ from browser.navigation import (
 )
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import ring_faults, rings_drawn
 

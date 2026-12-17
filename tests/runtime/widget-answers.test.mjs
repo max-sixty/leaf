@@ -235,7 +235,7 @@ test("a gesture carries the word its widget says of the state the gesture leaves
       /** @type {string} */ action,
       /** @type {object} */ detail,
       /** @type {string} */ attempt,
-    ) => send({ kind: "action", widget, action, detail, revision: 1, attempt });
+    ) => send({ kind: "action", widget, verb: action, detail, revision: 1, attempt });
     // A pick answers a single choice, which the markup's pick never did, and emptying
     // it asks again.
     assert.equal(act("one", "choose", { value: ["b"] }, "p1")?.event.answered, true);
@@ -277,7 +277,7 @@ test("an answered that throws is the widget's failure, and leaves its question o
       {
         kind: "action",
         widget: "says",
-        action: "pick",
+        verb: "pick",
         detail: { pick: "y" },
         revision: 1,
         attempt: "failing-pick",

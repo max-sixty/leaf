@@ -21,7 +21,7 @@ from browser.threads import (
 )
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed

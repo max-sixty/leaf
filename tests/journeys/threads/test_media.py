@@ -18,7 +18,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

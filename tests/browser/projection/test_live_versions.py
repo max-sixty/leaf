@@ -41,8 +41,8 @@ from render_harness import (
 
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -499,7 +499,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
         # The refusal reloads, and the page that comes back is on the layer it was told
         # about, holding the revision it could not be given in place.
         expect(page).to_have_title(
-            "Beat second", timeout=render_checks_model.HANDOVER_DEADLINE_MS
+            "Beat second", timeout=render_probes_model.HANDOVER_DEADLINE_MS
         )
         wait_until_ready(page)
         problems = take_browser_errors(page)

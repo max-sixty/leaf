@@ -35,7 +35,7 @@ def test_exact_thread_history_and_wait_share_indirect_resolution_events(
             "author": "user",
             "revision": 1,
             "widget": "sug-refill",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "reject"},
             "answered": True,
         },
@@ -61,7 +61,7 @@ def test_exact_thread_history_and_wait_share_indirect_resolution_events(
     restated = append_carried_log_record(
         page_dir,
         {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": 2,
             "revision": 2,

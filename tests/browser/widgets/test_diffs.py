@@ -48,10 +48,10 @@ from browser.widgets import (
     walks_said,
 )
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.readings import undeclared_attributes
+from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import patch_manifest
 

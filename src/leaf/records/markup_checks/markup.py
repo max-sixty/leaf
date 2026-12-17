@@ -103,7 +103,7 @@ def markup_advice(parser) -> list[Finding]:
 def id_errors(parser) -> list[Finding]:
     """What a parsed markup's own names must not do: repeat, hold whitespace, or trespass
     on the runtime's own namespace — its ids, and its markers. One reader, because every
-    gate that decides this is asking the same thing of the same parser: a version, a
+    gate that decides this is asking the same thing of the same parser: a revision, a
     catalog example, which is markup an author writes from, and a message's widget
     markup, since page ids and a reply's are one universe. Written twice, the second
     gate is the one that goes on not asking whatever the first one learns to."""
@@ -130,7 +130,7 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
     a single target. An enclosing id serves unless it names an entire section
     or several blocks share it. Only count the innermost targets, so a figure
     holding an image needs one id and a table of images needs one per image.
-    Markup tells us which element the gesture names, not how tightly its box
+    Markup tells us which element a comment names, not how tightly its box
     fits the subject.
     """
     blocks = [block for block in parser.authoring.bare_blocks if not block["holds"]]
@@ -234,18 +234,18 @@ def authored_allocation_errors(parser: SourceDocument) -> list[Finding]:
 def fragment_style_errors(parser: SourceDocument) -> list[Finding]:
     """A message may not dress the document it is put into.
 
-    A version's <style> is the page's own, and the gates a version answers to read
+    A revision's <style> is the page's own, and the gates a revision answers to read
     it as such — its syntax and the column it may not overflow. A fragment has no
     page of its own: the runtime parses an agent's reply markup into a template and
     moves those nodes into the message body, where a <style> among them becomes a
     document stylesheet like any other. `<style>main h1 { color: red !important
-    }</style>` in a reply would repaint the version's own heading, past every gate
-    the same rule in a version answers to.
+    }</style>` in a reply would repaint the revision's own heading, past every gate
+    the same rule in a revision answers to.
 
     Nothing is lost by refusing them. The layer already dresses a widget an agent
     sends — that is what an element declaration and its theme rules are for — and a rule
     of a message's own has nowhere honest to sit, because the message is not the
-    page and its markup stands in the log, where no version can revise it."""
+    page and its markup stands in the log, where no revision can rewrite it."""
     errors = []
     if any(sheet["css"].strip() for sheet in parser.authoring.style_blocks):
         errors.append(Finding("message-style", "<style>"))

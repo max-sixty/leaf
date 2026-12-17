@@ -42,7 +42,7 @@ export const standInsFor = (element: Element, key: string) => {
 
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a
-// widget inside a reply — markup the log carries, and no version — is exactly
+// widget inside a reply — markup the log carries, and no revision — is exactly
 // what that container holds, and the reading position is a place in the page rather than
 // in the panel over it. `.lf-ui` reaches those elements and a widget's own controls out
 // on the page besides, which would make the look stand in for the place.
@@ -78,7 +78,7 @@ export const inChrome = (node: Node | null) =>
 // Neither marker touches data-lf-offer. That attribute is what `offer` made: this is a
 // control a widget injected, true for the mark's whole life however it is worded, and
 // four passes ask it (print, the drag guard `reachedForWords` in dom/widget-elements.js,
-// the render gate, and the theme's one pressable rule, which reads the value to tell a
+// the render check, and the theme's one pressable rule, which reads the value to tell a
 // press from the rest of what a widget builds). Clearing it with the label's kind would make "paper drops this" the
 // meaning and leave the others unable to see a control — a drag across a picked card's
 // mark would be a press again, and only lf-options' own guard on the card would stand
@@ -178,7 +178,7 @@ export const ADDRESS = "data-lf-address";
 // words, is a document of its own (`authoredScope`) standing
 // inside the chrome that draws the message, so the body frames a reading there as a
 // widget does, and the words read as their writer's: a heading in a reply names what
-// follows it there. The version diff compares versions' sources (features/version.js,
+// follows it there. The version diff compares revisions' sources (features/version.js,
 // `paintedSource`) and reads no message: reading every block on the live page, a
 // conversation's paragraphs among them, it would take a reader's comments for the page's
 // words.

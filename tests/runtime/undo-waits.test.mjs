@@ -15,7 +15,7 @@ const spec = { unit: "widget" };
 const action = (attempt, extra = {}) => ({
   kind: "action",
   widget: "choice",
-  action: "decide",
+  verb: "decide",
   detail: {},
   revision: 1,
   attempt,
@@ -47,7 +47,7 @@ const reading = (events) =>
                 value: "decide",
                 restated: [],
                 rank: null,
-                stands: true,
+                in_force: true,
               })),
               actions: events.map((event) => event.id),
               desired: events.slice(-1).map((event) => event.id),

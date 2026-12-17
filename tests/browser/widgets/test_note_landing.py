@@ -6,7 +6,7 @@ nested bounded reading region."""
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page, resized, scroll_settled
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 LONG_SIGNATURE = (
     "def reconcile_order_settlement_batch("

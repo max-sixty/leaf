@@ -62,9 +62,9 @@ from leaf.base.schema import (
     DATA_DIR,
     DRAFTS_FILE,
     FILE_BINDINGS_FILE,
-    INTERACTIONS_ARCHIVE_DIR,
-    INTERACTIONS_FILE,
     MEDIA_DIR,
+    OBSERVATIONS_ARCHIVE_DIR,
+    OBSERVATIONS_FILE,
     SESSION_FILES,
 )
 from leaf.base.state import record_name
@@ -99,7 +99,7 @@ RETRY_CAP = 60.0
 # process declarations, leases, browser observations and diagnostics, and the drafts
 # store, which is saved on its own (`Publications.hold_drafts`).
 UNRECORDED = frozenset(
-    {*SESSION_FILES, INTERACTIONS_FILE, INTERACTIONS_ARCHIVE_DIR, DRAFTS_FILE}
+    {*SESSION_FILES, OBSERVATIONS_FILE, OBSERVATIONS_ARCHIVE_DIR, DRAFTS_FILE}
 )
 
 

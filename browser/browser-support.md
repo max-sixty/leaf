@@ -629,7 +629,7 @@ opaque frame 300 px below the window ran 600 animation frames in 5 s, where Chro
 its frame shows, except that a block's page counts until it arrives or a deadline
 passes, since its arrival sets the frame's height (`browser/runtime/host/sample.ts`), and
 `page check --render` scrolls each frame still waiting into view, or waits for the page
-of one no scroll can show (`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
+of one no scroll can show (`src/leaf/source/render_probes.py`, `start_near_work`). A sample the reader saw as it started
 holds the page's presentation, or the jump that showed it, only while they still see
 its frame (`browser/runtime/host/sample.ts`). Recheck with
 `tests/journeys/startup/test_hosting.py`,
@@ -669,7 +669,7 @@ or grid box's items. Once Firefox ships it, weigh it against the rules, the edge
 `--lf-holds-edge`, rechecking
 `test_block_margins_follow_density_frames_and_the_column_on_one_page` and
 `test_a_row_at_a_frame_edge_holds_the_trim_by_declaring_it` in
-`tests/browser/test_render_gate.py`.
+`tests/browser/test_render_check.py`.
 
 ### A pane's body sized by `stretch` in Firefox
 

@@ -21,9 +21,9 @@ from render_harness import (
     wait_until_ready,
 )
 
-from browser.test_render_gate import AIM_BOXES, aim_selectors
+from browser.test_render_check import AIM_BOXES, aim_selectors
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_checks import SERVED_TIMEOUT_MS
+from leaf.source.render_probes import SERVED_TIMEOUT_MS
 
 
 def test_file_editor_page_navigation_preserves_the_caret_position(

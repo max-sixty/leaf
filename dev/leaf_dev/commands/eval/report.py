@@ -54,8 +54,8 @@ from leaf.records.authored_checks.source import check_source
 from leaf.log.event_log import read_events
 from leaf.pages.exporting import cmd_export
 from leaf.base.files import stamped_version
-from leaf.records.publishing import cmd_stamp
-from leaf.records.revision_publication import planned_activation
+from leaf.records.stamping import cmd_stamp
+from leaf.records.revision_activation import planned_activation
 page, target = map(Path, sys.argv[1:])
 events = read_events(page)
 checked = check_source(page, events)

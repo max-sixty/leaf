@@ -24,7 +24,7 @@ from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
-from leaf.log.interaction_log import append_interactions
+from leaf.log.observation_log import append_observations
 from leaf.records.transaction import PageTransaction
 
 
@@ -56,7 +56,7 @@ def exit_serving(
         record["detail"] = detail
     with contextlib.suppress(Exception):
         if initialized(page_dir):
-            append_interactions(page_dir, [record], wait=False)
+            append_observations(page_dir, [record], wait=False)
     if (app_server := sys.modules.get("leaf.agents.app_server")) is not None:
         app_server.stop_private_app_servers()
     os._exit(status)
@@ -89,7 +89,7 @@ def note_server_fault(
     }
     try:
         if initialized(page_dir):
-            append_interactions(page_dir, [record], wait=False)
+            append_observations(page_dir, [record], wait=False)
     except OSError:
         return last
     return detail

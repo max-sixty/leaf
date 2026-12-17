@@ -168,7 +168,7 @@ function pushWidgetState(updates) {
     const event = {
       kind: "action",
       widget: id,
-      action: "decide",
+      verb: "decide",
       detail: { value, outcome: value },
       revision: 1,
       attempt: `effect-widget-${seq}`,
@@ -201,7 +201,7 @@ function pushWidgetState(updates) {
                   value,
                   restated: [],
                   rank: null,
-                  stands: latestByWidget.get(widget) === event.id,
+                  in_force: latestByWidget.get(widget) === event.id,
                 })),
                 actions: events.map((event) => event.id),
                 desired,
@@ -4939,7 +4939,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
 
 test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
   const { replayStates, replayDrawn, relativeReplays } =
-    await import("../../src/leaf/source/render-checks/replay.js");
+    await import("../../src/leaf/source/render-probes/replay.js");
   // Draws its state anew each time it is handed one, holding the page meanwhile.
   /** @type {PromiseWithResolvers<void>[]} */
   const drawings = [];

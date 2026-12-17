@@ -208,7 +208,7 @@ const inProgressAtom = selectPart(
  * obligations, the to-dos among them; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
  * calls its agent; and the comparison's changes, the version they are against, the one
- * whose card stands open and the stamp of the version shown, which a change's row says
+ * whose card stands open and the stamp of the revision shown, which a change's row says
  * (features/version.js, `Comparing`). */
 export const inventoryReading = (get          ) => {
   const threads = get(threadStateAtom);
@@ -284,7 +284,7 @@ export function createAnnotationInventory({
     const host = shadowHost(target.getRootNode());
     // IDs and sibling paths are scoped to a shadow root. Prefix them with the host's
     // own stable path so two instances of the same shadow template stay distinct,
-    // while a live-version replacement at the same authored coordinate can still
+    // while a live-revision replacement at the same authored coordinate can still
     // retain its marker and preview focus.
     const prefix = host ? `${targetPath(host)}/shadow/` : "";
     if (target.id) return `${prefix}id:${target.id}`;
@@ -765,11 +765,11 @@ export function createAnnotationInventory({
       if (!target) continue;
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
-      const account = [kindOf(target), humanized(entry.e.action), labelOf(target)]
+      const account = [kindOf(target), humanized(entry.e.verb), labelOf(target)]
         .filter(Boolean)
         .join(" · ");
       const accountInline = joinInline(
-        [kindOf(target), humanized(entry.e.action), labelInlineOf(target)],
+        [kindOf(target), humanized(entry.e.verb), labelInlineOf(target)],
         " · ",
       );
       const face = agentWorkflowFace(reading, receipt);
@@ -853,7 +853,7 @@ export function createAnnotationInventory({
         ],
         // A disclosure has to say what it holds, or its one word reports a fact and
         // promises nothing. The margin entry's quieter line carries what the change did,
-        // and the Page Map row the versions its card compares; a change the comparison
+        // and the Page Map row the revisions its card compares; a change the comparison
         // holds nothing for has neither, so no margin entry offers a press it has not
         // got.
         // The entry's relation says whether the card stands open, so opening it changes

@@ -1002,7 +1002,7 @@ function hastText(nodes: readonly HastContent[]): string {
   return text;
 }
 
-// Keep Shiki styles intact; `data-lf-syn` lets the render gate inspect themed glyphs.
+// Keep Shiki styles intact; `data-lf-syn` lets the render check inspect themed glyphs.
 function markSyntax(nodes: readonly HastContent[], foreground: string): void {
   for (const node of nodes) {
     if (node.type !== "element") continue;

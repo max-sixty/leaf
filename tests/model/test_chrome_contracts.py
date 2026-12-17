@@ -14,7 +14,7 @@ from render_harness import (
 )
 
 from leaf.base.findings import Finding
-from leaf.source.render_checks import SERVED_TIMEOUT_MS
+from leaf.source.render_probes import SERVED_TIMEOUT_MS
 
 
 def said(text):

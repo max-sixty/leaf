@@ -71,7 +71,7 @@
  * with no cap would keep a page with a chart in a sample below the window arriving for
  * as long as it stays open; a check that reads every document brings each
  * `data-lf-unseen` frame into view instead, or waits for the document of one no scroll
- * can show (render_checks.py, `start_near_work`), so once it has asked, the wait for a
+ * can show (render_probes.py, `start_near_work`), so once it has asked, the wait for a
  * block's height would only delay it.
  * A reload's document counts once it connects;
  * the parent cannot tell its departure from one to a page outside Leaf, whose load can
@@ -109,7 +109,7 @@ import type { DocumentEntry } from "../base/document-context.js";
 import type { Traffic } from "../transport/traffic.js";
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
-import { LayerClient, RequestError } from "../transport/layer-client.js";
+import { ServerClient, RequestError } from "../transport/server-client.js";
 import { drawnDescriptor } from "../records/widget-descriptors.js";
 import {
   frameView,
@@ -149,7 +149,7 @@ import type {
   SampleResult,
   SampleRuntimeService,
 } from "../base/sample-protocol.js";
-import type { ServedSampleAnswer } from "../../types/contract.js";
+import type { ServedSampleResponse } from "../../types/contract.js";
 type SampleRecordDetail = {
   reloading?: boolean;
   operation?: "release";
@@ -229,7 +229,7 @@ export class SampleRuntime extends Context.Service<
     SampleRuntime,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const layerClient = yield* LayerClient;
+      const serverClient = yield* ServerClient;
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = Semaphore.makeUnsafe(MAX_LOADING_SAMPLES);
       const runFork = yield* FiberSet.makeRuntime();
@@ -289,7 +289,7 @@ export class SampleRuntime extends Context.Service<
         body: object,
         headers: Record<string, string> = {},
       ) =>
-        layerClient.requestJson<T>(
+        serverClient.requestJson<T>(
           String(url),
           {
             method: "POST",
@@ -859,7 +859,7 @@ export class SampleRuntime extends Context.Service<
           const loading = loadWithinLimit(async (release) => {
             if (isDestroyed()) throw new DOMException("sample destroyed", "AbortError");
             record("allocating", {}, alloc);
-            const { url, page } = await request<ServedSampleAnswer>(
+            const { url, page } = await request<ServedSampleResponse>(
               config.pageUrl("api/samples"),
               { template, source, message },
               revision ? { "Leaf-View-Revision": String(revision) } : {},
@@ -952,7 +952,7 @@ export class SampleRuntime extends Context.Service<
         // A check that asks this page for all the work it holds until the reader comes near
         // (readings/presentation.js, `startNearWork`) asks each upgraded child document the same, once,
         // and counts the child as arriving until it has started that work. The check waits
-        // for each document itself (render_checks.py, `start_near_work`).
+        // for each document itself (render_probes.py, `start_near_work`).
         function nearWork() {
           const doc = active?.doc;
           if (!near.asked() || doc?.kind !== "ready" || doc.askedNear) return;
@@ -1070,7 +1070,7 @@ export function ensureSampleRuntime(
             | DocumentConfig
             | HttpClient.HttpClient
             | InteractionLog
-            | LayerClient
+            | ServerClient
             | Traffic
           >,
         ),

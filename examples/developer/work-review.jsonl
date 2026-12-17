@@ -1,4 +1,4 @@
-{"kind":"action","author":"user","revision":1,"widget":"wr-metric","action":"choose","detail":{"value":["wr-p95"]},"answered":true,"id":"wr-chose-metric"}
+{"kind":"action","author":"user","revision":1,"widget":"wr-metric","verb":"choose","detail":{"value":["wr-p95"]},"answered":true,"id":"wr-chose-metric"}
 {"kind":"task_status","author":"agent","agent":"Codex","id":"wr-set-metric","item":"wr-chose-metric","state":"done","detail":"Set the pilot dashboard to the 95th percentile."}
 {"kind":"todo","author":"agent","agent":"Codex","id":"wr-replay","subject":{"kind":"element","id":"wr-speed"},"title":"Replay last week’s searches"}
 {"kind":"todo","author":"agent","agent":"Codex","id":"wr-access","subject":{"kind":"widget","id":"wr-release"},"title":"Check access after a member leaves","gates":["widget:wr-release"]}

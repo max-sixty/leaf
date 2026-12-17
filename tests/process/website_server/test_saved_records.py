@@ -23,8 +23,8 @@ from interact_support import (
     STATED_TIMEOUT,
     append_command,
     fresh_imports,
-    publish,
     running_http_server,
+    stamp_version,
 )
 
 from leaf.base.files import revision_path
@@ -232,7 +232,7 @@ def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
     activation = website_server.activate_source(page_dir)
     assert activation.error is None
     revision = activation.revision
-    assert not any(event["kind"] == "note" for event in read_events(page_dir))
+    assert not any(event["kind"] == "version" for event in read_events(page_dir))
     assert revision is not None
     marker = revision_path(page_dir, revision)
     os.utime(marker, (1_700_000_000, 1_700_000_000))
@@ -389,7 +389,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     container or duplicating them in durable storage."""
     from leaf_website.storage import restore
 
-    publish(page_dir)
+    stamp_version(page_dir)
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)
@@ -452,7 +452,7 @@ def test_a_draft_write_is_answered_only_once_the_page_store_holds_it(
     answer named."""
     from leaf_website.storage import restore
 
-    publish(page_dir)
+    stamp_version(page_dir)
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)
@@ -496,7 +496,7 @@ def a_hosted_file_editor(page_dir, tmp_path, monkeypatch):
     notes.parent.mkdir()
     notes.write_text("Published words.\n")
     bind_file(page_dir, "notes", notes)
-    publish(page_dir)
+    stamp_version(page_dir)
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)
@@ -578,7 +578,7 @@ def test_a_drafts_save_answered_too_late_is_the_store_the_next_write_runs_on(
     it, so it is answered as any write is, and the page store keeps both writes."""
     from leaf_website.storage import PageStoreRefused, restore
 
-    publish(page_dir)
+    stamp_version(page_dir)
     site = tmp_path / "site"
     private = site / "page"
     shutil.copytree(page_dir, private)

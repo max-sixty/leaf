@@ -6,7 +6,7 @@ updates, lifetimes, and resuming a page.
 
 ## Exported files
 
-When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Publish
+When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check
 and review" in `SKILL.md`), then run `leaf page export <page> -o <file>` (see `--help`
 for `--version` and `--draft`). Hand back the `file://` URL without starting a server
 or waiting; write the file where the project keeps user files. Exporting a live page
@@ -20,7 +20,7 @@ recording new Leaf choices, updates, and Undo still require a served page (thoug
 active agent).
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
-source — no threads, attachments, to-dos, plan, or changelogs. Everything written into
+source — no threads, attachments, to-dos, plan, or version notes. Everything written into
 the page markup or its bound data stays, so keep private context out of a page meant to
 be shared.
 

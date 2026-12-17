@@ -40,7 +40,7 @@ from browser.navigation import expect_walk_position
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import open_on_me as open_on_me_by_pointer
 from leaf_dev.browser import panel_tab
 from leaf_dev.example_data import named_source
@@ -213,7 +213,7 @@ Adds --dry-run to every mutating command.
                 "kind": "action",
                 "revision": 1,
                 "widget": widget,
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 "answered": answered,
             },
@@ -1304,7 +1304,7 @@ def test_a_choice_asked_in_a_thread_answers_on_its_card(browser, serve):
     with sending(page, "the pick"):
         page.keyboard.press("1")
     event = events_model.read_events(serve.page_dir)[-1]
-    assert (event["kind"], event["widget"], event["action"]) == (
+    assert (event["kind"], event["widget"], event["verb"]) == (
         "action",
         "ship",
         "choose",

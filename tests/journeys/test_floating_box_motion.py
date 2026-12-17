@@ -36,7 +36,7 @@ from render_harness import (
     write,
 )
 
-from leaf.source.render_checks import rendered, wait_for_probe
+from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import choose_threads_in_panel, text_field
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 

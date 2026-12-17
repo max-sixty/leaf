@@ -3,7 +3,7 @@ boundary, and a record of this Leaf's shape whose pages are gone retires."""
 
 from copy import deepcopy
 
-from interact_support import append_carried_log_record, published
+from interact_support import append_carried_log_record, stamped
 
 from leaf.agents import codex as codex_model
 from leaf.agents.delivery import batch_data, freeze_delivery
@@ -14,7 +14,7 @@ from leaf.records.transaction import PageTransaction
 def test_live_and_archived_readers_ignore_other_shapes_and_unknown_states(
     tmp_path, page_dir
 ):
-    page = published(page_dir)
+    page = stamped(page_dir)
     event = append_carried_log_record(
         page,
         {

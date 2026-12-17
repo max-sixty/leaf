@@ -16,7 +16,7 @@ from render_harness import (
     told,
 )
 
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.rings import rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed

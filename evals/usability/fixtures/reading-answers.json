@@ -37,7 +37,7 @@
       "kind": "action",
       "revision": 1,
       "widget": "cutover-mode",
-      "action": "choose",
+      "verb": "choose",
       "detail": {
         "value": ["mode-shard"]
       },
@@ -47,7 +47,7 @@
       "kind": "action",
       "revision": 1,
       "widget": "cutover-mode",
-      "action": "choose",
+      "verb": "choose",
       "detail": {
         "value": ["mode-dual"]
       },

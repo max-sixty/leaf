@@ -28,10 +28,10 @@ import {
 } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
 import {
-  LayerClient,
+  ServerClient,
 
 
-} from "../transport/layer-client.js";
+} from "../transport/server-client.js";
 import { afterOwedFrame } from "../base/rendering.js";
 import { Traffic,                     } from "../transport/traffic.js";
 import { holdUserPlace } from "../readings/user-place.js";
@@ -92,7 +92,7 @@ function buildStateApplication({
   serverClock,
   notifications,
   traffic,
-  layerClient,
+  serverClient,
   runPromise,
 }
 
@@ -149,7 +149,7 @@ function buildStateApplication({
   }
 
   async function applyState(state                ) {
-    if (!layerClient.sameLayer(state.layer.generation)) return;
+    if (!serverClient.sameLayer(state.layer.generation)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
     const notifyChangedData = () => (dataChanged ? runPromise(deliverData) : undefined);
@@ -244,7 +244,7 @@ function buildStateApplication({
         return;
       }
       authoredChanges.commit();
-      serverClock.observeServerNow(state.now, layerClient.reportCarried);
+      serverClock.observeServerNow(state.now, serverClient.reportCarried);
       stateApplying.set(true);
       holdsPasses = true;
       try {
@@ -306,7 +306,7 @@ function buildStateApplication({
           });
         }
       } catch (error) {
-        layerClient.reportCarried(error, `State presentation failed`);
+        serverClient.reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
         holdsPasses = false;
@@ -334,7 +334,7 @@ export class StateApplication extends Context.Service
         const serverClock = yield* ServerClock;
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
-        const layerClient = yield* LayerClient;
+        const serverClient = yield* ServerClient;
         const runPromise =
           yield* FiberSet.makeRuntimePromise                           ();
         return buildStateApplication({
@@ -342,7 +342,7 @@ export class StateApplication extends Context.Service
           serverClock,
           notifications,
           traffic,
-          layerClient,
+          serverClient,
           runPromise,
         });
       }),

@@ -134,13 +134,13 @@ def test_recorded_effect_payloads_are_validated_at_admission(page_dir):
             "author": "user",
             "revision": 1,
             "widget": widget,
-            "action": action,
+            "verb": action,
             **word,
         }
         admitted = event_contracts_model.admitted_event(
             page, [], {**command, "detail": valid}
         )
-        for required in ("widget", "action", "detail", "revision"):
+        for required in ("widget", "verb", "detail", "revision"):
             malformed = {**command, "detail": valid}
             del malformed[required]
             with pytest.raises(events_model.EventRefused) as refused:
@@ -182,7 +182,7 @@ def test_attribute_records_admit_only_sets_of_owned_members(page_dir, writer):
             "author": "user",
             "revision": 1,
             "widget": "owned",
-            "action": "add",
+            "verb": "add",
             "detail": {"option": "generated", "text": "Another route"},
             # Where the group asks, it says each gesture leaves it open until Done.
             **({"answered": False} if writer == "user" else {}),
@@ -194,7 +194,7 @@ def test_attribute_records_admit_only_sets_of_owned_members(page_dir, writer):
         "author": writer,
         "revision": 1,
         "widget": "owned",
-        "action": "choose",
+        "verb": "choose",
         # A user's pick on a multiple choice leaves it open until Done.
         **({"answered": False} if writer == "user" else {}),
     }
@@ -230,7 +230,7 @@ def test_scalar_record_admission_inherits_the_destination_schema(page_dir):
         "author": "user",
         "revision": 1,
         "widget": "local",
-        "action": "first",
+        "verb": "first",
     }
     admitted = event_contracts_model.admitted_event(
         page, [], {**command, "detail": {"value": "next"}}
@@ -314,7 +314,7 @@ def test_report_text_is_required_only_when_declared(page_dir):
         "author": "agent",
         "revision": 1,
         "widget": "agent",
-        "action": "state",
+        "verb": "state",
     }
     detail = {"value": "waiting", "text": "Ready for review."}
     admitted = event_contracts_model.admitted_event(
@@ -459,7 +459,7 @@ def test_a_widget_orders_its_own_members():
     move = {
         "kind": "action",
         "widget": "list",
-        "action": "move",
+        "verb": "move",
         "detail": {"unit": "a", "value": "list", "rank": "3"},
     }
     served = model.served_reading(
@@ -467,7 +467,7 @@ def test_a_widget_orders_its_own_members():
     )
     events = served["events"]
 
-    assert [row["gesture"] for row in served["browser"]["history"]] == [
+    assert [row["action"] for row in served["browser"]["history"]] == [
         {"form": "move", "unit": "A"}
     ]
     assert folded_positions(
@@ -537,7 +537,7 @@ def test_a_container_belongs_to_the_nearest_widget_recording_positions():
                 "author": "user",
                 "revision": 1,
                 "widget": "board",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card", "value": "far", "rank": "1"},
             },
         )
@@ -672,19 +672,19 @@ def test_member_records_compose_without_claiming_each_others_state(tmp_path):
         {
             "kind": "action",
             "widget": "one",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["card"]},
         },
         {
             "kind": "action",
             "widget": "card",
-            "action": "phase",
+            "verb": "phase",
             "detail": {"value": "running"},
         },
         {
             "kind": "action",
             "widget": "outer",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card", "value": "two", "rank": "1"},
         },
     ]
@@ -729,7 +729,7 @@ def test_member_records_compose_without_claiming_each_others_state(tmp_path):
                 {
                     "kind": "action",
                     "widget": "one",
-                    "action": "choose",
+                    "verb": "choose",
                     "detail": {"value": ["card"]},
                 },
             ]
@@ -753,7 +753,7 @@ def test_nested_member_records_refuse_foreign_selection_and_position():
                     "author": "user",
                     "revision": 1,
                     "widget": widget,
-                    "action": action,
+                    "verb": action,
                     "detail": detail,
                 },
             )
@@ -801,7 +801,7 @@ def test_member_scalar_and_parent_selection_cannot_share_an_attribute():
                 {
                     "kind": "action",
                     "widget": "board",
-                    "action": "move",
+                    "verb": "move",
                     "detail": {"unit": "card", "value": "two", "rank": "1"},
                 }
             ],

@@ -36,7 +36,7 @@ def test_independent_packages_keep_their_actions_data_and_nested_styles(browser,
     expect(page.locator("#composition-review .review-result")).to_have_text(
         "Passed review"
     )
-    action = next(e for e in read_events(serve.page_dir) if e.get("action") == "review")
+    action = next(e for e in read_events(serve.page_dir) if e.get("verb") == "review")
     assert action["detail"] == {"outcome": "pass"}
     assert not action["meaning"]["state"].get("decides")
     expect(page.locator("#composition-details")).to_have_attribute("open", "")

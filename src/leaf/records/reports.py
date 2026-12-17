@@ -5,7 +5,7 @@ user is looking at, through the append door, which admits it as it admits a user
 action: the widget must be on that revision and the verb one of its agent-written
 `verbs`, with the fields that verb declares. The runtime paints the report
 live, marked provisional, until a stamped revision absorbs or overrules it by id
-(`publishing`), and the page's watcher wakes to fold it in. A report belongs to no
+(`stamping`), and the page's watcher wakes to fold it in. A report belongs to no
 thread.
 """
 
@@ -37,7 +37,7 @@ def cmd_report(page_dir: Path, widget: str, verb: str, fields: tuple) -> dict:
             "kind": "report",
             "author": "agent",
             "widget": widget,
-            "action": verb,
+            "verb": verb,
             "detail": detail,
             "revision": require_revision(page_dir),
         }

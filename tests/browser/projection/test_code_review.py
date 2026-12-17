@@ -36,7 +36,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import scroll_settled
 from leaf_dev.example_data import patch_manifest
 
@@ -89,7 +89,7 @@ def test_page_state_and_browser_share_the_decision_and_bound_sources(browser, se
     assert result.exit_code == 0, result.output
     inspection = json.loads(result.output)
     [decision] = [entry for entry in inspection["state"] if entry["widget"] == "change"]
-    assert (decision["action"], decision["detail"]) == ("decide", {"outcome": "accept"})
+    assert (decision["verb"], decision["detail"]) == ("decide", {"outcome": "accept"})
     for identity, source, value in (
         ("current", "instructions", "Current instructions.\n"),
         ("reviewed", "reviewed-instructions", "Reviewed instructions.\n"),

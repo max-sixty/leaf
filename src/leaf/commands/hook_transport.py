@@ -171,7 +171,7 @@ from leaf.base.sessions import (
     take_status_check,
 )
 from leaf.base.state import flocked
-from leaf.log.interaction_log import note_pages
+from leaf.log.observation_log import note_pages
 from leaf.records.transaction import PageTransaction, held_pages
 
 

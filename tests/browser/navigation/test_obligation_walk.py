@@ -44,7 +44,7 @@ from browser.navigation import expect_walk_position, walk_position
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW

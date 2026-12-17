@@ -173,7 +173,7 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
     # Diagnostic joins survive replacement/ending of the live claim and lifecycle.
     from leaf.commands.tasks import take_in_hand
     from leaf.log.event_log import read_events
-    from leaf.log.interaction_log import read_interactions
+    from leaf.log.observation_log import read_observations
 
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "input", "author": "user", "text": "why?"}
@@ -184,7 +184,7 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
         )
     context = next(
         row
-        for row in read_interactions(page_dir)
+        for row in read_observations(page_dir)
         if row.get("event", {}).get("id") == started["id"]
     )
     assert context["context"] == {
@@ -199,7 +199,7 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
     sessions_model.end_session("s1")
     assert presence_model.presence(page_dir, [])["session_cwd"] == str(work)
     assert presence_model.presence(page_dir, [])["session_alive"] is False
-    assert context in read_interactions(page_dir, types=("event",))
+    assert context in read_observations(page_dir, types=("event",))
 
 
 def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch):

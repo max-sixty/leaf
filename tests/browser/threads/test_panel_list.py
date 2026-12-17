@@ -22,7 +22,7 @@ from render_harness import (
 
 from browser.threads import claim_for_codex, open_panel_thread, thread_row
 from leaf.agents import thread as thread_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed

@@ -2,13 +2,13 @@
    Fetching neither changes page state nor retries a failed request. A widget asks
    through `FetchFromConnection` (effect-widget.js). */
 import { pageUrl, serverReachable } from "../state/context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 
 export async function fetchConnection(name        , path        ) {
   if (!serverReachable())
     throw new Error("HTTP connections are available in live pages.");
-  return getService(LayerClient).requestJson
+  return getService(ServerClient).requestJson
 
 
 

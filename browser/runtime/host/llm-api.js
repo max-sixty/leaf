@@ -3,7 +3,7 @@
    retried here: it may already have incurred a charge. A widget asks through
    `Generate` (effect-widget.js). */
 import { pageUrl, serverReachable } from "../state/context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 
 
@@ -13,7 +13,7 @@ export async function generate(request
 
  ) {
   if (!serverReachable()) throw new Error("LLM generation is available in live pages.");
-  return getService(LayerClient).requestJson
+  return getService(ServerClient).requestJson
 
 
 

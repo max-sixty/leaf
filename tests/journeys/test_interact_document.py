@@ -23,9 +23,9 @@ from interact_support import (
     found,
     fresh_process,
     page_packages,
-    publish,
     read_page_data,
     stamp,
+    stamp_version,
     state_json,
     suggest,
 )
@@ -167,7 +167,7 @@ def test_the_captured_executable_digest_separates_code_from_content(page_dir):
     (authored / "registry.json").write_text(json.dumps({"lf-options": declaration}))
     redeclared = activate()
 
-    # The generation is what a tab speaks to the server (`runtime/transport/layer-client.js`),
+    # The generation is what a tab speaks to the server (`runtime/transport/server-client.js`),
     # so a new selection's gives the document a new executable. The re-selection
     # activates the source itself.
     extra = page_dir.parent / "extra"
@@ -190,7 +190,7 @@ def test_a_version_that_leaves_the_moves_column_alone_needs_not_write_it(page_di
         (page_dir / "index.html").read_text().replace("<h2>Plan</h2>", "<h2>Plans</h2>")
     )
     assert check(page_dir).exit_code == 0, check(page_dir).output
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["a", "x", "b", "c"]
 
 
@@ -201,7 +201,7 @@ def test_a_version_that_writes_the_move_in_leaves_it_the_users(page_dir):
     move = _drop_x_between_a_and_b(page_dir)
     _write_board(page_dir, "naxbc")
     assert check(page_dir).exit_code == 0, check(page_dir).output
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
     append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
     assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
@@ -211,7 +211,7 @@ def test_a_later_version_can_reposition_a_card_without_retracting_its_move(page_
     """Authored placements may change while the original move remains logged."""
     _drop_x_between_a_and_b(page_dir)
     _write_board(page_dir, "naxbc")
-    publish(page_dir)
+    stamp_version(page_dir)
     _write_board(page_dir, "naxcb")
     assert check(page_dir).exit_code == 0, check(page_dir).output
     _write_board(page_dir, "nacxb")
@@ -230,7 +230,7 @@ def test_a_later_authored_reorder_is_allowed_with_a_move_in_force(page_dir):
     column alone would take a version that ignores the move as recording it. At the
     top, no card both versions list precedes it."""
     _write_board(page_dir, "abc")
-    publish(page_dir)
+    stamp_version(page_dir)
     _move(page_dir, "c", "c-todo", "0i")
     assert _todo_order(page_dir) == ["c", "a", "b"]
     _write_board(page_dir, "abcn")
@@ -376,7 +376,7 @@ def test_retiring_suggestion_markup_is_independent_of_its_answer(page_dir):
 def test_check_rejects_duplicate_ids(page_dir):
     result = check(page_dir)
     assert result.exit_code == 0, result.output
-    publish(page_dir)
+    stamp_version(page_dir)
     (page_dir / "index.html").write_text(
         PAGE.replace('id="backfill-first"', 'id="flag-first"')
     )
@@ -425,7 +425,7 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
     add_board()
     published = stamp(page_dir, "absorb")
     assert published.exit_code == 0, published.output
-    note = [e for e in events_model.read_events(page_dir) if e["kind"] == "note"][-1]
+    note = [e for e in events_model.read_events(page_dir) if e["kind"] == "version"][-1]
     assert note["settles"] == [report_id]
     ended = CliRunner().invoke(
         cli_model.cli, ["task", "status", str(page_dir), task["id"], "done"]
@@ -455,7 +455,7 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
     )
     republished = stamp(page_dir, "reissued old cut")
     assert republished.exit_code == 0, republished.output
-    note = [e for e in events_model.read_events(page_dir) if e["kind"] == "note"][-1]
+    note = [e for e in events_model.read_events(page_dir) if e["kind"] == "version"][-1]
     assert note["version"] == 3
     assert future_report in note.get("settles", [])
 
@@ -464,7 +464,7 @@ def test_absorption_is_by_id_never_inferred_from_markup(page_dir):
     """A report whose value the stamped markup already shows stays news until a
     stamp settles it by id, and editing its target does not change that."""
     _tasks_version(page_dir, "review")
-    publish(page_dir)
+    stamp_version(page_dir)
     assert _report(page_dir, "t-parser", "status", "value=review").exit_code == 0
     _tasks_version(page_dir, "done")
     result = check(page_dir)
@@ -621,7 +621,7 @@ def test_a_later_version_can_reuse_a_source(page_dir, clear):
     Captured old versions retain their own declaration and cannot accept new payloads.
     """
     declare_data_input(page_dir, "project-feed", {"type": "array"}, contract="rows")
-    publish(page_dir)
+    stamp_version(page_dir)
     page_data_model.cmd_data_set(page_dir, "project-feed", [])
     if clear:
         page_data_model.cmd_data_clear(page_dir, "project-feed")
@@ -652,7 +652,7 @@ def test_a_later_version_can_reuse_a_source(page_dir, clear):
     }
     historical = data_model.read_data(page_dir, old_registry)["sources"]["project-feed"]
     assert "error" in historical and "value" not in historical
-    publish(page_dir)
+    stamp_version(page_dir)
     assert (
         state_json(page_dir)["data_bindings"]["project-feed"]["contract"]
         == "other-rows"

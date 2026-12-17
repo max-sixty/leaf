@@ -16,7 +16,7 @@ test("Undo's key waits while a reading is presented and stands once it is", asyn
     id: "e1",
     seq: 1,
     widget: "choice",
-    action: "decide",
+    verb: "decide",
     detail: {},
     revision: 1,
   };

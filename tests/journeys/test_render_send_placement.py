@@ -57,7 +57,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 

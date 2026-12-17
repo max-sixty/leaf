@@ -21,7 +21,7 @@ from render_harness import (
 
 from browser.startup import HELD_KEYS_PAGE, _hold_startup
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -164,7 +164,7 @@ def test_a_failed_first_read_stays_unpresented_across_the_retry_clock(browser, s
     rendered(page)
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("^Couldn't show the latest — reload")
+        "placeholder", re.compile("^Latest changes not shown — reload")
     )
     assert (
         page.evaluate(

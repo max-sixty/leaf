@@ -3,7 +3,7 @@
  * throw while read, converted to text, or inspected through native operations.
  * Error events keep native Error identity and never invent a failure stack.
  */
-const UNREADABLE = "Could not read the error";
+const UNREADABLE = "Unreadable error";
 
 function readException   (read         , unreadable   )    {
   try {

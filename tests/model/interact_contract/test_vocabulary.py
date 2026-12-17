@@ -17,8 +17,8 @@ from interact_support import (
     leaf,
     model_layer,
     page_packages,
-    publish,
     registry_refusal,
+    stamp_version,
     styled,
 )
 
@@ -445,7 +445,7 @@ def test_late_gesture_wakes_for_the_active_vocabulary(
                 '<lf-pick id="choice" value="author">Pick</lf-pick></lf-group>',
             )
         )
-        publish(page_dir)
+        stamp_version(page_dir)
 
     publish_choice(not active_attention)
     original = files_model.latest_revision(page_dir)
@@ -465,7 +465,7 @@ def test_late_gesture_wakes_for_the_active_vocabulary(
             "author": "user",
             "revision": original,
             "widget": "choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "user"},
             **({"answered": True} if asked else {}),
         },
@@ -479,7 +479,7 @@ def test_late_gesture_wakes_for_the_active_vocabulary(
 
 
 def test_wakeup_uses_the_recorded_identity_after_an_undo(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     reaction = append_command(
         page_dir,
         {
@@ -638,7 +638,7 @@ def test_candidate_vocabulary_changes_leave_old_actions_in_captured_history(page
         '<lf-local id="local-choice" value="author">Local</lf-local></section>',
     )
     (page_dir / "index.html").write_text(source)
-    publish(page_dir)
+    stamp_version(page_dir)
     revision = files_model.latest_revision(page_dir)
     first = append_command(
         page_dir,
@@ -647,7 +647,7 @@ def test_candidate_vocabulary_changes_leave_old_actions_in_captured_history(page
             "author": "user",
             "revision": revision,
             "widget": "local-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "first"},
         },
     )
@@ -658,7 +658,7 @@ def test_candidate_vocabulary_changes_leave_old_actions_in_captured_history(page
             "author": "user",
             "revision": revision,
             "widget": "local-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "second"},
         },
     )
@@ -704,7 +704,7 @@ def test_candidate_vocabulary_leaves_removed_page_widgets_to_captured_history(pa
         '<lf-local id="local-choice" value="author">Local</lf-local></section>',
     )
     (page_dir / "index.html").write_text(original)
-    publish(page_dir)
+    stamp_version(page_dir)
     first_revision = files_model.latest_revision(page_dir)
     action = append_command(
         page_dir,
@@ -713,13 +713,13 @@ def test_candidate_vocabulary_leaves_removed_page_widgets_to_captured_history(pa
             "author": "user",
             "revision": first_revision,
             "widget": "local-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "user"},
         },
     )
     restated = original.replace('value="author"', 'value="author-next" restated')
     (page_dir / "index.html").write_text(restated)
-    assert publish(page_dir, "Retract the local choice.")["restated"] == [
+    assert stamp_version(page_dir, "Retract the local choice.")["restated"] == [
         "local-choice"
     ]
 
@@ -820,7 +820,7 @@ def test_revised_state_definitions_keep_original_history_and_admit_new_typed_sta
             '<lf-local id="local-choice" value="old" target="new">Local</lf-local></section>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     original = append_command(
         page_dir,
         {
@@ -828,7 +828,7 @@ def test_revised_state_definitions_keep_original_history_and_admit_new_typed_sta
             "author": "user",
             "revision": 1,
             "widget": "local-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": "old"},
         },
     )
@@ -871,7 +871,7 @@ def test_revised_state_definitions_keep_original_history_and_admit_new_typed_sta
             "author": "user",
             "revision": activated.revision,
             "widget": "local-choice",
-            "action": "first",
+            "verb": "first",
             "detail": {"value": next_value},
         },
     )

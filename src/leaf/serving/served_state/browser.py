@@ -3,8 +3,8 @@
 from typing import NamedTuple
 
 from leaf.base.standing import answered, is_open, leading
+from leaf.log.action_words import ActionWords, RevisionReader
 from leaf.log.events import UndoReading, is_reaction_chip, owed_updates
-from leaf.log.gesture_words import GestureWords, RevisionReader
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
 from leaf.log.thread_context import thread_memberships
@@ -98,7 +98,7 @@ def browser_state(
     is one revision's document under the registry it is read in. This object is an
     ephemeral transport projection of the exact log sequence and revisions from
     which it was read; the page server names what it serves (`tail.answer`). `revisions`
-    reads a revision a gesture names that is not among `readings`, and `work` is the
+    reads a revision an action names that is not among `readings`, and `work` is the
     snapshot's work state (`PageRead.work`).
     """
     through_seq = events[-1]["seq"] if events else 0
@@ -130,7 +130,7 @@ def browser_state(
             "claim_session"
         ) and start_holds(event, work.presence)
 
-    words = GestureWords(events, active_registry, revisions)
+    words = ActionWords(events, active_registry, revisions)
     views = {}
     documents = {}
     for revision in sorted(view_revisions):
@@ -197,7 +197,7 @@ def browser_state(
         "version_notes": {
             str(event["version"]): event["text"]
             for event in events
-            if event["kind"] == "note"
+            if event["kind"] == "version"
         },
     }
     return wire, BrowserReading(threads, durable.thread, documents)
@@ -210,7 +210,7 @@ def project_browser_state(
     include_history: bool = False,
 ) -> tuple[dict, BrowserReading] | None:
     """Project only the documents one browser reading can consume: the shown and
-    active revisions. Historical gesture words use the same context at the requested
+    active revisions. Historical action words use the same context at the requested
     log boundary. Pass `include_history=True` to populate `history`."""
     active = context.active
     if active is None:

@@ -68,7 +68,7 @@ from leaf.agents.instructions import WORDS, guidance, read_answer, run_facts
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
 from leaf.log.events import active_summaries, build_threads, spoken_messages
-from leaf.log.interaction_log import note
+from leaf.log.observation_log import note
 from leaf.log.thread_context import summary_hint
 from leaf.records.transaction import PageTransaction
 from leaf.source.revision_artifact import active_enclosing

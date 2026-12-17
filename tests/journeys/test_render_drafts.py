@@ -39,7 +39,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -301,7 +301,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
             const event = String(input).endsWith('/api/event') && init?.body
               ? JSON.parse(init.body) : null;
             if (window.lfFailDraft &&
-                event?.kind === 'action' && event.action === 'edit')
+                event?.kind === 'action' && event.verb === 'edit')
               return Promise.resolve(new Response('offline', {status: 503}));
             return window.lfActualFetch(input, init);
           };
@@ -321,7 +321,7 @@ def test_an_empty_draft_survives_reload_and_a_live_revision(browser, serve):
     expect(page.locator("#draft-ops .lf-draft-body")).to_have_text("")
     until_draft_settled(page, "widget:edit:draft-ops")
     events = [e for e in events_model.read_events(d) if e["kind"] == "action"]
-    assert events[-1]["action"] == "edit"
+    assert events[-1]["verb"] == "edit"
     assert events[-1]["detail"] == {"value": ""}
 
 

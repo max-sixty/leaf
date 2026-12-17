@@ -126,7 +126,7 @@ import type { readThreadRecords } from "../../state/thread/model.js";
 // paragraph's words in place, so the browser's scroll anchoring still holds the
 // paragraph a reader is in when an edit grows one above it. Setting `innerHTML` replaced
 // every one, and neither engine anchors again on a node that replaces its anchor.
-// A link among them to a place the shown version lacks wears its marks as it is drawn
+// A link among them to a place the shown revision lacks wears its marks as it is drawn
 // (message-links.js, `linkMarks`).
 export function drawWords(
   element: Element,

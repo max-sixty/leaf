@@ -72,14 +72,14 @@ comment the log lost. A live sample template's child is checked as a page agains
 initial history wherever the template is declared, in the page or in a message's
 markup (`authored_checks.documents.sample_errors`, which builds that history with
 `initial_sample_events`). A `data-sample-threads` thread the parent's log does not
-hold yet leaves the child without it, so a first version may name threads whose seed
+hold yet leaves the child without it, so a first revision may name threads whose seed
 log is unwritten. Corpus generation composes from the shipped log, so there a missing
 thread is a mistake in the declaration and is refused.
 
-Which writes check and publish the saved source is the writer's: progress and failure
-replies use the active revision, a detach still checks the saved source, and a
-successful reply publishes the source it checked (`thread._compose_and_append`, and
-`revision_publication.py`'s header for how a publication and its anchor moves land
+Which writes check and activate the saved source is the writer's: progress and
+failure replies use the active revision, a detach still checks the saved source, and a
+successful reply activates the source it checked (`thread._compose_and_append`, and
+`revision_activation.py`'s header for how an activation and its anchor moves land
 together).
 
 ### Page code
@@ -87,15 +87,15 @@ together).
 Plain `page check` runs one browser reading as well. A page that runs code of its own,
 or places a data widget or a widget naming page media, is run once, and fails on each
 `error` event its runtime posts, the same events `leaf wait` delivers
-(`pages/render_gate/page_code.py`). A thread command runs message markup placing one of those
+(`pages/render_check/page_code.py`). A thread command runs message markup placing one of those
 widgets the same way before it posts, apart from the page lease, and refuses it on the
-same reports (`pages/render_gate/messages.message_check`); markup without one waits on no
+same reports (`pages/render_check/messages.message_check`); markup without one waits on no
 browser.
 
 Leaf runs without a browser. Where the host has none, every browser gate (this run,
 `--render` and `package check --render`) is skipped with a note and leaves the status
 alone, since the page posts the same `error` events whenever a browser draws it
-(`pages/render_gate/command.run_in_browser`).
+(`pages/render_check/command.run_in_browser`).
 
 ## Delivery policy
 
@@ -113,27 +113,27 @@ admitted image types, so neither can become a script module.
 
 ## Browser validation
 
-`page check --render` loads the exact current source in the host's browser once
-before a page's URL is first handed over (`pages/render_gate/browser.py` says which browser
-and why). It refuses a version only for a fault its author can fix by editing the
+`page check --render` loads the exact saved source in the host's browser once
+before a page's URL is first handed over (`pages/render_check/browser.py` says which browser
+and why). It fails a page only for a fault its author can fix by editing the
 page; a fault in Leaf's own chrome or theme belongs in the suite
-(`pages/render_gate/readings.py`, header). Another live Leaf page the page frames is checked
+(`pages/render_check/readings.py`, header). Another live Leaf page the page frames is checked
 on its own, so the gate shows a stand-in in its frame
-(`pages/render_gate/scheme.stand_in_other_pages`). `pages/render_gate/version.render_version` is
+(`pages/render_check/scheme.stand_in_other_pages`). `pages/render_check/version.render_revision` is
 the one implementation the command and the `tests/*/test_render_*.py` modules call
-over the shipped examples, and `_render_version_attempt`'s docstring lists what it
+over the shipped examples, and `_render_revision_attempt`'s docstring lists what it
 reads. Its desktop is the window of the browser that last reported viewing the page, or a fixed
-laptop window (`render_gate.command.desktop_viewport`); the sweep and desktop screens
+laptop window (`render_check.command.desktop_viewport`); the sweep and desktop screens
 use that window's height, and the widest-window screen is at least
 `screens.WIDEST_MIN_HEIGHT` (1080px) tall. It draws in that browser's engine where the
-host has it, Firefox, and in Chromium otherwise (`render_gate.command.user_engine`), and
+host has it, Firefox, and in Chromium otherwise (`render_check.command.user_engine`), and
 prefers the color scheme that browser drew the page in, or light
-(`render_gate.command.user_scheme`).
+(`render_check.command.user_scheme`).
 The suite uses Chromium's headless shell, and for the Firefox launch, Playwright's own
 Firefox driven as an installed one; the end-to-end render-check tests cover the launches
 the command uses.
 
-The page's server runs the same check on a version the agent hands over, and tells the
+The page's server runs the same check on a revision the agent hands over, and tells the
 agent what is new in a `render` event (`handover_pass.py`).
 
 Every widget output published during the check, including one subsequently withdrawn
@@ -150,8 +150,8 @@ words), and the browser probes return those records rather than sentences.
 
 A render reading gets screens for its author to read, including when it reports
 findings, and `package check --render` gets screens of the widgets its worked examples
-draw (`pages/render_gate/screens.py`). `browser.screens` groups saved filenames by view
-description (`pages/render_gate/command.py`). A screen is taken of a ready page. A reading that
+draw (`pages/render_check/screens.py`). `browser.screens` groups saved filenames by view
+description (`pages/render_check/command.py`). A screen is taken of a ready page. A reading that
 stopped early, as at a page that cannot start, or that found the page never got ready,
 gets none, because the page would be no readier for a screen. A page that is not ready
 when the check opens it for a screen, as one whose module fails only on a phone, fails
@@ -195,7 +195,7 @@ A visual part an agent names (`thread create --part` or `thread reply --part`) p
 where its visual's declaration admits the id (`registry.contract.visual_parts`), and is
 then checked against what the page drew of that visual: the page's render reading or
 on-demand visual cache (`render_reading.py`, `drawn-visuals`), or else a drawing the
-command makes itself (`pages/render_gate/drawn_anchor.py`). `anchor_capture.drawn_part`
+command makes itself (`pages/render_check/drawn_anchor.py`). `anchor_capture.drawn_part`
 says which parts each drawing admits.
 
 ## Parsed source

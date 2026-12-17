@@ -509,13 +509,13 @@
     characterDataOldValue: true,
   };
   observer.observe(document, options);
-  // An instrument reads a page by changing it and putting it back: the render gate
+  // An instrument reads a page by changing it and putting it back: the render check
   // resolves a paint through a custom property set on the element and renders a widget
   // at its authored baseline before restoring it, and a test lifts a state off a control
   // to read what it would wear without it. Those are the instrument's writes, not the
   // page's, so what a synchronous reading inside `lfUnwatched` writes is dropped: it is
   // all still pending when the reading returns. The gate's probes are synchronous
-  // (render-checks/driver.js), so each probe call is one such reading.
+  // (render-probes/driver.js), so each probe call is one such reading.
   const unwatched = (read) => {
     watch(observer.takeRecords());
     try {

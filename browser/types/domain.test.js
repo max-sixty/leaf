@@ -43,7 +43,7 @@ function boundary(app, event, thread, dispatch, actionForWidget, post) {
   const command = {
     kind: "action",
     widget: "choice",
-    action: "choose",
+    verb: "choose",
     detail: { value: ["first"] },
     revision: 1,
     attempt: "local-attempt",

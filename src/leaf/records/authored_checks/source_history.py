@@ -12,10 +12,10 @@ approximates the drawn page. Words it still finds but the page no longer shows o
 stand on their element in the browser all the same (`resolveAnchor`), and words the
 page still shows where the reading finds none, as after an edit that splits a word
 across two inline elements, move with the rest. The move makes the fallback durable,
-so neither a later version that says the words again nor a copy the reading doesn't
+so neither a later revision that says the words again nor a copy the reading doesn't
 hold, such as a code block's, takes the thread, and it tells the agent
 (`relocated-anchor`). A quote the reading never found gets no move,
-and follows its words to the one copy a later version shows.
+and follows its words to the one copy a later revision shows.
 """
 
 from functools import cache
@@ -47,7 +47,7 @@ class PredecessorReading(NamedTuple):
     previous: SourceReading
 
 
-# The predecessor of a first version or an unreadable source.
+# The predecessor of a first revision or an unreadable source.
 EMPTY_READING = SourceReading(SourceDocument(""), {})
 NO_PREDECESSOR = PredecessorReading(0, 1, False, 0, EMPTY_READING)
 
@@ -65,8 +65,8 @@ def revision_reanchors(
     element detaches instead of guessing a different subject. Data-backed and
     runtime-produced passages stay with their own coordinate resolvers.
     """
-    # A log gesture may retire a passage within the same authored revision, but
-    # another gesture can restore it. Only an authored revision transition may
+    # A logged action may retire a passage within the same authored revision, but
+    # another action can restore it. Only an authored revision transition may
     # record a permanent reanchor.
     if revision.unchanged or not revision.predecessor:
         return {}, []

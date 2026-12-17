@@ -93,11 +93,10 @@ def cmd_media(page_dir: Path, files: list) -> list[dict]:
     bytes; returns each file's page `path` and its `source`, in the order given.
 
     Content-addressing is doing two jobs. It keeps the directory's promise —
-    a name can only ever mean one set of bytes, so a version the user
+    a name can only ever mean one set of bytes, so a revision the user
     approved shows them the same media forever. And it de-duplicates for free: a
-    version that
-    re-shows last version's screenshot re-uses the file rather than a second
-    copy of it, which is what makes the version history cheap to keep."""
+    revision that re-shows the last revision's screenshot re-uses the file rather
+    than a second copy of it, which is what makes the revision history cheap to keep."""
     out = []
     for src in files:
         require_media_type(src)

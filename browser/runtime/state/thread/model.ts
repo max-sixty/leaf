@@ -619,8 +619,7 @@ const threadRecord =
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.
       leading:
-        [...questions, ...tasks].find((record) => record.id === thread.leading) ??
-        null,
+        [...questions, ...tasks].find((record) => record.id === thread.leading) ?? null,
       // The questions that stand in it: those widgets in its messages ask, such as an
       // `lf-options` the user owes a pick there, and those its messages ask in words.
       questions,

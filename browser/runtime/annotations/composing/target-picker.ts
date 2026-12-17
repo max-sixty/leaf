@@ -294,7 +294,7 @@ const pickerScopes = Atom.make((get): readonly KeyScope[] => {
     return [
       page,
       {
-        scope: "target picker",
+        scope: "target-picker",
         stands: "over",
         title: "In Select mode",
         claims: "all",
@@ -337,7 +337,7 @@ const pickerScopes = Atom.make((get): readonly KeyScope[] => {
     return [
       page,
       {
-        scope: "page search",
+        scope: "page-search",
         stands: "over",
         title: "In page search",
         claims: "all",
@@ -1188,7 +1188,7 @@ export function createTargetPicker({
   // What Select mode says beside its words as it stands up: its own keys and search's,
   // which the page still answers over the hints, read off the reading (`sayKeys`).
   const choosingKeys = (get: AtomRead) =>
-    sayKeys(get, ({ scope }) => scope === "target picker");
+    sayKeys(get, ({ scope }) => scope === "target-picker");
   // What a chosen match says it can do next: search again from it, or comment on it with
   // the page's `c`, declared where commenting is (surface.js).
   const SELECTED_SAID = ({ scope, command }: KeyAddress) =>

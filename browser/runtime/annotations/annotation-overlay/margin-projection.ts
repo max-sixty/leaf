@@ -1309,12 +1309,12 @@ export function createMarginProjection({
   // where the user stands to take it, the cluster from anywhere.
   const steps = {
     card: (get: AtomRead) => keyboardRung(get),
-    "margin options": optionsRung,
+    "margin-options": optionsRung,
   } as const;
-  const COMMANDS = { card: "margin.back", "margin options": "margin.options.close" };
+  const COMMANDS = { card: "margin.back", "margin-options": "margin.options.close" };
   declareKeys(
     Atom.make((get): readonly KeyScope[] =>
-      (["card", "margin options"] as const).flatMap((place) => {
+      (["card", "margin-options"] as const).flatMap((place) => {
         const step = steps[place](get);
         return step
           ? [
@@ -1337,7 +1337,7 @@ export function createMarginProjection({
     ).pipe(Atom.withEquality(Equal.equals)),
     (row, { scope }, binding) => {
       const step =
-        scope === "card" || scope === "margin options" ? steps[scope](readAtom) : null;
+        scope === "card" || scope === "margin-options" ? steps[scope](readAtom) : null;
       if (!step || row.does !== "runs") return;
       step.out();
       sayRan(row, binding);

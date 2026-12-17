@@ -433,7 +433,7 @@ const goToScopes = Atom.make((get)                      => {
   return [
     GO_TO_DOOR,
     {
-      scope: "go to",
+      scope: "go-to",
       stands: "over",
       title: "Go to",
       claims: "all",
@@ -1305,7 +1305,7 @@ export function createGoToSequence({
     else openPageMap();
   }
   // What a listener hears of the sequence's keys: each key that runs one of its rows now.
-  const sayGoToKeys = (get          ) => sayKeys(get, ({ scope }) => scope === "go to");
+  const sayGoToKeys = (get          ) => sayKeys(get, ({ scope }) => scope === "go-to");
 
   function bounceMiss(steps                   , say                      ) {
     setGoToSequence(false);

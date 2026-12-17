@@ -105,7 +105,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.exit", null, "draw.mode.exit"],
   );
-  assert.equal(reported("draw mode")?.title, "In Draw mode");
+  assert.equal(reported("draw-mode")?.title, "In Draw mode");
   assert.equal(await keys.press("Escape"), true);
   assert.equal(drawing.drawModeActive(), false);
   assert.deepEqual(
@@ -194,14 +194,14 @@ test("Capture area's door and scope follow the capture under way", async (t) => 
     read(OutsideScopes.atom)
       .flatMap(({ rows }) => rows)
       .find(({ command }) => command === "capture.region.open")?.does;
-  assert.deepEqual([door(), reported("region capture")], ["runs", undefined]);
+  assert.deepEqual([door(), reported("region-capture")], ["runs", undefined]);
   await keys.ask("page", "capture.region.open");
   assert.equal(door(), "unavailable", "a capture under way closes the door");
   // The selector loads, and its scope stands, until the capture ends.
-  for (let wait = 0; wait < 50 && !reported("region capture"); wait++) await settled();
-  assert.equal(reported("region capture")?.claims, "all");
+  for (let wait = 0; wait < 50 && !reported("region-capture"); wait++) await settled();
+  assert.equal(reported("region-capture")?.claims, "all");
   assert.equal(keys.closes(), "capture.region.cancel");
   await keys.press("Escape");
-  for (let wait = 0; wait < 50 && reported("region capture"); wait++) await settled();
-  assert.deepEqual([door(), reported("region capture")], ["runs", undefined]);
+  for (let wait = 0; wait < 50 && reported("region-capture"); wait++) await settled();
+  assert.deepEqual([door(), reported("region-capture")], ["runs", undefined]);
 });

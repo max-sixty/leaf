@@ -184,8 +184,9 @@ Each document-pass stage goes in the PR that removes its last user.
   in its home, the root lane, a pane's lane, a header's cut frames or a carrier, which
   it draws from the homes the margin's layout publishes after each pass
   (`marginHomesAtom`, `margin-carriers.ts`'s `LaneHome`); measurements, offsets and
-  native scrolling stay in the layout, and a pass is laid out (`lf-margin-layout`) once
-  the rail has drawn the homes it published. A row draws every control it holds, a
+  native scrolling stay in the layout, which writes where each frame and carrier stands
+  on the box the rail draws for it (`standHome`), and a pass is laid out
+  (`lf-margin-layout`) once the rail has drawn any homes it published. A row draws every control it holds, a
   contributed one included (`PresentControl`), and one Mount per row registers it with
   layout and roving. Which options stand open is a reading (`openOptions`); the card
   follows its thread from a host service in the chrome's layer (`followCard`); a gesture
@@ -194,7 +195,8 @@ Each document-pass stage goes in the PR that removes its last user.
   place. Contributed controls follow one contract (`features/contribution-controls.ts`,
   header): each surface registers the control it draws; a focus asked for an entry lands
   on the control a surface stands for it; a user on an entry's control follows the
-  entry as its target moves between the page and a thread. It deleted `renderNow`'s
+  entry as its target moves, between the page and a thread or within the page. It
+  deleted `renderNow`'s
   drawing, `presentCluster`, `paintMarker`, `presentReading`, `materializeReadingItem`,
   `readingMarginEntries`, `hosts`, `drawnFrom`, `walkPlace`, `margin-cluster-view.ts`,
   the `lfEntry`, `lfChoice`, `lfTakeFocus` and `lfFirstSpilledOption` expandos and the

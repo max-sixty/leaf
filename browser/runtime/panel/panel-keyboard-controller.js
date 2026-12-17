@@ -50,7 +50,6 @@ import {
   LEAF,
   LATEST_VERSION_COMMAND,
   LEAF_PRESSES,
-  ON_VIEW,
   VERSIONS_COMPARE_COMMAND,
 
 
@@ -59,7 +58,7 @@ import {
 } from "./panel-routes.js";
 import { tabLabel } from "./queue-controller.js";
 
-import {                  chromeRest } from "../state/storage.js";
+
 import { threadStateAtom } from "../records/thread/state.js";
 
 
@@ -68,6 +67,11 @@ export function isLatestVersionOffered(reading                 )          {
   const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
 }
+
+
+
+
+
 
 
 
@@ -107,6 +111,11 @@ export function createPanelKeyboardController({
   back,
   close,
   setRest,
+  restAtom,
+  isAnchored,
+  isFolded,
+  canCloseRow,
+  leafCloses,
   foldItem,
   closeThreadSearch,
   leafOpensNow,
@@ -120,8 +129,6 @@ export function createPanelKeyboardController({
       : shownView(get) === door;
   const versionsShown = (get          ) => doorShows(get, "versions");
   const onMeShown = (get          ) => doorShows(get, "you");
-  const onViewStands = (get          ) =>
-    getTrail(get).some((level) => ON_VIEW.has(level.view));
   const titleOf = (route            , get          ) => viewOf(route).title(route, get);
 
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
@@ -134,7 +141,19 @@ export function createPanelKeyboardController({
     // Whether the user is in the panel, whom closing what they are in hands back.
     const inside = currentLocationIn(get, host);
     const top = trail.at(-1);
-    if (!top) return null;
+    if (!top) {
+      if (isAnchored(get) && !isFolded(get) && canCloseRow(get))
+        return {
+          id: "panel.popover.close",
+          root: host,
+          title: "close comment field",
+          out: () => {
+            if (inside) letGo();
+            setRest("mark");
+          },
+        };
+      return null;
+    }
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
@@ -221,10 +240,12 @@ export function createPanelKeyboardController({
     },
   );
 
+  const isRestFolded = (get          ) =>
+    isAnchored(get) ? isFolded(get) : get(restAtom) === "mark";
   // Folding to the leaf is the page's command, so it has a key and a row in the menu. A
   // listener hears the panel go, or come back, which nothing else says to them.
   const foldPanel = () => {
-    const folding = readAtom(chromeRest) !== "mark";
+    const folding = !isRestFolded(readAtom);
     setRest(folding ? "mark" : "row");
     getService(Notifications).announce(folding ? "Folded to the leaf" : "Unfolded");
   };
@@ -322,7 +343,8 @@ export function createPanelKeyboardController({
   // open each list by name.
   declareKeys(
     Atom.make((get)                      => {
-      const folded = get(chromeRest) === "mark";
+      const folded = isRestFolded(get);
+      const closesLeaf = leafCloses(get);
       return [
         {
           scope: "page",
@@ -333,7 +355,7 @@ export function createPanelKeyboardController({
             ...get(versionRows),
             {
               command: LEAF,
-              title: onViewStands(get) ? "close" : LEAF_PRESSES[leafOpensNow(get)],
+              title: closesLeaf ? "close" : LEAF_PRESSES[leafOpensNow(get)],
               description: "Press the leaf: the list its marks point at, or the menu",
               keys: ["o"],
               does: "runs",
@@ -342,7 +364,8 @@ export function createPanelKeyboardController({
               command: FOLD,
               title: folded ? "unfold" : "fold",
               keys: ["."],
-              does: "runs",
+              does:
+                folded || !isAnchored(get) || canCloseRow(get) ? "runs" : "unavailable",
               touch: {
                 words: folded ? "Unfold the panel" : "Fold to the leaf",
                 group: "page",
@@ -441,7 +464,7 @@ export function createPanelKeyboardController({
   function giveWay() {
     const node = reached;
     reached = null;
-    if (!node || node !== focused(readAtom) || readAtom(chromeRest) === "mark") return;
+    if (!node || node !== focused(readAtom) || readAtom(restAtom) === "mark") return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setRest("mark");

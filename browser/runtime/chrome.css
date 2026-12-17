@@ -268,6 +268,12 @@ html[data-lf-draw-mode] {
      is state, from the same registry-owned tones the tab icon wears, as its ink. A
      forced palette's later rule fills a list's dot in the system's text colour, and
      forces the panel's leaf, a symbol's icon in its ink, to it by itself. */
+  /* Ignore any `<lf-panel-trigger>` authored inside chrome (such as a thread reply). */
+  lf-panel-trigger {
+    display: none;
+    anchor-name: none;
+  }
+
   .lf-dot {
     width: var(--lf-mark-w);
     height: var(--lf-mark-w);

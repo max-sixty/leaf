@@ -340,4 +340,16 @@
       }
     }
   }
+
+  /* An author-placed empty seat for Leaf's floating panel trigger
+   * (`panel/panel-trigger.js`). Placed in `@layer lf-idioms` so page rules override its
+   * outer box freely; the panel's own `.lf-fp-leaf` anchors transparently over it. */
+  lf-panel-trigger {
+    display: inline-block;
+    flex-shrink: 0;
+    inline-size: var(--lf-floating-row);
+    block-size: var(--lf-floating-row);
+    box-sizing: border-box;
+    anchor-name: --lf-panel-trigger;
+  }
 }

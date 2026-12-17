@@ -57,6 +57,7 @@ export const SEARCH_PROMPTS = Object.freeze({
 // The panel's props before its controller draws any: folded at rest, connecting.
 const INITIAL: FloatingPanelProps = {
   rest: null,
+  anchored: false,
   long: false,
   offers: false,
   asks: false,

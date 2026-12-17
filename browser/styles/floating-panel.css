@@ -2256,6 +2256,112 @@
       min-height: 44px;
     }
   }
+  /* ---------- anchored to a page-owned `<lf-panel-trigger>` seat ---------- */
+  /* The page owns the trigger's outer box (`idioms.css`, `panel/panel-trigger.js`).
+     `.lf-fp-leaf` stays pinned transparently over `--lf-panel-trigger` whether folded or
+     open so the leaf never jumps on unfold and pressing it again closes the panel.
+     Badges stay inside the seat with no overhang or cutout ring (the ring only separates
+     overhanging badges from the floating tile). */
+  .lf-floating-panel[data-lf-anchored] {
+    position-anchor: --lf-panel-trigger;
+    .lf-fp-rest-box {
+      display: none;
+    }
+    &[data-lf-rest="mark"],
+    .lf-fp-leaf {
+      left: anchor(
+        left,
+        calc(100% - var(--lf-fp-folded) - var(--lf-floating-gap) - var(--lf-safe-right))
+      );
+      bottom: anchor(bottom, calc(var(--lf-floating-gap) + var(--lf-safe-bottom)));
+      width: anchor-size(width, var(--lf-fp-folded));
+      height: anchor-size(height, var(--lf-fp-folded));
+    }
+    .lf-fp-leaf {
+      position: fixed;
+      position-anchor: --lf-panel-trigger;
+      min-width: 0;
+      min-height: 0;
+      margin: 0;
+      border-radius: 0;
+      --lf-ring-at: var(--lf-focus-ring-inset);
+    }
+    .lf-fp-leaf::after {
+      inset: 0;
+    }
+    .lf-fp-leaf > .lf-badges {
+      inset: var(--lf-clear) var(--lf-clear) auto;
+      --lf-badge-reach: 0px;
+    }
+    .lf-fp-leaf > .lf-badges > * {
+      box-shadow: none;
+    }
+    .lf-fp-peek {
+      inset: auto;
+      position-area: top span-all;
+      position-try-fallbacks: flip-block;
+      justify-self: anchor-center;
+      margin: var(--lf-floating-gap) 16px;
+    }
+  }
+  .lf-floating-panel[data-lf-anchored][data-lf-rest="mark"] {
+    .lf-fp-card {
+      background: none;
+      box-shadow: none;
+      border-radius: 0;
+      height: 100%;
+    }
+    .lf-fp-inner,
+    .lf-fp-row {
+      height: 100%;
+      padding: 0;
+    }
+  }
+  /* `position-area` makes the remaining viewport strip above (or below on `flip-block`)
+     the containing block so `max-height` keeps long views and the comment row inside the
+     viewport without `anchor()` in `max-height`. Flooring the cap at half the space
+     outside the trigger stops a narrow strip above a wrapped header from qualifying as
+     fitting, so all three engines flip to the larger side. */
+  .lf-floating-panel[data-lf-anchored]:not([data-lf-rest="mark"]) {
+    inset: auto;
+    position-area: top span-all;
+    position-try-fallbacks: flip-block;
+    justify-self: anchor-center;
+    align-self: end;
+    margin: var(--lf-floating-gap) calc(var(--lf-fp-gutter) / 2);
+    width: var(--lf-fp-width);
+    max-height: max(
+      100% - 2 * var(--lf-floating-gap),
+      (100dvh - anchor-size(height, var(--lf-fp-folded))) / 2 - 2 *
+        var(--lf-floating-gap)
+    );
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    .lf-fp-card {
+      --lf-fp-card-max-height: 100%;
+      min-height: 0;
+    }
+    .lf-fp-inner {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: 100%;
+    }
+    .lf-fp-row:not(:has(> .lf-fp-exit)) > .lf-fp-field:has(leaf-text:focus) {
+      margin-inline-end: calc(-1 * var(--lf-thread-pad));
+      padding-inline-end: var(--lf-thread-pad);
+      border-start-end-radius: var(--lf-r-l);
+      border-end-end-radius: var(--lf-r-l);
+    }
+    &[data-lf-open]
+      .lf-fp-row:not(:has(> .lf-fp-exit))
+      > .lf-fp-field:has(leaf-text:focus) {
+      border-start-end-radius: 0;
+    }
+    &[data-lf-long] .lf-fp-row {
+      padding-inline-end: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    }
+  }
   @media (forced-colors: active) {
     .lf-fp-card,
     .lf-fp-peek {

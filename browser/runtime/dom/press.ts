@@ -18,6 +18,7 @@
 
    Depends only on input observation, pointer activation classification, and composed
    ancestry. */
+import { deepFocus, onDocumentKeyboardFocus } from "./focus-targets.js";
 import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { renderedParent } from "../lib/shadow-tree.js";
@@ -140,20 +141,21 @@ const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);
 };
+const pathOf = (node: Node): EventTarget[] => {
+  const at: EventTarget[] = [];
+  for (let cur: Node | null = node; cur; cur = renderedParent(cur)) at.push(cur);
+  return [...at, document, window];
+};
 const pressedAt = (path: EventTarget[]): EventTarget[] => {
   const control = path.find((node) => node instanceof Element && standIns.has(node));
   const place = control instanceof Element ? standIns.get(control)?.() : null;
-  if (!place) return path;
-  const at: EventTarget[] = [];
-  for (let node = place as Node | null; node; node = renderedParent(node))
-    at.push(node);
-  return [...at, document, window];
+  return place ? pathOf(place) : path;
 };
 export const onPressAway = (
   away: (path: EventTarget[]) => boolean,
   dismiss: (path: EventTarget[], from: EventTarget[]) => void,
-) =>
-  onPress((start, begun) => {
+) => {
+  const stopPress = onPress((start, begun) => {
     const from = pressedAt(begun);
     return start.button === 0 && away(from)
       ? (end, completed) => {
@@ -162,6 +164,20 @@ export const onPressAway = (
         }
       : null;
   });
+  // Pointer presses inside a child frame never reach this document; focus moving from
+  // this document into that frame dismisses surfaces outside the frame's ancestors.
+  const stopFrame = onDocumentKeyboardFocus((focused) => {
+    if (focused) return;
+    const frame = deepFocus();
+    if (frame?.localName !== "iframe") return;
+    const path = pathOf(frame);
+    if (away(path)) dismiss(path, path);
+  });
+  return () => {
+    stopPress();
+    stopFrame();
+  };
+};
 
 function endPress(event: Event, completed: boolean) {
   if (!press) return;

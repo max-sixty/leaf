@@ -157,7 +157,8 @@ and the margin") so comment markers sit on their passages instead.
 
 `<main class="layout-workspace">` fills the window so the reader works in its regions
 rather than scrolling the page; Leaf's floating panel starts folded in the bottom-right
-corner and may sit over the regions' feet. `header` and `footer` take their content's
+corner and may sit over the regions' feet, unless the page places an
+`<lf-panel-trigger>` seat (`browser/registry.json`). `header` and `footer` take their content's
 height and the single body takes the rest. Keep shared context concise enough to leave
 the working regions usable, placing region-specific explanation with its subject.
 

@@ -387,6 +387,7 @@ export type PanelFieldProps = typeof PanelFieldProps.Type;
 
 const FloatingPanelProps = Schema.Struct({
   rest: Schema.NullOr(Schema.Literals(["row", "mark"])),
+  anchored: Schema.Boolean,
   long: Schema.Boolean,
   offers: Schema.Boolean,
   asks: Schema.Boolean,
@@ -2277,6 +2278,7 @@ export const FloatingPanelView = Html.component({
         role: "region",
         "aria-label": "Leaf",
         "data-lf-rest": props.rest ?? undefined,
+        "data-lf-anchored": props.anchored ? "" : undefined,
         "data-lf-open": stage?.route ?? undefined,
         "data-lf-search": searchMode || undefined,
         "data-lf-expanded": expanded ? "" : undefined,

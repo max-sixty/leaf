@@ -89,6 +89,7 @@ import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
+import { definePanelTrigger } from "./runtime/panel/panel-trigger.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
@@ -313,6 +314,7 @@ async function boot() {
       connection: await window.lfSampleConnection,
     };
     if (!offlineInteractive) {
+      definePanelTrigger();
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);

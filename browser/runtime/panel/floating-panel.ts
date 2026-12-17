@@ -279,6 +279,12 @@ import {
 import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import { createPanelKeyboardController } from "./panel-keyboard-controller.js";
+import {
+  isPanelAnchored,
+  panelAnchoredAtom,
+  setPanelTriggersOpen,
+} from "./panel-trigger.js";
+import { commentSeat, composerOpen } from "../annotations/composing/comment-bar.js";
 import type { PagesListProps } from "./pages-list.js";
 import type { createQueueWalk } from "./queue-walk.js";
 import { statusEntryAtom } from "./page-status.js";
@@ -398,6 +404,21 @@ export function createFloatingPanel({
   if (!drawnHost) throw new Error("The document's root has drawn no floating panel");
   const host: HTMLElement = drawnHost;
   const { registry } = documentRuntimeFor(host.ownerDocument);
+  // Page-local rest state when `<lf-panel-trigger>` seats the panel, keeping the shared
+  // `chromeRest` preference untouched while anchored. An open anchored row stays open
+  // across fallback, and explicit writes or editor focus while unanchored keep it open
+  // when returning to a seat (leaving an unanchored row resets it to `"mark"` below).
+  const anchoredRest = createStateAtom<ChromeRest>("mark", { registry });
+  const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
+    (get) =>
+      get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
+        ? get(anchoredRest.atom)
+        : get(chromeRest),
+    (ctx, next) => {
+      anchoredRest.set(next);
+      if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
+    },
+  );
   // The panel's view of a thread is the thread the reading of where the open thread is
   // drawn puts in the primary, while the panel is the primary, or one the reading has
   // moved to the page until the user has landed there (records/thread/destination.js,
@@ -596,7 +617,7 @@ export function createFloatingPanel({
     const words = hasFieldDraft(get);
     const reading = fieldReading(top?.thread ?? null, null, get);
     const selection = !search && reading.says === "selection" && words;
-    const folded = isFolded(state, get);
+    const { anchored, folded, leafCloses } = readRow(state, get);
     const statusModel = status(get);
     const { onUser, news, newsOnUser, kept } = leafCounts(get);
     const exit = fieldExit(search, top, get);
@@ -619,13 +640,17 @@ export function createFloatingPanel({
     const expanded = expandedNow(top, words, state, get);
     const head = top ? headProps(top, closeAtFoot, search, state, get) : null;
     const leafTarget = leafOpens(reading, get);
-    const leafLabel = folded
-      ? leafTarget === "you"
-        ? LEAF_PRESSES.you
-        : "Unfold Leaf"
-      : LEAF_PRESSES[leafTarget];
+    const leafLabel =
+      anchored && leafCloses
+        ? "Close"
+        : folded && !anchored
+          ? leafTarget === "you"
+            ? LEAF_PRESSES.you
+            : "Unfold Leaf"
+          : LEAF_PRESSES[leafTarget];
     return {
       rest: folded ? "mark" : "row",
+      anchored,
       // The row's More room mark stands while the draft runs long or while the non-thread
       // field is wide; search takes no draft and a thread view carries Expand in its head.
       long: (get(longDraftAtom.atom) || expanded) && !search && top?.view !== "thread",
@@ -633,7 +658,7 @@ export function createFloatingPanel({
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
-      corner: get(pointerState.atom) === "corner",
+      corner: !anchored && get(pointerState.atom) === "corner",
       // Whether the open thread stands resolved as its cards draw it (`headProps`).
       resolved: Boolean(head?.threadHead?.resolved),
       head,
@@ -658,7 +683,7 @@ export function createFloatingPanel({
           .filter(Boolean)
           .join(" · "),
         tone: statusModel.tone || "",
-        expanded: folded ? null : onViewStands(state),
+        expanded: anchored ? !folded : folded ? null : onViewStands(state),
         // The label carries the status's summary for a screen reader; the tooltip says
         // it in full, folded, where neither the row nor the menu shows it.
         says:
@@ -841,8 +866,22 @@ export function createFloatingPanel({
           : "";
   const isListSearch = (search: SearchMode = activeSearch()) =>
     search === "menu" || search === "threads";
-  const isFolded = (state: PanelUiState = store.peek(), get: AtomRead = readAtom) =>
-    get(chromeRest) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
+  const readRow = (state: PanelUiState = store.peek(), get: AtomRead = readAtom) => {
+    const anchored = get(panelAnchoredAtom);
+    const search = activeSearch(state, get);
+    const top = state.trail.at(-1);
+    const response = get(composerOpen.atom) && get(commentSeat) === "panel";
+    const stance = stanceSays(get) !== null;
+    const canClose = !search && !stance && !response;
+    const folded = get(restAtom) === "mark" && !top && !search && !(anchored && stance);
+    const bareAnchored =
+      anchored && get(anchoredRest.atom) === "row" && !top && canClose;
+    const leafCloses = anchored
+      ? !folded && (Boolean(top) || bareAnchored || response)
+      : onViewStands(state);
+    return { anchored, response, canClose, folded, bareAnchored, leafCloses };
+  };
+  const isFolded = (state?: PanelUiState, get?: AtomRead) => readRow(state, get).folded;
   // The search field survives a change of scope. The view lands in it once the new name
   // and prompt are drawn, so a reader hearing the focus event learns which search
   // opened (panel-view.js, `SearchOpened`).
@@ -1143,7 +1182,7 @@ export function createFloatingPanel({
   function clearRow() {
     const before = getTrail().at(-1);
     Atom.batch(() => {
-      registry.set(chromeRest, "row");
+      registry.set(restAtom, "row");
       store.dispatch({ _tag: "ClearRow" });
     });
     transition(before);
@@ -1207,7 +1246,10 @@ export function createFloatingPanel({
   }
   function close() {
     const before = getTrail().at(-1);
-    store.dispatch({ _tag: "Close" });
+    Atom.batch(() => {
+      store.dispatch({ _tag: "Close" });
+      if (isPanelAnchored() && !readRow().response) anchoredRest.set("mark");
+    });
     transition(before);
   }
   // A row's press puts away the view it stands in, the menu or a list it leads to, and
@@ -1255,6 +1297,8 @@ export function createFloatingPanel({
     shownView: () => shownView(),
     readCorner,
     onRoomHeld: () => fitOpened(),
+    isAnchored: isPanelAnchored,
+    isFolded: () => isFolded(),
   });
   function transition(before: PanelRoute | null | undefined) {
     const after = getTrail().at(-1);
@@ -1676,7 +1720,7 @@ export function createFloatingPanel({
     // keeps them on the leaf it folds to; from the page they stay where they are.
     const inside = currentLocationIn(readAtom, host);
     Atom.batch(() => {
-      registry.set(chromeRest, rest);
+      registry.set(restAtom, rest);
       store.dispatch({ _tag: "SetRest", rest });
       transition(before);
     });
@@ -1690,6 +1734,7 @@ export function createFloatingPanel({
     syncRoom();
     holdRoom({ fit: false });
     if (deferHeightCount === 0) playPendingHeight();
+    setPanelTriggersOpen(isPanelAnchored() && !isFolded());
     afterQueueCommit();
   }
 
@@ -1703,11 +1748,16 @@ export function createFloatingPanel({
   // the field), and a finger reads the menu first, as it reads a thread before the
   // keyboard rises (panel-view.js, `entered`).
   function pressLeaf() {
+    if (isPanelAnchored()) {
+      if (readRow().leafCloses) setRest("mark");
+      else openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)));
+      return;
+    }
     if (isFolded()) {
       const opensYou =
         leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)) === "you";
       Atom.batch(() => {
-        registry.set(chromeRest, "row");
+        registry.set(restAtom, "row");
         if (opensYou) openDoor("you");
       });
       return;
@@ -1801,12 +1851,27 @@ export function createFloatingPanel({
     if (inside && !left && !fromThePage.kept()) heldCurrentLocation = null;
     else if (inside && left?.isConnected && !renderedUnder(left, host))
       heldCurrentLocation = readPlace(left);
+    // While unanchored, focusing the open row (e.g. clicking the editor before scrolling
+    // back to a seat) keeps it open on re-anchor; leaving an empty unanchored row clears
+    // any carried open state so it does not pop back open when the seat returns, while
+    // leaving visible typed words untouched so scrolling never hides them.
+    if (!isPanelAnchored() && !getTrail().length) {
+      if (inside && node !== leaf) {
+        const row = readRow();
+        if (!row.folded && row.canClose) anchoredRest.set("row");
+      } else if (!inside && !hasFieldDraft()) {
+        anchoredRest.set("mark");
+      }
+    }
   });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   onPressAway(
-    (path) => getTrail().length > 0 && !path.includes(host) && nativeModalAdmits(host),
-    () => close(),
+    (path) =>
+      (getTrail().length > 0 || readRow().bareAnchored) &&
+      !path.includes(host) &&
+      nativeModalAdmits(host),
+    () => (getTrail().length > 0 ? close() : setRest("mark")),
   );
 
   // ---------- keyboard, doors, and cover give-way ----------
@@ -1830,6 +1895,11 @@ export function createFloatingPanel({
     back,
     close,
     setRest,
+    restAtom,
+    isAnchored: (get) => get(panelAnchoredAtom),
+    isFolded: (get) => isFolded(get(store.atom), get),
+    canCloseRow: (get) => readRow(get(store.atom), get).canClose,
+    leafCloses: (get) => readRow(get(store.atom), get).leafCloses,
     foldItem,
     closeThreadSearch,
     leafOpensNow: (get) =>
@@ -1896,6 +1966,7 @@ export function createFloatingPanel({
   function mount() {
     keepPageSession();
     onPageModeEnter(({ keepsView }) => {
+      if (!keepsView && isPanelAnchored()) anchoredRest.set("mark");
       if (!keepsView && getTrail().length) putAway();
     });
     mountBoxMotion();

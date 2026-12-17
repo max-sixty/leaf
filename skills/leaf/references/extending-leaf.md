@@ -79,9 +79,9 @@ tokens.
 
 With `--render`, `package check` draws each worked example in a browser, saves column
 and workspace screenshots (`browser.screens`), clicks controls, types into fields, and
-fails on thrown errors. Leaf refuses events from synthetic clicks, so test post-action
-controls yourself. Errors block shipping; fix `css-` and `js-` findings and weigh render
-advice.
+fails on thrown errors. Leaf refuses events from synthetic clicks, so test controls that
+appear only after an accepted action yourself. Errors block shipping; fix `css-` and
+`js-` findings and weigh render advice.
 
 ## Widget components and lifecycle
 

@@ -10,7 +10,7 @@ from render_cases_interaction import panel_comment
 from render_harness import LONG_PAGE, leaf_page, open_page, panel_view, told, write
 
 from leaf.pages import exporting as exporting_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.panel_paint import settled
 
 FIXTURE = (

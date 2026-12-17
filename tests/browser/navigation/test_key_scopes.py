@@ -22,7 +22,6 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     TEST_KEYS,
-    all_pages_offered,
     available_commands,
     back_gesture,
     consume_browser_errors,
@@ -1606,9 +1605,7 @@ def test_native_controls_need_no_generic_space_binding(browser, serve):
     expect(page.locator(".lf-lift")).to_have_count(0)
 
 
-def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
-    browser, serve, live_page
-):
+def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     """A held key repeats keydown where a real button fires once. A walk wants that — t
     down threads, q down obligations, arrows down a panel view — and a press that toggles or
     navigates does not: a held `]` would be a page navigation per repeat, and a held
@@ -1620,7 +1617,6 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     and the handler under test is the one the page installed; the tap below it,
     dispatched the same way and answered, is what says so rather than leaving the held
     press to pass for want of reaching anything."""
-    live_page("second", "A second leaf")
     page = open_page(browser, serve_obligations(serve, comments=3))
     press = """([key, repeat, shiftKey = false]) =>
       (document.activeElement ?? document.body).dispatchEvent(
@@ -1640,13 +1636,12 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(
     page.evaluate(press, ["m", True])  # the same grammar repeats for obligations
     expect(page.locator("#sug-refill[data-lf-obligation]")).to_have_count(1)
 
-    pages = page.locator(panel_view("pages"))
-    all_pages_offered(page)
+    queue = page.locator(panel_view("queue"))
     page.keyboard.press("g")
-    page.evaluate(press, ["l", True, True])  # a panel destination does not repeat
-    expect(pages).to_be_hidden()
-    page.evaluate(press, ["l", False, True])  # the same event, answered
-    expect(pages).to_be_visible()
+    page.evaluate(press, ["m", True, True])  # a panel destination does not repeat
+    expect(queue).to_be_hidden()
+    page.evaluate(press, ["m", False, True])  # the same event, answered
+    expect(queue).to_be_visible()
 
 
 def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):

@@ -47,7 +47,7 @@ JUDGING_LIMIT = 20 * 60
 HIDE_PANEL_SCRIPT = (
     "(() => {\n"
     "  const sheet = new CSSStyleSheet();\n"
-    '  sheet.replaceSync("html[data-lf-live] .lf-floating-panel { display: none !important; }");\n'
+    '  sheet.replaceSync("html[data-lf-live] :is(.lf-floating-panel, lf-panel-trigger) { display: none !important; }");\n'
     "  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];\n"
     "})();\n"
 )

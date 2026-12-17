@@ -557,30 +557,101 @@ def test_a_file_s_comment_opens_inline_where_the_file_ends_below_the_window(
 
 
 def test_a_diff_gutter_numbers_each_file_in_its_own_column(browser, serve):
-    """Once a hunk adds lines the old and new numberings drift apart, so one column
-    holding whichever number a row has ran out of order (15, 16, 15, 17) in the next
-    hunk. Each row shows the old file's number and the new file's in a column each."""
+    """Two-sided files keep separate old and new columns so drifting hunks stay in order
+    (15, 16, 15, 17). One-sided files collapse the blank column while keeping the sign,
+    code start, docked note, and `+` control clear; hydrated `-U0` inserts keep two
+    columns across expansion, and live `before`/`after` edits switch `1 ↔ 2`."""
+    added_body = "".join(f"+x_{n} = {n}\n" for n in range(1, 13))
+    deleted_body = "".join(f"-old_{n} = {n}\n" for n in range(1, 13))
     patch = (
         "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n"
         "@@ -1,4 +1,6 @@\n line 1\n line 2\n+added a\n+added b\n line 3\n line 4\n"
         "@@ -13,5 +15,5 @@ line 12\n line 13\n line 14\n-line 15\n+line 15 changed\n"
         " line 16\n line 17\n"
+        "diff --git a/added.py b/added.py\nnew file mode 100644\n"
+        "--- /dev/null\n+++ b/added.py\n@@ -0,0 +1,12 @@\n"
+        + added_body
+        + "diff --git a/deleted.py b/deleted.py\ndeleted file mode 100644\n"
+        "--- a/deleted.py\n+++ /dev/null\n@@ -1,12 +0,0 @@\n" + deleted_body
     )
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Gutter",
-                '<h1>Gutter</h1><lf-diff id="patch"><pre>' + patch + "</pre></lf-diff>",
-            )
-        ),
+    hydrated_patch = (
+        "diff --git a/insert.py b/insert.py\n--- a/insert.py\n+++ b/insert.py\n"
+        "@@ -2,0 +3,2 @@\n+ins_1 = 1\n+ins_2 = 2\n"
     )
-    numbers = page.locator("lf-diff .lf-diff-line-comment")
-    expect(numbers).to_have_count(12)
-    cells = numbers.evaluate_all(
-        "buttons => buttons.map(b => [...b.children].map(c => c.textContent))"
+    url = serve(
+        leaf_page(
+            "Gutter",
+            f'<h1>Gutter</h1><lf-diff id="patch"><pre>{patch}</pre>'
+            '<lf-diff-note id="added-note" file="added.py" side="new" at="1">'
+            "Explains the added line.</lf-diff-note></lf-diff>"
+            '<lf-diff id="hydrated" source="hydrated-manifest"></lf-diff>'
+            '<lf-diff id="cmp" before="cmp-before" after="cmp-after"></lf-diff>',
+        )
     )
-    assert cells == [
+    manifest = {
+        "files": [
+            {
+                "path": "insert.py",
+                "patch": hydrated_patch,
+                "before": "l1\nl2\nl3\nl4\nl5\n",
+            }
+        ]
+    }
+    page_data_model.cmd_data_set(serve.page_dir, "hydrated-manifest", manifest)
+    page_data_model.cmd_data_set(serve.page_dir, "cmp-before", "")
+    page_data_model.cmd_data_set(serve.page_dir, "cmp-after", "a\nb\n")
+
+    page = open_page(browser, url)
+    page.wait_for_function(
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 3"
+    )
+
+    reading = page.evaluate("""() => {
+      const inspect = (sel) => {
+        const file = document.querySelector(sel);
+        const rows = file.querySelector('.lf-diff-rows');
+        const buttons = [...file.querySelectorAll('.lf-diff-line-comment')];
+        const range = document.createRange();
+        const addBtn = buttons.find(b => b.nextElementSibling?.dataset.lineType === 'change-addition') ?? buttons[0];
+        const addRow = addBtn.parentElement.getBoundingClientRect();
+        const addSource = addBtn.nextElementSibling;
+        const inkRight = Math.max(...[...addBtn.children]
+          .filter(c => c.textContent)
+          .map(c => (range.selectNodeContents(c), range.getBoundingClientRect().right)));
+        const glyph = document.createTreeWalker(addSource, NodeFilter.SHOW_TEXT).nextNode();
+        range.setStart(glyph, 0);
+        range.setEnd(glyph, 1);
+        const glyphRect = range.getBoundingClientRect();
+        const last = buttons.at(-1);
+        const plus = getComputedStyle(last, '::before');
+        const lastBox = last.getBoundingClientRect();
+        range.selectNodeContents([...last.children].find(c => c.textContent));
+        const plusGap = range.getBoundingClientRect().left
+          - (lastBox.left + parseFloat(plus.left) + parseFloat(plus.width));
+        return {
+          ch: glyphRect.width,
+          glyphLeft: glyphRect.left,
+          cells: buttons.map(b => [...b.children].map(c => c.textContent)),
+          texts: buttons.map(b => b.textContent),
+          edges: buttons.map(b => [...b.children].map(c => c.getBoundingClientRect().right)),
+          gutterWidth: buttons[0].getBoundingClientRect().width,
+          codeAt: parseFloat(getComputedStyle(rows).getPropertyValue('--lf-diff-code-at')),
+          signGap: addRow.left + parseFloat(getComputedStyle(addSource, '::before').left) - inkRight,
+          rowLeft: addRow.left,
+          plusGap,
+        };
+      };
+      return {
+        notes: inspect('#patch .lf-diff-file[data-lf-path="notes.txt"]'),
+        added: inspect('#patch .lf-diff-file[data-lf-path="added.py"]'),
+        deleted: inspect('#patch .lf-diff-file[data-lf-path="deleted.py"]'),
+        hydrated: inspect('#hydrated .lf-diff-file'),
+        noteCardLeft: parseFloat(getComputedStyle(document.querySelector('#added-note'), '::after').left),
+      };
+    }""")
+
+    notes, added, deleted = reading["notes"], reading["added"], reading["deleted"]
+    assert notes["cells"] == [
         ["1", "1"],
         ["2", "2"],
         ["", "3"],
@@ -593,13 +664,66 @@ def test_a_diff_gutter_numbers_each_file_in_its_own_column(browser, serve):
         ["", "17"],
         ["16", "18"],
         ["17", "19"],
-    ], cells
+    ], notes["cells"]
     # The two columns line up from row to row: each cell's right edge is the same.
-    edges = numbers.evaluate_all(
-        """buttons => buttons.map(b => [...b.children]
-          .map(c => c.getBoundingClientRect().right))"""
+    assert all(edge == notes["edges"][0] for edge in notes["edges"]), notes["edges"]
+
+    expected_single = [[str(n)] for n in range(1, 13)]
+    assert added["cells"] == expected_single, added["cells"]
+    assert added["texts"] == [str(n) for n in range(1, 13)], added["texts"]
+    assert deleted["cells"] == expected_single, deleted["cells"]
+    assert all(
+        edge[0] == pytest.approx(added["edges"][0][0], abs=0.5)
+        for edge in added["edges"]
+    ), added["edges"]
+    saved = 3 * added["ch"]
+    assert notes["gutterWidth"] - added["gutterWidth"] == pytest.approx(
+        saved, abs=1.0
+    ), (added, notes)
+    assert notes["codeAt"] - added["codeAt"] == pytest.approx(saved, abs=1.0), (
+        added,
+        notes,
     )
-    assert all(edge == edges[0] for edge in edges), edges
+    assert deleted["gutterWidth"] == pytest.approx(added["gutterWidth"], abs=0.5), (
+        deleted,
+        added,
+    )
+    assert added["signGap"] == pytest.approx(notes["signGap"], abs=0.5), (added, notes)
+    assert added["glyphLeft"] == pytest.approx(
+        added["rowLeft"] + added["codeAt"], abs=0.5
+    ), added
+    assert reading["noteCardLeft"] == pytest.approx(added["codeAt"], abs=0.5), (
+        reading["noteCardLeft"],
+        added["codeAt"],
+    )
+    assert added["plusGap"] > 2, added["plusGap"]
+
+    # Hydrated `-U0` insert-only patch keeps two columns so expanding never widens the gutter.
+    assert reading["hydrated"]["cells"] == [["", "3"], ["", "4"]], reading["hydrated"]
+    page.locator('#hydrated [data-lf-expand="both"]').first.click()
+    expect(page.locator("#hydrated .lf-diff-line-comment")).to_have_count(4)
+    hydrated_after = page.evaluate("""() => {
+      const btn = document.querySelector('#hydrated .lf-diff-line-comment');
+      return { width: btn.getBoundingClientRect().width, cols: btn.children.length };
+    }""")
+    assert hydrated_after["cols"] == 2 and hydrated_after["width"] == pytest.approx(
+        reading["hydrated"]["gutterWidth"], abs=0.5
+    ), (reading["hydrated"], hydrated_after)
+
+    # Live `before`/`after` edits switch the reused rows between 1 and 2 columns.
+    cmp_buttons = page.locator("#cmp .lf-diff-line-comment")
+    cmp_cells = "buttons => buttons.map(b => [...b.children].map(c => c.textContent))"
+    assert cmp_buttons.evaluate_all(cmp_cells) == [["1"], ["2"]]
+    page_data_model.cmd_data_set(serve.page_dir, "cmp-before", "zero\n")
+    told(page)
+    rendered(page)
+    expect(cmp_buttons).to_have_count(3)
+    assert cmp_buttons.evaluate_all(cmp_cells) == [["1", ""], ["", "1"], ["", "2"]]
+    page_data_model.cmd_data_set(serve.page_dir, "cmp-before", "")
+    told(page)
+    rendered(page)
+    expect(cmp_buttons).to_have_count(2)
+    assert cmp_buttons.evaluate_all(cmp_cells) == [["1"], ["2"]]
 
 
 def test_inline_diff_lines_and_files_can_start_comments(browser, serve):

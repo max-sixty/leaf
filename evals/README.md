@@ -479,7 +479,11 @@ partly the judge's. Pass `--judge-harness` and `--model` with `--from` to grade
 saved samples again with another judge harness or model (across text rubrics,
 static screenshot rubrics, live authoring judges, and `--judge pair|discovery`),
 starting with the `dashboard/reader-*` calibration, on the original authored
-pages and runtimes.
+pages and runtimes. When an Antigravity-only run defaults `--judge pair` to `antigravity`, re-run Leaf
+losses with `--judge-harness codex` before acting on them. Because the pair rubrics in
+`evals/workflows/regrade.yaml` do not excuse fixed or sticky chrome, a second model
+family separates shared defects from how one judge weighs floating chrome against
+layout and reload persistence, spending Codex quota only on the re-checked pairs.
 Both live and pair judges receive each author's recorded decision handover alongside
 the common task: the actual page events or copied/typed message can differ from the
 prescribed decision summary. Those inputs establish what the final revision responds

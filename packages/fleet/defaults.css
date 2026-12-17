@@ -136,9 +136,14 @@ lf-fleet {
     inline-size: 100%;
     padding: var(--lf-sp-1) var(--lf-sp-2);
     font: var(--lf-font-heading);
-    color: var(--lf-muted);
     box-sizing: border-box;
     text-align: start;
+  }
+
+  .lf-fleet-band-head,
+  .lf-fleet-band-caret,
+  .lf-fleet-band-label {
+    color: var(--lf-muted);
   }
 
   .lf-fleet-band-caret {
@@ -184,7 +189,7 @@ lf-fleet {
   }
 
   .lf-fleet-row-shell[data-lf-popover-open="1"]:not([data-lf-active="1"]) {
-    background: color-mix(in srgb, var(--lf-accent-tint) 65%, var(--lf-paper));
+    background: color-mix(in srgb, var(--lf-accent-tint) 65%, var(--lf-ground));
   }
 
   .lf-fleet-parked-bar {
@@ -202,13 +207,7 @@ lf-fleet {
     align-items: stretch;
     gap: 2px;
     padding: 5px var(--lf-sp-2) 5px 10px;
-    border-radius: 0;
     text-align: start;
-    background: transparent;
-  }
-
-  .lf-fleet-row[data-lf-detached="1"] {
-    color: var(--lf-muted);
   }
 
   .lf-fleet-row-main {
@@ -264,7 +263,7 @@ lf-fleet {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: var(--lf-font-name);
+    font: var(--lf-font-heading);
     color: var(--lf-ink);
   }
 
@@ -280,7 +279,7 @@ lf-fleet {
     min-inline-size: 1.125rem;
     padding: 2px var(--lf-sp-1);
     border-radius: 999px;
-    font: var(--lf-font-count);
+    font: var(--lf-font-fine);
     font-variant-numeric: tabular-nums;
     background: var(--lf-chip);
     color: var(--lf-ink-2);
@@ -399,7 +398,7 @@ lf-fleet {
 
   @media (hover: hover) {
     .lf-fleet-row-shell:hover:not([data-lf-active="1"]) {
-      background: color-mix(in srgb, var(--lf-ink) 5%, var(--lf-paper));
+      background: color-mix(in srgb, var(--lf-ink) 5%, var(--lf-ground));
     }
 
     .lf-fleet-row-shell:hover .lf-fleet-more-slot {
@@ -444,7 +443,6 @@ lf-fleet {
     justify-content: space-between;
     gap: var(--lf-sp-2);
     font: var(--lf-font-small);
-    border-radius: var(--lf-r-s);
   }
 
   .lf-fleet-focus-left {
@@ -490,7 +488,7 @@ lf-fleet {
     gap: var(--lf-sp-2);
     padding: var(--lf-sp-1) var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
-    background: var(--lf-paper);
+    background: var(--lf-ground);
   }
 
   .lf-fleet-ribbon-trigger {
@@ -538,7 +536,7 @@ lf-fleet {
     block-size: 100%;
     border: 0;
     display: none;
-    background: var(--lf-paper);
+    background: var(--lf-ground);
   }
 
   .lf-fleet-frame[data-lf-active="1"] {
@@ -602,7 +600,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-title {
-    font: var(--lf-font-name);
+    font: var(--lf-font-heading);
     color: var(--lf-ink);
     overflow-wrap: anywhere;
   }
@@ -652,7 +650,6 @@ lf-fleet {
     align-items: baseline;
     gap: var(--lf-sp-1);
     padding: var(--lf-sp-1);
-    border-radius: var(--lf-r-s);
     text-align: start;
     font: var(--lf-font-small);
   }

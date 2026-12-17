@@ -25,7 +25,6 @@ STUB_HTML = """\
     <meta name="description" content="Live Leaf pages on this machine." />
     <style>
       main.layout-workspace {
-        --lf-workspace-gutter: 0px;
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;

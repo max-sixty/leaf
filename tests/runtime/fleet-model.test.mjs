@@ -69,7 +69,11 @@ test("parseRepoWorktree recognizes Codex, linked worktree, and workspace layouts
   });
   assert.deepEqual(parseRepoWorktree("/Users/max/workspace/leaf"), {
     repo: "leaf",
-    worktree: "main",
+    worktree: "",
+  });
+  assert.deepEqual(parseRepoWorktree("/Users/max/worktrees/leaf"), {
+    repo: "leaf",
+    worktree: "",
   });
 });
 

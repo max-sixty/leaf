@@ -99,7 +99,7 @@ export function parseRepoWorktree(cwd               )
     }
     return {
       repo: parts[wtIdx + 1] ?? UNATTACHED_REPO,
-      worktree: parts[wtIdx + 2] ?? "main",
+      worktree: parts[wtIdx + 2] ?? "",
     };
   }
   const last = parts[parts.length - 1] ?? UNATTACHED_REPO;
@@ -108,7 +108,7 @@ export function parseRepoWorktree(cwd               )
     const dot = last.indexOf(".");
     return { repo: last.slice(0, dot), worktree: last.slice(dot + 1) };
   }
-  return { repo: last, worktree: "main" };
+  return { repo: last, worktree: "" };
 }
 
 function pageLocation(

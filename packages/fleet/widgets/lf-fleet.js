@@ -975,34 +975,48 @@ const Fleet = Html.component({
                         ),
                       ),
                     ),
-                    h.div.class("lf-fleet-search-wrap").children(
-                      searchFieldView(h, SEARCH_MARKS, {
-                        value: model.search,
-                        input: (input) =>
-                          keys
-                            .control(input, "fleet.filter")
-                            .ref(SearchRef)
-                            .onMount(SearchFieldMount())
-                            .value(model.search)
-                            .attr("disabled", exhibit ? "" : undefined)
-                            .on("input", ({ value }) =>
-                              FleetMessage.SetSearch({ query: value }),
-                            )
-                            .on(
-                              "keydown",
-                              (event) => {
-                                if (event.key !== "Escape") return undefined;
-                                if (model.search) {
-                                  return FleetMessage.SetSearch({ query: "" });
-                                }
-                                return model.railOverlayOpen
-                                  ? FleetMessage.DismissOverlayOrSearch()
-                                  : FleetMessage.FocusHub();
-                              },
-                              { preventDefault: true },
-                            ),
-                        onClear: FleetMessage.SetSearch({ query: "" }),
-                      }),
+                    withKeys(
+                      h,
+                      {
+                        title: "In Fleet filter",
+                        rows: [
+                          {
+                            id: "fleet.filter.escape",
+                            title: model.search
+                              ? "Clear filter"
+                              : model.railOverlayOpen
+                                ? "Close sidebar overlay"
+                                : "Leave filter",
+                            keys: ["Escape"],
+                            when: true,
+                            message: model.search
+                              ? FleetMessage.SetSearch({ query: "" })
+                              : model.railOverlayOpen
+                                ? FleetMessage.DismissOverlayOrSearch()
+                                : FleetMessage.FocusHub(),
+                          },
+                        ],
+                      },
+                      (filterKeys) =>
+                        filterKeys
+                          .scope(h.div)
+                          .class("lf-fleet-search-wrap")
+                          .children(
+                            searchFieldView(h, SEARCH_MARKS, {
+                              value: model.search,
+                              input: (input) =>
+                                keys
+                                  .control(input, "fleet.filter")
+                                  .ref(SearchRef)
+                                  .onMount(SearchFieldMount())
+                                  .value(model.search)
+                                  .attr("disabled", exhibit ? "" : undefined)
+                                  .on("input", ({ value }) =>
+                                    FleetMessage.SetSearch({ query: value }),
+                                  ),
+                              onClear: FleetMessage.SetSearch({ query: "" }),
+                            }),
+                          ),
                     ),
                     h.div
                       .class("lf-fleet-list")

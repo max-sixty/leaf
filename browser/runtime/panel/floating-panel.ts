@@ -328,11 +328,13 @@ import { playMotion } from "../dom/motion.js";
 import {
   focusDestination,
   focused,
+  getLastLocation,
   onCurrentLocation,
   pressLed,
   currentLocationIn,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
+import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import {
   claimReleaseClick,
   onPressAway,
@@ -2051,10 +2053,13 @@ export function createFloatingPanel({
     // where a draw takes their node away, they land on the node its key
     // (`data-lf-key`) marks now, else on the view the same opening still shows, else,
     // where they left a thread's reply for no view, on the leaf (dom/focus-holds.js,
-    // `holdFocus`). Once a draw of new props has written, the panel's own work after it
-    // runs (`afterCommit`). Each event the view says comes to `heardPanel`, and the open
-    // thread's card reads the field's place for its reply box, the view's landing and
-    // its resolution's hold (records/thread/card.js, `PanelThread`).
+    // `holdFocus`), unless a control a widget in a message contributes dropped them and
+    // its contribution places them (features/contribution-controls.js,
+    // `contributionTakesUserFrom`). Once a draw of new props has written, the panel's own
+    // work after it runs (`afterCommit`). Each event the view says comes to
+    // `heardPanel`, and the open thread's card reads the field's place for its reply box,
+    // the view's landing and its resolution's hold (records/thread/card.js,
+    // `PanelThread`).
     drawPanel({
       props: Atom.make((get) => panelProps(get)),
       before: (props) => {
@@ -2062,7 +2067,7 @@ export function createFloatingPanel({
         keeping = holdFocus(host, { key: "data-lf-key" });
       },
       after: () => {
-        const keep = keeping;
+        const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
         keeping = null;
         void keep?.(
           () => (store.peek().opening === committedOpening ? shownView() : null),

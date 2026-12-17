@@ -44,6 +44,7 @@ import {
   presentContributionReceipts,
   pressContributionControl,
   standContributionControl,
+  ContributionValue,
 } from "./contribution-controls.js";
 import type { OwnedEntry } from "../base/contribution-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
@@ -118,10 +119,6 @@ const seated = Atom.family((key: string) =>
 );
 const Seated = UiAtom.family(seated, { name: "InlineContributions.seat" });
 
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null;
-const Declared = Schema.declare(isObject);
-
 // The id a control's element wears, which a disclosure among its entries names in
 // `aria-controls`.
 const controlDomId = (seat: string, record: { owner: string; key: string }) =>
@@ -137,7 +134,11 @@ const ControlRef = Html.ref("InlineContributions.control", "button");
 const PresentControl = Mount.make(
   "InlineContributions.control",
   {
-    args: { offer: Declared, record: Declared, related: Schema.Array(Schema.String) },
+    args: {
+      offer: ContributionValue,
+      record: ContributionValue,
+      related: Schema.Array(Schema.String),
+    },
     beforeCommit: true,
   },
   (control: HTMLElement, _first, changes) =>

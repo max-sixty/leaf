@@ -60,6 +60,7 @@ import {
   presentContributionHost,
   presentContributionReceipts,
   standContributionControl,
+  ContributionValue,
 } from "../../features/contribution-controls.js";
 import {
   awaitingUser,
@@ -336,10 +337,6 @@ const readingAttributes = (className: string) =>
     offerAttributes("span", `${actionClass("entry", className)} lf-margin-entry`),
   );
 
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null;
-const Declared = Schema.declare(isObject);
-
 // The user's place in the row, as its controls' focus moves (`Entered`): the control and
 // where it stood, which tells an option the draw dropped from the primary it took.
 const At = Schema.Struct({
@@ -415,11 +412,11 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       args: {
         entry: Schema.String,
         id: Schema.String,
-        record: Declared,
+        record: ContributionValue,
         writesSeat: Schema.Boolean,
         // The receipt and turn a reading shows, where it shows them.
         receipts: Schema.Boolean,
-        receipt: Schema.NullOr(Declared),
+        receipt: Schema.NullOr(ContributionValue),
         awaitsUser: Schema.Boolean,
         agent: Schema.String,
       },
@@ -459,9 +456,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       args: {
         // The contribution's offer as its latest reading publishes it, a new one for
         // each reading and each registration.
-        offer: Declared,
-        record: Declared,
-        receipt: Schema.NullOr(Declared),
+        offer: ContributionValue,
+        record: ContributionValue,
+        receipt: Schema.NullOr(ContributionValue),
         related: Schema.Array(Schema.String),
       },
       beforeCommit: true,

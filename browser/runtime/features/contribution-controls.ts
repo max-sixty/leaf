@@ -56,7 +56,7 @@ import { wordsText } from "../base/voice.js";
 import type { ContributionEntry, EntryInput } from "../base/contribution-model.js";
 import type { ContributionSource, ContributionSurface } from "./contributions.js";
 import type { Workflow } from "../../types/domain.js";
-import { Component, Effect, Stream, type Html } from "/vendor/effect-ui.js";
+import { Component, Effect, Schema, Stream, type Html } from "/vendor/effect-ui.js";
 
 type Entry = ContributionEntry;
 type PresentedEntry = Entry & { owner?: string };
@@ -645,6 +645,12 @@ function untrackContributionControl(
     restore(() => handOn(contributionControl(offered, key))());
   });
 }
+
+/** What a control's Mount takes a contribution's offer, entry or receipt as: the value
+ *  itself, as the view's reading holds it. */
+export const ContributionValue = Schema.declare(
+  (value: unknown): value is object => typeof value === "object" && value !== null,
+);
 
 /** The life of a control a surface's view draws for an entry, run by the Mount on the
  *  control from its draws' args (`changes`): `present` writes what the surface writes on

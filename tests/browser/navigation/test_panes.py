@@ -1042,7 +1042,7 @@ def test_a_tall_local_comment_survives_its_panes_scroll_behavior_and_return(
         "body => ({scroll: body.scrollTop, box: body.getBoundingClientRect().toJSON()})"
     )
     assert sibling_after == sibling_before, (
-        f"growing the left composer moved its sibling: {sibling_before}, {sibling_after}"
+        f"growing the left anchored comment box moved its sibling: {sibling_before}, {sibling_after}"
     )
     rendered(page)
     assert field.evaluate(
@@ -1067,7 +1067,7 @@ def test_a_tall_local_comment_survives_its_panes_scroll_behavior_and_return(
     )
 
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-live")).to_contain_text("Draft kept")
     page.keyboard.press("g")
     page.keyboard.press("i")

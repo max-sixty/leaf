@@ -1580,7 +1580,10 @@ def test_a_comment_persists_without_inventing_an_agent_reply(served_example, bro
     # Selection offers the compact field without entering it, so the browser's
     # own selection is still there for a native copy.
     expect(page.locator(".lf-fab-input")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "Can the migration fix ship first?")
+    write(
+        page.locator(".lf-anchored-comment-box leaf-text"),
+        "Can the migration fix ship first?",
+    )
     with sending(page, "the anchored comment"):
         page.keyboard.press("ControlOrMeta+Enter")
 

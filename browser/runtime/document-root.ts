@@ -95,7 +95,7 @@ import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
 import { BlockControls } from "./records/block-controls.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
-import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
+import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";

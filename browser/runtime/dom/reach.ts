@@ -417,7 +417,7 @@ function paintSidewaysReach(el: Element, readStyle: boolean = false) {
     );
   });
 }
-// A surface its holder keeps while it stands outside the page, as a composer it puts
+// A surface its holder keeps while it stands outside the page, as an anchored comment box it puts
 // away keeps its shelf, waits there with the observation it has, and is read again
 // once it returns drawn.
 function gone(el: Element) {

@@ -761,7 +761,7 @@ AIM_POINT = """(el) => {
   return null;
 }"""
 # The promise itself, read where the runtime states it: the aimed box wears `data-lf-aimed`
-# (readings/target-paint.js, `paintAim`) and draws the aim round itself. The composer's own mark
+# (readings/target-paint.js, `paintAim`) and draws the aim round itself. The anchored comment box's own mark
 # then stands on that same item once the press is made, so the aim's answer before the
 # press and the draft's after it agreeing is the promise being kept.
 AIMED = (
@@ -835,7 +835,7 @@ AIM_CURSOR = """async ([x, y]) => {
 }"""
 # Where focus ended up, which is the effect a press has that leaves no mark in the markup:
 # `offer` gives every press it builds a tabindex, so a press the page received lands on
-# the control, where the aim's own leaves focus to the composer it opened.
+# the control, where the aim's own leaves focus to the anchored comment box it opened.
 FOCUS_IN_PAGE = """() => {
   const at = document.activeElement;
   return !!at && at !== document.body && !at.closest(".lf-chrome");

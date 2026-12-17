@@ -771,7 +771,7 @@ light children child by child, the one place a widget clears its host, since a t
 outlet in a stage can hold a frame. Recheck with `test_a_diff_revision_leaves_a_line_thread_where_it_stands`
 in `tests/browser/widgets/test_diffs.py`.
 
-### Area capture rendering
+### Capture area rendering
 
 `browser/runtime/host/page-image.ts` reconstructs the DOM with SnapDOM.
 Accepted differences include text wrapping, native form controls and a live
@@ -876,7 +876,7 @@ the box on the element, and all three placed it on the drawing's `<svg>`.
 `anchorElement` in `browser/runtime/dom/css-anchors.ts` anchors such an element
 through the drawing in every engine, as it does the drawing's own shapes, with
 the box's insets measured from the drawing. A scroller inside the drawing's HTML
-doesn't move the drawing, so a mark or composer against a target in it stays
+doesn't move the drawing, so a mark or anchored comment box against a target in it stays
 where it was placed as that scroller scrolls, until it is placed again;
 accepted, since no shipped page scrolls inside a drawing. Recheck with
 `test_a_chip_stands_beside_a_link_in_an_svg_drawing_s_html` with the

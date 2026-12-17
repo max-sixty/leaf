@@ -72,8 +72,8 @@
  * identities.
  *
  * Thread outlets. Each line or file with a non-outdated thread or active exact comment
- * composer renders a section holding `ThreadCards(h, { key, props: { datum } })` from
- * `/runtime/threads.js`. Unmounting a seat rescues any active composer or live reply
+ * anchored comment box renders a section holding `ThreadCards(h, { key, props: { datum } })` from
+ * `/runtime/threads.js`. Unmounting a seat rescues any active anchored comment box or live reply
  * editor synchronously before DOM removal so focus, caret, and unsent words survive
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
@@ -949,6 +949,7 @@ export function expansionForLine(
 
 
 
+
 const OPTIONS                                     = Object.freeze({
   diffStyle: "unified",
   diffIndicators: "classic",
@@ -1167,7 +1168,12 @@ function extractRendering(
       );
   }
   const { fileKey, shown } = source;
-  return { fileKey, shown, overflow, expandedKey, digits, rows };
+  // Both backing arrays hold every line the file can ever show (hunk lines on a partial
+  // patch; full sides once hydrated or compared), so expanding a hidden gap never adds a
+  // second column and shifts the code.
+  const columns        =
+    file.deletionLines.length > 0 && file.additionLines.length > 0 ? 2 : 1;
+  return { fileKey, shown, overflow, expandedKey, digits, columns, rows };
 }
 
 function resliceFile(
@@ -2171,17 +2177,26 @@ function filePath(h   , { path, previousPath }             ) {
     );
 }
 
-// A line's numbers, two cells, the old file's number and the new file's, as a unified
-// diff reads: one column holding whichever number a row has would mix the two files'
-// counts, which drift apart once a hunk adds or removes lines. A space stands between
-// the cells, where the gutter's grid draws nothing, so the numbers read as two words.
-// They offer Comment while a surface is registered.
-function gutter(h   , row         , coordinate                , opener         ) {
-  const cells = [
-    h.span.children(row.oldLine === null ? "" : String(row.oldLine)),
-    " ",
-    h.span.children(row.newLine === null ? "" : String(row.newLine)),
-  ];
+// A line's numbers: two cells, the old file's number and the new file's, when the file
+// has lines on both sides (one column would mix counts that drift apart once a hunk adds
+// or removes lines), with a space between them so they read as two words. When only one
+// side has lines, one cell holds that line's number. They offer Comment while a surface
+// is registered.
+function gutter(
+  h   ,
+  row         ,
+  coordinate                ,
+  opener         ,
+  columns       ,
+) {
+  const cells =
+    columns === 1
+      ? [h.span.children(String(row.oldLine ?? row.newLine ?? ""))]
+      : [
+          h.span.children(row.oldLine === null ? "" : String(row.oldLine)),
+          " ",
+          h.span.children(row.newLine === null ? "" : String(row.newLine)),
+        ];
   if (!opener)
     return h.span
       .attrs(offerAttributes("span", "lf-diff-line-number"))
@@ -2217,6 +2232,7 @@ function lineRow(
   headId                    ,
   walk                      ,
   noteIds                    ,
+  columns       ,
 ) {
   const coordinate                 = {
     path,
@@ -2231,7 +2247,7 @@ function lineRow(
     .attr("data-lf-hunk-row", "")
     .attr("aria-details", noteIds)
     .children(
-      gutter(h, row, coordinate, opener),
+      gutter(h, row, coordinate, opener, columns),
       h.div
         .attrs({
           ...row.attrs,
@@ -2249,7 +2265,7 @@ function lineRow(
 }
 
 // An outlet seating a datum's inline threads and comment box via `ThreadCards`
-// (`/runtime/threads.js`), rescuing any active composer or live reply synchronously
+// (`/runtime/threads.js`), rescuing any active anchored comment box or live reply synchronously
 // before DOM removal.
 function threadOutlet(h   , key        ) {
   const file = readDiffCoordinate(key)?.file === true;
@@ -2388,7 +2404,7 @@ function fileRows(
   children                                   ,
   walk                 ,
 ) {
-  const { shown } = rendering;
+  const { digits, columns, shown } = rendering;
   // While a hunk of this file holds the walk stop, the heads that bound its hunks bear
   // the ids its place names them by.
   const headId = (key        ) =>
@@ -2430,12 +2446,12 @@ function fileRows(
         headId(row.key),
         walk?.key === row.key ? walk : undefined,
         noteIds,
+        columns,
       ),
       ...docked.map((node) => drawNote(h, node)),
       seat ? threadOutlet(h, row.key) : null,
     ];
   });
-  const { digits } = rendering;
   // The block is its source's overlay focus face (surfaces.css, `data-lf-focus-face="over"`):
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
@@ -2455,7 +2471,7 @@ function fileRows(
             .class("lf-diff-rows")
             .attr(
               "style",
-              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${2 * digits + 2}ch + ${opener ? "28px" : "var(--lf-diff-head-inset)"});`,
+              `--lf-diff-digits: ${digits}ch; --lf-diff-gutter: calc(${columns * (digits + 1)}ch + ${opener ? "28px" : "var(--lf-diff-head-inset)"});`,
             )
             .children(rows),
         ),

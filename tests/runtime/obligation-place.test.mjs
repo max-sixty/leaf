@@ -999,7 +999,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(docObs.places.get("message:e-broad"), innerP);
     assert.equal(docObs.places.get("message:e-quote"), innerP);
 
-    // Once placeThreads() indexes threads, saved drafts, and the open composer,
+    // Once placeThreads() indexes threads, saved drafts, and the open anchored comment box,
     // regional reads and readers following them through `get` wake up and consult the
     // shared quote index instead of re-resolving quotes.
     const outerP = document.getElementById("outer-p");
@@ -1041,7 +1041,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     readWith(readArgs);
     // Re-reading unchanged placements ticks neither thread, draft, nor pending readers.
     readWith(readArgs);
-    // Moving only the open composer ticks pendingPlacement without waking thread or
+    // Moving only the open anchored comment box ticks pendingPlacement without waking thread or
     // saved-draft subscribers.
     readWith({
       ...readArgs,

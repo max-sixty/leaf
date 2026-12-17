@@ -41,7 +41,7 @@ def test_a_selection_that_reaches_the_layer_stops_at_the_page(browser, serve):
     said user-select: none and the rest did not, so a drag that overshot the open thread
     panel's edge by five pixels took 14,472 characters instead of the 67 aimed at, and
     pressing `c` put the whole page — the passage, every widget under it, and the
-    panel's own furniture — into the composer's quote and into the field's accessible
+    panel's own furniture — into the anchored comment box's quote and into the field's accessible
     name.
 
     The apparatus is answered at the layer's root now, so this asserts the statement

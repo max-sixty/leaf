@@ -366,7 +366,7 @@ Each document-pass stage goes in the PR that removes its last user.
     the layer-returns lint cutover (`eslint.config.mjs`) with it. Retiring
     `withoutFocusEvents` may change synchronous arrival semantics; if it does, that goes
     to the maintainer.
-  - **C. Drawing and area capture**: a view draws the draft, the posted and the live
+  - **C. Drawing and Capture area**: a view draws the draft, the posted and the live
     ink; pointer capture is a `Layer.effect`; the area overlay is a view that lands focus
     in its draw. It deletes `drawingPaint`'s layer append and its paint in the thread
     stage, and the region selector's own. The ink and Design mode's legend
@@ -390,7 +390,7 @@ Each document-pass stage goes in the PR that removes its last user.
   - **F, the rest**: deletes `closeLayer`, `closing`, `landingLayer`, `deferredLanding`,
     `layerLanding` and `withoutFocusIn`, cutting over the dialog opening (with the Page
     Map's, media's and command reference's landing callbacks), page inspection, the
-    layer stack, the target picker, the composing surface and the rail's four closes.
+    layer stack, Select mode, the composing surface and the rail's four closes.
     Tests: `controls/test_focus.py`, `margin/test_page_map.py`.
   - **G. The chrome slot** (within item 11): the document root's adoption of the chrome
     root (`Adopt({nodes: [chromeRoot]})`) and what reaches into it (`page-status.ts`,

@@ -54,7 +54,7 @@ import {
 } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
-import { composeThread as openThreadComposer } from "./records/thread/surfaces.js";
+import { composeThread as composeThreadAt } from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { standThreadsAt } from "./records/thread/thread-keys.js";
 import { threadList } from "./records/thread/state.js";
@@ -86,19 +86,16 @@ import {
   barAnchor,
   CommentBox,
   commentSeatAtom,
-  composerDraft,
-  composerOpen,
+  anchoredCommentBoxDraft,
+  anchoredCommentBoxOpen,
 } from "./annotations/composing/comment-bar.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
-import { createRegionCapture } from "./annotations/composing/region-capture.js";
+import { createCaptureArea } from "./annotations/composing/capture-area.js";
 import { createDrawingInk } from "./annotations/composing/drawing-ink.js";
 import { createAim } from "./annotations/composing/aim.js";
-import {
-  createTargetPicker,
-  pickerLayer,
-} from "./annotations/composing/target-picker.js";
+import { createSelectMode, pickerLayer } from "./annotations/composing/select-mode.js";
 import { createCommentTarget } from "./annotations/composing/comment-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import {
@@ -203,9 +200,9 @@ function createApplication({
     undoStroke: () => responseSurface.bar.undoStroke(),
     removeDrawing: () => responseSurface.bar.removeDrawing(),
   });
-  let targets                                       ;
+  let targets                                     ;
   let drawing                                            ;
-  let regionCapture                                        ;
+  let captureArea                                      ;
   let aim                              ;
   let pageGeometry                                       ;
   let writingResume                                        ;
@@ -258,7 +255,7 @@ function createApplication({
     responseSurface.setDraftDrawing(anchor, drawn);
     drawingPaint.paint();
   };
-  // A composer's own controls for the drawing its draft holds, which the drawing
+  // An anchored comment box's own controls for the drawing its draft holds, which the drawing
   // controller answers, and its history's way of putting one back.
   const drawingEdits                                                              = {
     target: (anchor) => drawing.target(anchor),
@@ -294,9 +291,10 @@ function createApplication({
   const designMode = createDesignMode({
     refreshAim: () => aim.refreshAim(),
     pageShifted: () => pageGeometry.pageShifted(),
-    composer: {
+    anchoredCommentBox: {
       showFab: (...args) => responseSurface.showFab(...args),
-      openComposer: (...args) => responseSurface.openComposer(...args),
+      openAnchoredCommentBox: (...args) =>
+        responseSurface.openAnchoredCommentBox(...args),
     },
     marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
   });
@@ -304,9 +302,9 @@ function createApplication({
     marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     drawModeActive: (get) => drawing.drawModeActive(get),
-    captureActive: (get) => regionCapture.active(get),
+    captureActive: (get) => captureArea.active(get),
     designMode,
-    targetPicker: {
+    selectMode: {
       active: (get) => targets.choosing(get),
       choose: (...args) => targets.chooseTarget(...args),
     },
@@ -384,7 +382,7 @@ function createApplication({
 
   engagement = createEngagement({
     fabAnchorAt: () => responseSurface.fabAnchorAt(readAtom),
-    targetPickerOpen: () => targets.targetPickerOpen(readAtom),
+    selectModeOpen: () => targets.selectModeOpen(readAtom),
   });
 
   function afterEnqueue(entry                ) {
@@ -484,11 +482,11 @@ function createApplication({
   // The anchor of an open box, not a bar that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get          ) =>
-    get(composerOpen.atom) ? barTarget(get) : null;
+    get(anchoredCommentBoxOpen.atom) ? barTarget(get) : null;
   const compositionSurface = {
     active: (get          ) => {
       const anchor = composingAnchor(get);
-      return anchor ? { anchor, about: composerDraft(get).about } : null;
+      return anchor ? { anchor, about: anchoredCommentBoxDraft(get).about } : null;
     },
     open: (...args                                                    ) =>
       responseSurface.commentOnTarget(...args),
@@ -563,7 +561,7 @@ function createApplication({
     openPageThread,
     designModeActive: designMode.active,
     pointerModeActive: () =>
-      designMode.active() || drawing.drawModeActive() || regionCapture.active(),
+      designMode.active() || drawing.drawModeActive() || captureArea.active(),
     leavePageMap,
     openPageMap,
     pageMapDialogContains,
@@ -591,7 +589,7 @@ function createApplication({
     surfaceView,
     drawingPaint,
     pageGeometry,
-    readDraft: composerDraft,
+    readDraft: anchoredCommentBoxDraft,
     read,
     onPrimaryChange: () => threadDestinations.primaryChanged(),
   });
@@ -771,7 +769,7 @@ function createApplication({
     })                               ;
   }
   const composeThread = (caller                , datum         ) =>
-    openThreadComposer(caller, datum, threadSurfaceCommands);
+    composeThreadAt(caller, datum, threadSurfaceCommands);
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -874,7 +872,7 @@ function createApplication({
       setReact: (...args) => reactions.setReact(...args),
       openPageThread,
       drawModeActive: () => drawing.drawModeActive(),
-      captureActive: () => regionCapture.active(),
+      captureActive: () => captureArea.active(),
       refreshThread,
       dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
       pageComment: pageCommentBox,
@@ -890,7 +888,7 @@ function createApplication({
       response: responseSurface,
       commentTarget,
     });
-    targets = createTargetPicker({
+    targets = createSelectMode({
       commentOnTarget: responseSurface.commentOnTarget,
       updateFab: responseSurface.updateFab,
       readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
@@ -903,15 +901,15 @@ function createApplication({
       anchoredDrawing: responseSurface.draftDrawing,
       heldDrawings: responseSurface.heldDrawings,
       openAnchoredDrawing: (anchor, drawn) =>
-        responseSurface.openComposer(anchor, "", { drawing: drawn }),
+        responseSurface.openAnchoredCommentBox(anchor, "", { drawing: drawn }),
       replaceDrawing,
       paintDrawings: drawingPaint.paint,
       shiftDrawingPaint: drawingPaint.shifted,
     });
-    regionCapture = createRegionCapture({
+    captureArea = createCaptureArea({
       refreshCrosshair: aim.refreshCrosshair,
       visibleTargets: targets.visibleTargets,
-      openComposerWithMedia: responseSurface.openComposerWithMedia,
+      openAnchoredCommentBoxWithMedia: responseSurface.openAnchoredCommentBoxWithMedia,
     });
 
     writingResume = createWritingResume({
@@ -942,7 +940,7 @@ function createApplication({
       responseSurface.restFab,
       // Key chips, once the chrome stands where the frame draws it.
       goToSequence.paintGoToHints,
-      targets.paintTargetPickerHints,
+      targets.paintSelectModeHints,
       commandHints.paint,
     ];
     const offlineRepaintPainters = [

@@ -196,7 +196,7 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     # nothing and `/` painting no match, with the page itself intact and nothing on
     # screen saying why.
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     expect(press).to_have_count(0)
     page.keyboard.press("Escape")
 
@@ -340,22 +340,22 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     leaf.wait_for_function("() => !document.hasFocus()")
     expect(frame.locator(".lf-go-to-hints .lf-key-hint")).to_have_count(0)
 
-    # Target picker (`s`) stays open across blur while hiding its hint chips and `Close [esc]`,
+    # Select mode (`s`) stays open across blur while hiding its hint chips and `Close [esc]`,
     # and restores both when focus returns.
     frame.locator("h1").click()
     page.keyboard.press("s")
-    expect(frame.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(frame.locator(".lf-select-mode-hint").first).to_be_visible()
     expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("esc")
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
-    expect(frame.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(frame.locator(".lf-select-mode-hint")).to_have_count(0)
     expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
     frame.locator(".lf-fp-mode").click()
     leaf.wait_for_function("() => document.hasFocus()")
-    expect(frame.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(frame.locator(".lf-select-mode-hint").first).to_be_visible()
     expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("esc")
     page.keyboard.press("Escape")
-    expect(frame.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(frame.locator(".lf-select-mode-hint")).to_have_count(0)
 
     # Open panel thread reply box keeps its "Reply…" prompt on blur without `[c]`,
     # and restores `[c]` when focus returns.

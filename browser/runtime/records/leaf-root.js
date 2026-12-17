@@ -55,7 +55,7 @@ export function buildPageSource(root            )                        {
   });
 }
 
-// ---------- retention check (for IME / composer deferral) ----------
+// ---------- retention check (for IME / comment box deferral) ----------
 
 const findPath = (
   nodes                       ,

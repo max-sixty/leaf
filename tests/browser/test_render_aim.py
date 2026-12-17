@@ -142,11 +142,11 @@ def open_compact_comment(page, text=None):
     """Read the in-place comment field after an aimed press."""
     bar = page.locator(".lf-fab-bar")
     field = page.locator(".lf-fab-input")
-    composer = page.locator(".lf-composer")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
     expect(field).to_be_visible()
     expect(field).to_be_focused()
-    expect(composer).to_have_attribute("data-lf-open", "")
+    expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
     if text is None:
         return field
     else:
@@ -154,7 +154,7 @@ def open_compact_comment(page, text=None):
         expect(field).to_have_js_property("value", text)
         expect(field).to_be_focused()
         expect(bar).to_be_visible()
-        expect(composer).to_have_attribute("data-lf-open", "")
+        expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
     return field
 
 
@@ -249,7 +249,7 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
         "footer { position: absolute; top: 0; left: 0; }</style></head>",
     ).replace("</body>", "<footer>Draft</footer></body>")
     page = open_page(browser, serve(source))
-    # 900 leaves the composer no side lane, so it takes the vertical route; at 1200 the
+    # 900 leaves the anchored comment box no side lane, so it takes the vertical route; at 1200 the
     # root's margin can put it 40px left of its lane, over the item.
     resized(page, width, 900)
 
@@ -286,9 +286,11 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
         }"""
     )
     assert 0 <= placed["left"] < placed["right"] <= placed["width"], (
-        f"the composer is outside the viewport: {placed}"
+        f"the anchored comment box is outside the viewport: {placed}"
     )
-    assert not placed["overlaps"], f"the composer covers its aimed element: {placed}"
+    assert not placed["overlaps"], (
+        f"the anchored comment box covers its aimed element: {placed}"
+    )
 
 
 @pytest.mark.parametrize("width", [1440, 390])
@@ -1990,7 +1992,7 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         page.keyboard.up("Alt")
 
     # What ⌥ arms is the page. An aim that reached into the chrome would take the panel
-    # and the composer away from a user who happens to be holding the key, and there is
+    # and the anchored comment box away from a user who happens to be holding the key, and there is
     # nothing there to aim at anyway, since an anchor names an element of the page. Last,
     # since it leaves the panel open.
     with subtests.test(case="the chrome keeps its presses"):
@@ -2000,7 +2002,7 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
         leaf.click()
         page.keyboard.up("Alt")
         panel_settled(page)
-        expect(page.locator(".lf-composer")).to_be_hidden()
+        expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
 
 
 def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
@@ -2016,10 +2018,10 @@ def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
     page.keyboard.down("Alt")
     heading.click()
     page.keyboard.up("Alt")
-    composer = page.locator(".lf-composer")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box")
     open_compact_comment(page)
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     page.locator("#opt-shim .lf-pick").focus()
     with sending(page, "the pick"):
@@ -2030,10 +2032,10 @@ def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
     ] == ["choose"]
 
 
-def test_the_aim_still_promises_while_a_composer_is_open(browser, serve):
+def test_the_aim_still_promises_while_an_anchored_comment_box_is_open(browser, serve):
     """An armed press with the box up moves it to a new target, so aim still says where.
 
-    claimPress acts whether or not a composer stands open. Holding ⌥ over a second item
+    claimPress acts whether or not an anchored comment box stands open. Holding ⌥ over a second item
     raises its box beside the draft's own mark; two at once is the true state — where
     the draft stands, and where the next comment would land. The press opens the card's
     own draft, and the heading keeps the words typed about it."""
@@ -2043,9 +2045,9 @@ def test_the_aim_still_promises_while_a_composer_is_open(browser, serve):
     page.keyboard.down("Alt")
     heading.click()
     page.keyboard.up("Alt")
-    composer = page.locator(".lf-composer")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box")
     open_compact_comment(page)
-    write(composer.locator("leaf-text"), "words about the heading")
+    write(anchored_comment_box.locator("leaf-text"), "words about the heading")
 
     card = page.locator("#card-notes")
     card.hover()
@@ -2059,8 +2061,8 @@ def test_the_aim_still_promises_while_a_composer_is_open(browser, serve):
     page.keyboard.up("Alt")
     # The second explicit comment gesture opens the card's own draft.
     expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(composer.locator("leaf-text")).to_be_focused()
-    expect(composer.locator("leaf-text")).to_have_js_property("value", "")
+    expect(anchored_comment_box.locator("leaf-text")).to_be_focused()
+    expect(anchored_comment_box.locator("leaf-text")).to_have_js_property("value", "")
     assert [page.evaluate(AIMED), page.evaluate(DRAFT_MARK)] == [
         None,
         "card-notes",
@@ -2145,20 +2147,20 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     expect(page.locator(".lf-inspect")).to_have_text("lf-option · opt-shim")
     expect(page.locator("[data-lf-aimed]")).to_have_id("opt-shim")
     option.click(modifiers=["Alt"])
-    composer = page.locator(".lf-composer")
-    expect(composer).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    anchored_comment_box = page.locator(".lf-anchored-comment-box")
+    expect(anchored_comment_box).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "design · lf-option · opt-shim"
     )
     # The press did nothing to the page: not a pick, not a focus, nothing in the markup
-    # but the composer's own outline on the element it is about.
+    # but the anchored comment box's own outline on the element it is about.
     expect(page.locator("#approach lf-option[selected]")).to_have_count(0)
     assert page.evaluate(PAGE_MARKUP) == before
     assert not page.evaluate(FOCUS_IN_PAGE)
-    composer_input = page.locator(".lf-composer leaf-text")
-    composer_input.click()
-    expect(composer_input).to_be_focused()
-    write(composer_input, "the ring reads too heavy")
+    anchored_comment_box_input = page.locator(".lf-anchored-comment-box leaf-text")
+    anchored_comment_box_input.click()
+    expect(anchored_comment_box_input).to_be_focused()
+    write(anchored_comment_box_input, "the ring reads too heavy")
     with sending(page, "the design comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     events = events_model.read_events(serve.page_dir)
@@ -2167,7 +2169,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
         ("design", {"element": "opt-shim"})
     ]
     assert [e for e in events if e["kind"] == "action"] == []
-    # The retained thread names the target the same way the composer named the box. The
+    # The retained thread names the target the same way the anchored comment box named the box. The
     # top-layer margin card stays retired while design mode stands, so the send lands
     # on the thread in the panel's thread view.
     panel = page.locator(PANEL_THREAD)
@@ -2204,7 +2206,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
         "draw",
     ],
 )
-def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode, route):
+def test_select_mode_selects_in_the_current_comment_mode(browser, serve, mode, route):
     """Target selection nests inside Design and replaces Draw mode."""
     page = open_page(
         browser,
@@ -2217,7 +2219,7 @@ def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode,
     if mode:
         page.keyboard.press(mode)
     page.keyboard.press("s")
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
     expect(hints.first).to_be_visible()
     if mode == "w":
         expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
@@ -2290,7 +2292,7 @@ SHADOW_PANE = """(host) => { document.getElementById(host).attachShadow({mode: '
 def picker_heard_after_scrolling(page, host, top):
     """Scroll the box in `host`'s shadow tree (`SHADOW_PANE`) to `top`, as the page's own
     script does, wait for that scroll's end and the repaints it queued, then Tab through
-    the open target picker and return what it says of each target, once each."""
+    the open Select mode and return what it says of each target, once each."""
     page.evaluate(
         """([host, top]) => new Promise((ended) => {
           const box = document.getElementById(host).shadowRoot.getElementById('box');
@@ -2314,10 +2316,8 @@ def picker_heard_after_scrolling(page, host, top):
     return heard
 
 
-def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
-    browser, serve
-):
-    """With the target picker open over a component whose shadow tree shows only prose,
+def test_select_mode_follows_the_shadow_scroller_its_targets_scroll_in(browser, serve):
+    """With Select mode open over a component whose shadow tree shows only prose,
     the page's own script scrolls the component's box to three of the rows slotted into
     it. Once that scroll ends, the picker's walk reaches those rows and not the prose the
     box carried out of view. The box's scroll events stay inside the shadow tree, so a
@@ -2326,7 +2326,7 @@ def test_the_target_picker_follows_the_shadow_scroller_its_targets_scroll_in(
     page.evaluate(SHADOW_PANE, "strip")
     rendered(page)
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     heard = picker_heard_after_scrolling(page, "strip", 120 + 6 * 40)
     paragraphs = [re.search(r"paragraph: ([^.]*)", words) for words in heard]
     reached = {found.group(1) for found in paragraphs if found}
@@ -2346,10 +2346,8 @@ LABELLED_PANES = leaf_page(
 )
 
 
-def test_the_target_picker_offers_a_control_whose_label_scrolls_into_view(
-    browser, serve
-):
-    """With the target picker open in Design mode, a checkbox stands out of view in one
+def test_select_mode_offers_a_control_whose_label_scrolls_into_view(browser, serve):
+    """With Select mode open in Design mode, a checkbox stands out of view in one
     component's box and its label in another's. The page's own script scrolls the
     label's box until the label shows, which shows the checkbox's target through its
     label, and once that scroll ends the picker's walk reaches it. The picker reads a
@@ -2362,7 +2360,7 @@ def test_the_target_picker_offers_a_control_whose_label_scrolls_into_view(
     page.keyboard.press("l")
     expect_design_mode(page)
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     heard = picker_heard_after_scrolling(page, "labels", 120)
     assert any("control: Receive updates." in words for words in heard), heard
 
@@ -2405,7 +2403,7 @@ def test_design_mode_owns_every_platform_control_from_the_shared_boundary(
     )
     if route != "direct":
         page.keyboard.press("s")
-        expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+        expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     control.hover()
     expect(page.locator(".lf-inspect")).to_have_text("Volume · section · volume")
     page.keyboard.down("Alt")
@@ -2426,19 +2424,19 @@ def test_design_mode_owns_every_platform_control_from_the_shared_boundary(
     else:
         control.click()
     expect(control).not_to_have_attribute("data-activated", "yes")
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
-    expect(page.locator("#lf-composer-quote")).to_contain_text(
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
         "design · Volume · section · volume"
     )
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     disclosure = page.locator("main details")
     summary = disclosure.locator("summary")
     summary.click()
     assert not disclosure.evaluate("el => el.open"), (
         "target resolution failed open and activated the disclosure under Design mode"
     )
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     summary.focus()
     page.keyboard.press("Enter")
     assert disclosure.evaluate("el => el.open"), (
@@ -2820,12 +2818,12 @@ def _back_in_design_mode(page):
       const first = document.querySelector('#queue [role=tab][aria-controls="first"]');
       if (first.getAttribute("aria-selected") !== "true") first.click();
     }""")
-    if page.locator(".lf-composer").is_visible():
+    if page.locator(".lf-anchored-comment-box").is_visible():
         page.keyboard.press("Escape")
-    if page.locator(".lf-target-picker-hint").count():
+    if page.locator(".lf-select-mode-hint").count():
         page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     page.evaluate(RELEASE_FOCUS)
     if page.locator(DESIGN_LEGEND).count() == 0:
         page.keyboard.press("l")
@@ -2841,7 +2839,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
     picker's map to hear each announced as captured, and presses each shape with a default
     or a handler of its own, by each pointer route, up to the comment opening on it.
 
-    The keyboard's choice never touches the control. The composer and the log carry the
+    The keyboard's choice never touches the control. The anchored comment box and the log carry the
     anchor unread, so what is sent differs only by whether it quotes words, and sending
     writes the log, so the tests that send keep their own pages:
     `test_a_unique_anonymous_control_captures_its_visible_face` sends a quote by the press
@@ -2939,11 +2937,11 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
         assert captured == {"element": "icon"}
 
     _back_in_design_mode(page)
-    hints = page.locator(".lf-target-picker-hint")
+    hints = page.locator(".lf-select-mode-hint")
 
     with subtests.test(route="the picker's walk"):
         page.keyboard.press("s")
-        chips = page.locator(".lf-target-picker-hint[data-lf-hint-code]")
+        chips = page.locator(".lf-select-mode-hint[data-lf-hint-code]")
         expect(chips.first).to_be_visible()
         live = page.locator(".lf-live")
         heard = []
@@ -2979,7 +2977,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
                 expect(field).to_have_attribute(
                     "aria-label", re.compile(f"design · {re.escape(part)}")
                 )
-                expect(page.locator("#lf-composer-quote")).to_contain_text(
+                expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
                     f"design · {part} ·"
                 )
                 expect(hints).to_have_count(0)
@@ -3010,7 +3008,7 @@ def test_design_mode_reads_each_shape_of_control_into_the_anchor_its_routes_carr
 
 def test_design_mode_leaves_the_chrome_working(browser, serve):
     """Design mode comments on what the agent made; Leaf's own chrome works as it does
-    outside the mode, as it does for the target picker.
+    outside the mode, as it does for Select mode.
 
     A remark on the panel has no reader who can act on it, and a mode that took the
     chrome took the way out of the view its own send opened. The active mode's ✕ stands
@@ -3031,10 +3029,10 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect_design_mode(page)
     # The control: the same press on the page is a design comment.
     page.locator("#t").click()
-    composer = page.locator(".lf-composer")
-    expect(composer).to_be_visible()
+    anchored_comment_box = page.locator(".lf-anchored-comment-box")
+    expect(anchored_comment_box).to_be_visible()
     page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
     exit_mode = mode_exit(page)
     exit_mode.hover()
@@ -3045,7 +3043,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect(menu).to_be_visible()
     menu.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     expect_design_mode(page)
     page.locator(".lf-fp-leaf").click()
     panel_settled(page, open=False)
@@ -3122,13 +3120,15 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
 
     # The control: a press on the diff's own file control is the mode's.
     page.locator("#patch .lf-diff-file-comment").click()
-    expect(page.locator("#lf-composer-quote")).to_have_text(re.compile(r"^design · "))
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        re.compile(r"^design · ")
+    )
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
 
     reply.click()
     expect(reply).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     write(reply, "Covered now.")
     with sending(page, "the reply from the seated thread"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -3197,16 +3197,20 @@ def test_design_mode_leaves_prose_to_the_selection(browser, serve):
     expect(field).to_be_visible()
     field.click()
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "design · heading · t · “Rollout”"
     )
-    page.keyboard.press("Escape")  # the composer, draft kept; the mode still stands
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    page.keyboard.press(
+        "Escape"
+    )  # the anchored comment box, draft kept; the mode still stands
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect_design_mode(page)
     heading.click(position={"x": 4, "y": 4})
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator("#lf-composer-quote")).to_have_text("design · heading · t")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "design · heading · t"
+    )
 
 
 def test_the_legend_follows_the_page_it_is_a_reading_of(browser, serve):
@@ -3482,7 +3486,9 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
     page.keyboard.up("Alt")
 
     drawer.click(modifiers=["Alt"], position=corner)
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ figure · The drawer")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ figure · The drawer"
+    )
     open_compact_comment(page, "wider")
     with sending(page, "the comment on the drawer"):
         page.keyboard.press("Enter")
@@ -3602,7 +3608,7 @@ def test_a_visual_part_replays_its_comment_and_takes_a_new_one_from_a_click(
 
     page.keyboard.press("Escape")
     page.locator("#html-surface").click(modifiers=["Alt"])
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(page.locator('[data-lf-mark~="pending"]')).to_have_id("html-surface")
     expect(page.locator("#html")).to_have_attribute("data-lf-projected-mark", "")
 
@@ -3660,14 +3666,14 @@ def test_a_visual_surface_narrows_paint_without_narrowing_semantic_interaction(
     expect(outer).to_have_attribute("data-lf-projected-mark", "")
     expect(page.locator("[data-lf-mark]")).to_have_id("outer-surface")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
 
     point = midpoint(decoration)
     page.keyboard.down("Alt")
     page.mouse.move(point["x"], point["y"])
     page.mouse.click(point["x"], point["y"])
     page.keyboard.up("Alt")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     expect(surface).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
 
 
@@ -3784,7 +3790,9 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
     # The draft's contour stands on the node's frame, not on the diagram.
     expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     expect(diagram).not_to_have_attribute("data-lf-mark")
-    write(page.locator(".lf-composer leaf-text"), "name the retry path here")
+    write(
+        page.locator(".lf-anchored-comment-box leaf-text"), "name the retry path here"
+    )
     with sending(page, "the comment on the node"):
         page.keyboard.press("ControlOrMeta+Enter")
 
@@ -3823,11 +3831,11 @@ def test_design_mode_treats_a_renderer_node_as_part_of_its_widget(browser, serve
     page.keyboard.press("l")
     handler.click()
 
-    expect(page.locator("#lf-composer-quote")).to_have_text(
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "design · lf-diagram · flow"
     )
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box leaf-text"),
         "the diagram needs a stronger affordance",
     )
     with sending(page, "the comment on the diagram"):
@@ -3864,7 +3872,9 @@ sequenceDiagram
     actor = page.locator('#exchange g[data-id="A"]:not(.pele-actor-footer)')
     actor.click(modifiers=["Alt"])
     open_compact_comment(page)
-    expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · User")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "§ diagram · User"
+    )
     # The draft's contour stands on the actor box's frame.
     expect(actor.locator('[data-lf-mark~="pending"]')).to_have_count(1)
 
@@ -4329,7 +4339,7 @@ def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
     assert after == before, (before, after)
 
 
-COMPOSER_ATTACHMENT_PAGE = leaf_page(
+ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE = leaf_page(
     "An open comment keeps its writer",
     """<lf-toc id="bg-contents" max-level="2"></lf-toc>
 <h1 id="title">Resize an active comment</h1>
@@ -4393,7 +4403,7 @@ def _open_attachment_draft(browser, url, target):
 
 
 def test_quote_attachment_can_hide_while_its_paragraph_remains(browser, serve):
-    page = open_page(browser, serve(COMPOSER_ATTACHMENT_PAGE))
+    page = open_page(browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE))
     rendered(page)
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
         "data-lf-says", "notice"
@@ -4434,9 +4444,11 @@ def test_quote_attachment_can_hide_while_its_paragraph_remains(browser, serve):
 
 def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, serve):
     page, words = _open_attachment_draft(
-        browser, serve(COMPOSER_ATTACHMENT_PAGE), "#bg-contents a[href='#first']"
+        browser,
+        serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
+        "#bg-contents a[href='#first']",
     )
-    context = 'composer:[["element","bg-contents"]]'
+    context = 'comment:[["element","bg-contents"]]'
     assert stored_draft_text(page, context) == words
     resized(page, 480, 900)
     rendered(page)
@@ -4469,7 +4481,9 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
     browser, serve, reopen
 ):
     page, words = _open_attachment_draft(
-        browser, serve(COMPOSER_ATTACHMENT_PAGE), "#bg-contents a[href='#first']"
+        browser,
+        serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
+        "#bg-contents a[href='#first']",
     )
     if reopen not in {"withheld", "comment"}:
         page.keyboard.press("Escape")
@@ -4499,7 +4513,7 @@ def test_a_withheld_draft_observes_visibility_without_a_layout_change(
     browser, serve, reply
 ):
     page, words = _open_attachment_draft(
-        browser, serve(COMPOSER_ATTACHMENT_PAGE), "#ordinary"
+        browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE), "#ordinary"
     )
     field = page.locator(".lf-fab-input")
     if reply:
@@ -4744,7 +4758,7 @@ def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, ser
     rendered(page)
     page.evaluate(RELEASE_FOCUS)
     page.keyboard.press("s")
-    chips = page.locator(".lf-target-picker-hint[data-lf-hint-code]")
+    chips = page.locator(".lf-select-mode-hint[data-lf-hint-code]")
     expect(chips.first).to_be_visible()
     _, _, samples = gesture_writes(
         page,
@@ -4752,7 +4766,7 @@ def test_a_chip_seated_below_its_neighbour_rides_the_scroll_with_it(browser, ser
         sample="""() => {
           const foot = 40;
           return Object.fromEntries([...document.querySelectorAll(
-              '.lf-target-picker-hint[data-lf-hint-code]')]
+              '.lf-select-mode-hint[data-lf-hint-code]')]
             .map((chip) => [chip.dataset.lfHintCode, chip.getBoundingClientRect().top])
             .filter(([, top]) => top > foot && top < innerHeight - 120));
         }""",
@@ -4988,7 +5002,7 @@ def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serv
 
 
 @pytest.mark.parametrize("change", [None, "text", "replacement", "revision"])
-def test_a_detached_selection_still_has_a_live_writable_composer(
+def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
     browser, serve, change
 ):
     """The native Range owns composition geometry; saved ambiguity stays detached."""
@@ -5165,7 +5179,7 @@ def test_design_hint_faces_follow_controls_and_their_native_labels(browser, serv
           const boxes = [control, ...(control.labels ?? [])].map(n => n.getBoundingClientRect());
           return {left: Math.min(...boxes.map(b => b.left)), top: Math.min(...boxes.map(b => b.top))};
         }""")
-        hint = page.locator(".lf-target-picker-hint.lf-current").bounding_box()
+        hint = page.locator(".lf-select-mode-hint.lf-current").bounding_box()
         assert abs(hint["x"] - face["left"]) < 1
         assert hint["y"] + hint["height"] <= face["top"]
         if seen == names:

@@ -24,7 +24,7 @@ const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 // The handoffs the page makes to a box drawn afresh, each settling as the page answers it,
 // without landing.
 const handoffs = [];
-const composer = selection.createSelectionComposer(
+const anchoredCommentBox = selection.createAnchoredCommentBox(
   new Proxy(
     {
       landFabFocus: () => new Promise((settle) => handoffs.push(settle)),
@@ -48,7 +48,7 @@ const bar = () => {
     draft: null,
     land: () => {},
   });
-  const go = composer.standBox({ bar: drawn, input, trigger });
+  const go = anchoredCommentBox.standBox({ bar: drawn, input, trigger });
   return {
     input,
     go: () => {
@@ -60,11 +60,13 @@ const bar = () => {
 };
 
 test("a box whose handoff leaves the user elsewhere takes no focus from them as the next box stands", async () => {
-  composer.openComposer({ element: "session" }, "", { focus: false });
+  anchoredCommentBox.openAnchoredCommentBox({ element: "session" }, "", {
+    focus: false,
+  });
   const a = bar();
   // The user comes into the field.
   a.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-  assert.equal(composer.writing(), true, "the user writes in the box");
+  assert.equal(anchoredCommentBox.writing(), true, "the user writes in the box");
   a.go();
   // The page hands them to the next box once it stands, and they go on to something
   // else meanwhile.
@@ -76,7 +78,7 @@ test("a box whose handoff leaves the user elsewhere takes no focus from them as 
   handoffs.shift()(false);
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(composer.writing(), false, "they are writing in it no longer");
+  assert.equal(anchoredCommentBox.writing(), false, "they are writing in it no longer");
   b.go();
   bar();
   assert.equal(

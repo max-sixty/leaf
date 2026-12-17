@@ -115,8 +115,8 @@ const PLACES = [
   "response-options",
   "reactions",
   "page-search",
-  "target-picker",
-  "region-capture",
+  "select-mode",
+  "capture-area",
   // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
   // messages' copy keys each in one of their own.
   "card",
@@ -128,7 +128,7 @@ const PLACES = [
   "panel",
   "draw-mode",
   "design-mode",
-  "comparison-mode",
+  "changes",
   "page",
 ] as const;
 /** `Name`, or `never` if it holds a space. An element lists its scopes separated by

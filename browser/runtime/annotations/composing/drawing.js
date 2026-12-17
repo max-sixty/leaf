@@ -15,29 +15,29 @@
  * first stroke's draft wherever it starts, while that draft holds a drawing.
  *
  * Ink the user has drawn and not sent stands on the page until they send it or take it
- * back, whether or not its composer is up and whether or not Draw mode is: a drawing that
+ * back, whether or not its anchored comment box is up and whether or not Draw mode is: a drawing that
  * vanished with its box and came back whole with the next stroke read as one deleted and
- * then one that could not be. The open composer's drawing is drawn as pending, the others
+ * then one that could not be. The open anchored comment box's drawing is drawn as pending, the others
  * as parked. Where a draft's element stands is read once (`targetOf`) for its ink, its
  * strokes and its undo; a draft whose element a revision took away is drawn parked in
  * the section that held it, where the element stood in it (the record's `at`), still
  * undoable and removable from its box, rather than vanishing again. `z` or ⌘Z in Draw
- * mode takes back the last stroke drawn, and a composer's own control its own drawing's;
- * in the composer, ⌘Z and ⌘⇧Z walk the draft's strokes and words as one history
- * (records/comment-field.js). Taking back the last stroke removes the drawing, as the composer's
+ * mode takes back the last stroke drawn, and an anchored comment box's own control its own drawing's;
+ * in the anchored comment box, ⌘Z and ⌘⇧Z walk the draft's strokes and words as one history
+ * (records/comment-field.js). Taking back the last stroke removes the drawing, as the anchored comment box's
  * removal does at once.
  *
  * The controller owns pointer capture, stroke sampling, mode state and stroke undo.
  * A claimed stroke emits `lf-inspect` on its target before reading coordinates, so a
  * moving visual can freeze the evidence the drawing names.
- * SVG replay, composers, and aim paint enter through explicit capabilities,
+ * SVG replay, anchored comment boxes, and aim paint enter through explicit capabilities,
  * and the drafts are the one record of the strokes already drawn.
  * As each stroke lifts or is taken back, the controller also reads the page's words the
  * drawing stands over into the record, for whoever reads the comment without the page.
  */
 
 import { exactTarget } from "../../readings/resolved-target.js";
-import { composerCtx, draftsAtom } from "../../records/drafts.js";
+import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
@@ -299,7 +299,7 @@ export function createDrawingController({
   // does not.
   const heldDrawing = (anchor        ) => anchoredDrawing(anchor);
   const sameDraft = (left        , right        ) =>
-    composerCtx(left) === composerCtx(right);
+    anchoredCommentBoxCtx(left) === anchoredCommentBoxCtx(right);
 
   // Where a draft's element stands now: the element, or null once it has gone or its
   // data moved on, which leaves its drawing no frame to be drawn in or added to.
@@ -538,7 +538,7 @@ export function createDrawingController({
   }
 
   // The draft Draw mode's undo takes a stroke from: the one the latest stroke went to,
-  // while it holds a drawing, or else the drawing an open composer carries. A composer's
+  // while it holds a drawing, or else the drawing an open anchored comment box carries. An anchored comment box's
   // own undo takes from its own draft. Both are the drafts' to say, so the undo key
   // follows them.
   function undoTarget(get          ) {
@@ -549,7 +549,7 @@ export function createDrawingController({
     return open ? { anchor: open.anchor } : null;
   }
 
-  // Take back a drawing's last stroke: the named draft's, from its composer's control, or
+  // Take back a drawing's last stroke: the named draft's, from its anchored comment box's control, or
   // the undo target's. The record loses its last stroke in its own frame, so a drawing
   // whose element has gone can still be taken apart from its box. Where the element is
   // shown, the remaining strokes keep their coordinates and are read again for the
@@ -596,7 +596,7 @@ export function createDrawingController({
   // stroke that ended over a control does not also activate it. The claim stands over
   // the whole document until the stroke's compatibility events have passed, so it has to
   // say which presses it is for: a keyboard activation is not one of them (base/pointer.js).
-  // Eating it silently lost the user's press — Ctrl+Enter on the composer the stroke
+  // Eating it silently lost the user's press — Ctrl+Enter on the anchored comment box the stroke
   // had just opened sent nothing, and nothing said so.
   const compatibilityPress = (event            ) => {
     if (claimed.kept() && !pressIsKeyboardActivation(event)) claim(event);

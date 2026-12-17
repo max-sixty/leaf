@@ -371,7 +371,7 @@ def send_anchored_comment(page, text):
     page.locator("#mounts-p").click(click_count=3)
     expect(page.locator(".lf-fab-input")).to_be_visible()
     page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), text)
+    write(page.locator(".lf-anchored-comment-box leaf-text"), text)
     rendered(page)
     frame = page.locator(".lf-fab-bar").bounding_box()
     lines = page.locator(".lf-fab-input").evaluate(

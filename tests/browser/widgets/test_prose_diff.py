@@ -250,7 +250,7 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
 
     # Rendered prose words in light DOM accept normal word-selection comments.
     select_words(page, "#readme-diff .lf-prose-diff-body > p:nth-of-type(2)")
-    write(page.locator(".lf-composer leaf-text"), "Tighten this phrasing")
+    write(page.locator(".lf-anchored-comment-box leaf-text"), "Tighten this phrasing")
     with sending(page, "prose diff comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     comments = [

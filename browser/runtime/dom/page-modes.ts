@@ -3,11 +3,10 @@
  *
  * 1. View state (annotations hidden, pinned version, panel folded) persists across
  *    transitions and does not register here.
- * 2. Page modes (persistent: Draw, Design, Comparison mode, which the user sees as
- *    Changes and this module knows as `comparison`; one-shot: Target picker, Page
- *    search, Area capture) share one active slot: entering a mode exits any incompatible active mode
+ * 2. Page modes (persistent: Draw, Design, Changes; one-shot: Select mode, Page
+ *    search, Capture area) share one active slot: entering a mode exits any incompatible active mode
  *    first and asks open views and floating comment boxes to yield (`onPageModeEnter`), keeping
- *    every draft and stroke intact. Targeting modes (`target-picker`, `region-capture`)
+ *    every draft and stroke intact. Targeting modes (`select-mode`, `capture-area`)
  *    may nest inside Design mode (`nestIn`) so they keep Design mode's target set and
  *    design intent. Page search sets `keepsView` so searching from an open panel thread
  *    or margin card keeps that view and its reply editor intact.
@@ -20,7 +19,7 @@
  *
  * This module keeps its own active slot rather than running each mode's way out (its
  * `mode`'s `exit`, dom/keyboard/key-reading.ts): silent mode replacement passes `{ spoken: false }` so
- * announcements do not collide, target picker's user-facing exit steps back from search
+ * announcements do not collide, Select mode's user-facing exit steps back from search
  * to hints with focus restoration rather than closing the picker outright, and area
  * capture claims exclusivity before its lazy-loaded selector mounts a keyboard scope.
  */

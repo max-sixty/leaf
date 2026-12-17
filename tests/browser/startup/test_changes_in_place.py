@@ -171,7 +171,7 @@ def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, ser
     expect(marked).to_have_count(0)
 
 
-def test_versions_controls_comparison_mode_navigation_and_latest_target(browser, serve):
+def test_versions_controls_changes_navigation_and_latest_target(browser, serve):
     """Versions opens cleanly without fetching diff counts, walks version-by-version on
     ↑/↓ with →/← reaching Compare, runs comparison as Changes mode (chip, exit button,
     Hide toggle, Escape unwind), and clicking the latest version clears comparison or
@@ -298,7 +298,7 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
     press = page.locator(".lf-fp-field .lf-compose-press")
     pips = page.locator(".lf-fp-field .lf-stops")
-    # Comparison mode at rest offers clickable change pips and Next change [h] right away
+    # Changes at rest offers clickable change pips and Next change [h] right away
     # (the mode chip's ✕ closes the mode).
     expect(pips).to_have_attribute("aria-label", "2 changes since v1")
     expect(pips.locator(".lf-stop-press")).to_have_count(2)

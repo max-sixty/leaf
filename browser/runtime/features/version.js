@@ -30,7 +30,7 @@
  *
  * Composition defers a reload or a revision that would discard an active native editor
  * or change a selected passage/comment's complete authored anchor scope. A forced fresh-
- * document reload also defers while the user is focused in a text input or composer, or
+ * document reload also defers while the user is focused in a text input or comment box, or
  * composing with an IME, and triggers once focus leaves (`dom/focus.js`, `whenNotTyping`).
  * Runtime chrome stands through a revision and follows its own editor continuation.
  * Unresolved delivery defers either install.
@@ -404,7 +404,7 @@ const comparisonLoad = Atom.fn((base                , get) => {
       const current = comparisonState.peek();
       if (current.pendingBase !== null)
         comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
-      leavePageMode("comparison");
+      leavePageMode("changes");
     });
   return Effect.scoped(
     Effect.gen(function* () {
@@ -552,7 +552,7 @@ function setDiff(
 ) {
   if (!on) {
     comparing(null);
-    if (pendingBase === null) leavePageMode("comparison");
+    if (pendingBase === null) leavePageMode("changes");
     diffWordsOf.clear();
     diffPaired.clear();
     for (const b of diffMarked) keeps(b, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
@@ -580,7 +580,7 @@ function setDiff(
 export function showComparison(base                ) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
-  enterPageMode("comparison", () => endComparison({ spoken: false }));
+  enterPageMode("changes", () => endComparison({ spoken: false }));
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as
   // busy. A fast walk then never leaves the last completed base highlighted under focus

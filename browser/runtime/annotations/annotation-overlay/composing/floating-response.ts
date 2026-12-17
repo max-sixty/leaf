@@ -121,7 +121,7 @@ export function createFloatingResponsePlacement({
   const fabPlacement = commentPlacement();
   let fabPositionFrame = 0;
   // Whether the bar the user has is waiting out of view for room to stand
-  // (withholdFab), which the composer's scope and the selection's rung read through
+  // (withholdFab), which the anchored comment box's scope and the selection's rung read through
   // `get` (`withheld`), and where it takes them back to when it stands again.
   const fabWithheld = createStateAtom(false);
   let fabWithheldFocus: ReturnType<typeof holdFocus> | null = null;
@@ -261,7 +261,7 @@ export function createFloatingResponsePlacement({
     if (!placement.startsWith("top")) return () => "bottom";
     const shelf = response
       .composition()
-      ?.frame.querySelector(":scope > leaf-composition-field > .lf-composer-media");
+      ?.frame.querySelector(":scope > leaf-composition-field > .lf-compose-media");
     const height = shelf instanceof HTMLElement ? shelf.offsetHeight : 0;
     const frame = {
       height: fabBar.offsetHeight,
@@ -441,7 +441,7 @@ export function createFloatingResponsePlacement({
       // keep the field beside it; an ordinary selection collapse still returns null and
       // lets updateFab dismiss the response surface.
       // The reactions palette temporarily owns focus and may itself be re-seated during
-      // a responsive layout change. The open composer is the durable proof that this
+      // a responsive layout change. The open anchored comment box is the durable proof that this
       // captured passage still belongs to the response transaction; native selection is
       // no longer available once the field took focus.
       if (!response.open && !response.captured) return null;
@@ -651,7 +651,7 @@ export function createFloatingResponsePlacement({
   // Withholds the bar while the usable window cannot contain it, keeping its draft,
   // anchor, side, and caret. Hiding a focused bar drops focus to nowhere, so it keeps
   // the user's place (`holdFocus`) and returns focus when room comes back, unless they
-  // focused something else meanwhile. While the bar waits, its composer scope and
+  // focused something else meanwhile. While the bar waits, the anchored comment box's scope and
   // selection rung stand down; `c` brings it back.
   function withholdFab() {
     // Keep the target watch and its native frame: hiding retires the solve, not the

@@ -31,7 +31,7 @@
  * of the page's own; a press that acts elsewhere, a notice's after the user's gesture,
  * a live walk begun in the mode (such as `h` stepping through a comparison's changes),
  * or commenting on selected words in a box of their own, stays.
- * The user chose Close and esc at rest in a mode (Comparison mode included) over Next
+ * The user chose Close and esc at rest in a mode (Changes included) over Next
  * On Me or change-walk keys before stepping, since at rest the way out matters most; `m`
  * still walks On Me. A draft the field holds stays in it, unwritable, until the mode
  * ends.

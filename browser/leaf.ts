@@ -181,7 +181,7 @@ async function boot() {
 
     // Automatic recovery belongs to this arrival. A press made while its presentation
     // waits owns the page; recovery must not capture a fresh focus intent after that wait.
-    const recoverComposer = retainUserIntent({ since: 0 });
+    const recoverAnchoredCommentBox = retainUserIntent({ since: 0 });
 
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
@@ -459,11 +459,13 @@ async function boot() {
         intent: arrivalIntent,
         threadId: urlThreadId(arrivalUrl),
         landAutofocus,
-        releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
+        releaseInitialFocus: () => recoverAnchoredCommentBox.handoff(releaseFocus),
         wasDraftOpened: () => draftOpened,
       },
     );
-    const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
+    const savedAnchoredCommentBox = offlineInteractive
+      ? null
+      : responseSurface.pendingAnchoredCommentBox();
     threadAddress.followOpenThread();
     const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
     // The arrival holds its work until it has run (records/history.js, `run`).
@@ -575,9 +577,9 @@ async function boot() {
       // Restoring an editor requires a visible destination. Its placement certifies
       // drawn content, so it cannot be a prerequisite for revealing the page itself.
       draftOpened = Boolean(
-        arrival.opensSavedComposer &&
-        recoverComposer() &&
-        responseSurface.openDraft(savedComposer),
+        arrival.opensSavedAnchoredCommentBox &&
+        recoverAnchoredCommentBox() &&
+        responseSurface.openDraft(savedAnchoredCommentBox),
       );
       if (draftOpened) {
         await app.presentThread();

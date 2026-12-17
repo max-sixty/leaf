@@ -698,7 +698,7 @@ def test_a_prose_revision_takes_only_the_words_it_rewrote(browser, serve):
     }, f"the revision took something the user was holding: {kept}"
     # The retained selection still names a commentable passage after the revision.
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_contain_text("account")
+    expect(page.locator(".lf-anchored-comment-box")).to_contain_text("account")
     expect(
         panel_menu(page, "versions").locator(".lf-fp-version[data-lf-current]")
     ).to_contain_text("Current · Draft after v1")
@@ -1417,9 +1417,9 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     editor = page.locator(".lf-fab-input")
     if subject != "selection":
         expect(editor).to_be_focused()
-    editor.evaluate("node => { window.heldComposer = node; }")
+    editor.evaluate("node => { window.heldAnchoredCommentBox = node; }")
 
-    # An empty but open composer was sufficient to hold the original report.
+    # An empty but open anchored comment box was sufficient to hold the original report.
     (serve.page_dir / "index.html").write_text(second)
     expect(page.locator("lf-options")).to_have_count(3)
     expect(door).to_have_attribute(
@@ -1433,7 +1433,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     else:
         expect(editor).to_be_focused()
     expect(editor).to_be_in_viewport()
-    assert editor.evaluate("node => node === window.heldComposer")
+    assert editor.evaluate("node => node === window.heldAnchoredCommentBox")
 
     write(editor, "Keep this comment while questions change.")
     editor.evaluate("node => node.setSelectionRange(5, 9)")
@@ -1446,7 +1446,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     expect(editor).to_have_js_property(
         "value", "Keep this comment while questions change."
     )
-    assert editor.evaluate("node => node === window.heldComposer")
+    assert editor.evaluate("node => node === window.heldAnchoredCommentBox")
     assert editor.evaluate("node => [node.selectionStart, node.selectionEnd]") == [5, 9]
 
 

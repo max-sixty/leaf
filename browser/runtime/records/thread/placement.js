@@ -112,7 +112,7 @@ const pagePlace = (
   return place?.isConnected && !leafSurface(place) && !away ? place : null;
 };
 
-// Where anchor placement puts a thread, saved comment draft, or pending composer on the
+// Where anchor placement puts a thread, saved comment draft, or pending anchored comment box on the
 // page (records/thread/anchor-placement.js), read through `get`.
 export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 

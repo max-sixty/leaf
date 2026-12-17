@@ -36,8 +36,8 @@ own run, and pass only the two columns you want to compare to `--from ... --judg
 column label). Cross-check close verdicts and ~20% of pairs on a wide run using a second
 judge model or an opposite-family reviewer inspecting the served pages directly, so author
 and judge do not share one model's blind spots (`evals/README.md`, "Isolation and models",
-covers which harness runs each judge; see "Pair-judge calibration" there for
-Gemini-vs-Codex `--judge pair` behavior and cross-checking Antigravity-only runs).
+covers which harness runs each judge and when to cross-check Antigravity-only `--judge
+pair` losses with Codex).
 
 ## Cases and viewports
 

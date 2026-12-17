@@ -479,7 +479,11 @@ partly the judge's. Pass `--judge-harness` and `--model` with `--from` to grade
 saved samples again with another judge harness or model (across text rubrics,
 static screenshot rubrics, live authoring judges, and `--judge pair|discovery`),
 starting with the `dashboard/reader-*` calibration, on the original authored
-pages and runtimes.
+pages and runtimes. When an Antigravity-only run defaults `--judge pair` to `antigravity`, re-run Leaf
+losses with `--judge-harness codex` before acting on them. Because the pair rubrics in
+`evals/workflows/regrade.yaml` do not excuse fixed or sticky chrome, a second model
+family separates shared defects from how one judge weighs floating chrome against
+layout and reload persistence, spending Codex quota only on the re-checked pairs.
 Both live and pair judges receive each author's recorded decision handover alongside
 the common task: the actual page events or copied/typed message can differ from the
 prescribed decision summary. Those inputs establish what the final revision responds
@@ -493,27 +497,3 @@ Benchmark runs are live-model development experiments, not release gates. Run a
 selected case when changing its behavior, inspect its saved pages and judge evidence,
 and repair mistakes in that loop. The tests of the eval wiring call no model and live
 in `dev/tests/` (`dev/AGENTS.md`, "Tests", says how to run them).
-
-### Pair-judge calibration
-
-Antigravity-only runs and `--from` regrades of Antigravity-only samples use the
-Antigravity judge (`JUDGE_MODELS["antigravity"]`, Gemini) by default, so routine pair
-and live grading spends Antigravity quota instead of Codex quota. On single-turn
-Leaf-vs-HTML `--judge pair` runs, the Antigravity judge takes roughly 3× the wall-clock
-time and grading tokens of the Codex judge (`JUDGE_MODELS["codex"]`) and favors plain
-HTML more often, with fewer Leaf wins and splits.
-
-The pair rubrics in `evals/workflows/regrade.yaml` instruct judges not to excuse any
-fixed or sticky bar, floating panel, or overlay as outside the author's work. Under
-those rubrics, the Antigravity judge flags Leaf's floating chrome far more often than the
-Codex judge, including the unfolded floating panel showing "Not on this page right now"
-on unheld single-turn `layout-column` pages. Both judges test reload persistence on
-decision pages; when plain HTML loses state on reload, the Antigravity judge can still
-pick HTML on layout and chrome, while the Codex judge can pick Leaf on persistence. On
-split pairs, the two judges lean toward opposite presentation positions (Page A for the
-Antigravity judge, Page B for the Codex judge).
-
-Keep both presentation orders when running `--judge pair`. When `antigravity` is the
-default judge, re-run Leaf losses with `--judge-harness codex` before acting on them.
-That cross-check grades faster and uses a second model family while spending Codex quota
-only on the re-checked pairs.

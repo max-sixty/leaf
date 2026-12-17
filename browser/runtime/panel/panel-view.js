@@ -540,6 +540,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   // `/` in a list, or Threads' search opening where Threads stood
   // (`threadsSearching`).
   Found: {},
+  // The active list tab changed while staying in the On view (`currentTab`).
+  ShownTab: { tab: TabId },
   // Threads' search press, which opens or closes its search.
   ToggledFind: {},
   // A landing on a node that turned out not to stand, which lands on the list itself.
@@ -1849,6 +1851,10 @@ const LandOnFirstControl = Command.make("FloatingPanel.landOnFirstControl", {}, 
 // entered does (`entered`), or nowhere, as for a live sample's host.
 const threadsSearching = ({ controls }                    ) =>
   controls?.aux?.kind === "find" ? controls.aux.pressed : null;
+const currentTab = ({ controls }                    ) =>
+  controls?.tabs.find((tab) => tab.current)?.id ?? null;
+const revealTab = (tab       ) =>
+  HtmlCommand.scrollIntoView(TabRef.at(tab), noop, { block: "nearest" });
 
 export const ActiveLeaf = Mount.make(
   "FloatingPanel.leaf",
@@ -1962,16 +1968,24 @@ export const FloatingPanelView = Html.component({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
   subscriptions: () => [HearActs],
   // A list the user entered lands them as the draw that shows it commits (`entered`),
-  // and Threads' search opening where Threads stood lands them in its field (`Found`).
-  onPropsChange: (props, previous) =>
-    props.stage?.entry && !Equal.equals(props.stage.entry, previous.stage?.entry)
-      ? FloatingPanelMessage.Entered()
-      : props.stage?.landingKeys?.length &&
-          props.stage.landingGen !== previous.stage?.landingGen
-        ? FloatingPanelMessage.Joined()
-        : threadsSearching(props) && threadsSearching(previous) === false
-          ? FloatingPanelMessage.Found()
-          : undefined,
+  // Threads' search opening where Threads stood lands them in its field (`Found`), and
+  // a changed list tab reveals itself inside `.lf-fp-filters` when the strip overflows
+  // (`HtmlCommand.focus` never scrolls, `effect-root.ts`).
+  onPropsChange: (props, previous) => {
+    if (props.stage?.entry && !Equal.equals(props.stage.entry, previous.stage?.entry))
+      return FloatingPanelMessage.Entered();
+    if (
+      props.stage?.landingKeys?.length &&
+      props.stage.landingGen !== previous.stage?.landingGen
+    )
+      return FloatingPanelMessage.Joined();
+    if (threadsSearching(props) && threadsSearching(previous) === false)
+      return FloatingPanelMessage.Found();
+    const tab = currentTab(props);
+    return tab !== null && tab !== currentTab(previous)
+      ? FloatingPanelMessage.ShownTab({ tab })
+      : undefined;
+  },
   update: {
     // What happened outside the view lands the user where it says (`PanelAct`).
     Acted: ($, { act }) => {
@@ -2020,6 +2034,7 @@ export const FloatingPanelView = Html.component({
         ? $.run(HtmlCommand.focus(SearchRef, noop))
         : $.emit(FloatingPanelEvents.PressedFind()),
     ToggledFind: ($) => $.emit(FloatingPanelEvents.ToggledFind()),
+    ShownTab: ($, { tab }) => $.run(revealTab(tab)),
     Missed: ($) => $.run(HtmlCommand.focus(ViewRef, noop)),
     // The first row the notice named, in the list's order, comes into sight, and the
     // user lands on it where the press carried them into the list, or on the search's
@@ -2049,24 +2064,33 @@ export const FloatingPanelView = Html.component({
     Entered: ($) => {
       const stage = $.props.stage;
       const back = stage?.entry?.back;
-      if (stage?.entry && back)
-        return $.run(returned(stage, $.props.searchMode, stage.entry, back));
+      const active = currentTab($.props);
+      const after = active === null ? null : revealTab(active);
+      if (stage?.entry && back) {
+        const step = $.run(returned(stage, $.props.searchMode, stage.entry, back));
+        return after ? step.run(after) : step;
+      }
       const landing = stage && entered(stage, $.props.searchMode);
-      if (!landing) return $.model;
-      if (landing.at === "control") return $.run(LandOnFirstControl.make({}));
+      if (!landing) return after ? $.run(after) : $.model;
+      if (landing.at === "control") {
+        const step = $.run(LandOnFirstControl.make({}));
+        return after ? step.run(after) : step;
+      }
       const focus =
         landing.at === "search"
           ? HtmlCommand.focus(SearchRef, noop)
           : landing.at === "view"
             ? HtmlCommand.focus(ViewRef, noop)
             : HtmlCommand.focus(PanelRowAnyRef.at(landing.at), noop);
-      return landing.reveal === null
-        ? $.run(focus)
-        : $.run(focus).run(
-            HtmlCommand.scrollIntoView(PanelRowAnyRef.at(landing.reveal), noop, {
-              block: "nearest",
-            }),
-          );
+      const step =
+        landing.reveal === null
+          ? $.run(focus)
+          : $.run(focus).run(
+              HtmlCommand.scrollIntoView(PanelRowAnyRef.at(landing.reveal), noop, {
+                block: "nearest",
+              }),
+            );
+      return after ? step.run(after) : step;
     },
     Emit: ($, { event }) =>
       event._tag === "OnListEvent" && event.event._tag === "PressedPlanOnMe"

@@ -771,7 +771,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
 
 
-def test_pages_lists_the_machines_other_live_leaves(page_dir, server, tmp_path):
+def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
     """Both discovery homes supply compact publications of live server owners.
 
     Dead servers stay out; a corrupt neighbor cannot make this page parse its

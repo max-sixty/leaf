@@ -133,6 +133,11 @@ def _visuals_path(page_dir: Path) -> Path:
     return state_home() / "drawn-visuals" / f"{page_key(page_dir)}.json"
 
 
+def clear_reading(page_dir: Path) -> None:
+    """Remove the cached render reading for `page_dir`, across record shapes."""
+    READING.remove_all(_reading_path(page_dir))
+
+
 def read_reading(page_dir: Path) -> dict | None:
     return READING.read(_reading_path(page_dir))
 

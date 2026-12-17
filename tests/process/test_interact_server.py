@@ -2935,6 +2935,34 @@ def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
     assert json.loads(fetch(f"{server}/api/state")[1])["reading"] == alone["reading"]
 
 
+def test_sample_hides_other_live_pages(server, page_dir):
+    """A live sample answers with wildcard CORS under a scoped capability URL, so its
+    neighbor endpoints report no other live pages even when the host has some."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            '<template id="practice" data-sample><h1>Practice</h1></template></main>',
+        )
+    )
+    publish(page_dir)
+    neighbor = cleanup_model.state_home() / "pages" / "neighbor"
+    neighbour_page(neighbor, title="Neighbor")
+    assert _news(server)["pages"] is not None
+    assert json.loads(fetch(f"{server}/api/pages")[1])
+
+    generation = json.loads(fetch(f"{server}/api/state")[1])["layer"]["generation"]
+    status, raw = fetch(
+        f"{server}/api/samples",
+        data=b'{"template":"practice"}',
+        layer=generation,
+        headers={"Leaf-View-Revision": "1"},
+    )
+    assert status == 200, raw
+    child = server + json.loads(raw)["url"].rstrip("/")
+    assert json.loads(fetch(f"{child}/api/news", token=None)[1])["pages"] is None
+    assert json.loads(fetch(f"{child}/api/pages", token=None)[1]) == []
+
+
 def test_admitted_event_nudges_row_publisher_immediately(page_dir, monkeypatch):
     """Admitting a browser event wakes the serving page's RowPublisher immediately
     instead of waiting for the next presence-cache tick."""

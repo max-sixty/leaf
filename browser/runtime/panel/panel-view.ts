@@ -2368,13 +2368,13 @@ export const FloatingPanelView = Html.component({
           )
           .children(
             h.div.class("lf-fp-inner").children(
-              ...orderInner(
+              orderInner(
                 h.div
                   .key("opened")
                   .class("lf-fp-opened")
                   .attr("data-lf-resolved", props.resolved ? "" : undefined)
                   .children(
-                    ...((headEl, controlsEl) =>
+                    ((headEl, controlsEl) =>
                       invert
                         ? [controlsEl, headEl, stageEl]
                         : [headEl, stageEl, controlsEl])(

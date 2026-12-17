@@ -10,7 +10,7 @@ from render_cases_interaction import panel_comment
 from render_harness import LONG_PAGE, leaf_page, open_page, panel_view, told, write
 
 from leaf.pages import exporting as exporting_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.panel_paint import settled
 
 FIXTURE = (
@@ -288,6 +288,28 @@ def test_panel_trigger_falls_back_on_hide_and_scroll_and_keeps_editor(browser, s
     expect(s_editor).to_be_focused()
     assert s_editor.evaluate("el => el.value") == "Opened offscreen"
 
+    # Unfolding with `.` while unanchored (without focusing the editor) also carries a
+    # visible draft back onto the seat instead of hiding it when scrolling back.
+    scroll_page.keyboard.press("Escape")
+    expect(s_panel).to_have_attribute("data-lf-rest", "mark")
+    scroll_page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
+    scroll_page.reload()
+    expect(s_panel).to_have_attribute("data-lf-anchored", "")
+    scroll_page.mouse.move(400, 300)
+    scroll_page.mouse.wheel(0, 1000)
+    rendered(scroll_page)
+    expect(s_panel).not_to_have_attribute("data-lf-anchored", "")
+    scroll_page.keyboard.press(".")
+    expect(s_panel).to_have_attribute("data-lf-rest", "row")
+    expect(s_editor).to_be_visible()
+    scroll_page.mouse.wheel(0, -1000)
+    rendered(scroll_page)
+    expect(s_panel).to_have_attribute("data-lf-anchored", "")
+    expect(s_panel).to_have_attribute("data-lf-rest", "row")
+    expect(s_editor).to_be_visible()
+    scroll_page.keyboard.press("c")
+    expect(s_editor).to_be_focused()
+
     # Conversely, dismissing an anchored editor after scrolling the seat away keeps
     # visible typed words on screen when scrolling back (scroll never hides a draft),
     # while an empty dismissed field stays folded instead of popping back open.
@@ -347,12 +369,19 @@ def test_ordinary_pages_keep_cross_tab_fold_sync(browser, serve):
     """Pages without `<lf-panel-trigger>` never shadow the shared `lf-chrome-rest`
     preference: unfolding in tab A and folding in tab B still folds tab A."""
     url = serve(LONG_PAGE)
-    context = browser.new_context()
+    # Cross-tab `storage` events fold the sibling tab without a trusted input event in
+    # that tab, which `shift_watch.js` treats as an uncredited move in headless Chromium.
+    context = browser.unwatched.new_context()
     try:
-        tab_a = open_page(browser, url, context=context)
+        tab_a = context.new_page()
+        tab_a.goto(url, wait_until="load")
+        wait_until_ready(tab_a, fixed_server=True)
         tab_a.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
         tab_a.reload()
-        tab_b = open_page(browser, url, context=context)
+        wait_until_ready(tab_a, fixed_server=True)
+        tab_b = context.new_page()
+        tab_b.goto(url, wait_until="load")
+        wait_until_ready(tab_b, fixed_server=True)
         panel_a = tab_a.locator(".lf-floating-panel")
         panel_b = tab_b.locator(".lf-floating-panel")
         expect(panel_a).to_have_attribute("data-lf-rest", "mark")

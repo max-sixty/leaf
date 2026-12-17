@@ -10,7 +10,8 @@
    draws `.lf-fp-leaf` back inside its own row at its ordinary placement.
 
    Triggers inside `.lf-chrome` or a rendered message body are hidden with `display: none`
-   and `anchor-name: none` (`chrome.css`, `rendered.css`), so `drawn` excludes them. */
+   (`chrome.css`, `rendered.css`) and skipped on registration so they never claim a seat
+   or count toward `hasPanelTrigger()`. */
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";

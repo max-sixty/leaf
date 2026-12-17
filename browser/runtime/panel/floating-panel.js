@@ -429,12 +429,8 @@ export function createFloatingPanel({
         ? get(anchoredRest.atom)
         : get(chromeRest),
     (ctx, next) => {
-      if (ctx.get(panelAnchoredAtom)) {
-        anchoredRest.set(next);
-        return;
-      }
-      if (next === "mark") anchoredRest.set("mark");
-      ctx.set(chromeRest, next);
+      if (hasPanelTrigger()) anchoredRest.set(next);
+      if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
     },
   );
   // Whether CSS Anchor Positioning flipped an open anchored panel below its trigger

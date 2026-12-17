@@ -332,9 +332,10 @@ export function currentLocationOrigin(get           = readAtom)                 
 // for. The focused node comes first, unless focus rests on the body. The caret comes
 // next (`userCaret`), since a selection names where a reader is as surely as focus does,
 // unless inert content or Leaf's chrome holds it. A press in the chrome puts focus there,
-// so a caret it holds while focus is elsewhere is one the user has left, as a card's
-// reply keeps its caret once a send or Escape takes focus out and while Escape fades the
-// card away: a walk from there would find them still on the card's thread.
+// so a caret it holds while focus is elsewhere is one the user has left. Escape after a
+// send moves focus out of the card while its reply still holds the caret and before the
+// card turns inert, and a walk from that caret would find the user still on the card's
+// thread.
 // Last comes the place the panel's hold read as the user stepped in, since what showed
 // it then, such as a margin card, may be put away by the step. The hold keeps the node
 // only weakly, so a card put away may be collected, and the thread the user was in comes

@@ -224,9 +224,11 @@ The browser's **Judge preferences** view reads each retained native pair judgmen
 and shows both presentation orders separately. Its five overall preference categories
 are ordinal, not numerical quality scores or independent author replications. Only
 pairs identified by their saved output metadata as one Leaf and one Plain HTML output
-appear on the format axis; other pairs remain in the exact-outcome table. Saved-output
-views lead with the page and its saved copy, with earlier phases and other
-captured sizes beneath it.
+appear on the format axis; other pairs remain in the exact-outcome table. The
+**Visual pairs** view beside it lists each matched Leaf and Plain HTML pair in one
+table with its primary final-phase capture side by side, ordered by verdict when pair
+judgments are present. Saved-output views lead with the page and its saved copy, with
+earlier phases and other captured sizes beneath it.
 
 To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 `--review FILE` (starting with an `<h1>` and optional `<lf-tabs>`). Inside that file,

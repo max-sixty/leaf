@@ -23,7 +23,7 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11461
+  delivery_clauses_distinct_total_chars: 11460
   typical_event_clause_chars:
     comment_untitled: 1699
     reply_titled: 1807
@@ -258,7 +258,7 @@ delivery_clauses_index:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
   c32:
-    chars: 550
+    chars: 549
     applies_to: [answering.reply, answering.task]
     when:
       - {"required": ["on_hold"]}

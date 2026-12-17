@@ -303,17 +303,15 @@ while `datum` anchors resolve in any.
 For a page-wide work list, read `const { phase, work } = readObligations(get)`, waiting
 for `phase === "ready"` before showing counts. In `work`:
 
-- `on_user`: On Me's rows, each the obligations answered at one place, in On Me order
-  (the first leads, the rest need their own answers; count rows to match the panel).
-  `answered`: what the user finished there, dropped questions included.
-- `on_agent`: On <agent>'s rows, running work first; `finished`: earlier results. Each
-  carries `obligation`, `status` (Leaf's words), and optional `detail` (current step or
-  result). An open update's `question` is the obligation it answers (first, if several),
-  or null.
+- `on_user`: On Me's rows in order, each the obligations one answer reaches (the
+  first leads; count rows to match the panel). `answered`: past decisions, dropped ones
+  included.
+- `on_agent`: open work (running first); `finished`: earlier results. Each carries
+  `obligation`, `status` (Leaf's words), and optional `detail` (current step or result).
+  An open update's `question` is the obligation it answers (first, if several), or null.
 - `plan`: nullable; nested `steps` give order and goals across both lists (match
-  `step.item?.id` to an obligation, whose side `step.item.kind` names, `question` or
-  `task`; not every to-do
-  belongs to a plan).
+  `step.item?.id` to an obligation; `step.item.kind` is `question` or `task`; not
+  every task belongs to a plan).
 
 Use `Navigate` with `to: { obligation: id }` for a destination (page-wide to-dos have none).
 

@@ -282,12 +282,12 @@ Usage: leaf task status [OPTIONS] PAGE ID
                             any start and any on-hold wait
   on_hold --text "<what>"   park an open to-do waiting on WHAT (no reminder);
                             clears any start and keeps it in `on_hold` on deliveries;
-                            add --follow PAGE ID to save the to-do it waits for
-  done                      end an open to-do or settle an owed page action
+                            add --follow PAGE ID to save a task reference
+  done                      end an open to-do or settle an owed page update
                             (optional --text "<detail>")
   failed|dropped            end an open to-do (optional --text "<detail>")
 
-  --follow saves the directory and to-do id without checking either. The
+  --follow saves the directory and task id without checking either. The
   directory may be unavailable until handoff. When accessible, `leaf task show
   PAGE ID` checks the address.
 

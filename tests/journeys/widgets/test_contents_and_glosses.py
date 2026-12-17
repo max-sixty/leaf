@@ -185,6 +185,8 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     touch_bubble = touch_gloss.locator(":scope > .lf-gloss-popover")
     touch_gloss.tap(position={"x": 20, "y": 8})
     expect(touch_bubble).to_be_visible()
+    pop = touch_bubble.bounding_box()
+    assert pop["x"] >= 11 and pop["x"] + pop["width"] <= 409, pop
     touch_gloss.tap(position={"x": 20, "y": 8})
     expect(touch_bubble).to_be_hidden()
     touch_gloss.tap(position={"x": 20, "y": 8})

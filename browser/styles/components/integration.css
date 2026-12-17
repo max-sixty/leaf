@@ -35,8 +35,9 @@
    room: a patch of the card ground with a hairline ring, its marks (controls.css,
    `.lf-mark-action`) a joined run meeting the ring, so a mark's focus ring lies on it.
    It casts no shadow: it lies on one surface, which the ring alone sets it apart from.
-   Its marks stand a reach apart, so neighbouring reaches meet rather than overlap and
-   the finger's wider reach widens only the toolbar. A code block's Copy is such a
+   Its marks stand a reach apart, so neighbouring reaches meet rather than overlap;
+   a multi-mark bar on a coarse pointer adds matching outer inline padding (below) so
+   both end marks stay balanced against the wider gap and within the host's inset. A code block's Copy is such a
    toolbar of one mark (`data-lf-bar`, controls.css), its mark 1px inside its own ring;
    a draft's toolbar (draft.css) stands in the same seat, and its Copy is one of its
    marks. */
@@ -60,6 +61,13 @@
   box-sizing: border-box;
   display: flex;
   gap: max(2px, var(--lf-aim-floor) - var(--lf-mark-size));
+}
+/* Multi-mark bars carry inline padding equal to half the extra touch gap
+   (`0px` on fine pointers, where `--lf-aim-floor - --lf-mark-size` is 4px),
+   balancing the outer marks against the wider gap and keeping their `::after`
+   reaches inside the host's edge inset. */
+.lf-mark-bar:has(> :nth-child(2 of :not([hidden]))) {
+  padding-inline: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
 }
 .lf-code-copy[data-lf-bar] {
   padding: 1px;

@@ -55,7 +55,8 @@ lf-gloss .lf-gloss-mark {
   box-sizing: border-box;
   width: max-content;
   max-width: min(22rem, calc(100vw - 24px));
-  margin: var(--lf-gloss-gap) 0;
+  margin: var(--lf-gloss-gap) max(12px, env(safe-area-inset-right)) var(--lf-gloss-gap)
+    max(12px, env(safe-area-inset-left));
   padding: 10px 13px 11px;
   font: var(--lf-font-message);
   letter-spacing: normal;

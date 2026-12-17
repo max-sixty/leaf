@@ -394,7 +394,7 @@ export function threadReading(thread              , agent        )              
   );
   const openTodos = new Map(
     thread.obligations
-      .filter((item) => item.source.kind === "todo" && item.state !== "done")
+      .filter((item) => item.source.kind === "todo" && item.state !== "ended")
       .map((todo) => [todo.id, todo]),
   );
   const leaves = (message                              ) => {

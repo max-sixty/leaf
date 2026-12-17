@@ -319,6 +319,11 @@
       what === "data-item-focused" &&
       is(node, 'button[role="treeitem"]') &&
       hosts(node)[0]?.localName === "lf-file-tree",
+    // Trees' resetPaths restates data-file-tree-engine on its stage host even when
+    // the active engine did not change.
+    (what, node) =>
+      what === "data-file-tree-engine" &&
+      is(node, "lf-file-tree div.lf-file-tree-rows"),
     // The contents map decides which face it needs, roomy or compact, by measuring its
     // labels in each; a label's height is where it wraps in that face.
     (what, node) => what === "data-lf-compact" && is(node, "nav.lf-toc-nav"),

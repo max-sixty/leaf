@@ -2,8 +2,8 @@
    Only an admitted event connects a completed question to an open update. */
 import { Atom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
-import { itemOutcome } from "../../state/queues.js";
+import { onListsAtom, type CurrentOnListItem } from "../../state/on-list-api.js";
+import { itemOutcome } from "../../state/on-lists.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
 import { workflowWord, todoWord } from "../thread/workflow.js";
 import { messageWords } from "../thread/messages.js";
@@ -20,15 +20,15 @@ const messages = Atom.make(
 
 // A reply and its thread have different jobs in a list. The thread names the
 // work, the message tells the reader what came of it.
-export function workResult(get: AtomRead, item: CurrentQueueItem) {
+export function workResult(get: AtomRead, item: CurrentOnListItem) {
   const { thread, answer, end } = item.obligation;
   if (item.kind !== "update" || !thread || !answer?.event) return end?.detail ?? null;
   const sent = get(messages).get(answer.event.id);
   return sent ? messageWords(sent) : null;
 }
 
-export const workStatus = (row: CurrentQueueItem, agent: string) =>
-  row.obligation.state === "done"
+export const workStatus = (row: CurrentOnListItem, agent: string) =>
+  row.obligation.state === "ended"
     ? itemOutcome(row)
     : row.kind === "todo"
       ? todoWord(row.obligation)
@@ -38,9 +38,9 @@ export const workStatus = (row: CurrentQueueItem, agent: string) =>
 // picks of the same widget and an Undo must never borrow one another's status.
 // One reply may answer several questions. Show its delivery at the first.
 const deliveries = Atom.make((get) => {
-  const { on_agent, done } = get(queuesAtom);
+  const { on_agent, done } = get(onListsAtom);
   const questions = new Map<string, ObligationRecord>();
-  const handoffs = new Map<string, CurrentQueueItem>();
+  const handoffs = new Map<string, CurrentOnListItem>();
   const updates = new Map(
     on_agent
       .filter((row) => row.kind === "update")
@@ -63,8 +63,8 @@ export const questionFor = (get: AtomRead, id: string) =>
   get(deliveries).questions.get(id);
 
 // The plan supplies context. The work list leads with what the agent has in
-// hand and preserves the queue's order among items in the same state.
-export function workGroups(rows: readonly CurrentQueueItem[]) {
+// hand and preserves On <agent>'s order among items in the same state.
+export function workGroups(rows: readonly CurrentOnListItem[]) {
   const groups = Map.groupBy(rows, (row) => row.obligation.state);
   return [
     { key: "running", title: "Running", items: groups.get("running") ?? [] },

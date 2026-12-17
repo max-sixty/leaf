@@ -194,8 +194,8 @@ function recapWords(
   waiting                    ,
   agent        ,
 ) {
-  if (waiting) return { words: "Still waiting", voice: "leaf" }         ;
-  if (held.some((item) => item.state !== "done"))
+  if (waiting) return { words: "Waiting on me", voice: "leaf" }         ;
+  if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" }         ;
   const words = joinInline(
     held.map((item) => answerWords(get, item)),
@@ -254,11 +254,11 @@ function isAnswered(
 ) {
   if (reading.byId) {
     const record = reading.byId.get(id);
-    return Boolean(record && record.state === "done" && record.answered);
+    return Boolean(record && record.state === "ended" && record.answered);
   }
   return (
     card.held.length > 0 &&
-    card.held.every((item) => item.state === "done" && item.answered)
+    card.held.every((item) => item.state === "ended" && item.answered)
   );
 }
 function isStillOpen(
@@ -268,9 +268,9 @@ function isStillOpen(
 ) {
   if (reading.byId) {
     const record = reading.byId.get(id);
-    return Boolean(record && record.state !== "done" && record.next_actor !== null);
+    return Boolean(record && record.state !== "ended" && record.next_actor !== null);
   }
-  return card.held.some((item) => item.state !== "done");
+  return card.held.some((item) => item.state !== "ended");
 }
 function nextWaited(
   waitedIds                   ,
@@ -290,7 +290,7 @@ function cardSettled(
   reading                               ,
 ) {
   if (!waitedIds.length || card.waiting) return false;
-  if (card.held.some((item) => item.state !== "done")) return false;
+  if (card.held.some((item) => item.state !== "ended")) return false;
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
 

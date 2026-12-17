@@ -156,10 +156,10 @@ The to-do persists under the reply's id even if the user resolves the thread or 
 session ends. Add `--gates widget:<id>` (repeatable, on `--todo`, `task create`, or
 `task status`) to hold dependent decisions off On Me until the to-do ends. On
 `leaf thread reply --todo`, use `--running "<line>"`, `--later`, or `--on-hold "<what>"`
-(`threads.md`). On `leaf task create`, use `--status active|running|later|on-hold`
-(with `--text "<detail>"` required for `running` and `on-hold`), mirroring
-`leaf task status`. Move existing to-dos between `active`, `later`, and `on-hold` with
-`leaf task status` (clearing active starts; `later` and `on-hold` suppress idle wakes).
+(`threads.md`). On `leaf task create`, use `--status waiting|running|later|on_hold`
+(with `--text "<detail>"` required for `running` and `on_hold`), mirroring
+`leaf task status`. Move existing to-dos between `waiting`, `later`, and `on_hold` with
+`leaf task status` (clearing their starts; `later` and `on_hold` get no reminders).
 Put the page and to-do id in a worker's or handoff session's brief so it updates progress
 and ends the to-do (`done`, `failed`, or `dropped`). Work finishing inside the turn needs
 no to-do.
@@ -170,7 +170,7 @@ An agent's request carries no approval from the user. Save the address with your
 reason for waiting. You can check the result later even if the other server stops.
 
 ```bash
-leaf task status <your-page> <your-id> on-hold --text "<what>" --follow <other-page> <other-id>
+leaf task status <your-page> <your-id> on_hold --text "<what>" --follow <other-page> <other-id>
 leaf task show <other-page> <other-id>
 ```
 
@@ -206,7 +206,8 @@ your next step. Offer a choice widget when outcomes are listable (`threads.md`, 
 pick"); use `--obligation` when the answer needs words or returns an existing question.
 Progress and FYI messages create no obligation.
 
-Obligation ids are `message:<id>`, `widget:<id>`, and `update:<event-id>`. Any user reply
+Obligation ids are `message:<id>` and `widget:<id>` for questions, and an update's or a
+to-do's own event id. Any user reply
 in a thread clears prior conversational requests (listed in `settled`); if a clarification
 leaves a request standing, reply with `--obligation <id>` (`threads.md`), using bare
 `--obligation` for new questions. An answer grants only what its question asked.
@@ -215,19 +216,19 @@ Inspect canonical lists before handing over, before waiting, and after taking in
 answer:
 
 ```bash
-leaf page state <page> | jq '{source, obligations, queues}'
+leaf page state <page> | jq '{source, obligations, on_lists}'
 ```
 
-Read `queues.on_user` (On Me) and `queues.on_agent` (owed replies, page actions, and
+Read `on_lists.on_user` (On Me) and `on_lists.on_agent` (owed replies, page actions, and
 to-dos) as given rather than rebuilding from events. Each row names its `id` and any
 co-located `also` obligations; each `obligations` entry carries `prompt`, `answer`,
-`next_actor`, `state` (`waiting`, `running`, `stalled`, `later`, `on_hold`, `done`),
+`next_actor`, `state` (`waiting`, `running`, `stalled`, `later`, `on_hold`, `ended`),
 `reason` (e.g. `stopped`, `terminal`), and `outcome` (pass `--all` to include `omitted`
 finished items). `activity.obligations` lists owed answers with usable `ref` or page
 `action` id (`authoring-revisions.md`, "Honor user state") for recovery when no delivery
 is at hand; unsent drafts and tabs on older revisions are omitted. `leaf page state` sets
 `source.error` whenever `index.html` is invalid or missing; check `source` before treating
-an empty queue as clean.
+an empty list as clean.
 
 Before handing over a review, verify each proposal has its own scope choice
 (`authoring-on-me.md`, "Asking and retiring") rather than only a priority pick; assessing,

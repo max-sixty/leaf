@@ -144,7 +144,7 @@ def answer_meaning(
         or any(
             item["source"]["kind"] == "widget"
             and item["source"]["id"] == event["widget"]
-            for item in readings.work.all_obligations["all"]
+            for item in readings.work.questions["all"]
         )
     ) and (
         event["verb"] == awaits["value"]

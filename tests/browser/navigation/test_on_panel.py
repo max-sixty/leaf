@@ -37,13 +37,13 @@ from leaf.source.render_probes import rendered
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-# What waits on the user, as On Me counts it (state/queue-api.js, `onUserCountAtom`):
-# the queue's own reading, since a gesture's next step can stand in the marks' place.
+# What waits on the user, as On Me counts it (state/on-list-api.js, `onUserCountAtom`):
+# On Me's own reading, since a gesture's next step can stand in the marks' place.
 ON_ME = """async () => {
   const {readApplication} = await window.__lfCheckApi();
   window.__lfOnMe = () => {
-    const queues = readApplication().effective.queues;
-    return queues.phase === "ready" ? queues.on_user.length : null;
+    const lists = readApplication().effective.on_lists;
+    return lists.phase === "ready" ? lists.on_user.length : null;
   };
 }"""
 
@@ -1078,7 +1078,7 @@ def test_on_me_says_when_a_revision_removes_its_last_obligation(browser, serve):
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
     panel_settled(page, view="queue")
-    cards = page.locator('.lf-fp-on-item[data-lf-list="you"]')
+    cards = page.locator('.lf-fp-on-item[data-lf-list="user"]')
     expect(cards).to_have_count(1)
     note = page.locator(f"{panel_view('queue')} .lf-rows-empty")
     expect(note).to_have_count(0)

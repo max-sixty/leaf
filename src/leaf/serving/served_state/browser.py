@@ -13,7 +13,7 @@ from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState
 from leaf.serving.served_state.context import PageRead
 from leaf.serving.served_state.document import browser_document, browser_undo_candidates
-from leaf.serving.served_state.queues import queues
+from leaf.serving.served_state.on_lists import on_lists
 from leaf.serving.served_state.thread import browser_thread
 from leaf.source.reading import SourceReading
 
@@ -151,7 +151,7 @@ def browser_state(
         # restates that rule.
         items = [
             {**record, "answered": answered(record)}
-            for record in (*viewed.all_obligations["all"], *work.records)
+            for record in (*viewed.questions["all"], *work.records)
         ]
         _apply_thread_leading(items, thread["threads"], threads, workflows)
         documents[revision] = reading
@@ -167,7 +167,7 @@ def browser_state(
                 undo_reading=undo_reading,
                 words=words,
             ),
-            "queues": queues(workflows, items, threads, reading.within),
+            "on_lists": on_lists(workflows, items, threads, reading.within),
         }
     wire = {
         "basis": {"through_seq": through_seq},

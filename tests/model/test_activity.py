@@ -15,7 +15,6 @@ from interact_support import (
     append_carried_log_record,
     claim_page,
     consume_pending_input,
-    declare_open,
     declare_work,
     delivered,
     end_work,
@@ -30,6 +29,7 @@ from interact_support import (
     serving,
     state_json,
     working,
+    write_handover,
     yaml_document,
 )
 from interact_support import declare as declare_status
@@ -320,7 +320,10 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     # A dialog over work the turn has started holds that work, too, on the user's
     # answer in the terminal.
     harness_says("waiting")
-    assert _standing(_activity_at(claimed)["obligations"][0]) == ("running", "terminal")
+    assert _standing(_activity_at(claimed)["obligations"][0]) == (
+        "running",
+        "terminal",
+    )
     harness_says("idle")
     ended = _activity_at(claimed)
     assert (
@@ -570,7 +573,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     now = datetime.now().astimezone()
     old = (now - timedelta(minutes=30)).isoformat()
     present = {
-        "status": {"ts": old},
+        "handover": {"ts": old},
         "listening": True,
         "session_alive": True,
         "live_turn": {"state": "terminal", "since": old},
@@ -819,7 +822,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         )
     )
 
-    # Handing off an already-open page appends no `status` event and preserves active starts.
+    # Handing off an already-open page appends no `handover` and preserves active starts.
     events_before = events_model.read_events(claimed)
     again = CliRunner().invoke(cli_model.cli, handoff)
     assert again.exit_code == 0, again.output
@@ -942,7 +945,7 @@ def test_a_process_free_publication_keeps_input_without_claimant_facts(claimed):
         captured = presence_model.presence(claimed, [comment], process=False)
         assert captured["cursor"] == live["cursor"]
         assert captured["user_unacknowledged"] == live["user_unacknowledged"] == 1
-        assert captured["status"] == {}
+        assert captured["handover"] == {}
         assert captured["agent"] == schema_model.UNNAMED_AGENT
         assert not captured["listening"]
         for field in (
@@ -1213,7 +1216,7 @@ def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):
             delivery_model.record_pickup(transaction, [comment])
             sessions_model.close_session_turn(claim["id"])
         revisioning_model.activate_source(page_dir)
-        declare_open(page_dir)
+        write_handover(page_dir)
         state = page_state(page_dir)
     finally:
         leases_model.release_lease(lease)
@@ -1225,7 +1228,7 @@ def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):
     )
     assert activity["counts"]["undelivered"] == 0
     [view] = state["browser"]["views"].values()
-    assert [item["kind"] for item in view["queues"]["on_agent"]] == ["update"]
+    assert [item["kind"] for item in view["on_lists"]["on_agent"]] == ["update"]
 
 
 def test_an_update_its_turn_left_blocks_an_undeclared_page_on_the_user(claimed):

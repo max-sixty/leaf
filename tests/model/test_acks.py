@@ -217,7 +217,7 @@ def test_the_wait_after_an_ack_delivers_only_later_input(page_dir, spawn, codex_
     wait_for(
         lambda: (
             leases_model.lock_is_held(lease_path)
-            and page_state(page_dir)["status"].get("ts") is not None,
+            and page_state(page_dir)["handover"].get("ts") is not None,
             waiting.poll(),
         ),
         lambda reading: reading[0] or reading[1] is not None,
@@ -227,7 +227,7 @@ def test_the_wait_after_an_ack_delivers_only_later_input(page_dir, spawn, codex_
     assert acknowledged_through(page_dir) == first["seq"]
     assert lease_path is not None
     assert leases_model.lock_is_held(lease_path), "the wait exited without input"
-    status_before_delivery = page_state(page_dir)["status"]
+    handover_before_delivery = page_state(page_dir)["handover"]
     second = append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c2", "author": "user", "text": "two"}
     )
@@ -238,7 +238,7 @@ def test_the_wait_after_an_ack_delivers_only_later_input(page_dir, spawn, codex_
     assert header["page"] == str(page_dir)
     assert (event["id"], event["seq"], event["text"]) == ("c2", second["seq"], "two")
     assert acknowledged_through(page_dir) == first["seq"]
-    assert page_state(page_dir)["status"] == status_before_delivery
+    assert page_state(page_dir)["handover"] == handover_before_delivery
 
 
 def test_ack_success_outlives_a_refused_rearm(page_dir, snapshot):

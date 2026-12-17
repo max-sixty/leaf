@@ -21,7 +21,7 @@ export function tally(
   held: readonly Pick<ServedObligation, "state" | "next_actor">[],
   user?: readonly Pick<ServedObligation, "state" | "next_actor">[],
 ) {
-  const open = held.filter((item) => item.state !== "done");
+  const open = held.filter((item) => item.state !== "ended");
   return {
     onUser: user
       ? user.length

@@ -9,6 +9,9 @@
   );
 }
 
-:is([part~="panel"], [part~="card"], [part~="comment-box"]) {
+/* Only a page that marks its root `fleet-page` wears the tint (Fleet's start page does):
+ * the package sits in every example's layer for the corpus, and the tint must not reach
+ * their panels, cards and keys. */
+:root.fleet-page & :is([part~="panel"], [part~="card"], [part~="comment-box"]) {
   --lf-paper: var(--lf-fleet-chrome-paper);
 }

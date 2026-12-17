@@ -238,7 +238,7 @@ type RecordSelection =
     };
 export type RecordList = {
   view: string;
-  tab: "you" | "agent" | null;
+  tab: "user" | "agent" | null;
   row: string | null;
   rowTop: number | null;
   scroll: number;

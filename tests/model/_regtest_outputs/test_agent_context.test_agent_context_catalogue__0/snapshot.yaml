@@ -60,7 +60,7 @@ budget_summary:
     attention_opening: 21
     answer_instruction: 109
     owed_update: 88
-    due_todo: 324
+    due_todo: 325
     running_list: 126
     running_check: 378
     unpicked_claude: 96
@@ -73,7 +73,7 @@ budget_summary:
   wakes_chars:
     wake_input: 93
     wake_owed_update: 177
-    wake_due_todo: 324
+    wake_due_todo: 325
     wake_running_check: 378
   fork_prompts_static_chars:
     line_fork_idle: 998
@@ -397,9 +397,9 @@ remedies:
   owed_update: >-
     <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
   due_todo: >-
-    <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
+    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
-    "<what you are doing>"` if you go on with it; `on-hold --text "<what>"` if it
+    "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
   running_list: >-
@@ -444,9 +444,9 @@ wakes:
     and Leaf sees no work of yours going on for it. The user wrote “Add the camera
     first.”
   wake_due_todo: >-
-    <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
+    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
-    "<what you are doing>"` if you go on with it; `on-hold --text "<what>"` if it
+    "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
   wake_running_check: >-

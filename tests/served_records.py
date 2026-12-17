@@ -267,7 +267,7 @@ def build() -> dict:
             "a reaction answered": _served(ANSWERED_REACTION),
             # The agent asked the user a question, the only thing On Me holds.
             "question": served_answer(PAGE, (QUESTION,)),
-            "queues on both sides": served_reading(
+            "on lists on both sides": served_reading(
                 OBLIGATION_PAGE,
                 BOTH_SIDES,
                 presence=HELD,
@@ -376,7 +376,7 @@ def build() -> dict:
 # a start's line stays current for (`activity.WORKING_GRACE`).
 HELD = {
     **UNCLAIMED,
-    "status": {"ts": NOW},
+    "handover": {"ts": NOW},
     "listening": True,
     "session_alive": True,
     "claim_session": "served-records",
@@ -386,7 +386,7 @@ HELD = {
 QUIET = "2026-09-19T11:30:00+00:00"
 
 OBLIGATION_PAGE = leaf_page(
-    "Served queues",
+    "Served On lists",
     '<lf-group id="pick-ask" label="Which one?"><h2 id="pick-ask-h">Which one?</h2><lf-options id="pick">'
     '<lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option>'
     "</lf-options></lf-group>"
@@ -397,11 +397,11 @@ OBLIGATION_PAGE = leaf_page(
 
 
 def _served_obligation_row() -> dict:
-    """One obligation's row as On Me lists it (`served_state.queues`)."""
+    """One obligation's row as On Me lists it (`served_state.on_lists`)."""
     state = served_reading(OBLIGATION_PAGE, BOTH_SIDES)
     return next(
         row
-        for row in state["browser"]["views"]["1"]["queues"]["on_user"]
+        for row in state["browser"]["views"]["1"]["on_lists"]["on_user"]
         if row["kind"] == "widget"
     )
 

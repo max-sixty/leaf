@@ -51,7 +51,7 @@ from leaf.base.state import session_file, still_named
 from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.observation_log import record_command, record_watch
-from leaf.records.event_contracts import set_status, write_refusal
+from leaf.records.event_contracts import hand_over, write_refusal
 from leaf.records.transaction import PageTransaction, held_pages
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
@@ -439,8 +439,8 @@ def wait_acknowledgement(
 
     Printing is not an ack, so the reader acknowledges it with `leaf delivery
     ack` before handling the batch, then starts the next `leaf wait` once the
-    batch is handled (so `cmd_wait`'s `status` declaration follows the
-    batch's last save and clears lingering starts). A reader with no harness
+    batch is handled (so `cmd_wait`'s `handover` follows the batch's last save
+    and clears lingering starts). A reader with no harness
     session names the page again, since it has no ownership set for an unnamed
     wait to watch, and its wait named one page, so the delivery carries that
     page alone. It is stated once for the delivery, ahead of the batches, where
@@ -554,9 +554,9 @@ def _ended_watch(
     return 2
 
 
-def _declare_open(readings: Sequence[PageTick], harness: Harness) -> None:
-    """Declare each held page open before blocking in `leaf wait`, handing over
-    prior saves (`activity.source_handed_over`) and putting down lingering starts
+def _hand_over(readings: Sequence[PageTick], harness: Harness) -> None:
+    """Hand each held page over before blocking in `leaf wait`, which hands over its
+    prior saves (`activity.source_handed_over`) and puts down its lingering starts
     (`todos.item_starts`)."""
     for reading in readings:
         if write_refusal(reading.page_dir) is not None:
@@ -566,7 +566,7 @@ def _declare_open(readings: Sequence[PageTick], harness: Harness) -> None:
             PageTransaction(reading.page_dir) as page,
         ):
             if page.owned_by(harness):
-                set_status(page)
+                hand_over(page)
 
 
 def cmd_wait(page_dir: Path | None = None) -> int:
@@ -613,7 +613,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
             if not reading.live:
                 return _ended_watch(reading.readings, page_dir, harness)
             if harness is not None and not opened:
-                _declare_open(reading.live, harness)
+                _hand_over(reading.live, harness)
                 opened = True
             watch.await_news(mark)
         note(Finding("watch-taken-over"))

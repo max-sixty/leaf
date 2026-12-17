@@ -3205,12 +3205,77 @@ def test_narrow_rail_keeps_flex_items_compact_and_seats_submit_above_actions(
           badge.left > s.left + 1 && badge.right < s.right - 1
           && badge.top > s.top + 1 && badge.bottom < s.bottom - 1,
         labelClearsBadge: label.getBoundingClientRect().right <= badge.left - 1,
+        labelFits: label.scrollWidth <= label.clientWidth + 1,
       };
     }""")
     assert reading["summaryH"] < 80 and reading["asideOverflow"] <= 1, reading
     assert reading["submitWidthDelta"] <= 1.5, reading
     assert reading["submitAboveIcons"] and reading["iconsRowOrder"], reading
-    assert reading["badgeInsideSubmit"] and reading["labelClearsBadge"], reading
+    assert (
+        reading["badgeInsideSubmit"]
+        and reading["labelClearsBadge"]
+        and reading["labelFits"]
+    ), reading
+
+
+def test_playground_submit_seats_key_badge_inside_without_shifting(browser, serve):
+    """Outside a narrow rail, both a wide top-bar deck and a no-aside inline footer seat
+    Submit's `[1]` key badge inside Submit's trailing edge without moving Submit or
+    adjacent Reset when `m` reveals the badge."""
+    source = leaf_page(
+        "Submit key badge",
+        """
+<lf-group id="deck-q" label="Deck">
+  <lf-playground id="deck-pg" data-width="wide" submit-label="Apply these settings">
+    <aside><label id="deck-n">Limit <input type="number" name="limit" value="10" /></label></aside>
+    <p>Stage</p>
+    <lf-playground-output>Use <output for="limit"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>
+<lf-group id="inline-q" label="Inline">
+  <lf-playground id="inline-pg" submit-label="Use this timing">
+    <label id="inline-n"><input type="checkbox" name="fast" /> Fast</label>
+    <lf-playground-output>Fast: <output for="fast"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    measure = """pg => {
+      const box = (sel) => {
+        const r = pg.querySelector(sel).getBoundingClientRect();
+        return {x: r.left, top: r.top + scrollY, w: r.width, h: r.height};
+      };
+      return {submit: box('.lf-playground-submit'), reset: box('.lf-playground-reset')};
+    }"""
+    for pg_id in ("deck-pg", "inline-pg"):
+        pg = page.locator(f"#{pg_id}")
+        badge = pg.locator('[data-lf-key-for="playground.choose"]')
+        expect(badge).to_be_hidden()
+        before = pg.evaluate(measure)
+        page.keyboard.press("m")
+        expect(badge).to_have_text("1")
+        after = pg.evaluate(measure)
+        assert after["submit"] == pytest.approx(before["submit"], abs=0.5), (
+            pg_id,
+            before,
+            after,
+        )
+        assert after["reset"] == pytest.approx(before["reset"], abs=0.5), (
+            pg_id,
+            before,
+            after,
+        )
+        fit = pg.evaluate("""pg => {
+          const s = pg.querySelector('.lf-playground-submit').getBoundingClientRect();
+          const b = pg.querySelector('[data-lf-key-for="playground.choose"]').getBoundingClientRect();
+          const l = pg.querySelector('.lf-playground-submit > :first-child').getBoundingClientRect();
+          return {
+            inside: b.left > s.left + 1 && b.right < s.right - 1 && b.top > s.top + 1 && b.bottom < s.bottom - 1,
+            gap: b.left - l.right,
+          };
+        }""")
+        assert fit["inside"] and fit["gap"] >= 3.5, (pg_id, fit)
 
 
 def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(

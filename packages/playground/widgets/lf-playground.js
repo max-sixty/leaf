@@ -2200,7 +2200,6 @@ export const Playground = Html.component({
                             )
                             .children(
                               h.span.children(submitWords),
-                              // Its digit, on its corner (defaults.css).
                               keys.badge(h.span, "playground.choose"),
                             ),
                       ),

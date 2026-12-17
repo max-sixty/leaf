@@ -11,14 +11,6 @@
  *   widget reports `actions: true` through `PlaygroundShare`. */
 lf-playground {
   --lf-block-frame: 1;
-  /* An action row pairs symbol buttons (`.lf-icon-action`) with a word button
-   * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), and
-   * Submit's key hangs half its height above Submit's corner, so stacked or wrapped
-   * rows stand far enough apart that neither lies over the row above. */
-  --lf-playground-action-row-gap: max(
-    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room),
-    var(--lf-key-badge-size) / 2
-  );
   --lf-playground-top: var(--lf-top);
   --lf-playground-choice-bg: color-mix(
     in srgb,
@@ -165,7 +157,6 @@ lf-playground > .lf-playground-controls {
       justify-content: end;
       justify-items: end;
       align-items: center;
-      gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
       padding: 10px var(--lf-playground-pad, 16px) 10px 14px;
     }
 
@@ -681,7 +672,7 @@ lf-playground[controls="rail"] {
 
 /* Narrow control decks (`<= 22rem`, such as a right rail) stack fields in a single-column
  * grid (ignoring author `flex` shorthands meant for the default flex-wrap row) and place
- * a full-width Submit above Reset and Reveal with its shortcut badge seated inside. */
+ * a full-width Submit above Reset and Reveal. */
 @container lf-playground-controls (width <= 22rem) {
   lf-playground > .lf-playground-controls > aside {
     display: grid;
@@ -721,27 +712,12 @@ lf-playground[controls="rail"] {
   lf-playground > .lf-playground-controls > footer.lf-playground-actions {
     display: grid;
     grid-template-columns: auto auto 1fr;
-    gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
 
     & > .lf-playground-submit {
       grid-column: 1 / -1;
       grid-row: 1;
       inline-size: 100%;
       margin-inline-start: 0;
-
-      &:has(> .lf-key-badge:not(:empty)) {
-        padding-inline: calc(
-          var(--lf-key-badge-size) + var(--lf-sp-2) + var(--lf-sp-1)
-        );
-      }
-
-      & > .lf-key-badge {
-        inset-block: 0;
-        left: auto;
-        inset-inline-end: var(--lf-sp-2);
-        translate: none;
-        margin: auto 0;
-      }
     }
 
     & > .lf-playground-edited {
@@ -806,11 +782,11 @@ lf-playground-output output {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  /* When Submit wraps under the icon buttons, keep its overhanging `[1]` badge clear. */
+  /* Keep stacked or wrapped rows clear of each control's touch reach (surfaces.css). */
   gap: max(
       var(--lf-sp-2),
-      var(--lf-playground-action-row-gap),
-      calc(var(--lf-key-badge-size) / 2 + 2px)
+      (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 +
+        var(--lf-reach-room)
     )
     var(--lf-sp-2);
 }
@@ -871,12 +847,37 @@ lf-playground-output output {
 
 .lf-playground-submit {
   position: relative;
+  --lf-playground-submit-key-pad: calc(
+    var(--lf-key-badge-size) + var(--lf-sp-2) + max(var(--lf-clear), var(--lf-sp-1))
+  );
+
+  &:has(> .lf-key-badge:not(:empty)) {
+    padding-inline: var(--lf-playground-submit-key-pad);
+  }
+}
+
+/* Reserve symmetric badge room on pointer-fine surfaces outside narrow full-width rails
+ * so revealing `[1]` never shifts adjacent footer controls or the `<aside>` column while
+ * leaving narrow-rail labels unclipped at rest. */
+@media not (pointer: coarse) {
+  lf-playground > footer.lf-playground-actions > .lf-playground-submit {
+    padding-inline: var(--lf-playground-submit-key-pad);
+  }
+
+  @container lf-playground-controls (width > 22rem) {
+    lf-playground
+      > .lf-playground-controls
+      > footer.lf-playground-actions
+      > .lf-playground-submit {
+      padding-inline: var(--lf-playground-submit-key-pad);
+    }
+  }
 }
 
 .lf-playground-submit > .lf-key-badge {
-  top: 0;
-  left: 0;
-  translate: -50% -50%;
+  inset-block: 0;
+  inset-inline-end: var(--lf-sp-2);
+  margin: auto 0;
 }
 
 /* Custom-action widgets mark their submit button with `data-lf-playground-choose` so

@@ -19,7 +19,7 @@ export const threadList = (get          ) => get(threadCollectionAtom).threads;
 export const threadsBySection = applicationState.select((thread) => {
   const filed = new Map                                                      ();
   for (const held of thread.collection.threads) {
-    const section = held.anchor?.section;
+    const section = held.anchor?.element;
     if (!section) continue;
     const list = filed.get(section);
     if (list) list.push(held);

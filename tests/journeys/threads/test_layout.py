@@ -29,7 +29,7 @@ def test_a_thread_in_the_panel_says_how_long_ago_as_time_passes(browser, serve):
             "revision": 1,
             "text": "Is the retry bounded?",
             "ts": at.isoformat(),
-            "anchor": {"section": "lede"},
+            "anchor": {"element": "lede"},
         },
     )["id"]
     page = open_page(browser, url)

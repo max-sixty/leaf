@@ -140,7 +140,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
             "kind": "comment",
             "author": "user",
             "emoji": "🤔",
-            "anchor": {"section": None, "quote": "Export runs nightly"},
+            "anchor": {"element": None, "quote": "Export runs nightly"},
         },
     )
     assert (
@@ -161,7 +161,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "Retry backoff?"}
     )
     append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": reopened["id"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": reopened["id"]}
     )
     assert (
         command_notes(
@@ -500,14 +500,14 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
         reference,
         "--text",
         f"Choose here.\n\n{markup}",
-        "--section",
+        "--element",
         "plan",
     )
     assert posted.exit_code == 0, posted.output
     records = [json.loads(line) for line in posted.output.splitlines()]
     assert [event["kind"] for event in records] == ["reply"]
     assert markup in records[0]["text"]
-    assert records[0]["anchor"]["section"] == "plan"
+    assert records[0]["anchor"]["element"] == "plan"
     threads = build_threads(
         events_model.read_events(page_dir), active_enclosing(page_dir)
     )
@@ -1044,7 +1044,7 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     assert "findings" not in reply_record
     after_done = events_model.read_events(page_dir)
     assert [e["kind"] for e in after_done[-2:]] == ["reply", "resolve"]
-    assert after_done[-1]["parent"] == first["id"]
+    assert after_done[-1]["thread"] == first["id"]
     [thread] = [
         t for t in state_json(page_dir, "--all")["threads"] if t["id"] == first["id"]
     ]
@@ -1053,7 +1053,7 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     assert retry.exit_code == 0, retry.output
     assert events_model.read_events(page_dir) == after_done
 
-    # 2. `--no-reply --resolve` settles quietly and closes using the existing parent.
+    # 2. `--no-reply --resolve` settles quietly and resolves the same thread.
     second = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks!"},
@@ -1064,7 +1064,7 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     after_quiet = events_model.read_events(page_dir)
     assert [e["kind"] for e in after_quiet[-2:]] == ["reply", "resolve"]
     assert after_quiet[-2]["no_reply"] is True
-    assert after_quiet[-1]["parent"] == second["id"]
+    assert after_quiet[-1]["thread"] == second["id"]
 
     # 3. `PAGE MESSAGE --resolve` posts a follow-up and closes the thread atomically.
     third = append_command(
@@ -1089,7 +1089,7 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     assert proactive.exit_code == 0, proactive.output
     after_proactive = events_model.read_events(page_dir)
     assert [e["kind"] for e in after_proactive[-2:]] == ["reply", "resolve"]
-    assert after_proactive[-1]["parent"] == third["id"]
+    assert after_proactive[-1]["thread"] == third["id"]
 
     # 4. Refusals: open work, bare `<ref>`, or asking widget leaves the log untouched.
     fourth = append_command(

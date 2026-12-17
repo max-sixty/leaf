@@ -25,7 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { leafSays } from "../base/voice.js";
-import { PanelThread, threadSettlement } from "../records/thread/card.js";
+import { PanelThread, threadResolution } from "../records/thread/card.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { offlineInteractive } from "../state/context.js";
 import {
@@ -182,12 +182,12 @@ const HearPanel = Command.make(
 // The open thread's card in the panel's view reads its place there from the controller.
 const panelThread = Layer.succeed(PanelThread, {
   drawn: (key) => drawing?.thread.drawn(key),
-  settling: (key, reopen) =>
-    drawing?.thread.settling(key, reopen) ?? { node: null, landing: null },
+  resolving: (key, reopen) =>
+    drawing?.thread.resolving(key, reopen) ?? { node: null, landing: null },
 });
 const PanelView = Component.provide(
   FloatingPanelView,
-  Layer.mergeAll(panelThread, threadSettlement, panelActs),
+  Layer.mergeAll(panelThread, threadResolution, panelActs),
 );
 
 const PanelMessage = UiSchema.TaggedEnum({ Heard: { event: FloatingPanelEvents } });

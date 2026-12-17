@@ -261,7 +261,7 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
     )
     for anchor in result["nonexact"]:
         found = anchor_capture_model.copies(
-            passages, anchor["quote"], anchor.get("section")
+            passages, anchor["quote"], anchor.get("element")
         )
         assert len(found) != 1, (
             f"{source.stem}: browser detached a passage the file says once: {anchor}"
@@ -965,13 +965,13 @@ diff --git a/README.md b/README.md
     ]
     assert [comment["anchor"] for comment in comments] == [
         {
-            "section": "patch",
+            "element": "patch",
             "datum": new_key,
             "source": "review-patch",
             "value": value,
         },
         {
-            "section": "patch",
+            "element": "patch",
             "datum": new_key,
             "source": "review-patch",
             "value": value,
@@ -1041,7 +1041,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
             "revision": 1,
             "text": "Keep this check beside the changed line.",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -1561,7 +1561,7 @@ def test_a_quote_finds_its_passage_whatever_its_whitespace(browser, serve):
                 "kind": "comment",
                 "revision": 1,
                 "text": name,
-                "anchor": {"section": None, "quote": quote},
+                "anchor": {"element": None, "quote": quote},
             },
         )
     told(page)
@@ -1579,7 +1579,7 @@ def test_a_quote_finds_its_passage_whatever_its_whitespace(browser, serve):
             "kind": "comment",
             "revision": 1,
             "text": "words the page never runs together",
-            "anchor": {"section": None, "quote": "boldtext"},
+            "anchor": {"element": None, "quote": "boldtext"},
         },
     )
     told(page)
@@ -1820,7 +1820,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
             page,
             "--title",
             "Slow step",
-            "--section",
+            "--element",
             section,
             "--part",
             part,
@@ -1836,7 +1836,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
                     "reply",
                     page,
                     thread["id"],
-                    "--section",
+                    "--element",
                     "flow",
                     "--part",
                     "node:nope",
@@ -1845,7 +1845,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
                 ],
             )
             assert refused.exit_code != 0
-            assert "§ flow drew no part 'node:nope'" in refused.output
+            assert "#flow drew no part 'node:nope'" in refused.output
 
     # Removing `build` from the diagram leaves `flow_thread` standing on an undrawn part.
     assert flow_thread is not None
@@ -1860,10 +1860,10 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         if found["code"] == "undrawn-part"
     ]
     assert undrawn == [
-        f"open thread {flow_thread['id']} stands on part 'node:build' of § flow, which"
+        f"open thread {flow_thread['id']} stands on part 'node:build' of #flow, which"
         " the visual didn't draw, so the page shows no marker for it; it drew"
         " node:test, node:ship. Move the thread with `leaf thread reply"
-        " --section flow` and --part naming one of those, or without --part for the"
+        " --element flow` and --part naming one of those, or without --part for the"
         " whole visual (fails the check so that each comment anchors to the one"
         " passage its quote or id names)"
     ]

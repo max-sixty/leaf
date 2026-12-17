@@ -1695,7 +1695,7 @@ def test_a_card_on_a_log_row_stands_beside_the_log_and_leaves_with_its_row(
                 "author": "user",
                 "revision": 1,
                 "text": "Why did tenant 1 retry?",
-                "anchor": {"section": "row-1"},
+                "anchor": {"element": "row-1"},
             }
         ],
     )

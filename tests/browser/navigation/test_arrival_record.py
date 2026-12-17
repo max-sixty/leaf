@@ -70,7 +70,7 @@ def long_card(serve, extra=""):
     """A passage thread with replies long enough to scroll its card, one reply holding a
     link to the last paragraph, and `extra` words in the fourth."""
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
     )
     for n in range(7):
         text = f"Reply {n}. " + "More of the explanation. " * 30
@@ -98,7 +98,7 @@ def test_a_reload_keeps_a_thread_in_the_reader_it_showed(serve, browser):
     say (records/thread/address.js). Focus stands only on what the window shows."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(browser, url)
     choose_threads_in_panel(page)
@@ -140,7 +140,7 @@ def test_a_reload_keeps_the_caret_in_words_being_written(request, serve, engine,
     them, not at their end."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     if where in {"reply", "rewrite"}:
@@ -175,7 +175,7 @@ def test_a_reload_keeps_the_list_the_panel_showed(serve, browser):
         panel_comment(
             serve.page_dir,
             f"Question {n}?",
-            {"section": f"p{n}", "quote": f"Paragraph {n}."},
+            {"element": f"p{n}", "quote": f"Paragraph {n}."},
         )
     page = open_page(browser, url)
     open_threads(page)
@@ -199,7 +199,7 @@ def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where)
             panel_comment(
                 serve.page_dir,
                 f"Question {n}?",
-                {"section": f"p{n}", "quote": f"Paragraph {n}."},
+                {"element": f"p{n}", "quote": f"Paragraph {n}."},
             )
     page = open_page(browser, url)
     title = page.locator(".lf-fp-title")
@@ -268,7 +268,7 @@ def test_back_returns_a_list_read_from_its_top_to_its_top(serve, browser):
         panel_comment(
             serve.page_dir,
             f"Question {n}?",
-            {"section": f"p{n}", "quote": f"Paragraph {n}."},
+            {"element": f"p{n}", "quote": f"Paragraph {n}."},
         )
     page = open_page(browser, url)
     open_threads(page)
@@ -294,7 +294,7 @@ def test_a_reload_leaves_a_kept_draft_shut(serve, browser):
     word added to the draft."""
     url = serve(LONG_PAGE)
     panel_comment(
-        serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(browser, url)
     select_words(page, "#p3")
@@ -373,7 +373,7 @@ def test_a_reload_keeps_focus_on_a_control_of_a_thread_view(serve, browser, cont
     panel comes back to that control after a reload, not to the view as a whole."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(browser, url)
     # The row's travel to the thread's passage has landed before the reload, which
@@ -518,7 +518,7 @@ def test_a_reload_keeps_words_selected_in_a_thread_message(serve, browser):
     reload, in that message, as words selected on the page are."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here at all?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here at all?", {"element": "p1", "quote": "Paragraph 1."}
     )
     page = open_page(browser, url)
     page.keyboard.press("t")
@@ -680,7 +680,7 @@ def test_a_page_shown_again_leaves_no_checkpoint_from_its_hiding(
     )
     url = serve(source)
     thread = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     name = page.get_by_label("Name")
@@ -767,7 +767,7 @@ def test_two_backs_while_the_page_starts_leave_each_entry_its_record(
         panel_comment(
             serve.page_dir,
             f"Question {n}?",
-            {"section": f"p{n}", "quote": f"Paragraph {n}."},
+            {"element": f"p{n}", "quote": f"Paragraph {n}."},
         )
         for n in (10, 30, 50)
     ]
@@ -808,10 +808,10 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
     presents doesn't then open the first thread, or name it in the address again."""
     url = serve(LONG_PAGE)
     first = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p10", "quote": "Paragraph 10."}
+        serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
     second = panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = browser.new_page()
     held = []
@@ -857,7 +857,7 @@ def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move)
     still waits: none of it moves a user who has moved."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "Why here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     choose_threads_in_panel(page)

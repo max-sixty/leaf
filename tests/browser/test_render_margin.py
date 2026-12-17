@@ -57,7 +57,7 @@ def test_an_unchanged_compact_margin_keeps_the_user_at_the_document_end(browser,
                 "author": "agent",
                 "revision": 1,
                 "text": f"A note on paragraph {i}.",
-                "anchor": {"section": f"p{i}"},
+                "anchor": {"element": f"p{i}"},
             },
         )
     page = open_page(browser, url)
@@ -295,7 +295,7 @@ def _long_thread_on_p2(serve, source):
             "revision": 1,
             "author": "agent",
             "text": "Should the second paragraph come first?",
-            "anchor": {"section": "p2"},
+            "anchor": {"element": "p2"},
         },
     )
     append_carried_log_record(

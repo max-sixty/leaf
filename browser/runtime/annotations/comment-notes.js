@@ -63,7 +63,7 @@ function seatsOf(get          , thread        , found                       ) {
           targetSegments(found).map((segment) => annotationAt(segment.node, fallback)),
         ),
       ];
-  const section = thread.anchor?.section;
+  const section = thread.anchor?.element;
   const holders = blocks.filter(Boolean).length
     ? blocks
     : [section ? elementByIdWith(get, section) : null];

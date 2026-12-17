@@ -723,7 +723,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
             "author": "user",
             "revision": 1,
             "text": "Is thistle worth a feeder?",
-            "anchor": {"section": "sug-thistle"},
+            "anchor": {"element": "sug-thistle"},
         },
     )
     page = open_page(browser, url)

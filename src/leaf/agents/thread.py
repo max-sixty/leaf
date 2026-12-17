@@ -141,7 +141,7 @@ def current_anchor(
     page_dir: Path,
     events: list,
     quote: str,
-    section: str,
+    element: str,
     part: str,
     revision: int | None = None,
     *,
@@ -153,7 +153,7 @@ def current_anchor(
         from leaf.records.revisioning import activate_source
 
         activation = activate_source(page_dir, transaction=transaction)
-        if activation.error and (quote or section or part):
+        if activation.error and (quote or element or part):
             raise Rejected(
                 [
                     Finding(
@@ -163,12 +163,12 @@ def current_anchor(
                 ]
             )
         revision = require_revision(page_dir)
-    if not (quote or section or part):
+    if not (quote or element or part):
         return revision, None, None
 
     reading = read_revision(page_dir, revision).under(require_registry(page_dir))
     return revision, *_capture_anchor(
-        page_dir, events, reading, quote, section, part, revision
+        page_dir, events, reading, quote, element, part, revision
     )
 
 
@@ -177,7 +177,7 @@ def _capture_anchor(
     events: list,
     reading: SourceReading,
     quote: str,
-    section: str,
+    element: str,
     part: str,
     revision: int,
 ) -> tuple[dict, Finding | None]:
@@ -192,15 +192,15 @@ def _capture_anchor(
             page.document,
             page.registry,
             quote,
-            section,
+            element,
             part=part,
             **page.logged_words,
             drawn=drawn,
         )
     except ValueError as err:
         held = (
-            logged_id(page_dir, events, section, current_responses(page_dir, events))
-            if section
+            logged_id(page_dir, events, element, current_responses(page_dir, events))
+            if element
             else None
         )
         raise Rejected(
@@ -255,13 +255,13 @@ class Drawn(NamedTuple):
 def _drawn_part(
     page_dir: Path,
     revision: int,
-    section: str,
+    element: str,
     part: str,
     drawn: Drawn | None,
     *,
     checked: SourceCheck | None = None,
 ) -> Finding | None:
-    """What the page drew says of a thread on `part` in the visual `section` of
+    """What the page drew says of a thread on `part` in the visual `element` of
     `revision` (`anchor_capture.drawn_part`), as `drawn` read the page (matching both
     `revision` and content `digest`), or else as the page's render reading or visual
     cache of `revision` with the data the page holds now read it. Raises `UndrawnPart`
@@ -286,7 +286,7 @@ def _drawn_part(
 
         data = read_data(page_dir, registry)
         visuals = drawn_visuals(page_dir, digest, data["version"])
-        if section not in visuals:
+        if element not in visuals:
             raise UndrawnPart(
                 page_dir,
                 revision,
@@ -296,7 +296,7 @@ def _drawn_part(
             )
         drawing = Drawing(visuals, LAST_CHECKED)
     try:
-        return drawn_part(section, part, drawing)
+        return drawn_part(element, part, drawing)
     except ValueError as err:
         raise Rejected(
             [
@@ -312,7 +312,7 @@ def _drawn_part(
 def cmd_comment(
     page_dir: Path,
     quote: str,
-    section: str,
+    element: str,
     part: str,
     text,
     *,
@@ -322,7 +322,7 @@ def cmd_comment(
     check: MessageCheck | None = None,
 ) -> dict:
     """Open a thread, as the user's own gestures do: on a passage where --quote or
-    --section points at one, and on the page as a whole where neither does — the same
+    --element points at one, and on the page as a whole where neither does — the same
     anchorless shape the browser's general box posts, which is where a question about
     the work rather than a passage belongs. An anchor is captured against the active
     revision they are looking at and read as they see it: a slot
@@ -347,7 +347,7 @@ def cmd_comment(
             page,
             body,
             quote,
-            section,
+            element,
             part,
             title=title,
             obligation=obligation,
@@ -362,7 +362,7 @@ def open_thread(
     page: PageTransaction,
     body: str,
     quote: str = "",
-    section: str = "",
+    element: str = "",
     part: str = "",
     *,
     title: str | None = None,
@@ -382,12 +382,12 @@ def open_thread(
         page_dir,
         events,
         quote,
-        section,
+        element,
         part,
         None if drawn is None else drawn.revision,
         transaction=page,
     )
-    placed = _drawn_part(page_dir, revision, section, part, drawn) if part else None
+    placed = _drawn_part(page_dir, revision, element, part, drawn) if part else None
     asking = None
     if markup := drawn_markup(body):
         publication = revision_publication(page_dir, revision)
@@ -460,7 +460,7 @@ def ask_again(
         explicit_obligation=False if widget else ([name] if asked[name] else True),
         ephemeral=False,
         quote="",
-        section="",
+        element="",
         part="",
         detach=False,
         choices_owed=False,
@@ -523,10 +523,18 @@ def settling_answer(page_dir: Path, events: list[dict], responds: str) -> dict |
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:
-    """Agent answers to this exact input (`events.is_answer`)."""
-    return [
-        event for event in events if is_answer(event) and event["responds"] == responds
-    ]
+    """Agent answers to the exact input `responds` (`events.is_answer`), in log
+    order, folded through `events.build_threads` so edits appear in `text`. Quiet
+    `no_reply` settlements stay included from `thread["turns"]`."""
+    replies: list[dict] = []
+    for thread in build_threads(events, {}).values():
+        folded = {message["id"]: message for message in thread["msgs"]}
+        replies.extend(
+            folded.get(turn["id"], turn)
+            for turn in thread["turns"]
+            if is_answer(turn) and turn["responds"] == responds
+        )
+    return replies
 
 
 @dataclass(frozen=True)
@@ -605,7 +613,7 @@ def post_reply(
     obligation: bool | list[str] = False,
     ephemeral: bool = False,
     quote: str = "",
-    section: str = "",
+    element: str = "",
     part: str = "",
     detach: bool = False,
     choices_owed: bool = False,
@@ -751,7 +759,7 @@ def post_reply(
             explicit_obligation=obligation,
             ephemeral=ephemeral,
             quote=quote,
-            section=section,
+            element=element,
             part=part,
             detach=detach,
             choices_owed=choices_owed,
@@ -1020,7 +1028,7 @@ def _compose_and_append(
     explicit_obligation: bool | list[str],
     ephemeral: bool,
     quote: str,
-    section: str,
+    element: str,
     part: str,
     detach: bool,
     choices_owed: bool,
@@ -1044,7 +1052,7 @@ def _compose_and_append(
     `choices_owed` refuses a reply that leaves unmade a choice only the agent can
     make:
 
-    - a place, in an open thread a revision moved to its section and nothing has
+    - a place, in an open thread a revision moved to its element and nothing has
       placed since (`rewritten-anchor`, `source.moved_threads`), whether the move is
       in the log or the revision this reply publishes makes it. The user asked for
       the thread to follow its words: only the agent knows what its rewrite did with
@@ -1071,7 +1079,7 @@ def _compose_and_append(
     # Admission refuses a reply whose thread is taken back, so where the thread is
     # gone from the reading there is nothing to say of it.
     before = build_threads(events, active_enclosing(page_dir)).get(thread_id)
-    moving = bool(quote or section or part)
+    moving = bool(quote or element or part)
     widget = bool(markup) and bool(SourceDocument(markup).lf_elements)
     quiet = bool(said.get("no_reply"))
     if quiet and responds is None:
@@ -1137,7 +1145,7 @@ def _compose_and_append(
                 Finding("rewritten-anchor", values=moved.values)
                 for moved in moved_threads(page_dir, events, 0, checked)
                 if moved.values["thread"] == thread_id
-                and moved.values["section"] is not None
+                and moved.values["element"] is not None
             ]
         reply_revision = planned_activation(page_dir, checked).revision
         assert reply_revision is not None
@@ -1147,7 +1155,7 @@ def _compose_and_append(
                 events,
                 checked.reading,
                 quote,
-                section,
+                element,
                 part,
                 reply_revision,
             )
@@ -1161,7 +1169,7 @@ def _compose_and_append(
             page_dir,
             events,
             quote,
-            section,
+            element,
             part,
             revision=require_revision(page_dir)
             if failure is not None
@@ -1175,7 +1183,7 @@ def _compose_and_append(
     if relocating or markup:
         revision = revision or latest_revision(page_dir)
     placed = (
-        _drawn_part(page_dir, revision, section, part, drawn, checked=checked)
+        _drawn_part(page_dir, revision, element, part, drawn, checked=checked)
         if part and revision is not None
         else None
     )
@@ -1256,7 +1264,7 @@ def _compose_and_append(
                 "kind": "resolve",
                 "author": "agent",
                 **posting_identity,
-                "parent": parent,
+                "thread": thread_id,
             }
         )
     published = None
@@ -1289,7 +1297,7 @@ def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
     A thread the user resolved stays off their list until someone reopens it. The
     user chose that: they end most threads with a last word and then Resolve, which
     means they are done with the thread and not that they took the word back, so
-    the request stays owed (`events.owed_turns`) and its answer, like the result of
+    the request stays owed (`events.owed_updates`) and its answer, like the result of
     work the agent promised, brings nothing back to their list.
 
     The user also chose that bringing the thread back is the agent's call
@@ -1609,28 +1617,27 @@ def cmd_summarize(
 
 
 @contract_writer
-def cmd_resolve(page_dir: Path, parent: str) -> dict:
-    """Close a thread, as the user's own ✓ Resolve does. Same event, same rule on
-    `parent` — any message in the thread names it — and `author` the whole
-    difference, which is how the panel can say who closed it."""
+def cmd_resolve(page_dir: Path, name: str) -> dict:
+    """Resolve a thread, as the user's own ✓ Resolve does. Same event, naming the
+    thread any message in it reaches, and `author` the whole difference, which is how
+    the panel can say who resolved it."""
     with PageTransaction(page_dir) as page:
-        _thread_id, parent = thread_addressed(page_dir, page.events, parent)
         event = {
             "kind": "resolve",
             "author": "agent",
-            "parent": parent,
+            "thread": thread_named(page_dir, page.events, name),
         }
         return append_admitted(page, event)[0]
 
 
 @contract_writer
-def cmd_reopen(page_dir: Path, parent: str) -> dict:
+def cmd_reopen(page_dir: Path, name: str) -> dict:
     """Reopen a thread, as the user's own Reopen does: the same event, addressed as
     `cmd_resolve` addresses its own. It is how the agent brings a thread the user
     resolved back to their list (`_goes_in_unannounced`). Like any reopening, it
-    puts back a turn of theirs that a closing had ended unanswered
-    (`events.owed_turns`)."""
+    puts back a message of theirs that a resolve had ended unanswered
+    (`events.owed_updates`)."""
     with PageTransaction(page_dir) as page:
-        _thread_id, parent = thread_addressed(page_dir, page.events, parent)
-        event = {"kind": "unresolve", "author": "agent", "parent": parent}
+        thread = thread_named(page_dir, page.events, name)
+        event = {"kind": "reopen", "author": "agent", "thread": thread}
         return append_admitted(page, event)[0]

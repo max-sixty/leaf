@@ -6,6 +6,7 @@ export const ACTIVE_COOKIE_PREFIX = "__Host-leaf-active";
 export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
+const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
 // The manifest `leaf-dev site build` writes beside the assets (`dev/leaf_dev/commands/site/_build.py`), which
 // ships in the same release as this Worker. The build constructs each field: the asset
@@ -118,6 +119,24 @@ export function needsPageSlash(pathname: string, route: PageRoute): boolean {
 
 export function isPrivatePageRequest(pathname: string): boolean {
   return pathname === "/_leaf" || pathname.includes("/_leaf/");
+}
+
+/** Durable Object ID carried in a hosted live-sample route, or null. */
+export function sampleObjectId(inside: string): string | null {
+  return SAMPLE_ROUTE.exec(inside)?.[1] ?? null;
+}
+
+/** CORS headers allowing an opaque sample frame to read every HTTP result
+ * (`sample_cors_headers` in `src/leaf/serving/http_security.py`). */
+export function sampleCorsHeaders(requestHeaders: Headers): Record<string, string> {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
+    "Access-Control-Allow-Headers":
+      requestHeaders.get("Access-Control-Request-Headers") ?? "*",
+    "Access-Control-Expose-Headers": "*",
+    "Referrer-Policy": "no-referrer",
+  };
 }
 
 export function sessionFromCookie(

@@ -457,10 +457,17 @@ def _init_page(
     # `initialized`: it keeps the caller's chosen mode, takes no PageTransaction
     # yet, and a failed validation leaves it untouched.
     if not initialized(page_dir):
+        from leaf.records.render_reading import clear_reading
+        from leaf.serving.http_connections import clear_connections
+
         plan = _plan_page(page_dir, selected, fresh=True)
-        # A page's claim lives outside its directory. Recreating a deleted path
-        # creates a new page, so it must not inherit the deleted page's owner.
+        # Page-keyed state outside the directory follows the resolved path.
+        # Recreating a deleted path creates a new page, so it must not inherit
+        # the deleted page's owner, connection grants, or prior render reading
+        # (`handover_pass.untold` suppresses repeated findings across digests).
         remove_claim(claim_path(page_dir))
+        clear_connections(page_dir)
+        clear_reading(page_dir)
         _write_record(page_dir, plan)
         start_log(page_dir)
         return [], plan

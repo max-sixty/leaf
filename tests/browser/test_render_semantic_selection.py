@@ -102,7 +102,7 @@ def test_short_inline_code_selection_offers_comment(browser, serve):
 
     event = events_model.read_events(serve.page_dir)[-1]
     assert event["anchor"] == {
-        "section": "code",
+        "element": "code",
         "quote": "id",
         "prefix": "Compare x with",
         "suffix": ".",
@@ -668,7 +668,7 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
         if event["kind"] == "comment"
     ]
     assert [comment["anchor"] for comment in comments] == [
-        {"section": "flow", "visual": "node:S"}
+        {"element": "flow", "part": "node:S"}
     ]
 
 
@@ -1581,7 +1581,7 @@ def comment_on_element(page_dir, thread_id: str, section: str) -> None:
             "revision": 1,
             "id": thread_id,
             "text": "About this.",
-            "anchor": {"section": section},
+            "anchor": {"element": section},
         },
     )
 

@@ -29,7 +29,7 @@ from leaf.log.thread_context import event_threads
 # The newest rows a reading carries.
 LIMIT = 50
 
-THREAD_KINDS = frozenset({"reply", "edit", "resolve", "unresolve"})
+THREAD_KINDS = frozenset({"reply", "edit", "resolve", "reopen"})
 SHOWN = THREAD_KINDS | {
     "comment",
     "action",
@@ -82,7 +82,7 @@ def history(
             row["about"] = event.get("about")
             row["holds"] = event.get("holds")
             row["drawing"] = bool(event.get("drawing"))
-        elif kind in {"edit", "resolve", "unresolve"}:
+        elif kind in {"edit", "resolve", "reopen"}:
             row["thread"] = thread_of(event)
         elif kind == "action":
             row["widget"] = event["widget"]

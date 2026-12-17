@@ -95,7 +95,7 @@ export function createMarginRoving({
   rows: () => readonly MarginRow[];
   row: (key: string) => MarginRow | undefined;
   rowOf: (node: Node | null) => MarginRow | null;
-  // The entry's half of the open card's Tab order (thread-preview.js, `openerRows`).
+  // The entry's half of the open card's Tab order (margin-card.js, `openerRows`).
   opener: {
     rows: (get: AtomRead) => KeyRow[];
     press: (command: string) => void;

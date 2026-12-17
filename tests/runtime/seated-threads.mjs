@@ -132,7 +132,7 @@ export const said = (
   kind: author === "user" ? "comment" : "reply",
   author,
   text,
-  ...(seq === 1 ? { anchor: { section } } : {}),
+  ...(seq === 1 ? { anchor: { element: section } } : {}),
   seq,
   ts,
 });
@@ -146,8 +146,8 @@ export const servedThreadAbout = (
   { resolved = false, ...fields } = {},
 ) =>
   servedThread(messages, {
-    anchor: { section },
-    seat: section,
+    anchor: { element: section },
+    outlet: section,
     ...(resolved
       ? { resolved: { id: "closed", kind: "resolve", author: "user" } }
       : {}),

@@ -49,14 +49,14 @@ export const editForAttempt = (
   pending: true,
 });
 
-// The fields through which a command names another event: a reply's or settlement's
-// `parent`, a rewrite's `message` and the revision it was written over (`base`), an
-// undo's `undoes`. A gesture of this tab's still sending is named there by its pending
+// The fields through which a command names another event: a reply's `parent`, a
+// resolution's `thread`, a rewrite's `message` and the revision it was written over
+// (`base`), an undo's `undoes`. A gesture of this tab's still sending is named there by its pending
 // id, so these are the gesture's dependencies on the ledger. Each is renamed to the id
 // the log gave once the log has answered (`nameAdmitted`), and a gesture naming one the
 // log refused goes with it (`refuse`, state/semantic-application.js). A new field naming an event
 // joins this list, and nothing that reads or renames dependencies changes.
-const NAMING_FIELDS = ["parent", "message", "base", "undoes"] as const;
+const NAMING_FIELDS = ["parent", "thread", "message", "base", "undoes"] as const;
 
 const pendingId = (value: unknown): value is string =>
   typeof value === "string" && value.startsWith(PENDING);

@@ -88,7 +88,7 @@ export function composeThread(
 ): boolean {
   if (offlineInteractive) return false;
   const target = commentTarget(caller, datum);
-  if (target?.anchor.section !== caller.id) return false;
+  if (target?.anchor.element !== caller.id) return false;
   commands.composition.open(target);
   return true;
 }

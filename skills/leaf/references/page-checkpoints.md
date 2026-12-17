@@ -14,18 +14,24 @@ back, or remembering? Can they tell what an action did and still see what
 they need for their next move? Check the result against the original request
 and evidence, including after changing a default.
 
-Inspect the captures in `browser.screens` at the sizes and colour schemes the
-check tried. Desktop and phone captures cover up to eight screens down, so
-check the end of a longer page yourself. The widest window and alternate
-colour scheme take one top screen, and arrangement breakpoints capture up to
-three widths. Follow navigation by pointer and keyboard on desktop and check
-it on a phone. For On Me items, review the first eight `m` stops against
-`authoring-on-me.md`, "On the page".
+Inspect the captures in `browser.screens` unless the task excludes a width or
+colour scheme (such as phone captures on a desktop-only request) or the page
+declares only one `color-scheme` (skip the alternate scheme then). After an
+edit, reopen only the captures that edit could change. Desktop and phone
+captures cover up to eight screens down, so check the end of a longer page
+yourself. The widest window and alternate colour scheme take one top screen,
+and arrangement breakpoints capture up to three widths. Follow navigation by
+pointer and keyboard on desktop and, unless the task excludes it, on a phone.
+For On Me items, review the first eight `m` stops against `authoring-on-me.md`,
+"On the page".
 
 Keep test actions out of the user’s log. For recorded actions, use `leaf
 page init` with the same packages in a fresh directory, copy the authored
 files there and [serve that copy without an agent claim](serving-pages.md#page-lifetime).
 Leaf’s Python environment includes Playwright (`"$(leaf --root)/.venv/bin/python" -I`).
+A visible served page polls continuously for updates, so `networkidle` waits
+time out; pass `wait_until="domcontentloaded"` or use the default load state,
+then wait for the rendered element you are checking.
 
 A fresh reader given just the request, captures and working page can spot
 what your own knowledge fills in. Use one for durable records, shared pages

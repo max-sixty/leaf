@@ -146,7 +146,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
 ):
     tab = "1" * 32
     payload = {
-        "session": tab,
+        "tab": tab,
         "entries": [
             browser_observation(
                 "click", target="#approve", source="forged", ts="forged"
@@ -161,7 +161,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/interaction",
-            data=json.dumps({"session": tab, "entries": []}).encode(),
+            data=json.dumps({"tab": tab, "entries": []}).encode(),
         )[0]
         == 400
     )
@@ -176,7 +176,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
         assert (
             fetch(
                 f"{server}/api/interaction",
-                data=json.dumps({"session": tab, "entries": [entry]}).encode(),
+                data=json.dumps({"tab": tab, "entries": [entry]}).encode(),
             )[0]
             == 400
         )
@@ -185,13 +185,13 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/interaction",
-            data=json.dumps({"session": tab, "entries": [missing_time]}).encode(),
+            data=json.dumps({"tab": tab, "entries": [missing_time]}).encode(),
         )[0]
         == 400
     )
     # A clock past a double's range, which the browser and the Worker read as infinity.
     overflowing = json.dumps(
-        {"session": tab, "entries": [browser_observation("x")]}
+        {"tab": tab, "entries": [browser_observation("x")]}
     ).replace('"monotonic_ms": 10', '"monotonic_ms": 1e400')
     assert "1e400" in overflowing
     assert fetch(f"{server}/api/interaction", data=overflowing.encode())[0] == 400
@@ -207,7 +207,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert (
         fetch(
             f"{server}/api/user-view",
-            data=json.dumps(user_view_report(session=tab, revision=1)).encode(),
+            data=json.dumps(user_view_report(tab=tab, revision=1)).encode(),
         )[0]
         == 204
     )
@@ -221,7 +221,7 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     ]
     client = [row for row in rows if row["source"] == "client"]
     assert len(client) == 2
-    assert [(row["session"], row["type"]) for row in client] == [
+    assert [(row["tab"], row["type"]) for row in client] == [
         (tab, "click"),
         (tab, "input"),
     ]
@@ -277,14 +277,14 @@ def test_interaction_trace_is_writable_from_a_read_only_page_preview(page_dir):
         status, body = fetch(
             f"{preview.origin}/api/interaction",
             data=json.dumps(
-                {"session": "2" * 32, "entries": [browser_observation("click")]}
+                {"tab": "2" * 32, "entries": [browser_observation("click")]}
             ).encode(),
         )
         assert (status, body) == (204, b"")
         assert fetch(f"{preview.origin}/api/event", data=b"{}")[0] == 403
     assert event_model.read_events(page_dir) == before
     assert any(
-        row["source"] == "client" and row["session"] == "2" * 32
+        row["source"] == "client" and row["tab"] == "2" * 32
         for row in map(
             json.loads,
             (page_dir / interaction_model.INTERACTIONS_FILE).read_text().splitlines(),
@@ -424,7 +424,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert fetch(
         child + "/api/interaction",
         data=json.dumps(
-            {"session": "c" * 32, "entries": [browser_observation("click")]}
+            {"tab": "c" * 32, "entries": [browser_observation("click")]}
         ).encode(),
     ) == (204, b"")
     # The parent's log as the child's comment finds it: recording the interaction in the
@@ -484,7 +484,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert fetch(child + "/api/state")[0] == 404
     assert any(
         row["source"] == "client"
-        and row["session"] == "c" * 32
+        and row["tab"] == "c" * 32
         and row["page"] == allocated["page"]
         for row in map(
             json.loads,

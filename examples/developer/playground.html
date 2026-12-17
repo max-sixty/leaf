@@ -42,18 +42,6 @@
         gap: var(--lf-sp-3);
       }
 
-      .fi-panes {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--lf-sp-3);
-      }
-
-      @media (width < 40rem) {
-        .fi-panes {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-
       .fi-pane {
         --p-bg: #ffffff;
         --p-surface: #faf9f5;
@@ -581,7 +569,7 @@
           </form>
 
           <div class="fi-stage" id="focus-stage">
-            <div class="fi-panes">
+            <div class="lf-compare">
               <div class="fi-pane fi-today">
                 <div class="fi-pane-head">
                   <strong>Today</strong>

@@ -317,7 +317,7 @@ def inspection_views(page_dir: Path, artifact_digest: str) -> dict:
             and read_revision(page_dir, revision).digest == artifact_digest
         )
 
-    for view in views["sessions"]:
+    for view in views["tabs"]:
         view["matches_source"] = matches(view["revision"])
         if view["checks"] is not None:
             view["checks"]["matches_source"] = matches(view["checks"]["revision"])

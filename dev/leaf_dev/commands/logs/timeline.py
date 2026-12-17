@@ -102,8 +102,8 @@ def page_entries(page: Path, since, until) -> tuple[list[dict], set[str], dict]:
     sessions: set[str] = set()
     out = []
     for row in rows:
-        if row.get("session") and row.get("source") == "cli":
-            sessions.add(row["session"])
+        if session := row.get("session"):
+            sessions.add(session)
         at, kind = row["ts"], row["type"]
         if kind == "event":
             event = row["event"]

@@ -13,7 +13,7 @@ from render_harness import (
     open_page,
     press_visible,
     resized,
-    stance_exit,
+    mode_exit,
 )
 
 from leaf.log import event_log as events_model
@@ -234,7 +234,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     rendered(page)
     expect(surface).to_be_visible()
     expect(selection).to_be_hidden()
-    stance_exit(page).tap()
+    mode_exit(page).tap()
     expect(surface).to_be_hidden()
     assert page.evaluate("captureTouchStarts.at(-2).defaultPrevented"), (
         "a selection must consume its native touch gesture, including fling generation"

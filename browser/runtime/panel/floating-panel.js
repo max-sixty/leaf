@@ -34,27 +34,27 @@
  *   both the way to the menu and to what waits on the user. The user chose this over
  *   the leaf at the row's start and an On Me mark at its end, two marks opening one
  *   view's tabs, and over a leaf that always opens the menu, which put On Me two
- *   presses away; the leaf at the end stands on the side it folds to. While a search or a stance stands, the ✕ that ends it stands
- *   between the field and the leaf, so the stance always has a way out on screen, and
+ *   presses away; the leaf at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
+ *   between the field and the leaf, so the mode always has a way out on screen, and
  *   the leaf keeps its place, since it says the agent's state and leads to the rest. A
- *   stance owns the
+ *   mode owns the
  *   row while it stands, on the page and in a thread alike: the field's mode chip names it
  *   beside its ✕ in a word ("Draw", "Go to"; its scope's `says`), as a search's chip
- *   names its scope beside its own ✕ (`stanceName`), and the field takes no words
+ *   names its scope beside its own ✕ (`modeName`), and the field takes no words
  *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
  *   reads whose turn it is or the status, Close and esc at the field's end while Escape
- *   would end the stance (`stanceClose`), the name and the ✕. The user chose this: the
+ *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
  *   name beside its way out over the name first, at the row's far end from the ✕ it
  *   names; one word over "In Draw mode"; and a mode that
  *   stops the field's writing over a reply, its Send and the microphone standing
- *   beside the mode's ✕. On the page too the ✕ is the stance's way out for a pointer.
+ *   beside the mode's ✕. On the page too the ✕ is the mode's way out for a pointer.
  *   A draft the field holds
- *   stays, unwritable, through the stance. The ✕ takes a symbol's width, the folded
+ *   stays, unwritable, through the mode. The ✕ takes a symbol's width, the folded
  *   leaf's, beside the field; more room would stand it apart from the field, which the
  *   user questioned. An open view has its ✕ on a line of its own, its
- *   head line or its tabs (**Opened**), but for a stance's ✕, which keeps its place in
+ *   head line or its tabs (**Opened**), but for a mode's ✕, which keeps its place in
  *   the row there too. Rejected: the ✕
- *   waiting for the view to close, which left a stance entered from a thread, such as
+ *   waiting for the view to close, which left a mode entered from a thread, such as
  *   Go-to or Draw mode, unnamed and with no way out on screen.
  *   Threads is the On view's tab rather than a mark of its own, since On Me already
  *   lists a thread message that waits on the user, which the user chose over a Threads
@@ -102,7 +102,7 @@
  *   way back, which leaves a pointer two presses from Threads. The field below keeps
  *   its width while a view stands, at rest and widened alike, which the user chose over
  *   Close in the row, which takes room from the field at rest; only a search's or a
- *   stance's ✕ stands there then (**The row**). The
+ *   mode's ✕ stands there then (**The row**). The
  *   panel stands on the window's foot, so a view grows and shrinks from its top edge,
  *   and its head line moves with it: news, such as an answer growing a thread, carries
  *   the thread's presses up with its name. A press on the head line holds the view's
@@ -313,7 +313,7 @@ import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
-import { stanceSays } from "./page-keys/status-context.js";
+import { modeSays } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import {
   focusDestination,
@@ -607,13 +607,13 @@ export function createFloatingPanel({
     // list's Close waits, unseen, for the search to end, and one ✕ shows at the foot;
     // it keeps its room, so the search press beside it stays under the pointer.
     const closeAtFoot = Boolean(top && ON_VIEW.has(top.view));
-    // A stance's ✕ in the row has the stance's name beside it, as a search's has its
+    // A mode's ✕ in the row has the mode's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
-    const stanceName = exit && !search ? stanceSays(get) : null;
+    const modeName = exit && !search ? modeSays(get) : null;
     const mode                        = search
       ? { kind: "search", scope: search }
-      : stanceName
-        ? { kind: "text", text: stanceName }
+      : modeName
+        ? { kind: "text", text: modeName }
         : selection
           ? { kind: "text", text: "Selection" }
           : null;
@@ -650,7 +650,7 @@ export function createFloatingPanel({
       mode,
       modePreview: search
         ? searchLabel
-        : selection && !stanceName
+        : selection && !modeName
           ? wordsText(reading.words)
           : null,
       exit: exit ? { label: exit.label, disabled: Boolean(exit.disabled) } : null,
@@ -857,7 +857,7 @@ export function createFloatingPanel({
   // ---------- one native editor per destination ----------
   const {
     fieldReading,
-    stanceHolds,
+    modeHolds,
     errorsWaiting,
     hasFieldDraft,
     pageFieldProps,
@@ -910,11 +910,11 @@ export function createFloatingPanel({
       reply: thread && drawn ? replyFieldProps(thread.key, drawn, get) : null,
     };
   }
-  // The way out between the field and the leaf: a search's, or a stance's while one
+  // The way out between the field and the leaf: a search's, or a mode's while one
   // stands, on the page and in a thread alike. An open view's Close stands on the
   // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
-  // menu stands, has no ✕ of its own. It asks the keyboard's reading whether a stance
-  // stands now (`stanceSays`), since the stance's words and its exit row are read in the
+  // menu stands, has no ✕ of its own. It asks the keyboard's reading whether a mode
+  // stands now (`modeSays`), since the mode's words and its exit row are read in the
   // repaint frame: for the paint a search's close makes, they still name the search,
   // and the row would draw its ✕ for that paint and take it away in the next.
   const fieldExit = (
@@ -930,7 +930,7 @@ export function createFloatingPanel({
         action: null,
       };
     if (top && menuSearching()) return null;
-    if (!search && stanceSays(get) === null) return null;
+    if (!search && modeSays(get) === null) return null;
     const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
@@ -1736,7 +1736,7 @@ export function createFloatingPanel({
     reading                                        ,
     get           = readAtom,
   )                            {
-    if (stanceHolds(get) || errorsWaiting(reading, get)) return "menu";
+    if (modeHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "you";
     return newCount(get) || get(putAwayDraftsAtom).length ? "threads" : "menu";
   }
@@ -1989,15 +1989,15 @@ export function createFloatingPanel({
     // keeps (records/history.js). The lists it names are those whose route is the view's name
     // alone, as Threads, On, Versions and All pages are; one a route qualifies, as a
     // menu group or Errors, stays shut.
-    // Whether an element is one of the controls a stance puts in the row to close itself
+    // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the
     // leaf, and nothing while a search holds the field. Read from the dispatcher, as
-    // `stanceHolds` is, so it answers in the task that arms a stance, before the row
-    // draws it. Go-to, itself a stance, leaves these controls out of its map
+    // `modeHolds` is, so it answers in the task that arms a mode, before the row
+    // draws it. Go-to, itself a mode, leaves these controls out of its map
     // (page-keys/go-to-sequence.js), since each would only end it.
-    heldByStance: (element         ) =>
-      stanceHolds(readAtom) &&
+    heldByMode: (element         ) =>
+      modeHolds(readAtom) &&
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !== null,

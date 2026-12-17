@@ -28,7 +28,7 @@
    them and the page's, in the order of `PLACES`. A step the browser answers, as a
    dialog of the page's closes itself, takes Escape from Leaf, and `?` lists it there.
 
-   A mode standing at a place may say it is one (`stance`), with the words the panel names
+   A mode standing at a place may say it is one (`mode`), with the words the panel names
    it by and the row its ✕ runs. The reading names the innermost, in the same order.
 
    A scope is checked as it is reported (`checkedScope`), so one that gives a key two
@@ -159,7 +159,7 @@ export const KeyScope = Schema.Union([
     // A mode the user stands in, such as Draw mode: the words the panel names it by
     // beside its ✕, and the row the ✕ runs, which leaves the mode from any step inside
     // it where Escape would close that step first.
-    stance: Schema.optional(
+    mode: Schema.optional(
       Schema.Struct({ says: Schema.String, exit: Schema.String }),
     ),
   }),
@@ -171,7 +171,7 @@ export function checkedScope(scope          )           {
   const where = scope.title ?? scope.scope;
   const commands = new Set        ();
   const takes = new Map                ();
-  const exit = scope.stands === "around" ? undefined : scope.stance?.exit;
+  const exit = scope.stands === "around" ? undefined : scope.mode?.exit;
   if (exit !== undefined && !scope.rows.some((row) => row.command === exit))
     throw new Error(
       `leaf: ${where} names ${exit} its way out, which it has no row for`,
@@ -289,7 +289,7 @@ export const KeyReading = Schema.Struct({
   misses: Schema.NullOr(KeyAddress),
   // The innermost mode standing, in the order of `PLACES`: its words, its way out with
   // that row's title, and whether that runs now.
-  stance: Schema.NullOr(
+  mode: Schema.NullOr(
     Schema.Struct({
       says: Schema.String,
       exit: KeyAddress,
@@ -517,10 +517,10 @@ export function readKeys(input          , quick         )             {
   // Leaf's own step; one the browser answers leaves Escape to it.
   const closes = escape?.row.does === "runs" ? escape : null;
   const held = placed(input.scopes, "over", "open", "page").find(
-    (scope) => scope.stance,
+    (scope) => scope.mode,
   );
   const exit =
-    held?.stance && held.rows.find(({ command }) => command === held.stance?.exit);
+    held?.mode && held.rows.find(({ command }) => command === held.mode?.exit);
   const keyOf = (command        ) =>
     [...runs].find(([, { row }]) => row.command === command)?.[0];
   const through = (row        )           => {
@@ -573,10 +573,10 @@ export function readKeys(input          , quick         )             {
       }),
     closes: closes && addressOf(closes),
     misses: misses && addressOf(misses),
-    stance:
-      held?.stance && exit
+    mode:
+      held?.mode && exit
         ? {
-            says: held.stance.says,
+            says: held.mode.says,
             exit: addressOf({ from: held, row: exit }),
             title: exit.title,
             runs: exit.does === "runs",

@@ -1543,7 +1543,7 @@ export function createResponseSurface({
     const destination = commentDestination(get);
     // A selection made before the anchor pass has run can't be quoted yet, and
     // commenting on the page instead is not what the user asked for — so the press
-    // waits. A box that takes no words now, as the panel's field while a stance stands
+    // waits. A box that takes no words now, as the panel's field while a mode stands
     // (panel/field-readings.js, `still`), is no place for c to write; words selected on
     // the page still are, since a comment on them opens a box of its own.
     const does: KeyScope["rows"][number]["does"] =

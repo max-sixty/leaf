@@ -3,7 +3,7 @@
    (`general`) and an open thread's reply, which its view draws in the field
    (panel-view.ts, records/comment-field.js), empty-field readings
    (`fieldReading`), field-end press offers (`pagePress`, `reopenPress`,
-   `stanceClose`), selection-quote pointer handoff, and the `pageComment` comment
+   `modeClose`), selection-quote pointer handoff, and the `pageComment` comment
    destination. */
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
@@ -78,7 +78,7 @@ import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
 import { hasThreadStops, NEXT_THREAD } from "./navigation.js";
 import { NEXT_ON_ME } from "./queue-walk.js";
-import { stanceSays, statusContextAtom } from "./page-keys/status-context.js";
+import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import {
 
@@ -110,7 +110,7 @@ const REOPEN_THREAD             = {
 // follows it follows them, and a press or an ask of a box reads them as they stand. When
 // the page isn't advertising keys (with the caret in another box, or on a touchscreen),
 // this returns `[]`; external field-end controls remain clickable without their key cap
-// while duplicate stance exits (`hint: true`) hide (`canRun`, records/comment-field.js).
+// while duplicate mode exits (`hint: true`) hide (`canRun`, records/comment-field.js).
 const pressKeys = (press            , get          ) =>
   press.command === null || !advertisesKeys(get) ? [] : pressesOf(get, press.command);
 // Whether a press can actually execute when clicked (its own `run`, or its command is
@@ -153,13 +153,13 @@ const endShown = (end                          )                            =>
 
 const NO_STANDING                      = new Set();
 
-// The live walk that applies in the current stance, or null where a stance other than
+// The live walk that applies in the current mode, or null where a mode other than
 // the one the walk began in holds the page.
 function activeWalk(get          ) {
   const { walk } = get(statusContextAtom);
   if (!walk) return null;
-  const stance = keyReading(get)?.reading.stance?.exit.command ?? null;
-  return !stance || walk.stance === stance ? walk : null;
+  const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
+  return !mode || walk.mode === mode ? walk : null;
 }
 
 // What may pass in the panel's one seat, as a surface hears it: a notice while one
@@ -295,15 +295,15 @@ export function createFieldController({
   // Null while none stand.
   const selectedWords = createStateAtom                      (null, { registry });
 
-  // Whether a stance stands, so the row is its (`stanceName`) and the field takes no
-  // words (field-readings.js, `still`), as the stance's words in the repaint frame say
+  // Whether a mode stands, so the row is its (`modeName`) and the field takes no
+  // words (field-readings.js, `still`), as the mode's words in the repaint frame say
   // it (status-context.js), so the field and the row's ✕ change in the same paint.
-  const stanceStands = (get           = readAtom) =>
-    get(statusContextAtom).stance !== null;
+  const modeStands = (get           = readAtom) =>
+    get(statusContextAtom).mode !== null;
   // Whether the field takes no words now (`closed`), read from the keyboard's reading as
-  // the repaint frame reads it, so a command in the task that ends a stance, as a Go-to
+  // the repaint frame reads it, so a command in the task that ends a mode, as a Go-to
   // destination's after `g i`, finds the field open before that frame paints it.
-  const stanceHolds = (get          ) => stanceSays(get) !== null;
+  const modeHolds = (get          ) => modeSays(get) !== null;
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
@@ -335,7 +335,7 @@ export function createFieldController({
   // in the field's words, so the field's width never follows them, and the status
   // changing after them leaves them where they stand. Each part carries its separator
   // in its own speaker's face, so words all Leaf's keep the native placeholder
-  // (`saying`). A stance is named in the row's mode chip (`stanceName`).
+  // (`saying`). A mode is named in the row's mode chip (`modeName`).
   const STANDING_PARTS
 
 
@@ -370,26 +370,26 @@ export function createFieldController({
       .map((part) => saidBy(part.voice, `${part.text} · `));
   }
 
-  // The way out of the stance the user is in, as the field's end offers it while the
-  // stance stands, on the page and in a thread (field-readings.js, `still`): Close, a
-  // press that ends the stance at once, as the ✕ beside its name does
+  // The way out of the mode the user is in, as the field's end offers it while the
+  // mode stands, on the page and in a thread (field-readings.js, `still`): Close, a
+  // press that ends the mode at once, as the ✕ beside its name does
   // (page-keys/touch-controls.js), with `esc`, the key that leaves it. It stands only
-  // while Escape takes the stance off now, as the keyboard reads it (`closes`): its step
-  // is the stance's way out. Where something stands over the stance, such as a thread
+  // while Escape takes the mode off now, as the keyboard reads it (`closes`): its step
+  // is the mode's way out. Where something stands over the mode, such as a thread
   // opened inside it or a widget's comment box in Design mode, Escape closes that first,
   // so Close leaves the end. A finger, shown no keys, has the ✕ as its way out, so Close
-  // stands only where the page shows keys. It reads the stance from the keyboard's
+  // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
-  function stanceClose(get          )                  {
-    const held = keyReading(get)?.reading.stance;
+  function modeClose(get          )                  {
+    const held = keyReading(get)?.reading.mode;
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
     if (!held || !exit || !advertisesKeys(get)) return null;
     const reading = keyReading(get)?.reading;
     const ends =
-      reading?.closes && reading.stance
-        ? sameAddress(reading.closes, reading.stance.exit)
+      reading?.closes && reading.mode
+        ? sameAddress(reading.closes, reading.mode.exit)
         : false;
     return {
       word: actionName("close"),
@@ -415,7 +415,7 @@ export function createFieldController({
   };
 
   // A live multi-stop page walk's forward press (records/walk-position.js, `beginWalk`).
-  // Inside a stance it stands only for a walk begun in that stance.
+  // Inside a mode it stands only for a walk begun in that mode.
   function walkPress(get          )                  {
     const walk = activeWalk(get);
     if (walk?.press && walk.total > 1 && canRun(walk.press, get))
@@ -498,7 +498,7 @@ export function createFieldController({
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
     // The walk's pips lead both fields (the page's and an open thread's reply) for as
-    // long as a walk applies in the current stance (records/walk-position.js,
+    // long as a walk applies in the current mode (records/walk-position.js,
     // `walkStops`), before whatever the field says at rest, so they keep their place at
     // the field's start while the user steps and while notices, errors, or selected words
     // pass. They stand in for the walk's position in words, which the user found they
@@ -539,11 +539,11 @@ export function createFieldController({
       },
       goTo,
       step: pips ? null : step,
-      still: stanceStands(get),
+      still: modeStands(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
       status: () => getStatus(get).summaryParts,
-      close: () => stanceClose(get),
+      close: () => modeClose(get),
       walkPress: () => walkPress(get),
       pagePress: () =>
         pageOffer && canRun(pageOffer, get) ? pressReading(pageOffer, get) : null,
@@ -561,7 +561,7 @@ export function createFieldController({
   // notice or error passes. The agent's own line, a to-do's title or a start's, stays in
   // the thread, where the working message says it. A notice or the Go-to word, which pass
   // in a moment, take the turn's place. The thread's word is the one its view draws
-  // (`drawn`), held news included, as its Resolve says it. The stance the user is in
+  // (`drawn`), held news included, as its Resolve says it. The mode the user is in
   // stands in the mode chip, beside its ✕ (`panelProps`, drawn by `FloatingPanelView`).
   function replyTurn(
     drawn             ,
@@ -637,7 +637,7 @@ export function createFieldController({
   function pageFieldProps(get          ) {
     const reading = fieldReading(null, null, get);
     const { words, marks } = saying(reading);
-    const closed = stanceHolds(get);
+    const closed = modeHolds(get);
     return {
       label:
         reading.says === "selection" ? "Comment on the selection" : PAGE_FIELD_NAME,
@@ -646,7 +646,7 @@ export function createFieldController({
       // The one press the moment offers at the field's end (field-readings.js, `end`).
       enters: endShown(reading.end),
       pips: reading.pips,
-      // While a stance stands the field takes no words (field-readings.js, `still`).
+      // While a mode stands the field takes no words (field-readings.js, `still`).
       closed,
       marks: { ...marks, "data-lf-command": "comment.page" },
       saves: {
@@ -679,7 +679,7 @@ export function createFieldController({
       // as over the page's (field-readings.js, `end`).
       enters: endShown(reading.end),
       pips: reading.pips,
-      closed: stanceHolds(get),
+      closed: modeHolds(get),
       marks,
     };
   }
@@ -870,7 +870,7 @@ export function createFieldController({
 
   return {
     fieldReading,
-    stanceHolds,
+    modeHolds,
     errorsWaiting,
     hasFieldDraft,
     pageFieldProps,

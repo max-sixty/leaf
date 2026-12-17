@@ -258,7 +258,7 @@ const closeBox = (editor: Element, closed: boolean) => {
   closedBoxes.set(next);
 };
 /** Whether the box `field` takes no words now, read through `get`, as the panel's field
- *  while a stance stands: it asks `closed` rather than `readOnly`, which an upload in
+ *  while a mode stands: it asks `closed` rather than `readOnly`, which an upload in
  *  flight also sets on a box that `c` may still move to another passage. */
 export const takesNoWords = (get: AtomRead, field: Element | null | undefined) =>
   Boolean(field && get(closedBoxes.atom).has(field));
@@ -281,7 +281,7 @@ export type ShelfDrawing = typeof ShelfDrawing.Type;
 
 /** The one press a box offers at rest at its field's end, such as Next On Me or a
  *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
- *  shortcut hint (duplicate stance exit `Close [esc]`), and an optional tone. */
+ *  shortcut hint (duplicate mode exit `Close [esc]`), and an optional tone. */
 export const RestPressSchema = Schema.Struct({
   word: Schema.String,
   keys: Schema.Array(Schema.String),
@@ -321,7 +321,7 @@ export const CommentFieldProps = Schema.Struct({
   enters: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
   ),
-  // Whether the box takes no words now, as the panel's field while a stance stands.
+  // Whether the box takes no words now, as the panel's field while a mode stands.
   closed: Schema.optional(Schema.Boolean),
   // Whether the corner shows Dictate or Send while the user isn't writing in the box.
   cornerAtRest: Schema.optional(Schema.Boolean),
@@ -1246,7 +1246,7 @@ const CommentFieldNoDeps = Html.component({
             : place.hint;
     // Trial (pointer-control field end): external actions (!press.hint) remain clickable
     // controls on touch and while focus sits elsewhere, showing their key cap only when
-    // keys are advertised; duplicate stance exits (press.hint, i.e. Close [esc]) stay
+    // keys are advertised; duplicate mode exits (press.hint, i.e. Close [esc]) stay
     // quiet shortcut hints gated on live keys.
     const showKeys = Boolean(press && advertises && press.keys.length);
     const rest =

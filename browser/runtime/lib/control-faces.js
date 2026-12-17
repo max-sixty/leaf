@@ -38,7 +38,7 @@
      line's size with no frame. One that announces news waiting says so with
      `data-lf-news` and keeps the accent ink, and one whose words say
      a warning with `data-lf-tone="warn"` takes the warning's ink. One standing among
-     quieter words (`data-lf-hint`) wears their face: a duplicate stance exit like
+     quieter words (`data-lf-hint`) wears their face: a duplicate mode exit like
      `Close [esc]` at the field's end (records/comment-field.js, `restPress`), a summary's
      count at its head, set as a message's time is (records/thread/transcript.js), and a
      quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:

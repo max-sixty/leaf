@@ -28,7 +28,7 @@ from render_harness import (
     press_draft_control,
     resized,
     sending,
-    stance_exit,
+    mode_exit,
     told,
     write,
 )
@@ -893,7 +893,7 @@ def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("w")
 
-    exit_mode = stance_exit(page)
+    exit_mode = mode_exit(page)
     expect(exit_mode).to_be_visible()
     page.locator(".lf-fp-leaf").click()
     panel_settled(page, view="menu")
@@ -1190,7 +1190,7 @@ def test_a_posted_drawing_stands_down_without_a_false_page_reference(browser, se
         if e["kind"] == "comment"
     ]
     # Out of Draw mode, by the ✕ at the panel row's end, to reach Threads.
-    stance_exit(page).click()
+    mode_exit(page).click()
     references = open_panel_thread(page, comment).locator(".lf-drawing-reference")
     expect(references.first).to_have_text("Drawing comment")
     assert set(references.all_text_contents()) == {"Drawing comment"}

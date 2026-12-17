@@ -324,20 +324,20 @@ test("the innermost mode standing names its words and its way out with that row'
   const mode = (place, says, facts = {}) => ({
     ...around(place, [row(`${place}.exit`, ["Escape"], facts)]),
     stands: place === "go to" ? "over" : "page",
-    stance: { says, exit: `${place}.exit` },
+    mode: { says, exit: `${place}.exit` },
   });
   const draw = mode("draw mode", "Draw");
   const goTo = mode("go to", "Go to", { does: "unavailable" });
-  assert.deepEqual(read(at([null]), [draw, goTo, shared]).stance, {
+  assert.deepEqual(read(at([null]), [draw, goTo, shared]).mode, {
     says: "Go to",
     exit: { scope: "go to", command: "go to.exit" },
     title: "go to.exit",
     runs: false,
   });
-  assert.equal(read(at([null]), [draw]).stance?.says, "Draw");
-  assert.equal(read(at([null]), [shared]).stance, null);
+  assert.equal(read(at([null]), [draw]).mode?.says, "Draw");
+  assert.equal(read(at([null]), [shared]).mode, null);
   assert.throws(
-    () => checkedScope({ ...draw, stance: { says: "Draw", exit: "draw.leave" } }),
+    () => checkedScope({ ...draw, mode: { says: "Draw", exit: "draw.leave" } }),
     /no row for/,
   );
 });

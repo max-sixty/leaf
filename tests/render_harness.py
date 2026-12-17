@@ -2377,16 +2377,16 @@ def panel_field(page):
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
     (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a stance's Close, or the page's own, Open latest or Next On
+    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next On
     Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
     makes it the `kbd` after it."""
     return page.locator(".lf-fp-field .lf-compose-press")
 
 
-def stance_exit(page):
-    """The ✕ in the panel's row, before the leaf, that ends the stance standing, such as
+def mode_exit(page):
+    """The ✕ in the panel's row, before the leaf, that ends the mode standing, such as
     Draw mode or the target picker, named by its `aria-label`, beside the mode chip that
-    names the stance (panel/floating-panel.js, `fieldExit`)."""
+    names the mode (panel/floating-panel.js, `fieldExit`)."""
     return page.locator(".lf-fp-row > .lf-fp-exit")
 
 

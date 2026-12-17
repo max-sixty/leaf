@@ -949,7 +949,7 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_be_visible()
     expect(field).to_have_attribute("placeholder", re.compile(r" · Close esc$"))
     expect(field).not_to_have_attribute("placeholder", re.compile("Go-to"))
-    # A filter that keeps the link's chip names itself in the stance chip.
+    # A filter that keeps the link's chip names itself in the mode chip.
     page.keyboard.press("h")
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(1)
     expect(name).to_have_text("Go to · hyperlinks")
@@ -1207,7 +1207,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     it. Each tab's chip stands on the tab's words rather than on its box's corner, in
     the padding it shares with the tab before it. The ✕ and the field's Close that end
     Go-to wear none, since each would only do what Escape does
-    (panel/floating-panel.js, `heldByStance`)."""
+    (panel/floating-panel.js, `heldByMode`)."""
     page = open_page(
         browser,
         serve(

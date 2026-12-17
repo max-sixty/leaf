@@ -359,7 +359,7 @@ export function walkPosition() {
     about: walking.about,
     press: walking.press,
     jump: walking.jump,
-    stance: walking.stance,
+    mode: walking.mode,
   };
 }
 
@@ -410,7 +410,7 @@ function stepTo(walk         , ends                             ) {
 // is over (panel/field-controller.ts, `standing`), as "comparison" does for its changes.
 // `press` names the action and keyboard route that steps the walk forward, which the
 // floating panel's field offers at its end while the walk stays live over more than one
-// stop, recording the active stance so a walk begun before a mode yields to Close
+// stop, recording the active mode so a walk begun before a mode yields to Close
 // (panel/field-readings.ts).
 export function beginWalk(
   key        ,
@@ -429,7 +429,7 @@ export function beginWalk(
       about,
       press,
       jump,
-      stance: keyReading(readAtom)?.reading.stance?.exit.command ?? null,
+      mode: keyReading(readAtom)?.reading.mode?.exit.command ?? null,
     },
     list?.(),
   );
@@ -520,7 +520,7 @@ export const WalkStop = Mount.make(
         about: null,
         press: null,
         jump: null,
-        stance: null,
+        mode: null,
       };
       said = { walk, held: currentLocationIn(readAtom, node) };
       stepTo(walk, endsOf(node, place.list));

@@ -1,12 +1,12 @@
 /* Compiled from status-context.ts by build/typescript.mjs; edit that file. */ /* What the page says between notices about where the keyboard has the user: the Go-to
  * filter's word while a `g` sequence holds one, a walk's position ("1 of 3 threads")
- * after a list walk, and the words of the stance the user is in ("Draw"), the innermost
+ * after a list walk, and the words of the mode the user is in ("Draw"), the innermost
  * the keyboard's reading names in the one order of its places
- * (dom/keyboard/key-reading.ts, `stance`).
+ * (dom/keyboard/key-reading.ts, `mode`).
  * The floating panel reads this state atom for its empty field, where the Go-to words, or
  * a walk's position for its step's moment, take the status's place, and which takes
- * no words while a stance stands (panel/field-readings.js, `still`); its row names the
- * stance beside the stance's ✕ by `stanceSays`, read when it paints. Painted in the repaint
+ * no words while a mode stands (panel/field-readings.js, `still`); its row names the
+ * mode beside the mode's ✕ by `modeSays`, read when it paints. Painted in the repaint
  * frame (dom/repaint.js), since these readings follow focus, the sequence's state and the
  * register. A walk's reading
  * also names the stop it stands on (`target`, its owner's key), so a list that shows
@@ -21,11 +21,11 @@ import { keyReading } from "../../dom/keyboard/shown-keys.js";
 
 
 
-const EMPTY                = Object.freeze({ goTo: null, walk: null, stance: null });
+const EMPTY                = Object.freeze({ goTo: null, walk: null, mode: null });
 
 const same = (a               , b               ) =>
   a.goTo === b.goTo &&
-  a.stance === b.stance &&
+  a.mode === b.mode &&
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
   a.walk?.target === b.walk?.target &&
@@ -34,13 +34,13 @@ const same = (a               , b               ) =>
   Equal.equals(a.walk?.marks ?? null, b.walk?.marks ?? null) &&
   a.walk?.press === b.walk?.press &&
   a.walk?.jump === b.walk?.jump &&
-  a.walk?.stance === b.walk?.stance;
+  a.walk?.mode === b.walk?.mode;
 
 const context = createStateAtom               (EMPTY, { equals: same });
 export const statusContextAtom = context.atom;
-/** The words of the stance the user is in, or null where none stands. */
-export const stanceSays = (get          ) =>
-  keyReading(get)?.reading.stance?.says ?? null;
+/** The words of the mode the user is in, or null where none stands. */
+export const modeSays = (get          ) =>
+  keyReading(get)?.reading.mode?.says ?? null;
 
 /** Read the context again, `goToStatus` the Go-to sequence's word or null. */
 export function paintStatusContext(goToStatus                     ) {
@@ -49,7 +49,7 @@ export function paintStatusContext(goToStatus                     ) {
   const next                = Object.freeze({
     goTo,
     walk: position ? Object.freeze(position) : null,
-    stance: stanceSays(readAtom),
+    mode: modeSays(readAtom),
   });
   getService(Notifications).setNoticeContext(Boolean(goTo));
   context.set(next);

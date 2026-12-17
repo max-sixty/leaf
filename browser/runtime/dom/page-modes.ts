@@ -19,7 +19,7 @@
  *    and the leaf's launcher menu) stack above whatever is open and restore it on Escape.
  *
  * This module keeps its own active slot rather than running each mode's way out (its
- * `stance`'s `exit`, dom/keyboard/key-reading.ts): silent mode replacement passes `{ spoken: false }` so
+ * `mode`'s `exit`, dom/keyboard/key-reading.ts): silent mode replacement passes `{ spoken: false }` so
  * announcements do not collide, target picker's user-facing exit steps back from search
  * to hints with focus restoration rather than closing the picker outright, and area
  * capture claims exclusivity before its lazy-loaded selector mounts a keyboard scope.
@@ -30,9 +30,9 @@ export type PageModeOptions = {
   /** True when the mode borrows the panel's row over an open panel view or margin card
    * (page search) instead of closing the view. */
   keepsView?: boolean;
-  /** Draws the mode's own stance once the modes it replaces have exited and before
-   * open surfaces yield, so neither an exiting mode nor a yielding view paints over a
-   * stance drawn for the other. */
+  /** Draws the mode's chip and ✕ in the panel's row once the modes it replaces have
+   * exited and before open surfaces yield, so neither an exiting mode nor a yielding view
+   * paints over a chip drawn for the other. */
   stand?: () => void;
 };
 

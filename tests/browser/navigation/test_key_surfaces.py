@@ -182,7 +182,7 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
             }"""
     )
     # The notice's words stay, and the field's end keeps its clickable external control
-    # without a key badge; a stance's duplicate Close [esc] hint still stays hidden.
+    # without a key badge; a mode's duplicate Close [esc] hint still stays hidden.
     expect(panel_field(page)).to_have_attribute("placeholder", "Saved · Next On Me")
     press = page.locator(".lf-fp-field .lf-compose-press")
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")

@@ -79,7 +79,7 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
-    stance_exit,
+    mode_exit,
     stored_draft,
     stored_draft_text,
     told,
@@ -3036,7 +3036,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     page.keyboard.press("Escape")
     expect(composer).to_be_hidden()
 
-    exit_mode = stance_exit(page)
+    exit_mode = mode_exit(page)
     exit_mode.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
     page.locator(".lf-fp-leaf").click()

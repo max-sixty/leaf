@@ -950,7 +950,7 @@ function createApplication({
       arriveEditor: anchorTravel.arriveEditor,
     });
     goToSequence = createGoToSequence({
-      heldByStance: floatingPanel.heldByStance,
+      heldByMode: floatingPanel.heldByMode,
       openPageMap,
       marginEntries: overlay ?? null,
       commentBox: (get) => responseSurface.commentBadge(get).box,

@@ -26,7 +26,7 @@ from render_harness import (
     scroll_settled,
     selection_field,
     sending,
-    stance_exit,
+    mode_exit,
     write,
 )
 
@@ -252,7 +252,7 @@ def test_the_picker_s_way_out_stays_available_across_pointer_changes(browser, se
     """The picker's way out, the ✕ at the panel row's end, stays in the row as the
     primary pointer changes under it."""
     page = open_page(browser, serve(TARGETS_PAGE))
-    cancel = stance_exit(page)
+    cancel = mode_exit(page)
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint")).to_have_count(3)
     expect(cancel).to_be_visible()
@@ -285,7 +285,7 @@ def test_s_aims_at_the_addressable_element_named_by_its_hint(browser, serve):
     # The reference is a listbox, so each section is a group its heading names.
     expect(
         page.locator(".lf-command-reference")
-        .get_by_role("group", name="In the target picker", exact=True)
+        .get_by_role("group", name="In Select mode", exact=True)
         .first
     ).to_be_visible()
     page.keyboard.press("Escape")
@@ -414,7 +414,7 @@ def test_the_picker_s_way_out_ends_it_whatever_escape_would_take_back(browser, s
     page.keyboard.press("s")
     hints = page.locator(".lf-target-picker-hint")
     expect(hints).to_have_count(61)
-    close = stance_exit(page)
+    close = mode_exit(page)
     expect(close).to_have_attribute("aria-label", re.compile("."))
     codes = hints.evaluate_all("nodes => nodes.map(node => node.dataset.lfHintCode)")
     first = next(code for code in codes if len(code) == 2)[0]

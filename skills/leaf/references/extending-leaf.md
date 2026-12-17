@@ -70,19 +70,18 @@ auto-requires `id` on any tag declaring `verbs`, `awaits`, `views`, `reading-rol
 
 ### Checking before handoff
 
-Run `leaf package check PACKAGE --render` before using a package, and
-`leaf page check PAGE --render` on pages selecting it. Both `package check` and
-`page check` (for copied local packages and `page/widgets/*.js`) validate declarations
-and run Leaf's CSS and JS linter (container queries, layout isolation, z-index bounds,
-`:has()` cost, focus/scroll/frame APIs, browser storage, relative time, and widget
-conventions). `package check` also flags unset tokens.
+Run `leaf package check PACKAGE --render` before using a package and
+`leaf page check PAGE --render` on pages selecting it. Both validate declarations and
+run Leaf's CSS/JS linter (covering copied local packages and `page/widgets/*.js`:
+container queries, layout isolation, z-index, `:has()`, focus/scroll/frame APIs,
+storage, relative time, and widget conventions); `package check` also flags unset
+tokens.
 
-With `--render`, `package check` draws each worked example in a real browser, saves
-screenshots in a reading column and a workspace pane (`browser.screens`), clicks each
-control in the examples, types into fields, and fails if any interaction throws. Because
-Leaf refuses events sent by those synthetic clicks, test controls that appear only after
-an accepted action yourself. Errors block shipping; apply `css-` and `js-` findings
-before shipping and weigh other render advice.
+With `--render`, `package check` draws each worked example in a browser, saves column
+and workspace screenshots (`browser.screens`), clicks controls, types into fields, and
+fails on thrown errors. Leaf refuses events from synthetic clicks, so test controls that
+appear only after an accepted action yourself. Errors block shipping; fix `css-` and
+`js-` findings and weigh render advice.
 
 ## Widget components and lifecycle
 
@@ -162,14 +161,20 @@ state, or input data settles (read whether the widget is drawn or not):
 ### Connection and Effect lifetimes
 
 Leaf draws the page as one Effect UI tree in `<body>`, mounting a `Seat` per declared
-widget with `widgetProps` and declared input readings. Draw `<tag>` via
+widget with `widgetProps` and input readings. Draw `<tag>` via
 `drawRoot(h, (root) => root…)`, which attaches authored attributes, recorded values, and
 `data-lf-rendered`/`data-lf-failed`. Add attributes, classes, styles, handlers, `Mount`,
 and children on `root` (pass arrays as `.children(rows)` without spreading); authored
-inline styles win. While loading or failed, Leaf draws `<tag>` itself (inert while
-loading; authored children plus failure on error), replacing the node once resolved.
-Emit documented events from `<tag>` via `Command`.
+inline styles win. Leaf draws `<tag>` itself while loading (inert) or failed (authored
+children plus failure), then swaps in the widget once resolved. Emit documented events
+from `<tag>` via `Command`.
 
+- **Styles and SVG**: `.style({ marginTop: "1rem", "--accent": "#09f" })` takes camelCase
+  CSS or `--custom` properties with string values (skipping
+  `false`/`null`/`undefined`/`""`). Draw SVG with named builders such as `h.svg`, `h.g`,
+  `h.path`, `h.circle`, `h.rect`, `h.line`, and `h.svgText` (for `<text>`, since
+  `h.text` makes a text node), passing case-sensitive string attributes in
+  `.attrs({ viewBox: ... })`.
 - **Resources**: scope native listeners, observers, third-party libraries, and timers in a
   `Mount` (`Mount.make` or `Mount.makeStream` with `Effect.acquireRelease`). Use
   `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
@@ -393,10 +398,8 @@ native `<dialog>` or `[popover]` (`lf-popover`), returning focus via
   `--lf-holds-height: 1` on scrolling columns.
 - **Widget width**: set `container-type: inline-size` on the widget and adapt with
   `@container (inline-size < 30rem)` rather than viewport width queries or Layout classes.
-- **Box before drawing**: if a widget needs reserved height before its module loads,
-  define it in its stylesheet under `@media screen` only on the inert loading placeholder
-  (`[inert][aria-busy]`), so the fixed height releases once the widget draws or fails and
-  print layout isn't affected:
+- **Box before drawing**: to reserve height before a module loads without affecting
+  print or drawn/failed states, scope it to the inert loading placeholder:
   `@media screen { lf-tag[inert][aria-busy] { box-sizing: border-box; block-size: …; overflow: clip; } }`.
 
 ### Reading regions, sticky headers, motion, and notices
@@ -459,17 +462,16 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`) where they apply. To delegate a focus ring from
-an inner control to an enclosing widget frame, stamp `data-lf-focus-face=""` (outline
-face) or `data-lf-focus-face="over"` (inset `::after` overlay over positioned or scrolled
-content) on the frame and `data-lf-focus-face="control"` on the inner control; core
-paints the ring and outranks Tier 2 reference marks automatically so light-DOM package
-stylesheets do not write `outline` rules. `--lf-block-frame` trims the box's first and
-last children and follows a bare wrapper or a `drawAuthored(h, ...)` outlet there. A
-widget drawing a part beside authored blocks trims the adjacent block's top margin in
-its own sheet (for example, `lf-tag > .part + * { margin-block-start: 0 }`). Disable
-hover and active styling under `[data-lf-exhibit]`. When a theme supports both colour
-schemes (such as `reading`), check both in the screenshots `page check --render` saves
+(`--lf-block-frame`, `--lf-holds-edge`) where they apply. To delegate a focus ring to
+an enclosing frame, set `data-lf-focus-face=""` (outline) or `data-lf-focus-face="over"`
+(inset `::after` over positioned or scrolled content) on the frame and
+`data-lf-focus-face="control"` on the inner control; core paints and layers the ring so
+light-DOM stylesheets omit `outline`. `--lf-block-frame` trims first and last children
+(following a bare wrapper or `drawAuthored` outlet); a widget drawing a part beside
+authored blocks trims the adjacent top margin itself
+(`lf-tag > .part + * { margin-block-start: 0 }`). Disable hover and active styles under
+`[data-lf-exhibit]`. When a theme supports both colour schemes, check both in
+`page check --render` screenshots
 ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome

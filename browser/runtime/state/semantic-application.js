@@ -998,7 +998,7 @@ export function createSemanticApplication({
           : [],
       ),
     );
-    const obligated = folded.map((thread)         => {
+    const sendsLed = folded.map((thread)         => {
       const served =
         thread.leading === null ? undefined : servedItems.get(thread.leading);
       const sent = sendingIn.get(thread.id);
@@ -1012,7 +1012,7 @@ export function createSemanticApplication({
     const items = collection([...servedQuestions, ...tasks]);
     const recordsById = recordIndex(items.all);
     const threads = readThreadRecords(
-      obligated,
+      sendsLed,
       document,
       widgets,
       workflows,

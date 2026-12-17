@@ -223,9 +223,11 @@ tool-boundary and Stop hooks hand into a turn:
   hook records it before its deadline. Otherwise it hands over a pointer for
   `leaf delivery read`, whose single or final part confirms receipt automatically
   (unless `--no-ack` is passed).
-- Under Claude Code, the prompt and tool-boundary hooks also carry the lines Leaf
-  queued for the session's next step in `sessions/<session>.agent_queue`, and take each
-  off the queue once printed (`agent_queue.py`). Only `vendoring.follow_copy` queues a
+- The prompt and tool-boundary hooks also carry the lines Leaf queued for the
+  session's next step in `sessions/<session>.agent_queue`, such as what a command the
+  agent ran noted beside its result, and take each off the queue once printed
+  (`agent_queue.py`). Pi's extension runs no tool-boundary hook, so there the lines
+  wait for its next hand-off of input. Only `vendoring.follow_copy` queues a
   line that wakes the session: what the follow noted, such as what held back a page's
   renewal, a server it left stopped, or why it refused the page. The watch wakes the
   session with such a line once the turn has closed, whether or not a page the session holds reads, and follows the queue's file

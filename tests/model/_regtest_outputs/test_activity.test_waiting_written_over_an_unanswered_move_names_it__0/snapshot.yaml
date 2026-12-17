@@ -7,15 +7,6 @@ before reply:
     on_user: 0
     on_agent: 1
     source_error: null
-    findings:
-      - code: page-open-owes
-        severity: advice
-        values:
-          answers: ["`leaf thread reply <answer.ref>` with the `answer.ref` that `leaf wait <page>` delivers for event-1"]
-        text: >-
-          1 user update with no answer (`leaf thread reply <answer.ref>` with the
-          `answer.ref` that `leaf wait <page>` delivers for event-1); serving or
-          claiming the page does not answer them
 
 after reply:
   exit: 0

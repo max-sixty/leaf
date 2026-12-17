@@ -39,6 +39,7 @@ from interact_support import (
     fresh_imports,
     inlined,
     last_deliverable_seq,
+    leaf,
     page_state,
     publish,
     receive_through,
@@ -202,6 +203,36 @@ def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
     )
     envelope = inlined(context)
     assert [event["id"] for event in envelope["batches"][0]["events"]] == [later["id"]]
+
+
+def test_a_codex_tool_step_hears_a_command_s_note(page_dir, codex_loop, capsys):
+    """What a command a Codex agent ran noted beside its result reaches it at its
+    next tool step (`agent_queue.tell`), as at Claude Code's tool batch, and only
+    once, rather than in the JSON its pipe may cut."""
+    codex_loop(page_dir)
+    sessions_model.record_hook_seen("codex-thread")
+    sessions_model.prompt_turn("codex-thread", "turn-1")
+    (page_dir / "index.html").write_text("<lf-unknown>broken</lf-unknown>")
+    state = leaf("page", "state", page_dir)
+    assert state.exit_code == 0, state.output
+    assert "findings" not in json.loads(state.stdout)
+    tool_step = {
+        "hook_event_name": "PostToolUse",
+        "session_id": "codex-thread",
+        "turn_id": "turn-1",
+    }
+
+    hooks_model.cmd_hook("codex", tool_step)
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert any(
+        line.startswith(
+            "Leaf's note on `leaf page state`: saved index.html failed activation"
+        )
+        for line in context["additionalContext"].splitlines()
+    )
+
+    hooks_model.cmd_hook("codex", tool_step)
+    assert capsys.readouterr().out == ""
 
 
 def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
@@ -2502,13 +2533,13 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
 
     [first_ack] = _read_in("first-queued-turn", path.stem, capsys)
     assert first_ack["code"] == "delivery-acknowledged"
-    assert first_ack["values"] == {"delivery": path.stem, "auto": True}
+    assert first_ack["values"] == {"delivery": path.stem}
     owed = f"`leaf thread reply {delivered_ref(page_dir, comment['id'])}`"
     if answered:
         thread_model.post_reply(
             page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Named it."
         )
-    [second_ack, repeat] = _read_in("second-queued-turn", path.stem, capsys)
+    [repeat, second_ack] = _read_in("second-queued-turn", path.stem, capsys)
     assert second_ack["code"] == "delivery-acknowledged"
     assert repeat["code"] == "delivery-repeated"
     assert repeat["values"]["turns"] == ["first-queued-turn"]

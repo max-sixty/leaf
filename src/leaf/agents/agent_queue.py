@@ -16,6 +16,17 @@ passages. A line another part of Leaf queues may still wake an idle session (`qu
 `wake`, `waking`), as a renewal Leaf held back does (`vendoring.follow_copy`), since it
 tells the agent of work it now owes.
 
+What a command the agent runs notes beside a result reaches it here too, a line per
+note naming the command (`tell`), rather than in the `findings` of the JSON the
+command prints. The user chose this so that the agent hears every note: an agent
+often pipes a command's output through a projection or a cut, such as `jq .id` or
+`head -c`, which keeps the result and drops what follows it, and the hook's lines
+arrive past any pipe. A failing command's notes stay with its answer, since they say
+why it failed (`findings.with_held`), and so do the notes of a command run outside a
+session whose hooks print the queue. A subagent's command shares its session's queue, so
+on Claude Code, where a subagent's tool boundary carries nothing, its notes reach
+the main thread at its next step.
+
 The turn-end check queues each page's lines under the same locks as that page's
 write (`queue_locked`), so a later page's failure loses no earlier page's lines. The
 next prompt or tool-boundary hook adds the lines to the agent's context
@@ -28,6 +39,9 @@ told. Confirming the lines from the transcript, as `delivery.confirm_entered` do
 input, would close that gap.
 """
 
+from leaf.base.claims import held_claims
+from leaf.base.findings import Finding
+from leaf.base.harness import session_harness
 from leaf.base.sessions import session_lock_path
 from leaf.base.state import (
     STRING,
@@ -65,6 +79,25 @@ def queue(session_id: str, lines: list[str], *, wake: bool = False) -> None:
     if lines:
         with flocked(session_lock_path(session_id)):
             queue_locked(session_id, lines, wake=wake)
+
+
+def tell(command: str, record: dict, found: list[Finding]) -> bool:
+    """Queue what `command`, run in this session, noted beside its `record`, a line
+    per note naming the command and the record's id where it has one, and say
+    whether it did. It does where the session's hooks will print the queue at the
+    agent's next step: the harness has run a Leaf hook in this instance
+    (`Harness.turn_takes_input`) and the session holds a page, without which its
+    tool hooks return at once (`hooks.main`'s `--if-claimed`)."""
+    harness = session_harness()
+    if (
+        harness is None
+        or not harness.turn_takes_input()
+        or not held_claims(harness.session)
+    ):
+        return False
+    what = f"`leaf {command}`" + (f" ({record['id']})" if "id" in record else "")
+    queue(harness.session, [f"Leaf's note on {what}: {note}" for note in found])
+    return True
 
 
 def queue_locked(session_id: str, lines: list[str], *, wake: bool = False) -> None:

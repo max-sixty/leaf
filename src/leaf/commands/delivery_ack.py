@@ -45,20 +45,13 @@ def receive_delivery(payload: dict) -> list[Path]:
     return receive(payload, harness.session if harness else None)
 
 
-def confirm_delivery(payload: dict, *, auto: bool = False) -> list[Path]:
-    """Confirm receipt of `payload`, converting missing pages to `Refused`,
-    noting the acknowledgement, and noting if an earlier turn of this session
-    already picked it up."""
+def confirm_delivery(payload: dict) -> list[Path]:
+    """Confirm receipt of `payload`, converting missing pages to `Refused`, and
+    noting if an earlier turn of this session already picked it up."""
     try:
         received = receive_delivery(payload)
     except FileNotFoundError as error:
         raise Refused(str(error)) from error
-    note(
-        Finding(
-            "delivery-acknowledged",
-            values={"delivery": payload["id"], "auto": auto},
-        )
-    )
     harness = session_harness()
     if harness and (repeat := earlier_pickup(payload, harness.session)):
         note(repeat)
@@ -73,19 +66,21 @@ def cmd_delivery_read(delivery_id: str, *, part: int = 1, no_ack: bool = False) 
     reading = delivery_reading(payload, part=part, confirm=not no_ack)
     if reading["receipt"] == "confirmed":
         try:
-            confirm_delivery(payload, auto=True)
+            confirm_delivery(payload)
         except Refused as error:
             raise Refused(
                 f"{error}; pass `--no-ack` to read without confirming"
             ) from error
+        note(Finding("delivery-acknowledged", values={"delivery": payload["id"]}))
     return reading
 
 
-def cmd_delivery_ack(delivery_id: str) -> None:
-    """Accept the reader's attestation that every part reached its context. A
-    page the delivery names that has gone refuses it in the system's own words. A
-    delivery an earlier turn already picked up is noted as a repeat
-    (`delivery.earlier_pickup`)."""
+def cmd_delivery_ack(delivery_id: str) -> dict:
+    """Accept the reader's attestation that every part reached its context, and
+    return the delivery's id and receipt as `delivery read` names them. A page the
+    delivery names that has gone refuses it in the system's own words. A delivery an
+    earlier turn already picked up is noted as a repeat (`delivery.earlier_pickup`)."""
     payload = read_delivery(delivery_id)
     acting_on_delivery(payload)
     confirm_delivery(payload)
+    return {"id": payload["id"], "receipt": "confirmed"}

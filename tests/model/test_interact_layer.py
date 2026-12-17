@@ -4431,8 +4431,6 @@ def test_every_bundled_package_says_when_to_select_it():
     assert packages["default"]["always"] is True
     assert "lf-options" in packages["default"]["entries"]
     assert "text-document" in packages["default"]["contracts"]
-    assert packages["default"]["entries"] == sorted(packages["default"]["entries"])
-    assert packages["default"]["contracts"] == sorted(packages["default"]["contracts"])
     assert [
         name for name, each in packages.items() if name != "default" and each["always"]
     ] == []

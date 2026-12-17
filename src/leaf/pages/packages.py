@@ -588,9 +588,8 @@ def cmd_package_list() -> dict:
     A package is described in its own words, so one installed under a name of its own
     reaches an author as a bundled one does: its `description` is the first paragraph
     of its author instructions, which says when to select it, `entries` lists its
-    declared registry keys in sorted order, and `contracts` lists its
-    `$data.contracts` ids in sorted order (full descriptions and schemas live in
-    `leaf page vocabulary`). `installed` says whether
+    declared registry keys, and `contracts` lists its `$data.contracts` ids (full
+    descriptions and schemas live in `leaf page vocabulary`). `installed` says whether
     the name resolves to the user's package store rather than to one Leaf ships."""
     # Reading Markdown pulls in the page parser, which no other package command needs.
     from leaf.source.passages import markdown_dialect
@@ -616,8 +615,8 @@ def cmd_package_list() -> dict:
                 "installed": not paths_same(root, BUNDLED_PACKAGES / name),
                 "always": name == DEFAULT_PACKAGE.name,
                 "description": " ".join(opening.split()),
-                "entries": sorted(key for key in entries if not key.startswith("$")),
-                "contracts": sorted(contracts),
+                "entries": [key for key in entries if not key.startswith("$")],
+                "contracts": list(contracts),
             }
         )
     return {"packages": packages}

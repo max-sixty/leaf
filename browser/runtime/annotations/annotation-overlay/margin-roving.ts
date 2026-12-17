@@ -52,7 +52,7 @@ import {
 } from "../../dom/geometry.js";
 import { alreadyShown } from "../../readings/landing-scroll.js";
 import { capitalized } from "../../lib/words.js";
-import type { InventoryEntry as Entry } from "../../features/annotation-inventory.js";
+import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { CurrentLocationCause } from "../../dom/focus.js";
 import type { createMarginClusterViews } from "./margin-cluster-view.js";
 

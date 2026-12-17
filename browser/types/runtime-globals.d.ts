@@ -230,7 +230,7 @@ interface Navigation {
 // Overlay controls retain the immutable reading they currently present.
 interface Element {
   lfEntry?:
-    | import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").MarginEntry
+    | import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").MarginRow
     | undefined;
   lfFirstSpilledOption?:
     | import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").Item

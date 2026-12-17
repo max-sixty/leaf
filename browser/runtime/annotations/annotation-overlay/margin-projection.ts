@@ -203,7 +203,7 @@ import { agentAtom } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type {
-  InventoryEntry as Entry,
+  InventoryRow as Entry,
   PageMapCommands,
   RunItemAct,
 } from "../../features/annotation-inventory.js";

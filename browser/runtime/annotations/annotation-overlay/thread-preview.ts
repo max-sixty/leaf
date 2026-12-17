@@ -255,7 +255,7 @@ import {
   type ResolvedCard,
 } from "./margin-place.js";
 import type {
-  InventoryEntry as Entry,
+  InventoryRow as Entry,
   createAnnotationInventory,
 } from "../../features/annotation-inventory.js";
 import type {

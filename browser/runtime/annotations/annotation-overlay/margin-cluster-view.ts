@@ -28,11 +28,11 @@ import type {
   ContributionSource,
 } from "../../features/contributions.js";
 import type {
-  MarginEntry as GenericMarginEntry,
+  MarginRow as GenericMarginRow,
   clusterProjection,
 } from "../../features/margin-model.js";
 
-export type MarginEntry = GenericMarginEntry<ContributionOffer>;
+export type MarginRow = GenericMarginRow<ContributionOffer>;
 type Cluster = ReturnType<typeof clusterProjection<ContributionOffer>>;
 type Options = Cluster["options"];
 export type Item = Cluster["direct"][number] | Options["items"][number];
@@ -40,7 +40,7 @@ type Dependencies = {
   activateContribution: Parameters<typeof materializeContributionControls>[2];
   placeContribution: Parameters<typeof materializeContributionControls>[3];
   materializeReading: (item: Extract<Item, { kind: "reading" }>) => HTMLElement;
-  openSpill: (entry: MarginEntry, spill: HTMLElement) => unknown;
+  openSpill: (entry: MarginRow, spill: HTMLElement) => unknown;
 };
 
 const PRIMARY = ":scope > [data-lf-margin-entry-primary]";
@@ -58,7 +58,7 @@ type MarginClusterElement = HTMLDivElement & {
   readonly keyScope: string;
   present(model: Cluster): Element | null;
   clear(): void;
-  lfEntry: MarginEntry;
+  lfEntry: MarginRow;
   lfTarget: Element | null;
 };
 
@@ -137,7 +137,7 @@ export function createMarginClusterViews({
   }
 
   return (
-    entry: MarginEntry,
+    entry: MarginRow,
     target: Element | null,
     optionsId: string,
   ): MarginClusterElement => {

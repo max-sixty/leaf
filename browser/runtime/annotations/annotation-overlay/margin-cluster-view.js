@@ -137,7 +137,7 @@ export function createMarginClusterViews({
   }
 
   return (
-    entry             ,
+    entry           ,
     target                ,
     optionsId        ,
   )                       => {

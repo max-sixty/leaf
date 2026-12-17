@@ -1968,7 +1968,7 @@ def test_closed_margin_card_with_draft_reply_stays_closed_on_agent_reply(
         },
     )
     told(page)
-    # Wait for any continuation pass (`replyHold.finish` -> `openPageThread`) and its
+    # Wait for any continuation pass and its
     # paint to finish before reading the absence once (`tests/AGENTS.md`, "Absences").
     rendered(page)
     assert card.is_hidden()

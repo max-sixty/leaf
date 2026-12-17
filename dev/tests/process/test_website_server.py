@@ -112,17 +112,12 @@ class _FailedTurn:
         self.last_request = None
 
     def locator(self, selector: str):
-        assert selector in {
-            ".lf-floating-panel[data-lf-open]",
-            ".lf-fp-close",
-            ".lf-fp-field leaf-text",
-        }
+        assert selector in {".lf-floating-panel", ".lf-fp-field leaf-text"}
         return self
 
-    def count(self) -> int:
-        """A send opens its thread over the panel's field, which the next ask
-        closes."""
-        return int(bool(self.comments))
+    def get_attribute(self, name: str) -> str | None:
+        assert name in {"data-lf-rest", "data-lf-open"}
+        return "row" if name == "data-lf-rest" else None
 
     def click(self) -> None:
         pass

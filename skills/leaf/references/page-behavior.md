@@ -84,7 +84,8 @@ Page CSS and scripts can use a `data-lf-*` attribute that a package's instructio
 document. The others are Leaf's own and change without notice. See "Follow widget state"
 below to track changes to a widget's reflected attributes.
 
-See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing
+When dynamic labels or preview states shift controls or trigger `preview-shift`, see
+`page-margins-and-layers.md`, "Space for changing text". A page widget showing
 questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).
 
@@ -92,8 +93,8 @@ questions and tasks in its own layout reads them with `readWork(get, regionId)` 
 browser-drawn widgets (charts, screenshot pairs), failing on uncaught exceptions, rejected
 promises, or draw failures. It presses nothing, unlike `leaf package check --render`
 (`extending-leaf.md`, "Checking before handoff"), so exercise gesture- and timer-triggered
-paths yourself across desktop and narrow widths to confirm controls and content don't
-shift.
+paths yourself across desktop and narrow widths unless the task excludes one, to confirm
+controls and content don't shift.
 
 Override or extend declarations per page in `page/registry.json` and widget modules in
 `page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when

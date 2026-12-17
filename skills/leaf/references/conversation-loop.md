@@ -167,6 +167,13 @@ leaf task status <your-page> <your-id> on_hold --text "<what>" --follow <other-p
 leaf task show <other-page> <other-id>
 ```
 
+## Activity from several contributors
+
+When several workers report to one orchestrator, write a page-owned adapter that declares
+their report verbs and reads task and worker state from the public work projection. A page
+several people revisit, such as a working board or long review, can show recent changes in
+an activity feed (such as `lf-activity`).
+
 ## The On lists
 
 The user's **On Me** list holds everything waiting on them: each decision your work

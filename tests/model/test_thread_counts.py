@@ -13,6 +13,6 @@ CASES = json.loads((Path(__file__).parents[1] / "thread_count_cases.json").read_
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_rows_count_threads_as_the_panel_does(case):
     """`tests/runtime/thread-counts.test.mjs` reads the same cases against the
-    runtime's `threadCounts`, so Claude Code's band and the page's Leaf panel show
+    runtime's `threadCounts`, so Claude Code's band and the page's floating panel show
     the same numbers."""
     assert thread_counts(case["threads"]) == case["counts"]

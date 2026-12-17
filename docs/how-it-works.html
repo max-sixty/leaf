@@ -6207,7 +6207,7 @@ flowchart TD
   accTitle: One state feeds every renderer
   accDescr: Authored initial values, the server's reading and this tab's pending gestures combine into one current state. Renderers select the parts they read and draw the interface.
   Inputs["Authored initial values&lt;br/&gt;Server’s recorded state&lt;br/&gt;This tab’s pending gestures"] --&gt; State["Current state&lt;br/&gt;Values · threads · obligations"]
-  State --&gt;|selectors| Renderers["Widgets · threads&lt;br/&gt;Leaf panel · page marks"]
+  State --&gt;|selectors| Renderers["Widgets · threads&lt;br/&gt;Floating panel · page marks"]
 </pre>
               </lf-diagram>
               <figcaption>

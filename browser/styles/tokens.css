@@ -239,7 +239,7 @@
      inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
      A control or a box in the page's flow (a button, a field, a margin entry, a menu
      row, a code block, an option list) takes --lf-r. A surface floating over the page
-     that holds controls (the Leaf panel and its menu, a thread card, a dialog) takes
+     that holds controls (the floating panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
      meaning is round: a dot, a radio mark, a count's pill. A theme sets --lf-r, and
      the other two are half and twice it (below), so one length squares or rounds every
@@ -379,7 +379,7 @@
      its box gives, such as a diff beside its line numbers, scrolls inside itself. It is
      derived from --lf-col, so a column the root sets carries it. Registered (base.css)
      so it computes to a length where it is declared; unregistered, it would reach every
-     reader as the formula. An `available` surface instead spans the room on both sides
+     reader as the formula. An `available` spatial block instead spans the room on both sides
      of the prose. */
   --lf-wide: calc(var(--lf-col) * 4 / 3);
   /* The chrome's line box, said once, because one control in the chrome cannot be

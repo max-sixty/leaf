@@ -205,7 +205,7 @@
           "type": ["string", "null"]
         },
         "activity": {
-          "description": "Where the agent's work on the whole page stands (`activity.py`), which the Leaf panel reads.",
+          "description": "Where the agent's work on the whole page stands (`activity.py`), which the floating panel reads.",
           "$ref": "#/$defs/Activity"
         },
         "workflows": {

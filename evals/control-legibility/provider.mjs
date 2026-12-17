@@ -10,12 +10,11 @@
  * - `discovery`: shown the clean unnumbered capture, says where it would click for each
  *   concrete user task.
  *
- * `ask` gives the model no tools and none of the host's settings
- * (`dev/leaf_dev/claude_ask.mjs`).
+ * `ask` gives the reader none of the host's settings and nothing to read but the image
+ * (`dev/leaf_dev/ask.mjs`).
  */
-import { readFile } from "node:fs/promises";
 import { MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask } from "../../dev/leaf_dev/claude_ask.mjs";
+import { ask, evalHarness } from "../../dev/leaf_dev/ask.mjs";
 
 /** Extract the outermost JSON array or object from a model's answer. */
 export function answerJson(text, kind = "array") {
@@ -55,41 +54,18 @@ function discoveryPrompt(vars) {
 
 export default class ControlLegibilityReader {
   id() {
-    return `control-legibility:${MODELS["claude-code"]}`;
+    return `control-legibility:${MODELS[evalHarness()]}`;
   }
   async callApi(_prompt, context) {
     const { vars } = context;
     const isDiscovery = vars.mode === "discovery";
-    const image = await readFile(vars.image);
-    const { text, usage, cost } = await ask({
-      model: MODELS["claude-code"],
+    const harness = evalHarness();
+    return ask({
+      harness,
+      model: MODELS[harness],
       system: isDiscovery ? DISCOVERY_SYSTEM : READING_SYSTEM,
-      content: [
-        {
-          type: "image",
-          source: {
-            type: "base64",
-            media_type: "image/png",
-            data: image.toString("base64"),
-          },
-        },
-        {
-          type: "text",
-          text: isDiscovery ? discoveryPrompt(vars) : readingPrompt(vars),
-        },
-      ],
+      prompt: isDiscovery ? discoveryPrompt(vars) : readingPrompt(vars),
+      images: [vars.image],
     });
-    return {
-      output: text,
-      cost,
-      tokenUsage: {
-        prompt:
-          (usage?.input_tokens ?? 0) +
-          (usage?.cache_read_input_tokens ?? 0) +
-          (usage?.cache_creation_input_tokens ?? 0),
-        completion: usage?.output_tokens ?? 0,
-        cached: usage?.cache_read_input_tokens ?? 0,
-      },
-    };
   }
 }

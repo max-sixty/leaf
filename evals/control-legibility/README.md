@@ -20,13 +20,16 @@ Leaf documentation:
 
 ```sh
 pnpm run eval:legibility --repeat 3
+EVAL_HARNESS=antigravity pnpm run eval:legibility --repeat 3
 pnpm run eval:view
 ```
 
-The first command captures the views from this working tree into
-`.tmp/control-legibility/` via `views.py`, then runs Promptfoo on the host's Claude
+Running `eval:legibility` captures the views from this working tree into
+`.tmp/control-legibility/` via `views.py`, then runs Promptfoo on the host's signed-in
 login (`MODELS` and `JUDGE_MODELS` in `dev/leaf_dev/arms.py`) and writes `results.json`
-there. To capture screenshots and `tests.json` without calling any model:
+there. Set `EVAL_HARNESS` and `EVAL_JUDGE_HARNESS` to select the reader and judge
+harnesses (`dev/leaf_dev/ask.mjs`). To capture screenshots and `tests.json` without
+calling any model:
 
 ```sh
 uv run python evals/control-legibility/views.py

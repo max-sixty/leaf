@@ -10,9 +10,8 @@
  *   click description from the clean screenshot landed on the task's live DOM target,
  *   picked the wrong control, or failed to find it.
  */
-import { readFile } from "node:fs/promises";
 import { JUDGE_MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask } from "../../dev/leaf_dev/claude_ask.mjs";
+import { ask, evalJudgeHarness } from "../../dev/leaf_dev/ask.mjs";
 import { answerJson } from "./provider.mjs";
 
 const READING_SYSTEM =
@@ -94,12 +93,12 @@ async function gradeReading(output, context) {
   } catch (error) {
     return { pass: false, score: 0, reason: `Unscored: ${error.message}` };
   }
-  const { text, cost } = await ask({
-    model: JUDGE_MODELS["claude-code"],
+  const harness = evalJudgeHarness();
+  const { output: text, cost } = await ask({
+    harness,
+    model: JUDGE_MODELS[harness],
     system: READING_SYSTEM,
-    content: [
-      { type: "text", text: readingTask(context.vars.context, controls, readings) },
-    ],
+    prompt: readingTask(context.vars.context, controls, readings),
   });
   let judged;
   try {
@@ -174,24 +173,13 @@ async function gradeDiscovery(output, context) {
   } catch (error) {
     return { pass: false, score: 0, reason: `Unscored: ${error.message}` };
   }
-  const image = await readFile(numbered_image);
-  const { text, cost } = await ask({
-    model: JUDGE_MODELS["claude-code"],
+  const harness = evalJudgeHarness();
+  const { output: text, cost } = await ask({
+    harness,
+    model: JUDGE_MODELS[harness],
     system: DISCOVERY_SYSTEM,
-    content: [
-      {
-        type: "image",
-        source: {
-          type: "base64",
-          media_type: "image/png",
-          data: image.toString("base64"),
-        },
-      },
-      {
-        type: "text",
-        text: discoveryTask(context.vars.context, controls, tasks, answers),
-      },
-    ],
+    prompt: discoveryTask(context.vars.context, controls, tasks, answers),
+    images: [numbered_image],
   });
   let verdicts;
   try {

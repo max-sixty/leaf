@@ -37,7 +37,7 @@ from leaf.base.harnesses.antigravity import (
 )
 from leaf.base.sessions import SESSION, SESSION_SUFFIX, turn_open
 from leaf.base.state import session_key
-from leaf_dev.arms import MODELS, environment
+from leaf_dev.arms import MODELS, environment, scrub_api_keys
 from leaf_dev.sandbox import (
     antigravity_program,
     authoring_sandbox_instructions,
@@ -200,11 +200,13 @@ def _prepare_runtime(
     home = keychain_home(child_home(cwd))
     temporary = cwd / "tmp"
     temporary.mkdir(exist_ok=True)
-    child_env = environment(
-        HOME=str(home),
-        TMPDIR=str(temporary),
-        TMPPREFIX=str(temporary / "zsh"),
-        **(env or {}),
+    child_env = scrub_api_keys(
+        environment(
+            HOME=str(home),
+            TMPDIR=str(temporary),
+            TMPPREFIX=str(temporary / "zsh"),
+            **(env or {}),
+        )
     )
     executable = antigravity_program()
     isolated = private_program(executable, home, cwd, *dirs) if sandbox else executable

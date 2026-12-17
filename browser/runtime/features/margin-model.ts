@@ -154,7 +154,6 @@ export type MarginRow<O extends Offer = Offer> = MarginGroup<O> & {
   workflowCarrier: WorkflowCarrier | null;
 };
 type Control<O extends Offer = Offer> = {
-  cluster: MarginRow<O> | null;
   kind: "contribution";
   offered: O;
   record: RecordEntry;
@@ -222,10 +221,8 @@ const contributionItem = <O extends Offer>(
   offered: O,
   record: RecordEntry,
   carrier: WorkflowCarrier | null,
-  cluster: MarginRow<O> | null = null,
 ): Readonly<Control<O>> =>
   Object.freeze({
-    cluster,
     kind: "contribution",
     offered,
     record,
@@ -245,7 +242,7 @@ export const choosePrimary = <O extends Offer>(entry: MarginRow<O>) =>
   entry.controls[0] ?? null;
 export const entryHasMarginHost = <O extends Offer>(entry: MarginRow<O>) =>
   entry.hasMarginHost;
-export const readingKey = (entry: Pick<MarginGroup, "key">, choice: ReadingChoice) =>
+const readingKey = (entry: Pick<MarginGroup, "key">, choice: ReadingChoice) =>
   JSON.stringify([entry.key, choice.key]);
 const deriveReadingChoices = (
   items: readonly AnnotationItem[],
@@ -493,16 +490,12 @@ function optionItems<O extends Offer>(
   if (focusedOffer) {
     return focusedOffer.reading.entries
       .filter((record) => record.visible)
-      .map((record) =>
-        contributionItem(focusedOffer, record, entry.workflowCarrier, entry),
-      );
+      .map((record) => contributionItem(focusedOffer, record, entry.workflowCarrier));
   }
   return [
-    ...entry.controls
-      .slice(primary ? 1 : 0)
-      .map((item) => Object.freeze({ ...item, cluster: entry })),
+    ...entry.controls.slice(primary ? 1 : 0),
     ...secondaryReadings(entry, primary).map((choice) => readingItem(entry, choice)),
-    ...entry.afterControls.map((item) => Object.freeze({ ...item, cluster: entry })),
+    ...entry.afterControls,
   ];
 }
 

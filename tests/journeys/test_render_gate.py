@@ -192,7 +192,7 @@ def _layout_passes_batch_without_refolding_controls(page):
               const seen = [];
               const observer = new MutationObserver(list => seen.push(...list));
               observer.observe(document.body, {subtree: true, attributes: true,
-                attributeFilter: ['data-lf-margin-entry-primary', 'data-lf-margin-entry-overflow']});
+                attributeFilter: ['data-lf-margin-entry-primary']});
               window.__lfFinishMarginPasses = () => {
                 const mutations = seen.length + observer.takeRecords().length;
                 observer.disconnect();

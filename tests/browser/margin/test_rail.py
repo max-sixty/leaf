@@ -194,7 +194,9 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     }""")
     entry.focus()
     expect(
-        entry.locator("xpath=..").locator(":scope > .lf-margin-options")
+        entry.locator("xpath=ancestor::*[@data-lf-margin-for][1]").locator(
+            ":scope > .lf-margin-options"
+        )
     ).to_be_visible()
     expanded = page.evaluate("""async () => {
       const owner = await window.__lfOverlayApi();
@@ -467,6 +469,28 @@ def test_a_comment_in_a_table_wider_than_the_column_keeps_the_rail(browser, serv
     ).to_have_attribute("data-lf-place", "rail")
 
 
+def test_rows_that_ask_for_one_place_stand_in_the_order_of_their_targets(
+    browser, serve
+):
+    """Rows whose targets share a line stack in the order their targets read, whatever
+    their entries are called."""
+    fixture = leaf_page(
+        "One line",
+        '<p>Swap <lf-suggestion id="zz-first"><lf-old>a</lf-old><lf-new>b</lf-new>'
+        '</lf-suggestion> then <lf-suggestion id="mm-second"><lf-old>c</lf-old>'
+        '<lf-new>d</lf-new></lf-suggestion> then <lf-suggestion id="aa-third">'
+        "<lf-old>e</lf-old><lf-new>f</lf-new></lf-suggestion>.</p>",
+    )
+    page = open_page(browser, serve(fixture))
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    tops = [
+        page.locator(f'[data-lf-margin-for="{target}"]').bounding_box()["y"]
+        for target in ("zz-first", "mm-second", "aa-third")
+    ]
+    assert tops == sorted(tops) and len(set(tops)) == 3, tops
+
+
 def test_the_margin_layer_follows_the_page_in_the_tab_order(browser, serve):
     """Leaf inserts nothing into the page's content, so a suggestion's controls stand in
     the margin layer and come after the page's content in the tab order. Tab from the
@@ -728,15 +752,15 @@ def test_a_quoted_passage_stands_its_own_rail_row_level_with_its_words(browser, 
           .map((row) => ({
             place: row.dataset.lfPlace,
             top: row.getBoundingClientRect().top,
-            says: row.lfEntry.items.map((item) => item.text),
+            // How many threads the row stands for, which tells the paragraph's
+            // row from its last line's.
+            threads: row.querySelector('.lf-margin-marker .lf-badge-count')
+              ?.textContent ?? '1',
           }))
           .sort((a, b) => a.top - b.top),
       };
     }""")
-    assert [row["says"] for row in read["rows"]] == [
-        ["On the paragraph"],
-        ["On its end", "On its end again"],
-    ], read
+    assert [row["threads"] for row in read["rows"]] == ["1", "2"], read
     whole, passage = read["rows"]
     assert whole["place"] == passage["place"] == "rail", read
     assert abs(whole["top"] - read["paragraph"]) < 1, read

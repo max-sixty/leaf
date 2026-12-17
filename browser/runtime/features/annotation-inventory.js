@@ -186,6 +186,12 @@ const inProgressAtom = selectPart(
 
 
 
+/** The first option a margin cluster's spill holds, which the Page Map opens on: a
+ *  contribution's entry by its key and owner, or a reading by its items' keys
+ *  (base/contribution-model.js, `contributionItemKey`). */
+
+
+
 /** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
 
 
@@ -778,7 +784,7 @@ export function createAnnotationInventory({
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
         // What the receipt is about, which its marker names after the receipt's word
-        // (margin-projection.js, `markerName`).
+        // (margin-rail.js, `markerName`).
         subject: labelWords(account),
         workflowFace: Object.freeze({
           ...KINDS[face.kind],

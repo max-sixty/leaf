@@ -264,9 +264,9 @@ export function createReactionController({
     return false;
   }
 
-  function lowerMarginSurface() {
+  function lowerMarginSurface(land                 = null) {
     // Release before removing the choices so the repaint sees the restored fold.
-    marginRaise.peek()?.();
+    marginRaise.peek()?.({ land });
     marginRaise.set(null);
     marginOffer?.unregister();
     marginOffer = null;
@@ -338,7 +338,10 @@ export function createReactionController({
   // go; one they covered then is no way back, and a later frame showing it again must not
   // pull the user onto it. `handBack` tries again a frame later only where the one it
   // chose is swapped by a repaint in that frame. A press armed from nowhere has only the
-  // bar's field.
+  // bar's field. A press armed from a margin entry the raise covered, an option among the
+  // cluster's that the reactions stood in place of, goes back to it as the margin draws
+  // it again, once the close has let the raise go (margin-projection.js,
+  // `openMarginEntryOptions`), while nothing since has put the user anywhere else.
   function closeReact(active                ) {
     const from = reactFrom();
     const bar = commentBox()?.bar;
@@ -347,6 +350,7 @@ export function createReactionController({
       Boolean(bar?.contains(from)) ||
       marginOffer?.contains(active) ||
       active === document.body;
+    const covered = owed && from?.matches(".lf-margin-entry") && !drawn(from);
     // Which candidates the user may go back to is read before the close, since it ends
     // the reading of where the press came from; which of them stand is read after it,
     // since the close itself may show one, as putting the bar back does its field.
@@ -357,10 +361,10 @@ export function createReactionController({
         openLayer(reactLayer, null);
         if (reactRaised) showFab(null);
         reactRaised = false;
-        lowerMarginSurface();
+        lowerMarginSurface(covered ? from : null);
         if (fabAnchorAt(readAtom)) showFab(fabAnchorAt(readAtom));
       },
-      owed && (() => handBack(...candidates.filter(drawn))),
+      owed && !covered && (() => handBack(...candidates.filter(drawn))),
     );
   }
 

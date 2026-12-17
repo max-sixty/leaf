@@ -554,12 +554,18 @@ READING = """async (anchors) => {
       .flatMap((other) => boxes(other, [other.getBoundingClientRect()]));
     return {for: anchor.section, parts: boxes(el, rects), blocks};
   });
-  // Each comment's row: the one among its target's that holds the comment's words.
+  // Each comment's row: its target's, one per passage, in the order the target's words
+  // run, its own row first, as the margin orders its rows.
   const rows = [...document.querySelectorAll('[data-lf-margin-for]')];
+  const runsAt = (anchor) => anchor.quote
+    ? document.getElementById(anchor.section).textContent.indexOf(anchor.quote)
+    : -1;
   const pins = anchors.map((anchor, index) => {
-    const row = rows.find((candidate) =>
-      candidate.dataset.lfMarginFor === anchor.section &&
-      candidate.lfEntry?.items.some((item) => item.text === anchor.says));
+    const ordered = anchors
+      .filter((other) => other.section === anchor.section)
+      .sort((a, b) => runsAt(a) - runsAt(b));
+    const row = rows.filter((candidate) => candidate.dataset.lfMarginFor === anchor.section)[
+      ordered.indexOf(anchor)];
     return {
       for: anchor.section,
       row: rows.indexOf(row),

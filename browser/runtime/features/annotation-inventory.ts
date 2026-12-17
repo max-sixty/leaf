@@ -186,12 +186,18 @@ type Collecting = {
   groups: Map<string | Element, Group>;
   kindOf: (target: Element) => string;
 };
+/** The first option a margin cluster's spill holds, which the Page Map opens on: a
+ *  contribution's entry by its key and owner, or a reading by its items' keys
+ *  (base/contribution-model.js, `contributionItemKey`). */
+export type SpilledOption =
+  | { readonly kind: "contribution"; readonly key: string; readonly owner: string }
+  | { readonly kind: "reading"; readonly items: readonly string[] };
 /** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
 export type PageMapCommands = {
   leavePageMap: () => unknown;
   openPageMap: (
     entry?: InventoryRow | null,
-    options?: { invoker?: Element | null; focusSpill?: boolean },
+    options?: { invoker?: Element | null; spilled?: SpilledOption | null },
   ) => unknown;
   pageMapDialogContains: (candidate: Element | null, node: Node | null) => boolean;
 };
@@ -778,7 +784,7 @@ export function createAnnotationInventory({
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
         // What the receipt is about, which its marker names after the receipt's word
-        // (margin-projection.js, `markerName`).
+        // (margin-rail.js, `markerName`).
         subject: labelWords(account),
         workflowFace: Object.freeze({
           ...KINDS[face.kind],

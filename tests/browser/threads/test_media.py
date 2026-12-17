@@ -42,7 +42,7 @@ from browser.threads import (
 )
 from leaf.log import event_log as events_model
 from leaf.serving import media as media_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -68,11 +68,11 @@ def test_a_draft_s_image_closes_back_to_the_draft(browser, serve, editor):
     write(box, "See the fault")
     paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
     thumbnail = page.get_by_role("button", name="View image", exact=True)
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
 
     for dismiss in (
         lambda: page.keyboard.press("Escape"),
-        lambda: viewer.get_by_role("button", name="Close image preview").click(),
+        lambda: viewer.get_by_role("button", name="Close image viewer").click(),
         lambda: page.mouse.click(8, 400),
     ):
         thumbnail.click()
@@ -98,7 +98,7 @@ def test_undo_takes_back_a_reply_s_picture_or_its_removal_and_keeps_its_words(
     page.keyboard.press("t")
     expect(page.locator(PANEL_THREAD)).to_be_visible()
     box = panel_field(page)
-    pictures = page.locator(".lf-fp-field .lf-composer-media img")
+    pictures = page.locator(".lf-fp-field .lf-compose-media img")
     write(box, "Explain this")
     paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
     expect(pictures).to_have_count(1)
@@ -132,7 +132,7 @@ def test_undo_of_a_reply_s_picture_keeps_one_another_tab_added(browser, serve):
     page.keyboard.press("t")
     expect(page.locator(PANEL_THREAD)).to_be_visible()
     box = panel_field(page)
-    pictures = page.locator(".lf-fp-field .lf-composer-media img")
+    pictures = page.locator(".lf-fp-field .lf-compose-media img")
     write(box, "Explain this")
     paste_image(box, (example_media() / "051bee487bfb5d13.png").read_bytes())
     expect(pictures).to_have_count(1)
@@ -172,7 +172,7 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
         context=context,
     )
     page.locator("#image").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-caption")).to_be_hidden()
     neighbours = viewer.locator(".lf-media-viewer-actions > *")
@@ -238,7 +238,7 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
         ),
         context=context,
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     shown = viewer.locator("img.pswp__img")
     place = viewer.locator(".lf-media-viewer-place")
     caption = viewer.locator(".lf-media-viewer-caption")
@@ -344,7 +344,7 @@ def test_a_step_to_a_captioned_image_clamps_in_the_top_bar_with_details_popover(
         ),
         context=browser.new_context(viewport={"width": 1280, "height": 800}),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     shown = viewer.locator("img.pswp__img")
     page.locator("#plain").click()
     expect(shown).to_have_attribute("alt", "Plain")
@@ -364,7 +364,7 @@ def test_a_step_to_a_captioned_image_clamps_in_the_top_bar_with_details_popover(
     rendered(page)
     head_after = viewer.locator(".lf-media-viewer-head").bounding_box()
     image = shown.bounding_box()
-    close_box = viewer.get_by_role("button", name="Close image preview").bounding_box()
+    close_box = viewer.get_by_role("button", name="Close image viewer").bounding_box()
     assert head_after["height"] == pytest.approx(head_before["height"], abs=1)
     assert head_after["width"] == pytest.approx(1280, abs=1)
     assert close_box["x"] + close_box["width"] <= 1280
@@ -427,7 +427,7 @@ def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
         ),
         context=browser.new_context(viewport={"width": 520, "height": 480}),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     place = viewer.locator(".lf-media-viewer-place")
     zoom = viewer.locator(".lf-media-viewer-zoom")
     page.locator("#drawn").click()
@@ -436,7 +436,7 @@ def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
     expect(zoom).to_have_text("Fit")
     viewer.get_by_role("button", name="Next image").click()
     stage = viewer.locator(".lf-media-viewer-stage")
-    expect(stage).to_contain_text("Image preview unavailable")
+    expect(stage).to_contain_text("Image viewer unavailable")
     expect(stage.get_by_role("link", name="Open original")).to_have_attribute(
         "href", re.compile(re.escape(f"/media/{name}") + "$")
     )
@@ -480,9 +480,9 @@ def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
     first = page.locator("#before")
     second = page.locator("#after")
     second_url = second.evaluate("link => link.href")
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     image = viewer.locator("img.pswp__img")
-    close = viewer.get_by_role("button", name="Close image preview")
+    close = viewer.get_by_role("button", name="Close image viewer")
     preparations_settled = (
         "document.querySelector('script[data-lf-entry]')"
         ".lfRenderingState().preparationsSettled"
@@ -510,7 +510,7 @@ def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
 
 
 def test_a_capture_in_a_table_is_named_by_its_heads(browser, serve):
-    """Image preview keeps a table of captures' labels, which name each axis once.
+    """Image viewer keeps a table of captures' labels, which name each axis once.
 
     Heads count where they stand: spanning heads name every capture under or beside
     them, outer first, a header row needs no <thead>, and a repeated one names once."""
@@ -537,7 +537,7 @@ def test_a_capture_in_a_table_is_named_by_its_heads(browser, serve):
             )
         ),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     for link, caption in (
         ("dark-before", "Dark · Before"),
         ("light-after", "Light · After"),
@@ -575,7 +575,7 @@ def test_details_callout_shows_metadata_and_dismisses_before_viewer(browser, ser
         ),
         context=browser.new_context(viewport={"width": 640, "height": 480}),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     page.locator("#tbl-img").click()
     expect(viewer.locator("img.pswp__img")).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-title")).to_have_text("Prototype B")
@@ -664,7 +664,7 @@ def test_a_capture_in_a_reply_s_table_is_named_by_its_column_head(browser, serve
     page.keyboard.press("t")
     thread = page.locator(PANEL_THREAD)
     expect(thread).to_be_visible()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     for index, caption in enumerate(("Light", "Dark")):
         thread.locator('a[href="/media/051bee487bfb5d13.png"]').nth(index).click()
         expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(caption)
@@ -682,8 +682,10 @@ DIAGRAM_SVG = (
 DIAGRAM = media_model.media_name(DIAGRAM_SVG, ".svg")
 
 
-def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, serve):
-    """The compact composer reads the complete draft hidden behind its text box.
+def test_an_image_only_anchored_comment_box_names_and_lays_out_the_draft_it_keeps(
+    browser, serve
+):
+    """The compact anchored comment box reads the complete draft hidden behind its text box.
 
     Several images make its shelf overflow, proving the anchored box gets the same
     horizontal thumbnail projection as the larger thread text boxes. The shelf hangs
@@ -695,11 +697,11 @@ def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, s
     page = open_page(browser, serve(LONG_PAGE))
     resized(page, width, 844)
     page.locator("#p1").click(click_count=3)
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_visible()
     field.click()
     rendered(page)
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     before = (bar.bounding_box(), field.bounding_box())
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
 
@@ -709,12 +711,12 @@ def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, s
     paste_image(field, pixels, count=pasted)
 
     expect(field).to_have_js_property("value", "")
-    shelf = page.locator(".lf-fab-bar .lf-composer-media")
+    shelf = page.locator(".lf-anchored-comment-box .lf-compose-media")
     expect(shelf.locator("img")).to_have_count(pasted)
     rendered(page)
     assert (bar.bounding_box(), field.bounding_box()) == before
     field_box = before[1]
-    for picture in shelf.locator(".lf-composer-media-open").all():
+    for picture in shelf.locator(".lf-compose-media-open").all():
         assert picture.bounding_box()["y"] >= field_box["y"] + field_box["height"]
     assert field_box["x"] + field_box["width"] <= width
     layout = shelf.evaluate(
@@ -728,22 +730,22 @@ def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, s
     shelf.get_by_role("button", name=f"Remove image, 2 of {pasted}").click()
     rendered(page)
     expect(shelf).to_be_visible()
-    expect(shelf.locator(":scope > .lf-composer-media-item")).to_have_count(kept)
+    expect(shelf.locator(":scope > .lf-compose-media-item")).to_have_count(kept)
     expect(field).to_be_focused()
     expect(shelf.locator("img")).to_have_count(kept)
-    assert shelf.locator(".lf-composer-media-remove").evaluate_all(
+    assert shelf.locator(".lf-compose-media-remove").evaluate_all(
         "buttons => buttons.map(button => button.getAttribute('aria-label'))"
     ) == [f"Remove image, {n} of {kept}" for n in range(1, kept + 1)]
-    assert shelf.locator(".lf-composer-media-open").evaluate_all(
+    assert shelf.locator(".lf-compose-media-open").evaluate_all(
         "buttons => buttons.map(button => button.getAttribute('aria-label'))"
     ) == [f"View image, {n} of {kept}" for n in range(1, kept + 1)]
     page.keyboard.press("Escape")
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     page.locator("#p1").click(click_count=3)
     expect(field).to_be_visible()
     field.click()
     expect(shelf.locator("img")).to_have_count(kept)
-    assert shelf.locator(".lf-composer-media-remove").evaluate_all(
+    assert shelf.locator(".lf-compose-media-remove").evaluate_all(
         "buttons => buttons.map(button => button.getAttribute('aria-label'))"
     ) == [f"Remove image, {n} of {kept}" for n in range(1, kept + 1)]
     with sending(page, "the retained image draft"):
@@ -760,7 +762,7 @@ def test_an_image_only_composer_names_and_lays_out_the_draft_it_keeps(browser, s
     assert (
         sent["text"].splitlines() == "\n\n".join([image_markdown] * kept).splitlines()
     )
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
 @pytest.mark.parametrize(
@@ -799,23 +801,25 @@ def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
     # Under a finger the panel's field offers the selected words, and a press there
     # opens the comment box on them.
     page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click()
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.click()
     paste_image(field, picture())
     remove = page.get_by_role("button", name="Remove image", exact=True)
     expect(remove).to_be_visible()
     rendered(page)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute(
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "data-lf-placement", re.compile(f"^{placement}")
     )
-    box = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
+    box = page.locator(".lf-anchored-comment-box .lf-compose-field").bounding_box()
     mark = remove.bounding_box()
     x = mark["x"] + mark["width"] / 2
     y = box["y"] + box["height"] - 3 if placement == "bottom" else box["y"] + 3
     assert box["x"] < x < box["x"] + box["width"], (box, mark)
     page.touchscreen.tap(x, y)
     rendered(page)
-    expect(page.locator(".lf-fab-bar .lf-composer-media img")).to_have_count(1)
+    expect(
+        page.locator(".lf-anchored-comment-box .lf-compose-media img")
+    ).to_have_count(1)
     expect(field).to_be_focused()
 
 
@@ -836,20 +840,20 @@ def test_a_box_held_at_the_window_s_top_hangs_its_pictures_inside_the_window(
         draw_over(page, sketch)
     else:
         sketch.click(modifiers=["Alt"], position={"x": 200, "y": 100})
-        field = page.locator(".lf-fab-input")
+        field = page.locator(".lf-response-control")
         field.click()
         paste_image(field, solid_png(240, 160, (64, 64, 64)))
     assert page.evaluate("scrollY") == 0
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_have_attribute("data-lf-placement", "top-start")
-    shelf = bar.locator(".lf-composer-media")
+    shelf = bar.locator(".lf-compose-media")
     controls = shelf.get_by_role("button")
     expect(controls).to_have_count(3 if picture == "drawn" else 2)
     for control in controls.all():
         expect(control).to_be_in_viewport(ratio=1)
     field_box = bar.locator(".lf-compose-field").bounding_box()
     assert (
-        shelf.locator(".lf-composer-media-open").bounding_box()["y"]
+        shelf.locator(".lf-compose-media-open").bounding_box()["y"]
         >= field_box["y"] + field_box["height"]
     )
     shelf.get_by_role("button", name=re.compile("^Remove")).click()
@@ -886,7 +890,7 @@ def test_capture_leaves_selected_content_visible_through_the_drag(browser, serve
     page.keyboard.press("Escape")
     page.mouse.up()
     expect(surface).to_be_hidden()
-    expect(page.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(page.locator(".lf-compose-media-item")).to_have_count(0)
 
 
 def test_the_keyboard_moves_resizes_and_attaches_the_area(browser, serve):
@@ -913,7 +917,7 @@ def test_the_keyboard_moves_resizes_and_attaches_the_area(browser, serve):
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.keyboard.press("Enter")
     expect(surface).to_be_hidden()
-    attachment = page.locator(".lf-composer-media-item img")
+    attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
     image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
     assert image.size == (round(moved["width"] * 2), round(moved["height"] * 2))
@@ -953,15 +957,15 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
 
     drag()
     expect(surface.locator(".lf-region-status")).to_have_text(
-        "Could not capture — the renderer failed"
+        "Not captured — the renderer failed"
     )
     expect(surface).to_be_visible()
     expect(surface).not_to_have_attribute("aria-busy", "true")
-    expect(page.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(page.locator(".lf-compose-media-item")).to_have_count(0)
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         drag()
     expect(surface).to_be_hidden()
-    attachment = page.locator(".lf-composer-media-item img")
+    attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
     image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
     assert image.size == (400, 240)
@@ -978,7 +982,7 @@ def test_capture_s_keys_claim_the_page_until_escape_puts_it_away(
     page = capture_page(request.getfixturevalue(engine), serve)
     page.keyboard.press("?")
     page.locator(
-        '.lf-command-reference [role=option][data-lf-command="capture.region.open"]'
+        '.lf-command-reference [role=option][data-lf-command="capture.area.open"]'
     ).click()
     surface = page.get_by_role("region", name="Capture area", exact=True)
     expect(surface).to_be_visible()
@@ -1033,7 +1037,7 @@ def test_capture_replaces_draw_mode_and_owns_page_input(browser, serve):
         expect(selection).to_be_hidden()
         expect(control).not_to_be_checked()
         expect(page.locator(".lf-drawing-mark")).to_have_count(0)
-        expect(page.locator(".lf-fab-input")).to_be_hidden()
+        expect(page.locator(".lf-response-control")).to_be_hidden()
         page.mouse.move(left, top)
         page.mouse.down()
         page.mouse.move(left + 180, top + 100, steps=5)
@@ -1045,7 +1049,7 @@ def test_capture_replaces_draw_mode_and_owns_page_input(browser, serve):
                 lambda response: response.url.endswith("/api/media")
             ):
                 page.mouse.up()
-            expect(page.locator(".lf-composer-media-item img")).to_be_visible()
+            expect(page.locator(".lf-compose-media-item img")).to_be_visible()
         else:
             # Leaving mid-drag attaches nothing, and the drag still owns its release.
             page.keyboard.press("Escape")
@@ -1071,15 +1075,15 @@ def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):
     target.scroll_into_view_if_needed()
     target.click(click_count=3)
     page.keyboard.press("c")
-    box = page.locator(".lf-fab-input")
+    box = page.locator(".lf-response-control")
     write(box, "Words a refusal handed back.")
     page.evaluate(
         """async () => (await window.__lfCheckApi()).raiseError(
-          "Couldn't take this — refused before append",
-          { subject: document.querySelector('.lf-fab-input')
+          "Not taken — refused before append",
+          { subject: document.querySelector('.lf-response-control')
               .closest('[data-lf-draft]').dataset.lfDraft })"""
     )
-    cover = page.locator(".lf-fab-bar .lf-compose-error")
+    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_be_visible()
     page.keyboard.press("Escape")
     expect(box).to_be_hidden()
@@ -1092,12 +1096,12 @@ def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    expect(page.locator(".lf-composer-media-item img")).to_be_visible()
+    expect(page.locator(".lf-compose-media-item img")).to_be_visible()
     expect(cover).to_be_hidden()
 
 
 @pytest.mark.parametrize("change", ["resize", "revision"])
-def test_a_region_capture_anchors_the_page_as_it_stands_at_confirmation(
+def test_capture_area_anchors_the_page_as_it_stands_at_confirmation(
     browser, serve, change
 ):
     """An open selector must keep following the current target inventory and geometry."""
@@ -1139,14 +1143,14 @@ def test_a_region_capture_anchors_the_page_as_it_stands_at_confirmation(
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    expect(page.locator(".lf-composer-media-item img")).to_be_visible()
-    field = page.locator(".lf-fab-bar leaf-text")
+    expect(page.locator(".lf-compose-media-item img")).to_be_visible()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
     expect(field).to_be_focused()
     with sending(page, "the capture of the current page target"):
         field.press("ControlOrMeta+Enter")
     comment = events_model.read_events(serve.page_dir)[-1]
     assert comment["kind"] == "comment"
-    assert comment["anchor"]["section"] == expected
+    assert comment["anchor"]["element"] == expected
 
 
 def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
@@ -1175,8 +1179,8 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    field = page.locator(".lf-fab-input")
-    expect(page.locator(".lf-composer-media-item img")).to_be_visible()
+    field = page.locator(".lf-response-control")
+    expect(page.locator(".lf-compose-media-item img")).to_be_visible()
     with sending(page, "the capture of the middle repeated control"):
         field.press("ControlOrMeta+Enter")
     comment = next(
@@ -1185,8 +1189,8 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
         if e["kind"] == "comment"
     )
     anchor = comment["anchor"]
-    assert anchor["section"] == "rows"
-    assert anchor["part"] == "Delete row"
+    assert anchor["element"] == "rows"
+    assert anchor["name"] == "Delete row"
     assert anchor["quote"] == "Remove"
     assert "web" in anchor.get("prefix", "") + anchor.get("suffix", "")
 
@@ -1211,7 +1215,7 @@ def test_the_viewer_s_keys_stand_at_its_own_scope(request, serve, engine):
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
         ),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     first = page.locator("#first")
     first.focus()
     page.keyboard.press("Enter")
@@ -1277,7 +1281,7 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
         ),
     )
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     hero = page.get_by_role("img", name="System layout")
     expect(hero).to_have_attribute("id", "hero")
     expect(hero).to_have_attribute("tabindex", "0")
@@ -1380,7 +1384,7 @@ def test_going_back_under_the_viewer_lands_where_going_back_does(
         media={f"media/{DIAGRAM}": DIAGRAM_SVG},
     )
     page = open_page(request.getfixturevalue(engine), url)
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     link = page.locator("#diagram a")
 
     def back(viewing):

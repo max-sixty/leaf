@@ -32,7 +32,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.serving.served_state import context as served_context
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -51,7 +51,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     Rails and pins keep that priority in both color schemes, including a target
     whose authored obligation has been handed to the agent by its comment.
     """
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"section": target}}
+    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": target}}
     page = open_page(
         browser,
         live_url(serve(OBLIGATION_PAGE, events=[comment])),
@@ -76,7 +76,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
             "revision": 1,
             "text": "Two of them can share a visit; the third cannot. Which two share it?",
             "obligation": True,
-            "anchor": {"section": target},
+            "anchor": {"element": target},
         },
     )
     told(page)
@@ -261,7 +261,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     logged_action = next(
         event
         for event in reversed(events_model.read_events(page_dir))
-        if event.get("widget") == "jobs" and event.get("action") == "choose"
+        if event.get("widget") == "jobs" and event.get("verb") == "choose"
     )
     marker.evaluate("node => { node.dataset.identityProbe = 'kept' }")
 

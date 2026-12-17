@@ -15,7 +15,7 @@ from leaf.agents.delivery import (
     receive_batch,
     record_pickup,
 )
-from leaf.agents.thread import post_response
+from leaf.agents.thread import post_answer
 from leaf.records.event_contracts import append_admitted
 from leaf.records.transaction import PageTransaction, unacknowledged
 from leaf.serving import event_endpoint
@@ -32,7 +32,7 @@ def answer(directory: str, event_id: str, text: str) -> None:
         event = next(e for e in transaction.events if e["id"] == event_id)
         batch = batch_data(page, transaction, [event])
     payload = freeze_delivery([batch])
-    post_response(payload["batches"][0]["events"][0]["answer"]["ref"], text)
+    post_answer(payload["batches"][0]["events"][0]["answer"]["ref"], text)
 
 
 def history(directory: str, fixture: str) -> None:
@@ -63,7 +63,7 @@ def history(directory: str, fixture: str) -> None:
                 },
             )
         append_admitted(
-            page, {"kind": "resolve", "author": "user", "parent": first["id"]}
+            page, {"kind": "resolve", "author": "user", "thread": first["id"]}
         )
         batch = batch_data(page_dir, page, unacknowledged(page.events, page.cursor))
         claim = page.active_claim

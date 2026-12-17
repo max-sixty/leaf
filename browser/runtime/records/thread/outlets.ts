@@ -17,9 +17,9 @@
 
    A thread is seated where an outlet offers its target and placement finds that target
    exactly: the widget itself, for a thread anchored to the widget's element and nothing
-   inside it (state/thread/model.js, `seatOf`), or a datum the widget projects. A quote or
+   inside it (state/thread/model.js, `outletOf`), or a datum the widget projects. A quote or
    visual part of a widget stays the margin's. The comment box being written on such a
-   target stands in the same outlet (`composerOutlet`).
+   target stands in the same outlet (`anchoredCommentBoxOutlet`).
 
    Only a widget of the page offers outlets: an anchor names its section by an id of the
    page, so a widget in an agent's message has no place of its own for one to name. A
@@ -39,7 +39,7 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
-import { seatOf, seatRoot } from "../../state/thread/model.js";
+import { outletOf, threadOutlet } from "../../state/thread/model.js";
 import { placedThread, pendingPlacement } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -204,7 +204,7 @@ export const OutletReport = Html.component({
 
 // Whether placement finds `anchor`'s target exactly, on its widget or a datum the widget
 // projects, the targets a widget's outlet is offered (the header). `seat` is the widget
-// whose seat the message stands in (`seatOf`, `seatRoot`), null for a comment about a
+// whose seat the message stands in (`outletOf`, `threadOutlet`), null for a comment about a
 // thread, which no widget seats.
 function seatable(
   anchor: Anchor,
@@ -216,17 +216,17 @@ function seatable(
 ) {
   if (placement?.status !== "exact") return false;
   if (anchor.datum) return placement.datumElement instanceof Element;
-  return seat === anchor.section && placement.kind === "element";
+  return seat === anchor.element && placement.kind === "element";
 }
 
 /** The outlet that draws `thread`, read through `get`: the offer for its target, where
  *  placement finds that target exactly. */
 export function seatedIn(get: AtomRead, thread: ThreadRecord): SeatOffer | null {
   const anchor = thread.anchor;
-  const widget = anchor?.section;
+  const widget = anchor?.element;
   if (!anchor || !widget || offlineInteractive) return null;
   const offer = outletsOf(get, widget).get(anchor.datum ?? null);
-  return offer && seatable(anchor, placedThread(get, thread.id), seatRoot(thread))
+  return offer && seatable(anchor, placedThread(get, thread.id), threadOutlet(thread))
     ? offer
     : null;
 }
@@ -249,15 +249,15 @@ export const seatedThreadsAtom = Atom.make((get) => {
 
 /** The outlet the comment box being written on `composing` stands in, read through
  *  `get`: the offer for its target, where placement finds it exactly. */
-export function composerOutlet(
+export function anchoredCommentBoxOutlet(
   get: AtomRead,
   composing: { anchor: Anchor; about: string | null } | null,
 ): SeatOffer | null {
   const anchor = composing?.anchor;
-  const widget = anchor?.section;
+  const widget = anchor?.element;
   if (!anchor || !widget || offlineInteractive) return null;
   const offer = outletsOf(get, widget).get(anchor.datum ?? null);
-  return offer && seatable(anchor, pendingPlacement(get), seatOf(composing))
+  return offer && seatable(anchor, pendingPlacement(get), outletOf(composing))
     ? offer
     : null;
 }

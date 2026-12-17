@@ -39,7 +39,7 @@ from browser.drafts import (
 )
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -140,7 +140,7 @@ def test_foreign_edits_replay_in_order_under_a_live_draft(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "widget": "draft-ops",
-                "action": "edit",
+                "verb": "edit",
                 "detail": {"value": text},
                 "answered": True,
             },
@@ -152,7 +152,7 @@ def test_foreign_edits_replay_in_order_under_a_live_draft(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-x", "value": "col-done", "rank": "0i"},
         },
     )
@@ -173,9 +173,12 @@ def test_an_untouched_and_an_emptied_reply_follow_live_revisions(browser, serve)
     page = open_page(browser, live_url(serve(NOTED_PAGE)))
     resized(page, 1440, 900)
     select_words(page, "#p1")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Follow this discussion.")
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Follow this discussion.",
+    )
     # The comment's own send in the wire before the log names it. Without that the read
     # below answers with the note the page opened on, and the reply this test is about is
     # looked for under an id no thread wears.
@@ -225,7 +228,7 @@ def editing_read(editor):
     "kind",
     [
         "authored",
-        "composer",
+        "anchored-comment-box",
         # The margin card's reply; the panel's open thread holds the same reply editor.
         "reply",
         # The comment box where a widget seats it, in an outlet of its own.
@@ -253,7 +256,7 @@ def test_executable_revision_preserves_each_editor_identity(browser, serve, kind
     else:
         page.locator("#passage").click(click_count=3)
         page.keyboard.press("c")
-        editor = page.locator(".lf-composer leaf-text")
+        editor = page.locator(".lf-anchored-comment-box-draft leaf-text")
         expect(editor).to_be_focused()
         if kind == "reply":
             write(editor, "A canonical root comment.")
@@ -427,7 +430,7 @@ def test_executable_revision_preserves_non_editor_thread_current_location(
     )
     assert captured is None
     replace_editing_document(page, serve)
-    expect(page.locator(".lf-composer leaf-text")).not_to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).not_to_be_visible()
     assert (
         page.evaluate("async()=> (await window.__lfCheckApi()).captureDraftEditing()")
         is None
@@ -445,7 +448,7 @@ def test_executable_revision_keeps_the_user_on_the_message_they_were_on(
     root = panel_comment(
         serve.page_dir,
         "What does this passage hold?",
-        {"section": "passage", "quote": "A stable passage"}
+        {"element": "passage", "quote": "A stable passage"}
         if reader == "card"
         else None,
     )
@@ -480,15 +483,15 @@ def test_executable_revision_leaves_a_put_away_comment_shut(serve, browser):
     )
     page.locator("#passage").click(click_count=3)
     page.keyboard.press("c")
-    composer = page.locator(".lf-composer leaf-text")
-    write(composer, "Words put away for later.")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    write(anchored_comment_box, "Words put away for later.")
     page.keyboard.press("Escape")
-    if composer.is_visible():
+    if anchored_comment_box.is_visible():
         page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     page.evaluate("document.activeElement?.blur?.(); getSelection().removeAllRanges()")
     replace_editing_document(page, serve)
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -525,7 +528,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     editor.evaluate("el=>el.setSelectionRange(5,12,'backward')")
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     expect(editor).to_be_focused()
@@ -647,7 +650,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
                 "author": "agent",
                 "revision": 2,
                 "text": "This fact joins the first installed publication.",
-                "anchor": {"section": "passage"},
+                "anchor": {"element": "passage"},
             },
         )
         answer = first.fetch()
@@ -747,7 +750,7 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
                 "author": "user",
                 "revision": 1,
                 "widget": "mutable",
-                "action": "edit",
+                "verb": "edit",
                 "detail": {"value": value},
                 "answered": bool(value),
             },
@@ -763,7 +766,7 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
     y = bounds["top"] + bounds["height"] / 2
     select(page, (bounds["left"] + 1, y), (bounds["right"] - 1, y))
     page.keyboard.press("c")
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     words = "Keep this unfinished observation."
     write(editor, words)
     editor.press("Home")
@@ -772,7 +775,9 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
     rendered(page)
     if change == "dragged-revision":
         before_drag = editor.bounding_box()
-        grip = page.locator(".lf-fab-bar > .lf-surface-grip").bounding_box()
+        grip = page.locator(
+            ".lf-anchored-comment-box > .lf-surface-grip"
+        ).bounding_box()
         x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
         page.mouse.move(x, y)
         page.mouse.down()
@@ -780,7 +785,7 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
         page.mouse.up()
         page.wait_for_function(
             """before => {
-              const box = document.querySelector('.lf-fab-input').getBoundingClientRect();
+              const box = document.querySelector('.lf-response-control').getBoundingClientRect();
               return Math.abs(box.x - before.x + 60) < 1 &&
                      Math.abs(box.y - before.y - 80) < 1;
             }""",
@@ -860,7 +865,7 @@ def test_revisiting_a_passage_recaptures_its_revision_without_losing_words(
     select_words(page, "#passage")
     page.keyboard.press("c")
     words = "An observation captured on the first revision."
-    write(page.locator(".lf-fab-input"), words)
+    write(page.locator(".lf-response-control"), words)
     select_words(page, "#subject")
     rendered(page)
     _publish(
@@ -876,7 +881,7 @@ def test_revisiting_a_passage_recaptures_its_revision_without_losing_words(
     wait_for_revision(page, 2)
     select_words(page, "#passage")
     page.keyboard.press("c")
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_have_js_property("value", words)
     editor.press("ControlOrMeta+Enter")
     round_trip(page)
@@ -889,7 +894,7 @@ def test_revisiting_a_passage_recaptures_its_revision_without_losing_words(
     assert sent[0]["revision"] == 2
 
 
-def test_a_shared_composer_sends_the_revision_its_draft_last_aimed_at(
+def test_a_shared_anchored_comment_box_sends_the_revision_its_draft_last_aimed_at(
     browser, serve, one_user
 ):
     source = editing_revision_source("shared")
@@ -897,7 +902,7 @@ def test_a_shared_composer_sends_the_revision_its_draft_last_aimed_at(
     first = open_page(browser, url, context=one_user)
     choose_comment_target(first, "#passage")
     first.keyboard.press("c")
-    editor = first.locator(".lf-fab-input")
+    editor = first.locator(".lf-response-control")
     write(editor, "First words.")
     _publish(
         serve.page_dir,
@@ -911,7 +916,7 @@ def test_a_shared_composer_sends_the_revision_its_draft_last_aimed_at(
     choose_comment_target(second, "#passage")
     second.keyboard.press("c")
     words = "Both views now hold this revision's draft."
-    write(second.locator(".lf-fab-input"), words)
+    write(second.locator(".lf-response-control"), words)
     expect(editor).to_have_js_property("value", words)
     second.keyboard.press("Escape")
     editor.press("ControlOrMeta+Enter")

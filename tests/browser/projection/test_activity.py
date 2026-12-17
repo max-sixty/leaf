@@ -14,7 +14,7 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -113,7 +113,7 @@ def test_activity_prints_complete_history_even_when_closed_or_held(browser, serv
 
     control.click()
     resolution = append_command(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": comment["id"]}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": comment["id"]}
     )
     told(page)
     control.click()
@@ -127,7 +127,7 @@ def test_activity_prints_complete_history_even_when_closed_or_held(browser, serv
     expect(control).to_have_text("Activity changed")
     page.emulate_media(media="print")
     expect(page.locator("#feed .lf-activity-row").first).to_have_attribute(
-        "data-lf-undone", ""
+        "data-lf-withdrawn", ""
     )
     page.emulate_media(media="screen")
     expect(control).to_have_text("Activity changed")
@@ -158,7 +158,7 @@ def test_activity_holds_what_arrived_while_away_against_the_rows_its_tab_kept(
             "revision": 1,
             "kind": "comment",
             "author": "user",
-            "anchor": {"section": "policy"},
+            "anchor": {"element": "policy"},
             "text": "First incoming update",
         },
     )

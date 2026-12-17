@@ -23,7 +23,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -486,7 +486,7 @@ def test_an_option_added_in_another_window_reads_in_the_recap_from_its_first_dra
     with sending(answering, "the added option"):
         field.press("Enter")
     assert [
-        event["action"]
+        event["verb"]
         for event in events_model.read_events(serve.page_dir)
         if event.get("widget") == "store-choice"
     ] == ["add", "choose"]
@@ -575,7 +575,7 @@ def test_an_answer_saves_the_open_draft_before_the_card_moves_on(browser, serve)
     edits = [
         event["detail"]["value"]
         for event in events_model.read_events(serve.page_dir)
-        if event.get("action") == "edit"
+        if event.get("verb") == "edit"
     ]
     assert edits == ["Thanks for the report. Sorry for the wait."], edits
 
@@ -1349,9 +1349,9 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     page.emulate_media(reduced_motion="no-preference")
     page.keyboard.press("m")
     expect(page.locator("#store-ask")).to_be_focused()
-    page.wait_for_selector(".lf-fab-bar[data-lf-placement]")
+    page.wait_for_selector(".lf-anchored-comment-box[data-lf-placement]")
     before = page.evaluate("""() => ({
-      fabX: Math.round(document.querySelector(".lf-fab-bar").getBoundingClientRect().left),
+      boxX: Math.round(document.querySelector(".lf-anchored-comment-box").getBoundingClientRect().left),
     })""")
     page.evaluate(HOLD_DECK_TRANSITIONS)
     page.keyboard.press("ArrowRight")
@@ -1365,12 +1365,12 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     # the first seat already names.
     page.wait_for_function(
         """(x) => {
-      const fab = document.querySelector(".lf-fab-bar");
+      const box = document.querySelector(".lf-anchored-comment-box");
       const betaAnchor = getComputedStyle(document.querySelector("#beta-ask")).anchorName;
       return betaAnchor && betaAnchor !== "none"
-        && getComputedStyle(fab).positionAnchor === betaAnchor
-        && !fab.hasAttribute("data-lf-withheld")
-        && Math.abs(Math.round(fab.getBoundingClientRect().left) - x) <= 1;
+        && getComputedStyle(box).positionAnchor === betaAnchor
+        && !box.hasAttribute("data-lf-withheld")
+        && Math.abs(Math.round(box.getBoundingClientRect().left) - x) <= 1;
     }""",
-        arg=before["fabX"],
+        arg=before["boxX"],
     )

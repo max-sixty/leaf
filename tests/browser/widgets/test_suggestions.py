@@ -136,7 +136,7 @@ def test_suggestion_controls_stay_out_of_the_column(browser, serve):
     expect(in_card_row).to_have_attribute("data-lf-place", "pin")
     stands_by = """(row, words) => {
       const edges = ({left, top, right, bottom}) => ({left, top, right, bottom});
-      const change = row.lfTarget;
+      const change = document.getElementById(row.dataset.lfMarginFor);
       const entries = [...row.querySelectorAll('.lf-margin-entry')]
         .filter((entry) => entry.checkVisibility())
         .map((entry) => edges(entry.getBoundingClientRect()));
@@ -238,7 +238,7 @@ def test_a_moved_change_takes_its_controls_with_it(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "feeders",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-heater", "value": "col-done", "rank": "0i"},
         },
     )
@@ -451,7 +451,7 @@ def test_accepting_a_suggestion_settles_it_and_reaches_claude(browser, serve):
     logged = [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
-    assert [(e["widget"], e["action"], e["author"]) for e in logged] == [
+    assert [(e["widget"], e["verb"], e["author"]) for e in logged] == [
         ("sug-refill", "decide", "user")
     ]
 
@@ -541,14 +541,14 @@ def test_a_settled_boxless_suggestion_keeps_its_own_margin_identity(browser, ser
     )
     page = open_page(browser, serve(styled))
     item = page.locator("[data-lf-margin-for='sug']")
-    assert item.evaluate("row => row.lfTarget.id") == "sug"
+    assert item.evaluate("row => row.dataset.lfMarginFor") == "sug"
 
     item.locator("[data-lf-margin-entry-key=accept]").click()
     expect(
         item.get_by_role("button", name=re.compile(r"^Undo accepting"))
     ).to_be_visible()
     expect(item.locator(".lf-margin-receipt")).to_have_count(0)
-    assert item.evaluate("row => row.lfTarget.id") == "sug"
+    assert item.evaluate("row => row.dataset.lfMarginFor") == "sug"
 
 
 def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
@@ -598,9 +598,7 @@ def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
     ]
     expect(page.locator("#sug")).to_have_attribute("data-lf-state", "reject")
     expect(row.locator(".lf-margin-receipt")).to_have_count(0)
-    expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("Couldn't undo")
-    )
+    expect(panel_field(page)).to_have_attribute("placeholder", re.compile("Not undone"))
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
     with sending(page, "the repeated withdrawal"):
@@ -869,7 +867,7 @@ def test_a_decided_change_folds_away_rather_than_vanishing(engine, request, serv
                 "author": "user",
                 "revision": 1,
                 "widget": "sug",
-                "action": "decide",
+                "verb": "decide",
                 "detail": {"outcome": "reject"},
                 "answered": True,
             },
@@ -968,7 +966,7 @@ def test_accept_all_decides_every_pending_suggestion(browser, serve):
     logged = [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
-    assert [(e["widget"], e["detail"].get("outcome", e["action"])) for e in logged] == [
+    assert [(e["widget"], e["detail"].get("outcome", e["verb"])) for e in logged] == [
         ("sug-refill", "accept"),
         ("sug-thistle", "accept"),
         ("sug-in-card", "accept"),
@@ -1007,7 +1005,7 @@ def test_a_refused_decision_returns_to_pending(held_events, serve):
     # And the page's own count is derived from that, so it comes back too.
     expect_accept_all(page, 3)
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("Couldn't save the update")
+        "placeholder", re.compile("Update not saved")
     )
     assert actions(serve.page_dir) == []
 
@@ -1016,7 +1014,7 @@ def test_a_refused_decision_returns_to_pending(held_events, serve):
     round_trip(page)
     logged = actions(serve.page_dir)
     assert [
-        (event["widget"], event["detail"].get("outcome", event["action"]))
+        (event["widget"], event["detail"].get("outcome", event["verb"]))
         for event in logged
     ] == [("sug-refill", "accept")]
     undo(page)
@@ -1066,7 +1064,7 @@ def test_an_ambiguous_decision_stays_one_gesture_while_retrying(browser, serve):
     assert len(requests) == 2
     assert len({request["attempt"] for request in requests}) == 1
     assert [
-        (event["widget"], event["detail"].get("outcome", event["action"]))
+        (event["widget"], event["detail"].get("outcome", event["verb"]))
         for event in actions(serve.page_dir)
     ] == [("sug-refill", "accept")]
 
@@ -1106,7 +1104,7 @@ def test_an_optimistic_decision_stays_plain_while_delivery_waits(held_events, se
     expect(page.locator("#sug-refill[data-lf-state='accept']")).to_have_count(1)
     expect(page.locator("#sug-refill")).not_to_have_attribute("aria-busy", "true")
     assert [
-        (e["widget"], e["detail"].get("outcome", e["action"]))
+        (e["widget"], e["detail"].get("outcome", e["verb"]))
         for e in events_model.read_events(serve.page_dir)
         if e["kind"] == "action"
     ] == [("sug-refill", "accept")]

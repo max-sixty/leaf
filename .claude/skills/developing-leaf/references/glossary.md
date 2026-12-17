@@ -18,7 +18,13 @@ rule of the concept it names. Qualify a noun another web or Leaf concept also us
 
 A rename starts from the concept's row. Change the row first, then the name in every
 layer the row lists, and then search prose, CLI help and visible copy for the row's
-retired words, which a rename of identifiers leaves behind.
+retired words, which a rename of identifiers leaves behind. The rename and the search
+both cover the hand-written JavaScript in examples, page widgets, tests and dev tools:
+`rg --hidden` already skips the generated `.js` that `.rgignore` lists, so add no `.js`
+exclusion of your own. Python files hold JavaScript too, in the scripts they pass to
+`evaluate`, so search them for a renamed field's JavaScript forms (`.name`, `name:`) as
+well as its Python ones (`["name"]`): a stale read there returns `undefined` and fails
+far from the line, if at all.
 
 The register's tables give each concept's **Identity** and its name in each layer:
 
@@ -98,11 +104,9 @@ or **reply** rather than *response*; On *agent* lists an owed reply as **Reply**
 owed page action as **Answer**. Undo keeps its name regardless of which widget action it
 takes back.
 
-**All pages**, a view of the floating panel opened from Navigate in the leaf's menu,
-lists live pages on this machine. **Not on this page right now** means no agent session
-holds the page, in the panel's status and on All pages' rows. **Page closed — the agent
-left** means an unheld local page's server is no longer reachable, in the panel's
-status.
+**Not on this page right now** means no agent session holds the page, in the panel's
+status. **Page closed — the agent left** means an unheld local page's server is no
+longer reachable, in the panel's status.
 
 ## Owed work
 
@@ -183,7 +187,7 @@ text into an agent's context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Agent session** | One harness session of the agent, the identity behind its events and claims | `session`, `agent` | `claim_session`, `session_name`, `session_alive` | | **Agent session** | |
-| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.sessions` | `page interactions --tab` | **this tab** | *user session*, *browser session*, *session*, *--session* |
+| **Browser tab** | One browser tab's temporary interaction with a page: its focus, scroll, selection and throwaway exploration | | `user_views.tabs`, each view's `tab` | `page observations --tab`, each row's `tab` | **this tab** | *user session*, *browser session*, *diagnostic session*, *view session*, *session*, *--session* |
 | **Claim** | A session's record that it holds a page | | `claim_session` | `page claim`, `page release`, `page close` | | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | | | `page list` | | *own* |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | | `activity.presence` | | **Away**, **Not on this page right now** | |
@@ -203,12 +207,12 @@ text into an agent's context.
 | **Comment** | The message that opens a thread, from either side | `comment` | the first of `msgs` | `thread create` | **Comment…** | |
 | **Reply** | A later message in a thread, from either side, answering or not | `reply` | | `thread reply` | **Reply**, **Reply…** | |
 | **Reaction** | A comment or reply whose content is one emoji | `emoji` | `emoji` | `--emoji` | **Add reaction**, **Other responses** | *response* |
-| **Anchor** | Where a thread stands on the page | `anchor` | `Thread.anchor` | `--quote`, `--section`, `--part` | **§ …** | *section*, for the element it names |
+| **Anchor** | Where a thread stands on the page | `anchor`, `anchor.element` | `Thread.anchor` | `--quote`, `--element`, `--part` | **§ …** | *section* and `--section`, for the element it names |
 | **Passage** | The text a comment points at, a list of `{node, start, end}` segments (`src/leaf/validation.md`) | `quote`, `prefix`, `suffix` | | `--quote` | | |
-| **Visual part** | A declared part of a picture that a comment can point at | `anchor.visual` | `parts` | `--part` | | *visual*, for the part |
+| **Visual part** | A declared part of a picture that a comment can point at | `anchor.part` | `parts` | `--part` | | *visual*, for the part |
 | **Resolution** | The closing in force on a thread: a `resolve` by either side, or a widget action whose answer names the thread | `resolve`; an `action`'s `meaning.answer` | `Thread.resolved` | `thread resolve`, `--resolve` | **Resolve**, **Resolved** | *close*, *settle* |
-| **Reopen** | Ending a thread's resolution, explicitly or by a substantive reply or the user's edit | `unresolve` | | `thread reopen` | **Reopen**, **Reply to reopen…** | *unresolve*, *settle* |
-| **Page comment** | A thread about the whole page, with no place on it | `comment` with no `anchor` | `anchor: null` | `thread create` with no `--quote` or `--section` | **Comment on the page**, **The page** | *general*, *page-level*, *unanchored* |
+| **Reopen** | Ending a thread's resolution, explicitly or by a substantive reply or the user's edit | `reopen` | | `thread reopen` | **Reopen**, **Reply to reopen…** | *unresolve*, *settle* |
+| **Page comment** | A thread about the whole page, with no place on it | `comment` with no `anchor` | `anchor: null` | `thread create` with no `--quote` or `--element` | **Comment on the page**, **The page** | *general*, *page-level*, *unanchored* |
 | **Detached thread** | A thread that claims no place on the page: detached by a reply or a revision, or quoting words that repeat | `anchor: null` on a `reply` or `reanchor`; `anchor.detached` | `anchor`, `gone_element` | `--detach` | **Not in the latest version**, **Not found** | |
 
 ## Page source and versions
@@ -220,10 +224,10 @@ own context.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Saved source** | The author's working `index.html` and `page/` tree | | `source` | `PAGE/index.html` | | *saved edits*, *mutable source*, *current source*, *current draft*, *editable source* |
-| **Activation** | Making changed, valid saved source live as the page's next revision | `activation`; `publication` | `active.activated_at` | “activates saved source” | | *publish*, *publication* |
+| **Activation** | Making changed, valid saved source live as the page's next revision | `activation`, and the `activation` field naming its bundle | `active.activated_at` | “activates saved source” | | *publish*, *publication*, *published page* |
 | **Revision** | A changed, valid source once activated: immutable, numbered in order | `revision` | `active.revision`, `revision_labels` | `--revision N` | | *version* |
-| **Version** | A revision the agent stamped with the next public number | `note`'s `version` | `versions`, `active.version` | `page stamp`, `--version N` | **v4**, **Showing v4**, **Versions** | *public version* |
-| **Version note** | The agent's words stamping a version | `note` | `version_notes` | `page stamp --text` | the note beside its version in **Versions** | *changelog*, *note* |
+| **Version** | A revision the agent stamped with the next public number | `version`'s `version` | `versions`, `active.version` | `page stamp`, `--version N` | **v4**, **Showing v4**, **Versions** | *public version* |
+| **Version note** | The agent's words stamping a version | `version` | `version_notes` | `page stamp --text` | the note beside its version in **Versions** | *changelog*, *note* |
 | **Draft** (source) | A revision no version stamps, as the live one is until the next stamp | | `active.version: null` | `page export --draft` | **Draft**, **Showing Draft** | *Latest edit* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | | `drafts`, `Draft` | | **Draft**, **Drafts** | |
 
@@ -237,11 +241,11 @@ changed since.
 | Concept | Identity | Log | Served | CLI | Page | Retired |
 |---|---|---|---|---|---|---|
 | **Update** | One input the user sends the agent, of any kind; several of mixed kinds are updates too | the user's `comment`, `reply`, `edit`, `action` … | `Workflow.input`, `source.kind: "update"` | | **Updates are saved** | *move*, *feedback*, *input* as a count noun, *gesture* |
-| **Action** | A user's update through a widget, after its event kind | `action` | `state`, `Projection.actions` | | | *gesture* |
+| **Action** | A user's update through a widget, after its event kind | `action`, its `verb` | `state`, `Projection.actions`, `ActionWords` | | | *gesture* |
 | **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report` | `reports` | `page report` | | |
 | **Gesture** | Pointer or key input, in the platform's sense | | | | | |
-| **In force** | An event no undo withdrew and no restating revision or version note retracted (`events.InForce`) | | `stands` | | | *stands* |
-| **Withdrawn** | An event the user's undo took back, which the log keeps | `undo`'s `undoes` | `withdrawn`, `undone` | | **Deleted**, **Undone: …** | *undone*, *taken back* |
+| **In force** | An event no undo withdrew and no restating revision or version note retracted (`events.InForce`) | | `in_force` | | | *stands* |
+| **Withdrawn** | An event the user's undo took back, which the log keeps | `undo`'s `undoes` | `withdrawn` | | **Deleted**, **withdrawn**, **Undone: …** | *undone*, *taken back* |
 | **Undo** | Withdrawing one of the user's undoable events: a comment, reply, reaction, resolve, reopen, action or edit (`records/undo.js`) | `undo` | `undo` | | **Undo**, **Undo: …** | |
 
 ## Pages, packages, and layers

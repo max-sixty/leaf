@@ -18,7 +18,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import leaf_page, open_page, write
 
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -67,7 +67,7 @@ def test_a_reload_the_user_asks_for_after_moving_on_returns_where_they_went(
 def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
     browser, serve, view, address
 ):
-    """Leaf defers a runtime reload while focus sits inside a reply composer, then
+    """Leaf defers a runtime reload while focus sits inside a reply box, then
     reloads once focus leaves and lands from the entry's checkpoint as the user's own
     reload does: the open thread (card or panel), the reply draft and an opened
     disclosure come back, and a scrolled box's offset, which no reload keeps, doesn't
@@ -90,7 +90,7 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
             "revision": 1,
             "id": "rows",
             "text": "Which rows?",
-            "anchor": {"section": "result"},
+            "anchor": {"element": "result"},
         },
     )
     page = open_page(

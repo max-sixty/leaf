@@ -42,7 +42,7 @@ import {
 } from "../lib/inline.js";
 import { labelWords } from "../lib/words.js";
 import { contributionEntries, followContributions } from "./contributions.js";
-import { marginEntry, threadMarks } from "./margin-model.js";
+import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -186,6 +186,12 @@ const inProgressAtom = selectPart(
 
 
 
+/** The first option a margin cluster's spill holds, which the Page Map opens on: a
+ *  contribution's entry by its key and owner, or a reading by its items' keys
+ *  (base/contribution-model.js, `contributionItemKey`). */
+
+
+
 /** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
 
 
@@ -202,7 +208,7 @@ const inProgressAtom = selectPart(
  * obligations, the to-dos among them; the projection and its derived provenance
  * origins; the workflows, those in progress, and the revision shown; what the page
  * calls its agent; and the comparison's changes, the version they are against, the one
- * whose card stands open and the stamp of the version shown, which a change's row says
+ * whose card stands open and the stamp of the revision shown, which a change's row says
  * (features/version.js, `Comparing`). */
 export const inventoryReading = (get          ) => {
   const threads = get(threadStateAtom);
@@ -278,7 +284,7 @@ export function createAnnotationInventory({
     const host = shadowHost(target.getRootNode());
     // IDs and sibling paths are scoped to a shadow root. Prefix them with the host's
     // own stable path so two instances of the same shadow template stay distinct,
-    // while a live-version replacement at the same authored coordinate can still
+    // while a live-revision replacement at the same authored coordinate can still
     // retain its marker and preview focus.
     const prefix = host ? `${targetPath(host)}/shadow/` : "";
     if (target.id) return `${prefix}id:${target.id}`;
@@ -488,14 +494,14 @@ export function createAnnotationInventory({
   const marginThreadItem = (thread              )         =>
     `comment:${threadKey(thread)}`;
 
-  // An entry is a function of its group (`marginEntry`). Array fields hold items
+  // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while
   // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
   // A group holding what the last collection's entry under its key was made from keeps
   // that entry.
-  function keptEntry(group            , previous      )                 {
+  function keptEntry(group            , previous      )               {
     const last = previous.get(group.key);
-    if (!last) return marginEntry(group);
+    if (!last) return marginRow(group);
     const held = (field                  ) => {
       const [was, now] = [last.group[field], group[field]];
       if (field === "title")
@@ -506,7 +512,7 @@ export function createAnnotationInventory({
     };
     return (Object.keys(group)                        ).every(held)
       ? last.entry
-      : marginEntry(group);
+      : marginRow(group);
   }
 
   // A command's subject does not depend on whether an overlay or exact widget seat
@@ -564,11 +570,11 @@ export function createAnnotationInventory({
     // it is about where the user stands, null where it is about another part, and
     // undefined for any other thread.
     const partRank = ({ anchor }              , element         ) => {
-      if (!anchor?.visual || element === target) return undefined;
+      if (!anchor?.part || element === target) return undefined;
       if (under(place, element)) return 3;
       if (place !== target) return null;
       if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
-      return standsOn === anchor.visual ? 3 : null;
+      return standsOn === anchor.part ? 3 : null;
     };
     let best = null;
     for (const { thread, placement } of filed) {
@@ -688,8 +694,8 @@ export function createAnnotationInventory({
             element: point,
             name: pointName(placement.pointWords),
           }
-        : anchor.visual
-          ? partRow(target, placement, anchor.visual)
+        : anchor.part
+          ? partRow(target, placement, anchor.part)
           : passage
             ? {
                 key: rows.get(target)?.shift()          ,
@@ -759,11 +765,11 @@ export function createAnnotationInventory({
       if (!target) continue;
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
-      const account = [kindOf(target), humanized(entry.e.action), labelOf(target)]
+      const account = [kindOf(target), humanized(entry.e.verb), labelOf(target)]
         .filter(Boolean)
         .join(" · ");
       const accountInline = joinInline(
-        [kindOf(target), humanized(entry.e.action), labelInlineOf(target)],
+        [kindOf(target), humanized(entry.e.verb), labelInlineOf(target)],
         " · ",
       );
       const face = agentWorkflowFace(reading, receipt);
@@ -778,7 +784,7 @@ export function createAnnotationInventory({
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
         // What the receipt is about, which its marker names after the receipt's word
-        // (margin-projection.js, `markerName`).
+        // (margin-rail.js, `markerName`).
         subject: labelWords(account),
         workflowFace: Object.freeze({
           ...KINDS[face.kind],
@@ -847,7 +853,7 @@ export function createAnnotationInventory({
         ],
         // A disclosure has to say what it holds, or its one word reports a fact and
         // promises nothing. The margin entry's quieter line carries what the change did,
-        // and the Page Map row the versions its card compares; a change the comparison
+        // and the Page Map row the revisions its card compares; a change the comparison
         // holds nothing for has neither, so no margin entry offers a press it has not
         // got.
         // The entry's relation says whether the card stands open, so opening it changes
@@ -948,7 +954,7 @@ export function createAnnotationInventory({
     const points = new Map                 ();
     const parts = new Map                 ();
     const passages = new Map                   ();
-    const made = new Map                                                      ();
+    const made = new Map                                                    ();
     const contextOf = perTarget(outlineContexts(subjects));
     // Each group's place read once for the sort, and each node's climb once in it.
     const places = new Map(collected.map((group) => [group, placeIn(group)]));
@@ -1085,7 +1091,7 @@ export function createItemActs({
 
 
  ) {
-  function reveal(entry                , account        ) {
+  function reveal(entry              , account        ) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
     scrollToElement(target, scrollBehavior(), "nearest");
@@ -1097,7 +1103,7 @@ export function createItemActs({
   }
   return (
     item                ,
-    entry                ,
+    entry              ,
     route                       = {},
   )          => {
     const { act } = item;

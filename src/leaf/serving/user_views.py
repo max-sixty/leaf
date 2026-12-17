@@ -1,7 +1,7 @@
 """Disposable readings of the user's actual browser views, for the authoring agent.
 
-Each document has a random session id and increasing report sequence. Reports
-replace that session's observation; reordered reports cannot renew it or resurrect
+Each document has a random tab id and increasing report sequence. Reports
+replace that tab's observation; reordered reports cannot renew it or resurrect
 a hidden view. Several visible documents remain separate rather than choosing a
 single width for the user. Server receipt time establishes freshness, not the
 browser's clock. A missed hide expires after 45 seconds.
@@ -64,7 +64,7 @@ _SHOWN_WINDOW = _object(
 # The rendering identity is the document's own snapshot (`runtime/state/page-identity.js`);
 # of it the server reads only its browser: whether a script drives it, as an agent's
 # does, and its user agent, which picks the engine `page check --render` draws with
-# (`render_gate.command.user_engine`).
+# (`render_check.command.user_engine`).
 _IDENTITY = {
     "type": "object",
     "properties": {
@@ -90,11 +90,11 @@ _PROPERTIES = {
     "identity": described(
         "The rendering identity captured by this document.", _IDENTITY
     ),
-    "session": described(
-        "The document's random session id.",
+    "tab": described(
+        "The document's random tab id.",
         {"type": "string", "pattern": "^[0-9a-f]{32}$"},
     ),
-    "sequence": described("The report's place among its session's reports.", _SEQUENCE),
+    "sequence": described("The report's place among its tab's reports.", _SEQUENCE),
     "visible": described("Whether the document was visible.", {"type": "boolean"}),
     "revision": described("The revision the document shows.", _REVISION),
     "through_seq": described(
@@ -158,8 +158,8 @@ USER_VIEWS = Record(
         "`user-views.json`.",
         object_schema(
             {
-                "sessions": described(
-                    "Each document's latest report, by its session id.",
+                "tabs": described(
+                    "Each document's latest report, by its tab id.",
                     {"type": "object", "additionalProperties": _RECORD},
                 )
             },
@@ -172,7 +172,7 @@ USER_VIEWS = Record(
             },
         ),
     ),
-    since=47,
+    since=48,
 )
 
 
@@ -181,7 +181,7 @@ def _now() -> datetime:
 
 
 def _stored(page_dir: Path) -> dict:
-    return USER_VIEWS.read(page_dir / USER_VIEWS_FILE) or {"sessions": {}}
+    return USER_VIEWS.read(page_dir / USER_VIEWS_FILE) or {"tabs": {}}
 
 
 def viewed_at(page_dir: Path) -> float | None:
@@ -206,13 +206,13 @@ def observe_user_view(page_dir: Path, payload: dict) -> bool:
     now = _now()
     with flocked(page_dir / USER_VIEWS_LOCK):
         stored = _stored(page_dir)
-        records = stored["sessions"]
-        previous = records.get(record["session"])
+        records = stored["tabs"]
+        previous = records.get(record["tab"])
         if previous is not None and record["sequence"] <= previous["sequence"]:
             return False
         records = {
-            session: value
-            for session, value in records.items()
+            tab: value
+            for tab, value in records.items()
             if now - aware_instant(value["received_at"]) <= RETAIN_FOR
         }
         record["received_at"] = now.isoformat()
@@ -224,11 +224,11 @@ def observe_user_view(page_dir: Path, payload: dict) -> bool:
             record["checks"] = previous_checks
         elif checks is not None:
             checks["checked_at"] = record["received_at"]
-        records[record["session"]] = record
+        records[record["tab"]] = record
         viewed = now.timestamp() if record["visible"] else stored.get("viewed")
         USER_VIEWS.write(
             page_dir / USER_VIEWS_FILE,
-            {"sessions": records, **({} if viewed is None else {"viewed": viewed})},
+            {"tabs": records, **({} if viewed is None else {"viewed": viewed})},
         )
     return True
 
@@ -242,8 +242,8 @@ def read_user_views(page_dir: Path, active_revision: int | None) -> dict:
     Reading never renews attention or prunes storage.
     """
     now = _now()
-    sessions = []
-    for record in _stored(page_dir)["sessions"].values():
+    tabs = []
+    for record in _stored(page_dir)["tabs"].values():
         age = (now - aware_instant(record["received_at"])).total_seconds()
         if age > RETAIN_FOR.total_seconds():
             continue
@@ -259,7 +259,7 @@ def read_user_views(page_dir: Path, active_revision: int | None) -> dict:
                 ),
                 "matches_view": all(checks[key] == record[key] for key in _CHECK_BASIS),
             }
-        sessions.append(
+        tabs.append(
             {
                 **record,
                 "checks": checks,
@@ -267,7 +267,5 @@ def read_user_views(page_dir: Path, active_revision: int | None) -> dict:
                 "matches_active_revision": record["revision"] == active_revision,
             }
         )
-    sessions.sort(
-        key=lambda record: (record["received_at"], record["session"]), reverse=True
-    )
-    return {"fresh_for_s": FRESH_FOR_S, "sessions": sessions}
+    tabs.sort(key=lambda record: (record["received_at"], record["tab"]), reverse=True)
+    return {"fresh_for_s": FRESH_FOR_S, "tabs": tabs}

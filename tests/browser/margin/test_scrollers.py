@@ -27,7 +27,7 @@ from browser.margin import (
     PANE_PIN_PAGE,
     _comment_on,
 )
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -185,8 +185,8 @@ def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve
         "</lf-options></lf-group>"
     )
     url = serve(PANE_PIN_PAGE.replace('<p id="pane-end">The last finding.</p>', item))
-    left = answered_comment(serve.page_dir, "First finding", {"section": "pane-top"})
-    root = answered_comment(serve.page_dir, "Ask discussion", {"section": "work"})
+    left = answered_comment(serve.page_dir, "First finding", {"element": "pane-top"})
+    root = answered_comment(serve.page_dir, "Ask discussion", {"element": "work"})
     page = open_page(browser, url)
     resized(page, 1280, 720)
     pane_scroll_behavior(page, page.locator("#pin-pane"), "bounded")
@@ -1822,7 +1822,7 @@ def test_a_quoted_passage_scrolled_out_of_its_pane_withholds_its_row(
             "author": "user",
             "revision": 1,
             "text": "On its end",
-            "anchor": {"section": "long", "quote": "the last words land"},
+            "anchor": {"element": "long", "quote": "the last words land"},
         }
     ]
     context = browser.new_context(viewport={"width": 1440, "height": 900})

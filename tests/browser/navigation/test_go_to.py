@@ -36,7 +36,7 @@ from render_harness import (
 
 from browser.navigation import expect_walk_position
 from browser.threads import LANDING_WORDS, open_panel_thread
-from leaf.source.render_checks import one_frame, rendered
+from leaf.source.render_probes import one_frame, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -949,7 +949,7 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     expect(leave).to_be_visible()
     expect(field).to_have_attribute("placeholder", re.compile(r" · Close esc$"))
     expect(field).not_to_have_attribute("placeholder", re.compile("Go-to"))
-    # A filter that keeps the link's chip names itself in the stance chip.
+    # A filter that keeps the link's chip names itself in the mode chip.
     page.keyboard.press("h")
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(1)
     expect(name).to_have_text("Go to · hyperlinks")
@@ -1062,7 +1062,7 @@ def test_a_thread_s_jump_wears_the_key_that_moves_its_messages_while_go_to_stand
     so the same jump wears a generated letter, still beside it."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Opening turn. " + LANDING_WORDS, {"section": "how-store"}
+        serve.page_dir, "Opening turn. " + LANDING_WORDS, {"element": "how-store"}
     )
     for turn in range(1, 12):
         append_carried_log_record(
@@ -1118,7 +1118,7 @@ def test_a_control_a_page_key_presses_wears_that_key_while_go_to_stands(browser,
     From the page, `r` presses no Resolve, so the same Resolve wears a generated
     letter."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
     view.focus()
@@ -1207,7 +1207,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
     it. Each tab's chip stands on the tab's words rather than on its box's corner, in
     the padding it shares with the tab before it. The ✕ and the field's Close that end
     Go-to wear none, since each would only do what Escape does
-    (panel/floating-panel.js, `heldByStance`)."""
+    (panel/floating-panel.js, `heldByMode`)."""
     page = open_page(
         browser,
         serve(
@@ -1237,7 +1237,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
         "Field, Comment on the page",
     } <= set(routes), routes
     assert routes["Field, Comment on the page"] == "C", routes
-    assert any(route.startswith("Control, Page menu") for route in routes), routes
+    assert any(route.startswith("Control, Menu") for route in routes), routes
     assert not [route for route in routes if "Go to" in route or "esc" in route], routes
     for name, heard in (
         ("Menu", "Menu"),
@@ -1306,7 +1306,7 @@ def test_go_to_armed_as_a_panel_view_replaces_another_names_the_arriving_view(
     arrives shows its chips on the arriving view, so the view's own controls wear
     chips and no code changes after the first chips show."""
     url = serve(PANEL_PAGE)
-    panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     page = open_page(browser, url)
     panel = page.locator(".lf-floating-panel")
     page.keyboard.press("g")
@@ -1351,7 +1351,7 @@ def test_a_message_s_controls_wear_chips_only_while_they_show(browser, serve):
     message, and take a press meanwhile. Go-to names what the user sees, so a reply's
     Add reaction wears no chip at rest and wears one once the pointer shows it."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     append_carried_log_record(
         serve.page_dir,
         {
@@ -1481,7 +1481,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
         """async () => {
           const {keyReading, readAtom} = await window.__lfCheckApi();
           const generated = 'navigation.target';
-          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go to');
+          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go-to');
           return [...new Set(scope.rows.filter(row => row.command !== generated)
             .flatMap(row => row.keys).filter(key => /^[a-z]$/.test(key)))];
         }"""
@@ -1535,8 +1535,8 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     expect(continued_hint).to_have_css("gap", "1px")
 
 
-def test_go_to_leaves_a_diffs_line_numbers_to_the_target_picker(browser, serve):
-    """A diff's line numbers get no chip: commenting on a line is the target picker's,
+def test_go_to_leaves_a_diffs_line_numbers_to_select_mode(browser, serve):
+    """A diff's line numbers get no chip: commenting on a line is Select mode's,
     and a chip on every line buried the file's own routes. The file's fold and Comment
     keep theirs (control-faces.js, `gutter`)."""
     patch = (
@@ -1587,7 +1587,7 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
     panel_comment(
         serve.page_dir,
         "Check this line.",
-        {"section": "patch", "datum": '["app.py","new",1]'},
+        {"element": "patch", "datum": '["app.py","new",1]'},
     )
     page = open_page(browser, url)
     reply = page.locator("#patch .lf-thread-reply leaf-text")
@@ -1612,7 +1612,7 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     margin card and in an open panel thread), so taking either unlocks the field and
     accepts typing immediately."""
     url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
     page = open_page(browser, url)
 
     # On a focused margin card, `c` (the card's reply box, via `comment.create`'s
@@ -1865,7 +1865,7 @@ def test_a_revision_under_an_armed_go_to_keeps_its_letters_and_walk(browser, ser
 
 
 def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, serve):
-    """Completing a Go-to hint, a named destination wearing a chip, or a Target picker
+    """Completing a Go-to hint, a named destination wearing a chip, or a Select mode
     hint runs the action at once while leaving a brief pressed-state afterimage where
     the chip stood; reduced motion skips the afterimage."""
     links = "".join(
@@ -2054,22 +2054,22 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
         "data-lf-rest", "mark"
     )
 
-    # Target picker shares `createHintSession`, so taking a target confirms its chip too.
+    # Select mode shares `createHintSession`, so taking a target confirms its chip too.
     page.evaluate(
         "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
     )
     scroll_settled(page)
-    watch_confirm(".lf-target-picker-hints")
+    watch_confirm(".lf-select-mode-hints")
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
-    first_pick = page.locator(".lf-target-picker-hint:visible").first.get_attribute(
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
+    first_pick = page.locator(".lf-select-mode-hint:visible").first.get_attribute(
         "data-lf-hint-code"
     )
     assert first_pick
     page.keyboard.type(first_pick)
     pick_confirms = page.evaluate("() => window.__lfConfirms")
     assert len(pick_confirms) == 1 and pick_confirms[0]["code"] == first_pick
-    expect(page.locator(".lf-target-picker-hints .lf-hint-confirm")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hints .lf-hint-confirm")).to_have_count(0)
     page.keyboard.press("Escape")
 
     # Reduced motion skips the afterimage entirely.

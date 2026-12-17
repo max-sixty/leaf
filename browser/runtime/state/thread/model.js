@@ -7,13 +7,13 @@
    of the message they are on. So a thread a reaction opened opens on its emoji, and an
    agent's emoji stands as its message, whose body records/thread/messages.js writes as
    its emoji, or as Deleted once the user takes it back (`deleted`). Whose turn a thread is is read
-   from the complete browser Thread's `attention` and nothing else, the obligation
+   from the complete browser Thread's `leading` and nothing else, the obligation
    record that speaks for it: a user obligation outranks concurrent agent work, which
    stays the card's secondary status.
 
    A thread's `id` is its one identity: the id the server keys it by, which every obligation,
    workflow, placement, and view names it by. Its `root` is its opening message, a
-   message like any other, and what a reply or settlement addresses as its `parent`. A
+   message like any other, and what a reply or resolution addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
 
@@ -104,7 +104,7 @@ export const messageKey = (message                                         ) =>
   message.attempt ?? message.id;
 
 // Every name that reaches a thread: its key (`threadKey`), its own id, the id of each
-// message in it, which a reply or settlement names as its `parent`, and the pending id
+// message in it, which a reply or resolution names as its `parent`, and the pending id
 // a message this tab sent went by before the log named it. A key that is an attempt
 // can't be another thread's name: an attempt is 32 hex digits (base/ids.js) or one of the
 // server's prefixed ones, and the log's ids are 8 (`event_log.new_event_id`).
@@ -208,23 +208,23 @@ export const newestFirst =    (items              , at                     ) =>
     .reverse()
     .sort((a, b) => b.at - a.at)
     .map(({ item }) => item);
-// Which widget's seat a message the server has not seen stands in, a pending thread's
-// root or the comment being written, by the rule `seat_root` reads the log by: an
+// Which widget's outlet a message the server has not seen stands in, a pending thread's
+// root or the comment being written, by the rule `thread_outlet` reads the log by: an
 // element anchor naming that widget and carrying nothing else. Spelled again here
 // because a thread that seated itself differently for the half-second before it lands
 // would move once it arrived.
-export const seatOf = (message
+export const outletOf = (message
 
 
  ) =>
   message.about || !message.anchor || Object.keys(message.anchor).length !== 1
     ? null
-    : (message.anchor.section ?? null);
+    : (message.anchor.element ?? null);
 
 // The user's own pending gestures, folded into the server's threads in the order this
 // tab made them, as `events.build_threads` folds the log. A comment opens a thread where
 // it was written; a reply joins the thread it answers; a rewrite shows as its message's
-// new words; settlement changes the thread's state, and a turn reopens a resolved one.
+// new words; resolution changes the thread's state, and a turn reopens a resolved one.
 // What taking back a message or a rewrite leaves depends on what else the log holds,
 // such as whether an answer stands on the message (`events.standing_withdrawn`), so the
 // press leaves the message in its place, marked `withdrawing`, and the server's reading
@@ -233,16 +233,16 @@ export const seatOf = (message
 // a second store beside it.
 //
 // The fold draws only what a gesture settles by itself. Whose turn a served thread is
-// depends on what the rest of the log leaves in force, so it keeps the attention the
+// depends on what the rest of the log leaves in force, so it keeps the leading record the
 // server read until the log answers the gesture. A thread the user opened with words has
 // no log beyond the gesture: it waits on the agent for its send, whose record the
 // publisher makes under the pending id its local workflow shares
 // (`state/semantic-application.js`, `localUpdates`), and asks nothing yet.
-const sending = (turn                )            => turn.id;
+const sending = (turn                )          => turn.id;
 
 // `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
-// rewrite as the thread draws it, each settlement under its pending id with the
-// `localParent` its pending parent went by, and each undo.
+// rewrite as the thread draws it, each resolution under its pending id with the
+// `localName` its pending thread went by, and each undo.
 export function foldThreads(
   threads                   ,
   gestures                          ,
@@ -301,10 +301,10 @@ export function foldThreads(
         gone_element: null,
         msgs: [gesture],
         resolved: null,
-        seat: seatOf(gesture),
+        outlet: outletOf(gesture),
         summaries: [],
         unread: {},
-        attention: sending(gesture),
+        leading: sending(gesture),
       };
       opened.push(thread);
       owned.add(thread);
@@ -337,14 +337,14 @@ export function foldThreads(
         },
       });
       thread.resolved = null;
-    } else if (gesture.kind === "resolve" || gesture.kind === "unresolve") {
-      const { localParent, ...settlement } = gesture;
+    } else if (gesture.kind === "resolve" || gesture.kind === "reopen") {
+      const { localName, ...resolution } = gesture;
       const named =
-        byName.get(settlement.parent) ??
-        (localParent ? byName.get(localParent) : undefined);
+        byName.get(resolution.thread) ??
+        (localName ? byName.get(localName) : undefined);
       if (!named) continue;
       own(named).resolved =
-        settlement.kind === "resolve" ? { ...settlement, author: "user" } : null;
+        resolution.kind === "resolve" ? { ...resolution, author: "user" } : null;
     }
   }
   return [...copies, ...opened];
@@ -375,7 +375,7 @@ export const reactionsAt =
     )
     .map((thread) => thread.root);
 
-export const seatRoot = (thread                      ) => thread.seat;
+export const threadOutlet = (thread                        ) => thread.outlet;
 
 // When a message last moved: its latest edit, else its own arrival. Every ordering that
 // asks what is newest — the first unread, news, Threads' rows — reads this,
@@ -474,7 +474,7 @@ function messageReading(
     plainText,
     attention,
     session,
-    publication,
+    activation,
     responds,
     start,
     title,
@@ -620,8 +620,8 @@ const threadRecord =
       resolved: thread.resolved,
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.
-      attention:
-        obligations.find((obligation) => obligation.id === thread.attention) ?? null,
+      leading:
+        obligations.find((obligation) => obligation.id === thread.leading) ?? null,
       // The obligations that stand in it: those widgets in its messages make, such as
       // an `lf-options` the user owes a pick there, those its updates publish, and the
       // agent's to-dos on it. A reply that promised a to-do says it is still open (a
@@ -629,7 +629,7 @@ const threadRecord =
       // work the thread's working message reads whoever's turn the thread is.
       obligations,
       workflows,
-      seat: thread.seat,
+      outlet: thread.outlet,
       summaries: thread.summaries,
     };
   };

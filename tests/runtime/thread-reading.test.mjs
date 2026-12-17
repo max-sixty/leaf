@@ -7,7 +7,7 @@ import { drawRoot } from "/runtime/effect-widget.js";
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { Equal } = await import("/vendor/effect-ui.js");
-const { threadAttention } = await import("/runtime/records/thread/workflow.js");
+const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
   await import("/runtime/records/thread/messages.js");
 const { inlineText } = await import("/runtime/lib/inline.js");
@@ -55,7 +55,7 @@ const agent = (id, extra = {}) => ({
   ...extra,
 });
 test("a thread is about the words its opening comment named, wherever a move puts it", () => {
-  const words = { section: "wording", quote: "Alpha", prefix: "and " };
+  const words = { element: "wording", quote: "Alpha", prefix: "and " };
   const standing = (anchor, opened = words) => ({
     root: { anchor: opened },
     anchor,
@@ -64,11 +64,11 @@ test("a thread is about the words its opening comment named, wherever a move put
   // comment's words; only a move off them changed it. Standing on those words, even
   // in another section, the thread is about them where it stands.
   const unmoved = { ...words };
-  const renamed = { section: "renamed", quote: "Alpha" };
+  const renamed = { element: "renamed", quote: "Alpha" };
   for (const [anchor, about, moved] of [
     [unmoved, unmoved, false],
-    [{ section: "wording" }, words, true],
-    [{ section: "wording", quote: "Delta" }, words, true],
+    [{ element: "wording" }, words, true],
+    [{ element: "wording", quote: "Delta" }, words, true],
     [null, words, false],
     [renamed, renamed, false],
   ]) {
@@ -77,8 +77,8 @@ test("a thread is about the words its opening comment named, wherever a move put
   }
   // A comment on a whole element is about where the thread stands now, and the
   // element it opened on while it is detached.
-  const element = { section: "wording" };
-  const elsewhere = { section: "plan" };
+  const element = { element: "wording" };
+  const elsewhere = { element: "plan" };
   assert.equal(threadPassage(standing(elsewhere, element)), elsewhere);
   assert.equal(movedOff(standing(elsewhere, element)), false);
   assert.equal(threadPassage(standing(null, element)), element);
@@ -264,7 +264,7 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     null,
   );
 
-  // A settlement and a reaction arriving in one reading both count as news.
+  // A resolution and a reaction arriving in one reading both count as news.
   const [open] = readThreadRecords(
     [servedThread([root, answer])],
     reacting,
@@ -378,7 +378,7 @@ const OWED = servedReading("on lists on both sides").browser.views[
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
 );
 
-test("attention names the outstanding question rather than the latest message", () => {
+test("the leading record names the outstanding question rather than the latest message", () => {
   const question = agent("question", {
     kind: "comment",
     text: "Does this crop show enough of the room?",
@@ -394,11 +394,11 @@ test("attention names the outstanding question rather than the latest message", 
     thread: "question",
     message: "question",
   };
-  const source = servedThread([question, followup], { attention: asked.id });
+  const source = servedThread([question, followup], { leading: asked.id });
   const [thread] = readThreadRecords([source], NO_DOCUMENT, new Map(), [], [asked]);
-  const attention = threadAttention(thread, "Claude");
-  assert.equal(thread.attention, asked);
-  assert.equal(attention.word.text, "Your turn");
+  const leading = threadLeading(thread, "Claude");
+  assert.equal(thread.leading, asked);
+  assert.equal(leading.word.text, "Your turn");
   // The record an update in the thread publishes, and the workflow it stands by.
   const owed = (id, subject, changes) => ({
     ...OWED,
@@ -415,7 +415,7 @@ test("attention names the outstanding question rather than the latest message", 
     reason: "handed_back",
   };
   const said = (record, workflows = []) =>
-    threadAttention({ ...thread, attention: record, workflows }, "Claude").word.text;
+    threadLeading({ ...thread, leading: record, workflows }, "Claude").word.text;
   for (const [id, subject, word] of [
     ["send", { kind: "thread", id: "question" }, "Send it again"],
     ["move", { kind: "widget", id: "choice" }, "Try it again"],
@@ -440,7 +440,7 @@ test("attention names the outstanding question rather than the latest message", 
     "Uncertain",
   );
   assert.equal(said(owed("gone", inThread, { state: "waiting" })), "Waiting");
-  assert.equal(threadAttention({ ...thread, attention: null }, "Claude"), null);
+  assert.equal(threadLeading({ ...thread, leading: null }, "Claude"), null);
 });
 
 test("superseding a blocked primary destination completes its prior navigation", async () => {
@@ -1023,7 +1023,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const ChildEvent = UiSchema.TaggedEnum({
     Acted: {},
   });
-  const ChildComposer = Html.component({
+  const ChildBox = Html.component({
     name: "TestHoldReadingChild",
     model: Schema.Null,
     message: ChildMessage,
@@ -1088,7 +1088,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
                 h.button
                   .attr("data-act", "parent-reply")
                   .on("click", Message.ReleaseAndReply({ text: "optimistic-1" })),
-                ChildComposer(h, {
+                ChildBox(h, {
                   onEmit: { Acted: () => Message.Release() },
                 }),
               ),
@@ -1236,7 +1236,7 @@ const placesOf = async () => {
   });
   const MOVES = {
     moves: true,
-    settlement: false,
+    resolution: false,
     inside: false,
     folded: false,
     kept: [],
@@ -1391,7 +1391,7 @@ test("a card leaving before its successor hands on the summaries it kept open", 
 // What holds where (held-news.js, `holds`): nothing before the page has read the log,
 // while the reading is broken or a gesture of the user's stands in the thread, nor in a
 // closed disclosure; the panel's view shows the answer to the user's last turn; the
-// margin's card shows a settlement; a seat shows a reader in it all but a settlement.
+// margin's card shows a resolution; a seat shows a reader in it all but a resolution.
 test("each surface's rule for what it holds", async () => {
   const { shownIn, reading, measured, MOVES } = await placesOf();
   const asked = reading("Ready.");
@@ -1419,8 +1419,8 @@ test("each surface's rule for what it holds", async () => {
   ]);
   assert.equal(held("panel", waiting, answered), false);
   assert.equal(held("outlet", waiting, answered), true);
-  // A settlement: the margin shows it at once, a seat holds it from a reader in it
-  // where its settlement is in sight.
+  // A resolution: the margin shows it at once, a seat holds it from a reader in it
+  // where its resolution control is in sight.
   const resolved = reading("Ready, and much longer now.", [], {
     resolved: { id: "close", author: "agent", seq: 5, ts: "2026-03-01T12:01:00Z" },
   });
@@ -1429,7 +1429,7 @@ test("each surface's rule for what it holds", async () => {
     held("outlet", edited, resolved, {
       ...MOVES,
       moves: false,
-      settlement: true,
+      resolution: true,
       inside: true,
     }),
     true,

@@ -21,7 +21,7 @@ from render_harness import (
 
 from browser.startup import HELD_KEYS_PAGE, _hold_startup
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -32,7 +32,7 @@ HELD_KEYS_THREAD = {
     "author": "user",
     "revision": 1,
     "text": "Walk to me.",
-    "anchor": {"section": "said"},
+    "anchor": {"element": "said"},
 }
 
 
@@ -54,9 +54,9 @@ def test_response_reaction_controls_wait_for_history(browser, serve, route):
     holding(page, held, 1, "the first private-state read")
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     select_words(page, "#said")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Tab")
     chip = page.locator('.lf-response-options .lf-react[data-lf-emoji="👍"]')
     expect(chip).to_be_visible()
@@ -85,7 +85,7 @@ def test_response_reaction_controls_wait_for_history(browser, serve, route):
         if event.get("emoji") == "👍"
     ]
     assert len(reactions) == 1
-    assert reactions[0]["anchor"]["section"] == "said"
+    assert reactions[0]["anchor"]["element"] == "said"
 
 
 def test_package_reading_keys_work_while_history_waits_and_after_offline_fallback(
@@ -139,7 +139,7 @@ def test_a_failed_first_read_stays_unpresented_across_the_retry_clock(browser, s
         "author": "user",
         "revision": 1,
         "emoji": "👍",
-        "anchor": {"section": "target"},
+        "anchor": {"element": "target"},
     }
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     calls, held = [], []
@@ -164,7 +164,7 @@ def test_a_failed_first_read_stays_unpresented_across_the_retry_clock(browser, s
     rendered(page)
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("^Couldn't show the latest — reload")
+        "placeholder", re.compile("^Latest changes not shown — reload")
     )
     assert (
         page.evaluate(

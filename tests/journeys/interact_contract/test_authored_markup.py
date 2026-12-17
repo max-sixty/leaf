@@ -8,7 +8,7 @@ from interact_support import (
     check_findings,
     command_findings,
     found,
-    published,
+    stamped,
 )
 
 
@@ -39,7 +39,7 @@ def test_check_advises_an_allocation_leaf_ignores_where_it_stands(page_dir):
     """An allocation means something only where the kernel's `$marks` say it does,
     and the runtime paints none elsewhere, so the page would show no sign of it: a width
     on `main`, which would size the page. `page check` names each so the author can
-    move it. A width on a table in the question's group means what it says. A tab set
+    move it. A width on a table in the question's group means what it says. A view holder
     draws no box of its own only where
     it is written `flow="page"`, so a width there means nothing and on a boxed set it
     holds."""
@@ -92,7 +92,7 @@ def test_an_id_the_log_gives_an_event_is_refused_in_a_page_and_a_message(page_di
         ("ids-taken-by-events", {"ids": ["6d1d57ac"]})
     ]
     (page_dir / "index.html").write_text(PAGE)
-    published(page_dir)
+    stamped(page_dir)
     message = command_findings(
         "thread",
         "create",

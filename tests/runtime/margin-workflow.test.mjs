@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   presentContributionEntry,
-  presentContributionReading,
   presentContributionReceipts,
 } from "../../browser/runtime/features/contribution-controls.js";
 import { servedState, servedWorkflow } from "../served.mjs";
@@ -62,8 +61,7 @@ test("an entry draws the receipts it is given and keeps those a seat painted", (
   });
   assert.equal(control.getAttribute("data-lf-agent-workflow"), "working");
   assert.equal(control.getAttribute("data-lf-turn"), "user");
-  // A seat that paints the receipts on every pass redraws the entry without them
-  // (`materializeContributionControls`).
+  // A face painted again without the receipts keeps those it last painted.
   presentContributionEntry(control, entry);
   assert.equal(control.getAttribute("data-lf-agent-workflow"), "working");
   assert.equal(control.getAttribute("data-lf-turn"), "user");
@@ -116,31 +114,6 @@ test("an entry's face shows its icon or glyph and its badges, and writes only wh
   assert.deepEqual(writes, []);
   watch.disconnect();
 
-  // Draft state paints the faint grey dot when nothing is unread (even on a user-turn
-  // entry), and yields to unread news when unread is also true.
-  const dot = () => control.querySelector(":scope > .lf-badges > .lf-unread-dot");
-  presentContributionReading(control, thread, {
-    awaitsUser: true,
-    unread: false,
-    unreadOnUser: false,
-    draft: true,
-  });
-  assert.equal(dot()?.hasAttribute("data-lf-drafts"), true);
-  assert.equal(dot()?.hasAttribute("data-lf-turn"), false);
-  presentContributionReading(control, thread, {
-    awaitsUser: true,
-    unread: true,
-    unreadOnUser: true,
-    draft: true,
-  });
-  assert.equal(dot()?.hasAttribute("data-lf-drafts"), false);
-  assert.equal(dot()?.getAttribute("data-lf-turn"), "user");
-  presentContributionReading(control, thread, {
-    awaitsUser: false,
-    unread: false,
-    draft: false,
-  });
-  assert.equal(dot(), null);
   control.remove();
 });
 

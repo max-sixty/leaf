@@ -18,7 +18,7 @@ from render_harness import (
 )
 
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
+from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
@@ -1116,7 +1116,7 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
     expect(workspace.locator(".lf-trace-compare-controls")).to_be_in_viewport()
 
 
-def test_trace_render_gate_restores_the_zoomed_time_window(browser, serve):
+def test_trace_render_check_restores_the_zoomed_time_window(browser, serve):
     """A zoomed timeline offers no clipped control, and reading it moves nothing."""
     context = browser.new_context(viewport={"width": 480, "height": 520})
     user = open_page(
@@ -1206,7 +1206,7 @@ def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
             "author": "user",
             "revision": 1,
             "text": "Why is this empty?",
-            "anchor": {"section": "after", "visual": key},
+            "anchor": {"element": "after", "part": key},
         },
     )
     user = open_page(browser, url)

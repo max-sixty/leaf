@@ -32,7 +32,7 @@ from render_harness import (
 
 from browser.navigation import expect_walk_position, walk_position
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -124,7 +124,7 @@ def test_m_walks_questions_in_the_order_a_live_revision_moved_them_to(browser, s
                 "author": "user",
                 "revision": 1,
                 "text": f"About {passage}?",
-                "anchor": {"section": passage},
+                "anchor": {"element": passage},
             },
         )
         question = append_carried_log_record(
@@ -302,7 +302,7 @@ def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Weekly?",
-            "anchor": {"section": "cadence"},
+            "anchor": {"element": "cadence"},
         },
     )
     question = append_carried_log_record(
@@ -325,7 +325,7 @@ def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Tighten this.",
-            "anchor": {"section": "notes"},
+            "anchor": {"element": "notes"},
         },
     )
     page = open_page(browser, url)
@@ -447,7 +447,7 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
             "author": "user",
             "revision": 1,
             "text": "Weekly?",
-            "anchor": {"section": "cadence"},
+            "anchor": {"element": "cadence"},
         },
     )
     append_carried_log_record(
@@ -515,7 +515,7 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
             "kind": "resolve",
             "author": "agent",
             "agent": "Agent",
-            "parent": asked["id"],
+            "thread": asked["id"],
             "revision": 1,
         },
     )
@@ -844,7 +844,7 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     # A comment on the open obligation hands it to the agent until a reply: the tally and
     # the item's row say so rather than calling it the user's to answer, and Next On Me
     # hides while nothing waits on the user.
-    panel_comment(serve.page_dir, "Why Alpha?", {"section": "first-decision"})
+    panel_comment(serve.page_dir, "Why Alpha?", {"element": "first-decision"})
     expect(count).to_have_text("1 on Claude")
     expect(count).to_have_css("color", agent_color)
     expect(page.get_by_role("tab", name="First")).to_have_accessible_description(
@@ -883,7 +883,7 @@ def test_a_tally_s_widening_count_leaves_next_on_me_in_place(browser, serve):
     expect(page.locator("#plain").get_by_role("button")).to_have_count(0)
     before, width = button.bounding_box(), count.bounding_box()["width"]
 
-    panel_comment(serve.page_dir, "Why Alpha?", {"section": "first-decision"})
+    panel_comment(serve.page_dir, "Why Alpha?", {"element": "first-decision"})
     expect(count).to_have_text("1 left to answer · 1 on Claude")
     assert count.bounding_box()["width"] > width
     assert button.bounding_box() == before
@@ -936,7 +936,7 @@ def test_an_m_step_newer_focus_cancels_at_a_thread_claims_no_arrival(browser, se
             "author": "user",
             "revision": 1,
             "text": "Weekly?",
-            "anchor": {"section": "cadence"},
+            "anchor": {"element": "cadence"},
         },
     )
     question = append_carried_log_record(

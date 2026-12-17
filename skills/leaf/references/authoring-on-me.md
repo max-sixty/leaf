@@ -140,11 +140,8 @@ action, stating the exact action and backing evidence in the group's heading and
 </lf-group>
 ```
 
-Approval of an editable proposal applies to the submitted values while later edits stay a
-working copy (a playground submits its full state together, whereas a draft edit and an
-options pick are independent answers). Because every asking widget's answer is stored in
-the log under its `id`, unrelated edits and stamps preserve it; if the action or evidence
-changes enough to invalidate permission, explain the change and mark the changed widget
-or picked member `restated` before asking again (`$restated`, `authoring-revisions.md`,
-"Honor user state"). A new stamp neither asks for nor renews permission, nor reports that
-the permitted work ran.
+Because every asking widget's answer is stored in the log under its `id`, unrelated edits
+and stamps preserve it; if the action or evidence changes enough to invalidate permission,
+explain the change and mark the changed widget or picked member `restated` before asking
+again (`$restated`, `authoring-revisions.md`, "Honor user state"). A new stamp neither
+asks for nor renews permission, nor reports that the permitted work ran.

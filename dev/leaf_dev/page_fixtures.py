@@ -24,15 +24,15 @@ from click.testing import CliRunner
 
 from leaf.base.schema import (
     HTML_NAME,
-    INTERACTIONS_ARCHIVE_DIR,
-    INTERACTIONS_FILE,
     MEDIA_DIR,
     MEDIA_TYPES,
+    OBSERVATIONS_ARCHIVE_DIR,
+    OBSERVATIONS_FILE,
 )
 from leaf.base.state import EVENTS_FILE
 from leaf.commands.cli import cli
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import append_interactions
+from leaf.log.observation_log import append_observations
 from leaf.serving.media import media_name
 from leaf.source.registry.storage import layer_packages
 from leaf.source.revision_artifact import (
@@ -96,7 +96,7 @@ def record_run_context(
     caller's existing run, isolated state, or preview-slot path; neither this
     declaration nor its absence identifies who makes an individual gesture.
     """
-    append_interactions(
+    append_observations(
         page,
         [
             {
@@ -399,14 +399,14 @@ def refresh_captures(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> 
 def copy_page_logs(page: Path, evidence: Path) -> None:
     """Copy `page`'s event log and diagnostics into `evidence`, including the
     diagnostics rotated into `observations/`, so `leaf-dev logs timeline` reads the
-    copy as it would the page (`interaction_log.read_interactions`)."""
-    for name in (EVENTS_FILE, INTERACTIONS_FILE):
+    copy as it would the page (`observation_log.read_observations`)."""
+    for name in (EVENTS_FILE, OBSERVATIONS_FILE):
         if (page / name).exists():
             shutil.copy(page / name, evidence / name)
-    if (page / INTERACTIONS_ARCHIVE_DIR).is_dir():
+    if (page / OBSERVATIONS_ARCHIVE_DIR).is_dir():
         shutil.copytree(
-            page / INTERACTIONS_ARCHIVE_DIR,
-            evidence / INTERACTIONS_ARCHIVE_DIR,
+            page / OBSERVATIONS_ARCHIVE_DIR,
+            evidence / OBSERVATIONS_ARCHIVE_DIR,
             dirs_exist_ok=True,
         )
 
@@ -506,9 +506,9 @@ def prepare_page(
     """Build one page directory from an authored fixture.
 
     `leaf-dev preview`, `leaf-dev site build`, and the render harness's `serve` all build through
-    here. The current source is written before the data operations, because
-    `leaf data set` validates a source against the page's markup and the current
-    version is the one that has to bind it. Versions are then stamped oldest first,
+    here. The saved source is written before the data operations, because
+    `leaf data set` validates a source against the page's markup and the active
+    revision is the one that has to bind it. Versions are then stamped oldest first,
     and each seed event is admitted once the revision it names is stamped, so a
     revised example reads in the order it happened: a version, what the user said
     about it, then the version that answered and the reply that says so. An ack

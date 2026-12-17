@@ -9,9 +9,9 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page, resized, scroll_settled
 
-from leaf.pages.render_gate.version import _render_page
-from leaf.pages.render_gate.widget_quality import widget_findings
-from leaf.source.render_checks import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
+from leaf.pages.render_check.version import _render_page
+from leaf.pages.render_check.widget_quality import widget_findings
+from leaf.source.render_probes import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
 from leaf.source.revision_artifact import read_artifact
 
 
@@ -94,7 +94,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     tmp_path, browser, serve
 ):
     """A package's widget that shows one member at a time, and says its members are
-    the page's views, gets what a root tab set gets from Leaf, by showing each member
+    the page's views, gets what a root view holder gets from Leaf, by showing each member
     with `viewsOf` and nothing more (extending-leaf.md, "Where a widget keeps its state"):
     the open member is named in the address, a press adds a history entry and a reveal
     adds none, a member reopens where the user last read it, Back returns to the

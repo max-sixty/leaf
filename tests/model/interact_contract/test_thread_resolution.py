@@ -14,7 +14,7 @@ from interact_support import (
     ModelPage,
     append_carried_log_record,
     fetch,
-    publish,
+    stamp_version,
 )
 
 from leaf.agents import delivery as delivery_model
@@ -33,7 +33,7 @@ from model.interact_contract import declare_vocabulary, vocabulary
 def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     """A failure answer leaves the thread the agent resolved closed, and the answer
     after it reopens it; the user's new words reopen it again and stay owed."""
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "question", "author": "user", "text": "Why?"},
@@ -61,9 +61,9 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     assert answer["responds"] == "question"
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is None
-    assert not event_folds_model.owed_turns(threads["question"])
+    assert not event_folds_model.owed_updates(threads["question"])
     assert (
-        delivery_model.current_responses(page_dir, events_model.read_events(page_dir))
+        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
         == {}
     )
 
@@ -80,7 +80,7 @@ def test_new_words_reopen_a_thread_without_settling_a_newer_user_turn(page_dir):
     )
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is None
-    assert delivery_model.current_responses(
+    assert delivery_model.current_answers(
         page_dir, events_model.read_events(page_dir)
     ) == {
         "correction": {
@@ -98,7 +98,7 @@ def test_a_reaction_leaves_a_closed_thread_closed_and_owing_nothing(page_dir):
     """The user's reaction in a thread the agent resolved, as a tab that has not yet
     drawn the resolve can send it, keeps the thread closed, so the request the resolve
     answered for stays answered."""
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "question", "author": "user", "text": "Why?"},
@@ -111,14 +111,14 @@ def test_a_reaction_leaves_a_closed_thread_closed_and_owing_nothing(page_dir):
     )
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads["question"]["resolved"] is not None
-    assert event_folds_model.owed_turns(threads["question"]) == []
+    assert event_folds_model.owed_updates(threads["question"]) == []
 
 
 def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation(
     server, page_dir
 ):
     """Reopening restores the thread while its completed choice stays answered."""
-    publish(page_dir)
+    stamp_version(page_dir)
     question = thread_model.cmd_comment(
         page_dir,
         None,
@@ -136,7 +136,7 @@ def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation
                 "kind": "action",
                 "revision": files_model.latest_revision(page_dir),
                 "widget": "thread-picks",
-                "action": "choose",
+                "verb": "choose",
                 "detail": {"value": ["thread-option"]},
                 "answered": True,
             }
@@ -144,7 +144,7 @@ def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation
     )
     assert status == 200, body
     choice = json.loads(body)["event"]
-    assert choice["id"] in delivery_model.current_responses(
+    assert choice["id"] in delivery_model.current_answers(
         page_dir, events_model.read_events(page_dir)
     )
     thread_model.cmd_resolve(page_dir, question["id"])
@@ -157,7 +157,7 @@ def test_late_answer_to_a_thread_widget_reopens_without_repeating_its_obligation
     threads = event_folds_model.build_threads(events_model.read_events(page_dir), {})
     assert threads[question["id"]]["resolved"] is None
     assert (
-        delivery_model.current_responses(page_dir, events_model.read_events(page_dir))
+        delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
         == {}
     )
 
@@ -187,7 +187,7 @@ ASKED = {"kind": "comment", "text": "cameras are flaky"}
 PICKED = {
     "kind": "action",
     "widget": "sug-a",
-    "action": "decide",
+    "verb": "decide",
     "detail": {"outcome": "accept"},
     "answered": True,
 }
@@ -196,13 +196,13 @@ PICKED = {
 TURNED_DOWN = {
     "kind": "action",
     "widget": "sug-a",
-    "action": "decide",
+    "verb": "decide",
     "detail": {"outcome": "reject"},
     "answered": True,
 }
 
 
-CLOSED = {"kind": "resolve", "parent": "e1"}
+CLOSED = {"kind": "resolve", "thread": "e1"}
 
 
 def settlement(*events):
@@ -283,7 +283,7 @@ def test_an_answer_the_user_took_back_leaves_its_thread_open(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "meaning": {
                 "scope": "page",
@@ -354,8 +354,8 @@ def test_taking_back_a_reject_lets_the_accept_it_superseded_stand_again():
     assert settlement(ASKED, PICKED, TURNED_DOWN) is None
     # The reject is the third event written, so `e3` is what the undo names.
     # The accept still stands, so the suggestion stays decided.
-    taken_back = {"kind": "undo", "undoes": "e3", "answered": True}
-    assert settlement(ASKED, PICKED, TURNED_DOWN, taken_back)["detail"] == {
+    withdrawal = {"kind": "undo", "undoes": "e3", "answered": True}
+    assert settlement(ASKED, PICKED, TURNED_DOWN, withdrawal)["detail"] == {
         "outcome": "accept"
     }
 
@@ -414,7 +414,7 @@ def test_a_thread_answer_reads_the_same_wherever_it_is_folded(page_dir):
     append_carried_log_record(
         page_dir,
         {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": 2,
             "revision": 2,
@@ -436,7 +436,7 @@ def test_a_thread_answer_reads_the_same_wherever_it_is_folded(page_dir):
     append_carried_log_record(
         page_dir,
         {
-            "kind": "note",
+            "kind": "version",
             "author": "agent",
             "version": 3,
             "revision": 3,
@@ -465,7 +465,7 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
     source = PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + snippet)
     (page_dir / "index.html").write_text(source)
     append_carried_log_record(page_dir, dict(COMMENT))
-    publish(page_dir)
+    stamp_version(page_dir)
     from leaf.base.files import latest_revision
 
     revision = latest_revision(page_dir)
@@ -475,7 +475,7 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
             "kind": "action",
             "revision": revision,
             "widget": "proposal",
-            "action": action,
+            "verb": action,
             "detail": detail,
             # A decided suggestion says its question is answered.
             "answered": True,
@@ -503,7 +503,7 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
     assert result["c1"]["resolved"]["id"] == accepted["id"]
     retired = source.replace(snippet, '<p id="proposed">Ship after validation.</p>')
     (page_dir / "index.html").write_text(retired)
-    publish(page_dir)
+    stamp_version(page_dir)
     result = event_folds_model.build_threads(
         events_model.read_events(page_dir),
         passages_model.enclosing_ids(structure_model.SourceDocument(retired)),
@@ -540,7 +540,7 @@ def test_an_independent_verb_leaves_a_decisions_thread_resolved(page_dir):
         "author": "user",
         "revision": 1,
         "widget": "sug-a",
-        "action": "label",
+        "verb": "label",
         "detail": {},
         "answered": True,
     }
@@ -580,7 +580,7 @@ def test_a_gesture_at_a_coordinate_reaches_only_the_answers_still_in_force_there
             "id": id,
             "revision": revision,
             "widget": "sug-a",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": outcome},
             "meaning": {"unit": "sug-a", "depends": list(depends), "answer": answer},
         }
@@ -599,7 +599,7 @@ def test_a_gesture_at_a_coordinate_reaches_only_the_answers_still_in_force_there
         {},
     )
     assert (replaced["reject"], replaced["unreject"]) == (["c1"], ["c1"])
-    taken_back = thread_memberships(
+    withdrawn = thread_memberships(
         [
             *comments,
             decide("accept", "accept", "c1"),
@@ -610,12 +610,12 @@ def test_a_gesture_at_a_coordinate_reaches_only_the_answers_still_in_force_there
         {},
         {},
     )
-    assert (taken_back["unaccept"], taken_back["reject"]) == (["c1"], [])
+    assert (withdrawn["unaccept"], withdrawn["reject"]) == (["c1"], [])
     restated = thread_memberships(
         [
             *comments,
             decide("accept", "accept", "c1"),
-            {"kind": "note", "id": "v2", "revision": 2, "restated": ["sug-a"]},
+            {"kind": "version", "id": "v2", "revision": 2, "restated": ["sug-a"]},
             decide("again", "accept", "c2", revision=2),
         ],
         names,
@@ -626,7 +626,7 @@ def test_a_gesture_at_a_coordinate_reaches_only_the_answers_still_in_force_there
     late = thread_memberships(
         [
             *comments,
-            {"kind": "note", "id": "v2", "revision": 2, "restated": ["sug-a"]},
+            {"kind": "version", "id": "v2", "revision": 2, "restated": ["sug-a"]},
             decide("stale", "accept", "c1"),
             decide("again", "accept", "c2", revision=2),
         ],
@@ -642,7 +642,7 @@ def test_a_gesture_at_a_coordinate_reaches_only_the_answers_still_in_force_there
             *comments,
             decide("accept", "accept", "c1"),
             decide("reject", "reject", None, depends=("sug-a", "sug-note")),
-            {"kind": "note", "id": "v2", "revision": 2, "restated": ["sug-note"]},
+            {"kind": "version", "id": "v2", "revision": 2, "restated": ["sug-note"]},
         ],
         names,
         {},
@@ -681,7 +681,7 @@ def test_every_change_to_a_threads_resolution_reaches_its_membership():
         ("act", answer, depends)
         for answer in ("c1", "c2", None)
         for depends in ((), ("x",), ("y",))
-    ] + [("undo",), ("note", "x"), ("note", "y")]
+    ] + [("undo",), ("version", "x"), ("version", "y")]
 
     def resolved(events):
         return {
@@ -699,7 +699,7 @@ def test_every_change_to_a_threads_resolution_reaches_its_membership():
                     "id": f"a{index}",
                     "revision": revision,
                     "widget": "w",
-                    "action": "decide",
+                    "verb": "decide",
                     "detail": {},
                     "meaning": {"unit": "w", "depends": [*step[2]], "answer": step[1]},
                 }
@@ -711,7 +711,7 @@ def test_every_change_to_a_threads_resolution_reaches_its_membership():
             else:
                 revision += 1
                 event = {
-                    "kind": "note",
+                    "kind": "version",
                     "id": f"n{index}",
                     "revision": revision,
                     "restated": [step[1]],

@@ -57,7 +57,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 
@@ -85,7 +85,7 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
     and one on words in the pane takes the window's room: the answer that arrives grows
     the card, rather than scrolling inside a card the shot or the pane cuts short. The
     answer grows a card beside the shot past the window's foot, which lifts it
-    (thread-preview.js, `rises`). The window's foot then holds the card in, also where
+    (margin-card.js, `rises`). The window's foot then holds the card in, also where
     the shot's own foot stands on that line, so the card stands in the window's plane:
     a scroll of the page leaves it where it stands and writes nothing to it
     (comment-placement.js, `plane`)."""
@@ -135,8 +135,8 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
         pane_scroll_behavior(page, page.locator("#notes"), "flow")
         box = page.locator("#note").bounding_box()
         select(page, (box["x"] + 2, box["y"] + 10), (box["x"] + 150, box["y"] + 10))
-        page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-fab-input"), "Why this?")
+        page.locator(".lf-response-control").click()
+    write(page.locator(".lf-response-control"), "Why this?")
     with sending(page, "comment"):
         page.keyboard.press("Enter")
     card = page.locator(".lf-margin-preview")
@@ -256,17 +256,17 @@ def test_send_grows_thread_around_the_words(
     rendered(page)
     if long == "scrolled":
         # The user reads back to the start of a long draft before sending it.
-        page.locator(".lf-fab-input").evaluate("el => el.scrollTo({top: 0})")
+        page.locator(".lf-response-control").evaluate("el => el.scrollTo({top: 0})")
         rendered(page)
     if options:
         page.keyboard.press("Tab")
         rendered(page)
-        page.locator(".lf-fab-input").focus()
+        page.locator(".lf-response-control").focus()
         rendered(page)
     if long == "passage":
         assert FIRST_LINE.line(page)["bottom"] > 0
     page.evaluate("""() => {
-      const input = document.querySelector('.lf-fab-input');
+      const input = document.querySelector('.lf-response-control');
       const blockRects = node => {
         const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
         const nodes = [];
@@ -298,7 +298,7 @@ def test_send_grows_thread_around_the_words(
       const editor = window.editorRoots.get(input).querySelector('.cm-content');
       window.beforeWords = rects(editor);
       window.beforePageScroll = scrollY;
-      const bar = document.querySelector('.lf-fab-bar');
+      const bar = document.querySelector('.lf-anchored-comment-box');
       const style = getComputedStyle(bar);
       const field = bar.querySelector('.lf-compose-field').getBoundingClientRect();
       const left = parseFloat(style.paddingLeft), right = parseFloat(style.paddingRight);
@@ -325,7 +325,7 @@ def test_send_grows_thread_around_the_words(
     }""")
     with sending(page, "comment"):
         if touch:
-            page.locator(".lf-fab-bar").get_by_role(
+            page.locator(".lf-anchored-comment-box").get_by_role(
                 "button", name="Comment", exact=True
             ).tap()
         else:

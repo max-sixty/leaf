@@ -17,7 +17,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 COMMENT_ON_OBLIGATION = {
@@ -25,7 +25,7 @@ COMMENT_ON_OBLIGATION = {
     "author": "user",
     "revision": 1,
     "text": "Check whether these jobs can share one visit.",
-    "anchor": {"section": "bracket"},
+    "anchor": {"element": "bracket"},
 }
 
 
@@ -44,7 +44,7 @@ ACTION_ON_OBLIGATION = {
     "author": "user",
     "revision": 1,
     "widget": "bracket",
-    "action": "choose",
+    "verb": "choose",
     "detail": {"value": ["br-steel"]},
     "answered": True,
     "meaning": {
@@ -80,7 +80,7 @@ COMMENT_ON_SUGGESTION = {
     "author": "user",
     "revision": 1,
     "text": "Check this wording before accepting it.",
-    "anchor": {"section": "sug-refill"},
+    "anchor": {"element": "sug-refill"},
 }
 
 
@@ -138,8 +138,13 @@ DENSE_SUGGESTIONS_PAGE = leaf_page(
 
 
 def _unfold(item):
-    """Open a pin folded for want of room, as a user does to reach its actions."""
-    if item.get_attribute("data-lf-folded") is not None:
+    """Open a pin folded for want of room, as a user does to reach its actions, unless
+    its actions already stand open, as they do again where the row comes back to the
+    options a gesture left open on it."""
+    if (
+        item.get_attribute("data-lf-folded") is not None
+        and item.get_attribute("data-lf-options-open") is None
+    ):
         item.locator(".lf-margin-more").click()
 
 
@@ -227,7 +232,7 @@ LONG_THREAD_ROOT = {
     "author": "user",
     "revision": 1,
     "text": "What should we do about these, and why are they hard to follow?",
-    "anchor": {"section": "open"},
+    "anchor": {"element": "open"},
     "id": "a" * 32,
     "ts": "2026-09-18T18:29:21-07:00",
 }
@@ -308,7 +313,7 @@ def put_card_away(page):
     """Take down a card a failed case left open, so the next case starts without one.
 
     A card put away fades out before it hides, inert, its close button going with it
-    (thread-preview.js, `close`), so a card still open is one that isn't inert: the
+    (margin-card.js, `close`), so a card still open is one that isn't inert: the
     close button of one fading out vanishes under the press that waits for it."""
     preview = page.locator(".lf-margin-preview")
     if page.locator(".lf-margin-preview:not([inert])").is_visible():
@@ -319,7 +324,7 @@ def put_card_away(page):
 def seeded_thread(page, page_dir, passage):
     """Comment on a passage by pointer and let the card go, leaving its thread behind."""
     page.locator(passage).click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.type(f"A thread on {passage}.")
     with sending(page, f"the comment on {passage}"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -364,12 +369,12 @@ MARGIN_TEXT_LINES = """node => {
 def send_anchored_comment(page, text):
     """The gesture the contract's sentence is about: a comment accepted on a passage."""
     page.locator("#mounts-p").click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), text)
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), text)
     rendered(page)
-    frame = page.locator(".lf-fab-bar").bounding_box()
-    lines = page.locator(".lf-fab-input").evaluate(
+    frame = page.locator(".lf-anchored-comment-box").bounding_box()
+    lines = page.locator(".lf-response-control").evaluate(
         "(box, read) => eval(read)(window.marginEditorRoots.get(box).querySelector('.cm-content'))",
         MARGIN_TEXT_LINES,
     )
@@ -432,7 +437,7 @@ DRAFTING_CARD = """preview => {
 
 
 def _comment_on(section, text="A comment on this.", quote=None):
-    anchor = {"section": section, **({"quote": quote} if quote else {})}
+    anchor = {"element": section, **({"quote": quote} if quote else {})}
     return {
         "kind": "comment",
         "author": "user",

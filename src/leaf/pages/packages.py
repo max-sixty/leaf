@@ -368,7 +368,7 @@ def unset_properties(package: Path, composition: LayerComposition) -> list:
 
 
 def copy_package_contract(package: Path, staged: Path) -> None:
-    """Copy exactly what a layer input reads (`layer.package_files`), and the
+    """Copy exactly what a layer reads of a package (`layer.package_files`), and the
     package's scripts, into an empty directory.
 
     The rest of the source directory — a README, the author's own tests, `.git` —
@@ -531,7 +531,7 @@ def cmd_package_check(package: Path, render: bool = False) -> dict:
     ]
     if not render:
         return reported(0, advice)
-    from leaf.pages.render_gate.command import widget_quality
+    from leaf.pages.render_check.command import widget_quality
 
     check = widget_quality(package)
     return reported(check.status, [*advice, *check.findings], check.json())
@@ -587,9 +587,9 @@ def cmd_package_list() -> dict:
 
     A package is described in its own words, so one installed under a name of its own
     reaches an author as a bundled one does: its `description` is the first paragraph
-    of its author instructions, which says when to select it, `entries` maps each of
-    its registry keys to that entry's description, and `contracts` maps each of its
-    `$data.contracts` ids to that contract's description. `installed` says whether
+    of its author instructions, which says when to select it, `entries` lists its
+    declared registry keys, and `contracts` lists its `$data.contracts` ids (full
+    descriptions and schemas live in `leaf page vocabulary`). `installed` says whether
     the name resolves to the user's package store rather than to one Leaf ships."""
     # Reading Markdown pulls in the page parser, which no other package command needs.
     from leaf.source.passages import markdown_dialect
@@ -615,15 +615,8 @@ def cmd_package_list() -> dict:
                 "installed": not paths_same(root, BUNDLED_PACKAGES / name),
                 "always": name == DEFAULT_PACKAGE.name,
                 "description": " ".join(opening.split()),
-                "entries": {
-                    key: entry["description"]
-                    for key, entry in entries.items()
-                    if not key.startswith("$")
-                },
-                "contracts": {
-                    contract: spec["description"]
-                    for contract, spec in contracts.items()
-                },
+                "entries": [key for key in entries if not key.startswith("$")],
+                "contracts": list(contracts),
             }
         )
     return {"packages": packages}

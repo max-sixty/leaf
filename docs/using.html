@@ -211,7 +211,7 @@
                     class="lf-drawing"
                     viewBox="0 0 240 160"
                     role="img"
-                    aria-label="Threads, the On view and All pages open as a view above the panel's row"
+                    aria-label="Threads, the On view and Versions open as a view above the panel's row"
                   >
                     <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
                     <rect class="rail" x="194" y="2" width="44" height="156" />
@@ -247,7 +247,7 @@
                         Threads, On
                       </text>
                       <text class="strong" x="120" y="104" text-anchor="middle">
-                        or All pages
+                        or Versions
                       </text>
                     </g>
                     <g id="chrome-view-row">
@@ -407,7 +407,7 @@
                 <tbody>
                   <tr id="panel-line-error">
                     <th scope="row">Page-level error (until next input)</th>
-                    <td><em>Couldn't load v3</em></td>
+                    <td><em>v3 not loaded</em></td>
                   </tr>
                   <tr id="panel-line-destination">
                     <th scope="row">Destination while caret is in the field</th>
@@ -468,15 +468,14 @@
                   <strong>End-of-line action.</strong> Offers the one timely action at
                   the field's end: after Resolve, <em>Next thread</em> <kbd>t</kbd>;
                   with news of changes, <em>Show changes</em> <kbd>g</kbd> <kbd>V</kbd>
-                  <kbd>v</kbd>; while a walk over several stops is live (or in
-                  Comparison mode at rest), its next step (<em>Next match</em>
-                  <kbd>n</kbd>, <em>Next thread</em> <kbd>t</kbd>, <em>Next change</em>
-                  <kbd>h</kbd>, <em>Next On Me</em> <kbd>m</kbd>); in another mode,
-                  <em>Close</em> <kbd>esc</kbd>; on an older version,
-                  <em>Open latest</em>; else <em>Next On Me</em> <kbd>m</kbd>,
-                  <em>Next thread</em> <kbd>t</kbd>, or <em>Comment…</em> <kbd>c</kbd>.
-                  External actions stay clickable without a keyboard; key hints hide
-                  while typing or on touchscreens.
+                  <kbd>v</kbd>; while a walk over several stops is live (or in Changes
+                  at rest), its next step (<em>Next match</em> <kbd>n</kbd>,
+                  <em>Next thread</em> <kbd>t</kbd>, <em>Next change</em> <kbd>h</kbd>,
+                  <em>Next On Me</em> <kbd>m</kbd>); in another mode, <em>Close</em>
+                  <kbd>esc</kbd>; on an older version, <em>Open latest</em>; else
+                  <em>Next On Me</em> <kbd>m</kbd>, <em>Next thread</em> <kbd>t</kbd>,
+                  or <em>Comment…</em> <kbd>c</kbd>. External actions stay clickable
+                  without a keyboard; key hints hide while typing or on touchscreens.
                 </p>
               </details>
               <details id="panel-line-typography-details">
@@ -633,7 +632,7 @@
                     "id": "queue-comment",
                     "kind": "comment",
                     "author": "user",
-                    "anchor": { "section": "queue-policy" },
+                    "anchor": { "element": "queue-policy" },
                     "text": "Can the importer discard the oldest job rather than rejecting new work?"
                   },
                   {

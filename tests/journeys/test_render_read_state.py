@@ -27,7 +27,7 @@ from render_harness import (
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     PROBE_POLL_MS,
     SERVED_TIMEOUT_MS,
     rendered,
@@ -403,8 +403,10 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         "document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     _select_new_route(page)
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "Can this route stay?")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "Can this route stay?"
+    )
     with sending(page, "diff comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     root = next(
@@ -486,8 +488,10 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
         "document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     _select_new_route(page)
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "Can this route stay?")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "Can this route stay?"
+    )
     with sending(page, "diff comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     root = next(

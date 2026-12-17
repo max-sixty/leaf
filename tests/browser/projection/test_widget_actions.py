@@ -21,7 +21,7 @@ from render_cases_interaction import (
     live_url,
 )
 from render_cases_layout import unfolded_button
-from render_cases_navigation import actions, composer_quote, painted
+from render_cases_navigation import actions, anchored_comment_box_quote, painted
 from render_harness import (
     EXAMPLE_PACKAGES,
     consume_browser_errors,
@@ -43,8 +43,8 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.base.schema import PLUGIN_ROOT
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import choose_threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -187,7 +187,7 @@ export default defineWidget("lf-tally", Tally);
                 "author": author,
                 "revision": 1,
                 "widget": widget,
-                "action": action,
+                "verb": action,
                 "detail": {"value": count},
             },
         )
@@ -390,7 +390,7 @@ export default defineWidget("lf-zone", Zone);
             "author": "user",
             "revision": 1,
             "widget": "owner",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "piece", "value": "south", "rank": "1"},
         },
     )
@@ -464,7 +464,7 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
             "author": "user",
             "revision": 1,
             "widget": "owner",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "piece", "value": "zone-b", "rank": "0i"},
         },
         {
@@ -472,7 +472,7 @@ def test_a_part_and_its_own_widget_keep_same_named_verbs_independent(
             "author": "user",
             "revision": 1,
             "widget": "piece",
-            "action": "move",
+            "verb": "move",
             "detail": {"value": "yes"},
         },
     ):
@@ -527,8 +527,8 @@ def test_a_page_at_rest_is_read_across_a_widgets_own_root(
         == 0
     ), "the document tree already answers for this one, so the reading proves nothing"
     # The mover is the widget's own box inside its root, and the reading names it
-    # under the nearest element the author can address it by (`render-checks/locate.js`).
-    assert render_checks_model.evaluate_probe(page, "moving") == [
+    # under the nearest element the author can address it by (`render-probes/locate.js`).
+    assert render_probes_model.evaluate_probe(page, "moving") == [
         "<div> in <lf-drift id=drift-note>"
     ]
 
@@ -558,7 +558,7 @@ def test_a_module_that_stages_bare_text_is_refused_in_its_own_name(
         packages=(*EXAMPLE_PACKAGES, "./.leaf"),
     )
     page = browser.new_page(
-        viewport=render_checks_model.RENDER_VIEWPORT, color_scheme="light"
+        viewport=render_probes_model.RENDER_VIEWPORT, color_scheme="light"
     )
     # The first thing the page says in anger, whatever that turns out to be: waiting
     # for the wording under test would make a page that says something else read as a
@@ -630,7 +630,7 @@ def test_replay_signatures_exclude_settlement_and_other_runtime_paint(browser, s
             "author": "user",
             "revision": 1,
             "widget": "sug-refill",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -723,7 +723,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
             "author": "user",
             "revision": 1,
             "text": "Is thistle worth a feeder?",
-            "anchor": {"section": "sug-thistle"},
+            "anchor": {"element": "sug-thistle"},
         },
     )
     page = open_page(browser, url)
@@ -761,12 +761,15 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
         getSelection().addRange(range);
     }""")
     page.keyboard.press("c")
-    page.wait_for_selector(".lf-fab-input", state="visible")
-    page.locator(".lf-fab-input").click()
-    page.wait_for_selector(".lf-composer", state="visible")
-    quoted = composer_quote(page)["text"]
+    page.wait_for_selector(".lf-response-control", state="visible")
+    page.locator(".lf-response-control").click()
+    page.wait_for_selector(".lf-anchored-comment-box-draft", state="visible")
+    quoted = anchored_comment_box_quote(page)["text"]
     assert quoted.strip("“”") == "Refill a feeder when its camera shows it half-empty."
-    write(page.locator(".lf-composer leaf-text"), "Half-empty by whose reading?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Half-empty by whose reading?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
 
     inline = page.locator(".lf-margin-thread")
@@ -811,7 +814,7 @@ def test_a_decision_already_in_the_log_retires_its_slot_at_load(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "sug-refill",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -862,7 +865,7 @@ export default defineWidget("lf-trial", Trial);
             "author": "user",
             "revision": 1,
             "widget": "th-cache",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "shelve"},
         },
     )
@@ -889,7 +892,7 @@ def test_a_label_in_a_retired_slot_leaves_the_page_with_the_slot(browser, serve)
             "author": "user",
             "revision": 1,
             "widget": "sug-swap",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },

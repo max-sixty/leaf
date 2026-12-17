@@ -21,7 +21,7 @@ from render_harness import (
     resized,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -36,7 +36,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
 
     Hidden annotations leave a commented page looking as if nobody commented, and the
     hidden layer comes back with a reload, after its notice has passed. So while it is
-    hidden the panel's field says so, ahead of the status or after a stance's name,
+    hidden the panel's field says so, ahead of the status or after a mode's name,
     until `g H` shows the layer again."""
     page = open_page(
         browser,
@@ -269,7 +269,7 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
       getSelection().setBaseAndExtent(words, 0, words, 24);
     }""")
     page.keyboard.press("c")
-    page.locator(".lf-composer leaf-text").focus()
+    page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     page.keyboard.insert_text("Why this section?")
     page.keyboard.press("ControlOrMeta+Enter")
     resolve = page.locator(".lf-margin-preview .lf-resolve")

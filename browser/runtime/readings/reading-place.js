@@ -118,7 +118,7 @@ import {
   anchorForPassage,
   quoteRepeats,
   resolveAnchor,
-  sectionOf,
+  elementOf,
 } from "./anchor-resolution.js";
 import { targetElement, targetSegments } from "./resolved-target.js";
 import {
@@ -1062,7 +1062,7 @@ function lineAnchor(segments           ) {
 // Whether an anchor names its words by themselves: a datum's identity names its own,
 // and a quote the page holds once where the anchor looks for it needs no context.
 const namesOneCopy = (anchor                                                      ) =>
-  Boolean(anchor.datum || anchor.visual || (anchor.quote && !quoteRepeats(anchor)));
+  Boolean(anchor.datum || anchor.part || (anchor.quote && !quoteRepeats(anchor)));
 // Each line of the runs whose middle stands at or below `edge` and whose top stands
 // above `foot`, down the page, as `lineAnchor` quotes it, with its first box's foot.
 // The next line's middle stands below that foot.
@@ -1262,29 +1262,29 @@ export function capturePlace(region                       = null)               
     named = block;
     view = {
       ...view,
-      section: section.id,
-      sectionTop: shownBox(section).top - boxTop,
+      element: section.id,
+      elementTop: shownBox(section).top - boxTop,
     };
   }
   if (line) {
     const { block, landmark } = line;
     named = block;
     // The complete canonical anchor keeps a projected passage's identity as well as
-    // its words. Its section replaces the fallback even when null, so restoration
-    // cannot search in an earlier block's unrelated section.
-    const section = sectionOf(landmark.anchor);
+    // its words. Its element replaces the fallback section's even when null, so
+    // restoration cannot search in an earlier block's unrelated section.
+    const section = elementOf(landmark.anchor);
     view = {
       ...view,
       ...landmark.anchor,
       // Measured as `restorePlace` measures the words it finds, so an inline box's padding
       // around them can't move a place taken back unchanged.
       quoteTop: segmentsBox(landmark.segments).top - boxTop,
-      ...(landmark.anchor.section
+      ...(landmark.anchor.element
         ? {
-            section: landmark.anchor.section,
-            sectionTop: section && shownBox(section).top - boxTop,
+            element: landmark.anchor.element,
+            elementTop: section && shownBox(section).top - boxTop,
           }
-        : { section: null, sectionTop: null }),
+        : { element: null, elementTop: null }),
     };
   }
   // What the edge cuts in the reader's column, or in the middle of what the box shows,
@@ -1334,7 +1334,7 @@ function landmarkOf(view              ) {
       top: () => segmentsBox(segments).top,
     };
   const section =
-    view.section && targetElement(resolveAnchor({ section: view.section }));
+    view.element && targetElement(resolveAnchor({ element: view.element }));
   return section && drawsText(section)
     ? { node: section, top: () => shownBox(section).top }
     : null;
@@ -1357,7 +1357,7 @@ export const hasLandmark = (reading                                 ) =>
     drawnPlace(reading) ||
     reading?.end ||
     reading?.quote ||
-    reading?.section,
+    reading?.element,
   );
 const sameScroller = (reading              , scroller         ) =>
   reading.scroller !== undefined && reading.scroller === scrollerIdentity(scroller);
@@ -1410,11 +1410,11 @@ export function restorePlace(
       } else if (!currentLocation) {
         // An unresolved or concealed passage leaves live focus as the precise
         // destination; section and raw-offset fallbacks belong to readings without one.
-        const found = view.section
-          ? targetElement(resolveAnchor({ section: view.section }))
+        const found = view.element
+          ? targetElement(resolveAnchor({ element: view.element }))
           : null;
         const section = found && drawsText(found) ? found : null;
-        if (section && view.section) {
+        if (section && view.element) {
           // A section containing the scroller cannot align its contents by its
           // outer rectangle. Keep the old offset only where it still fits.
           if (under(box, section))
@@ -1425,7 +1425,7 @@ export function restorePlace(
           else
             moveScrollerBy(
               box,
-              shownBox(section).top - boxTop - Number(view.sectionTop),
+              shownBox(section).top - boxTop - Number(view.elementTop),
             );
         } else if (rawOffsetFits(view, box))
           setScroll(box, { top: view.y, behavior: "instant" });

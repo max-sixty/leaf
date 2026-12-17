@@ -110,7 +110,7 @@ const visualViewport = nativeViewport;
    represent where its contents are. An area greater than zero is not enough for shown
    parts either: clipped note text and hoisted controls can have measurable boxes while
    remaining the wrong semantic target, which is why `shownParts` takes the bounded
-   chrome question (`uiInside`). `unmarkableElements`, in the render checks, detects
+   chrome question (`uiInside`). `unmarkableElements`, in the render probes, detects
    declared items with no visible part on which a mark can land. */
 // Where the page's shell ends on the right — the far edge of the room the document has,
 // which is what a margin element is placed against and what the response surface may not
@@ -1726,7 +1726,7 @@ function clipEntries(item         , clips           , stop          ) {
             ? { x: true, y: true }
             : windowAxes(clippingAxes(getComputedStyle(box)), matrix),
         // Read here rather than out of shownBand, whose answer is a band and is the
-        // render gate's too: what clips a box and what a box is positioned against are
+        // render check's too: what clips a box and what a box is positioned against are
         // two facts.
         placer: placedBy(box),
         scrolls: scrollContainer(box),

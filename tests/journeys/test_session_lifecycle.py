@@ -27,6 +27,7 @@ from model.test_session_lifecycle import (
     prompt,
 )
 
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.base import claims as claims_model
 from leaf.base import files as files_model
 from leaf.base import schema as schema_model
@@ -47,6 +48,9 @@ def test_the_server_a_prompt_hook_starts_lives_as_long_as_its_session(claimed):
     session ends again, as one `leaf server start` started does."""
     started = start_server_command(claimed, session_id="s1")
     assert started.returncode == 0, started.stderr
+    # The hook after the start's tool call hands the agent what the start noted
+    # beside its result, so each prompt below says only what its own restart does.
+    agent_queue_model.heard("s1", agent_queue_model.queued("s1"))
     for outage in ("first", "second"):
         sessions_model.end_harness_instance("s1")
         wait_for(

@@ -10,16 +10,16 @@ from render_harness import (
 )
 
 
-def test_a_press_away_puts_the_response_bar_away(browser, serve):
+def test_a_press_away_puts_the_anchored_comment_box_away(browser, serve):
     page = open_page(browser, serve(PANEL_PAGE))
     # The empty box may rest beside the block focus lands on, where the margin has room
     # for it (`data-lf-rest`); the bar a selection opens is the one a press puts away.
-    bar = page.locator(".lf-fab-bar:not([data-lf-rest])")
+    bar = page.locator(".lf-anchored-comment-box:not([data-lf-rest])")
     outside = centre(page.locator("h1"))
     select_paragraph(page, "#how-store")
     expect(bar).to_be_visible()
     # Selecting the words typed in its field past its edge leaves it standing.
-    drag(page, centre(bar.locator(".lf-fab-input")), outside)
+    drag(page, centre(bar.locator(".lf-response-control")), outside)
     expect(bar).to_be_visible()
     tap(page, outside)
     expect(bar).to_be_hidden()

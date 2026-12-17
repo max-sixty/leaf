@@ -45,7 +45,7 @@ from render_harness import (
 
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_for_probe
+from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -57,14 +57,14 @@ MARGIN_ACTIONS_EVENTS = (
         "author": "agent",
         "revision": 1,
         "text": "Which space is easier to find?",
-        "anchor": {"section": "s-crowded"},
+        "anchor": {"element": "s-crowded"},
     },
     {
         "kind": "comment",
         "author": "user",
         "revision": 1,
         "emoji": "🎯",
-        "anchor": {"section": "s-crowded"},
+        "anchor": {"element": "s-crowded"},
     },
 )
 
@@ -170,7 +170,7 @@ def _seed_card_threads(page_dir):
             "text": "I moved the practice exercise before lunch and left the rest of "
             "the agenda unchanged.",
             "anchor": {
-                "section": "thread-text",
+                "element": "thread-text",
                 "quote": "The sample agenda has room for one more topic.",
             },
         }
@@ -208,11 +208,11 @@ def _seed_card_threads(page_dir):
             "author": "agent",
             "text": "Which space is easier to find? This thread shares its target with "
             "the decision and reaction controls.",
-            "anchor": {"section": "crowded"},
+            "anchor": {"element": "crowded"},
         }
     )
     for emoji in ("👍", "❌"):
-        comment({"author": "user", "emoji": emoji, "anchor": {"section": "crowded"}})
+        comment({"author": "user", "emoji": emoji, "anchor": {"element": "crowded"}})
     return text["id"], crowded["id"]
 
 

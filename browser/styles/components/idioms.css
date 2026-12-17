@@ -35,10 +35,10 @@
    * every layer's chips read, so a band of chips and an inline tag stand the same height.
    * A long word breaks only where it would overflow (break-word): `anywhere` also made
    * each letter a place the chip could shrink to, so a table's automatic layout squeezed
-   * a status column down to "pas" over "sed". It rides in a line at its own height: in
-   * the middle of a line of prose, and of a row a page lays out as flex or grid, where
-   * stretched it took the height of a link a size up beside it, its text at the top of a
-   * tall box. */
+   * a status column down to "pas" over "sed". It keeps its own size in a line of prose
+   * and in a row a page lays out as flex or grid, where stretched it took the height of a
+   * link a size up beside it, its text at the top of a tall box, or a grid column's whole
+   * width. */
   .lf-tag {
     display: inline-block;
     font-family: var(--lf-sans);
@@ -54,6 +54,7 @@
     color: var(--lf-ink-2);
     vertical-align: middle;
     align-self: center;
+    justify-self: start;
   }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
@@ -210,14 +211,91 @@
     max-width: none;
   }
 
+  /* Items side by side whose matching rows (a header, a caption, an artifact, a footer)
+   * stay level when one item's row wraps: each item takes its rows from the grid's tracks
+   * (subgrid). It draws no frame, so items keep their own look, and a pane keeps its own
+   * `auto 1fr auto` rows, since elements.css outranks this layer.
+   *
+   * A subgrid spans a fixed number of rows, so `--lf-compare-rows` counts the most
+   * element children any item has, from 2 to 6 (CSS can't count text, so the registry has
+   * authors wrap it). The count reaches the items through a property and a style query,
+   * because an item can be any element and `css-has-typed-subject` refuses a `:has()`
+   * ahead of an untyped subject. Seven or more in any item set it to 0 and every item
+   * keeps its normal flow, since a subgrid piles surplus children into its last row.
+   * `--lf-holds-edge: 1` keeps an enclosing frame's trim out of the items, so the first
+   * item's first row keeps the margin its neighbours keep; `align-content: start` stops
+   * auto rows sharing out a fixed height; an item's `row-gap: 0` leaves the grid's gap
+   * between rows of items and none inside an item. */
+  .lf-compare {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    align-content: start;
+    gap: var(--lf-sp-3);
+    min-width: 0;
+    --lf-holds-edge: 1;
+    --lf-compare-rows: 0;
+  }
+  fieldset.lf-compare {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .lf-compare:has(
+    > :not(legend, [hidden], [data-lf-gen])
+      > :nth-child(2 of :not(template, [hidden], [data-lf-gen]))
+  ) {
+    --lf-compare-rows: 2;
+  }
+  .lf-compare:has(
+    > :not(legend, [hidden], [data-lf-gen])
+      > :nth-child(3 of :not(template, [hidden], [data-lf-gen]))
+  ) {
+    --lf-compare-rows: 3;
+  }
+  .lf-compare:has(
+    > :not(legend, [hidden], [data-lf-gen])
+      > :nth-child(4 of :not(template, [hidden], [data-lf-gen]))
+  ) {
+    --lf-compare-rows: 4;
+  }
+  .lf-compare:has(
+    > :not(legend, [hidden], [data-lf-gen])
+      > :nth-child(5 of :not(template, [hidden], [data-lf-gen]))
+  ) {
+    --lf-compare-rows: 5;
+  }
+  .lf-compare:has(
+    > :not(legend, [hidden], [data-lf-gen])
+      > :nth-child(6 of :not(template, [hidden], [data-lf-gen]))
+  ) {
+    --lf-compare-rows: 6;
+  }
+  .lf-compare:has(
+    > :not(legend, [hidden], [data-lf-gen])
+      > :nth-child(7 of :not(template, [hidden], [data-lf-gen]))
+  ) {
+    --lf-compare-rows: 0;
+  }
+  .lf-compare > :not(legend, script, style, template, [hidden], [data-lf-gen]) {
+    min-width: 0;
+    margin: 0;
+    @container not style(--lf-compare-rows: 0) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: subgrid;
+      grid-row: span var(--lf-compare-rows);
+      row-gap: 0;
+    }
+  }
+
   /* Native radio `<fieldset class="lf-radio-group">` (and any radio `<fieldset>` inside a
    * container setting `--lf-radio-group: 1`, such as a playground's `<aside>` or
-   * `<form method="dialog">`) shares the capsule face of `.lf-radio-group` (controls.css)
-   * without wrapping `<legend>` inside the pill track: a `--lf-ground` capsule with
-   * transparent unselected options, accent toggle selection, visually hidden radio
-   * inputs, and focus delegated to the active `<label>` (`focus-box.ts`). Keying on a
-   * style query keeps first paint free of native-radio flash without runtime class
-   * stamping or duplicate package CSS. */
+   * `<form method="dialog">`) wears the `.lf-radio-group` face (controls.css) while
+   * keeping `<legend>` outside the track, visually hiding the radio inputs, and
+   * delegating focus to the active `<label>` (`focus-box.ts`). Keying on a style query
+   * keeps first paint free of native-radio flash without runtime class stamping or
+   * duplicate package CSS. */
   fieldset.lf-radio-group {
     --lf-radio-group: 1;
     display: inline-flex;
@@ -254,16 +332,17 @@
       isolation: isolate;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: var(--lf-sp-1);
       margin: 0;
       padding: 4px 10px;
       min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
       min-inline-size: var(--lf-aim-floor);
       box-sizing: border-box;
-      border-block: 1px solid var(--lf-rule);
+      border-block: 1px solid transparent;
       border-inline: 0;
       border-radius: 0;
-      background: var(--lf-ground);
+      background: var(--lf-radio-track);
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;
@@ -274,27 +353,21 @@
     fieldset > label:has(> input[type="radio"])::before {
       content: "";
       position: absolute;
-      inset: 2px 1px;
+      inset: 2px;
       border: 1px solid transparent;
-      border-radius: calc(var(--lf-r) * 2 - 2px);
+      border-radius: var(--lf-r-s);
       z-index: -1;
       pointer-events: none;
     }
     fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *) {
-      border-inline-start: 1px solid var(--lf-rule);
-      border-start-start-radius: calc(var(--lf-r) * 2);
-      border-end-start-radius: calc(var(--lf-r) * 2);
-    }
-    fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *)::before {
-      inset-inline-start: 2px;
+      border-inline-start: 1px solid transparent;
+      border-start-start-radius: var(--lf-r);
+      border-end-start-radius: var(--lf-r);
     }
     fieldset > label:has(> input[type="radio"]):last-child {
-      border-inline-end: 1px solid var(--lf-rule);
-      border-start-end-radius: calc(var(--lf-r) * 2);
-      border-end-end-radius: calc(var(--lf-r) * 2);
-    }
-    fieldset > label:has(> input[type="radio"]):last-child::before {
-      inset-inline-end: 2px;
+      border-inline-end: 1px solid transparent;
+      border-start-end-radius: var(--lf-r);
+      border-end-end-radius: var(--lf-r);
     }
     fieldset > label > input[type="radio"] {
       position: absolute;
@@ -318,8 +391,8 @@
       color: var(--lf-accent);
     }
     fieldset > label:has(> input[type="radio"]:checked)::before {
-      border-color: var(--lf-accent);
-      background: var(--lf-accent-tint);
+      border-color: var(--lf-rule);
+      background: var(--lf-radio-thumb);
     }
     fieldset > label:has(> input[type="radio"]:disabled) {
       opacity: 1;
@@ -339,5 +412,22 @@
         text-underline-offset: var(--lf-link-underline-offset);
       }
     }
+  }
+
+  /* An author-placed seat for Leaf's floating panel button (`panel/panel-trigger.js`).
+   * Placed in `@layer lf-idioms` so page rules override its outer box freely; the active
+   * seat renders `.lf-fp-leaf` inside itself and claims `--lf-panel-trigger`. */
+  lf-panel-trigger {
+    display: inline-flex;
+    flex-shrink: 0;
+    inline-size: var(--lf-floating-row);
+    block-size: var(--lf-floating-row);
+    box-sizing: border-box;
+  }
+  lf-panel-trigger[hidden] {
+    display: none;
+  }
+  lf-panel-trigger[data-lf-panel-seat] {
+    anchor-name: --lf-panel-trigger;
   }
 }

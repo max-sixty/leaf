@@ -1,6 +1,6 @@
 /* The rules that dress both sides of a shadow boundary. A widget declaring `shadow`
  * renders into a tree no document selector reaches (runtime/shadow-stage.js), and the
- * controls, threads and composer a widget seats there are the layer's own. So what they
+ * controls, threads and anchored comment box a widget seats there are the layer's own. So what they
  * need is stated here, once: the stage copies the composed shadow.css into each declared
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),
  * above the page's `base` layer. A rule belongs here when a declared tree has to
@@ -217,9 +217,9 @@ a[data-lf-external]::after,
  * same object at rest — one ground, one ink, one corner, one size — and the user has
  * to press one to find out.
  *
- * The marker is the runtime's own, not a new one: `offer` and `selectableOffer` write
- * data-lf-offer on everything a widget builds to be worked, and three other passes
- * ask it (print, the drag guard, the render gate). So the hand, the ground under the
+ * The marker is the runtime's own, not a new one: `offerAttributes` and
+ * `selectableAttributes` write data-lf-offer on everything a widget builds to be worked, and three other passes
+ * ask it (print, the drag guard, the render check). So the hand, the ground under the
  * aim, and the focus ring are stated once against that attribute rather than restated by
  * each widget's rules — which is what makes them a layer fact. A widget family that
  * joins tomorrow wears all three with its entry and its module, having written no CSS,
@@ -265,11 +265,11 @@ a[data-lf-external]::after,
  *
  * The value and not the bare attribute, because `offer` writes two different facts into
  * one dataset key: "button" or a native choice's input type for a press it built, the
- * role for a `selectableOffer`, and the empty string for everything else it makes — the
+ * role for a `selectableAttributes` span, and the empty string for everything else it makes — the
  * draft's controls row, its history
  * disclosure, its edit box, a generated form. Those are chrome a widget injected, not
  * things to press, and the bare attribute put the hand on a textarea and a wrapper div.
- * The distinction is the one `offer` already draws; this reads it rather than keeping a
+ * The distinction is the one `offerAttributes` already draws; this reads it rather than keeping a
  * list of the tags and roles that count, so a role a widget reaches for next year is a
  * pressable the day its module names it.
  *
@@ -435,7 +435,7 @@ button.lf-inline-action,
 summary {
   align-content: center;
 }
-/* --lf-entry-floor under each of Leaf's own fields: its composers (`leaf-text`), and
+/* --lf-entry-floor under each of Leaf's own fields: its comment fields (`leaf-text`), and
    every field in its chrome or offered by a widget (`.lf-ui`). iOS Safari zooms the
    page onto a text field set under 16px as the field takes focus, and leaves the page
    zoomed once it is done: tapping the comment field jumped the view, then left the user
@@ -466,7 +466,7 @@ summary {
    Thread view may be seated inside a widget's shadow tree, so this whole vocabulary
    is in this file. */
 /* The thread's view, which its node holds (thread-view.js), and the boxes it keeps a
-   container's head line, that line's own controls and the composer's reply row in, lay
+   container's head line, that line's own controls and the anchored comment box's reply row in, lay
    out as what they hold, so the thread's grid and the line's row place each part. */
 .lf-thread-view,
 .lf-thread-line,
@@ -507,12 +507,14 @@ summary {
    card. */
 /* The row the comment box stands in after an outlet's threads (threads.ts,
    `ThreadCards`) lays out as what it holds. */
-[data-lf-composer-row] {
+[data-lf-anchored-comment-box-row] {
   display: contents;
 }
 [data-lf-thread-surface] > .lf-page-thread,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread,
-[data-lf-thread-surface] > [data-lf-composer-row] > .lf-fab-bar {
+[data-lf-thread-surface]
+  > [data-lf-anchored-comment-box-row]
+  > .lf-anchored-comment-box {
   max-inline-size: var(--lf-thread-card);
 }
 [data-lf-thread-surface] > .lf-page-thread,
@@ -562,8 +564,8 @@ summary {
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread,
 [data-lf-thread-surface]
   > :is(.lf-page-thread, .lf-resolved-threads)
-  ~ [data-lf-composer-row]
-  > .lf-fab-bar {
+  ~ [data-lf-anchored-comment-box-row]
+  > .lf-anchored-comment-box {
   margin-top: var(--lf-sp-2);
 }
 /* Every conversation shares its reading edge, including a floating draft: its words
@@ -577,7 +579,7 @@ summary {
    metadata take the full inset. */
 :root,
 .lf-page-thread,
-.lf-fab-bar {
+.lf-anchored-comment-box {
   --lf-thread-text-inset: 8px;
   /* A head's height: 28px, or a line of the name face (`--lf-font-name`, tokens.css)
      where the reader's font size makes that taller. A view's head line, in a card or
@@ -786,7 +788,7 @@ summary {
      gives up its clock whole before its day: the clock wraps onto a second line, which
      the time's one line clips, so a head beside a card's controls says "15 Aug" where
      a cut said "15 Aug, …". The line clamp draws nothing on a flex box. It declares
-     that only one line is meant to show, so the render gate's clip check reads this
+     that only one line is meant to show, so the render check's clip check reads this
      clip as deliberate. */
   & > time {
     display: inline-flex;
@@ -1281,7 +1283,7 @@ button.lf-thread-news {
    with the quiet ink says they are quoted, so they take no marks. Leaf's words about
    them form a label over the rule in the status face: first a status word in Leaf's
    italic (base/voice.js) where the page no longer reads as the quote does, such as a
-   passage a revision took out of the latest version, which a finger reads as a pointer
+   passage a revision took off the page, which a finger reads as a pointer
    does (`quoteReading`), then where they stand (`anchorPlaceWith`, records/thread/messages.js),
    which a margin card's bracket already shows. A thread on a place with no quoted
    words draws the label alone.

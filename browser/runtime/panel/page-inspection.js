@@ -1,5 +1,5 @@
 /* Compiled from page-inspection.ts by build/typescript.mjs; edit that file. */ /* About this page brings page identity and on-demand diagnostics together. The server
-   owns exact source attribution; user-view.js owns passive browser observations.
+   owns exact source attribution; user-view.js owns passive browser views.
    Capture the tab before opening the modal, keep that revision throughout the request,
    and label the captured reading rather than pretending it follows later edits or
    resizes. Closing releases the request. Nothing here changes authored content,
@@ -32,28 +32,37 @@ import {
   Query,
   Renderer,
   Schema,
+  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { clockTime } from "../lib/clock-time.js";
 import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
-import { callbackRef, contents, elementRef, noop } from "../lib/effect-helpers.js";
+import {
+  callbackRef,
+  contents,
+  elementRef,
+  listenEvents,
+  noop,
+} from "../lib/effect-helpers.js";
+import { TitleWhereCut } from "../lib/tooltip.js";
 import { offlineInteractive, runtime } from "../state/context.js";
 import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
-import { pageControls } from "../base/page-controls.js";
+import { PageControlFactKind, pageControls } from "../base/page-controls.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination } from "../dom/focus.js";
 import { closeNativeLayer, nativeLayers } from "../dom/layer-stack.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 
 import { retainUserIntent } from "../dom/user-intent.js";
+import { dressEach } from "../readings/code-dressing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { readCurrentUserView } from "./user-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { actionPress } from "../lib/controls.js";
-import { hangColumns } from "../lib/syntax-tokens.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 
@@ -105,7 +114,9 @@ import { hangColumns } from "../lib/syntax-tokens.js";
 const IdentityFactSchema = Schema.Struct({
   label: Schema.String,
   value: Schema.String,
+  kind: Schema.optional(PageControlFactKind),
 });
+
 const IdentityRowSchema = Schema.Struct({
   label: Schema.String,
   copies: Schema.String,
@@ -151,11 +162,11 @@ class InspectSource extends Query.Service               ()(
 
 const inspectSource = InspectSource.toLayer(
   Effect.gen(function* () {
-    const layerClient = yield* LayerClient;
+    const serverClient = yield* ServerClient;
     return ({ revision }) =>
-      layerClient
+      serverClient
         .requestJsonEffect              (
-          layerClient.pageUrl(`api/inspect?revision=${revision}`),
+          serverClient.pageUrl(`api/inspect?revision=${revision}`),
           {},
           "Page diagnostics",
         )
@@ -245,12 +256,12 @@ export class CaptureOpening extends Command.Service                ()(
 
 const captureOpeningLayer = CaptureOpening.toLayer(
   Effect.gen(function* () {
-    const layerClient = yield* LayerClient;
+    const serverClient = yield* ServerClient;
     return ({ intent }) =>
       Effect.promise(async () => {
         const resolver = offlineInteractive
           ? null
-          : await import("/checks/locate.js").catch(() => null);
+          : await import("/probes/locate.js").catch(() => null);
         const view = await readCurrentUserView();
         if (!intent()) return PageInspectionMessage.CaptureCancelled();
         const located = new Map                               ();
@@ -268,7 +279,7 @@ const captureOpeningLayer = CaptureOpening.toLayer(
         }
         const available =
           !offlineInteractive &&
-          layerClient.sessionIsActive() &&
+          serverClient.sessionIsActive() &&
           Number.isInteger(view.revision);
         // Single-value copy rows (share link, session reference) lead structured fact blocks.
         const identity                = pageControls()
@@ -367,8 +378,8 @@ export const RefetchSource = Command.make("RefetchSource", {}, () =>
 
 const number = (value        ) => value.toLocaleString();
 
-const plural = (count        , singular        , pluralForm = `${singular}s`) =>
-  count === 1 ? singular : pluralForm;
+const formatCount = (count        , singular        , pluralForm = `${singular}s`) =>
+  `${number(count)} ${count === 1 ? singular : pluralForm}`;
 
 const formatBytes = (bytes        ) => {
   if (bytes < 1024) return `${number(bytes)} B`;
@@ -382,15 +393,33 @@ const exactBytesTitle = (bytes        ) =>
 const sourceLocation = (path        , line        , kind        ) =>
   (kind === "stylesheet" || kind === "file") && line <= 1 ? path : `${path}:${line}`;
 
-const copyButton = (h   , label        , value        , className = "") =>
+const timestampNode = (h   , iso        , className         ) => {
+  const formatted = clockTime(iso);
+  return h.time
+    .class(className)
+    .attr("datetime", iso)
+    .attr("title", formatted && formatted !== iso ? iso : undefined)
+    .children(formatted || iso);
+};
+
+const copyButton = (
+  h   ,
+  label        ,
+  value        ,
+  {
+    role = "symbol",
+    className = "",
+    bar = false,
+  }                                                                  = {},
+) =>
   actionPress(
     h,
-    "symbol",
+    role,
     className,
     `Copy ${label}`,
     { key: `copy:${label}`, action: "copy" },
     (press) =>
-      press.onMount(
+      press.attr("data-lf-bar", bar ? "" : undefined).onMount(
         PresentCopy({
           value,
           success: `${capitalized(label)} copied`,
@@ -418,10 +447,31 @@ const Section =            (
       h.div.class("lf-inspection-section-body").children(body),
     );
 
-// Single-value identity items (share link, session reference) render as a copyable
-// read-only field with Copy seated inside its trailing edge; multi-fact identity items
-// (agent session, Leaf version, preview diagnostics) render as wrapping fact rows with
-// Copy on their sub-heading so long hashes move whole onto their own full-width line.
+const factValue = (h   , item              ) => {
+  if (item.kind === "code") {
+    return h.code.class("lf-inspection-fact-value").children(item.value);
+  }
+  if (item.kind === "time") {
+    return timestampNode(h, item.value, "lf-inspection-fact-value");
+  }
+  const text =
+    item.kind === "boolean"
+      ? item.value === "true"
+        ? "Yes"
+        : item.value === "false"
+          ? "No"
+          : item.value
+      : item.kind === "number" && Number.isFinite(Number(item.value))
+        ? number(Number(item.value))
+        : item.value;
+  return h.span.class("lf-inspection-fact-value").children(text);
+};
+
+// Single-value identity items (share link, session reference) render as a single-line
+// copyable field with Copy seated inside its trailing edge; multi-fact identity items
+// (agent session, Leaf version, preview diagnostics) reuse `dl.lf-facts` with values
+// wrapping inside their column, Copy on the sub-heading for the whole block, and a
+// hover-revealed Copy mark beside each verbatim (`code`) value on fine pointers.
 const IdentityDetail = (h   , entry             ) =>
   entry.facts
     ? h.div
@@ -435,11 +485,22 @@ const IdentityDetail = (h   , entry             ) =>
               copyButton(h, entry.label, entry.copies),
             ),
           h.dl
-            .class("lf-inspection-facts")
+            .class("lf-facts lf-inspection-facts")
             .attr("aria-label", entry.label)
             .children(
               entry.facts.map((item) =>
-                h.div.children(h.dt.children(item.label), h.dd.children(item.value)),
+                h.div.key(item.label).children(
+                  h.dt.children(item.label),
+                  h.dd.children(
+                    factValue(h, item),
+                    item.kind === "code"
+                      ? copyButton(h, item.label, item.value, {
+                          role: "mark",
+                          className: "lf-inspection-fact-copy",
+                        })
+                      : null,
+                  ),
+                ),
               ),
             ),
           entry.title ? h.p.class("lf-inspection-caption").children(entry.title) : null,
@@ -448,7 +509,7 @@ const IdentityDetail = (h   , entry             ) =>
         .key(entry.label)
         .class("lf-inspection-detail")
         .children(
-          h.span.class("lf-inspection-detail-label").children(entry.label),
+          h.h3.class("lf-inspection-subheading").children(entry.label),
           h.div
             .class("lf-inspection-field")
             .attr("data-lf-focus-face", "")
@@ -457,6 +518,7 @@ const IdentityDetail = (h   , entry             ) =>
                 .attr("tabindex", "0")
                 .attr("aria-label", entry.label)
                 .attr("data-lf-focus-face", "control")
+                .onMount(TitleWhereCut({}))
                 .children(entry.copies),
               copyButton(h, entry.label, entry.copies),
             ),
@@ -519,10 +581,8 @@ const CssSourceList = (h   , sources                      ) =>
       const details = [
         source.kind,
         ...readers,
-        ...(source.kind === "inline"
-          ? []
-          : [`${number(source.rules)} ${plural(source.rules, "rule")}`]),
-        `${number(source.declarations)} ${plural(source.declarations, "declaration")}`,
+        ...(source.kind === "inline" ? [] : [formatCount(source.rules, "rule")]),
+        formatCount(source.declarations, "declaration"),
         ...(source.kind !== "inline" && source.inline_styles
           ? [`${number(source.inline_styles)} inline`]
           : []),
@@ -532,6 +592,7 @@ const CssSourceList = (h   , sources                      ) =>
         h.div.class("lf-row-main").children(
           h.code
             .class("lf-inspection-path")
+            .onMount(TitleWhereCut({}))
             .children(sourceLocation(source.path, source.line, source.kind)),
           h.div.class("lf-inspection-source-meta").children(details),
           source.syntax_errors.map((finding) =>
@@ -547,37 +608,34 @@ const CssSourceList = (h   , sources                      ) =>
   );
 
 const JsSourceList = (h   , sources                         ) =>
-  h.ul
-    .class("lf-rows lf-inspection-rows")
-    .children(
-      sources.map((script) =>
-        h.li
-          .class("lf-row-plain")
-          .children(
-            h.div
-              .class("lf-row-main")
-              .children(
-                h.code
-                  .class("lf-inspection-path")
-                  .children(sourceLocation(script.path, script.line, script.kind)),
-                h.div
-                  .class("lf-inspection-source-meta")
-                  .children(`${script.owner} · ${script.kind}`),
-              ),
-            h.span
-              .class("lf-row-end")
-              .attr("title", exactBytesTitle(script.bytes))
-              .children(formatBytes(script.bytes)),
-          ),
+  h.ul.class("lf-rows lf-inspection-rows").children(
+    sources.map((script) =>
+      h.li.class("lf-row-plain").children(
+        h.div.class("lf-row-main").children(
+          h.code
+            .class("lf-inspection-path")
+            .onMount(TitleWhereCut({}))
+            .children(sourceLocation(script.path, script.line, script.kind)),
+          h.div
+            .class("lf-inspection-source-meta")
+            .children(`${script.owner} · ${script.kind}`),
+        ),
+        h.span
+          .class("lf-row-end")
+          .attr("title", exactBytesTitle(script.bytes))
+          .children(formatBytes(script.bytes)),
       ),
-    );
+    ),
+  );
 
 const jsSourcesMeta = (sources                         ) => {
+  const totalBytes = sources.reduce((sum, source) => sum + source.bytes, 0);
   const pageCount = sources.filter((source) => source.owner === "page").length;
   const layerCount = sources.length - pageCount;
   return [
-    ...(pageCount ? [`${number(pageCount)} page`] : []),
-    ...(layerCount ? [`${number(layerCount)} layer`] : []),
+    formatBytes(totalBytes),
+    ...(pageCount ? [formatCount(pageCount, "page source")] : []),
+    ...(layerCount ? [formatCount(layerCount, "layer source")] : []),
   ].join(" · ");
 };
 
@@ -608,36 +666,32 @@ const CoverageDisclosure = (h   , notes                   ) =>
       .children(notes.map((note) => h.li.children(note))),
   );
 
-// A collapsible JSON reading with its Copy symbol on the summary line so a user can
-// copy without expanding, and expanding gives the JSON the dialog's full width.
+// A collapsible JSON code block dressed lazily via `dressCode` (line boxing and syntax
+// highlighting) when expanded, with Copy seated inside its top-right corner like every
+// other Leaf code block.
 const CopyableDisclosure = (
   h   ,
   label        ,
   value        ,
   ref                          = null,
 ) =>
-  h.div
-    .key(label)
-    .class("lf-inspection-disclosure-row")
-    .children(
-      Disclosure(
-        h,
-        capitalized(label),
-        (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
-          .class("lf-inspection-json")
-          .attr("tabindex", "0")
-          .attr("aria-label", label)
-          .children(
-            value.split(/(?<=\n)/).map((line) =>
-              h.span
-                .attr("data-lf-pre-line", "")
-                .attr("style", `--lf-code-hang: ${hangColumns(line, 8)}`)
-                .children(line),
-            ),
-          ),
-      ),
-      copyButton(h, label, value, "lf-inspection-disclosure-copy"),
-    );
+  Disclosure(
+    h,
+    capitalized(label),
+    h.div.class("lf-inspection-code").children(
+      (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
+        .class("lf-inspection-json")
+        .attr("tabindex", "0")
+        .attr("aria-label", label)
+        .onMount(DressCode({ value }))
+        .children(h.code.key(value).class("language-json").children(value)),
+      copyButton(h, label, value, {
+        role: "mark",
+        className: "lf-inspection-code-copy",
+        bar: true,
+      }),
+    ),
+  );
 
 const ObservationGroup =                        (
   h   ,
@@ -703,14 +757,14 @@ const BrowserSection = (
   const checks = view.checks?.reading.checks;
   const meta =
     `${view.revision === null ? "export" : `r${view.revision}`} · ` +
-    `${view.viewport.width} × ${view.viewport.height} · ${view.color_scheme}`;
+    `${view.viewport.width} × ${view.viewport.height} px · ${view.color_scheme}`;
   return Section(
     h,
     "This tab at opening",
     [
       h.p
         .class("lf-inspection-caption")
-        .children(`Captured ${new Date(view.observed_at).toLocaleString()}`),
+        .children("Captured ", timestampNode(h, view.observed_at)),
       moved
         ? h.p
             .class("lf-callout lf-inspection-callout")
@@ -753,7 +807,7 @@ const BrowserSection = (
               located,
               "Overflowing regions",
               checks.overflowing_regions,
-              (row) => `${row.over} px beyond its scrollport`,
+              (row) => `${number(row.over)} px beyond its scrollport`,
               { warn: true },
             ),
             ObservationGroup(
@@ -762,16 +816,16 @@ const BrowserSection = (
               "Scrollbar clearance",
               checks.scrollbar_clearance,
               (row) =>
-                `${row.clear} px available; ${row.required} px needed for ${row.content}`,
+                `${number(row.clear)} px available; ${number(row.required)} px needed for ${row.content}`,
               { warn: true },
             ),
             ObservationGroup(
               h,
               located,
-              `Scaled labels below ${checks.shrunk_labels.threshold_px} px (heuristic)`,
+              `Scaled labels below ${number(checks.shrunk_labels.threshold_px)} px (heuristic)`,
               checks.shrunk_labels.drawings,
               (row) =>
-                `${row.labels} labels; smallest ${row.drawn} px, authored ${row.set} px; “${row.words}”`,
+                `${formatCount(row.labels, "label")}; smallest ${row.drawn} px, authored ${row.set} px; “${row.words}”`,
               { warn: true },
             ),
             ObservationGroup(
@@ -793,7 +847,7 @@ const BrowserSection = (
           ),
           CopyableDisclosure(
             h,
-            "browser observations and locations",
+            "browser views and locations",
             JSON.stringify(view, null, 2),
           ),
         ),
@@ -863,7 +917,7 @@ const SourceSections = (
                           ? CssSourceList(h, layerCssSources)
                           : null,
                       ),
-                    `${formatBytes(source.css.layer.bytes)} · ${number(layerCssSources.length)} ${plural(layerCssSources.length, "file")}`,
+                    `${formatBytes(source.css.layer.bytes)} · ${formatCount(layerCssSources.length, "file")}`,
                   ),
                   CoverageDisclosure(h, source.css.coverage),
                 ),
@@ -876,7 +930,7 @@ const SourceSections = (
       ? Section(h, "Authored JavaScript", [
           MetricStrip(h, [
             {
-              label: "Page bytes",
+              label: "Bytes",
               value: formatBytes(source.javascript.page.bytes),
               zero: source.javascript.page.bytes === 0,
               title: exactBytesTitle(source.javascript.page.bytes),
@@ -887,7 +941,7 @@ const SourceSections = (
               zero: source.javascript.page.inline_scripts === 0,
             },
             {
-              label: "Page files",
+              label: "Files",
               value: number(source.javascript.page.files),
               zero: source.javascript.page.files === 0,
             },
@@ -921,7 +975,10 @@ const SourceSections = (
                     h.div
                       .class("lf-row-main")
                       .children(
-                        h.code.class("lf-inspection-path").children(widget.tag),
+                        h.code
+                          .class("lf-inspection-path")
+                          .onMount(TitleWhereCut({}))
+                          .children(widget.tag),
                         h.div.class("lf-inspection-source-meta").children(widget.path),
                       ),
                   ),
@@ -1152,4 +1209,22 @@ export const StandLayer = Mount.make(
         nativeLayers().findLast((entry) => entry.root === element)?.opener ?? null;
       openLayer(element, opener);
     }).pipe(Effect.as(Component.noop)),
+);
+
+// Dress a JSON code block via `dressEach` (line boxing, syntax highlighting, and
+// presentation claims) only once its enclosing `<details>` is open, avoiding grammar
+// loading while collapsed.
+export const DressCode = Mount.make(
+  "PageInspection.dressCode",
+  { args: { value: Schema.String } },
+  (pre                , _args, changes) => {
+    const details = pre.closest("details") ;
+    const toggled = listenEvents      ((send, signal) =>
+      details.addEventListener("toggle", () => send(undefined), { signal }),
+    );
+    return dressEach(
+      pre,
+      Stream.merge(changes, toggled).pipe(Stream.filter(() => details.open)),
+    );
+  },
 );

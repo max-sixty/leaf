@@ -5,7 +5,7 @@ import { shownBox } from "../dom/geometry.js";
 import { keepsText, layoutPx } from "../lib/keeps.js";
 import { paintSet, paintStand } from "../readings/target-paint-geometry.js";
 import { labelAim } from "../readings/target-paint.js";
-import { choosingTarget } from "./composing/target-picker.js";
+import { choosingTarget } from "./composing/select-mode.js";
 import { el } from "../lib/elements.js";
 import { tabEntry } from "../state/storage.js";
 import {
@@ -94,14 +94,14 @@ const Inspected = UiAtom.share(inspected.atom, { name: "Inspected" });
 
 // A page mode the user is in for a batch of design remarks. The press the mode is made
 // of is not a key at all, so that row binds nothing and says nothing on the line, the
-// way the ⌥ aim's row does. A mode is the stance the whole page is in rather than
-// something standing on part of it, so it stands at its place beside the page
+// way the ⌥ aim's row does. A mode spans the whole page rather than standing on
+// part of it, so it stands at its place beside the page
 // (key-reading.ts, `PLACES`): everything the user puts up while it holds is put up
-// inside it and Escape takes it off last, before the page itself. A composer opened in
+// inside it and Escape takes it off last, before the page itself. An anchored comment box opened in
 // the mode closes first, its own scope being nearer, then a panel the mode's own send
 // opened, then the mode. The way in is the page's; the mode's own scope takes the
 // letter back out, nearer than the page.
-const DESIGN_EXIT = { scope: "design mode", command: "design.mode.exit" }         ;
+const DESIGN_EXIT = { scope: "design-mode", command: "design.mode.exit" }         ;
 const designScopes = (on         )                      => {
   const door           = {
     scope: "page",
@@ -125,7 +125,7 @@ const designScopes = (on         )                      => {
       scope: DESIGN_EXIT.scope,
       stands: "page",
       title: "In Design mode",
-      stance: { says: "Design", exit: DESIGN_EXIT.command },
+      mode: { says: "Design", exit: DESIGN_EXIT.command },
       rows: [
         {
           command: "design.mode.comment",
@@ -517,7 +517,7 @@ const Choosing = UiAtom.share(
 /** Design mode's legend: a box for every addressable element near the window while the
  *  mode stands, in the chrome's layer. Paint about the page, so it says nothing to a
  *  screen reader; the mode's announcement and the names under the pointer are the
- *  spoken copy. While the target picker stands, its keys name the boxes' corners, so the
+ *  spoken copy. While Select mode stands, its keys name the boxes' corners, so the
  *  tags step aside (chrome.css, `.lf-picking`). */
 export const DesignLegend = Html.component({
   name: "DesignLegend",
@@ -554,9 +554,12 @@ export const DesignLegend = Html.component({
 export function createDesignMode({
   refreshAim,
   pageShifted,
-  composer,
+  anchoredCommentBox,
   marginTargetAt,
 }
+
+
+
 
 
 
@@ -581,7 +584,7 @@ export function createDesignMode({
   // but prose, and whatever in the chrome the agent made. A widget, a control, a picture —
   // none has words to select and each has something a press would otherwise do, and the
   // mode's promise is that it does none of it. Whether the press has a durable target decides only whether a
-  // composer can open; it never gives the activation back to the page. Prose is left to the
+  // anchored comment box can open; it never gives the activation back to the page. Prose is left to the
   // browser, so a drag still selects, and the click that ends a plain press on it reaches
   // the handler in the entry module rather than being taken here.
   function designPress(target             ) {
@@ -590,11 +593,11 @@ export function createDesignMode({
     return Boolean(leafSurface(at) ? designTarget(at) : designPressAt(at));
   }
 
-  // The one way a design target becomes the composer's anchor: the element by id, and the
+  // The one way a design target becomes the anchored comment box's anchor: the element by id, and the
   // control's word where the press landed on one.
   function openOnDesign({ anchor }           ) {
-    composer.showFab(null);
-    composer.openComposer(anchor, "");
+    anchoredCommentBox.showBox(null);
+    anchoredCommentBox.openAnchoredCommentBox(anchor, "");
   }
 
   return {

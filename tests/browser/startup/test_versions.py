@@ -42,7 +42,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -82,7 +82,7 @@ def test_restating_a_widget_is_how_a_version_takes_the_pen_back(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "draft-ops",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": DRAFT_EDITED},
             "answered": True,
         },
@@ -228,7 +228,7 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "draft-ops",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": foreign},
             "answered": True,
         },
@@ -245,7 +245,7 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     page.mouse.up()
     told(page)
     expect(page.locator("#col-done #card-x")).to_have_count(1)
-    moves = [e for e in actions(serve.page_dir) if e["action"] == "move"]
+    moves = [e for e in actions(serve.page_dir) if e["verb"] == "move"]
     assert [(m["detail"]["unit"], m["detail"]["value"]) for m in moves] == [
         ("card-x", "col-done")
     ]
@@ -480,13 +480,13 @@ def test_a_comparison_reads_nothing_from_a_server_running_another_runtime(
     compare_with(page)
     # Compare starts an asynchronous read. Wait for its refusal, which Errors lists.
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile("Couldn't load v1")
+        "placeholder", re.compile("v1 not loaded")
     )
     panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
     expect(
         page.locator(panel_view("errors"))
         .locator(".lf-fp-error-words b")
-        .filter(has_text="Couldn't load v1")
+        .filter(has_text="v1 not loaded")
     ).to_have_count(1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     assert asked, "the refused reading asked no source whether it moved"
@@ -534,7 +534,7 @@ def test_the_thread_follows_the_decision_that_still_stands(browser, serve):
     Then the same rule read the other way: ⌘Z takes the reject back, the accept it
     superseded is the widget's answer once more, and the thread closes under it. The
     two ways an answer stops being in force compose, and nothing is written down to say so:
-    an `unresolve` posted where the thread reopened would be a second record of the
+    a `reopen` posted where the thread reopened would be a second record of the
     same fact, and taking the reject back would leave it in force against the accept."""
     url = serve(
         JOURNEY_V1.replace('<h2 id="notes">', SUGGEST_BLOCK + '<h2 id="notes">'),
@@ -563,7 +563,7 @@ def test_the_thread_follows_the_decision_that_still_stands(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "sug-fix",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "reject"},
             "answered": True,
         },
@@ -602,5 +602,5 @@ def test_the_thread_follows_the_decision_that_still_stands(browser, serve):
     assert [
         e["detail"]["outcome"] if e["kind"] == "action" else e["kind"]
         for e in events_model.read_events(d)
-        if e["kind"] in ("action", "undo", "resolve", "unresolve")
+        if e["kind"] in ("action", "undo", "resolve", "reopen")
     ] == ["accept", "reject", "undo"]

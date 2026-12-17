@@ -45,9 +45,9 @@ The table lists each fact the fold reads, and when it stops being believed.
 Activity says where the agent's side of the page stands in the words every record
 uses (`standing.py`): `state` is `running`, `stalled`, `waiting`, or `done` once
 it owes nothing, with the `reason` a stalled or terminal-waiting one is and the
-`next_actor` whose move changes it. Beside it, `presence` says whether anyone is there
-to take input: `here`, `away` between turns, or `gone` when no session holds the page.
-It describes the claimant and its watcher, not any one message.
+`next_actor` whose turn it is to change it. Beside it, `presence` says whether anyone is
+there to take input: `here`, `away` between turns, or `gone` when no session holds the
+page. It describes the claimant and its watcher, not any one message.
 
 Every rule that asks whether the claimant's turn is running reads one answer,
 `activity.claimant_turn`, which dates each piece of evidence and lets the newest

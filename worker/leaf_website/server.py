@@ -97,7 +97,7 @@ from leaf.base.sessions import (
 )
 from leaf.base.state import flocked
 from leaf.log.event_log import read_events
-from leaf.log.interaction_log import append_interactions
+from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.event_contracts import hand_over
@@ -589,7 +589,7 @@ class HostedTurn:
         return elapsed_ms(self.started)
 
     def record(self, event: str, **fields) -> None:
-        append_interactions(
+        append_observations(
             self.page_dir,
             [
                 {
@@ -1513,7 +1513,7 @@ class WebsitePageEndpoint(PageEndpoint):
         # container. Say so at the canonical HTTP boundary as the outer Worker does;
         # the local adapter has no Worker in front of it to add the same reading. Each
         # also names the release this image runs, which the tab holds to its
-        # document's (`transport/layer-client.js`).
+        # document's (`transport/server-client.js`).
         return {
             "Leaf-Session": "active",
             "Leaf-Release": self.release,

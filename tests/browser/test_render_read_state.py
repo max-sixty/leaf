@@ -47,7 +47,7 @@ from leaf.agents import thread as thread_model
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     rendered,
     wait_until_ready,
 )
@@ -406,7 +406,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     ]
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    expect(mark).to_have_attribute("aria-label", re.compile(r"^Page menu · "))
+    expect(mark).to_have_attribute("aria-label", re.compile(r"^Menu · "))
     expect(mark.locator(".lf-fp-news-dot")).to_be_hidden()
     assert abs(mark.bounding_box()["width"] - thread_control_width) < 1
     page.reload()
@@ -564,7 +564,7 @@ def test_an_acknowledgement_neither_waits_for_nor_holds_up_a_gesture(browser, se
         for event in events_model.read_events(serve.page_dir)
         if event["author"] == "user"
     ] == ["comment", "resolve"]
-    assert "Couldn't save" not in _said(page)
+    assert " not saved" not in _said(page)
     reported_browser_errors(
         page,
         lambda error: (
@@ -612,7 +612,7 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
             "author": "user",
             "revision": 1,
             "text": "Which of these can wait until spring?",
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
         },
     )["id"]
     page = open_page(request.getfixturevalue(engine), url)

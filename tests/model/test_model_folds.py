@@ -20,6 +20,7 @@ from interact_support import (
 )
 
 from leaf.base import standing as standing_model
+from leaf.log.event_log import EventRefused
 
 HUB = model.leaf_page(
     "command hub",
@@ -34,7 +35,7 @@ HELD_REQUEST = (
     {
         "kind": "comment",
         "text": "Finish the hunk, then park.",
-        "anchor": {"section": "goal-parser"},
+        "anchor": {"element": "goal-parser"},
         "holds": "goal-parser",
     },
     {"kind": "reply", "author": "agent", "parent": "e1", "text": "The hunk is ready."},
@@ -292,7 +293,7 @@ def test_a_reply_taken_back_reopens_nothing():
     log = (
         {"kind": "comment", "text": "Ship it?"},
         {"kind": "reply", **AGENT, "parent": "e1", "responds": "e1", "text": "Done."},
-        {"kind": "resolve", "parent": "e1"},
+        {"kind": "resolve", "thread": "e1"},
         {"kind": "reply", "parent": "e2", "text": "One more thing."},
         {
             "kind": "reply",
@@ -567,7 +568,7 @@ def test_a_step_toward_no_owed_answer_follows_its_start_or_session_generation():
         {
             "kind": "action",
             "widget": "routes",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["route-a"]},
             "answered": True,
         },
@@ -639,29 +640,29 @@ def test_the_agent_s_emoji_ends_a_step_and_another_thread_s_message_none():
     assert revised["unread"] == {"e3": "e3", "e4": "e4", "e8": "e10"}
 
 
-def test_a_decision_on_any_message_settles_the_thread_it_belongs_to():
-    """A user resolves the message in front of them, which is rarely the first.
-
-    `resolve` names a parent, and the parent a user has under the pointer is
-    whichever message they are reading — an agent's reply, usually, since that is
-    what closes a question. A fold that took the parent for the root would leave
-    every thread resolved on a reply left open: the panel would keep asking,
-    and a command page reading the thread's `holds` would go on calling settled
-    work outstanding.
-    """
+def test_a_resolve_names_the_thread_it_settles():
+    """A resolve names its thread by the thread's id, as a summary or title does. The
+    user resolves from whichever message is in front of them, usually an agent's
+    reply, and the browser and `leaf thread resolve` name that message's thread, so a
+    resolve naming a reply would be one the log could read two ways: it is refused
+    rather than leaving the thread open while the panel keeps asking."""
     registry = model.model_layer(package_path(COMMAND_HUB_PACKAGE))
     open_thread = model.threads(model.reading(HUB, HELD_REQUEST, registry=registry))
     # The contrast: without it a fold that resolved every thread would pass below.
     assert open_thread["e1"]["resolved"] is None
 
+    with pytest.raises(EventRefused, match="unknown thread 'e2'"):
+        model.reading(
+            HUB, (*HELD_REQUEST, {"kind": "resolve", "thread": "e2"}), registry=registry
+        )
     resolved = model.threads(
         model.reading(
-            HUB, (*HELD_REQUEST, {"kind": "resolve", "parent": "e2"}), registry=registry
+            HUB, (*HELD_REQUEST, {"kind": "resolve", "thread": "e1"}), registry=registry
         )
     )["e1"]
-    assert resolved["resolved"] is not None, "a resolve on the reply left it open"
-    assert resolved["resolved"]["parent"] == "e2"
-    assert resolved["attention"] is None
+    assert resolved["resolved"] is not None, "the resolve left the thread open"
+    assert resolved["resolved"]["thread"] == "e1"
+    assert resolved["leading"] is None
 
 
 def test_every_served_agent_record_carries_the_name_it_is_shown_under():
@@ -675,7 +676,7 @@ def test_every_served_agent_record_carries_the_name_it_is_shown_under():
     state = model.reading(
         page,
         (
-            {"kind": "comment", "text": "Which way?", "anchor": {"section": "h"}},
+            {"kind": "comment", "text": "Which way?", "anchor": {"element": "h"}},
             {"kind": "reply", "author": "agent", "parent": "e1", "text": "North."},
             {
                 "kind": "reply",
@@ -685,7 +686,7 @@ def test_every_served_agent_record_carries_the_name_it_is_shown_under():
                 "parent": "e2",
                 "text": "Or south.",
             },
-            {"kind": "resolve", "author": "agent", "parent": "e1"},
+            {"kind": "resolve", "author": "agent", "thread": "e1"},
         ),
     )
 
@@ -726,7 +727,7 @@ def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it
             {
                 "kind": "action",
                 "widget": "feeder-board",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
             },
             {"kind": "comment", "text": "And the heater?"},
@@ -738,8 +739,8 @@ def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it
         for workflow in state["workflows"]
     ] == [("e4", "e4", "e4"), ("e3", "e1", None)]
     threads = model.threads(state)
-    assert threads["e1"]["attention"] == "message:e2"
-    assert threads["e4"]["attention"] == "e4"
+    assert threads["e1"]["leading"] == "message:e2"
+    assert threads["e4"]["leading"] == "e4"
 
 
 def test_gesture_sequence_keeps_surviving_edits_and_durable_retractions():
@@ -770,7 +771,7 @@ def test_gesture_sequence_keeps_surviving_edits_and_durable_retractions():
         ["e2"],
     ]
     assert {
-        entry["event"]["id"]: entry["stands"] for entry in projections[4]["entries"]
+        entry["event"]["id"]: entry["in_force"] for entry in projections[4]["entries"]
     } == {"e1": True, "e2": True, "e3": False}
     assert [projection["actions"] for projection in projections] == [
         [],
@@ -813,10 +814,10 @@ def test_questions_settle_one_by_one():
     # A resolve ends the questions asked before it until the thread is reopened by
     # name or the resolve is taken back.
     state = add("reply", "third", parent="first", text="Size?", obligation=True)
-    state = add("resolve", "close", "user", parent="first")
+    state = add("resolve", "close", "user", thread="first")
     assert served_todos(state) == []
     assert served_obligations(state)["user"] == []
-    state = add("unresolve", "reopen", "user", parent="first")
+    state = add("reopen", "reopen", "user", thread="first")
     assert [item["id"] for item in served_obligations(state)["user"]] == [
         "message:third"
     ]
@@ -849,7 +850,7 @@ def test_thread_widget_obligation_attention_comes_from_its_widget_without_a_pros
     ]
     state = model.reading(HUB, events)
     thread = model.threads(state)["e1"]
-    assert thread["attention"] == "widget:routes"
+    assert thread["leading"] == "widget:routes"
     assert served_todos(state) == []
     [item] = served_obligations(state)["all"]
     assert item["id"] == "widget:routes"
@@ -858,7 +859,7 @@ def test_thread_widget_obligation_attention_comes_from_its_widget_without_a_pros
         {
             "kind": "action",
             "widget": "routes",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["route-a"]},
             "answered": True,
         }
@@ -922,7 +923,7 @@ def test_an_answer_sends_a_held_reading_only_what_changed():
     pick = {
         "kind": "action",
         "widget": "pick",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": ["one"]},
         "answered": True,
         "attempt": "tail-pick-attempt-01",
@@ -1073,8 +1074,8 @@ def test_revision_labels_name_each_draft_after_the_newest_earlier_stamp():
     from leaf.base.files import revision_labels
 
     events = [
-        {"kind": "note", "revision": 2, "version": 1},
-        {"kind": "note", "revision": 5, "version": 2},
+        {"kind": "version", "revision": 2, "version": 1},
+        {"kind": "version", "revision": 5, "version": 2},
         {"kind": "activation", "revision": 6},
     ]
     assert revision_labels(events, range(1, 7)) == {

@@ -99,6 +99,7 @@ interface HTMLScriptElement {
 interface HTMLElementTagNameMap {
   "leaf-floating-panel": HTMLElement;
   "leaf-text": import("../runtime/annotations/composing/text-field.js").LeafTextElement;
+  "lf-panel-trigger": HTMLElement;
 }
 
 // The events Leaf dispatches with a detail, by where they are heard.
@@ -227,16 +228,6 @@ interface Navigation {
   ): Required<NavigationResult>;
 }
 
-// Overlay controls retain the immutable reading they currently present.
-interface Element {
-  lfEntry?:
-    | import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").MarginEntry
-    | undefined;
-  lfFirstSpilledOption?:
-    | import("../runtime/annotations/annotation-overlay/margin-cluster-view.js").Item
-    | undefined;
-}
-
 interface DocumentEventMap {
   "lf-page-interface": Event;
 }
@@ -251,10 +242,4 @@ interface DocumentFragment {
 interface DocumentOrShadowRoot {
   // Chromium exposes this on ShadowRoot; other engines use the owner document.
   getSelection?(): Selection | null;
-}
-
-interface Element {
-  lfTarget?: Element | null | undefined;
-  lfChoice?: import("../runtime/features/margin-model.js").ReadingChoice | undefined;
-  lfTakeFocus?: boolean;
 }

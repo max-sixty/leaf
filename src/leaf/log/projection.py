@@ -52,7 +52,7 @@ def _reports(projection) -> list[dict]:
                 "id": event["id"],
                 "target": {"kind": "widget", "id": event["widget"]},
                 "source": "report",
-                "action": event["action"],
+                "verb": event["verb"],
                 "detail": event["detail"],
                 "text": event["detail"].get("text"),
                 "ts": event["ts"],
@@ -141,7 +141,7 @@ class StateProjection:
     names.
 
     `in_force` holds every action that survives, neither taken back nor taken out by
-    a version, by id, each as it stands (`events.InForce`): where a version rewrote a
+    a revision, by id, each as it stands (`events.InForce`): where a revision rewrote a
     member of a set it records, the set without that member. `actions` is the newest
     of them at each coordinate. A browser withdrawing the one on top locally falls
     back to the next of these rather than judging survival again.
@@ -213,7 +213,7 @@ class PageReading(NamedTuple):
 
     @property
     def floors(self) -> dict:
-        """What the versions through this revision took back (`retractions`)."""
+        """What the revisions through this one took back (`retractions`)."""
         return retractions(self.events, self.revision)
 
     @property
@@ -233,8 +233,8 @@ class PageReading(NamedTuple):
 class ThreadMarkupReading(NamedTuple):
     """The panel's thread markup and durable state as one document.
 
-    No revision window bounds this projection, and no version takes its actions
-    back: a version restates ids of its own, which no message's markup holds. The
+    No revision window bounds this projection, and no revision takes its actions
+    back: a revision restates ids of its own, which no message's markup holds. The
     markup lives in the log rather than in a revision, so its actions read the whole
     thread window.
     """
@@ -284,10 +284,10 @@ def state_projection(
     its newest live report.
 
     Both writers share one classification pass over the window. They end by
-    different facts: an undo or a note through `upto` restating what it rests on
-    ends an action, each where it falls in the log (`events.InForce`), while a note
+    different facts: an undo or a revision through `upto` restating what it rests on
+    ends an action, each where it falls in the log (`events.InForce`), while a stamp
     settling a report ends that report. `report_settlements` retains the answer
-    version for gate diagnostics; `classified` retains valid entries for other
+    revision for gate diagnostics; `classified` retains valid entries for other
     derived readings. Events apply where their admitted operation still matches
     the widget and their payload remains valid in its current domain. A domain
     may broaden without losing valid decisions. The log and captured document
@@ -321,7 +321,7 @@ def state_projection(
         rec = byid.get(event["widget"])
         if rec is None:
             continue
-        verb = (event["widget"], event["kind"], event["action"])
+        verb = (event["widget"], event["kind"], event["verb"])
         if verb not in definitions:
             spec = event_spec(registry.get(rec["tag"], {}), event)
             definitions[verb] = (
@@ -465,7 +465,7 @@ def container_owner(
 
 
 def attribute_marks(byid: dict, spk: dict, registry: dict) -> dict[str, dict]:
-    """What one version's markup shows for every attribute record at once: attribute
+    """What one document's markup shows for every attribute record at once: attribute
     → owner id → the ids inside the owner that carry the attribute and whose nearest
     ancestor recording it (`recorded_owner`) is that owner, sorted.
 
@@ -494,11 +494,11 @@ def attribute_marks(byid: dict, spk: dict, registry: dict) -> dict[str, dict]:
 
 
 def markup_value(unit: str, spec: dict, byid: dict, marks: dict):
-    """What one version's markup shows for a unit's declared record form: every
+    """What one document's markup shows for a unit's declared record form: every
     element inside it carrying the attribute, the unit's own attribute's value, or
     its body's words — the empty list where the markup shows no pick. A unit's
     place is read against the whole fold instead (`folded_positions`). `marks` is the
-    same version's `attribute_marks`.
+    same document's `attribute_marks`.
 
     An attribute record is a set, never one element: a group taking several
     picks marks several options, and one shape for both is what lets the fold
@@ -518,7 +518,7 @@ def markup_value(unit: str, spec: dict, byid: dict, marks: dict):
 
 
 class AuthoredOrders:
-    """Where one version's markup puts every position owner's units, read in one
+    """Where one document's markup puts every position owner's units, read in one
     pass over the document, so a reading that asks about many owners, such as a page
     of boards, reads the page once rather than once per owner.
 
@@ -591,7 +591,7 @@ def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str,
         _coordinate, (event, spec) = projection.classified[identity]
         if (spec.get("record") or {}).get("kind") == "position":
             _record, into = standing.setdefault(
-                (event["widget"], event["action"]), (spec["record"], {})
+                (event["widget"], event["verb"]), (spec["record"], {})
             )
             into.setdefault(event["detail"]["value"], []).append(event)
 
@@ -740,7 +740,7 @@ def page_reading(
     own reading (`SourceReading`) travels with the projection for callers that need
     its authored construction; a stored revision's is held across reads, so only
     the fold over the log is taken here. It reads no other revision: what the log's
-    events need of the versions they were made on, they carry."""
+    events need of the revisions they were made on, they carry."""
     return PageReading(
         reading,
         revision,
@@ -762,7 +762,7 @@ def rewritten_bodies(actions: dict) -> dict:
     whose state is words rather than markup, so the passage reading can hold
     those words where the authored body was."""
     return {
-        unit: (e["action"], e["detail"]["value"])
+        unit: (e["verb"], e["detail"]["value"])
         for (_widget, unit, _verb), (e, spec) in actions.items()
         if (spec.get("record") or {}).get("kind") == "body"
     }

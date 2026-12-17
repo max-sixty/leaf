@@ -1,8 +1,8 @@
-/* What the floating panel's views draw and emit (panel/pages-list.ts, panel/menu-view.ts,
-   panel/threads-list.ts, panel/on-list-view.ts): All pages' self and neighbour rows, the
-   menu's status block, seated/copy/group rows and search matches, Threads' drafts,
-   open threads, folded resolved disclosure and empty/loading states, and On Me /
-   On <agent>'s cards, plan steps, work lines, and summary view. */
+/* What the floating panel's views draw and emit (panel/menu-view.ts,
+   panel/threads-list.ts, panel/on-list-view.ts): the menu's status block, seated/copy/group
+   rows and search matches, Threads' drafts, open threads, folded resolved disclosure and
+   empty/loading states, and On Me / On <agent>'s cards, plan steps, work lines, and
+   summary view. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -16,7 +16,6 @@ import {
   MenuViewProps,
   menuView,
 } from "/runtime/panel/menu-view.js";
-import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
   HoldCardSeat,
@@ -46,16 +45,6 @@ const wrapView = (name, props, events, render) =>
     view: (h) => render(h, h.props, identity),
   });
 
-const PagesList = Html.component({
-  name: "PagesListTestHost",
-  props: PagesListProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => pagesListView(h, h.props),
-});
 const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
 const ThreadsList = wrapView(
   "ThreadsListTestHost",
@@ -75,55 +64,6 @@ const scene = (component, props, steps) =>
   Effect.gen(function* () {
     return steps(yield* HtmlScene.make(component, props));
   }).pipe(Effect.scoped, Effect.runSync);
-
-// ---------- PagesList ----------
-
-test("PagesList draws self row as non-link, neighbour rows as external links", () =>
-  scene(
-    PagesList,
-    {
-      rows: [
-        {
-          key: "self",
-          self: true,
-          href: null,
-          title: "Design review",
-          tone: "ready",
-          parts: [{ text: "Ready", voice: "leaf" }],
-          account: "Design review\n/repo/app\nReady",
-          rest: "/repo/app",
-        },
-        {
-          key: "other-1",
-          self: false,
-          href: "http://127.0.0.1:4123/",
-          title: "Release notes",
-          tone: "working",
-          parts: [{ text: "Editing summary", voice: "agent" }],
-          account: "Release notes\n/repo/docs\nEditing summary",
-          rest: "/repo/docs",
-        },
-      ],
-    },
-    (s) => {
-      const selfRow = s.get(
-        Locator.and(Locator.tag("div"), Locator.attr("class", "lf-fp-page")),
-      );
-      assert.equal(Locator.textOf(selfRow), "Design reviewThis page/repo/app");
-      assert.equal(selfRow.attrs.title, "Design review\n/repo/app\nReady");
-      const link = s.get(Locator.attr("data-lf-key", "other-1"));
-      assert.equal(link.tag, "a");
-      assert.equal(link.attrs.href, "http://127.0.0.1:4123/");
-      assert.equal(link.attrs.target, "_blank");
-      assert.equal(link.attrs.rel, "noopener");
-      s.expect(Locator.text("Editing summary")).toExist();
-    },
-  ));
-
-test("PagesList shows an empty message when no pages are live", () =>
-  scene(PagesList, { rows: [] }, (s) => {
-    s.expect(Locator.text("No pages are live.")).toExist();
-  }));
 
 // ---------- MenuView ----------
 
@@ -293,12 +233,12 @@ test("MenuView renders a group subview without a search footer", () =>
       rows: [
         {
           kind: "control",
-          key: "leaves",
-          row: "leaves",
-          label: "All pages",
-          value: "2",
-          shortcut: ["g", "L"],
-          command: "navigation.panel.leaves",
+          key: "map",
+          row: "map",
+          label: "Page Map",
+          value: "",
+          shortcut: ["g", "P"],
+          command: "navigation.map.open",
           urgent: false,
           disabled: false,
           opens: false,
@@ -309,8 +249,8 @@ test("MenuView renders a group subview without a search footer", () =>
     },
     (s) => {
       s.expect(Locator.tag("hr")).toHaveCount(0);
-      s.click(Locator.attr("data-lf-row", "leaves"));
-      s.emitted({ _tag: "PressedControl", key: "leaves", binding: null });
+      s.click(Locator.attr("data-lf-row", "map"));
+      s.emitted({ _tag: "PressedControl", key: "map", binding: null });
     },
   ));
 

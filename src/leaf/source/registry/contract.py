@@ -294,7 +294,7 @@ def created_child(event: dict, spec: dict) -> tuple[str, str] | None:
 
 @dataclass(frozen=True)
 class VisualParts:
-    """The part ids one authored element admits as `anchor.visual`: ids beginning one
+    """The part ids one authored element admits as `anchor.part`: ids beginning one
     of its widget's declared prefixes. Admission does not say a part is on screen; the
     browser resolves that, and `thread create --part` checks an agent's id against what
     the page drew (`anchor_capture.drawn_part`). An admitted id nothing renders
@@ -443,7 +443,7 @@ def detail_schema(
     attribute. Without an instance this reads the package's base schema. With an
     instance it also applies the selected contract, keeping each schema's local
     references rooted in that schema. An unknown contract refuses every value;
-    markup validation reports the unknown name before the page is published.
+    markup validation reports the unknown name before the revision is activated.
     """
     record = spec.get("record")
     if record is None:
@@ -668,7 +668,7 @@ def event_spec(entry: dict, event: dict) -> dict | None:
     declares one writer, and the kind that carries it says which side sent it
     (`registry.kernel.verb_writers`), so its coordinate is only ever written from one
     side."""
-    spec = entry.get("verbs", {}).get(event["action"])
+    spec = entry.get("verbs", {}).get(event["verb"])
     if spec is None or verb_writer(spec) != verb_writers()[event["kind"]]:
         return None
     return spec
@@ -748,16 +748,17 @@ def stamp_words(registry: dict) -> dict:
     return registry
 
 
-# The boolean attribute a version sets on a widget it changed, for what a writer recorded
-# on the whole of it: the user's decision, which it asks about again (the registry's
-# `$restated`), or the agent's report, which its own state overrules (`$report`).
+# The boolean attribute a revision sets on a widget it changed, for what a writer
+# recorded on the whole of it: the user's decision, which it asks about again (the
+# registry's `$restated`), or the agent's report, which its own state overrules
+# (`$report`).
 RETRACTIONS = {"user": "restated", "agent": "overruled"}
 
 
 def stamp_retractions(registry: dict) -> dict:
     """Write into a validated vocabulary, for each verb whose unit is the whole widget,
     the attribute that takes it back (`RETRACTIONS`) as a boolean, replacing any the
-    widget's declaration lists. So a version can ask again about every such decision
+    widget's declaration lists. So a revision can ask again about every such decision
     and overrule every such report whatever the declaration says, and validation and
     an author reading the entry read the attribute there. An agent's verb always has that unit. A verb with
     another unit names a member by id, as a board's move names a card, and that

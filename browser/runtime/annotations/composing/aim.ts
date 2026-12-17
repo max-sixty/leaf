@@ -39,7 +39,7 @@ type ClaimedPress =
 // `body` that the cursor rules read made Firefox visit every element of the page each
 // time ⌥ went down or came up, about 55 ms each way on #4781's 1.5 million elements.
 //
-// The target picker (`s`) arms the page the same way for as long as it stands: its hints
+// Select mode (`s`) arms the page the same way for as long as it stands: its hints
 // name targets for the keyboard, and the pointer takes any of them, or one between them,
 // as ⌥-click would. A click in the picker otherwise went to the page under the hints, a
 // link or a control, so the user's evident attempt to point became an activation.
@@ -53,30 +53,30 @@ export function createAim({
   drawModeActive,
   captureActive,
   designMode,
-  targetPicker,
+  selectMode,
 }: {
   marginTargetAt: (node: Element) => Element | null;
   commentOnTarget: (target: AimTarget) => unknown;
   drawModeActive: (get: AtomRead) => boolean;
   captureActive: (get: AtomRead) => boolean;
   designMode: ReturnType<typeof createDesignMode>;
-  targetPicker: {
+  selectMode: {
     active: (get: AtomRead) => boolean;
     choose: (target: AimTarget) => unknown;
   };
 }) {
   let aiming = false;
   const pointerModeActive = () => drawModeActive(readAtom) || captureActive(readAtom);
-  // The explicit target picker selects inside Design mode too: its shared target map
+  // Select mode selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
   // map, Design owns its own presses. Draw keeps the page for ink in either case.
   const aimIsAvailable = (get: AtomRead) =>
-    !drawModeActive(get) && (!designMode.active(get) || targetPicker.active(get));
+    !drawModeActive(get) && (!designMode.active(get) || selectMode.active(get));
   // Whether the page is armed, given whether the modifier is held: the one reading the
   // box and the press claim both derive from, so the box cannot promise what the press
   // does not do.
   const armedBy = (held: boolean) =>
-    aimIsAvailable(readAtom) && (held || targetPicker.active(readAtom));
+    aimIsAvailable(readAtom) && (held || selectMode.active(readAtom));
   // The picker's promise under the pointer waits for a pointer that hovers: a finger's
   // last tap, on the menu entry that opened the picker, is not where it stands.
   const aimIsOn = () => armedBy(aiming) && (aiming || !coarsePointer.matches);
@@ -90,7 +90,7 @@ export function createAim({
   const AIM_MODIFIER = "Alt";
   // What the pointer is over, asked of the page rather than of an event, so pressing the key
   // without moving the mouse answers too — the user holds ⌥ to find out what they would
-  // get, and the answer cannot wait for them to jiggle the mouse first. An open composer
+  // get, and the answer cannot wait for them to jiggle the mouse first. An open anchored comment box
   // is no reason to say nothing: the press still acts (it opens another target's own
   // draft), so the promise still paints — what stood down here left that one press made
   // blind.
@@ -143,8 +143,8 @@ export function createAim({
       inspected.set(null);
       return;
     }
-    const name = target.anchor.part
-      ? `${target.anchor.part} · ${designName(target.element)}`
+    const name = target.anchor.name
+      ? `${target.anchor.name} · ${designName(target.element)}`
       : designName(target.element);
     inspected.set({ name, placed: ++placements });
   }
@@ -169,7 +169,7 @@ export function createAim({
     const target =
       at && (designMode.active() ? designMode.target(at) : aimTargetAt(at));
     // A drawing's part already names where on the picture it is.
-    const point = target?.anchor.visual ? null : pointInto(target?.element, at);
+    const point = target?.anchor.part ? null : pointInto(target?.element, at);
     return target && { ...target, point };
   }
   function setAiming(on: boolean) {
@@ -177,7 +177,7 @@ export function createAim({
     refreshAim();
   }
   // The modifier listener below can go unheard: a page reloaded under a held key — the poll following
-  // a new version — never hears it, and claimPress reads live modifier state, so every
+  // a new revision — never hears it, and claimPress reads live modifier state, so every
   // press on the new page was claimed while nothing could paint the promise. Mouse events
   // carry that same live state, so the move re-derives the arm from the freshest carrier,
   // through the one setter, rather than trusting the latch.
@@ -203,7 +203,7 @@ export function createAim({
   // The press it aims with is the aim's alone, so it is taken at capture — ahead of every
   // handler out on the page, and of the browser's own defaults. Read on the way back up
   // instead, it was a press the page had already had: ⌥-clicking an option card opened the
-  // composer *and* picked the option, sending Claude a decision the user never made,
+  // anchored comment box *and* picked the option, sending Claude a decision the user never made,
   // and ⌥-clicking a tab's name aimed at the widget while switching the panel under it.
   // Every widget that takes a press had it, because none of them was ever told. The box
   // is the promise, and a press keeps it by being the only thing the press does.
@@ -266,7 +266,7 @@ export function createAim({
       // The node pressed, not the widget host a shadow tree retargets it to: a Leaf
       // surface a widget seats in its own shadow tree is only visible from inside.
       const pressed = eventSource(ev);
-      const designTarget = !targetPicker.active(readAtom) && designMode.press(pressed);
+      const designTarget = !selectMode.active(readAtom) && designMode.press(pressed);
       const armed =
         armedBy(ev.getModifierState(AIM_MODIFIER)) &&
         (designMode.active()
@@ -286,7 +286,7 @@ export function createAim({
       claimedPress = designTarget
         ? { designMode: captured(designMode.target(pressed)) }
         : armed
-          ? { aim: captured(aimedTarget()), choosing: targetPicker.active(readAtom) }
+          ? { aim: captured(aimedTarget()), choosing: selectMode.active(readAtom) }
           : null;
     }
     if (!claimedPress && ev.type === "mousedown" && ev.detail > 1 && previousPress)
@@ -306,7 +306,7 @@ export function createAim({
       // belongs to the choice already made. Renew that choice's field landing.
       commentOnTarget(claimedPress.continuing.aim);
     else if (claimedPress.aim && claimedPress.choosing)
-      targetPicker.choose(claimedPress.aim);
+      selectMode.choose(claimedPress.aim);
     else if (claimedPress.aim) commentOnTarget(claimedPress.aim);
     else if (claimedPress.designMode) designMode.open(claimedPress.designMode);
   }

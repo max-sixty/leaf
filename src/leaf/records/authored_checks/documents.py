@@ -17,7 +17,7 @@ holder with `data-sample-events`. The latter is an array of ordinary event
 commands, admitted against the child's initial document and vocabulary before
 allocation. It never writes the parent log. Source validation, message admission
 and allocation use this same construction. Fixtures are history, not a second
-state store: subsequent gestures use the ordinary log.
+state store: subsequent updates use the ordinary log.
 """
 
 import json
@@ -248,7 +248,7 @@ def message_static_stages(
     own: Callable[[], Iterable[Finding]] = tuple,
 ) -> Iterator[list[Finding]]:
     """The lease-free static stages shared by `message_markup_findings` and
-    `render_gate.messages.message_check`: Markdown-body traps first, then the shared
+    `render_check.messages.message_check`: Markdown-body traps first, then the shared
     markup and vocabulary gate (`markup_findings`, which includes `repair_errors`)."""
     yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
     yield markup_findings(frag, registry, own)
@@ -405,14 +405,14 @@ def _fixture_anchor(
     the note on where the child shows a quote its files don't hold once.
 
     Browser admission receives targets already captured in a rendered document.
-    A fixture has no such observation, so the file-side capture checks its section
+    A fixture has no such observation, so the file-side capture checks its element
     against the same current projection instead (`anchor_capture.capture_anchor`).
     Context the fixture gives is its own choice of copy (`findQuote`), so it replaces
-    the capture's, and no note says the thread stands on its section.
+    the capture's, and no note says the thread stands on its element.
     """
     page = readings.page(1)
     document, projection = page.document, page.projection
-    section = anchor.get("section") or ""
+    element = anchor.get("element") or ""
     thread = readings.thread
     created_in_thread = {
         child["id"]: owner
@@ -421,7 +421,7 @@ def _fixture_anchor(
         ).items()
         for child in children
     }
-    target = created_in_thread.get(section, section)
+    target = created_in_thread.get(element, element)
     if target in thread.structure.ids:
         document = next(
             fragment
@@ -433,10 +433,10 @@ def _fixture_anchor(
         document,
         readings.registry,
         # A datum's displayed words come from its module, not authored text.
-        # Its section is still captured here; admission checks its data binding.
+        # Its element is still captured here; admission checks its data binding.
         "" if "datum" in anchor else anchor.get("quote", ""),
-        section,
-        part=anchor.get("visual"),
+        element,
+        part=anchor.get("part"),
         **logged_words(projection, document.ids),
     )
     if not ({"prefix", "suffix"} & anchor.keys()):

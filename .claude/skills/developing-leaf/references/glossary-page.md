@@ -63,11 +63,11 @@ view holder.
 | **Surface** | One of Leaf's own boxes for the user to read or write in, over or inside the page, such as a view, a thread card, a preview or a comment box; each is marked as Leaf's (`.lf-chrome, [data-lf-runtime]`) |
 | **Floating panel** | Leaf's chrome (`panel/floating-panel.js`): one box floating at the bottom of the window. Its **row** contains the panel's comment field and, at its end, the leaf. When a search or mode is active, the ✕ button that exits it sits between them. A **folded** panel shows only the leaf in the window's corner |
 | **Leaf** | The mark at the row's end, coloured by the agent's state, with the count of items waiting on the user and a dot when a thread has an unread reply. Pressing it opens the On view to the matching tab in priority order: Menu if an error is unseen there, then On Me if anything waits on the user, then Threads if a thread has unread activity, otherwise Menu. Pressing a folded leaf unfolds the panel. `o` presses it |
-| **Leaf's menu** | The On view's first tab, **Menu**: the full status above the page's other controls (`base/page-controls.js`), one line each with its shortcut. A row ending in a chevron opens its submenu over the menu: Navigate, Annotations, Versions. While a submenu is open, the comment field searches it |
+| **Leaf's menu** | The On view's first tab, **Menu**: the full status above the page's other controls (`base/page-controls.js`), one line each with its shortcut, which the leaf's label also calls Menu. A row ending in a chevron opens its submenu over the menu: Navigate, Annotations, Versions. While a submenu is open, the comment field searches it |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands: beside a passage, in a thread, or in the floating panel's row |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send (`CommentField`, `records/comment-field.js`) |
 | **Panel's comment field** | The comment field in the floating panel's row, used for a page comment or for a reply when a thread is open. Search reuses the same box with a persistent **Search page**, **Search menu**, or **Search threads** label while keeping the comment draft and caret. Outside search, the empty field shows the agent's status after where the user stands — such as an older version (**v1 of 2**, with **Open latest** at its end), a temporary notice, or a walk's position — in place of a placeholder. In an open thread it shows whose turn it is, a walk's position, and `Reply` with its shortcut at the end when that key enters the field. While a mode such as Draw mode is active, the field accepts no text and a mode chip names the mode in one word (**Draw**) beside its ✕ button. Resting status text is dim; a temporary notice is one step brighter |
-| **View** | What opens above the row and covers the page beneath it: a thread, the On view (tabs Menu, On Me, On *agent* — headed by the plan when one exists — and Threads, navigated with ← and →), or All pages. Escape or clicking the page closes it |
+| **View** | What opens above the row and covers the page beneath it: a thread, the On view (tabs Menu, On Me, On *agent* — headed by the plan when one exists — and Threads, navigated with ← and →), or Versions. Escape or clicking the page closes it |
 | **Beacon** | A mark at the window's edge, with an arrowhead pointing toward the active comment box (a thread card's reply box or the anchored comment box) when scrolling moves it out of view; pressing it scrolls back to the box with the caret in it (`annotation-overlay/writing-beacon.js`) |
 
 A view doesn't take width from the page and leaves the page interactive. A thread about
@@ -79,10 +79,12 @@ open in the panel” and “Threads open beside their passages”; this preferen
 mode, because it changes only where threads open and not what input means. A comment on
 selected words is written in the **anchored comment box**, which opens beside them and
 becomes their thread card on Send. It also opens beside the focused target, where it
-**rests** beforehand, empty, showing the shortcut that opens it.
+**rests** beforehand, empty, showing the shortcut that opens it. Code in the anchored
+comment box's own modules may shorten its name to *box* (`showBox`, `boxAnchor`).
 
-Don't say *Leaf panel* for the floating panel, or *composer*, *comment bar*, *response
-bar*, *floating bar* or `lf-fab-bar` for a comment box.
+Don't say *Leaf panel* for the floating panel, *Page menu* for the leaf's menu, or
+*composer*, *bar*, *comment bar*, *response bar*, *floating bar*, *action bar*, *fab* or
+`lf-fab-bar` for a comment box.
 
 ## The margin and Page Map
 
@@ -107,8 +109,9 @@ dialog. The margin projection has its own terms:
 
 A row is *withheld* while no part of its target is visible in its region (for example,
 inside a closed `<details>` or an inactive tab); being withheld doesn't imply whether
-the row will appear later. Don't say *margin cluster* for a margin row, or *Page Map*
-for the annotation inventory.
+the row will appear later. Don't say *margin cluster* or *margin entry* (`MarginEntry`)
+for a margin row (`MarginRow` in `features/margin-model.js`), or *Page Map* for the
+annotation inventory.
 
 ## Contents outline
 
@@ -148,6 +151,7 @@ and the row's tooltip counts them in that order.
 | **Binding badge** | A key badge showing a command's current binding |
 | **Tooltip** | The floating label shown beside a control or value when resting the pointer on it or Tabbing onto a control: its name, its shortcut keys, and the fact it represents, never repeating text the control already shows (`lib/tooltip.js`) |
 | **Preview** | The card opened by hovering an in-page link or commented words, or by Tab-focusing an in-page link (`annotations/previews.js`): shows the link's target or the passage's threads. Clicking commented words opens a thread card, not a preview |
+| **Image viewer** | The dialog that shows an image from a message or draft at full size, with its details (`records/media.js`) |
 
 A **mode** changes what the user's input means until they leave it, and the panel's mode
 chip names the active one in a word beside its ✕ (**Draw**, **Go to**). Design mode,
@@ -157,8 +161,8 @@ one active slot (`browser/runtime/dom/page-modes.js`), and a targeting mode can 
 inside Design mode. `g H` toggles what the page shows without changing what input means.
 Commands have stable dotted ids. Don't say *stance* for a mode, *target picker* for
 Select mode, *area capture* or *Comparison mode* for Capture area or Changes, *interface
-comment* for a design comment, *unwind* for an Escape step, or *floor* for where a step
-lands.
+comment* for a design comment, *image preview* for the Image viewer, *unwind* for an
+Escape step, or *floor* for where a step lands.
 
 An *invoker command* is HTML's request from a button to another element
 (`commandfor`, `command="--seek"`), which one widget sends another; a bare *command* is

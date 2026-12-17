@@ -4,18 +4,21 @@ Used for both text `llm-rubric` grading (no tools while inline; read-only prompt
 spill file when oversized) and static screenshot `agent-rubric` grading (read-only
 access to the run's screenshot tree under `private_program`).
 `antigravity_judge.mjs` owns the Promptfoo provider adapter; this module builds
-its config and executes each grading call in a disposable isolated home.
+its config and executes each grading call in a disposable isolated home with a
+`PreToolUse` gate denying every tool except `read_file` under allowed directories.
 """
 
 from __future__ import annotations
 
 import json
+import shlex
 import sys
 import tempfile
 from pathlib import Path
 
 from leaf_dev.arms import JUDGE_MODELS
 from leaf_dev.eval_antigravity import run_antigravity_stream
+from leaf_dev.sandbox import child_home
 from leaf_dev.traces import read_trace, trace_result
 
 JUDGE_TIMEOUT = 15 * 60
@@ -71,7 +74,62 @@ def _judge_settings(read_dirs: list[Path]) -> dict:
     allow = [f"read_file({directory.resolve()})" for directory in read_dirs]
     if not allow:
         deny.append("read_file(*)")
-    return {"permissions": {"deny": deny, **({"allow": allow} if allow else {})}}
+    return {
+        "agentMode": "",
+        "permissions": {"deny": deny, **({"allow": allow} if allow else {})},
+    }
+
+
+def _write_tool_gate(work: Path, read_dirs: list[Path]) -> None:
+    """Install a `PreToolUse` hook allowing only `read_file` inside `read_dirs`
+    (plus `finish`, which `agy --json-schema` uses to return structured output).
+
+    `agy`'s `permissions.deny` schema omits tools such as `search_web` and
+    ignores unknown rules. Writing a hook under the disposable home blocks
+    every unlisted tool (including subagents and web search) and keeps
+    `read_file` inside the resolved directories.
+    """
+    config_dir = child_home(work) / ".gemini" / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    allowed = [str(directory.resolve()) for directory in read_dirs]
+    gate = config_dir / "tool-gate.py"
+    gate.write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        f"allowed = {allowed!r}\n"
+        "try:\n"
+        "    tc = (json.load(sys.stdin) or {}).get('toolCall') or {}\n"
+        "    name = tc.get('name')\n"
+        "    ok = name == 'finish' or (\n"
+        "        name == 'read_file'\n"
+        "        and any(\n"
+        "            Path((tc.get('args') or {}).get('Path')).resolve().is_relative_to(d)\n"
+        "            for d in allowed\n"
+        "        )\n"
+        "    )\n"
+        "    decision = 'allow' if ok else 'deny'\n"
+        "    reason = 'ok' if ok else f'{name} is disabled'\n"
+        "except Exception as exc:\n"
+        "    decision, reason = 'deny', str(exc)\n"
+        "print(json.dumps({'decision': decision, 'reason': reason}))\n",
+        encoding="utf-8",
+    )
+    command = shlex.join([sys.executable, str(gate)])
+    (config_dir / "hooks.json").write_text(
+        json.dumps(
+            {
+                "judge-gate": {
+                    "PreToolUse": [
+                        {
+                            "matcher": ".*",
+                            "hooks": [{"type": "command", "command": command}],
+                        }
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def run_judge(prompt: str, config: dict) -> dict:
@@ -86,6 +144,7 @@ def run_judge(prompt: str, config: dict) -> dict:
         out, err = root / "stream.jsonl", root / "err.txt"
         effective_prompt, prompt_dir = _stage_prompt(prompt, work)
         read_dirs = [d for d in (screenshots, prompt_dir) if d is not None]
+        _write_tool_gate(work, read_dirs)
         turn = run_antigravity_stream(
             work,
             effective_prompt,

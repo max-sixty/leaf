@@ -18,7 +18,7 @@
      words declared as part of the page, and leaves out an authored popover's words,
      which stand apart until shown (`POPOVER`). A behavior module reads
      authored or user-facing words with `says`, never raw `textContent`.
-   - `wrote` is what the author placed in the version. It excludes generated runtime
+   - `wrote` is what the author placed in the revision. It excludes generated runtime
      and widget words and is appropriate for version comparison.
    - `named` is `wrote` less a popover's words and a tag chip's (`.lf-tag`): the words
      that name an element, as a heading names its section.
@@ -68,7 +68,8 @@
    `data-lf-said` is nearer than `.lf-ui` and declares that a label inside
    chrome-looking structure is still one of the page's words. This lets a tab label or
    draft heading remain quotable while runtime controls stay outside the passage.
-   A module writes the said marker on its words; `offer` writes the control marker.
+   A module writes the said marker on its words; `offerAttributes` writes the control
+   marker.
    They are independent facts and neither clears the other.
 
    A label copied off another element on the page is a route to those words rather
@@ -181,7 +182,7 @@ import {
   pagePresented,
   pageUpgraded,
 } from "../base/page-paint.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 import {
   presentDocument,
@@ -272,11 +273,11 @@ import {
 
 
 // ---------- passages ----------
-// A passage is a list of {node, start, end} segments, and everything that reads the page's
-// text speaks in them: the search for a quote, the capture of one, the landmark a version
-// change rides on, the version comparison's block keys. One shape means one answer to what the
-// page says. A second answer can disagree with the first — what a selection rendered as
-// versus what the document holds — so there is no room for one.
+// A passage is a list of {node, start, end} segments, and everything that reads the
+// page's text speaks in them: the search for a quote, the capture of one, the landmark
+// a revision change rides on, the version comparison's block keys. One shape means one
+// answer to what the page says. A second answer can disagree with the first — what a
+// selection rendered as versus what the document holds — so there is no room for one.
 //
 // Two skip lists, because two jobs genuinely differ, and the difference is the whole
 // reason .lf-ui and data-lf-gen are two markers rather than one. Anchoring skips the
@@ -289,8 +290,8 @@ import {
 // from its attribute, is quotable and outside the authored reading.
 //
 // A decided suggestion's retired slot goes with them. Its markup is still in the
-// document — the honoring version is what finally drops it — but the user has
-// removed it, and the live view is the version plus their decisions. Text nobody can
+// document — the honoring revision is what finally drops it — but the user has
+// removed it, and the live view is the revision plus their decisions. Text nobody can
 // see is text nobody can mean: without this a comment made on a passage then accepted
 // away kept reading as attached in the panel and jumped nowhere, and a quote from
 // elsewhere could match inside the invisible half of a replacement.
@@ -415,7 +416,7 @@ export const leafSurface = (node                                ) =>
 // this one — a declared label is nearer than the panel and answers for itself, so a
 // drag across a question an agent asked in a reply would read as a passage of the page,
 // raising the page's 💬 and writing an anchor onto a thread's own id, into an
-// append-only log, naming a section no version holds. `leaf thread create --section`
+// append-only log, naming a section no revision holds. `leaf thread create --element`
 // refuses exactly that from the file side.
 export const pageWords = (node             ) => inPage(node) && !inUi(node);
 // The two readings, each one predicate over a text node and named for the question it
@@ -435,7 +436,7 @@ export const pageWords = (node             ) => inPage(node) && !inUi(node);
 // the assertion is one function, and refusing is what it does.
 //
 // It refuses in the words of the mistake, which is the half that was missing. Throwing
-// out of the pass the render gate reads the console for is the loud direction, and the
+// out of the pass the render check reads the console for is the loud direction, and the
 // throw was `Cannot read properties of null (reading 'closest')` on a page showing
 // nothing at all — naming neither the widget that staged the text nor what was wrong
 // with it. A refusal whose message is a property name reaches its author as the runtime
@@ -734,7 +735,7 @@ const segmentIn = (node      , ctx                , breakBefore         )       
 // is `wrote` less a popover's and a tag chip's (`TAG`), as Python's name text is
 // (passages.py, `_text`).
 // `unsilenced` skips only the runtime's own words, for the one reader asking whether words
-// the page silences are still on screen (render-checks, `retiredSlots`). Like every
+// the page silences are still on screen (render-probes, `retiredSlots`). Like every
 // reading its chrome is bounded at the root's frame, so chrome above that widget is not
 // its apparatus: a settled slot under a bare `.lf-ui` ancestor still shows its words.
 const READINGS = {
@@ -1691,7 +1692,7 @@ export const named = (get          , el                      )         => {
 // drains (`PageWalk`).
 //
 // Reported is not the same as read. The runtime's chrome lives in the same document —
-// the floating panel, its views, the composer — and repaints on nearly
+// the floating panel, its views, the anchored comment box — and repaints on nearly
 // every gesture: one drag-select release wrote 38 records, every one of them under
 // `.lf-ui`, and each would have bought a walk the reading never needed. Each such surface
 // is a Leaf surface (`LEAF_SURFACE`), in no document's reading (`readingDocument`), so its
@@ -2531,7 +2532,7 @@ export class PageWalk extends Context.Service                           ()(
   static          layer = Layer.effect(
     PageWalk,
     Effect.gen(function* () {
-      const layerClient = yield* LayerClient;
+      const serverClient = yield* ServerClient;
       const changes = yield* PubSub.unbounded             ();
       yield* Effect.addFinalizer(() => PubSub.shutdown(changes));
       const walker       = {
@@ -2608,7 +2609,7 @@ export class PageWalk extends Context.Service                           ()(
           forgetPage(walker);
           if (walker.refusals.has(refusal.message)) return;
           walker.refusals.add(refusal.message);
-          layerClient.reportPageError(refusal);
+          serverClient.reportPageError(refusal);
           if (!pageUpgraded())
             window.dispatchEvent(
               new CustomEvent("lf-startup-failed", {
@@ -2709,7 +2710,7 @@ export function watchPassageRoot(root            ) {
 // walk feeding each, against the one read that replaces them.
 //
 // A pass is not the bound, though, because the passes are frequent and the walk grows with
-// the page: the painter, the capture, the target picker and the selection surface each
+// the page: the painter, the capture, Select mode and the selection surface each
 // take one, and a drag-select takes one per pointer move. At a few thousand elements that
 // is the better part of a second apiece, which is a page that stutters while it is only
 // being read. So the walk keeps the reading until something it is built out of moves.

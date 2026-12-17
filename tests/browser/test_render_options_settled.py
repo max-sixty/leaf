@@ -13,7 +13,7 @@ from render_cases_interaction import (
 from render_cases_layout import token_colour
 from render_cases_navigation import (
     _publish,
-    composer_quote,
+    anchored_comment_box_quote,
 )
 from render_harness import (
     SETTLED_PAGE,
@@ -29,7 +29,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.readings import undeclared_attributes
+from leaf.pages.render_check.readings import undeclared_attributes
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -144,7 +144,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     # Open is the row's own expanded state and nothing else. The group wore an `open`
     # attribute here too, in a namespace its entry closes, which no version carries and
     # no consumer reads — while shallowSigs, whose exclusion list is exactly what no
-    # version can assert, counted it as state the author had written. The render gate
+    # version can assert, counted it as state the author had written. The render check
     # asks the same of every example and cannot reach this moment: a group arrives
     # closed, and nothing it does opens one.
     assert row.get_attribute("aria-expanded") == "true"
@@ -161,12 +161,14 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     box = title.bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
-    expect(page.locator("#lf-composer-quote")).to_have_text("“Settled: Lax cookie”")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    assert composer_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "“Settled: Lax cookie”"
+    )
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
+    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
     expect(page.locator("#opt-strict")).to_be_hidden()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    assert composer_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
     page.keyboard.press("Escape")
 
     # The row names the chosen card, so the page now says "Lax cookie" twice and both
@@ -183,9 +185,12 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     box = lede.bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
-    page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "which copy is this on?")
+    page.locator(".lf-response-control").click()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "which copy is this on?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 2")
     assert sorted(

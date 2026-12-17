@@ -33,7 +33,7 @@ from render_harness import (
     ticked,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 
 def test_native_clipping_preserves_only_painted_carry(browser, serve):
@@ -164,7 +164,7 @@ def test_message_age_may_shift_metadata_but_leaves_the_thread_in_place(
                     "author": "user",
                     "revision": 1,
                     "text": "Check whether these jobs can share one visit.",
-                    "anchor": {"section": "bracket"},
+                    "anchor": {"element": "bracket"},
                 }
             ],
         ),

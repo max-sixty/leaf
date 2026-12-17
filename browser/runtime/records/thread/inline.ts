@@ -38,7 +38,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { readAtom } from "../../base/state-atom.js";
-import { COMPOSER_ROW } from "./selectors.js";
+import { ANCHORED_COMMENT_BOX_ROW } from "./selectors.js";
 import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
@@ -210,7 +210,7 @@ const placing = (
   };
 };
 
-// What the seat's Resolved disclosure holds changed, by a settlement, by the user ending
+// What the seat's Resolved disclosure holds changed, by a resolution, by the user ending
 // a reply or from another tab. A user in a card that folded into the closed disclosure
 // goes on from its summary, wherever the move left them; where they saw the thread as
 // it folded (`reveal`), the summary comes into view, since a long thread's stands where
@@ -271,10 +271,10 @@ const HandOn = Command.make(
 );
 
 /** A widget's outlet as it draws its threads: `SeatThreads(h, { key, props: { outlet,
- *  class, threads, editing }, slots: { composer } })`, `outlet` the id its element
+ *  class, threads, editing }, slots: { anchoredCommentBox } })`, `outlet` the id its element
  *  wears, `threads` the threads it draws in order and `editing` the keys of those the
  *  user writes a reply in. It draws the threads, then the row the comment box stands in,
- *  which its owner fills with the box while the box stands here (`composer`; threads.ts,
+ *  which its owner fills with the box while the box stands here (`anchoredCommentBox`; threads.ts,
  *  `ThreadCards`). */
 export const SeatThreads = Html.component({
   name: "leaf/SeatThreads",
@@ -290,7 +290,7 @@ export const SeatThreads = Html.component({
     open: Schema.Boolean,
   }),
   message: SeatMessage,
-  slots: ["composer"],
+  slots: ["anchoredCommentBox"],
   children: ($) => ({
     cards: Component.childMany(ThreadCard, {
       keys: $.props.threads.map(({ key }) => key),
@@ -376,7 +376,10 @@ export const SeatThreads = Html.component({
                 settled.map(({ key }) => h.children.cards(key)),
               )
           : null,
-        h.div.key("composer").attr(COMPOSER_ROW, "").children(h.slots.composer),
+        h.div
+          .key("anchoredCommentBox")
+          .attr(ANCHORED_COMMENT_BOX_ROW, "")
+          .children(h.slots.anchoredCommentBox),
       );
   },
 });

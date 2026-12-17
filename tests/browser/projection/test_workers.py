@@ -59,7 +59,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     page = open_page(browser, live_url(url))
     # Nothing waits on the user.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
 
     sent = CliRunner().invoke(
@@ -84,7 +84,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     # hears the current state too.
     assert "review" in task.aria_snapshot()
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
 
     # A second report supersedes the first: absolute values fold.
@@ -98,7 +98,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     said = task.aria_snapshot()
     assert "done" in said and "review" not in said, said
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
 
     # The overruling version: its markup keeps `active` and publishes typed report
@@ -168,7 +168,7 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
                 "author": "agent",
                 "revision": 1,
                 "widget": "t-parser",
-                "action": "status",
+                "verb": "status",
                 "detail": {"value": "done"},
             },
         )
@@ -359,7 +359,7 @@ def test_worktree_identity_does_not_follow_the_missing_evidence_placeholder(
     datum = page.locator('#proof [data-lf-datum="proof"]')
     seen = source_revision(serve.page_dir, "atlas-worktrees")
     anchor = {
-        "section": "proof",
+        "element": "proof",
         "datum": "proof",
         "source": "atlas-worktrees",
         "source_revision": seen,
@@ -397,7 +397,7 @@ def test_an_atlas_worker_shows_a_report_logged_before_the_page_opened(browser, s
             "author": "agent",
             "revision": 1,
             "widget": "w-1",
-            "action": "state",
+            "verb": "state",
             "detail": {"value": "working", "text": "Parsing entity declarations."},
         },
     )
@@ -417,7 +417,7 @@ def test_command_goal_can_pause_after_an_ordinary_thread_started(browser, serve)
     goal = page.locator("#goal-parser")
     comment = goal.locator(".atlas-task-comment")
     seat = goal.locator(".atlas-task-threads")
-    box = seat.locator(".lf-fab-input")
+    box = seat.locator(".lf-response-control")
     comment.click()
     write(box, "Keep parsing; this is only a note.")
     with sending(page, "the note"):

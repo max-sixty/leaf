@@ -68,7 +68,7 @@
      explicit summary that arrives over a message
      the user is on or reads stays open until the user closes it (`keptOpen`,
      held-news.js).
-   - A message that leaves the thread, as a refused or undone reply does, goes in the
+   - A message that leaves the thread, as a refused or withdrawn reply does, goes in the
      same frame. */
 import {
   Atom,
@@ -410,7 +410,7 @@ const MarkdownWords = Mount.make(
   {
     args: {
       markup: Schema.String,
-      // The links among them to places the shown version lacks (message-links.js).
+      // The links among them to places the shown revision lacks (message-links.js).
       missing: Schema.Array(Schema.String),
     },
   },
@@ -515,7 +515,7 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   PressedKey: { command: Schema.String },
   // A press on a standalone part's notice.
   ClickedNews: {},
-  // A press on a link to a place the shown version lacks (message-links.js).
+  // A press on a link to a place the shown revision lacks (message-links.js).
   PressedMissingLink: { href: Schema.String },
 });
 type MessageMsg = (typeof ThreadMessageMessage)["Type"];
@@ -653,9 +653,9 @@ const reactionPick = ({ message, commands }: ThreadMessageProps, emoji: string) 
 const paletteOf = (surface: string) => `lf-reactions-${surface}`;
 
 // A message's own element while it stands: a press on a link to a place the shown
-// version lacks is refused and says why, which its title says only to a resting pointer;
-// double-clicking the user's own words or dispatching `OPEN_MESSAGE_EDIT` opens a
-// rewrite; `beforematch` opens a closed fold;
+// revision lacks is refused and says why, which its title says only to a resting
+// pointer; double-clicking the user's own words or dispatching `OPEN_MESSAGE_EDIT`
+// opens a rewrite; `beforematch` opens a closed fold;
 // first mount tints an arriving turn; mount and updates claim a released open rewrite
 // (such as when a margin card holding changed words closes); unmount releases ownership
 // for another mounted view or the next view.
@@ -1124,7 +1124,7 @@ const partKeys = (
       at: keys.thread,
       rows: threadRows({
         reply: keys.replies ? "runs" : null,
-        settlement: null,
+        resolution: null,
         move: null,
         news,
       }),
@@ -1173,8 +1173,8 @@ const editSelectKey = (
   props: ThreadMessageProps,
 ) => (props.message.editable ? props.message.id : "");
 
-// A press on a link to a place the shown version lacks says why, as an error, which its
-// title says only to a resting pointer (message-links.js).
+// A press on a link to a place the shown revision lacks says why, as an error, which
+// its title says only to a resting pointer (message-links.js).
 class RefuseLink extends Command.Service<RefuseLink>()("ThreadMessage.refuseLink", {
   args: { href: Schema.String },
 }) {}
@@ -1209,7 +1209,7 @@ const ThreadMessageNoDeps = Html.component({
     },
     // Whether the user is in this message, where its copy keys act on it.
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
-    // Which of its links name places the shown version lacks (message-links.js).
+    // Which of its links name places the shown revision lacks (message-links.js).
     missing: {
       provider: MissingLinks,
       select: (_model, { message }) => messageLinks(message),

@@ -27,7 +27,6 @@ from interact_support import (
     open_todos,
     owed_answers,
     page_state,
-    publish,
     queue_board_registry,
     record_claim,
     response_reference,
@@ -36,6 +35,7 @@ from interact_support import (
     served_todos,
     serving,
     stamp,
+    stamp_version,
     state_json,
     write_handover,
 )
@@ -122,7 +122,7 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -142,7 +142,7 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     work on its thread under the reply's id in the same write. Resolving the thread
     closes it, but the to-do stays on the agent's queue until the agent ends it: the
     work a reply promised is no longer owed nowhere."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {
@@ -178,16 +178,16 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     )
     assert kinds(state["on_lists"]["on_agent"]) == [("todo", todo["id"])]
     assert state["on_lists"]["on_user"] == []
-    assert state["threads"][0]["attention"] == todo["id"]
+    assert state["threads"][0]["leading"] == todo["id"]
 
     append_command(
         page_dir,
-        {"kind": "resolve", "author": "user", "parent": comment["id"]},
+        {"kind": "resolve", "author": "user", "thread": comment["id"]},
     )
     # Resolving closes the thread for the user; the to-do stays the agent's, and the
     # panel names it from its served record.
     state = state_json(page_dir)
-    assert state["threads"][0]["attention"] is None
+    assert state["threads"][0]["leading"] is None
     assert kinds(state["on_lists"]["on_agent"]) == [("todo", todo["id"])]
     served = page_state(page_dir)
     assert [item["prompt"]["text"] for item in served_todos(served["browser"])] == [
@@ -238,7 +238,7 @@ def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
     """An answer declares whether it delivers (`--done`) or promises work
     (`--todo`), not both, unless its markup asks back; progress declares none. A
     refused answer leaves the comment owed."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Tighten it."},
@@ -607,7 +607,7 @@ def test_a_heading_over_dropped_records_reads_dropped_while_an_empty_heading_wai
 def test_a_plan_step_may_name_an_update_the_agent_owes(page_dir):
     """An update the user handed over is an obligation on the agent's list, so a step
     naming its id is admitted and reads where that update stands."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Quieter."},
@@ -653,7 +653,7 @@ def test_a_plan_step_stands_where_its_todo_does_past_the_turn_that_started_it(
 def test_a_long_todo_or_plan_step_title_is_preserved_without_truncation(page_dir):
     """A long title is collapsed onto one line and stored whole without truncation or
     advice on `task create`, `thread reply --todo`, and `task plan`."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Hm."},
@@ -687,7 +687,7 @@ def test_a_long_todo_or_plan_step_title_is_preserved_without_truncation(page_dir
 
 
 def test_the_door_refuses_a_todo_off_the_page_and_an_outcome_twice(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Hm."},
@@ -739,7 +739,7 @@ def test_an_opening_obligation_retains_its_answer_in_the_obligation_inventory(
     page_dir, answer_kind
 ):
     """A question opening a thread retains its answer across edits and updates."""
-    publish(page_dir)
+    stamp_version(page_dir)
     question = append_carried_log_record(
         page_dir,
         {
@@ -806,7 +806,7 @@ def test_an_opening_obligation_retains_its_answer_in_the_obligation_inventory(
 def test_an_obligation_ends_at_the_reaction_after_it(page_dir):
     """A reaction is the user's next message, so whatever its emoji it answers the
     question before it, and it is the outcome the ended obligation records."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Which colour?"},
@@ -842,7 +842,7 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     own on On Me. A question the agent then leaves in its thread is a second
     obligation there, listed ahead of it, and the thread reads as that question: `m`
     stops at a thread once (panel/on-list-walk.js)."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Retitle it."},
@@ -883,7 +883,7 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     ]
     assert state["on_lists"]["on_agent"] == []
     [thread] = state["threads"]
-    assert thread["attention"] == f"message:{question['id']}"
+    assert thread["leading"] == f"message:{question['id']}"
 
 
 def test_working_names_a_move_until_its_answer_and_a_todo_until_its_end(page_dir):
@@ -891,7 +891,7 @@ def test_working_names_a_move_until_its_answer_and_a_todo_until_its_end(page_dir
     the user's move, by its event id, reads Working until the reply that answers it,
     and a to-do runs until it ends. An id that is neither is refused at the door."""
     claim_page(page_dir)
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Tighten it."},
@@ -988,7 +988,7 @@ def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
     reaches the lock while the settlement holds it takes nothing in hand, and the page
     never reads Working on a settled update. A bare start is refused; progress still
     posts in the thread, at the thread's newest input."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Tighten it."},
@@ -1008,7 +1008,7 @@ def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
         if claim == "task start":
             tasks_model.cmd_status(page_dir, comment["id"], "running", "Tightening it")
         else:
-            thread_model.post_response(reference, "Tightening it", ephemeral=True)
+            thread_model.post_answer(reference, "Tightening it", ephemeral=True)
 
     refusals = []
 
@@ -1025,7 +1025,7 @@ def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
         # Another session's resolve answers for the thread; the user's own would
         # leave the update owed.
         append_admitted(
-            page, {"kind": "resolve", "author": "agent", "parent": comment["id"]}
+            page, {"kind": "resolve", "author": "agent", "thread": comment["id"]}
         )
     claiming.join(STATED_TIMEOUT)
     assert not claiming.is_alive()
@@ -1056,7 +1056,7 @@ def test_a_thread_todo_runs_under_its_start_line(page_dir, capsys, start):
     `leaf task start` does: on the reference whose answer opened the to-do, as a
     worker briefed with that reference posts it, or on the to-do's own message."""
     claim_page(page_dir)
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Rebuild it."},
@@ -1087,7 +1087,7 @@ def test_a_thread_todo_runs_under_its_start_line(page_dir, capsys, start):
         assert progress["start"] == {"item": todo["id"]}
     state = state_json(page_dir)
     [thread] = state["threads"]
-    assert thread["attention"] == todo["id"]
+    assert thread["leading"] == todo["id"]
     [record] = open_todos(state)
     assert (record["id"], record["start"]["text"]) == (
         todo["id"],
@@ -1113,7 +1113,7 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     waits on something, and words too long to stand in a status are fitted rather
     than refused. Each delivery from the page lists the to-dos still waiting, so the
     agent meets them again whatever input arrives."""
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Wait for it."},
@@ -1248,7 +1248,7 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
 def test_following_a_task_preserves_its_address_only_while_waiting(page_dir):
     """The agent picking up the wait gets both the reason and the exact address,
     even when the other page is unavailable."""
-    publish(page_dir)
+    stamp_version(page_dir)
     todo = written(leaf("task", "create", page_dir, "page", "--title", "Ship it"))
     status = ("task", "status", page_dir, todo["id"])
     peer = "other pages/review-the-release-candidate-for-production"
@@ -1345,7 +1345,7 @@ def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     it."""
     claim_page(page_dir)
     (page_dir / "index.html").write_text(WORK_PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     drawing = written(
         leaf("task", "create", page_dir, "flow", "--title", "Redraw the graph")
     )
@@ -1415,7 +1415,7 @@ def test_a_handover_puts_down_every_start_before_it(page_dir):
     stands, and a started to-do stays open, waiting with no line. A start after the
     handover is in hand again."""
     claim_page(page_dir)
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Tighten it."},
@@ -1482,7 +1482,7 @@ def test_a_handover_puts_down_every_start_before_it(page_dir):
 def test_idle_refuses_over_an_open_todo(page_dir):
     """Closing the page discharges no to-do: idle names each open one and how to end
     it, and goes through once they have ended."""
-    publish(page_dir)
+    stamp_version(page_dir)
     todo = written(
         leaf("task", "create", page_dir, "page", "--title", "Add a glossary")
     )
@@ -1504,7 +1504,7 @@ def test_a_start_on_a_widget_todo_holds_the_moves_delivered_before_it(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="choice">', 1)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     pick = append_command(
         page_dir,
         {
@@ -1512,7 +1512,7 @@ def test_a_start_on_a_widget_todo_holds_the_moves_delivered_before_it(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -1547,7 +1547,7 @@ def test_a_start_on_a_widget_todo_holds_the_moves_delivered_before_it(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },
@@ -1561,7 +1561,7 @@ def test_a_start_on_a_widget_todo_holds_the_moves_delivered_before_it(page_dir):
 
 
 def test_a_start_line_is_one_sentence(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     todo = written(
         leaf("task", "create", page_dir, "page", "--title", "Add a glossary")
     )
@@ -1578,7 +1578,7 @@ def asking(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="choice">', 1)
     )
-    publish(page_dir)
+    stamp_version(page_dir)
 
 
 def done(page_dir, todo: str) -> tuple[int, dict]:
@@ -1679,7 +1679,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
         [goal] = state_json(page_dir)["plan"]["steps"]
         return goal["state"]
 
-    publish(page_dir)
+    stamp_version(page_dir)
     asked = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Is it ready?"},
@@ -1756,7 +1756,7 @@ def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):
     """The user's message answers every question before it in its thread, so the
     agent's reply can reopen each that still stands, and they wait on the user
     again together."""
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Ready?"},
@@ -1831,7 +1831,7 @@ def test_obligation_names_a_question_its_own_thread_asks(page_dir):
             )
         )
 
-    publish(page_dir)
+    stamp_version(page_dir)
     _, elsewhere = asked_in_a_thread("Which store?")
     _, here = asked_in_a_thread("Which queue?")
     said = append_command(
@@ -2023,7 +2023,7 @@ def test_a_start_on_a_page_move_holds_that_move_and_not_a_later_one(page_dir):
     claim_page(page_dir)
     version = page_dir / "index.html"
     version.write_text(PAGE.replace(PAGE_GROUP, '<lf-options id="choice">', 1))
-    publish(page_dir)
+    stamp_version(page_dir)
     chosen = append_command(
         page_dir,
         {
@@ -2031,7 +2031,7 @@ def test_a_start_on_a_page_move_holds_that_move_and_not_a_later_one(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -2053,7 +2053,7 @@ def test_a_start_on_a_page_move_holds_that_move_and_not_a_later_one(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },
@@ -2171,7 +2171,7 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
     """
     work_page = PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     (page_dir / "index.html").write_text(work_page)
-    publish(page_dir)
+    stamp_version(page_dir)
     (page_dir / "index.html").write_text(
         work_page.replace("<title>t</title>", "<title>t · v2</title>")
     )
@@ -2187,7 +2187,7 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -2277,11 +2277,11 @@ def test_reopening_a_thread_reveals_its_started_move(page_dir):
     assert _start(page_dir, comment["id"], "checking").exit_code == 0
     append_carried_log_record(
         page_dir,
-        {"kind": "resolve", "author": "agent", "parent": comment["id"]},
+        {"kind": "resolve", "author": "agent", "thread": comment["id"]},
     )
     append_carried_log_record(
         page_dir,
-        {"kind": "unresolve", "author": "user", "parent": comment["id"]},
+        {"kind": "reopen", "author": "user", "thread": comment["id"]},
     )
 
     [workflow] = page_state(page_dir)["workflows"]
@@ -2298,7 +2298,7 @@ def test_a_put_down_start_holds_no_input_in_hand(page_dir):
             '<lf-draft id="draft"><pre>Blue room.</pre></lf-draft></section>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def edit(text):
         return append_command(
@@ -2308,7 +2308,7 @@ def test_a_put_down_start_holds_no_input_in_hand(page_dir):
                 "author": "user",
                 "revision": 1,
                 "widget": "draft",
-                "action": "edit",
+                "verb": "edit",
                 "detail": {"value": text},
                 "answered": bool(text),
             },
@@ -2377,7 +2377,7 @@ def test_the_input_a_reply_answers_moves_to_its_lists_done():
 @pytest.mark.parametrize("route", ["open", "proactive", "addressed"])
 def test_explicit_message_obligations_need_no_html(page_dir, route):
     """Every author route atomically sends the question and registers On Me."""
-    publish(page_dir)
+    stamp_version(page_dir)
     if route == "open":
         command = ["thread", "create", page_dir]
         thread = None
@@ -2441,7 +2441,7 @@ def test_explicit_message_obligations_need_no_html(page_dir, route):
 def test_thread_task_preserves_its_reaction_root(page_dir, attach_first):
     """A task keeps the thread a reaction opened when the user takes the reaction
     back, its place reading Deleted, and cannot attach after Undo removed it."""
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
         {
@@ -2449,7 +2449,7 @@ def test_thread_task_preserves_its_reaction_root(page_dir, attach_first):
             "author": "user",
             "revision": 1,
             "emoji": "👍",
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
         },
     )
     task = {
@@ -2481,7 +2481,7 @@ def test_thread_task_preserves_its_reaction_root(page_dir, attach_first):
 
 def test_obligations_are_not_progress_or_user_authored(page_dir):
     """The admission boundary prevents unanswerable requests on non-agent messages."""
-    publish(page_dir)
+    stamp_version(page_dir)
     root = written(
         leaf(
             "thread", "create", page_dir, "--text", "Status", "--title", "Agent thread"
@@ -2518,7 +2518,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     - `done` / `failed` / `dropped`: `ended` (refuses further transitions)
     - targeting an owed user update with non-`running` status fails with `update-status`."""
     claim_page(page_dir)
-    publish(page_dir)
+    stamp_version(page_dir)
     todo = written(
         leaf("task", "create", page_dir, "page", "--title", "Cut over wake gate")
     )
@@ -2647,7 +2647,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
     )
-    publish(page_dir, "Ask for a pick")
+    stamp_version(page_dir, "Ask for a pick")
     first_pick = append_command(
         page_dir,
         {
@@ -2655,7 +2655,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
             "author": "user",
             "revision": 2,
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -2667,7 +2667,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
             "author": "user",
             "revision": 2,
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },
@@ -2747,7 +2747,7 @@ def test_task_status_starts_an_update_and_reports_ended_todo_on_start(page_dir):
     """`leaf task status ... running` takes an owed update by the id `leaf page state`
     gives its record, and starting an already-ended to-do returns `ended-todo` rather
     than `unowed-start`."""
-    publish(page_dir)
+    stamp_version(page_dir)
     todo = written(leaf("task", "create", page_dir, "page", "--title", "Ship fix"))
     tid = todo["id"]
     written(leaf("task", "status", page_dir, tid, "done", "--text", "Done"))
@@ -2815,7 +2815,7 @@ def test_coalesced_page_batch_refuses_older_unit_naming_batch_head():
             "author": "user",
             "revision": 1,
             "widget": "q",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "c-a", "value": "done", "rank": "i"},
             "answered": True,
         }
@@ -2826,7 +2826,7 @@ def test_coalesced_page_batch_refuses_older_unit_naming_batch_head():
             "author": "user",
             "revision": 1,
             "widget": "q",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "c-b", "value": "done", "rank": "q"},
             "answered": True,
         }
@@ -2876,14 +2876,14 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     from model_folds import leaf_page
 
     (page_dir / "index.html").write_text(leaf_page("Two decisions", markup))
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "grp-a"},
+            "anchor": {"element": "grp-a"},
             "text": "Audit this first.",
         },
     )
@@ -3008,14 +3008,14 @@ def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     from model_folds import leaf_page
 
     (page_dir / "index.html").write_text(leaf_page("M1", markup))
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "grp-m1"},
+            "anchor": {"element": "grp-m1"},
             "text": "Have a subagent review this process.",
         },
     )
@@ -3084,7 +3084,7 @@ def test_thread_reply_todo_running_and_task_create_status_mirror(page_dir):
     from model_folds import leaf_page
 
     (page_dir / "index.html").write_text(leaf_page("Running flags", markup))
-    publish(page_dir)
+    stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Rebuild it."},

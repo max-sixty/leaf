@@ -41,10 +41,10 @@ export type SourceMarkedReadings = Readonly<{
       readonly id?: string;
       readonly resolved?: unknown;
       readonly anchor?: {
-        readonly section?: string | null;
+        readonly element?: string | null;
         readonly quote?: string | null;
       } | null;
-      readonly attention?: {
+      readonly leading?: {
         readonly id?: string;
         readonly next_actor?: string | null;
       } | null;
@@ -181,11 +181,11 @@ export function sourceSectionMarks(
   };
 
   for (const thread of threads.threads) {
-    if (thread.resolved || thread.attention?.next_actor === "user") continue;
+    if (thread.resolved || thread.leading?.next_actor === "user") continue;
     const place = thread.id ? threads.places?.get(thread.id) : undefined;
     const idx =
       sectionForElement(place) ??
-      (thread.anchor?.section ? idSection.get(thread.anchor.section) : undefined);
+      (thread.anchor?.element ? idSection.get(thread.anchor.element) : undefined);
     if (idx !== undefined) counts[idx]!.threads += 1;
   }
 
@@ -205,7 +205,7 @@ export function sourceSectionMarks(
           : src && "subject" in src && src.subject?.id
             ? src.subject.id
             : item.thread
-              ? (threadsById.get(item.thread)?.anchor?.section ?? undefined)
+              ? (threadsById.get(item.thread)?.anchor?.element ?? undefined)
               : undefined;
       if (targetId) idx = idSection.get(targetId);
     }

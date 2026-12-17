@@ -25,7 +25,7 @@ from render_harness import (
     write,
 )
 
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -100,10 +100,10 @@ def test_back_during_a_revisions_arrival_ends_it(request, serve, engine, when):
     page's state; and Forward then returns to the entry the reload was for."""
     url = live_url(serve(LONG_PAGE))
     first = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p10", "quote": "Paragraph 10."}
+        serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
     second = panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     card = page.locator(".lf-margin-preview .lf-page-thread")
@@ -180,10 +180,10 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
     )
     url = live_url(serve(source))
     first = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p10", "quote": "Paragraph 10."}
+        serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
     second = panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     page.locator("#who").fill("Ada")

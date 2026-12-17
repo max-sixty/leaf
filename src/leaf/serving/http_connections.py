@@ -189,6 +189,13 @@ def unbind(page_dir: Path, name: str) -> dict:
     return {"name": name, "bound": False}
 
 
+def clear_connections(page_dir: Path) -> None:
+    """Remove every stored connection grant for `page_dir`, across record shapes."""
+    path = _record_path(page_dir)
+    with flocked(path.with_suffix(".lock")):
+        CONNECTIONS.remove_all(path)
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: F841, RUF100 - Vulture: preserve handler keyword parameters.
         return None

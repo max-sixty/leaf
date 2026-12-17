@@ -177,6 +177,7 @@ const Field = Schema.Struct({
   name: Schema.String,
   kind: FieldKind,
   quoted: Schema.Boolean,
+  required: Schema.Boolean,
   options: Schema.Array(Schema.String),
   input: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
   initial: Schema.Json,
@@ -318,7 +319,13 @@ function fieldFromSource(name: string, controls: readonly SourceElement[]): Fiel
   const radios = controls.filter(
     (each) => each.tag === "input" && inputType(each) === "radio",
   );
-  const base = { name, quoted: false, options: [] as string[], input: null };
+  const base = {
+    name,
+    quoted: false,
+    required: controls.some((each) => Object.hasOwn(each.attrs, "required")),
+    options: [] as string[],
+    input: null,
+  };
   if (radios.length === controls.length) {
     const values = radios.map((radio) => radio.attrs.value ?? "on");
     const seen = new Set<string>();
@@ -780,6 +787,33 @@ export const Refuse = Command.make(
 
 const instructionOf = (model: Model) => model.instruction ?? model.authoredInstruction;
 
+const valueOf = (values: Configuration, field: Field) =>
+  Object.hasOwn(values, field.name) ? values[field.name] : field.initial;
+
+// Local `<form method="dialog">` fields are never passed here.
+const missingRequired = (
+  fields: readonly Field[],
+  model: Pick<Model, "values" | "blank">,
+) =>
+  fields.some((field) => {
+    if (!field.required) return false;
+    if (model.blank.includes(field.name)) return true;
+    const value = valueOf(model.values, field);
+    return (
+      value == null ||
+      value === "" ||
+      value === false ||
+      (Array.isArray(value) && value.length === 0)
+    );
+  });
+
+const canSubmit = (
+  choose: ReturnType<typeof verbOf>,
+  instruction: string,
+  fields: readonly Field[],
+  model: Pick<Model, "values" | "blank">,
+) => Boolean(choose?.available && instruction && !missingRequired(fields, model));
+
 function typed(fields: readonly Field[], name: string, value: unknown): Json {
   const field = fields.find((each) => each.name === name);
   if (field && !holds(field, value))
@@ -842,17 +876,32 @@ function sanitizeValues(
   return { values, pending };
 }
 
+const fieldDefaults = (fields: readonly Field[]): Configuration =>
+  Object.fromEntries(fields.map(({ name, initial }) => [name, initial]));
+
+const withFieldDefaults = (model: Model, fields: readonly Field[]): Configuration => ({
+  ...Object.fromEntries(
+    Object.entries(model.defaults).filter(([name]) =>
+      Object.hasOwn(model.editors, name),
+    ),
+  ),
+  ...fieldDefaults(fields),
+});
+
 function restore(
   model: Model,
   fields: readonly Field[],
   state: WidgetState | undefined,
   kept: Configuration,
 ): Model {
+  const defaults = withFieldDefaults(model, fields);
+  const defaultsChanged = !same(defaults, model.defaults);
   const tune = tuneValues(state);
   const drawn = configurationJSON(tune);
   const keptKey = configurationJSON(kept);
-  if (drawn === model.drawn && keptKey === model.keptKey) return model;
-  const recorded: Readonly<Record<string, unknown>> = tune ?? model.defaults;
+  if (!defaultsChanged && drawn === model.drawn && keptKey === model.keptKey)
+    return model;
+  const recorded: Readonly<Record<string, unknown>> = tune ?? defaults;
   // Adopt what another copy or a remount left in Kept when it differs from local unsent edits.
   const fromKept = keptKey !== model.keptKey && !same(unsentMap(model), kept);
   const candidate: Record<string, unknown> = { ...recorded };
@@ -862,9 +911,10 @@ function restore(
     candidate[name] = value;
     unsent.push(name);
   }
-  const { values, pending } = sanitizeValues(model.defaults, fields, candidate);
+  const { values, pending } = sanitizeValues(defaults, fields, candidate);
   return {
     ...model,
+    defaults,
     values,
     pending,
     unsent,
@@ -1683,9 +1733,7 @@ export const Playground = Html.component({
 }).make({
   init: ({ props }) => {
     const parsed = parseFormFromSource(props);
-    const defaults = Object.fromEntries(
-      parsed.fields.map(({ name, initial }) => [name, initial]),
-    );
+    const defaults = fieldDefaults(parsed.fields);
     const localValues = Object.fromEntries(
       parsed.dialogFields.map(({ name, initial }) => [name, initial]),
     );
@@ -1736,8 +1784,20 @@ export const Playground = Html.component({
       return $.evolve({ unsent }).run(...commands);
     },
     ReadTune: ($) => {
-      if (isExplore($.props)) return $;
       const parsed = parseFormFromSource($.props);
+      if (isExplore($.props)) {
+        const defaults = withFieldDefaults($.model, parsed.fields);
+        if (same(defaults, $.model.defaults)) return $;
+        const candidate = Object.fromEntries(
+          Object.entries($.model.values).filter(
+            ([name, value]) => !same(value, $.model.defaults[name]),
+          ),
+        );
+        return $.evolve({
+          defaults,
+          values: sanitizeValues(defaults, parsed.fields, candidate).values,
+        });
+      }
       const kept = keptUnsent($.props.kept);
       const adopted =
         configurationJSON(kept) !== $.model.keptKey && !same(unsentMap($.model), kept);
@@ -1827,7 +1887,8 @@ export const Playground = Html.component({
         return choose?.undoable
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
-      if (!choose?.available || !instruction) return $;
+      if (!canSubmit(choose, instruction, parseFormFromSource(props).fields, model))
+        return $;
       const { unsent, commands } = commit(props, model);
       return $.evolve({ unsent }).run(
         ...commands,
@@ -1908,6 +1969,7 @@ export const Playground = Html.component({
     Subscription.make(
       "PlaygroundTune",
       [
+        configurationJSON(fieldDefaults(parseFormFromSource(props).fields)),
         configurationJSON(tuneValues(props.state)),
         configurationJSON(keptUnsent(props.kept)),
         Boolean(props.state?.tune?.available),
@@ -1947,7 +2009,7 @@ export const Playground = Html.component({
     const submitWords = chosen ? UNDO_WORDS : edited ? UPDATE_WORDS : submitLabel;
     const choosable =
       !explore &&
-      (chosen ? Boolean(choose?.undoable) : Boolean(choose?.available && text));
+      (chosen ? Boolean(choose?.undoable) : canSubmit(choose, text, fields, model));
     const submitRoom = `${submitLabel}\n${UNDO_WORDS}\n${UPDATE_WORDS}`;
     // Submitting answers the playground's question, by its digit wherever the user is in
     // it and on On Me; child widgets that own actions send `PlaygroundMessage.Choose()`.
@@ -1975,9 +2037,7 @@ export const Playground = Html.component({
     const properties: Record<string, string> = {};
     const fieldValues = { ...model.localValues, ...model.values };
     for (const field of [...dialogFields, ...fields]) {
-      const raw = Object.hasOwn(fieldValues, field.name)
-        ? fieldValues[field.name]
-        : field.initial;
+      const raw = valueOf(fieldValues, field);
       const value = words(raw ?? null);
       const property = `--lf-playground-field-${field.name}`;
       const declared = field.quoted ? JSON.stringify(value) : value;
@@ -2140,7 +2200,6 @@ export const Playground = Html.component({
                             )
                             .children(
                               h.span.children(submitWords),
-                              // Its digit, on its corner (defaults.css).
                               keys.badge(h.span, "playground.choose"),
                             ),
                       ),
@@ -2173,6 +2232,18 @@ export const Playground = Html.component({
                                     error: "Unable to copy instruction",
                                   }),
                                 ),
+                            ),
+                            actionPress(
+                              h,
+                              "symbol",
+                              undefined,
+                              "Close instruction",
+                              { key: "close", action: "close" },
+                              (press) =>
+                                press.attrs({
+                                  popovertarget: instructionId,
+                                  popovertargetaction: "hide",
+                                }),
                             ),
                           ),
                           output !== null

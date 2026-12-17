@@ -15,7 +15,7 @@ import {
   ownNamingWith,
 } from "../../readings/addressable-names.js";
 import { inlineText } from "../../lib/inline.js";
-import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
+import { resolveAnchor, elementOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
@@ -50,7 +50,7 @@ import {
   threadCollectionAtom,
   threadsBySection,
 } from "./state.js";
-import { threadAttention } from "./workflow.js";
+import { threadLeading } from "./workflow.js";
 import {
   placedThread,
   placesThread,
@@ -77,14 +77,14 @@ import {
 // (`byRenderedOrder`), which breaks ties by log order, so two threads on one paragraph
 // read in the order they were opened.
 //
-// A passage this version has rewritten falls back to the element the anchor names, which
-// is the whole point of an anchor carrying one: an id survives a rewrite that takes the
-// quote down with it, so a thread whose words are gone still belongs where it was about.
-// It reads as detached and keeps its place in the page's order, which are two true
-// things rather than one true and one lost.
+// A passage this revision has rewritten falls back to the element the anchor names,
+// which is the whole point of an anchor carrying one: an id survives a rewrite that
+// takes the quote down with it, so a thread whose words are gone still belongs where it
+// was about. It reads as detached and keeps its place in the page's order, which are
+// two true things rather than one true and one lost.
 //
 // What is left resolves nowhere on the page: a general comment, which names nowhere; an
-// anchor whose element this version no longer holds either; and an anchor in another
+// anchor whose element this revision no longer holds either; and an anchor in another
 // thread's message, such as a comment on a widget an agent's reply carries. Such a
 // message is drawn in a Leaf surface only while something shows it, and the walk itself
 // opens and closes those views, so a place there would move the thread up and down the
@@ -95,7 +95,7 @@ import {
 // widget renders into a declared shadow root is placed inside that root, and the page's
 // order is read across those trees (`renderedOrder`, lib/shadow-tree.js), so threads
 // inside one widget keep their order among themselves. A place in no tree at all — an
-// element a version activation has replaced — is no place, which is the same answer an
+// element a revision activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
 // Each reader here takes `get` (`resolveThreadPlace`, `draftPlace`), and follows
 // through it placement, which tells each thread a change to the page's words or to the
@@ -103,7 +103,7 @@ import {
 // reading made once passes `readAtom`.
 
 // What settled away is read whether or not a place stands, since words a decision
-// retired stand nowhere (`resolveAnchor`) until the decision is undone.
+// retired stand nowhere (`resolveAnchor`) until the decision is withdrawn.
 const pagePlace = (
   get          ,
   place                            ,
@@ -112,7 +112,7 @@ const pagePlace = (
   return place?.isConnected && !leafSurface(place) && !away ? place : null;
 };
 
-// Where anchor placement puts a thread, saved comment draft, or pending composer on the
+// Where anchor placement puts a thread, saved comment draft, or pending anchored comment box on the
 // page (records/thread/anchor-placement.js), read through `get`.
 export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
@@ -162,8 +162,8 @@ export function threadLanding(
 }
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
- *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
- *  re-resolving), or `resolveAnchor` + `sectionOf` before `placeThreads` has
+ *  resolved element once tracked (falling back to `elementOf` for detached quotes without
+ *  re-resolving), or `resolveAnchor` + `elementOf` before `placeThreads` has
  *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
 export function resolveThreadPlace(
   get          ,
@@ -173,15 +173,15 @@ export function resolveThreadPlace(
   const placed = placedThread(get, thread.id);
   if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
-  if (placesThread(thread.id)) return pagePlace(get, sectionOf(thread.anchor));
+  if (placesThread(thread.id)) return pagePlace(get, elementOf(thread.anchor));
   return pagePlace(
     get,
-    resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor),
+    resolveAnchor(thread.anchor)?.place ?? elementOf(thread.anchor),
   );
 }
 
 /** Where a saved comment draft stands on the authored page: anchor placement's resolved
- *  element, falling back to `sectionOf` for detached quotes, excluding Leaf's own
+ *  element, falling back to `elementOf` for detached quotes, excluding Leaf's own
  *  surfaces and settled-away suggestion slots. */
 export const draftPlace = (
   get          ,
@@ -190,7 +190,7 @@ export const draftPlace = (
   pagePlace(
     get,
     savedDraftPlace(get, draft.context)?.place ??
-      (draft.anchor ? sectionOf(draft.anchor) : null),
+      (draft.anchor ? elementOf(draft.anchor) : null),
   );
 
 
@@ -480,7 +480,7 @@ export function partTrail(get          , node         )            {
 // each element, the conversations about it or anything it holds; under each heading,
 // those about what it heads, as `partOver` reads ownership, its own part and those of
 // the headings below its level; each with the turn one owes the user
-// (`threadAttention`), the first found. A heading heads itself and the element it
+// (`threadLeading`), the first found. A heading heads itself and the element it
 // titles (readings/addressable-names.js, `titledElement`), so a conversation about a
 // heading, or about the whole question or section it titles, is its part's, not the
 // part before it. The headings are read as the page stands at the ask.
@@ -507,10 +507,10 @@ function gatheredConversations(get          ) {
     if (thread.resolved) continue;
     const element = resolveThreadPlace(get, thread);
     if (!element || !inPage(element)) continue;
-    const attention = threadAttention(thread, agent);
+    const leading = threadLeading(thread, agent);
     const these = {
       threads: 1,
-      turn: attention?.turn === "user" ? attention : null,
+      turn: leading?.turn === "user" ? leading : null,
     };
     for (let at = element                  ; at; at = upFrom(at))
       add(inside, at, these);

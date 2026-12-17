@@ -146,7 +146,7 @@ VIEWS: tuple[View, ...] = (
             DiscoveryTask(
                 id="close-card",
                 ask="Close this thread card without throwing away your edit",
-                target="Dismiss thread view",
+                target="Close thread card",
             ),
         ),
     ),
@@ -195,7 +195,7 @@ VIEWS: tuple[View, ...] = (
         clip_pad=(80, 220, 80, 16),
         context=(
             f"{APP_BLURB} The user is searching the page for the word 'runner' using "
-            "the floating bar at the bottom."
+            "the floating panel at the bottom."
         ),
         tasks=(
             DiscoveryTask(
@@ -215,8 +215,8 @@ VIEWS: tuple[View, ...] = (
             ),
             DiscoveryTask(
                 id="page-menu",
-                ask="Open the page menu",
-                target="Page menu",
+                ask="Open the menu",
+                target="Menu",
             ),
         ),
     ),

@@ -50,7 +50,7 @@ To give the sample a page-wide setting such as `data-annotations="page"`, put it
 template.
 
 A thread message can carry a live sample too. It uses the layer of the
-version showing the message and can load only that version's saved files, so keep its
+revision showing the message and can load only that revision's saved files, so keep its
 code inline in the template. Its `data-sample-threads` can't name the thread the
 message is in. Each place that shows the message (its thread card and the panel) runs its
 own temporary copy, so words typed inside the frame do not sync across copies and reset
@@ -67,7 +67,7 @@ script beside the template, in the same page or message, and name its id in
       "id": "service-question",
       "kind": "comment",
       "author": "user",
-      "anchor": { "section": "service-note" },
+      "anchor": { "element": "service-note" },
       "text": "Does Sunday keep the same timetable?"
     },
     {

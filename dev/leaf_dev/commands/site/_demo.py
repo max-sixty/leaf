@@ -29,17 +29,17 @@ from leaf.base.harness import detached_environment, session_harness
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
 from leaf.commands.tasks import cmd_status
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages.hosting import claim_and_start, cmd_stop
-from leaf.pages.render_gate.scheme import rendered_revision
+from leaf.pages.render_check.scheme import rendered_revision
 from leaf.pages.vendoring import cmd_init
-from leaf.records.publishing import (
+from leaf.records.stamping import (
     authored_digest,
     authored_files,
     authored_roots,
     cmd_stamp,
 )
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev import LEAF_COMMAND, ROOT
 from leaf_dev.browser import (
     QUOTE_RANGE,
@@ -200,7 +200,7 @@ def wait_for_title(page_dir: Path) -> None:
     while not (
         ended := [
             row
-            for row in read_interactions(page_dir, types=TITLE_ENDS)
+            for row in read_observations(page_dir, types=TITLE_ENDS)
             if row["type"] in TITLE_ENDS
         ]
     ):
@@ -237,11 +237,11 @@ def record(
 
     select_text(page, "#ar-canary-decision p", DEMO_ANCHOR)
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     field.wait_for(state="visible")
     page.keyboard.insert_text(DEMO_QUESTION)
     page.wait_for_function(
-        """() => document.querySelector('.lf-composer')?.hasAttribute('data-lf-open')
+        """() => document.querySelector('.lf-anchored-comment-box-draft')?.hasAttribute('data-lf-open')
             && (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"""
     )
     shot(2200)

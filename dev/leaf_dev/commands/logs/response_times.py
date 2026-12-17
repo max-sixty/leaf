@@ -19,7 +19,7 @@ import click
 
 from leaf.base.state import now_iso
 from leaf.log.event_log import initialized
-from leaf.log.interaction_log import interaction_time
+from leaf.log.observation_log import observation_time
 from leaf.records.page_timings import distribution, page_timings, spread
 from leaf.records.reply_phases import WAIT_CAUSES
 
@@ -57,8 +57,8 @@ def response_times(
     is printed. --until fixes both the cohort and its observation cutoff.
     """
     try:
-        beginning = interaction_time(since) if since else None
-        cutoff = interaction_time(until or now_iso())
+        beginning = observation_time(since) if since else None
+        cutoff = observation_time(until or now_iso())
     except (TypeError, ValueError) as error:
         raise click.ClickException(str(error)) from error
     if beginning is not None and beginning >= cutoff:
@@ -96,7 +96,7 @@ def response_times(
             "progress",
             "first_reply",
             "send_to_visible",
-            "published",
+            "activated",
             "answered",
             "failure",
         )

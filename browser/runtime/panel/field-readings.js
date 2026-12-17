@@ -8,13 +8,13 @@
  * The agent's status is the page field's own words. Something of the user's takes their
  * place only while it answers or directs what the user is doing now, for as long as its
  * owner says it stands, which each reading's comment names. Where the user stands by a
- * choice that lasts until they undo it, an older version, a comparison or hidden
+ * choice that lasts until they undo it, an older revision, a comparison or hidden
  * annotations, leads the status instead (`lead`). The user asked for this for a walk's
  * position, so the agent's updates show while they read at its stop. Rejected: a walk's
- * position leading the status as a version does, which grows stale as the user reads on
- * from its stop and costs the status the end of its words. A stance such as Draw mode
- * is named in the row's mode chip beside its ✕ (floating-panel.js, `stanceName`), not
- * in these words.
+ * position leading the status as a revision does, which grows stale as the user reads
+ * on from its stop and costs the status the end of its words. A mode such as Draw
+ * mode is named in the row's mode chip beside its ✕ (floating-panel.js, `modeName`),
+ * not in these words.
  *
  * What stands before a reading's words (`lead`) is where the user stands ("standing";
  * field-controller.ts, `standing`), or nothing. A notice takes nothing, since news often
@@ -24,16 +24,16 @@
  * stands, which a walk over a list one of those facts is about counts on: it says its
  * place alone after them, "5 changes since v2 · 1 of 5" (records/walk-position.js, `walkWords`).
  *
- * While a stance stands the field takes no words (`still`): the user asked that a mode
+ * While a mode stands the field takes no words (`still`): the user asked that a mode
  * stop writing in the field, and that its Reply… and microphone go, so the row reads the
  * field's words, then Close and esc at its end, then the mode's name and its ✕. Its
- * end offers the stance's Close (`close`) in place of a press that enters the field and
+ * end offers the mode's Close (`close`) in place of a press that enters the field and
  * of the page's own; a press that acts elsewhere, a notice's after the user's gesture,
- * a live walk begun in the stance (such as `h` stepping through a comparison's changes),
+ * a live walk begun in the mode (such as `h` stepping through a comparison's changes),
  * or commenting on selected words in a box of their own, stays.
- * The user chose Close and esc at rest in a stance (Comparison mode included) over Next
+ * The user chose Close and esc at rest in a mode (Changes included) over Next
  * On Me or change-walk keys before stepping, since at rest the way out matters most; `m`
- * still walks On Me. A draft the field holds stays in it, unwritable, until the stance
+ * still walks On Me. A draft the field holds stays in it, unwritable, until the mode
  * ends.
  *
  * The field's end offers one press, the one that matters most at that moment (`end`).
@@ -49,14 +49,14 @@
  * - "moment": on the page field, a live page walk's forward press (`walkPress`, such as
  *   Next match and n, Next thread and t, Next change and h, or Next On Me and m) stands
  *   while the walk stays live over more than one stop, past the four-second step readout
- *   until the user leaves the stop (and in a stance only for a walk begun in that
- *   stance). The user chose the forward key alone—relying on Shift reversing every
+ *   until the user leaves the stop (and in a mode only for a walk begun in that
+ *   mode). The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
- *   keys, or clearing after four seconds. Failing a live walk, in a stance its Close;
- *   else the page's own press, Open latest on an older version, Next On Me while On Me
+ *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
+ *   else the page's own press, Open latest on an older revision, Next On Me while On Me
  *   lists anything, or Next thread while the thread walk has a stop on the page
  *   (field-controller.ts, `pagePress`); else Comment… and its key. In a
- *   thread, in a stance its Close; else the thread's own press (Reopen and R on a
+ *   thread, in a mode its Close; else the thread's own press (Reopen and R on a
  *   resolved thread), else Reply… and its key, after whose turn it is or a notice's
  *   words;
  * - "none": nothing.
@@ -66,8 +66,8 @@
  * so Next On Me leaves the end (records/comment-field.js, `enters`). A finger,
  * which is shown no keys, is shown no press there: the user judged that a word alone at
  * the end reads as status rather than a control, and the panel's menu and lists reach
- * each press's result, as the ✕ beside a stance's name is Close's (field-controller.ts,
- * `stanceClose`). The user chose this, since the end is there to show shortcuts, over a
+ * each press's result, as the ✕ beside a mode's name is Close's (field-controller.ts,
+ * `modeClose`). The user chose this, since the end is there to show shortcuts, over a
  * press standing without its key wherever the caret stood. An open thread's field
  * says its one word at rest, Reply…, at its end, so to a finger it would say nothing.
  * Under a finger the field says at rest the words it says once tapped (`turn`):
@@ -86,17 +86,17 @@
  * A reading that names what a press on the field does (`offers`), in its words as the
  * selected words do or at its end as a thread's Reply does, keeps the room of that
  * press's key while the key stands elsewhere (floating-panel.css); a thread's in a
- * stance offers the stance's Close at its end, so it names no press.
+ * mode offers the mode's Close at its end, so it names no press.
  * Trial (pointer-control field end): external actions (`BoxPress` without `hint: true`,
  * such as Next On Me, Next thread, Next change, Open latest, Undo, Show changes, Reopen)
  * are rendered as clickable pointer controls (`data-lf-control`) across mouse and touch,
  * showing their key cap where keys apply. Self-entry strings (`Comment… [c]`, `Reply… [c]`,
- * `[⌘↩]`) and duplicate stance exits (`Close [esc]` beside `✕`, marked `hint: true`) stay
+ * `[⌘↩]`) and duplicate mode exits (`Close [esc]` beside `✕`, marked `hint: true`) stay
  * quiet placeholder/key hints gated on live keys, since clicking the field or `✕` already
  * performs them.
  *
  * Every reading is said by the agent or by Leaf, each in its face (base/voice.js). The field carries the agent's words, so nothing in it is nobody's: Leaf
- * says a stance's name, where the user stands and the words quoted, since the
+ * says a mode's name, where the user stands and the words quoted, since the
  * interface's upright face would read as the agent's (the user's choice). A draft hides
  * whatever the field says, and the live region still hears what passes. */
 import {
@@ -110,7 +110,7 @@ import {
 import { noticeWords } from "../transport/notifications.js";
 /** A press a field offers at its end (records/comment-field.js, `enters`):
  *  its word, the keys that make it now, what it does, whether it is a quiet shortcut hint
- *  (duplicate stance exit `Close [esc]`), and an optional tone. */
+ *  (duplicate mode exit `Close [esc]`), and an optional tone. */
 
 
 
@@ -207,10 +207,10 @@ export const FIELD_READINGS                          = Object.freeze([
     claims: (f) => (f.writing && !f.still ? f.destination() : null),
     end: "key",
   },
-  // Words selected on the page, while they stand, inside a stance too, after the Go-to
+  // Words selected on the page, while they stand, inside a mode too, after the Go-to
   // word or a walk's position where one passes. A press on the field comments on them
   // (field-controller.ts, `selectedWords`), the one route a finger has to them; the user
-  // chose that over a worded step standing in the marks' place, which took a stance's
+  // chose that over a worded step standing in the marks' place, which took a mode's
   // steps away while it stood, accepting that a press on the field addresses selected
   // words whenever they stand. Its end says Comment… and c, as at rest, which the user
   // chose over c alone after the quote. Under a draft the mode chip names them.
@@ -250,8 +250,8 @@ export const FIELD_READINGS                          = Object.freeze([
   // with the turn left to the thread's messages, and the agent's words in a lane of
   // their own before the seat. Reply takes the one dim face the user chose for every
   // comment box's word. To a finger, which is shown no keys and so no Reply at the end,
-  // the field says Reply as its own words instead (the header). While a stance stands
-  // the box takes no reply, so it says nothing and its end offers the stance's Close
+  // the field says Reply as its own words instead (the header). While a mode stands
+  // the box takes no reply, so it says nothing and its end offers the mode's Close
   // (`still`).
   {
     says: "turn",

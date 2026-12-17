@@ -26,8 +26,8 @@ from render_cases_navigation import (
     NESTED_SUGGESTION,
     UNDO_PAGE,
     actions,
-    composer_quote,
-    mark_shows_beside_composer,
+    anchored_comment_box_quote,
+    mark_shows_beside_anchored_comment_box,
     pending_text,
 )
 from render_harness import (
@@ -88,9 +88,9 @@ from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.scheme import console_finding
+from leaf.pages.render_check.scheme import console_finding
 from leaf.source.registry.contract import RANK
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 
 DRAG_HELD = "async () => { const api = await window.__lfCheckApi(); return api.dragHeld(api.readAtom); }"
@@ -179,7 +179,7 @@ def test_undo_takes_back_the_thread_the_user_just_resolved(browser, serve):
     comment = comments[0]
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "A", "parent": comments[1]},
+        {"kind": "resolve", "author": "agent", "agent": "A", "thread": comments[1]},
     )
     told(page)
 
@@ -200,7 +200,7 @@ def test_undo_takes_back_the_thread_the_user_just_resolved(browser, serve):
             e["id"] for e in log if e["kind"] == "resolve" and e["author"] == "user"
         ),
     }
-    assert [e["kind"] for e in log if e["kind"] == "unresolve"] == []
+    assert [e["kind"] for e in log if e["kind"] == "reopen"] == []
 
 
 def test_bare_z_takes_nothing_back_and_undo_still_does(browser, serve):
@@ -314,7 +314,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
         {
             "kind": "resolve",
             "author": "user",
-            "parent": comment,
+            "thread": comment,
             "ts": weeks_ago.isoformat(),
         },
     )
@@ -336,7 +336,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["opt-a"]},
             "answered": True,
         },
@@ -401,7 +401,7 @@ def _old_resolve_below_the_fold(serve):
         {
             "kind": "resolve",
             "author": "user",
-            "parent": comment,
+            "thread": comment,
             "ts": (datetime.now(UTC) - timedelta(days=21)).isoformat(),
         },
     )
@@ -445,7 +445,7 @@ def test_undo_takes_a_gesture_in_view_at_once_whatever_the_agent_has_received(
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["opt-a"]},
             "answered": True,
         },
@@ -499,7 +499,7 @@ def test_undo_takes_a_choice_out_of_view_then_travels_to_it(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["opt-a"]},
             "answered": True,
         },
@@ -526,7 +526,7 @@ def test_undo_pressed_as_a_walk_starts_reads_the_page_its_scroll_leaves(browser,
     panel_comment(
         serve.page_dir,
         "Is the opening right?",
-        anchor={"section": "p0"},
+        anchor={"element": "p0"},
         author="agent",
     )
     choice = _choose(serve.page_dir)
@@ -606,7 +606,7 @@ def _choose(page_dir, option="opt-a"):
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": [option]},
             "answered": True,
         },
@@ -733,7 +733,7 @@ def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(browser, 
         {
             "kind": "resolve",
             "author": "user",
-            "parent": comment,
+            "thread": comment,
             "ts": datetime.now(UTC).isoformat(),
         },
     )
@@ -1041,7 +1041,7 @@ def test_an_accepted_event_is_not_retried_when_its_state_cannot_render(browser, 
         assert [request["attempt"] for request in requests].count(first_attempt[0]) == 1
         assert len(refused) == 1
         assert [
-            (event["widget"], event["detail"].get("outcome", event["action"]))
+            (event["widget"], event["detail"].get("outcome", event["verb"]))
             for event in actions(serve.page_dir)
         ] == [
             ("sug-refill", "accept"),
@@ -1109,7 +1109,7 @@ def test_a_failed_background_presentation_keeps_the_new_undo_authority(browser, 
                 "author": "user",
                 "revision": 1,
                 "widget": "sprint",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
             },
         )
@@ -1411,7 +1411,7 @@ def test_a_refused_position_restores_the_complete_sibling_order(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "sprint",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-heater", "value": "col-todo", "rank": "k"},
         },
     )
@@ -1677,7 +1677,7 @@ def test_refusal_does_not_overlay_an_accepted_attempt_already_in_the_log(
                 "author": "user",
                 "revision": 1,
                 "widget": "sprint",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
             },
         )
@@ -1773,7 +1773,7 @@ def test_accounting_an_action_projects_newer_same_widget_news_before_release(
             "author": "user",
             "revision": 1,
             "widget": "sprint",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
@@ -1940,7 +1940,7 @@ def test_an_older_settlement_cannot_repaint_over_a_newer_decision(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "sug-refill",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "reject"},
             "answered": True,
         },
@@ -1954,7 +1954,7 @@ def test_an_older_settlement_cannot_repaint_over_a_newer_decision(browser, serve
     expect(page.locator("#sug-refill lf-old")).to_be_visible()
     expect(page.locator("#sug-refill lf-new")).to_be_hidden()
     assert [
-        (event["widget"], event["detail"].get("outcome", event["action"]))
+        (event["widget"], event["detail"].get("outcome", event["verb"]))
         for event in actions(serve.page_dir)
     ] == [
         ("sug-refill", "accept"),
@@ -2181,7 +2181,7 @@ def test_a_refused_draft_keeps_newer_authoritative_words_under_its_editor(
             "author": "user",
             "revision": 1,
             "widget": "note-cli",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Remote B"},
             "answered": True,
         },
@@ -2236,7 +2236,7 @@ def test_a_draft_commit_stages_before_deferred_projection_retries(browser, serve
             "author": "user",
             "revision": 1,
             "widget": "note-cli",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Remote B"},
             "answered": True,
         },
@@ -2291,7 +2291,7 @@ def test_undo_walks_back_through_gestures_rather_than_toggling_one(browser, serv
     # neither — the page derived both from what still stands.
     log = events_model.read_events(serve.page_dir)
     edit, choose = actions(serve.page_dir)
-    assert [(e["action"], e["detail"]) for e in (edit, choose)] == [
+    assert [(e["verb"], e["detail"]) for e in (edit, choose)] == [
         ("edit", {"value": "Rewritten."}),
         ("choose", {"value": ["opt-a"]}),
     ]
@@ -2335,7 +2335,7 @@ def test_an_undo_reveals_the_prior_winner_before_its_send_finishes(
         },
     )
     response, refusal = fetch_whole_state(held[0])
-    assert response.status == 400 and refused_on(refusal).code == "withdrawn-gesture"
+    assert response.status == 400 and refused_on(refusal).code == "withdrawn-event"
     assert other_undo in refusal["state"]["events"]
     if not refusal_first:
         cut.restore()
@@ -2624,7 +2624,7 @@ def test_undo_preserves_the_independent_decision_inside_a_change(browser, serve)
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "blend-mixed")
 
 
-def test_the_composer_never_stands_on_its_own_mark(browser, serve):
+def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
     """The mark is the only thing naming the passage the box is about, so a box covering
     all of it is a box about nothing. That is not hypothetical: a restored draft reappears
     near the window's head, and the reading position puts the passage it was made on back
@@ -2648,23 +2648,26 @@ def test_the_composer_never_stands_on_its_own_mark(browser, serve):
         document.scrollingElement.scrollBy({top: r.top - 60, behavior: 'instant'});
     }""")
     page.locator("#opt-strict").click(click_count=3)
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "what did the trial actually show?")
-    assert mark_shows_beside_composer(page), (
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "what did the trial actually show?",
+    )
+    assert mark_shows_beside_anchored_comment_box(page), (
         "the box covered the passage it just opened on"
     )
 
     page.reload()
     page.wait_for_function(
-        "() => document.querySelector('.lf-composer')?.hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft')?.hasAttribute('data-lf-open')"
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0")
-    assert mark_shows_beside_composer(page), (
+    assert mark_shows_beside_anchored_comment_box(page), (
         "the restored box came back on top of its own mark, and with the mark hidden "
         "nothing on screen says what the draft is about"
     )
-    assert not composer_quote(page)["shown"], (
-        "the mark is showing and the composer prints the passage as well"
+    assert not anchored_comment_box_quote(page)["shown"], (
+        "the mark is showing and the anchored comment box prints the passage as well"
     )
 
 
@@ -2673,23 +2676,23 @@ def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
     page = open_page(browser, serve(LONG_PAGE))
     page.locator("#p30").scroll_into_view_if_needed()
     page.locator("#p30").click(click_count=3)
-    page.wait_for_selector(".lf-fab-input", state="visible")
-    page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    page.wait_for_selector(".lf-response-control", state="visible")
+    page.locator(".lf-response-control").click()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     before = page.evaluate("""() => {
         const top = (el) => el.getBoundingClientRect().top;
-        const composer = document.querySelector('.lf-fab-bar');
+        const anchoredCommentBox = document.querySelector('.lf-anchored-comment-box');
         const passage = document.getElementById('p30');
-        const before = { composer: top(composer), passage: top(passage) };
+        const before = { anchoredCommentBox: top(anchoredCommentBox), passage: top(passage) };
         document.scrollingElement.scrollTop += 80;
         return before;
     }""")
     page.wait_for_function(
         """before => {
-          const composer = document.querySelector('.lf-fab-bar').getBoundingClientRect().top;
+          const anchoredCommentBox = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect().top;
           const passage = document.getElementById('p30').getBoundingClientRect().top;
           return passage < before.passage
-            && composer - before.composer === passage - before.passage;
+            && anchoredCommentBox - before.anchoredCommentBox === passage - before.passage;
         }""",
         arg=before,
     )
@@ -2698,8 +2701,10 @@ def test_the_comment_field_follows_its_passage_out_of_view(browser, serve):
         "() => document.getElementById('p30').getBoundingClientRect().bottom < 0"
     )
     rendered(page)
-    expect(page.locator(".lf-fab-bar")).to_have_attribute("data-lf-plane", "page")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
+        "data-lf-plane", "page"
+    )
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
 
 PANED_LONG_PAGE = leaf_page(
@@ -2739,14 +2744,14 @@ def test_a_comment_field_scrolled_away_and_back_is_still_there(
     paragraph.scroll_into_view_if_needed()
     if target == "passage":
         paragraph.click(click_count=3)
-        page.locator(".lf-fab-input").click()
+        page.locator(".lf-response-control").click()
     else:
         paragraph.click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     write(field, "Half a thought")
     expect(field).to_be_focused()
     rendered(page)
-    box = page.locator(".lf-fab-bar")
+    box = page.locator(".lf-anchored-comment-box")
     width = box.bounding_box()["width"]
     # Where the field stands is read against its target: the scroll offset that brings
     # the target back is not the one read here once anything above it reflows, which
@@ -2802,11 +2807,11 @@ def test_the_comment_field_stands_in_the_margin_beside_the_passage(browser, serv
     resized(page, 1600, 900)
     page.locator("#p30").scroll_into_view_if_needed()
     page.locator("#p30").click(click_count=3)
-    page.wait_for_selector(".lf-fab-input", state="visible")
-    page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
+    page.wait_for_selector(".lf-response-control", state="visible")
+    page.locator(".lf-response-control").click()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     placed = page.evaluate("""() => {
-        const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
+        const box = document.querySelector('.lf-anchored-comment-box').getBoundingClientRect();
         const touching = [...document.querySelectorAll('main p, main h1')]
             .filter(el => el.checkVisibility())
             .filter(el => {
@@ -2840,21 +2845,24 @@ def test_opening_the_panel_stands_down_the_field_without_losing_its_draft(
     resized(page, 1600, 900)
     page.locator("#p30").scroll_into_view_if_needed()
     page.locator("#p30").click(click_count=3)
-    page.wait_for_selector(".lf-fab-input", state="visible")
-    page.locator(".lf-fab-input").click()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    write(page.locator(".lf-composer leaf-text"), "held open across the panel opening")
+    page.wait_for_selector(".lf-response-control", state="visible")
+    page.locator(".lf-response-control").click()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "held open across the panel opening",
+    )
     # Opening the panel's Threads takes focus into the panel.
     open_threads(page)
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert root_overflow(page) == 0
 
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     page.locator("#p30").click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "held open across the panel opening"
     )
 
@@ -2876,7 +2884,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
             "author": "user",
             "revision": 1,
             "widget": "sprint",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-heater", "value": "col-done", "rank": "0i"},
         },
     )
@@ -3018,7 +3026,7 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
             "author": "user",
             "revision": 1,
             "widget": "sug-thistle",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -3123,13 +3131,15 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     page = open_page(browser, url)
 
     page.locator("#p").click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "half-written when the version turned over",
     )
     passage = " ".join(page.locator("#p").inner_text().split())
-    assert not composer_quote(page)["shown"], "the passage is right here, and marked"
+    assert not anchored_comment_box_quote(page)["shown"], (
+        "the passage is right here, and marked"
+    )
 
     # Claude ships a version that rewrites the passage out. The page holds still — a
     # draft is mid-composition — and offers the new version in the leaf's menu, which
@@ -3146,11 +3156,11 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     panel_control(page, "latest").click()
     wait_for_revision(page, 2)
     expect(page).not_to_have_url(re.compile("/versions/"))
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "half-written when the version turned over"
     )
-    expect(page.locator("#lf-composer-quote")).to_have_text(f"“{passage}”")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(f"“{passage}”")
     assert pending_text(page) == "", (
         "v2 rewrote the passage and the page marked it anyway"
     )
@@ -3160,11 +3170,11 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     # before that is a gesture the user could not have made.
     navigate(page, url)
     page.locator("#p").click(click_count=3)
-    expect(page.locator("#lf-composer-quote")).to_have_text(f"“{passage}”")
-    expect(page.locator(".lf-fab-input")).to_have_js_property(
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(f"“{passage}”")
+    expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "half-written when the version turned over"
     )
     # The words come back; the user's keyboard does not go with them.
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    quote = composer_quote(page)
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
+    quote = anchored_comment_box_quote(page)
     assert quote["text"] == f"“{passage}”", f"the quote says {quote['text']!r}"

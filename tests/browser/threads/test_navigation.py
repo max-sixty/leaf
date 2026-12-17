@@ -26,7 +26,7 @@ from browser.threads import (
     open_panel_thread,
     summarize_thread,
 )
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -54,7 +54,7 @@ def test_back_returns_from_a_thread_the_walk_travelled_to(browser, serve):
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "anchor": {"section": section},
+                "anchor": {"element": section},
                 "text": f"A question about {section}.",
             },
         )
@@ -126,7 +126,7 @@ def test_back_reopens_the_thread_its_departure_put_away(browser, serve, left):
     url = serve(LONG_PAGE)
     page_root = panel_comment(serve.page_dir, "Where does this end?")
     passage_root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
     )
     for root in (page_root, passage_root):
         # The link stands in the thread's first reply, above the replies the panel's
@@ -247,10 +247,10 @@ def test_back_returns_to_the_card_a_later_open_in_panel_left(
     places it there whatever was chosen."""
     url = serve(LONG_PAGE)
     first = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p10", "quote": "Paragraph 10."}
+        serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
     second = panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     cards = page.locator(".lf-margin-preview")
@@ -292,10 +292,10 @@ def test_a_rewrite_written_in_a_card_back_returned_to_reopens_there(
     choice of where threads open says."""
     url = serve(LONG_PAGE)
     first = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p10", "quote": "Paragraph 10."}
+        serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
     second = panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     cards = page.locator(".lf-margin-preview")
@@ -338,7 +338,7 @@ def test_back_reopens_a_card_where_the_user_had_read_it_to(request, serve, engin
     first unread reply, with the user on the link they left by."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
     )
     for n in range(7):
         text = f"Reply {n}. " + "More of the explanation. " * 30
@@ -382,10 +382,10 @@ def test_back_reopens_a_card_read_to_a_folded_summary(request, serve, engine):
     that summary where it stood, though the replies it folds stand hidden under it."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
     )
     panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     words = "More of the explanation. " * 30
     folded = [
@@ -434,7 +434,7 @@ def test_back_returns_to_a_named_control_in_a_message_the_agent_rewrote(
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which way should we go?")
     panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
 
     def ask(*options):
@@ -485,7 +485,7 @@ def test_forward_to_a_decision_in_a_message_returns_to_the_decision(
     root = panel_comment(
         serve.page_dir,
         "Every node, or the hot shards?",
-        {"section": "p40", "quote": "Paragraph 40."},
+        {"element": "p40", "quote": "Paragraph 40."},
     )
     append_agent_reply(
         serve.page_dir,
@@ -522,10 +522,10 @@ def test_back_returns_words_selected_in_a_message(request, serve, engine, change
     rewrite took the words out, nothing is selected."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
     )
     panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     reply = append_agent_reply(
         serve.page_dir, root, "The importer reads the cache before the scan begins."
@@ -595,26 +595,26 @@ def test_back_to_a_kept_draft_stop_reopens_its_editor(request, serve, engine):
     user on it."""
     url = serve(LONG_PAGE)
     panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     page = open_page(request.getfixturevalue(engine), url)
     select_words(page, "#p3")
     page.keyboard.press("c")
-    composer = page.locator(".lf-composer leaf-text")
-    expect(composer).to_be_focused()
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(anchored_comment_box).to_be_focused()
     page.keyboard.type("Is this the overnight scan")
     page.keyboard.press("Escape")
-    if composer.is_visible():
+    if anchored_comment_box.is_visible():
         page.keyboard.press("Escape")
-    expect(composer).to_be_hidden()
+    expect(anchored_comment_box).to_be_hidden()
     page.evaluate(
         "document.activeElement?.blur?.(); scrollTo({top: 0, behavior: 'instant'})"
     )
     on_box = """() => {
-      const box = document.querySelector('.lf-composer leaf-text');
+      const box = document.querySelector('.lf-anchored-comment-box-draft leaf-text');
       const at = document.activeElement;
       return Boolean(box && at && at !== document.body &&
-        (at === box || at.contains(box) || at.closest('.lf-composer')));
+        (at === box || at.contains(box) || at.closest('.lf-anchored-comment-box-draft')));
     }"""
     page.keyboard.press("t")
     page.wait_for_function(on_box)
@@ -623,7 +623,9 @@ def test_back_to_a_kept_draft_stop_reopens_its_editor(request, serve, engine):
     page.wait_for_function("navigation.transition === null")
     page.go_back()
     page.wait_for_function(on_box)
-    expect(composer).to_have_js_property("value", "Is this the overnight scan")
+    expect(anchored_comment_box).to_have_js_property(
+        "value", "Is this the overnight scan"
+    )
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -632,10 +634,10 @@ def test_back_returns_to_the_message_the_user_was_on(request, serve, engine):
     message, and Back from the next stop returns them to it rather than to its thread."""
     url = serve(LONG_PAGE)
     first = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p10", "quote": "Paragraph 10."}
+        serve.page_dir, "Why here?", {"element": "p10", "quote": "Paragraph 10."}
     )
     panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     append_carried_log_record(
         serve.page_dir,
@@ -736,7 +738,7 @@ def test_escape_from_a_seated_reply_send_returns_to_its_thread(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Does the tray fit the north bracket?",
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
         },
     )
     page = open_page(browser, live_url(url))
@@ -785,10 +787,10 @@ def test_back_returns_one_of_two_like_passages_selected_in_a_message(
     apart by as much of their neighbours as it takes."""
     url = serve(LONG_PAGE)
     root = panel_comment(
-        serve.page_dir, "Why here?", {"section": "p1", "quote": "Paragraph 1."}
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
     )
     panel_comment(
-        serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
+        serve.page_dir, "And here?", {"element": "p40", "quote": "Paragraph 40."}
     )
     append_agent_reply(
         serve.page_dir,
@@ -829,7 +831,7 @@ def test_a_card_reopened_on_its_thread_draws_the_decision_it_closed_on(serve, br
     root = panel_comment(
         serve.page_dir,
         "Every node, or the hot shards?",
-        {"section": "p40", "quote": "Paragraph 40."},
+        {"element": "p40", "quote": "Paragraph 40."},
     )
     append_agent_reply(
         serve.page_dir,

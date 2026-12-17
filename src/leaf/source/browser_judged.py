@@ -11,7 +11,7 @@ the module can read that content, and a quick page never reaches `--render`. Wit
 browser run, a module that breaks on its first paint, or a chart whose body fails,
 would pass the check and reach the user, and its author would hear about it only from
 the watcher's `error` event. So plain `page check` runs in a browser each revision
-that carries any of these (`pages/render_gate/page_code.py`), and a thread message's
+that carries any of these (`pages/render_check/page_code.py`), and a thread message's
 markup is run the same way before it posts wherever it places such a widget
 (`places_judged_widget`).
 

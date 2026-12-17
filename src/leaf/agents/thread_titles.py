@@ -92,8 +92,8 @@ from leaf.base.harness import claim_harness
 from leaf.base.leases import follower_up
 from leaf.base.service import claim_is_active, page_claim
 from leaf.log.event_log import EventRefused, read_events
-from leaf.log.events import build_threads, spoken_turns
-from leaf.log.interaction_log import append_interactions
+from leaf.log.events import build_threads, spoken_messages
+from leaf.log.observation_log import append_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.event_contracts import append_admitted
 from leaf.records.transaction import PageTransaction
@@ -169,7 +169,7 @@ def name_untitled(page, thread: str, title: str, identity: dict) -> dict | None:
 def fallback_title(thread: dict) -> str | None:
     """Deterministic title for `thread` derived from its opening message's first words
     or anchored quote. None when the thread has neither."""
-    opening = next((m for m in spoken_turns(thread) if m.get("text")), None)
+    opening = next((m for m in spoken_messages(thread) if m.get("text")), None)
     for raw in (
         opening["text"] if opening is not None else None,
         (thread["root"].get("anchor") or {}).get("quote"),
@@ -193,7 +193,7 @@ def title_request(page_dir: Path, message: str) -> tuple[str, str] | None:
     thread = build_threads(events, active_enclosing(page_dir)).get(thread_id)
     if thread_id is None or thread is None or thread["title"] is not None:
         return None
-    opening = next((m for m in spoken_turns(thread) if m.get("text")), None)
+    opening = next((m for m in spoken_messages(thread) if m.get("text")), None)
     # The passage the opening comment quotes, wherever a move has put the thread since.
     return thread_id, title_text(
         (thread["root"].get("anchor") or {}).get("quote"), opening and opening["text"]
@@ -432,12 +432,12 @@ def name_admitted_thread(
 ) -> None:
     """Start naming the thread a user's comment or reply `message` was just admitted
     to, if it is untitled, and return at once. What happens is a server row in the
-    page's diagnostics (`interaction_log`), since a page server's own output goes
+    page's diagnostics (`observation_log`), since a page server's own output goes
     nowhere."""
 
     def record(event: str, **fields) -> None:
         try:
-            append_interactions(
+            append_observations(
                 page_dir,
                 [
                     {

@@ -42,10 +42,10 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate.readings import DevtoolsIssues
+from leaf.pages.render_check.readings import DevtoolsIssues
 from leaf.records import page_data as page_data_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -245,8 +245,10 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     assert lines.nth(2).evaluate("el => el.__callIdentity") is True
     assert page.evaluate("() => getSelection().toString()") == selected
     selection_field(page).click()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(f"“{selected}”")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(
+        f"“{selected}”"
+    )
+    expect(page.locator(".lf-response-control")).to_be_focused()
 
     page.keyboard.press("Escape")
     expect(page.locator("#patch [data-line-type]")).to_have_count(0)
@@ -318,8 +320,11 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 
     page.evaluate("() => getSelection().removeAllRanges()")
     lines.nth(2).click(modifiers=["Alt"])
-    expect(page.locator(".lf-fab-input")).to_be_focused()
-    write(page.locator(".lf-composer leaf-text"), "Review this added call.")
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Review this added call.",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     expect(first_thread_head(page, serve.page_dir)).to_have_text(
@@ -378,7 +383,7 @@ def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
     browser, serve, tmp_path, monkeypatch
 ):
     """The premise `tests/journeys/test_render_projection.py`'s
-    `test_the_render_gate_reads_a_page_that_has_finished_arriving` rests on, stated
+    `test_the_render_check_reads_a_page_that_has_finished_arriving` rests on, stated
     where it can fail on its own.
 
     With nothing in the log to settle it, <lf-drift> keeps the offset its markup
@@ -390,7 +395,7 @@ def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
     )
     page = open_page(browser, url)
-    covered = render_checks_model.evaluate_probe(page, "coveredWords")
+    covered = render_probes_model.evaluate_probe(page, "coveredWords")
 
     assert covered and all(names(f, "drift-note") for f in covered), covered
 
@@ -469,7 +474,9 @@ def test_atlas_send_and_pause_is_one_thread_fold(browser, serve):
     goal = page.locator("#goal-parser")
     seat = goal.locator(".atlas-task-threads")
     goal.locator(".atlas-task-comment").click()
-    write(seat.locator(".lf-fab-input"), "Finish the current hunk, then park here.")
+    write(
+        seat.locator(".lf-response-control"), "Finish the current hunk, then park here."
+    )
     with sending(page, "the held send"):
         seat.get_by_role("button", name="Send & pause", exact=True).click()
     # Leaf says what the press did beyond a comment, in words that hold for any widget.
@@ -523,11 +530,11 @@ def test_atlas_send_and_pause_is_one_thread_fold(browser, serve):
     )
 
     undo(page)
-    # Taking the resolution back leaves its row where it stood, marked undone, once
+    # Taking the resolution back leaves its row where it stood, marked withdrawn, once
     # the record shows the change it holds.
     page.locator("#atlas-record .lf-activity-news").click()
-    expect(released).to_have_attribute("data-lf-undone", "")
-    expect(released).to_contain_text("undone")
+    expect(released).to_have_attribute("data-lf-withdrawn", "")
+    expect(released).to_contain_text("withdrawn")
     assert [
         event["kind"]
         for event in events_model.read_events(d)

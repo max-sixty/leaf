@@ -15,6 +15,7 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
+from leaf.log.action_words import element_words
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
@@ -23,12 +24,11 @@ from leaf.log.event_log import (
 )
 from leaf.log.events import (
     build_threads,
-    spoken_turns,
-    taken_back,
+    spoken_messages,
     undo_error,
     unshown,
+    withdrawn_ids,
 )
-from leaf.log.gesture_words import element_words
 from leaf.log.obligations import questions_in_words
 from leaf.log.projection import (
     AuthoredOrders,
@@ -156,10 +156,10 @@ def declared_event_error(event: dict, rec: dict, registry: dict):
             "undeclared-tag",
             values={"kind": kind, "tag": tag, "widget": event["widget"]},
         )
-    named = {"kind": kind, "tag": tag, "verb": event["action"]}
+    named = {"kind": kind, "tag": tag, "verb": event["verb"]}
     spec = event_spec(entry, event)
     if spec is None:
-        other = entry.get("verbs", {}).get(event["action"])
+        other = entry.get("verbs", {}).get(event["verb"])
         if other is not None:
             return Finding(
                 "foreign-verb",
@@ -293,28 +293,28 @@ def held_comment_error(event: dict, page_by_id: dict, registry: dict):
     if (
         rec is None
         or not registry.get(rec["tag"])
-        or event.get("anchor") != {"section": target}
+        or event.get("anchor") != {"element": target}
     ):
         return Finding("hold-target", values={"holds": target})
     return None
 
 
 def visual_anchor_error(event: dict, page_by_id: dict, registry: dict):
-    """Why a semantic visual coordinate is not authored on its section."""
+    """Why a visual part an anchor names is not declared on its element."""
     anchor = event.get("anchor") or {}
-    visual = anchor.get("visual")
-    if not visual:
+    part = anchor.get("part")
+    if not part:
         return None
     if anchor.get("quote") or anchor.get("datum"):
-        return Finding("visual-with-passage", values={"visual": visual})
-    section = anchor["section"]
-    available = visual_parts(page_by_id.get(section) or {}, registry)
-    if visual not in available:
+        return Finding("part-with-passage", values={"part": part})
+    element = anchor["element"]
+    available = visual_parts(page_by_id.get(element) or {}, registry)
+    if part not in available:
         return Finding(
-            "undeclared-visual",
+            "undeclared-part",
             values={
-                "visual": visual,
-                "section": section,
+                "part": part,
+                "element": element,
                 "prefixes": list(available.prefixes),
             },
         )
@@ -336,11 +336,11 @@ def datum_anchor_error(view, event: dict, page_by_id: dict, registry: dict):
     source = anchor.get("source")
     if source is None:
         return None
-    section = anchor["section"]
-    named = {"source": source, "section": section}
-    rec = page_by_id.get(section)
+    element = anchor["element"]
+    named = {"source": source, "element": element}
+    rec = page_by_id.get(element)
     if rec is None:
-        return Finding("datum-unknown-section", values=named)
+        return Finding("datum-unknown-element", values=named)
     entry = registry.get(rec["tag"]) or {}
     bindings = [
         spec
@@ -388,9 +388,9 @@ def action_contract_error(view, event: dict, readings: AdmissionReadings):
     tag = rec["tag"]
     if error := word_error(event, tag, registry):
         return error
-    spec = registry[tag]["verbs"][event["action"]]
+    spec = registry[tag]["verbs"][event["verb"]]
     # A created child is new: an id the markup already holds is an authored element,
-    # which a user's gesture can mark or move but never write into being.
+    # which a user's action can mark or move but never write into being.
     created = created_child(event, spec)
     if created:
         authored = set(document.ids) | thread.structure.ids
@@ -403,7 +403,7 @@ def action_contract_error(view, event: dict, readings: AdmissionReadings):
     if created and created[0] in authored | occupied:
         return Finding(
             "created-exists",
-            values={"tag": tag, "verb": event["action"], "created": created[0]},
+            values={"tag": tag, "verb": event["verb"], "created": created[0]},
         )
     return record_contract_error(view, event, spec, readings, page_rec is not None)
 
@@ -436,7 +436,7 @@ def record_contract_error(view, event, spec, readings, page_owned=True):
     record = {
         "kind": event["kind"],
         "tag": current["tag"],
-        "verb": event["action"],
+        "verb": event["verb"],
         "widget": event["widget"],
     }
     if record_kind == "position":
@@ -479,7 +479,7 @@ def stale_move_error(view, event: dict, spec: dict, events: list):
         logged["id"]
         for logged in events
         if logged["kind"] == "action"
-        and (logged["widget"], logged["action"]) == (owner, event["action"])
+        and (logged["widget"], logged["verb"]) == (owner, event["verb"])
         and logged["detail"].get("value") == container
     }
     translated = any(
@@ -494,7 +494,7 @@ def stale_move_error(view, event: dict, spec: dict, events: list):
         "stale-move",
         values={
             "kind": event["kind"],
-            "verb": event["action"],
+            "verb": event["verb"],
             "widget": owner,
             "revision": revision,
             "newest": newest,
@@ -507,7 +507,7 @@ def declared_report_error(event: dict, page, registry: dict):
     """Why a report violates its declaration or names a non-page widget.
 
     Page markup only, never a reply's: a report has to be answerable, and no
-    version carries thread markup, so none could ever absorb or overrule one made
+    revision carries thread markup, so none could ever absorb or overrule one made
     there."""
     rec = page.by_id.get(event["widget"])
     tag = rec["tag"] if rec else None
@@ -590,7 +590,7 @@ def _report_error(view, event: dict, readings: AdmissionReadings) -> Finding | N
     if error := declared_report_error(event, document, registry):
         return error
     tag = document.by_id[event["widget"]]["tag"]
-    spec = registry[tag]["verbs"][event["action"]]
+    spec = registry[tag]["verbs"][event["verb"]]
     return record_contract_error(view, event, spec, readings)
 
 
@@ -601,13 +601,13 @@ def _anchored_comment_error(view, event: dict, registry: dict):
     answered: the page holds words no file reading can produce — a widget's label,
     a module's own rendering — and an earlier runtime may spell the same words in
     whitespace this reading collapses away. Reading it back off the file would
-    refuse both. `leaf thread create` checks its anchor's section before it writes, and
+    refuse both. `leaf thread create` checks its anchor's element before it writes, and
     leaves its quote to the drawn page (`anchor_capture.capture_anchor`).
     """
     if event["kind"] != "comment":
         return None
     anchor = event.get("anchor") or {}
-    if not (event.get("holds") or anchor.get("visual") or anchor.get("source")):
+    if not (event.get("holds") or anchor.get("part") or anchor.get("source")):
         return None
     page_by_id = view.document(event["revision"]).by_id
     for error in (
@@ -635,7 +635,7 @@ def _parent_error(event: dict, events: list) -> Finding | None:
         for logged in events
     ):
         return Finding("unknown-parent", values={"parent": parent})
-    if parent in unshown(events, taken_back(events)):
+    if parent in unshown(events, withdrawn_ids(events)):
         return Finding("withdrawn-parent", values={"parent": parent})
     return None
 
@@ -664,7 +664,7 @@ def _edit_error(event: dict, events: list) -> Finding | None:
     message's own id, or the latest edit of it still in force; a browser names an edit
     of its own still sending once the log has answered it), lands only on that
     revision: one written over words another tab has since replaced would silently
-    take their place. An undone edit no longer stands, so the revision before it is the
+    take their place. A withdrawn edit no longer stands, so the revision before it is the
     one a rewrite writes over. Words the message already says are no revision, and no
     turn; no words at all delete the message (events.md, "Messages")."""
     if event["kind"] != "edit":
@@ -685,7 +685,7 @@ def _edit_error(event: dict, events: list) -> Finding | None:
         return Finding("foreign-message", values={**message, "author": event["author"]})
     if "text" not in target:
         return Finding("wordless-message", values=message)
-    withdrawn = taken_back(events)
+    withdrawn = withdrawn_ids(events)
     if name in withdrawn:
         return Finding("withdrawn-message", values=message)
     revisions = [
@@ -706,18 +706,20 @@ def _edit_error(event: dict, events: list) -> Finding | None:
     return None
 
 
-def _thread_presentation_error(view, event: dict, events: list) -> Finding | None:
-    if event["kind"] not in {"summary", "thread_title"}:
+def _thread_error(view, event: dict, events: list) -> Finding | None:
+    """A summary, title, resolve or reopen names a thread some reading shows
+    (`build_threads`), and a summary spans messages spoken in it in order."""
+    if event["kind"] not in {"summary", "thread_title", "resolve", "reopen"}:
         return None
     threads = build_threads(events, view.within)
     thread = threads.get(event["thread"])
     named = {"thread": event["thread"]}
     if thread is None:
         return Finding("missing-thread", values=named)
-    if event["kind"] == "thread_title":
+    if event["kind"] != "summary":
         return None
     named |= {"from": event["from"], "through": event["through"]}
-    messages = [message["id"] for message in spoken_turns(thread)]
+    messages = [message["id"] for message in spoken_messages(thread)]
     try:
         start = messages.index(event["from"])
         end = messages.index(event["through"])
@@ -735,7 +737,7 @@ def _withdrawal_error(
         return None
     if error := undo_error(event, events):
         return error
-    # The gesture taken back is a widget's action, whose meaning names its tag, or
+    # The withdrawn event is a widget's action, whose meaning names its tag, or
     # another kind, which no widget's word speaks for.
     target = next(e for e in events if e["id"] == event["undoes"])
     if target["kind"] != "action":
@@ -745,9 +747,9 @@ def _withdrawal_error(
 
 
 def word_error(event: dict, tag: str | None, registry: dict) -> Finding | None:
-    """Why a gesture of a `tag` element carries the wrong word on its question: a
+    """Why an action or undo on a `tag` element carries the wrong word on its question: a
     widget that asks says on each act and undo of it whether its question is answered
-    (`obligations.gesture_answers`), and one that doesn't says nothing. An act that
+    (`obligations.action_answers`), and one that doesn't says nothing. An act that
     left the word out would answer nothing however the user acted, with nothing to
     tell anyone."""
     asks = bool((registry.get(tag) or {}).get("awaits"))
@@ -774,7 +776,7 @@ def admission_error(
     than a routing table per transport.
     """
     return (
-        _publication_error(view, event)
+        _activation_error(view, event)
         or _revision_error(view, event)
         or _action_error(view, event, readings)
         or _report_error(view, event, readings)
@@ -782,7 +784,7 @@ def admission_error(
         or _parent_error(event, events)
         or _named_question_error(event, events)
         or _edit_error(event, events)
-        or _thread_presentation_error(view, event, events)
+        or _thread_error(view, event, events)
         or _reanchor_error(view, event, events)
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
@@ -846,32 +848,32 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
     )
 
 
-def _publication_error(view, event: dict) -> Finding | None:
-    if "publication" not in event:
+def _activation_error(view, event: dict) -> Finding | None:
+    if "activation" not in event:
         return None
-    publication = {"publication": event["publication"]}
+    activation = {"activation": event["activation"]}
     if (
         not isinstance(view, CandidatePageView)
-        or event["publication"] != view.publication
+        or event["activation"] != view.activation
     ):
-        return Finding("publication-owner", values=publication)
+        return Finding("activation-owner", values=activation)
     return None
 
 
 def _reanchor_error(view, event: dict, events: list) -> Finding | None:
-    """A revision falls back to a thread's surviving section, or detaches it."""
+    """A revision falls back to a thread's surviving element, or detaches it."""
     if event["kind"] != "reanchor":
         return None
     named = {"thread": event["thread"]}
     thread = build_threads(events, view.within).get(event["thread"])
     if thread is None or thread["resolved"] or not thread["anchor"]:
         return Finding("reanchor-thread", values=named)
-    section = thread["anchor"].get("section")
+    element = thread["anchor"].get("element")
     if event["anchor"] is not None and (
-        event["anchor"] != {"section": section}
-        or section not in view.document(event["revision"]).ids
+        event["anchor"] != {"element": element}
+        or element not in view.document(event["revision"]).ids
     ):
-        return Finding("reanchor-section", values={**named, "section": section})
+        return Finding("reanchor-element", values={**named, "element": element})
     return None
 
 
@@ -895,16 +897,16 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
 
 
 def placed_element(view, event: dict, registry: dict) -> dict:
-    """The message with what the element its anchor's section names is in the version
-    it was made on (`gesture_words.element_words`), read under `registry`, that
-    version's own. So a thread about the element, or moved onto it off words in it,
-    names it without reading that version again (`gesture_words.thread_element`). A
-    message on a datum or on no section records none."""
+    """The message with what the element its anchor names is in the revision it
+    was made on (`action_words.element_words`), read under `registry`, that revision's own.
+    So a thread about the element, or moved onto it off words in it, names it without
+    reading that revision again (`action_words.thread_element`). A message on a datum
+    or on no element records none."""
     anchor = event.get("anchor") or {}
-    section = anchor.get("section")
-    if not section or "datum" in anchor:
+    named = anchor.get("element")
+    if not named or "datum" in anchor:
         return event
-    element = element_words(view.reading(event["revision"], registry), section)
+    element = element_words(view.reading(event["revision"], registry), named)
     return event if element is None else {**event, "element": element}
 
 
@@ -946,13 +948,13 @@ def admitted_event(view, events: list, event: dict) -> dict:
         raise EventRefused(error, event)
     attention = settled_attention(event, contracts[kind])
     if attention is None and kind == "undo":
-        # The agent was told of the gesture, so it is told of the withdrawal, whether
-        # it has yet to read the gesture or has already acted on it.
+        # The agent was told of the event, so it is told of the withdrawal, whether
+        # it has yet to read the event or has already acted on it.
         withdrawn = next(logged for logged in events if logged["id"] == event["undoes"])
         attention = True if withdrawn["attention"] else None
     if attention is None:
-        # The record the append writes if the gesture changes what is owed, as most
-        # gestures that reach here do. Its time is stamped here rather than at the
+        # The record the append writes if the update changes what is owed, as most
+        # updates that reach here do. Its time is stamped here rather than at the
         # write, so the fold below is a fold of the log as appended.
         candidate = {
             **APPEND_STAMPED,

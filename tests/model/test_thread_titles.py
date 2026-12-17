@@ -32,7 +32,7 @@ from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import json_block
 from leaf.log import event_log as events_model
-from leaf.log import interaction_log as interaction_model
+from leaf.log import observation_log as observation_model
 from leaf.serving import event_endpoint as endpoint_model
 from leaf_dev.claude_code_module import claude_code_module, pi_extension
 
@@ -57,7 +57,7 @@ def title_records(page_dir: Path) -> list[dict]:
     diagnostics."""
     return [
         row
-        for row in interaction_model.read_interactions(page_dir)
+        for row in observation_model.read_observations(page_dir)
         if row["source"] == "server" and row["type"].startswith("thread_title")
     ]
 
@@ -137,7 +137,7 @@ def test_an_app_server_turn_names_the_untitled_thread_it_answers(page_dir, app_s
             "kind": "comment",
             "author": "user",
             "text": "Why does the export take a minute?",
-            "anchor": {"section": None, "quote": "Export runs nightly"},
+            "anchor": {"element": None, "quote": "Export runs nightly"},
         },
     )
     codex_model.prepare_codex_delivery(
@@ -644,7 +644,7 @@ def test_both_harnesses_are_asked_for_a_title_in_the_same_words(
             "kind": "comment",
             "author": "user",
             "text": "Why does the export take a minute?",
-            "anchor": {"section": None, "quote": "Export runs nightly"},
+            "anchor": {"element": None, "quote": "Export runs nightly"},
         },
     )
     title_request_result = thread_titles.title_request(page_dir, comment["id"])
@@ -808,7 +808,7 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
             "kind": "comment",
             "author": "user",
             "emoji": "🤔",
-            "anchor": {"section": None, "quote": "Export runs nightly"},
+            "anchor": {"element": None, "quote": "Export runs nightly"},
         },
     )
     thread_model.post_reply(page_dir, {"responds": spoken["id"]}, "Profiling it.")

@@ -28,7 +28,7 @@
    them and the page's, in the order of `PLACES`. A step the browser answers, as a
    dialog of the page's closes itself, takes Escape from Leaf, and `?` lists it there.
 
-   A mode standing at a place may say it is one (`stance`), with the words the panel names
+   A mode standing at a place may say it is one (`mode`), with the words the panel names
    it by and the row its ✕ runs. The reading names the innermost, in the same order.
 
    A scope is checked as it is reported (`checkedScope`), so one that gives a key two
@@ -111,27 +111,33 @@ const PLACES = [
   // Over the user.
   "preview",
   "hint",
-  "go to",
-  "response options",
+  "go-to",
+  "response-options",
   "reactions",
-  "page search",
-  "target picker",
-  "region capture",
+  "page-search",
+  "select-mode",
+  "capture-area",
   // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
   // messages' copy keys each in one of their own.
   "card",
   ...MESSAGE_PLACES,
-  "composer",
+  "comment-box",
   "selection",
-  "change card",
-  "margin options",
+  "change-card",
+  "margin-options",
   "panel",
-  "draw mode",
-  "design mode",
-  "comparison mode",
+  "draw-mode",
+  "design-mode",
+  "changes",
   "page",
 ] as const;
-const Place = Schema.Literals(PLACES);
+/** `Name`, or `never` if it holds a space. An element lists its scopes separated by
+ *  spaces (key-location.ts, `KEY_SCOPE`), so a scope named with a space would read as two
+ *  names. Checking `PLACES` against this type makes the type check refuse such a place. */
+type OneWord<Name> = Name extends `${string} ${string}` ? never : Name;
+const Place = Schema.Literals(
+  PLACES satisfies readonly OneWord<(typeof PLACES)[number]>[],
+);
 
 const scopeFields = {
   // What the commands act on, such as a thread's id, so a command chosen for one thread
@@ -159,9 +165,7 @@ export const KeyScope = Schema.Union([
     // A mode the user stands in, such as Draw mode: the words the panel names it by
     // beside its ✕, and the row the ✕ runs, which leaves the mode from any step inside
     // it where Escape would close that step first.
-    stance: Schema.optional(
-      Schema.Struct({ says: Schema.String, exit: Schema.String }),
-    ),
+    mode: Schema.optional(Schema.Struct({ says: Schema.String, exit: Schema.String })),
   }),
 ]);
 export type KeyScope = typeof KeyScope.Type;
@@ -171,7 +175,7 @@ export function checkedScope(scope: KeyScope): KeyScope {
   const where = scope.title ?? scope.scope;
   const commands = new Set<string>();
   const takes = new Map<string, KeyRow>();
-  const exit = scope.stands === "around" ? undefined : scope.stance?.exit;
+  const exit = scope.stands === "around" ? undefined : scope.mode?.exit;
   if (exit !== undefined && !scope.rows.some((row) => row.command === exit))
     throw new Error(
       `leaf: ${where} names ${exit} its way out, which it has no row for`,
@@ -289,7 +293,7 @@ export const KeyReading = Schema.Struct({
   misses: Schema.NullOr(KeyAddress),
   // The innermost mode standing, in the order of `PLACES`: its words, its way out with
   // that row's title, and whether that runs now.
-  stance: Schema.NullOr(
+  mode: Schema.NullOr(
     Schema.Struct({
       says: Schema.String,
       exit: KeyAddress,
@@ -516,11 +520,9 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
   const escape = closing(input, steps);
   // Leaf's own step; one the browser answers leaves Escape to it.
   const closes = escape?.row.does === "runs" ? escape : null;
-  const held = placed(input.scopes, "over", "open", "page").find(
-    (scope) => scope.stance,
-  );
+  const held = placed(input.scopes, "over", "open", "page").find((scope) => scope.mode);
   const exit =
-    held?.stance && held.rows.find(({ command }) => command === held.stance?.exit);
+    held?.mode && held.rows.find(({ command }) => command === held.mode?.exit);
   const keyOf = (command: string) =>
     [...runs].find(([, { row }]) => row.command === command)?.[0];
   const through = (row: KeyRow): string[] => {
@@ -573,10 +575,10 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
       }),
     closes: closes && addressOf(closes),
     misses: misses && addressOf(misses),
-    stance:
-      held?.stance && exit
+    mode:
+      held?.mode && exit
         ? {
-            says: held.stance.says,
+            says: held.mode.says,
             exit: addressOf({ from: held, row: exit }),
             title: exit.title,
             runs: exit.does === "runs",

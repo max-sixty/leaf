@@ -17,7 +17,7 @@ from render_cases_navigation import (
     COMMENTED_LIST_PAGE,
     DIFF_PAGE,
     NOTED_PAGE,
-    composer_quote,
+    anchored_comment_box_quote,
     current_location_mark,
     mark_point,
     painted,
@@ -47,7 +47,7 @@ from browser.navigation import (
 )
 from browser.threads import thread_row
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -115,7 +115,7 @@ DIFF_LINE_COMMENT = {
     "revision": 1,
     "text": "Why the address?",
     "anchor": {
-        "section": "patch",
+        "element": "patch",
         "datum": '["gateway/limits.py","old",39]',
         "quote": "return request.remote_addr",
     },
@@ -286,7 +286,7 @@ def _comment_on(passage, **fields):
         "kind": "comment",
         "author": "user",
         "revision": 1,
-        "anchor": {"section": section, "quote": quote},
+        "anchor": {"element": section, "quote": quote},
         **fields,
     }
 
@@ -375,9 +375,9 @@ UNMARKED_KEYWORD = ("snippet", "yield")
 UNMARKED_STRING = ("doc", '"retry later"')
 
 
-def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
+def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, serve):
     """The passage stays visible while its comment is written. Focus moves into the
-    composer the moment it opens, which drops the browser's own selection, so the
+    anchored comment box the moment it opens, which drops the browser's own selection, so the
     runtime paints the anchor itself, and repaints it after every pass that redraws
     the posted threads' marks around it — otherwise a comment arriving mid-sentence
     would leave the user's passage stranded across stale text nodes. It comes down
@@ -392,29 +392,29 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
         click_count=3
     )  # a real selection, spanning the inline tags
     page.keyboard.press("c")
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-composer').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
     )
 
     passage = " ".join(page.locator("#p").inner_text().split())
-    quote = composer_quote(page)
+    quote = anchored_comment_box_quote(page)
     assert pending_text(page) == passage, (
-        f"the page marks {pending_text(page)!r}, but the composer is anchored to {quote['text']!r}"
+        f"the page marks {pending_text(page)!r}, but the anchored comment box is anchored to {quote['text']!r}"
     )
     assert not quote["shown"], (
-        f"the passage is marked on the page and the composer prints it as well: {quote['text']!r}"
+        f"the passage is marked on the page and the anchored comment box prints it as well: {quote['text']!r}"
     )
     # Out of sight, not gone: it is what the box's description resolves to, and a screen
     # reader hears nothing from a painted mark.
     assert quote["text"] == f"“{passage}”", (
-        f"the composer's description of its passage says {quote['text']!r}"
+        f"the anchored comment box's description of its passage says {quote['text']!r}"
     )
     assert (
         page.evaluate(
-            "() => document.querySelector('.lf-composer leaf-text').getAttribute('aria-describedby')"
+            "() => document.querySelector('.lf-anchored-comment-box-draft leaf-text').getAttribute('aria-describedby')"
         )
-        == "lf-composer-quote"
+        == "lf-anchored-comment-box-quote"
     ), "nothing announces what the box is anchored to"
     # Carrying that description costs the node an id, which is what makes it the one piece
     # of injected chrome that could answer "which section of the document is this in" with
@@ -422,11 +422,13 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
     # comment box instead of to the page.
     assert (
         page.evaluate(
-            "() => document.getElementById('lf-composer-quote')"
+            "() => document.getElementById('lf-anchored-comment-box-quote')"
             ".closest('[id]:not(.lf-ui)')?.id ?? null"
         )
         is None
-    ), "the composer's own quote offers itself as a landmark in the document"
+    ), (
+        "the anchored comment box's own quote offers itself as a landmark in the document"
+    )
 
     # A comment landing from elsewhere re-runs the anchor pass, which splits the text
     # nodes the painted range is pinned to. The user is mid-sentence; their passage
@@ -438,18 +440,18 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
             "kind": "comment",
             "revision": 1,
             "text": "arriving mid-sentence",
-            "anchor": {"section": "p", "quote": "bold text"},
+            "anchor": {"element": "p", "quote": "bold text"},
         },
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     assert pending_text(page) == passage, (
-        "a poll landing while the composer is open disturbed the passage"
+        "a poll landing while the anchored comment box is open disturbed the passage"
     )
 
     page.keyboard.press("Escape")
-    assert pending_text(page) == "", "the highlight outlived its composer"
+    assert pending_text(page) == "", "the highlight outlived its anchored comment box"
 
-    # A selection across two options crosses their passage fence, so the composer
+    # A selection across two options crosses their passage fence, so the anchored comment box
     # shows its detached quote. The widget's own control is not part of that quote.
     chrome = page.locator("#opts .lf-pick").first.text_content().strip()
     assert chrome, "this assertion needs the widget to have rendered chrome inside it"
@@ -460,8 +462,8 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
         document.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
     }""")
     selection_field(page).click()
-    page.locator(".lf-fab-input").click()
-    quote = composer_quote(page)
+    page.locator(".lf-response-control").click()
+    quote = anchored_comment_box_quote(page)
     assert quote["shown"], "a selection across option cells cannot paint one passage"
     assert "Keep the store" in quote["text"]
     assert "Signed tokens" in quote["text"]
@@ -474,10 +476,10 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
     # A diagram has no text to quote, so its anchor is the element and its mark is an
     # outline. That one the anchor pass really does take down, so it has to be redrawn.
     page.locator("#fig svg").click(modifiers=["Alt"])
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.locator("#fig[data-lf-mark~=pending]").wait_for()
-    assert not composer_quote(page)["shown"], (
-        "the outline is on the figure and the composer names its section as well"
+    assert not anchored_comment_box_quote(page)["shown"], (
+        "the outline is on the figure and the anchored comment box names its section as well"
     )
     post_event(
         page,
@@ -486,20 +488,20 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
     )
     told(page)
     assert page.locator("#fig[data-lf-mark~=pending]").count() == 1, (
-        "a poll landing while the composer is open dropped the outline"
+        "a poll landing while the anchored comment box is open dropped the outline"
     )
 
     page.keyboard.press("Escape")
     assert page.locator("#fig[data-lf-mark~=pending]").count() == 0, (
-        "the mark outlived its composer"
+        "the mark outlived its anchored comment box"
     )
 
-    # A drag across the caption remains a native selection, so the composer carries the
+    # A drag across the caption remains a native selection, so the anchored comment box carries the
     # caption's words rather than the enclosing figure's element anchor.
     cap = page.locator("#fig figcaption").bounding_box()
     y = cap["y"] + cap["height"] / 2
     select(page, (cap["x"] + 2, y), (cap["x"] + cap["width"] - 2, y))
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     wait_for_pending_mark(page)
     assert "sample" in pending_text(page), (
         "the visual containing the drag replaced its selected passage"
@@ -636,9 +638,9 @@ def test_the_page_marks_the_comment_the_user_is_located_in(browser, serve):
     page = open_page(browser, url)
     api = url.rsplit("/versions/", 1)[0] + "/api/event"
     for anchor, text in (
-        ({"section": "p", "quote": "bold text"}, "on the first"),
-        ({"section": "p2", "quote": "neighbouring block"}, "on the second"),
-        ({"section": "fig"}, "on the figure"),
+        ({"element": "p", "quote": "bold text"}, "on the first"),
+        ({"element": "p2", "quote": "neighbouring block"}, "on the second"),
+        ({"element": "fig"}, "on the figure"),
     ):
         post_event(
             page,
@@ -738,7 +740,7 @@ def test_the_mark_ramp_ranks_posted_pointed_and_current_location(browser, serve)
             "kind": "comment",
             "revision": 1,
             "text": "on the first",
-            "anchor": {"section": "p", "quote": "bold text"},
+            "anchor": {"element": "p", "quote": "bold text"},
         },
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 1")
@@ -828,7 +830,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
 
     c1 = comment({"quote": "first passage"}, "Sharpen this.")
     c2 = comment({"quote": "two separate remarks"}, "Second thought.")
-    comment({"section": "fig"}, "The figure too.")
+    comment({"element": "fig"}, "The figure too.")
     page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     # Two threads on one block count up, and leave one note rather than two.
@@ -874,7 +876,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
     expect(inline2).to_be_focused()
 
     # Once the first thread resolves, the same control enters the next one.
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": c1})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": c1})
     note.focus()
     told(page)
     expect(note).to_have_text("1 comment")
@@ -914,8 +916,8 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
     assert "comment" not in page.evaluate("() => getSelection().toString()"), (
         "the note came along in the user's own selection"
     )
-    page.locator(".lf-fab-input").click()
-    assert "comment" not in composer_quote(page)["text"], (
+    page.locator(".lf-response-control").click()
+    assert "comment" not in anchored_comment_box_quote(page)["text"], (
         "the note came along in the quote the comment would store"
     )
     page.keyboard.press("Escape")
@@ -924,11 +926,11 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
     box = page.locator("#p2").bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-composer').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
     )
-    write(page.locator(".lf-composer leaf-text"), "Too short.")
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Too short.")
     with sending(page, "the comment on the second passage"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#p2", 1)
@@ -938,7 +940,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
 
     # A resolved thread takes its note with it, and gives the block back its own
     # attributes: the pass owns what it wrote.
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": c4})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": c4})
     told(page)
     expect_comment_notes(page, "#p2", 0)
     expect(page.locator("#p2")).not_to_have_attribute("aria-details", re.compile(".*"))
@@ -983,7 +985,7 @@ def test_any_focus_on_a_note_rings_its_block_and_follows_it_redrawn(browser, ser
             "author": "user",
             "revision": 1,
             "text": "Sharpen this.",
-            "anchor": {"section": "p1"},
+            "anchor": {"element": "p1"},
         },
     )
     page = open_page(browser, url)
@@ -995,11 +997,13 @@ def test_any_focus_on_a_note_rings_its_block_and_follows_it_redrawn(browser, ser
     assert not note.evaluate("note => note.matches(':focus-visible')")
     assert _ring_round(page, "#p1")
     # From the keys, the block also wears the trace of the note's margin entry, whose
-    # grey the ring's accent outranks. The Tab leaves the page, which the runtime reads a
-    # task later (dom/focus.js, the `focusout` reading), and the ring coming off is that
-    # reading. Focus back on the note before it is no arrival, since the user never left.
+    # grey the ring's accent outranks. The Tab leaves the page: the ring comes off at the
+    # blur, and the runtime reads the departure a task later (dom/focus.js,
+    # `readDeparture`). Focus back on the note before that reading is no arrival, since
+    # the user never left, so the refocus waits for a task queued after it.
     page.keyboard.press("Tab")
     expect(page.locator("#p1")).not_to_have_attribute("data-lf-proxied", "")
+    page.evaluate("() => new Promise((r) => setTimeout(r))")
     note.focus()
     expect(page.locator("#p1")).to_have_attribute("data-lf-traced", "")
     assert _ring_round(page, "#p1")
@@ -1117,7 +1121,7 @@ def test_a_focused_note_rings_its_block_where_the_page_draws_its_own_annotations
             "author": "user",
             "revision": 1,
             "text": "Sharpen this.",
-            "anchor": {"section": "p1"},
+            "anchor": {"element": "p1"},
         },
     )
     page = open_page(browser, url)
@@ -1178,7 +1182,7 @@ def test_a_comment_leaves_its_block_as_the_page_wrote_it(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Is this list complete?",
-            "anchor": {"section": "list"},
+            "anchor": {"element": "list"},
         },
     )
     told(page)
@@ -1240,7 +1244,7 @@ def test_a_mark_in_a_shadow_tree_paints_there_and_hands_its_host_the_pointer(
         "author": "user",
         "revision": 1,
         "text": "Which words?",
-        "anchor": {"section": "staged", "quote": "stages in its shadow"},
+        "anchor": {"element": "staged", "quote": "stages in its shadow"},
     }
     url = serve(
         leaf_page(
@@ -1282,7 +1286,7 @@ def test_a_thread_on_a_tab_not_chosen_lights_once_the_tab_is_chosen(browser, ser
             "author": "user",
             "revision": 1,
             "text": "Which run is this?",
-            "anchor": {"section": "rehearsal-results"},
+            "anchor": {"element": "rehearsal-results"},
         },
     )
     page = open_page(browser, url)

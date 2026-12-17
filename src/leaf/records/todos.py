@@ -24,10 +24,11 @@ deliver carries `todo: {title, state?, waiting_on?, gates?}`, which opens a to-d
 the reply's thread under the reply's id (`todo_reading`), so one write answers the
 message and keeps the work on the agent. The to-do stays open until a `task_status`
 gives it a terminal state (`done`, `failed` or `dropped`), with a detail saying where
-the result is or why there is none. A reply, a resolution, another version, or the end of the
-session that opened it leaves it open; that is what a to-do adds over an update, which
-its answer settles. An open to-do keeps its thread the agent's (`standing.leading`),
-counts under `on_lists.on_agent` in `page state`, and shows in the page's status.
+the result is or why there is none. A reply, a resolution, another revision, or the end
+of the session that opened it leaves it open; that is what a to-do adds over an update,
+which its answer settles. An open to-do keeps its thread the agent's
+(`standing.leading`), counts under `on_lists.on_agent` in `page state`, and shows in the
+page's status.
 `../../../skills/leaf/references/conversation-loop.md` tells the agent which work gets a to-do.
 
 Any open to-do can start, change state or end. A new to-do waits for the agent
@@ -85,7 +86,7 @@ from functools import cached_property
 from leaf.base.findings import Finding
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, is_open, on
-from leaf.log.events import taken_back, unshown
+from leaf.log.events import unshown, withdrawn_ids
 from leaf.log.thread_context import thread_ids, thread_names
 from leaf.source.passages import collapse
 
@@ -213,7 +214,7 @@ class TodoReading:
 
     @cached_property
     def withdrawn(self) -> set:
-        return taken_back(self.events)
+        return withdrawn_ids(self.events)
 
     @cached_property
     def starts(self) -> dict:

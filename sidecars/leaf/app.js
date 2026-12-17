@@ -3,8 +3,8 @@
  *
  * When this conversation has one live page, the iframe fills the pane with no
  * top bar: Antigravity's tab already names Leaf, and the embedded page's own
- * heading and floating panel hold its title, status, On Me/unread counts, Copy
- * link, and All pages. A top strip appears only when switching is needed: a
+ * heading and floating panel hold its title, status, On Me/unread counts, and Copy
+ * link. A top strip appears only when switching is needed: a
  * tab strip for 2+ pages in this conversation, or a back bar when viewing
  * another conversation's page from the empty-state list.
  */

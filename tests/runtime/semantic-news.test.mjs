@@ -30,12 +30,12 @@ const message = (id, extra = {}) => ({
 // A notice's parts as the live region hears them.
 const words = (parts) => parts.map((part) => part.text).join("");
 const said = (news) => words(semanticNewsNotice(news));
-const thread = (id, msgs, attention = null) =>
+const thread = (id, msgs, leading = null) =>
   servedThread(
     msgs.map(({ unread: _unread, ...served }) => served),
     {
       id,
-      attention,
+      leading,
       unread: Object.fromEntries(
         msgs
           .filter((item) => item.unread !== false)
@@ -84,7 +84,7 @@ const responseFailure = (source, reason = "handed_back") =>
     state: reason === "handed_back" ? "waiting" : "stalled",
     reason,
     taken_in: true,
-    response: source,
+    failure: source,
   });
 
 test("accepted messages and user obligations arrive together after a quiet baseline", () => {

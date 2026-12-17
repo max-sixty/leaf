@@ -3,8 +3,8 @@
 A row is one logged event with everything a reader of it needs that the log alone
 does not say outright, derived here once: the thread it belongs to and that
 thread's current title, whether a later `undo` took it back, and for a widget
-gesture the words its ids had in the gesture's own document (`GestureWords`), under
-the declaration that document gave the widget. A later version rewording or
+action the words its ids had in the action's own document (`ActionWords`), under
+the declaration that document gave the widget. A later revision rewording or
 removing an option therefore leaves the row as the user made it, and a retired
 widget's rows read as they did before it retired.
 
@@ -13,7 +13,7 @@ in, the widget a row links to — stays with the page, which holds those places;
 this reading carries their ids and anchors.
 
 Only the kinds in `SHOWN` become rows; every other kind is bookkeeping. `undo` is
-one of those, since it marks the gesture it took back instead of appearing as its own
+one of those, since it marks the event it withdrew instead of appearing as its own
 row.
 
 Every page's served state carries the reading, whether or not a widget on the page
@@ -22,24 +22,24 @@ only the rows that changed (`served_state/tail.py`).
 """
 
 from leaf.base.schema import agent_name
-from leaf.log.events import taken_back
-from leaf.log.gesture_words import GestureWords
+from leaf.log.action_words import ActionWords
+from leaf.log.events import withdrawn_ids
 from leaf.log.thread_context import event_threads
 
 # The newest rows a reading carries.
 LIMIT = 50
 
-THREAD_KINDS = frozenset({"reply", "edit", "resolve", "unresolve"})
+THREAD_KINDS = frozenset({"reply", "edit", "resolve", "reopen"})
 SHOWN = THREAD_KINDS | {
     "comment",
     "action",
     "report",
-    "note",
+    "version",
 }
 
 
 def history(
-    events: list, threads: dict, words: GestureWords, names: dict, widgets: dict
+    events: list, threads: dict, words: ActionWords, names: dict, widgets: dict
 ) -> list[dict]:
     """The newest `LIMIT` rows, newest first.
 
@@ -48,7 +48,7 @@ def history(
     edit, resolve or reopen row names the thread it was made in (`event_threads`),
     which the browser names as every surface does; a widget row names its widget,
     whichever thread the action also answers."""
-    withdrawn = taken_back(events)
+    withdrawn = withdrawn_ids(events)
 
     def thread_of(event: dict) -> dict | None:
         thread_id = next(iter(event_threads(event, names, widgets)), None)
@@ -69,7 +69,7 @@ def history(
             "kind": kind,
             "author": event["author"],
             "agent": agent_name(event),
-            "undone": event["id"] in withdrawn,
+            "withdrawn": event["id"] in withdrawn,
         }
         if kind in ("comment", "reply"):
             row["thread"] = thread_of(event)
@@ -82,20 +82,20 @@ def history(
             row["about"] = event.get("about")
             row["holds"] = event.get("holds")
             row["drawing"] = bool(event.get("drawing"))
-        elif kind in {"edit", "resolve", "unresolve"}:
+        elif kind in {"edit", "resolve", "reopen"}:
             row["thread"] = thread_of(event)
         elif kind == "action":
             row["widget"] = event["widget"]
-            row["gesture"] = words.gesture(event)
+            row["action"] = words.action(event)
         elif kind == "report":
             detail = event["detail"]
             value = detail["value"]
             row.update(
                 widget=event["widget"],
-                value=value if value is not None else event["action"],
+                value=value if value is not None else event["verb"],
                 excerpt=detail.get("text"),
             )
-        elif kind == "note":
+        elif kind == "version":
             row["version"] = event["version"]
             row["excerpt"] = event["text"]
         rows.append(row)

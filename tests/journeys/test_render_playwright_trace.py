@@ -33,7 +33,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, rendered, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
 
@@ -262,7 +262,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     second = nodes.nth(1)
     target = second.get_attribute("data-lf-datum")
     second.click(modifiers=["Alt"])
-    editor = user.locator(".lf-fab-input")
+    editor = user.locator(".lf-response-control")
     expect(editor).to_be_visible()
     user.keyboard.insert_text("The API review button needs explanation.")
     widget.get_by_role("button", name="Next capture", exact=True).click()
@@ -274,7 +274,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     comment = next(
         e for e in events_model.read_events(directory) if e["kind"] == "comment"
     )
-    assert comment["anchor"]["visual"] == target
+    assert comment["anchor"]["part"] == target
     user.keyboard.press("Escape")
     second_page_source.click()
     user.keyboard.press("t")
@@ -471,7 +471,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         user.keyboard.press("ControlOrMeta+Enter")
     drawing = events_model.read_events(directory)[-1]
     assert drawing["kind"] == "comment" and drawing["drawing"]
-    assert drawing["anchor"]["visual"] == captured
+    assert drawing["anchor"]["part"] == captured
     posted = user.locator(f'.lf-drawing-posted[data-lf-thread="{drawing["id"]}"]')
     expect(posted).to_have_count(1)
     user.keyboard.press("Escape")
@@ -2665,7 +2665,7 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     before_view = image_view()
     before_id = raster.get_attribute("data-lf-datum")
     raster.click(modifiers=["Alt"])
-    expect(user.locator(".lf-fab-input")).to_be_visible()
+    expect(user.locator(".lf-response-control")).to_be_visible()
     user.keyboard.insert_text("Keep this original captured image.")
     with sending(user, "a comment on the original captured image"):
         user.keyboard.press("Enter")

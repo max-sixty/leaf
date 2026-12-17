@@ -24,14 +24,14 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.pages.render_gate import version as render_gate_model
-from leaf.source.render_checks import rendered
+from leaf.pages.render_check import version as render_check_model
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 
 def test_a_shipped_page_passes_the_real_browser_gate(browser, serve):
     example = named_source("ship-review")
-    assert render_gate_model.render_version(browser, serve(example)).failures == []
+    assert render_check_model.render_revision(browser, serve(example)).failures == []
 
 
 def test_ship_review_obligations_are_directly_answerable(browser, serve):
@@ -69,7 +69,7 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
     )
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Opening turn. " + history, {"section": "how-store"}
+        serve.page_dir, "Opening turn. " + history, {"element": "how-store"}
     )
     for turn in range(prior_turns):
         events_model.append_event(
@@ -90,7 +90,7 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
     expect(card.locator(".lf-msg", has_text="Turn 0.")).to_be_in_viewport()
     reply = card.locator("leaf-text")
     expect(reply).to_be_focused()
-    words = "The sent reply must be readable above the composer."
+    words = "The sent reply must be readable above the reply box."
     page.keyboard.type(words)
     pending = []
     page.route("**/api/event", lambda route: pending.append(route))
@@ -136,7 +136,7 @@ def test_a_pending_reply_keeps_the_transcript_end_when_card_fitting_reduces_room
     root = panel_comment(
         serve.page_dir,
         "the keybinding hints look bad? and are always there even when not active?",
-        {"section": "candidate"},
+        {"element": "candidate"},
     )
     events_model.append_event(
         serve.page_dir,
@@ -214,7 +214,7 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
     ) as pending:
         for _ in range(2):
             page.locator("#topic").click(modifiers=["Alt"], position={"x": 40, "y": 10})
-            expect(page.locator(".lf-fab-input")).to_be_focused()
+            expect(page.locator(".lf-response-control")).to_be_focused()
             page.keyboard.insert_text(words)
             page.keyboard.press("ControlOrMeta+Enter")
             holding(page, pending, 1, "the submitted comment")
@@ -251,7 +251,7 @@ def test_reading_keys_follow_a_submitted_comment_s_viewport(browser, serve):
             )
             scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
             page.locator(".lf-margin-preview").get_by_role(
-                "button", name="Dismiss thread view"
+                "button", name="Close thread card"
             ).click()
             expect(page.locator(".lf-margin-preview")).to_be_hidden()
 

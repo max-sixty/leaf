@@ -743,7 +743,7 @@ def _note(
 ) -> None:
     """Note what came of a turn-end fork, or of the repair it started (`kind`
     `page_repair`), in `page_dir`'s diagnostics."""
-    from leaf.log.interaction_log import note
+    from leaf.log.observation_log import note
 
     note(
         page_dir,
@@ -970,10 +970,10 @@ def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
 def repaired(session_id: str, payload: dict) -> dict:
     """What came of the repair fork `repair` started, as the hooks module reports it
     (`hooks.cmd_fork`): its `answer` (`REPAIRED`), or why there is none (`failed`),
-    with its `usage` and `elapsed_ms`. Leaf publishes the page's source as an agent's
-    save is published and queues for the agent's next step the words the page now
+    with its `usage` and `elapsed_ms`. Leaf activates the page's source as an agent's
+    save is activated and queues for the agent's next step the words the page now
     reads differently than at the revision the repair started from
-    (`page_repair.published`), with what the repair fork says it left undone; where none do, each finding goes
+    (`page_repair.activated`), with what the repair fork says it left undone; where none do, each finding goes
     to the agent as the check found it (`_found`), with why. An answer that doesn't
     parse is quoted as the repair fork's account. Where this step failed (`step_failed`),
     the agent hears that the page may hold edits Leaf couldn't read, and the revision
@@ -996,7 +996,7 @@ def repaired(session_id: str, payload: dict) -> dict:
         line = (
             f"Leaf's turn-end check started a fork to repair {path}/index.html at "
             f"revision {held['revision']} and couldn't read what came of it "
-            f"({payload['failed']}). The page may hold its edits unpublished: compare "
+            f"({payload['failed']}). The page may hold edits Leaf hasn't activated: compare "
             f"index.html with {revision_path(page_dir, held['revision'])} before you "
             "build on it."
         )
@@ -1024,7 +1024,7 @@ def repaired(session_id: str, payload: dict) -> dict:
             error = activate_source(page_dir, transaction=page).error
             if error is not None:
                 why = (
-                    f"{path}/index.html doesn't pass its check now, so Leaf published "
+                    f"{path}/index.html doesn't pass its check now, so Leaf activated "
                     f"nothing the repair fork saved: {error}"
                 )
             else:
@@ -1039,7 +1039,7 @@ def repaired(session_id: str, payload: dict) -> dict:
                     )
                 )
             if changes:
-                lines = [page_repair.published(path, changes, items) + left]
+                lines = [page_repair.activated(path, changes, items) + left]
             else:
                 lines = [
                     _found(path, item, session_id, current, why=why) for item in items
@@ -1130,14 +1130,14 @@ def _found(
     changes: list[dict] | None = None,
     why: str | None = None,
 ) -> str:
-    """The line passing one finding to the agent: when Leaf already published
-    `changes` for it, the words they changed and its summary (`page_repair.published`);
+    """The line passing one finding to the agent: when Leaf already activated
+    `changes` for it, the words they changed and its summary (`page_repair.activated`);
     otherwise which turn the fork read, `current` where no turn has opened since, the
     transcript words it rests on so the agent can verify and act on it, for an
     `overtaken` thread the agent's guidance for repairing it, and `why` Leaf changed
     nothing where it says."""
     if changes:
-        return page_repair.published(path, changes, [item])
+        return page_repair.activated(path, changes, [item])
     turn = "your last turn" if current else "a turn before the user's latest message"
     quoted = "\n".join(f"> {line}" for line in item["quote"].splitlines())
     rests = (

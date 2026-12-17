@@ -17,10 +17,10 @@ from interact_support import (
     decide,
     declare_on_page,
     found,
-    publish,
-    published,
     read_page_data,
     stamp,
+    stamp_version,
+    stamped,
     state_json,
     suggested,
 )
@@ -52,31 +52,31 @@ def test_a_visual_admits_the_parts_its_prefixes_begin(page_dir):
     them: any id a prefix begins is a part a comment may name, and one outside them is
     refused by name."""
     (page_dir / "index.html").write_text(FLOW_PAGE)
-    published(page_dir)
+    stamped(page_dir)
 
     named = comment(
-        page_dir, "--section", "flow", "--part", "node:B", "--text", "and this?"
+        page_dir, "--element", "flow", "--part", "node:B", "--text", "and this?"
     )
     assert named.exit_code == 0, named.output
     root = json.loads(named.output)
-    assert root["anchor"] == {"section": "flow", "visual": "node:B"}
+    assert root["anchor"] == {"element": "flow", "part": "node:B"}
 
-    outside = comment(page_dir, "--section", "flow", "--part", "edge:B", "--text", "x")
+    outside = comment(page_dir, "--element", "flow", "--part", "edge:B", "--text", "x")
     assert outside.exit_code != 0
     assert "ids starting with 'node:'" in outside.output
 
     refused = event_contracts_model.visual_anchor_error(
-        {"anchor": {"section": "flow", "visual": "edge:B"}},
+        {"anchor": {"element": "flow", "part": "edge:B"}},
         {"flow": {"tag": "lf-diagram", "attrs": {"id": "flow"}}},
         vocabulary_model.read_page_registry(page_dir).registry,
     )
     assert (refused.code, refused.values["prefixes"]) == (
-        "undeclared-visual",
+        "undeclared-part",
         ["node:"],
     )
     for unrenderable in ("node:", "node:a b"):
         assert event_contracts_model.visual_anchor_error(
-            {"anchor": {"section": "flow", "visual": unrenderable}},
+            {"anchor": {"element": "flow", "part": unrenderable}},
             {"flow": {"tag": "lf-diagram", "attrs": {"id": "flow"}}},
             vocabulary_model.read_page_registry(page_dir).registry,
         ), unrenderable
@@ -86,10 +86,10 @@ def test_a_visual_admits_the_parts_its_prefixes_begin(page_dir):
     declare_part_prefixes(page_dir, "edge:")
     status, findings = check_findings(page_dir)
     assert status == 0
-    assert found(findings, "relocated-anchor", thread=root["id"], section="flow")
+    assert found(findings, "relocated-anchor", thread=root["id"], element="flow")
     assert stamp(page_dir, "Changed the diagram's parts").exit_code == 0
     thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
-    assert thread["anchor"] == {"section": "flow"}
+    assert thread["anchor"] == {"element": "flow"}
 
 
 def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
@@ -102,7 +102,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
         '<p id="old-wording">The retry starts here.</p><lf-diagram id="flow">',
     )
     (page_dir / "index.html").write_text(v1)
-    published(page_dir)
+    stamped(page_dir)
     root = json.loads(
         comment(
             page_dir,
@@ -122,7 +122,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
             "reply",
             str(page_dir),
             root["id"],
-            "--section",
+            "--element",
             "flowe",
             "--text",
             "This target must not partly land.",
@@ -140,7 +140,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
             "reply",
             str(page_dir),
             root["id"],
-            "--section",
+            "--element",
             "flow",
             "--part",
             "node:A",
@@ -150,12 +150,12 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
     )
     assert moved.exit_code == 0, moved.output
     reply = json.loads(moved.output)
-    current = {"section": "flow", "visual": "node:A"}
+    current = {"element": "flow", "part": "node:A"}
     assert (reply["revision"], reply["anchor"]) == (2, current)
 
     events = events_model.read_events(page_dir)
     original = next(event for event in events if event["id"] == root["id"])
-    assert original["anchor"]["section"] == "old-wording"
+    assert original["anchor"]["element"] == "old-wording"
     assert original["anchor"]["quote"] == "The retry starts here."
     assert original["anchor"] != current
     assert state_json(page_dir)["threads"] == [
@@ -165,7 +165,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
             "title": "Agent thread",
             "resolved": None,
             "unread": [root["id"], reply["id"]],
-            "attention": None,
+            "leading": None,
         }
     ]
 
@@ -185,7 +185,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         '<h2>Plan</h2><table id="labels"><tr><th>Alpha</th><th>Gamma</th><th>Unchanged</th></tr></table>',
     )
     (page_dir / "index.html").write_text(original)
-    publish(page_dir)
+    stamp_version(page_dir)
     roots = {}
     for quote in ("Alpha", "Gamma", "Unchanged"):
         roots[quote] = json.loads(
@@ -195,7 +195,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         comment(page_dir, "--quote", "Gamma", "--text", "Already settled").output
     )
     append_command(
-        page_dir, {"kind": "resolve", "author": "user", "parent": closed["id"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": closed["id"]}
     )
     append_command(
         page_dir,
@@ -239,7 +239,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     state = state_json(page_dir, "--all")
     threads = {t["id"]: t for t in state["threads"]}
     for quote in ("Alpha", "Gamma"):
-        assert threads[roots[quote]["id"]]["anchor"] == {"section": "labels"}
+        assert threads[roots[quote]["id"]]["anchor"] == {"element": "labels"}
     assert threads[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
     assert threads[closed["id"]]["anchor"] == closed["anchor"]
     assert state["activity"]["obligations"] == before
@@ -274,13 +274,13 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     assert len([e for e in copied if e["kind"] == "reanchor"]) == 2
     child_threads = build_threads(copied, enclosing_ids(document))
     assert all(
-        child_threads[identity]["anchor"] == {"section": "labels"}
+        child_threads[identity]["anchor"] == {"element": "labels"}
         for identity in selected
     )
 
     folded = build_threads(events, {})
     assert folded[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
-    assert folded[reaction["id"]]["anchor"] == {"section": "labels"}
+    assert folded[reaction["id"]]["anchor"] == {"element": "labels"}
     placed = CliRunner().invoke(
         cli_model.cli,
         [
@@ -288,7 +288,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
             "reply",
             str(page_dir),
             roots["Alpha"]["id"],
-            "--section",
+            "--element",
             "labels",
             "--text",
             "This section now.",
@@ -296,19 +296,19 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     )
     assert placed.exit_code == 0, placed.output
     replaced = build_threads(events_model.read_events(page_dir), {})
-    assert replaced[roots["Alpha"]["id"]]["anchor"] == {"section": "labels"}
+    assert replaced[roots["Alpha"]["id"]]["anchor"] == {"element": "labels"}
 
 
 def test_a_quote_without_a_section_detaches_when_its_words_disappear(page_dir):
     original = PAGE.replace("</main>", "<p>Alpha</p></main>")
     (page_dir / "index.html").write_text(original)
-    publish(page_dir)
+    stamp_version(page_dir)
     root = json.loads(
         comment(
             page_dir, "--quote", "Alpha", "--text", "Keep this discussion attached."
         ).output
     )
-    assert root["anchor"]["section"] is None
+    assert root["anchor"]["element"] is None
     (page_dir / "index.html").write_text(original.replace("Alpha", "Beta"))
     checked = check(page_dir)
     assert checked.exit_code == 0, checked.output
@@ -342,7 +342,7 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
         '<p id="old-wording">The retry starts here.</p><lf-diagram id="flow">',
     )
     (page_dir / "index.html").write_text(v1)
-    published(page_dir)
+    stamped(page_dir)
     root = json.loads(
         comment(
             page_dir,
@@ -403,7 +403,7 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
             "title": "Agent thread",
             "resolved": None,
             "unread": [root["id"], reply["id"]],
-            "attention": None,
+            "leading": None,
         }
     ]
     stored_root = next(event for event in events if event["id"] == root["id"])
@@ -418,7 +418,7 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
             "reply",
             str(page_dir),
             root["id"],
-            "--section",
+            "--element",
             "flow",
             "--text",
             "The remaining diagram is now the subject.",
@@ -426,17 +426,17 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
     )
     assert reattached.exit_code == 0, reattached.output
     [thread] = state_json(page_dir)["threads"]
-    assert thread["anchor"] == {"section": "flow"}
+    assert thread["anchor"] == {"element": "flow"}
 
 
 def test_a_moving_reply_validates_markup_against_the_prospective_revision(page_dir):
     """Reply markup validates against the edited source before either lands. It cannot
     take an id the prospective page already owns, and a failed reply leaves the prior
     revision active."""
-    published(page_dir)
+    stamped(page_dir)
     root = json.loads(
         comment(
-            page_dir, "--section", "backfill-first", "--text", "Move this when fixed."
+            page_dir, "--element", "backfill-first", "--text", "Move this when fixed."
         ).output
     )
     source = page_dir / "index.html"
@@ -453,7 +453,7 @@ def test_a_moving_reply_validates_markup_against_the_prospective_revision(page_d
             "reply",
             str(page_dir),
             root["id"],
-            "--section",
+            "--element",
             "answer",
             "--text",
             "Moved this to the revised answer.\n\n"
@@ -523,7 +523,7 @@ from leaf.source import passages as passages_model
 def test_a_comments_widget_markup_shares_one_id_universe_with_replies(page_dir):
     """A Claude comment's markup lands in the panel exactly as a reply's does, so it
     validates the same way and claims ids from the same pool."""
-    published(page_dir)
+    stamped(page_dir)
     assert (
         comment(
             page_dir,
@@ -572,7 +572,7 @@ def test_a_blank_line_that_splits_a_messages_pre_is_refused(page_dir):
     Markdown reads the lines after it as its own blocks, such as paragraphs or a list,
     so the code loses its blank lines, indents and marks while the HTML stays well
     formed. A fence, or a `<pre>` opening its own line after a blank line, keeps them."""
-    published(page_dir)
+    stamped(page_dir)
     code = "def a():\n    return 1\n\ndef b():\n    return 2"
     for split in (code, "steps:\n\n- build\n- ship"):
         refused = comment(
@@ -596,7 +596,7 @@ def test_a_widget_sharing_its_opening_line_is_refused_for_its_paragraph_alone(
     Markdown draws a paragraph around it, and its `<pre>` closes that paragraph. The
     refusal names that repair alone, not the widget the parser emptied, which the
     agent wrote whole."""
-    published(page_dir)
+    stamped(page_dir)
     code = '<lf-code id="snippet">{}<pre><code class="language-python">print(1)</code></pre></lf-code>'
     refused = comment(page_dir, "--text", "Here:\n\n" + code.format(""))
     assert refused.exit_code != 0
@@ -626,7 +626,7 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
             "</lf-text-document></section>\n</main>",
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     drawn = read_page_data(page_dir)["sources"]["essay"]["revision"]
 
     def selected(quote, prefix, suffix):
@@ -637,7 +637,7 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
                 "author": "user",
                 "revision": 1,
                 "anchor": {
-                    "section": "essay-doc",
+                    "element": "essay-doc",
                     "datum": "preview",
                     "source": "essay",
                     "source_revision": drawn,
@@ -660,7 +660,7 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "essay", "quote": "no such words", "detached": True},
+            "anchor": {"element": "essay", "quote": "no such words", "detached": True},
             "text": "And this?",
         },
     )
@@ -673,7 +673,7 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
 
     def named(findings):
         return [
-            (f.code, f.values.get("thread"), f.values["section"])
+            (f.code, f.values.get("thread"), f.values["element"])
             for f in findings
             if f.code
             in (
@@ -694,7 +694,7 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
     # it that leaves it where it stands among them.
     assert named(command_notes(*reply(early, "--text", "Kept."))) == dropped
     assert named(command_notes(*reply(cheaper, "--text", "Reworded."))) == dropped
-    placed = reply(cheaper, "--section", "essay", "--quote", "more done per dollar")
+    placed = reply(cheaper, "--element", "essay", "--quote", "more done per dollar")
     assert named(command_notes(*placed, "--text", "Moved it.")) == []
     assert named(check_findings(page_dir)[1]) == []
 
@@ -704,7 +704,7 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
         "thread",
         "create",
         page_dir,
-        "--section",
+        "--element",
         "essay",
         "--quote",
         "words nowhere",

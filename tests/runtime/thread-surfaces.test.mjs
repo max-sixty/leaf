@@ -16,7 +16,7 @@ import { createThreadDestinations } from "/runtime/records/thread/destination.js
 import { composeThread } from "/runtime/records/thread/surfaces.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import {
-  composerOutlet,
+  anchoredCommentBoxOutlet,
   widgetOutletsAtom,
   seatedIn,
 } from "/runtime/records/thread/outlets.js";
@@ -45,7 +45,7 @@ const threadsAbout = (section, messages, { resolved = false } = {}) =>
 // A thread of one comment about the element `section` names, as the publisher reads it.
 const threadAbout = (id, section, options) =>
   threadsAbout(section, [said(id, section)], options)[0];
-// What a surface asks of the page: a composer standing in no outlet, but for what
+// What a surface asks of the page: an anchored comment box standing in no outlet, but for what
 // `composition` says of it.
 const surfaceCommands = (composition = {}) => ({
   composition: {
@@ -97,11 +97,11 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
   try {
     placeOnPage([own]);
     assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
-    const box = { anchor: { section: owner.id }, about: null };
+    const box = { anchor: { element: owner.id }, about: null };
     placeOnPage([own], { open: true, anchor: box.anchor });
-    assert.equal(composerOutlet(readAtom, box)?.hold, "Send & pause");
+    assert.equal(anchoredCommentBoxOutlet(readAtom, box)?.hold, "Send & pause");
     assert.equal(
-      composerOutlet(readAtom, { ...box, about: own.id }),
+      anchoredCommentBoxOutlet(readAtom, { ...box, about: own.id }),
       null,
       "a box about a thread stands in no outlet",
     );

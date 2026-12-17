@@ -53,12 +53,17 @@ user is in it (`panel/page-keys/command-reference.ts`).
 
 Leaf determines the user's current key scopes by starting at the focused element and
 walking up its DOM ancestors: each element with `data-lf-key-scope` lists the scopes
-active there, ordered from nearest to farthest (`key-location.ts`). Because scopes follow
-the DOM tree, a thread rendered in the margin, the panel, or a widget inherits whatever
-scopes surround it, and moving focus notifies only the scopes entered or left. When one
-logical scope appears in several places (such as a question whose number keys work from
-its thread, its On Me card, and the authored group around the widget), each of those
-elements names that scope in `data-lf-key-scope`.
+active there, ordered from nearest to farthest (`key-location.ts`). The names in the
+list are separated by spaces, so each scope's name is one word, such as `draw-mode`. The
+type check refuses a place named with a space (`key-reading.ts`, `PLACES`). Because
+scopes follow the DOM tree, a thread rendered in the margin, the panel, or a widget
+inherits whatever scopes surround it, and moving focus notifies only the scopes entered
+or left. When one logical scope appears in several places (such as a question whose
+number keys work from its thread, its On Me card, and the authored group around the
+widget), each of those elements names that scope in `data-lf-key-scope`. One
+maintainer-approved exception (not ideal, but useful) reaches outside the DOM climb: a
+focused selected tab activates the sole live widget question in its controlled panel when
+both sit in the same native layer (`key-location.ts`, `declareContainerScope`).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a
 slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-reading.ts`'s
@@ -113,7 +118,7 @@ have had the key, so a popup open on that control closes first.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin clusters coexist beside a view the floating
   panel opens, and focus decides which answers first.
-- A composer returns to its element, a reply box to its thread, a find box to its panel,
+- An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
 - A selected destination, such as a thread, an obligation or a heading, steps back to the
@@ -125,7 +130,7 @@ have had the key, so a popup open on that control closes first.
   before the interaction began, and closing one with the pointer focuses the control
   that reopens it.
 
-A mode the user stands in, such as Draw mode or Go-to, says so (`stance`): the panel
+A mode the user stands in, such as Draw mode or Go-to, says so (`mode`): the panel
 names it beside a ✕ that runs its way out from any step inside it.
 
 ## Page grammar
@@ -146,7 +151,7 @@ gesture must appear as a menu row in the page controls (`base/page-controls.ts`)
 row is generated from the command's `touch` field (`panel/page-keys/touch-controls.ts`),
 and tapping it dispatches the command by its address just as pressing the shortcut does.
 Scoped actions already have controls beside the content they act on, so their command
-rows omit `touch`. For the innermost active mode (`stance`, such as Draw mode or page
+rows omit `touch`. For the innermost active mode (`mode`, such as Draw mode or page
 search), the floating panel shows its exit action as the `✕` button
 (`panel/floating-panel.ts`). Touch screens have no hover, so tooltips are unreachable by
 touch; information a task needs must appear on the page (`browser/AGENTS.md`, "Pointing

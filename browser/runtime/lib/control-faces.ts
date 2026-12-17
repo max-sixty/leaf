@@ -19,8 +19,11 @@
      any state, since its badges stand over its top edge. One that commits what it stands in, as Send and a rewrite's Save do, is in the
      accent (`data-lf-tone="accent"`). A disc (`data-lf-disc`) is drawn in its
      action's own ink (`data-lf-tone`: `accent`, `ink`, `positive` or `negative`) and
-     shows its state on a disc behind the glyph rather than a chip, as the composer's
-     Send and Dictate and a thread's Resolve and Reopen do.
+     shows its state on a disc behind the glyph rather than a chip, as the anchored comment box's
+     Send and Dictate and a thread's Resolve and Reopen do. One seated inside a
+     page-owned box (`data-lf-seated`), as the panel's leaf is inside
+     `<lf-panel-trigger>`, inherits its seat's corner radius so its focus ring follows
+     the seat's shape.
    - `word`: a press that says what it does in words, quiet as a symbol is. A toggle
      is a word whose `aria-pressed` the theme draws as selected. A selection the page
      shows only in part (`data-lf-partial`), as the Skim control's Skim once the reader
@@ -38,7 +41,7 @@
      line's size with no frame. One that announces news waiting says so with
      `data-lf-news` and keeps the accent ink, and one whose words say
      a warning with `data-lf-tone="warn"` takes the warning's ink. One standing among
-     quieter words (`data-lf-hint`) wears their face: a duplicate stance exit like
+     quieter words (`data-lf-hint`) wears their face: a duplicate mode exit like
      `Close [esc]` at the field's end (records/comment-field.js, `restPress`), a summary's
      count at its head, set as a message's time is (records/thread/transcript.js), and a
      quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:
@@ -72,14 +75,14 @@
    - `reaction`: a reaction's emoji in a message's strip, its own mark rather than
      an action's symbol, quiet until hovered and marked in the ok tone while in force
      (`aria-pressed="true"`), as a chosen answer is.
-   - `response`: a choice of the response bar, which Leaf builds: Comment, Suggest or
+   - `response`: a choice of the comment box, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
-     (annotations/composing/comment-bar.js, `responsePress`); a reaction among them is a toggle
+     (annotations/composing/anchored-comment-box.js, `responsePress`); a reaction among them is a toggle
      (`aria-pressed`) and wears a reaction's states. The comment box's face while the
      box rests (`data-lf-rest` on its bar) wears the corner of the card it becomes.
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its
      line, as a diff's do: the number in the code's muted ink, a + before it under
-     the keys. The keys reach its line through the target picker, so Go-to gives it
+     the keys. The keys reach its line through Select mode, so Go-to gives it
      no chip of its own (panel/page-keys/go-to-sequence.js).
    - `picture`: a picture that opens larger in the media viewer, a message's or a
      draft's, whose face is the picture itself, unframed, under a magnifier. One that

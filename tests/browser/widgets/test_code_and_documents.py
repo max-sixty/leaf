@@ -31,7 +31,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -92,7 +92,7 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
         underlineLeft: underline.left,
         nameWidth: name.width,
         nameLeft: name.left,
-        aimSection: aimTargetAt(strip)?.anchor.section ?? null,
+        aimSection: aimTargetAt(strip)?.anchor.element ?? null,
       };
     }"""
     preview_strip = document.evaluate(strip_read)
@@ -151,11 +151,16 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
 
     preview.click()
     document.get_by_role("cell", name="Outcome").click(modifiers=["Alt"])
-    write(page.locator(".lf-composer leaf-text"), "Is this row ready?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"), "Is this row ready?"
+    )
     with sending(page, "the comment on the row"):
         page.keyboard.press("ControlOrMeta+Enter")
     document.get_by_role("columnheader", name="Name").click(modifiers=["Alt"])
-    write(page.locator(".lf-composer leaf-text"), "Is this whole table right?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Is this whole table right?",
+    )
     with sending(page, "the comment on the table"):
         page.keyboard.press("ControlOrMeta+Enter")
     anchors = [
@@ -194,7 +199,7 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     row.scroll_into_view_if_needed()
     rendered(page)
     row.get_by_role("cell").first.click(modifiers=["Alt"])
-    field = page.locator(".lf-composer leaf-text")
+    field = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(field).to_be_focused()
     rendered(page)
     at, box = row.bounding_box(), field.bounding_box()
@@ -225,14 +230,14 @@ def test_a_comment_on_a_markdown_table_taller_than_the_window_stands_in_sight(
     expect(card).to_be_hidden()
 
     page.keyboard.press("s")
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     # Select mode lists targets in visible order: the widget, its preview datum, the
     # scrolled table itself, then each visible body row. The table's hint stands near the
-    # top of the document's visible scroll box, and choosing it opens the composer in view
+    # top of the document's visible scroll box, and choosing it opens the anchored comment box in view
     # on the whole table while its top stays scrolled away.
     code, hint_top, visible_top = page.evaluate(
         """() => {
-          const hint = document.querySelectorAll('.lf-target-picker-hint')[2];
+          const hint = document.querySelectorAll('.lf-select-mode-hint')[2];
           let clip = document.querySelector('#document table').parentElement;
           while (clip && !/auto|scroll|clip|hidden/.test(getComputedStyle(clip).overflowY))
             clip = clip.parentElement;
@@ -284,7 +289,10 @@ def test_a_picture_in_a_markdown_preview_is_a_target_named_by_its_path(browser, 
     page = open_page(browser, url, context=context)
     for name in ("A chart", "The same chart"):
         page.locator("#document").get_by_role("img", name=name).click(modifiers=["Alt"])
-        write(page.locator(".lf-composer leaf-text"), f"Is {name.lower()} right?")
+        write(
+            page.locator(".lf-anchored-comment-box-draft leaf-text"),
+            f"Is {name.lower()} right?",
+        )
         with sending(page, f"the comment on {name.lower()}"):
             page.keyboard.press("ControlOrMeta+Enter")
         # Its card stands by the picture it names, over the next one.
@@ -515,7 +523,10 @@ def test_travel_to_a_comment_past_a_document_s_bound_scrolls_to_it(browser, serv
     words = document.locator("p", has_text="Paragraph 38 of")
     words.scroll_into_view_if_needed()
     select_words(page, "#rules p:nth-of-type(38)")
-    write(page.locator(".lf-composer leaf-text"), "Does this one still hold?")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Does this one still hold?",
+    )
     with sending(page, "the comment on a late paragraph"):
         page.keyboard.press("ControlOrMeta+Enter")
     told(page)
@@ -1300,7 +1311,7 @@ def test_comments_on_closed_tabs_documents_mark_their_lines_once_the_page_arrive
             "author": "user",
             "revision": 1,
             "text": "Per tenant?",
-            "anchor": {"section": "intro", "quote": quotes[0]},
+            "anchor": {"element": "intro", "quote": quotes[0]},
         },
     )
     for at in (1, 2):
@@ -1313,7 +1324,7 @@ def test_comments_on_closed_tabs_documents_mark_their_lines_once_the_page_arrive
                 "revision": 1,
                 "text": f"Is line {5 + at} right?",
                 "anchor": {
-                    "section": f"doc-{at}",
+                    "element": f"doc-{at}",
                     "datum": "document",
                     "identity": "document",
                     "source": f"text-{at}",
@@ -1612,9 +1623,9 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     assert captured["anchor"]["source"] == "html-text"
     assert captured["anchor"]["datum"] == "source"
     page.keyboard.press("c")
-    composer = page.locator(".lf-composer leaf-text")
-    expect(composer).to_be_focused()
-    write(composer, "Comment captured while the preview loads.")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(anchored_comment_box).to_be_focused()
+    write(anchored_comment_box, "Comment captured while the preview loads.")
     held[0].fulfill(
         status=200,
         content_type="text/css",
@@ -1623,7 +1634,7 @@ def test_an_html_document_previews_its_own_styles_and_refreshes_from_its_source(
     told(page)
     rendered(page)
     with sending(page, "the source comment captured during preview loading"):
-        composer.press("ControlOrMeta+Enter")
+        anchored_comment_box.press("ControlOrMeta+Enter")
     comment = next(
         event
         for event in events_model.read_events(serve.page_dir)
@@ -2198,7 +2209,7 @@ def test_a_code_note_can_start_end_or_stand_inside_a_comment_quote(
     end3 = point(line3, third, end=True)
     note_start, note_end = point("#note", note), point("#note", note, end=True)
     whole = f"{first}\n    {second}\n{note}\n{third}"
-    composer_quote = page.locator("#lf-composer-quote")
+    anchored_comment_box_quote = page.locator("#lf-anchored-comment-box-quote")
     for start, end, selected in [
         (start1, end3, whole),
         (end3, start1, whole),
@@ -2209,9 +2220,11 @@ def test_a_code_note_can_start_end_or_stand_inside_a_comment_quote(
         select(page, start, end)
         assert page.evaluate("getSelection().toString()") == selected
         page.keyboard.press("c")
-        expect(composer_quote).to_have_text(f"“{' '.join(selected.split())}”")
+        expect(anchored_comment_box_quote).to_have_text(
+            f"“{' '.join(selected.split())}”"
+        )
         page.keyboard.press("Escape")
-        expect(composer_quote).to_be_hidden()
+        expect(anchored_comment_box_quote).to_be_hidden()
 
     # A quote supplied without surrounding context still finds the visible line once.
     assert page.evaluate(

@@ -98,7 +98,7 @@ def test_a_revision_waits_for_a_held_card(browser, hand, serve):
     wait_for_revision(page, 2)
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
     expect(page.locator("#card-baffle")).to_contain_text("reworded")
-    moves = [e for e in actions(serve.page_dir) if e["action"] == "move"]
+    moves = [e for e in actions(serve.page_dir) if e["verb"] == "move"]
     assert [(m["detail"]["unit"], m["detail"]["value"]) for m in moves] == [
         ("card-heater", "col-done")
     ]
@@ -550,7 +550,7 @@ def test_reversing_a_move_continues_from_the_painted_card(browser, serve, route)
                     "author": "user",
                     "revision": 1,
                     "widget": "sprint",
-                    "action": "move",
+                    "verb": "move",
                     "detail": {"unit": "card-heater", "value": column, "rank": "0i"},
                 },
             )
@@ -916,7 +916,7 @@ def test_a_pending_drop_draws_other_choices_and_the_next_reading(browser, serve)
 
     def hold_move(route):
         body = route.request.post_data_json
-        if body.get("widget") == "plan" and body.get("action") == "move":
+        if body.get("widget") == "plan" and body.get("verb") == "move":
             held.append((route, body["attempt"]))
             return
         route.continue_()
@@ -985,7 +985,7 @@ def test_a_section_and_a_board_answer_one_decision(browser, serve):
 
     def picks():
         return [
-            (event["widget"], event["action"], event["detail"])
+            (event["widget"], event["verb"], event["detail"])
             for event in events_model.read_events(serve.page_dir)
             if event["kind"] == "action"
         ]
@@ -1082,7 +1082,7 @@ def test_a_drop_asks_the_widget_whose_choice_the_card_shows(browser, serve):
             page.keyboard.press(press)
     expect(page.locator("#col-next > #card-rail")).to_have_count(1)
     assert [
-        (event["widget"], event["action"], event["detail"])
+        (event["widget"], event["verb"], event["detail"])
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "action"
     ] == [("other", "choose", {"value": ["other-next"]})]
@@ -1102,7 +1102,7 @@ def test_a_card_with_shows_never_stands_by_a_board_move(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "plan",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-rail", "value": "col-next", "rank": "i"},
         },
     )
@@ -1183,7 +1183,7 @@ def test_an_option_without_a_value_answers_with_its_id(browser, serve):
             page.keyboard.press(press)
     expect(page.locator("#col-next > #card-own")).to_have_count(1)
     assert [
-        (event["widget"], event["action"], event["detail"].get("unit"))
+        (event["widget"], event["verb"], event["detail"].get("unit"))
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "action"
     ] == [("rail", "choose", None), ("plan", "move", "card-own")]
@@ -1230,7 +1230,7 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
 
     def picks():
         return [
-            (event["widget"], event["action"], event["detail"])
+            (event["widget"], event["verb"], event["detail"])
             for event in events_model.read_events(serve.page_dir)
             if event["kind"] == "action"
         ]

@@ -55,7 +55,7 @@ from render_harness import (
 
 from leaf.commands import cli as cli_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import choose_threads_in_panel, go_to_threads, settle, text_field
 from leaf_dev.example_data import named_source
 
@@ -148,9 +148,9 @@ def thread_page(serve):
     margin."""
     url = serve(THREAD_PAGE, anchored=[("p-31", "Paragraph 31")])
     d = serve.page_dir
-    upper = panel_comment(d, "Mounts or beds first?", {"section": "upper"}, "agent")
-    jobs = panel_comment(d, "Which jobs first?", {"section": "jobs"}, "agent")
-    notes = panel_comment(d, "What did we learn?", {"section": "notes"}, "agent")
+    upper = panel_comment(d, "Mounts or beds first?", {"element": "upper"}, "agent")
+    jobs = panel_comment(d, "Which jobs first?", {"element": "jobs"}, "agent")
+    notes = panel_comment(d, "What did we learn?", {"element": "notes"}, "agent")
 
     def user(thread, text):
         append_carried_log_record(
@@ -177,7 +177,7 @@ def thread_page(serve):
     for n in range(3):
         user(notes, f"And then {n}?")
         append_agent_reply(d, notes, f"Then step {n}. " + (WORDS * 8 if n > 1 else ""))
-    long = panel_comment(d, "What changed?", {"section": "long"}, "agent")
+    long = panel_comment(d, "What changed?", {"element": "long"}, "agent")
     user(long, "Show me the lines.")
     lines = append_agent_reply(d, long, LINES)["id"]
     ids = {"upper": upper, "jobs": jobs, "notes": notes, "long": long}
@@ -198,7 +198,7 @@ def map_page(serve):
     for n in range(30):
         if n != 14:
             panel_comment(
-                serve.page_dir, f"Question {n:02d}?", {"section": f"place-{n}"}, "agent"
+                serve.page_dir, f"Question {n:02d}?", {"element": f"place-{n}"}, "agent"
             )
     return Built(live_url(url), serve.page_dir, MAP_PAGE)
 
@@ -300,7 +300,7 @@ def queue_page(serve):
         panel_comment(
             serve.page_dir,
             f"Ask {n}: which way should part {n} go?",
-            {"section": f"ask-{n}"},
+            {"element": f"ask-{n}"},
             "agent",
             obligation=True,
         )
@@ -347,10 +347,10 @@ def floating_page(serve):
             return append_agent_reply(d, thread, text)["id"]
         return append_carried_log_record(d, event)["id"]
 
-    told = panel_comment(d, "Does paragraph 20 hold?", {"section": "p-20"}, "agent")
+    told = panel_comment(d, "Does paragraph 20 hold?", {"element": "p-20"}, "agent")
     turn(told, "user", "It does, I think.")
     turn(told, "agent", "Good. " + WORDS)
-    asked = panel_comment(d, "Does paragraph 22 hold?", {"section": "p-22"}, "agent")
+    asked = panel_comment(d, "Does paragraph 22 hold?", {"element": "p-22"}, "agent")
     turn(asked, "agent", "It may. " + WORDS)
     turn(asked, "user", "Which part of it?")
     return Built(live_url(url), d, FLOATING_PAGE, {"told": told, "asked": asked})
@@ -1675,7 +1675,7 @@ def new_thread(page, built, target, place):
             built.page_dir,
             "--title",
             "More questions",
-            "--section",
+            "--element",
             target,
             "--text",
             text,
@@ -1692,7 +1692,7 @@ def ask(page, built, target, place):
     """The agent asks on `target`, a part of the page above the card the user is on,
     whose card joins On Me above that card: the page's opening part, at On Me's head,
     or a paragraph between two cards in sight."""
-    asked = ["--section", target, "--obligation", "--text", "One more ask?"]
+    asked = ["--element", target, "--obligation", "--text", "One more ask?"]
     arriving(
         page,
         place,
@@ -2106,7 +2106,7 @@ MOVES_ON_MAIN = {
 EMPTY_REPLY = (
     "a card grows down past the empty reply box an opening left the caret in, or the "
     "thread a send left the user on, 239px, so the answer shows under the words read "
-    "(thread-preview.js, the user's choices)"
+    "(margin-card.js, the user's choices)"
 )
 # News that grows a thread's box may carry its secondary controls from under a resting
 # pointer, while the words the user is writing and their Send stay (browser/AGENTS.md,

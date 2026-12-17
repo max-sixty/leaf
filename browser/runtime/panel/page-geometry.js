@@ -1,7 +1,7 @@
 /* Compiled from page-geometry.ts by build/typescript.mjs; edit that file. */ /* Cross-feature page geometry invalidation and native layout observers.
  *
  * This object owns the shared scroll, resize, `lf-layout`, and `document.body` size doors
- * plus the one response-bar placement frame. Feature state and paint enter as fixed
+ * plus the one placement frame of the anchored comment box. Feature state and paint enter as fixed
  * constructor capabilities; no feature imports the thread presenter to request a refresh.
  *
  * CSS owns the reading column, notes and wide content; JavaScript reads their
@@ -38,8 +38,8 @@ export function createPageGeometry({
   refreshAim,
   shiftDrawings,
   activeActionAnchor,
-  refreshActionBar,
-  scheduleThreadPreviewPosition,
+  refreshBox,
+  scheduleMarginCardPosition,
   syncReactLayout,
 }
 
@@ -61,16 +61,16 @@ export function createPageGeometry({
       cancelRender(actionFrame);
       actionFrame = 0;
     }
-    scheduleThreadPreviewPosition?.();
+    scheduleMarginCardPosition?.();
     if (syncReactLayout()) return;
-    refreshActionBar();
+    refreshBox();
   }
 
   function queueActionPlacement() {
     if (actionFrame) return;
     actionFrame = nextRender(() => {
       actionFrame = 0;
-      if (!syncReactLayout()) refreshActionBar();
+      if (!syncReactLayout()) refreshBox();
     });
   }
 

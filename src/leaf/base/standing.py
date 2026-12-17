@@ -6,7 +6,7 @@ agent; a to-do is what the agent promised of its own accord. Every obligation, e
 update's delivery (`workflows`), every plan step, each thread and the page say where
 they stand in the same fields, and no surface reads another vocabulary:
 
-- `next_actor`: whose move it is, `user` or `agent`, or None once nobody owes one.
+- `next_actor`: whose turn it is, `user` or `agent`, or None once nobody owes one.
 - `state`: `waiting` on that actor; `running` while the agent is observed at work on
   it (including waiting on the user in its own window, `terminal`); `stalled` while it
   is owed and nothing is moving it; `later` when deferred; `on_hold` when waiting

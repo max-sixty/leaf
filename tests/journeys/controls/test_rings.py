@@ -7,7 +7,7 @@ from interact_support import element_declaration
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed

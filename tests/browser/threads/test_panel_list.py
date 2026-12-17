@@ -22,7 +22,7 @@ from render_harness import (
 
 from browser.threads import claim_for_codex, open_panel_thread, thread_row
 from leaf.agents import thread as thread_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -57,8 +57,8 @@ def test_an_agent_reply_says_when_the_user_owes_an_answer(browser, serve):
     widget says so the same way: its own current projection puts the thread on the
     user."""
     url = serve(PANEL_PAGE)
-    answered = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
-    asked = panel_comment(serve.page_dir, "What remains?", {"section": "how-store"})
+    answered = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
+    asked = panel_comment(serve.page_dir, "What remains?", {"element": "how-store"})
     thread_model.post_reply(
         serve.page_dir,
         {"responds": answered},
@@ -101,7 +101,7 @@ def test_an_answer_without_a_title_leaves_the_opening_words(browser, serve):
     """An answer that names nothing leaves the row on the thread's opening words."""
     url = serve(PANEL_PAGE)
     opening = "Which room is the workshop in?"
-    root = panel_comment(serve.page_dir, opening, {"section": "h-how"})
+    root = panel_comment(serve.page_dir, opening, {"element": "h-how"})
     page = open_page(browser, url)
     label = thread_row(page, root).locator(".lf-fp-label")
     append_carried_log_record(
@@ -133,7 +133,7 @@ def test_a_title_on_its_way_reads_as_one(browser, serve, request):
     url = serve(PANEL_PAGE)
     opening = "Is the workshop room accessible?"
     pending = "Generating thread name…"
-    root = panel_comment(serve.page_dir, opening, {"section": "h-how"})
+    root = panel_comment(serve.page_dir, opening, {"element": "h-how"})
     page = open_page(browser, url)
     marker = page.locator('[data-lf-margin-for="h-how"] .lf-margin-marker')
     marker.click()
@@ -144,7 +144,7 @@ def test_a_title_on_its_way_reads_as_one(browser, serve, request):
     ).to_be_visible()
     expect(heading).to_have_text("Untitled")
     expect(heading.locator(".lf-thread-name-untitled")).to_be_visible()
-    card.get_by_role("button", name="Dismiss thread view", exact=True).click()
+    card.get_by_role("button", name="Close thread card", exact=True).click()
     expect(card).to_be_hidden()
     label = thread_row(page, root).locator(".lf-fp-label")
     expect(label).to_have_text(opening)
@@ -172,7 +172,7 @@ def test_a_title_on_its_way_reads_as_one(browser, serve, request):
     marker.click()
     expect(heading.locator(".lf-thread-name-pending")).to_be_visible()
     expect(heading).to_have_text(spoken)
-    card.get_by_role("button", name="Dismiss thread view", exact=True).click()
+    card.get_by_role("button", name="Close thread card", exact=True).click()
     expect(card).to_be_hidden()
     open_panel_thread(page, root)
     title = page.locator(".lf-fp-head .lf-fp-title")

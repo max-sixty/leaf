@@ -49,7 +49,7 @@ from browser.threads import (
     open_panel_thread,
     thread_row,
 )
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import choose_threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -652,7 +652,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
                     "author": "user",
                     "revision": 1,
                     "text": "Should the heading say README?",
-                    "anchor": {"section": "opening-h"},
+                    "anchor": {"element": "opening-h"},
                     "id": "c" * 32,
                 }
             ],
@@ -831,7 +831,7 @@ def seed_thread_about_the_ask(page_dir, root, *, resolved=False):
             "author": "user",
             "revision": 1,
             "text": f"A question about the store ({root})",
-            "anchor": {"section": "store-ask"},
+            "anchor": {"element": "store-ask"},
         },
     )
     append_carried_log_record(
@@ -849,7 +849,7 @@ def seed_thread_about_the_ask(page_dir, root, *, resolved=False):
     if resolved:
         append_carried_log_record(
             page_dir,
-            {"kind": "resolve", "author": "user", "parent": root, "revision": 1},
+            {"kind": "resolve", "author": "user", "thread": root, "revision": 1},
         )
 
 
@@ -953,7 +953,7 @@ def test_escape_lets_go_of_the_obligation_the_users_current_location_names(
     answered_comment(
         serve.page_dir,
         "Check this wording before accepting it.",
-        {"section": "sug-refill"},
+        {"element": "sug-refill"},
     )
     page = open_page(browser, url)
     page.keyboard.press("m")

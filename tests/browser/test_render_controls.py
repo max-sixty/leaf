@@ -18,7 +18,7 @@ from render_harness import (
     scroll_settled,
 )
 
-from leaf.source.render_checks import PROBE_POLL_MS, rendered, wait_until_ready
+from leaf.source.render_probes import PROBE_POLL_MS, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -66,9 +66,9 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
         "agent": "Claude",
         "revision": 1,
         "text": "One answer.",
-        "anchor": {"section": "answered"},
+        "anchor": {"element": "answered"},
     }
-    asked = {**answer, "author": "user", "anchor": {"section": "asked"}}
+    asked = {**answer, "author": "user", "anchor": {"element": "asked"}}
     del asked["agent"]
     questions = [
         event
@@ -207,7 +207,7 @@ def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
         "agent": "Claude",
         "revision": 1,
         "text": "One answer.",
-        "anchor": {"section": "answered"},
+        "anchor": {"element": "answered"},
     }
     asked = {
         "kind": "comment",
@@ -215,7 +215,7 @@ def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
         "revision": 1,
         "id": "q",
         "text": "Which comes first?",
-        "anchor": {"section": "asked"},
+        "anchor": {"element": "asked"},
     }
     owed = {
         "kind": "reply",
@@ -259,7 +259,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             "agent": "Claude",
             "revision": 1,
             "text": "FYI note 1.",
-            "anchor": {"section": "fyi"},
+            "anchor": {"element": "fyi"},
         },
         {
             "kind": "comment",
@@ -267,7 +267,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             "agent": "Claude",
             "revision": 1,
             "text": "FYI note 2.",
-            "anchor": {"section": "fyi"},
+            "anchor": {"element": "fyi"},
         },
         {
             "kind": "comment",
@@ -275,7 +275,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             "revision": 1,
             "id": "ask-owed",
             "text": "Should we ship this now?",
-            "anchor": {"section": "owed"},
+            "anchor": {"element": "owed"},
         },
         {
             "kind": "reply",
@@ -293,7 +293,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             "agent": "Claude",
             "revision": 1,
             "text": "Second note on the same paragraph.",
-            "anchor": {"section": "owed"},
+            "anchor": {"element": "owed"},
         },
         {
             "kind": "comment",
@@ -301,7 +301,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             "agent": "Claude",
             "revision": 1,
             "text": "Edge note 1.",
-            "anchor": {"section": "flush"},
+            "anchor": {"element": "flush"},
         },
         {
             "kind": "comment",
@@ -309,7 +309,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             "agent": "Claude",
             "revision": 1,
             "text": "Edge note 2.",
-            "anchor": {"section": "flush"},
+            "anchor": {"element": "flush"},
         },
     ]
     page = open_page(browser, serve(source, events=events))

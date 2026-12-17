@@ -1,7 +1,7 @@
 /* Compiled from media.ts by build/typescript.mjs; edit that file. */ /* User-supplied media from draft to full-image inspection.
 
    The draft and event log keep one representation: ordinary Markdown naming immutable
-   page media. A composer projects appended generated image blocks as thumbnails beside
+   page media. A comment field projects appended generated image blocks as thumbnails beside
    its text field, then materializes the same Markdown again when its visible words
    change or Send reads the draft. Each appended block carries its own two-newline
    separator; removing that suffix preserves every newline the user wrote.
@@ -12,7 +12,7 @@
    column and row heads sit inline in the single top bar (bold title, muted detail),
    clamped to one line with a hover tooltip where truncated (`TitleWhereCut`); uncaptioned
    images leave the left side quiet while the dialog keeps the accessible name
-   `"Image preview"`. Image details (the full caption where one exists, resolution where
+   `"Image viewer"`. Image details (the full caption where one exists, resolution where
    the file states one, live zoom scale, non-generic alt text, and the `Open original`
    link beside the file format) live in a `…` popover wearing `.lf-popover` and
    `dl.lf-facts`. Decode and encode failures stand in the stage with `Open original`
@@ -359,7 +359,7 @@ const imageOf = (from         ) => {
 // Where `el` opens the viewer from: the page, or the one thread or draft it stands in,
 // so a thread drawn twice, on the page and in the panel, steps within the copy the
 // reader opened. A message's body reads as its writer's words, but stands in Leaf's.
-const DRAFT_MEDIA = ".lf-composer-media";
+const DRAFT_MEDIA = ".lf-compose-media";
 const surfaceOf = (el         ) =>
   !inUi(el) && !closestAcross(el, MESSAGE_BODY)
     ? document
@@ -648,7 +648,7 @@ const prepared = (
       failure,
     });
     const unavailable = (message        ) =>
-      `Image preview unavailable: ${message.replace(/\.+$/, "")}.`;
+      `Image viewer unavailable: ${message.replace(/\.+$/, "")}.`;
     const url =
       typeof source === "string"
         ? source
@@ -876,11 +876,11 @@ const KeepPlace = keepPlace("MediaViewer.place", viewerOpening, {
 // The viewer's keys, on its dialog: Escape closes it, as Close does, `z` zooms, and Left
 // and Right step while the image stands at its fit and pan it once enlarged, which
 // PhotoSwipe does with the native key.
-const VIEWER_KEYS = "image-preview";
+const VIEWER_KEYS = "image-viewer";
 const viewerKeys = (model       , steps         )           => ({
   scope: VIEWER_KEYS,
   stands: "around",
-  title: "Image preview",
+  title: "Image viewer",
   rows: [
     { command: "image.close", keys: ["Escape"], title: "close image", does: "runs" },
     {
@@ -1032,7 +1032,7 @@ const viewerView = (
     .attr("id", "lf-media-viewer")
     .class("lf-ui lf-media-viewer")
     .attr("closedby", "any")
-    .attr("aria-label", "Image preview")
+    .attr("aria-label", "Image viewer")
     .modal(!model.closing)
     .on("cancel", MediaViewerMessage.Dismissed(), { preventDefault: "always" })
     .on("close", MediaViewerMessage.Closed())
@@ -1143,7 +1143,7 @@ const viewerView = (
             h,
             "symbol",
             "",
-            "Close image preview",
+            "Close image viewer",
             { key: "close", action: "close" },
             (press) =>
               keys.control(
@@ -1267,7 +1267,7 @@ const ON_IMAGE           = {
     {
       command: "image.open",
       keys: ["Enter"],
-      title: "open image preview",
+      title: "open image viewer",
       does: "runs",
     },
   ],

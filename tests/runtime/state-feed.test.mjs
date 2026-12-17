@@ -414,7 +414,6 @@ test("another page's change reads the list of pages, never this page's state", a
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
   const { readLivePages } = await import("/runtime/widget-api.js");
   const neighbour = (title) => ({
     page_key: "other",
@@ -441,7 +440,7 @@ test("another page's change reads the list of pages, never this page's state", a
     globalThis.fetch.mock.calls.filter(
       (call) => new URL(call.arguments[0]).pathname === route,
     ).length;
-  const titles = () => leavesRows(readAtom).map((row) => row.title);
+  const titles = () => readLivePages(readAtom).map((row) => row.title);
   startFeed(
     t,
     {
@@ -469,11 +468,7 @@ test("another page's change reads the list of pages, never this page's state", a
     looks.at(-1)();
     await setImmediate();
     await setImmediate();
-    assert.deepEqual(titles().slice(1), [title]);
-    assert.deepEqual(
-      readLivePages(readAtom).map((row) => row.title),
-      [title],
-    );
+    assert.deepEqual(titles(), [title]);
   }
   assert.equal(asked("/api/pages"), 2);
   // A look naming the reading it already read asks for nothing.
@@ -484,7 +479,6 @@ test("another page's change reads the list of pages, never this page's state", a
   pages = null;
   looks.at(-1)();
   await setImmediate();
-  assert.deepEqual(titles().slice(1), []);
   assert.deepEqual(readLivePages(readAtom), []);
   assert.equal(asked("/api/pages"), 2);
   assert.equal(asked("/api/state"), 0, "another page's change read this page's state");
@@ -507,7 +501,7 @@ test("a read of the list still out ends when the news names another or hears not
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { readLivePages } = await import("/runtime/widget-api.js");
   const neighbour = (title) => ({
     page_key: "other",
     url: "http://127.0.0.1:9/",
@@ -538,10 +532,7 @@ test("a read of the list still out ends when the news names another or hears not
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     return Response.json(state("initial"));
   });
-  const titles = () =>
-    leavesRows(readAtom)
-      .map((row) => row.title)
-      .slice(1);
+  const titles = () => readLivePages(readAtom).map((row) => row.title);
   const look = async () => {
     looks.at(-1)();
     await setImmediate();
@@ -952,7 +943,7 @@ test("stalled /api/pages response body aborts when superseded or closed", async 
     return Response.json(state("initial"));
   });
 
-  const { leavesRows } = await import("/runtime/host/live-leaves.js");
+  const { readLivePages } = await import("/runtime/widget-api.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   const { looks } = (() => {
     const callbacks = [];
@@ -994,9 +985,7 @@ test("stalled /api/pages response body aborts when superseded or closed", async 
     "superseded pages read aborted body signal",
   );
   assert.deepEqual(
-    leavesRows(readAtom)
-      .map((row) => row.title)
-      .slice(1),
+    readLivePages(readAtom).map((row) => row.title),
     ["Recovered"],
   );
 });

@@ -9,6 +9,8 @@ import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { clockTime } from "/runtime/lib/clock-time.js";
+import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import { capitalized } from "/runtime/lib/words.js";
 import {
   AboutOpening,
@@ -21,6 +23,7 @@ import {
   CaptureOpening,
   CheckShowTarget,
   CloseDialog,
+  DressCode,
   PageInspectionEvents,
   PageInspectionMessage,
   PageInspectionNoDeps,
@@ -109,10 +112,14 @@ const report = (s) =>
 const copies = (s) => {
   s.all(texts).forEach((/** @type {any} */ text) => {
     const label = text.attrs["aria-label"];
+    const value = Locator.textOf(text);
     s.expect(
       HtmlLocator.role("button", { name: `Copy ${label}`, hidden: true }),
     ).toExist();
-    s.expectMount(presented(label, Locator.textOf(text)));
+    s.expectMount(presented(label, value));
+    if (text.attrs.class?.includes("lf-inspection-json")) {
+      s.expectMount(DressCode({ value }));
+    }
   });
   const whole = s.get(Locator.attr("aria-label", "Structured diagnostics"));
   assert.equal(whole.attrs.id, "lf-inspection-report");
@@ -142,14 +149,20 @@ const openStory = (intent = () => true) =>
 const scene = (overrides, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PageInspectionNoDeps, { intent: () => true });
+    const opening = makeOpening(overrides);
     s.expectExact(CaptureOpening)
-      .resolve(
-        CaptureOpening,
-        PageInspectionMessage.Captured({ opening: makeOpening(overrides) }),
-      )
+      .resolve(CaptureOpening, PageInspectionMessage.Captured({ opening }))
       .expectExact(HtmlCommand.Focus)
       .resolve(HtmlCommand.Focus, { found: true });
     s.expectMount(StandLayer({}));
+    for (const entry of opening.identity) {
+      if (!entry.facts) {
+        s.expectMount(
+          Locator.and(Locator.tag("pre"), Locator.attr("aria-label", entry.label)),
+          TitleWhereCut({}),
+        );
+      }
+    }
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
@@ -339,4 +352,115 @@ test("a refused copy of the report says so beside it, and offers the report to s
     ).toBeAbsent();
     s.expect(HtmlLocator.role("button", { name: "Select report text" })).toBeAbsent();
   });
+});
+
+test("formats facts by kind, pluralizes counts, and seats Copy inside JSON code blocks", () => {
+  const installed = "2026-12-16T19:11:17-08:00";
+  const richView = {
+    ...view,
+    checks: {
+      reading: {
+        checks: {
+          horizontal_overflow_px: 0,
+          overflowing_regions: [],
+          scrollbar_clearance: [],
+          shrunk_labels: {
+            threshold_px: 10,
+            drawings: [{ at: "#chart", labels: 1, drawn: 8, set: 12, words: "Axis" }],
+          },
+        },
+        layout: { arrangement: [] },
+      },
+    },
+  };
+  const richSource = {
+    ...source,
+    javascript: {
+      page: { bytes: 512, inline_scripts: 1, files: 0 },
+      sources: [
+        { path: "index.html", line: 4, owner: "page", kind: "script", bytes: 512 },
+        { path: "a.js", line: 1, owner: "layer", kind: "file", bytes: 512 },
+        { path: "b.js", line: 1, owner: "layer", kind: "file", bytes: 1024 },
+      ],
+      coverage: [],
+    },
+  };
+  scene(
+    {
+      view: richView,
+      identity: [
+        {
+          label: "Agent session",
+          copies: "Agent session\nname: Survey\nid: abc-123\nrunning: true",
+          title: "",
+          facts: [
+            { label: "Name", value: "Survey" },
+            { label: "ID", value: "abc-123", kind: "code" },
+            { label: "Running", value: "true", kind: "boolean" },
+            { label: "Dirty", value: "false", kind: "boolean" },
+            { label: "Installed", value: installed, kind: "time" },
+            { label: "Event sequence", value: "1024", kind: "number" },
+          ],
+        },
+      ],
+    },
+    (s) => {
+      s.expectMount(
+        presented(
+          "Agent session",
+          "Agent session\nname: Survey\nid: abc-123\nrunning: true",
+        ),
+      );
+      s.expectMount(presented("ID", "abc-123"));
+      s.expect(HtmlLocator.role("button", { name: "Copy ID" })).toExist();
+      s.expect(HtmlLocator.role("button", { name: "Copy Name" })).toBeAbsent();
+      s.expect(HtmlLocator.role("button", { name: "Copy Running" })).toBeAbsent();
+      s.expect(Locator.text("Survey")).toExist();
+      s.expect(Locator.text("Yes")).toExist();
+      s.expect(Locator.text("No")).toExist();
+      s.expect(Locator.text(clockTime(installed))).toExist();
+      s.expect(Locator.text((1024).toLocaleString())).toExist();
+      const installedTime = s.get(Locator.attr("datetime", installed));
+      assert.equal(installedTime.attrs.title, installed);
+
+      assert.equal(
+        s.get(
+          Locator.and(
+            Locator.className("lf-inspection-fact-value"),
+            Locator.text("Survey"),
+          ),
+        ).tag,
+        "span",
+      );
+      assert.equal(
+        s.get(
+          Locator.and(
+            Locator.className("lf-inspection-fact-value"),
+            Locator.text("abc-123"),
+          ),
+        ).tag,
+        "code",
+      );
+      s.loaded("source", richSource);
+      for (const path of ["index.html:4", "a.js", "b.js"]) {
+        s.expectMount(
+          Locator.and(Locator.className("lf-inspection-path"), Locator.text(path)),
+          TitleWhereCut({}),
+        );
+      }
+      s.expect(Locator.text("2.0 KB · 1 page source · 2 layer sources")).toExist();
+      s.expect(Locator.text("Files")).toExist();
+      s.expect(Locator.text("export · 1280 × 800 px · light")).toBeAbsent();
+      s.expect(Locator.text("r3 · 1280 × 800 px · light")).toExist();
+      s.expect(Locator.text(clockTime(richView.observed_at))).toExist();
+      s.expect(
+        Locator.text(": 1 label; smallest 8 px, authored 12 px; “Axis”"),
+      ).toExist();
+      const codeCopies = s.all(Locator.className("lf-inspection-code-copy"));
+      assert.equal(codeCopies.length, 3);
+      for (const button of codeCopies) assert.equal(button.attrs["data-lf-bar"], "");
+      assert.equal(s.all(Locator.className("language-json")).length, 3);
+      copies(s);
+    },
+  );
 });

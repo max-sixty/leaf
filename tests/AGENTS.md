@@ -121,10 +121,10 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
 - One runtime module's own decision is a Node test in `tests/runtime/` (`dom.mjs`,
   `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
-- A property one page causes belongs in `render_version`, so `leaf page check --render`
+- A property one page causes belongs in `render_revision`, so `leaf page check --render`
   reports it to that page's author; one identical for every valid page, such as
   `arrival_findings`, belongs in the suite, which calls a probe through
-  `render_checks.evaluate_probe` for a state no authored page reaches.
+  `render_probes.evaluate_probe` for a state no authored page reaches.
 - Where the product already answers a question, use its answer (`root_overflow`,
   `stored_draft`, `event_log.read_events`); read the page through its public entries
   (`__lfWidgetApi()`, `__lfCheckApi()`, `__lfClientApi()`, `__lfOverlayApi()`) and a
@@ -174,7 +174,7 @@ Opening a page until it is ready takes close to half of a push run's browser tim
 test's cases that can share a page run on it as subtests, which `suite_profile` budgets
 per case. A case takes a page of its own, as a `parametrize` axis, where it changes the
 engine or something the whole document declares, writes the log or a revision, changes
-something the page holds once (the composer, the panel, a draft), or consumes a watch
+something the page holds once (the anchored comment box, the panel, a draft), or consumes a watch
 finding, which a watch reports once per page. Shared-page cases each take their own part
 of the page or undo what they changed, in an order where none moves content the shift
 watch reads.
@@ -199,7 +199,7 @@ rendering update after a scroll, so scroll it into view and wait for `rendered` 
 pressing it (`press_scale`, `browser/test_render_playwright_trace.py`). Read traffic
 from the runtime's ledger, set network conditions with `page.route`, and use an init
 script only to record a sequence or an instant. A gate test of a deliberately faulty
-page passes `browser.unwatched`, since `render_version` reports that page's errors
+page passes `browser.unwatched`, since `render_revision` reports that page's errors
 itself.
 
 ### Browser errors
@@ -331,7 +331,7 @@ Name the one product change that would make each assertion fail, and set up the 
 so that change reaches what is measured: an assertion that nothing moved spans a
 transition that would move without the rule. Check what a lower layer already
 guarantees, as a send queue that drops a second POST hides whether the widget refused
-it. `test_page_fixture_renders` runs every corpus page through the render gate and its
+it. `test_page_fixture_renders` runs every corpus page through the render check and its
 journeys, so a new widget or page needs no case of its own, and a new surface or typed
 box joins a journey by its keys or route. A sweep over controls pins the ids or count it
 walks, before and after any reload, and asserts that the set is non-empty and every

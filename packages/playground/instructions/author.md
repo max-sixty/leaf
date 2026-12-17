@@ -29,7 +29,10 @@ stage container so the preview and controls fill the window (especially with
 `controls="rail"`). Use `data-width="available"` when embedding a playground
 inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
-change. Direct stage children stay unwrapped inside `<lf-playground>`:
+change. Set side-by-side candidates in a `.lf-compare` container (its
+vocabulary entry says how) so their headers, captions and previews stay
+level when one wraps. Direct stage children stay unwrapped inside
+`<lf-playground>`:
 
 - A direct `<aside>` puts shared submitted choices in a sticky top bar by
   default, with any `<lf-playground-preset>` buttons above it. Add

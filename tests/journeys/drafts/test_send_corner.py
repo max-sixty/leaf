@@ -1,4 +1,4 @@
-"""Send's corner under a mouse: a composer's words run the whole line, and Send stands
+"""Send's corner under a mouse: a comment box's words run the whole line, and Send stands
 in the corner they leave free (response.css; text-field.js, `:state(corner-taken)`;
 records/field-frame.js, `data-lf-send-pointed` and `data-lf-send-armed`)."""
 
@@ -7,7 +7,7 @@ from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from playwright.sync_api import expect
 from render_harness import open_page, sending
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 
 # How long the pointer rests on Send before it takes a press (`DWELL` in browser/runtime/lib/rest-arming.ts).
@@ -102,7 +102,7 @@ def _arrive(page, at):
 
 
 @pytest.mark.parametrize(
-    ("composer", "engine"),
+    ("comment_box", "engine"),
     [
         ("card", "browser"),
         ("card", "firefox_browser"),
@@ -110,7 +110,7 @@ def _arrive(page, at):
     ],
 )
 def test_send_leaves_the_corner_to_the_words_and_takes_a_press_after_a_rest(
-    composer, engine, request, serve
+    comment_box, engine, request, serve
 ):
     """The words run under Send's column, and Send stands in the corner until the row
     beside it reaches it, leaving at once and fading back as the row leaves it free.
@@ -124,7 +124,7 @@ def test_send_leaves_the_corner_to_the_words_and_takes_a_press_after_a_rest(
         serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
         init_script=KEEP_ROOTS,
     )
-    field = (_open_card_reply if composer == "card" else _open_panel_field)(page)
+    field = (_open_card_reply if comment_box == "card" else _open_panel_field)(page)
     page.keyboard.type("Short")
     rendered(page)
     free = field.evaluate(CORNER)

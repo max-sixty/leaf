@@ -10,7 +10,7 @@ import urllib.parse
 
 import psutil
 import pytest
-from interact_support import PAGE, STATED_TIMEOUT, fetch, publish, wait_for
+from interact_support import PAGE, STATED_TIMEOUT, fetch, stamp_version, wait_for
 
 from leaf.base import server as server_model
 
@@ -51,7 +51,7 @@ def test_a_terminated_page_server_stops_its_title_server(
     Server stops with it."""
     page = codex_claimed_page
     (page / "index.html").write_text(PAGE, encoding="utf-8")
-    publish(page)
+    stamp_version(page)
     server = server_model.running_server(page)
     assert server is not None
     event_url = (

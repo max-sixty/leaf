@@ -81,7 +81,7 @@ def test_a_settled_holder_in_a_reply_joins_the_panel_wearing_its_mark(
             "author": "user",
             "revision": 1,
             "widget": "rq-cache",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "shelve"},
         },
     )
@@ -146,7 +146,7 @@ export default defineWidget("lf-trial", Trial);
             "author": "user",
             "revision": 1,
             "widget": "th-cache",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "shelve", "decision": "shelved"},
         },
     )

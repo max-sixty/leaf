@@ -1,5 +1,5 @@
 {
-  "$comment": "Where a comment's surfaces stand, as a reader sees them: the comment box the user types in and the thread card Send turns it into, which stand by one rule, so the card Send opens starts where the box did. comment-placement.js and thread-preview.js keep these rules and say how, and which designs they rejected. A rule's `swept` names the findings by which the placement sweep (tests/journeys/margin/test_card_placement.py) reports it broken, each finding under one rule; the sweep refuses a finding no rule names, and a rule naming one it never reports.",
+  "$comment": "Where a comment's surfaces stand, as a reader sees them: the comment box the user types in and the thread card Send turns it into, which stand by one rule, so the card Send opens starts where the box did. comment-placement.js and margin-card.js keep these rules and say how, and which designs they rejected. A rule's `swept` names the findings by which the placement sweep (tests/journeys/margin/test_card_placement.py) reports it broken, each finding under one rule; the sweep refuses a finding no rule names, and a rule naming one it never reports.",
   "sections": [
     {
       "id": "room",

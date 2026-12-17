@@ -1,7 +1,7 @@
 """Survey local Leaf state over a time window for session review.
 
 Reads Leaf's state home and every page under `pages/` or named by a claim, through Leaf's
-canonical readers (`page_timings`, `read_interactions`, `is_preview`, `DELIVERY`,
+canonical readers (`page_timings`, `read_observations`, `is_preview`, `DELIVERY`,
 `HARNESSES`), plus pure path lookup via `Harness.transcript_path`. Parses no
 external harness transcripts, scrubs no prose with regexes, and applies no
 heuristic scoring weights: returns clean structured facts for the reviewing
@@ -19,14 +19,14 @@ from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
 from leaf.base.claims import known_pages
 from leaf.base.harness import HARNESSES
 from leaf.base.refusals import Refused
-from leaf.base.schema import INTERACTIONS_ARCHIVE_DIR, INTERACTIONS_FILE
+from leaf.base.schema import OBSERVATIONS_ARCHIVE_DIR, OBSERVATIONS_FILE
 from leaf.base.service import is_preview
 from leaf.base.state import EVENTS_FILE, state_home
 from leaf.log.event_log import initialized, jsonl_line
-from leaf.log.interaction_log import (
+from leaf.log.observation_log import (
     distinct_observations,
-    interaction_time,
-    read_interactions,
+    observation_time,
+    read_observations,
 )
 from leaf.records.page_timings import (
     TIMING_OBSERVATIONS,
@@ -40,7 +40,7 @@ from leaf.source.registry.kernel import kinds_declaring
 
 _OBS_TYPES = (
     *TIMING_OBSERVATIONS,
-    "session_start",
+    "tab_start",
     "click",
     "wheel",
     "error",
@@ -189,7 +189,7 @@ def _title_reading(rows: list[dict]) -> dict:
 
 
 def _touched_since(page_dir: Path, since_ts: float) -> bool:
-    for name in (EVENTS_FILE, INTERACTIONS_FILE, INTERACTIONS_ARCHIVE_DIR):
+    for name in (EVENTS_FILE, OBSERVATIONS_FILE, OBSERVATIONS_ARCHIVE_DIR):
         try:
             if (page_dir / name).stat().st_mtime >= since_ts:
                 return True
@@ -225,19 +225,19 @@ def _read_page(
     message_kinds: frozenset[str],
     harness: str | None,
 ) -> dict[str, Any] | None:
-    rows = read_interactions(page_dir, until=until, types=_OBS_TYPES, gaps=False)
+    rows = read_observations(page_dir, until=until, types=_OBS_TYPES, gaps=False)
     timings = page_timings(
         page_dir, since=since, until=until, records=lambda _: None, observations=rows
     )
 
     headless = {
-        row["session"]
+        row["tab"]
         for row in rows
-        if row["type"] == "session_start" and "Headless" in row.get("userAgent", "")
+        if row["type"] == "tab_start" and "Headless" in row.get("userAgent", "")
     }
     harnesses: set[str] = set()
     sessions: dict[str, dict[str, Any]] = {}
-    human_browsers: set[str] = set()
+    human_tabs: set[str] = set()
     lifetime_user_events = 0
     window_rows = 0
 
@@ -276,7 +276,7 @@ def _read_page(
             item["transcript"] = recorded_tp
 
     for row in rows:
-        in_window = interaction_time(row["ts"]) >= since
+        in_window = observation_time(row["ts"]) >= since
         rtype = row["type"]
         if rtype == "event":
             ev = row["event"]
@@ -307,10 +307,10 @@ def _read_page(
                 counts["detached_reanchors"] += 1
             elif kind == "error":
                 counts["page_errors"] += 1
-        elif rtype in ("session_start", "click", "wheel"):
-            bsess = row.get("session")
-            if bsess and bsess not in headless:
-                human_browsers.add(bsess)
+        elif rtype in ("tab_start", "click", "wheel"):
+            tab = row.get("tab")
+            if tab and tab not in headless:
+                human_tabs.add(tab)
                 if in_window:
                     window_rows += 1
         elif not in_window:
@@ -329,11 +329,11 @@ def _read_page(
                 counts["cli_refusals"] += 1
         else:
             window_rows += 1
-            if rtype == "error" and row.get("session") not in headless:
+            if rtype == "error" and row.get("tab") not in headless:
                 counts["browser_error_notices"] += 1
                 if msg := str(row.get("message") or "").splitlines()[:1]:
                     browser_errors[msg[0]] += 1
-            elif rtype == "offline" and row.get("session") not in headless:
+            elif rtype == "offline" and row.get("tab") not in headless:
                 counts["offline_events"] += 1
             elif rtype == "watch" and row["source"] == "cli":
                 watches.append(row)
@@ -390,7 +390,7 @@ def _read_page(
         "engaged"
         if lifetime_user_events > 0
         else "read_only"
-        if human_browsers
+        if human_tabs
         else "unopened"
     )
     return {
@@ -399,7 +399,7 @@ def _read_page(
             "engagement": engagement,
             "harnesses": sorted(harnesses),
             "sessions": sorted(sessions),
-            "human_visits": len(human_browsers),
+            "human_visits": len(human_tabs),
             "max_opened_s": round(max(opened_s), 1) if opened_s else None,
             "counts": {k: v for k, v in counts.items() if v},
         },
@@ -832,7 +832,7 @@ def review_sessions(
         "exclusions": {
             "preview_pages": preview_pages,
             "outside_window_pages": outside_window,
-            "headless_browser_sessions": sum(item["headless"] for item in kept),
+            "headless_browser_tabs": sum(item["headless"] for item in kept),
             "excluded_deliveries": excluded_deliveries,
             "unreadable_pages": unreadable_pages,
             "unreadable_deliveries": unreadable_deliveries,

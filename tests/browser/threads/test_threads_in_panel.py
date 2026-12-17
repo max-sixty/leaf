@@ -37,7 +37,7 @@ from browser.threads import (
     seated_page,
     summarize_thread,
 )
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import PANEL, PANEL_THREAD, choose_threads_in_panel, panel_view
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -65,7 +65,7 @@ def threads_page(serve):
         name: panel_comment(
             serve.page_dir,
             f"About {name}?",
-            {"section": name, "quote": f"question about the {name}"},
+            {"element": name, "quote": f"question about the {name}"},
         )
         for name in SECTIONS
     }
@@ -236,7 +236,7 @@ def test_a_walk_into_the_panel_draws_the_widget_part_its_thread_is_on(browser, s
         layer_widgets=ITEMS_WIDGETS,
     )
     root = panel_comment(
-        serve.page_dir, "About item b?", {"section": "items", "datum": "b/2"}
+        serve.page_dir, "About item b?", {"element": "items", "datum": "b/2"}
     )
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -259,7 +259,7 @@ def test_undo_returns_a_seated_thread_where_the_user_chose(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "These jobs can share one visit.",
         },
     )["id"]
@@ -400,7 +400,7 @@ def test_reopening_a_thread_on_the_element_read_moves_nothing(browser, serve):
             f"<h1>Tall section</h1>{FILLER}<section id='tall'>{paragraphs}</section>{FILLER}",
         )
     )
-    root = panel_comment(serve.page_dir, "About the tall section?", {"section": "tall"})
+    root = panel_comment(serve.page_dir, "About the tall section?", {"element": "tall"})
     page = open_page(browser, url)
     resized(page, 1440, 900)
     choose_threads_in_panel(page)
@@ -435,7 +435,7 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
     root = panel_comment(
         serve.page_dir,
         "Only question?",
-        {"section": "only", "quote": "single discussed passage"},
+        {"element": "only", "quote": "single discussed passage"},
     )
     page = open_page(browser, url)
     resized(page, 600, 996)
@@ -631,7 +631,7 @@ def test_a_reply_carries_its_caret_and_undo_history_to_the_next_box(browser, ser
     as a margin card's thread opens in the panel."""
     url = serve(leaf_page("Carry", '<h1>Plan</h1><p id="para">Combine the jobs.</p>'))
     root = panel_comment(
-        serve.page_dir, "Please combine the jobs.", {"section": "para"}
+        serve.page_dir, "Please combine the jobs.", {"element": "para"}
     )
     page = open_page(browser, url)
     comment_note(page, "#para").press("Enter")
@@ -735,7 +735,7 @@ def test_a_seat_scrolled_away_leaves_the_panel_holding_its_news(browser, serve, 
             "author": "user",
             "revision": 1,
             "text": "Opening remark. " + SEAT_WORDS,
-            "anchor": {"section": host[1:]},
+            "anchor": {"element": host[1:]},
         },
     )["id"]
     answer = append_agent_reply(serve.page_dir, root, "A short answer.")["id"]
@@ -799,7 +799,7 @@ def test_an_answer_a_seat_draws_out_of_sight_leaves_the_panel_s_new_reply(
             "author": "user",
             "revision": 1,
             "text": "Which job first? " + SEAT_WORDS,
-            "anchor": {"section": host[1:]},
+            "anchor": {"element": host[1:]},
         },
     )["id"]
     for step in range(6):

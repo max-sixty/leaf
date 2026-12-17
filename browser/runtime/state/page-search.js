@@ -1,6 +1,6 @@
 /* Compiled from page-search.ts by build/typescript.mjs; edit that file. */ /* Live page search state shared with Effect UI widgets and chrome views.
  *
- * `annotations/composing/target-picker.ts` is the sole writer, publishing each
+ * `annotations/composing/select-mode.ts` is the sole writer, publishing each
  * open search's query, streaming progress, active match index, and matched
  * `StaticRange`s into the document's shared `AtomRegistry`
  * (`base/effect-runtime.js`). Widgets read `PageSearch` through Effect UI
@@ -65,7 +65,7 @@ export function freezeSearchMatches(
 }
 
 /** Publish the current page search state into `doc`'s shared `AtomRegistry`.
- *  Only `target-picker.ts` writes this atom in production. */
+ *  Only `select-mode.ts` writes this atom in production. */
 export function publishPageSearch(
   state                 ,
   doc           = document,

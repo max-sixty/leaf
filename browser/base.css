@@ -261,7 +261,7 @@ body {
 }
 /* A run with nothing to break on breaks anyway rather than painting outside the box that
  * was holding it, over whatever stands beside that box or past the window, where the
- * page would scroll sideways, which the render gate refuses. It reaches everything by
+ * page would scroll sideways, which the render check refuses. It reaches everything by
  * inheritance and does nothing anywhere a line already can't wrap, so the widgets
  * that scroll instead (lf-board, lf-diff) are untouched. A metric's headline has
  * no width to spare at all, and without this a long value runs out of its card and
@@ -497,7 +497,7 @@ body {
   inherits: true;
   initial-value: 0px;
 }
-/* Lengths a script reads (thread-preview.js reads a card's shadow reach to leave room
+/* Lengths a script reads (margin-card.js reads a card's shadow reach to leave room
  * around reading-region clips; margin-layout.js reads the rail's hang), registered so it
  * gets resolved pixels whatever units the theme writes them in. */
 @property --lf-raise-1-drop {
@@ -624,7 +624,7 @@ body {
 /* Media fits its container on every page, with a Layout or without, and in a thread: an
  * image wider than its container would otherwise run out of it, over whatever stands
  * beside the container or past the window, where the page would scroll sideways,
- * which the render gate refuses. Leaf's icons are not the page's media: they take
+ * which the render check refuses. Leaf's icons are not the page's media: they take
  * their size from the icon rule (controls.css), which this one would outrank,
  * unsizing a 16px icon's height. An image sized by its `height` alone keeps that
  * height, as a README's logo does on GitHub, rather than drawing at the size of its
@@ -647,7 +647,7 @@ img:where([height]:not([width])) {
  * but Chrome flags a lazy image as unsized unless a stylesheet gives its height or
  * ratio, and `height: auto` above overrides the attribute. Restating the attributes
  * as a ratio keeps that DevTools issue to images that really load into no room,
- * which is what lets the render gate refuse every issue Chrome raises. The ratio
+ * which is what lets the render check refuse every issue Chrome raises. The ratio
  * holds after loading too, so attributes that misstate an image's shape draw it at
  * theirs. A browser without typed attr() drops the line and keeps the attribute
  * ratio it maps, which yields to the loaded image. */

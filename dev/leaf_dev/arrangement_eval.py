@@ -26,11 +26,11 @@ from leaf.agents.thread import successful_replies
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.log.event_log import read_events
-from leaf.pages.render_gate import browser as browser_model
-from leaf.pages.render_gate import command as render_command_model
+from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check import command as render_command_model
 from leaf.records.transaction import requires_agent_attention
 from leaf.serving.user_views import read_user_views
-from leaf.source.render_checks import SERVED_TIMEOUT_MS
+from leaf.source.render_probes import SERVED_TIMEOUT_MS
 from leaf_dev import ROOT, plain_html
 from leaf_dev.arms import environment
 from leaf_dev.browser import headless_shell, load, shell_executable, tab
@@ -188,12 +188,12 @@ def open_as_user(run: Run, url: str) -> None:
     who said "I'll open it" would, and wait until the page has recorded that view.
 
     The author's `page check --render` reads the desktop at the window a browser last
-    reported for the page (`render_gate.command.desktop_viewport`), so in use it
+    reported for the page (`render_check.command.desktop_viewport`), so in use it
     checks the user's window. Without this view the browser user first opens the
     page in the comment phase, and until then every render check reads the fixed
     laptop window rather than the user's stated one: authors can hunt for a way to
     change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source. The check
-    passes over a browser a script drives (`render_gate.command._reader_view`), as
+    passes over a browser a script drives (`render_check.command._reader_view`), as
     this one is, so the tab says it is not driven, standing in for the user's own
     browser."""
     with headless_shell() as browser, tab(browser, run.journey_window) as view:
@@ -202,7 +202,7 @@ def open_as_user(run: Run, url: str) -> None:
         )
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-        while not read_user_views(run.authored_page, None)["sessions"]:
+        while not read_user_views(run.authored_page, None)["tabs"]:
             if time.monotonic() > deadline:
                 raise RuntimeError(f"the page recorded no view of {url}")
             view.wait_for_timeout(250)
@@ -366,7 +366,7 @@ def decision_round(run: Run, live: LiveSession) -> None:
     # What the page sent the agent: the user's inputs admission marked as owing it
     # attention, rather than bookkeeping such as a read receipt.
     gestures = [
-        {k: e.get(k) for k in ("kind", "widget", "action", "detail", "text")}
+        {k: e.get(k) for k in ("kind", "widget", "verb", "detail", "text")}
         for e in (read_events(page) if run.leaf_condition else [])
         if e["seq"] > before
         and e.get("author") == "user"
@@ -403,13 +403,15 @@ def capture(run: Run) -> dict[int, dict]:
 def comment_answer(run: Run, reply: str, page: Path) -> str:
     """What the author told the user about their comment, where it was asked: its
     replies on the comment's thread in Leaf, its chat reply in HTML. The judge reads
-    it from the retained comment phase together with the final page."""
+    it from the latest retained phase in Leaf and the comment phase in HTML."""
     if not run.leaf_condition:
         return reply
     thread = run.recorded("comment").get("event")
     answers = successful_replies(read_events(page), thread) if thread else []
     return "\n\n".join(
-        f"{answer.get('title', '')}\n{answer['text']}".strip() for answer in answers
+        f"{answer.get('title', '')}\n{body}".strip()
+        for answer in answers
+        if (body := answer.get("text") or answer.get("emoji", ""))
     )
 
 
@@ -592,8 +594,8 @@ def execute_scenario(
         }
         if page:
             row["page"] = str(page)
-            if phase == 3:
-                answer = comment_answer(run, summary["reply"], page)
+            if phase == 3 or (run.leaf_condition and 3 in order and phase > 3):
+                answer = comment_answer(run, session[3]["reply"], page)
         diagnostics["phases"][phase] = row
     checks["completed"] = all(session[phase]["completed"] for phase in order)
     checks["page"] = run.page(order[-1]) is not None

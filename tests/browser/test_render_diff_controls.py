@@ -20,7 +20,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import one_frame, rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.example_data import patch_manifest
 
 
@@ -894,7 +894,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Tenant-scoped key computed once before the loop looks right.",
-            "anchor": {"section": "patch", "datum": '["uploader.py","new",4]'},
+            "anchor": {"element": "patch", "datum": '["uploader.py","new",4]'},
         },
     )
     reply = (

@@ -78,7 +78,7 @@
 
 leaf wait:
   output:
-    format: leaf-delivery/78
+    format: leaf-delivery/79
     id: '11111111'
     created_at: 1790046750.29
     ack: required
@@ -95,7 +95,7 @@ leaf wait:
           - id: 1946b466
             title: null
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             resolved: null
             elided:
@@ -112,8 +112,8 @@ leaf wait:
             result and answer with `leaf thread reply <answer.ref> <declaration>
             --file reply.md`: what changed and where it shows, in a sentence or
             two (or answer at once if no work is needed). The reply checks your
-            saved edit and makes it live before posting. The declaration says whose
-            move your answer leaves, which completing what was asked doesn't settle.
+            saved source and activates it before posting. The declaration says whose
+            turn your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When choices
@@ -128,7 +128,7 @@ leaf wait:
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
-            own passage or section, so describe changes there in words and link
+            own passage or element, so describe changes there in words and link
             only sections elsewhere as `[name](#section-id)`. Where an answer rests
             on a source, quote the whole passage it turns on, conditions included
             (collapse long passages in `<details>`).
@@ -137,7 +137,7 @@ leaf wait:
             revision: 1
             text: why here?
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             author: user
             id: 1946b466
@@ -162,7 +162,7 @@ Claude Code hook:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.
     delivery:
-      format: leaf-delivery/78
+      format: leaf-delivery/79
       id: '44444444'
       created_at: 1790046750.29
       ack: confirmed
@@ -175,7 +175,7 @@ Claude Code hook:
             - id: 1946b466
               title: null
               anchor:
-                section: plan
+                element: plan
                 quote: moves to Tuesdays
               resolved: null
               elided:
@@ -192,8 +192,8 @@ Claude Code hook:
               the result and answer with `leaf thread reply <answer.ref> <declaration>
               --file reply.md`: what changed and where it shows, in a sentence or
               two (or answer at once if no work is needed). The reply checks your
-              saved edit and makes it live before posting. The declaration says
-              whose move your answer leaves, which completing what was asked doesn't
+              saved source and activates it before posting. The declaration says
+              whose turn your answer leaves, which completing what was asked doesn't
               settle. `--obligation` when it is the user's (a decision, something
               to try or review before deciding, or an answer or permission) — puts
               the reply on On Me even where the decision itself is already there.
@@ -208,7 +208,7 @@ Claude Code hook:
             h2: >-
               Replies render as Markdown in a narrow card; keep points in short
               paragraphs or list items and fence code or markup. The thread already
-              reaches its own passage or section, so describe changes there in words
+              reaches its own passage or element, so describe changes there in words
               and link only sections elsewhere as `[name](#section-id)`. Where an
               answer rests on a source, quote the whole passage it turns on, conditions
               included (collapse long passages in `<details>`).
@@ -217,7 +217,7 @@ Claude Code hook:
               revision: 1
               text: why here?
               anchor:
-                section: plan
+                element: plan
                 quote: moves to Tuesdays
               author: user
               id: 1946b466
@@ -242,7 +242,7 @@ Codex queue:
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
   leaf delivery read 22222222:
-    format: leaf-delivery/78
+    format: leaf-delivery/79
     id: '22222222'
     created_at: 1790046750.29
     ack: confirmed
@@ -255,7 +255,7 @@ Codex queue:
           - id: 1946b466
             title: null
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             resolved: null
             elided:
@@ -272,8 +272,8 @@ Codex queue:
             result and answer with `leaf thread reply <answer.ref> <declaration>
             --file reply.md`: what changed and where it shows, in a sentence or
             two (or answer at once if no work is needed). The reply checks your
-            saved edit and makes it live before posting. The declaration says whose
-            move your answer leaves, which completing what was asked doesn't settle.
+            saved source and activates it before posting. The declaration says whose
+            turn your answer leaves, which completing what was asked doesn't settle.
             `--obligation` when it is the user's (a decision, something to try or
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When choices
@@ -288,7 +288,7 @@ Codex queue:
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
-            own passage or section, so describe changes there in words and link
+            own passage or element, so describe changes there in words and link
             only sections elsewhere as `[name](#section-id)`. Where an answer rests
             on a source, quote the whole passage it turns on, conditions included
             (collapse long passages in `<details>`).
@@ -297,7 +297,7 @@ Codex queue:
             revision: 1
             text: why here?
             anchor:
-              section: plan
+              element: plan
               quote: moves to Tuesdays
             author: user
             id: 1946b466
@@ -326,7 +326,7 @@ Codex App Server:
         instruction: >-
           Leaf has new input for your turn. Read this complete delivery before answering.
         delivery:
-          format: leaf-delivery/78
+          format: leaf-delivery/79
           id: '33333333'
           created_at: 1790046750.29
           ack: confirmed
@@ -339,7 +339,7 @@ Codex App Server:
                 - id: 1946b466
                   title: null
                   anchor:
-                    section: plan
+                    element: plan
                     quote: moves to Tuesdays
                   resolved: null
                   elided:
@@ -356,8 +356,8 @@ Codex App Server:
                   with what shows the result and answer with `leaf thread reply
                   <answer.ref> <declaration> --file reply.md`: what changed and
                   where it shows, in a sentence or two (or answer at once if no
-                  work is needed). The reply checks your saved edit and makes it
-                  live before posting. The declaration says whose move your answer
+                  work is needed). The reply checks your saved source and activates
+                  it before posting. The declaration says whose turn your answer
                   leaves, which completing what was asked doesn't settle. `--obligation`
                   when it is the user's (a decision, something to try or review
                   before deciding, or an answer or permission) — puts the reply
@@ -373,7 +373,7 @@ Codex App Server:
                 h2: >-
                   Replies render as Markdown in a narrow card; keep points in short
                   paragraphs or list items and fence code or markup. The thread
-                  already reaches its own passage or section, so describe changes
+                  already reaches its own passage or element, so describe changes
                   there in words and link only sections elsewhere as `[name](#section-id)`.
                   Where an answer rests on a source, quote the whole passage it
                   turns on, conditions included (collapse long passages in `<details>`).
@@ -382,7 +382,7 @@ Codex App Server:
                   revision: 1
                   text: why here?
                   anchor:
-                    section: plan
+                    element: plan
                     quote: moves to Tuesdays
                   author: user
                   id: 1946b466

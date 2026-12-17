@@ -1,7 +1,8 @@
 /* Compiled from widget-seat.ts by build/typescript.mjs; edit that file. */ /* Leaf page widget `Seat` placed by `drawNodes` (`readings/authored-tree.ts`).
 
    Every declared tag with a widget module renders through one shared `Seat`, which draws
-   no element of its own:
+   no element of its own, and, after a widget in a thread message, the controls its
+   contributions put beside it (features/inline-contributions.js, `InlineContributions`):
    - Places the widget's component, the `export default` of `/widgets/<tag>.js`, as an
      Effect UI `Component.lazy` child (`SeatInner`), which draws the widget's own `<tag>`
      from what the seat computes for it once (`WidgetRoot`, readings/widget-primitives.js,
@@ -87,7 +88,7 @@ import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import {
   drawSource,
   mergeSourceAttrs,
@@ -97,6 +98,10 @@ import {
 import { FinishDrawing } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { SeatFeature } from "../readings/seat.js";
+import {
+  InlineContributions,
+  inlineGroupKey,
+} from "../features/inline-contributions.js";
 import { seatTripsLayer, WidgetReveal } from "../readings/widget-reveals.js";
 import {
   DrawingScope,
@@ -353,7 +358,7 @@ const seatIdentity = (node               , drawing               )              
 const inputFailure = Atom.family((words        ) =>
   Atom.make((get) => {
     get.addFinalizer(getService(Errors).raiseError(words).clear);
-    getService(LayerClient).reportPageError(words);
+    getService(ServerClient).reportPageError(words);
   }),
 );
 
@@ -623,7 +628,7 @@ const widgetDrawn = (reports                               ) =>
   !failureIn(reports);
 
 const UNNAMED = new TypeError(
-  "a widget that shows threads needs an id on each instance, and this one has none",
+  "a widget that shows threads needs an id on each element, and this one has none",
 );
 
 // A failure that stands beside the widget's drawing, outside any try of it: one its view
@@ -1298,7 +1303,7 @@ const Seat = Html.component({
   view: (h) => {
     const drawing = h.reads.drawing ?? null;
     const { id, tag, scope } = seatIdentity(h.props.node, drawing);
-    return WidgetPresentation(h, {
+    const seat = WidgetPresentation(h, {
       key: `${scopeKeyOf(scope)}:${tag}:${id}:${h.props.node.key}`,
       view: () =>
         HostMarks(h, {
@@ -1314,6 +1319,17 @@ const Seat = Html.component({
             }),
         }),
     });
+    // A widget in a thread message has the controls its contributions put beside it
+    // drawn right after it (features/inline-contributions.js).
+    return scope.kind === "message" && drawing
+      ? contents(h, [
+          seat,
+          InlineContributions(h, {
+            key: "contributions",
+            props: { seat: inlineGroupKey(drawing, h.props.node.key) },
+          }),
+        ])
+      : seat;
   },
 });
 

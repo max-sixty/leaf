@@ -22,9 +22,9 @@ from interact_support import (
     found,
     leaf,
     page_packages,
-    publish,
     registry_refusal,
     shipped_core_registry,
+    stamp_version,
     yaml_block,
     yaml_document,
 )
@@ -503,7 +503,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "seq": 3,
             "author": "user",
             "widget": "card",
-            "action": "tune",
+            "verb": "tune",
             "detail": {"radius": 16},
         }
     ]
@@ -654,7 +654,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         },
         "decided suggestion": {
             "kind": "action",
-            "action": "decide",
+            "verb": "decide",
             "meaning": on_page,
             **owes("task"),
         },
@@ -664,7 +664,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **owes("reply"),
         },
         "resolve": {"kind": "resolve"},
-        "unresolve": {"kind": "unresolve"},
+        "reopen": {"kind": "reopen"},
         "undo": {"kind": "undo"},
         "report": {"kind": "report"},
         "error": {"kind": "error"},
@@ -705,13 +705,13 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     # The walkthrough: one comment through the real HTTP route and the explicit
     # wait's complete delivery, acknowledged by its reader.
     (page_dir / "index.html").write_text(WALKTHROUGH_PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     claim_page(page_dir)
     posted = {
         "kind": "comment",
         "revision": 1,
         "text": "why here?",
-        "anchor": {"section": "plan", "quote": "moves to Tuesdays"},
+        "anchor": {"element": "plan", "quote": "moves to Tuesdays"},
         "attempt": "9f86d081884c7d659a2feaa0c55ad015",
     }
     status, answer = fetch(f"{server}/api/event", data=json.dumps(posted).encode())
@@ -908,12 +908,12 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     any route's framing or to a delivery's contents shows up as a diff under the
     route it reaches."""
     (page_dir / "index.html").write_text(WALKTHROUGH_PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     posted = {
         "kind": "comment",
         "revision": 1,
         "text": "why here?",
-        "anchor": {"section": "plan", "quote": "moves to Tuesdays"},
+        "anchor": {"element": "plan", "quote": "moves to Tuesdays"},
     }
     status, answer = fetch(f"{server}/api/event", data=json.dumps(posted).encode())
     assert status == 200, answer

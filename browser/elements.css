@@ -54,7 +54,7 @@
  * page altogether (see lf-suggestion.js). A wrapper that draws nothing still has to be
  * somewhere.
  *
- * Having a box also puts the wrapper in front of the render gate's floors, and the
+ * Having a box also puts the wrapper in front of the render check's floors, and the
  * width floor is written for widgets that reserve a region. This one's box is its
  * content's in both forms, words included — a one-word swap is ~30px and correct — so
  * the declaration names `inline`, the key that names whose floor is whose. */
@@ -414,7 +414,7 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
  * a board in a pane scrolls its columns inside the pane instead of running out of it. A
  * framed box contains its own exhibits, so being a container changes only what a
  * widget measures against itself. The default package makes its card a container for
- * the same reason, and a boxed tab set's panel; a page tab's panel is the page's own
+ * the same reason, and a boxed view holder's panel; a page tab's panel is the page's own
  * flow, which an exhibit breaks out through, so it is not one. A container takes no
  * width from what it holds, so a framed box placed where its width would come from its
  * content (an auto flex basis, a `fit-content` track) is only as wide as its other

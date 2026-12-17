@@ -48,7 +48,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, slow_cpu, text_field
 
 
@@ -167,7 +167,7 @@ def test_primary_arrival_records_a_return_place_only_when_travelling(
                 "author": "agent",
                 "revision": 1,
                 "text": "Inspect this passage.",
-                "anchor": {"section": "notes"},
+                "anchor": {"element": "notes"},
             },
         )
     page = open_page(browser, url)
@@ -380,7 +380,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "thread-local",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": "chosen"},
         },
     )

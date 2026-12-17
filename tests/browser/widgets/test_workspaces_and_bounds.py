@@ -31,7 +31,7 @@ from browser.widgets import (
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
+from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -321,7 +321,7 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
     assert readings["frame"] == "1px", readings
     assert readings["holderEnd"] - readings["gridEnd"] < 24, readings
     # The render check's reading of how the workspace holds its panes finds the grid.
-    held = page.evaluate("async () => (await import('/checks/layout.js')).heldPanes()")
+    held = page.evaluate("async () => (await import('/probes/layout.js')).heldPanes()")
     assert [(g["at"], g["held"], g["panes"], g["beside"]) for g in held] == [
         ("<div id=review-regions>", True, 2, 2)
     ], held
@@ -330,7 +330,7 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
         page.get_by_role("tab", name="Open items").click()
         page.wait_for_function("() => document.getElementById('work').hidden !== false")
         assert (
-            page.evaluate("async () => (await import('/checks/layout.js')).heldPanes()")
+            page.evaluate("async () => (await import('/probes/layout.js')).heldPanes()")
             == []
         )
 
@@ -376,7 +376,7 @@ def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser,
     """On a phone the workspace flows and the page scrolls, and its header sticks at the
     window's top, so a tally's Next On Me stays under the pointer that pressed it. The
     obligation it lands on stands below the header, which the landing clears, and a
-    tab set's sticky strip sticks under it."""
+    view holder's sticky strip sticks under it."""
 
     def item(key):
         return (
@@ -421,7 +421,7 @@ def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser,
         second.bounding_box(),
         header,
     )
-    # A tab set in the body sticks its strip under the header, not behind it.
+    # A view holder in the body sticks its strip under the header, not behind it.
     page.locator("#v-long").evaluate("el => el.scrollIntoView({block: 'center'})")
     scroll_settled(page)
     strip = page.locator("#views > .lf-tabstrip").bounding_box()
@@ -925,7 +925,7 @@ def test_a_comment_in_a_pane_leaves_its_grammar_whole(browser, serve):
     resized(page, 1000, 720)
     pane_scroll_behavior(page, page.locator("#workspace-pane"), "bounded")
     page.locator("#only").click(click_count=3)
-    page.locator(".lf-fab-input").click()
+    page.locator(".lf-response-control").click()
     page.keyboard.type("A thread on the paragraph.")
     with sending(page, "the comment on the paragraph"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -1691,7 +1691,7 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
     with sending(page, "the rollback pick"):
         page.locator("#lp-rollback-now").click()
     pick = events_model.read_events(serve.page_dir)[-1]
-    assert (pick["kind"], pick["widget"], pick["action"]) == (
+    assert (pick["kind"], pick["widget"], pick["verb"]) == (
         "action",
         "lp-rollback",
         "choose",

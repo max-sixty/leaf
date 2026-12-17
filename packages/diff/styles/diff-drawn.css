@@ -299,14 +299,14 @@
     content: "-";
     color: var(--lf-danger-ink);
   }
-  /* A line's numbers, old then new in a cell each, stick at the start edge over the
-     gutter's width on its line, set against the code in the code's muted ink, a press or
-     not. Pulling the next flex item back by the gutter's width lets `[data-line]` keep
-     the whole row's box so selection brackets and focus rings frame the line numbers too;
-     the gutter takes an opaque row ground only while the code scrolls beneath it. Where
-     they take a comment they are a gutter press (controls.css, `.lf-gutter`), which draws
-     that ink and ground, with its + in the room before the numbers, shown for the line
-     the pointer is over. */
+  /* A line's numbers, old then new in a cell each — or one cell when a file only has
+     lines on one side — stick at the start edge over the gutter's width on its line, set
+     against the code in the code's muted ink, a press or not. Pulling the next flex item
+     back by the gutter's width lets `[data-line]` keep the whole row's box so selection
+     brackets and focus rings frame the line numbers too; the gutter takes an opaque row
+     ground only while the code scrolls beneath it. Where they take a comment they are a
+     gutter press (controls.css, `.lf-gutter`), which draws that ink and ground, with its
+     + in the room before the numbers, shown for the line the pointer is over. */
   .lf-diff-line-number {
     position: sticky;
     z-index: 2;
@@ -321,7 +321,8 @@
     padding-block: 0;
     font: inherit;
     display: grid;
-    grid-template-columns: repeat(2, var(--lf-diff-digits));
+    grid-auto-flow: column;
+    grid-auto-columns: var(--lf-diff-digits);
     column-gap: 1ch;
     align-content: start;
     align-items: start;

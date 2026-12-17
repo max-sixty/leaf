@@ -6,7 +6,7 @@
    route that names no reader follows the choice: `t` and Shift+t, a press on a
    passage's mark, a row of the panel's lists, the next thread a Resolve there moves on
    to, a link naming the thread, Page Map, and a return to the thread, as taking back a
-   settlement does (records/undo.js). The user chose the two places and the two presses that
+   resolution does (records/undo.js). The user chose the two places and the two presses that
    switch between them, with cards the default, and adopted a review's rules for the
    rest: the placements Leaf forces (below) never change the choice; a route that
    moves the page into the panel still brings the thread's passage into view (below);
@@ -176,7 +176,7 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { getService } from "../../base/document-context.js";
-import { LayerClient } from "../../transport/layer-client.js";
+import { ServerClient } from "../../transport/server-client.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { tabEntry } from "../../state/storage.js";
@@ -205,7 +205,7 @@ export type ThreadPart = "thread" | "reply" | "message" | null;
  * placement as the comment box's placement captured it, which the card's adopts
  * (annotations/annotation-overlay/comment-placement.js, `capture`, `adopt`), the width the
  * card starts at, the field it grows out of, and how far the words stood above their end.
- * A route carries it from the composer to the card. */
+ * A route carries it from the anchored comment box to the card. */
 export type CapturedPlacement = {
   side: Side | null;
   boundary: readonly number[] | null;
@@ -226,11 +226,11 @@ export type ThreadCardOpen = () =>
   | undefined
   | false;
 /** The margin's thread card, where the overlay draws one
- * (annotations/annotation-overlay/margin-projection.js, `threadPreview`), and what it
+ * (annotations/annotation-overlay/margin-projection.js, `marginCard`), and what it
  * reports through `get`: whether a card can stand for a thread as the margin last drew
  * (`stands`). `open` places the card for a thread, recording the opening with the
  * reader a route asked for. */
-type ThreadPreview = {
+type MarginCard = {
   accompanied: (get: AtomRead) => Element | null;
   focusTarget: (
     id: string,
@@ -312,7 +312,7 @@ export function createThreadDestinations({
   // Whether a route travelling to the thread `id` names may still land, which lands
   // the user there itself (features/anchor-travel.js).
   travellingTo?: (id: string) => boolean;
-  preview?: ThreadPreview | null;
+  preview?: MarginCard | null;
 }) {
   // The thread opening (the header): the open thread and the reader asked for, which a
   // route records as it commits to a reader (`record`) and the views that draw it change
@@ -619,7 +619,7 @@ export function createThreadDestinations({
       const placement = placedAt(readAtom, id);
       return Boolean(
         placement &&
-        (anchor?.datum || anchor?.visual) &&
+        (anchor?.datum || anchor?.part) &&
         (awaitsDrawing(anchor, placement) || !placeDrawn(readAtom, id)),
       );
     };
@@ -816,7 +816,7 @@ export function createThreadDestinations({
         threadTarget(readAtom, id) &&
         !placeDrawn(readAtom, id)
       ) {
-        let opened: ReturnType<ThreadPreview["open"]> = null;
+        let opened: ReturnType<MarginCard["open"]> = null;
         const arrived = await scrollToThread(id, {
           part,
           focus,
@@ -837,7 +837,7 @@ export function createThreadDestinations({
         await reveal(place, intent).ready;
         if (!mayPresent()) return null;
       }
-      const invocation: { opened: ReturnType<ThreadPreview["open"]> } = {
+      const invocation: { opened: ReturnType<MarginCard["open"]> } = {
         opened: null,
       };
       if (preview && (!place || placeDrawn(readAtom, id)))
@@ -1231,7 +1231,7 @@ export function createThreadDestinations({
             Effect.catchCause((cause) =>
               Effect.sync(() => {
                 if (!Cause.hasInterruptsOnly(cause))
-                  getService(LayerClient).reportPageError(
+                  getService(ServerClient).reportPageError(
                     Cause.squash(cause),
                     "Carrying a thread failed",
                   );

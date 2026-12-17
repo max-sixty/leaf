@@ -22,7 +22,7 @@ import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { getService } from "../base/document-context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import {
   RESUME_WRITING,
   activeDraftRecord,
@@ -141,7 +141,7 @@ function giveBackRefused(attempt: string) {
 // until the step that raises the refusal's error over their box (`keepRefusedWords`), so
 // no box shows them and none reopens on them before the error stands. A reading that
 // saw them in a focused box with no error over them would take them for words the user
-// is typing (annotations/annotation-overlay/thread-preview.js, `keptLine`). Delivery
+// is typing (annotations/annotation-overlay/margin-card.js, `keptLine`). Delivery
 // names each one before answering it.
 const refusing = new Map<string, (() => void)[]>();
 export const coverRefusal = (attempt: string) => {
@@ -172,8 +172,8 @@ export async function sendDraft<T>(
 ): Promise<T | null> {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (getService(LayerClient).deliveryReloading()) {
-    getService(LayerClient).flushDeliveryReload();
+  if (getService(ServerClient).deliveryReloading()) {
+    getService(ServerClient).flushDeliveryReload();
     return null;
   }
   const flight = send(current.attempt, current.payload);
@@ -197,7 +197,7 @@ export async function sendDraft<T>(
 // nothing: the words stay in the box and the caller hears null, as for a draft it could
 // not claim.
 //
-// A refusal gives back what the send took (browser/AGENTS.md, "A refused or undone
+// A refusal gives back what the send took (browser/AGENTS.md, "A refused or withdrawn
 // gesture gives back what it took"): the words to their draft (`standGesture`, or with
 // the error of a refusal delivery covered, `keepRefusedWords`), and, while the user has
 // done nothing since Send, the user to the box they come back in: `back`, the caller's
@@ -217,8 +217,8 @@ export function sendMessage(
 ) {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (getService(LayerClient).deliveryReloading()) {
-    getService(LayerClient).flushDeliveryReload();
+  if (getService(ServerClient).deliveryReloading()) {
+    getService(ServerClient).flushDeliveryReload();
     return null;
   }
   const untouched = retainUserIntent({ source: document.documentElement });
@@ -261,7 +261,7 @@ export function sendMessage(
     // Words a refusal moved to another draft, as a reply held under its refused
     // comment (`keepRefusedWords`), are no longer this box's, so nothing calls the user
     // back to it.
-    if (!sent && !getService(LayerClient).deliveryReloading())
+    if (!sent && !getService(ServerClient).deliveryReloading())
       onceUnmasked(current.attempt, () => {
         if (activeDraftRecord(ctx)?.attempt === current.attempt)
           untouched.handoff(back);

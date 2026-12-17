@@ -26,7 +26,7 @@ from playwright.sync_api import (
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     one_frame,
     open_render_context,
     open_render_page,
@@ -568,7 +568,7 @@ def scroll_settled(page, scroller=None, axis="y"):
 
 # The floating panel's row ends in the leaf, which counts what waits on the user
 # on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and opens the On view on the tab those
-# marks point at (panel/floating-panel.js, `leafOpens`). While a stance or search stands, its
+# marks point at (panel/floating-panel.js, `leafOpens`). While a mode or search stands, its
 # way out (`.lf-fp-row > .lf-fp-exit`) stands before it. A view's Close
 # (`.lf-fp-exit.lf-fp-close`) ends a list's tabs or another view's head line instead.
 LEAF = ".lf-fp-leaf"
@@ -705,9 +705,9 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). A folded panel is
     unfolded first (`unfold`). From the row the leaf opens the view on the tab its marks
-    point at; another view, stance or search is closed first by its exit. `page` may be
+    point at; another view, mode or search is closed first by its exit. `page` may be
     a live sample's frame."""
-    # A stance's exit goes in the repaint frame. Read the controls only after the
+    # A mode's exit goes in the repaint frame. Read the controls only after the
     # previous input has rendered, before choosing a pointer route.
     rendered(
         page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)

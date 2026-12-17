@@ -17,9 +17,9 @@ import { pageIdentity } from "../state/page-identity.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { DocumentConfig, offlineInteractive, runtime } from "../state/context.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../dom/geometry.js";
-import { randomId } from "../base/ids.js";
+import { tabId } from "../base/ids.js";
 import { executeHttp } from "../transport/http.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { onMotionPreferenceChange, reducedMotion } from "../dom/motion.js";
 import { pageReadiness } from "../readings/presentation.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
@@ -43,7 +43,6 @@ const rectangle = ({
 
  ) => ({ x, y, width, height });
 
-const session = randomId();
 let sequence = 0;
 
 
@@ -53,7 +52,7 @@ let loading                             = null;
 // One lazy probe and one context producer serve periodic author observations and an
 // explicit inspection. A failed load may be retried on the next request.
 function loadReading() {
-  return (loading ??= import("/checks/view.js")
+  return (loading ??= import("/probes/view.js")
     .then((module) => {
       return (reading = module.readViewChecks);
     })
@@ -78,7 +77,7 @@ function context() {
   const shown = shownWindow();
   const clips = new Map();
   return {
-    session,
+    tab: tabId,
     identity: pageIdentity(),
     sequence: ++sequence,
     visible: document.visibilityState !== "hidden",
@@ -150,7 +149,7 @@ export const userViewLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* DocumentConfig;
     if (config.offlineInteractive) return;
-    const layerClient = yield* LayerClient;
+    const serverClient = yield* ServerClient;
     const runPending = yield* FiberHandle.makeRuntime                    ().pipe(
       Effect.map(unhandledRunner),
     );
@@ -168,7 +167,7 @@ export const userViewLayer = Layer.effectDiscard(
         config.pageUrl("api/user-view"),
         {
           method: "POST",
-          headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
+          headers: serverClient.layerHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ ...view, checks }),
           keepalive,
         },
@@ -182,7 +181,7 @@ export const userViewLayer = Layer.effectDiscard(
     function report({ inspect = false, keepalive = false } = {}) {
       // A public website visitor has no private page until they act. Optional
       // observations cannot start a container merely to collect context.
-      if (!layerClient.sessionIsActive()) return;
+      if (!serverClient.sessionIsActive()) return;
       if (!Number.isInteger(runtime.currentRevision)) return;
       const view = context();
       if (!view) return;
@@ -235,7 +234,7 @@ export const userViewLayer = Layer.effectDiscard(
       report({ keepalive: document.visibilityState === "hidden" });
     };
     const onPageHide = () => {
-      if (!layerClient.sessionIsActive()) return;
+      if (!serverClient.sessionIsActive()) return;
       const view = context();
       if (view) send({ ...view, visible: false }, true);
     };
@@ -249,7 +248,7 @@ export const userViewLayer = Layer.effectDiscard(
     window.addEventListener("pageshow", schedule, { signal });
     for (const preference of [darkPreference, coarsePointer])
       preference.addEventListener("change", schedule, { signal });
-    const stopActive = layerClient.onSessionActive(schedule);
+    const stopActive = serverClient.onSessionActive(schedule);
     const stopSemantic = watchSemantic(onSemantic);
     const stopRoom = watchRoom(schedule);
     const stopMotion = onMotionPreferenceChange(schedule);
@@ -268,7 +267,7 @@ export const userViewLayer = Layer.effectDiscard(
       if (document.visibilityState !== "hidden") report({ inspect: true });
     }).pipe(
       Effect.catchDefect((defect) =>
-        Effect.sync(() => layerClient.reportCarried(defect, "user view heartbeat")),
+        Effect.sync(() => serverClient.reportCarried(defect, "user view heartbeat")),
       ),
     );
     yield* Effect.forkScoped(

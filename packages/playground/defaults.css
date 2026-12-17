@@ -11,14 +11,6 @@
  *   widget reports `actions: true` through `PlaygroundShare`. */
 lf-playground {
   --lf-block-frame: 1;
-  /* An action row pairs symbol buttons (`.lf-icon-action`) with a word button
-   * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), and
-   * Submit's key hangs half its height above Submit's corner, so stacked or wrapped
-   * rows stand far enough apart that neither lies over the row above. */
-  --lf-playground-action-row-gap: max(
-    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room),
-    var(--lf-key-badge-size) / 2
-  );
   --lf-playground-top: var(--lf-top);
   --lf-playground-choice-bg: color-mix(
     in srgb,
@@ -165,7 +157,6 @@ lf-playground > .lf-playground-controls {
       justify-content: end;
       justify-items: end;
       align-items: center;
-      gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
       padding: 10px var(--lf-playground-pad, 16px) 10px 14px;
     }
 
@@ -333,11 +324,16 @@ lf-playground:not([controls="rail"]) {
 /* ---------- Opt-in right-rail layout (`controls="rail"`) ---------- */
 
 /* Moves `.lf-playground-controls` into a sticky right column at `>= 44rem` (matching
- * `layouts.css`'s enclosing container); below `44rem` it stays in the shared 1-column
- * grid above the stage. Stage children carry their own vertical margin so `span 100`
- * creates zero phantom gaps across empty tracks. */
+ * `layouts.css`'s enclosing container). Below `44rem`, the 1-column grid uses
+ * `row-gap` so adjacent parts (controls, Preview bar, stage, output) stay separated
+ * in any order and a missing deck leaves no top margin; at `>= 44rem`, it swaps
+ * to margins so `span 100` creates no phantom gaps across empty tracks. */
 lf-playground[controls="rail"] {
-  --lf-playground-stage-gap: var(--lf-sp-3);
+  row-gap: var(--lf-sp-3);
+
+  & > lf-playground-output {
+    margin-block-start: 0;
+  }
 
   & > .lf-playground-controls {
     --lf-ground: var(--lf-card);
@@ -368,8 +364,9 @@ lf-playground[controls="rail"] {
   }
 
   @container (width >= 44rem) {
+    row-gap: 0;
+
     &:has(> .lf-playground-controls) {
-      --lf-playground-stage-gap: 0px;
       grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
       align-items: start;
       column-gap: var(--lf-sp-4);
@@ -403,6 +400,7 @@ lf-playground[controls="rail"] {
 
     & > lf-playground-output {
       grid-column: 1 / -1;
+      margin-block-start: var(--lf-sp-3);
     }
 
     @media screen and (height >= 30rem) {
@@ -424,7 +422,6 @@ lf-playground[controls="rail"] {
     lf-playground[controls="rail"]:has(> .lf-playground-controls) {
       margin-block: 0;
       min-block-size: 0;
-      row-gap: 0;
       --lf-full-height: inherit;
     }
 
@@ -438,6 +435,7 @@ lf-playground[controls="rail"] {
      * stage track (keeping `max(12rem, 50dvh)` floor so dense top bars never collapse
      * `contain: size` to 0 px). */
     lf-playground:has(> [data-lf-scroll="preview"]) {
+      row-gap: 0;
       grid-template-rows: auto auto minmax(max(12rem, 50dvh), 1fr) auto;
       align-content: stretch;
 
@@ -453,12 +451,15 @@ lf-playground[controls="rail"] {
 
       & > :is(footer.lf-playground-actions, lf-playground-output) {
         grid-row: 4;
+        margin-block-start: var(--lf-sp-3);
       }
     }
 
     lf-playground[controls="rail"]:has(> [data-lf-scroll="preview"]):has(
         > .lf-playground-controls
       ) {
+      --lf-playground-stage-gap: var(--lf-sp-3);
+
       @container (width >= 44rem) {
         grid-template-rows: auto minmax(0, 1fr) auto;
         align-items: stretch;
@@ -513,7 +514,7 @@ lf-playground[controls="rail"] {
 
 /* Radio `<fieldset>`s inside `<aside>` and `<form method="dialog">` take kernel
  * radio capsules via `--lf-radio-group: 1` (idioms.css, `@layer lf-idioms`); this
- * scope adds only the neutral Preview selection tint, standalone `button[aria-pressed]`
+ * scope adds only the neutral Preview selection ink, standalone `button[aria-pressed]`
  * toggles, `<small>` option tooltips, and preset-aim highlights. */
 @scope (
   lf-playground > aside,
@@ -601,16 +602,15 @@ lf-playground[controls="rail"] {
     border-color: var(--lf-accent);
     background: var(--lf-accent-tint);
   }
-  /* Neutral selected capsule face for local Preview controls (`<form method="dialog">`). */
+  /* Neutral selected face for local Preview controls (`<form method="dialog">`): radio
+   * groups keep the shared recessed track and raised thumb with `--lf-ink` words, while
+   * standalone `button[aria-pressed]` toggles keep their own chip fill. */
   :where(
     form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
   ),
   :where(form[method="dialog" i]:scope button[aria-pressed="true"]) {
     color: var(--lf-ink);
   }
-  :where(
-    form[method="dialog" i]:scope fieldset > label:has(> input[type="radio"]:checked)
-  )::before,
   :where(form[method="dialog" i]:scope button[aria-pressed="true"])::before {
     border-color: var(--lf-border);
     background: var(--lf-chip);
@@ -672,7 +672,7 @@ lf-playground[controls="rail"] {
 
 /* Narrow control decks (`<= 22rem`, such as a right rail) stack fields in a single-column
  * grid (ignoring author `flex` shorthands meant for the default flex-wrap row) and place
- * a full-width Submit above Reset and Reveal with its shortcut badge seated inside. */
+ * a full-width Submit above Reset and Reveal. */
 @container lf-playground-controls (width <= 22rem) {
   lf-playground > .lf-playground-controls > aside {
     display: grid;
@@ -684,6 +684,14 @@ lf-playground[controls="rail"] {
   @scope (lf-playground > .lf-playground-controls > aside) to (lf-playground) {
     :where(:scope > :not(fieldset, label:has(> input[type="checkbox"]))) {
       justify-self: stretch;
+    }
+    :where(:scope fieldset:has(> label > input[type="radio"])) {
+      justify-self: stretch;
+      inline-size: 100%;
+    }
+    :where(:scope fieldset > label:has(> input[type="radio"])) {
+      /* Allow shrinking so a single option wider than the rail wraps instead of overflowing. */
+      flex: 1 1 auto;
     }
     :where(
       :scope
@@ -704,27 +712,12 @@ lf-playground[controls="rail"] {
   lf-playground > .lf-playground-controls > footer.lf-playground-actions {
     display: grid;
     grid-template-columns: auto auto 1fr;
-    gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
 
     & > .lf-playground-submit {
       grid-column: 1 / -1;
       grid-row: 1;
       inline-size: 100%;
       margin-inline-start: 0;
-
-      &:has(> .lf-key-badge:not(:empty)) {
-        padding-inline: calc(
-          var(--lf-key-badge-size) + var(--lf-sp-2) + var(--lf-sp-1)
-        );
-      }
-
-      & > .lf-key-badge {
-        inset-block: 0;
-        left: auto;
-        inset-inline-end: var(--lf-sp-2);
-        translate: none;
-        margin: auto 0;
-      }
     }
 
     & > .lf-playground-edited {
@@ -789,11 +782,11 @@ lf-playground-output output {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  /* When Submit wraps under the icon buttons, keep its overhanging `[1]` badge clear. */
+  /* Keep stacked or wrapped rows clear of each control's touch reach (surfaces.css). */
   gap: max(
       var(--lf-sp-2),
-      var(--lf-playground-action-row-gap),
-      calc(var(--lf-key-badge-size) / 2 + 2px)
+      (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 +
+        var(--lf-reach-room)
     )
     var(--lf-sp-2);
 }
@@ -836,7 +829,6 @@ lf-playground-output output {
 .lf-playground-instruction-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--lf-sp-2);
   padding: 8px 10px 8px 18px;
   border-bottom: 1px solid var(--lf-rule);
@@ -844,6 +836,7 @@ lf-playground-output output {
 
 .lf-playground-instruction-title {
   margin: 0;
+  margin-inline-end: auto;
 }
 
 .lf-playground-instruction-body {
@@ -854,12 +847,40 @@ lf-playground-output output {
 
 .lf-playground-submit {
   position: relative;
+  --lf-playground-submit-key-pad: calc(
+    var(--lf-key-badge-size) + var(--lf-sp-2) + max(var(--lf-clear), var(--lf-sp-1))
+  );
+
+  /* On narrow rails and mid-session pointer switches where no symmetric resting padding
+   * is reserved, pad only the trailing edge so longer labels stay unclipped when `[1]`
+   * appears. */
+  &:has(> .lf-key-badge:not(:empty)) {
+    padding-inline-end: var(--lf-playground-submit-key-pad);
+  }
+}
+
+/* Reserve symmetric badge room on pointer-fine surfaces outside narrow full-width rails
+ * so revealing `[1]` never shifts adjacent footer controls or the `<aside>` column while
+ * leaving narrow-rail labels unclipped at rest. */
+@media not (pointer: coarse) {
+  lf-playground > footer.lf-playground-actions > .lf-playground-submit {
+    padding-inline: var(--lf-playground-submit-key-pad);
+  }
+
+  @container lf-playground-controls (width > 22rem) {
+    lf-playground
+      > .lf-playground-controls
+      > footer.lf-playground-actions
+      > .lf-playground-submit {
+      padding-inline: var(--lf-playground-submit-key-pad);
+    }
+  }
 }
 
 .lf-playground-submit > .lf-key-badge {
-  top: 0;
-  left: 0;
-  translate: -50% -50%;
+  inset-block: 0;
+  inset-inline-end: var(--lf-sp-2);
+  margin: auto 0;
 }
 
 /* Custom-action widgets mark their submit button with `data-lf-playground-choose` so

@@ -45,7 +45,7 @@ from leaf.log import event_log as events_model
 from leaf.serving import user_views as user_views_model
 from leaf.source.layer import served_layer
 from leaf.source.page_inputs import page_reading, source_readings
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -209,7 +209,7 @@ def test_slow_history_keeps_decisions_safe_and_status_honest(browser, serve, ans
     page.wait_for_function("performance.now() > 11_000")
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Page menu · Loading comments and choices…"
+        "aria-label", "Menu · Loading comments and choices…"
     )
     assert len(held) == 1
     if answer == "ready":
@@ -462,7 +462,7 @@ def test_user_view_context_waits_for_a_samples_viewport_allocation(browser, serv
     recovered = restored.value.request.post_data_json
     # Any view the unallocated sample sent went out before the one restoring it.
     assert reports[before:] == [recovered], "the unallocated sample sent a user view"
-    assert recovered["session"] == initial["session"]
+    assert recovered["tab"] == initial["tab"]
     assert recovered["sequence"] > initial["sequence"]
     assert recovered["viewport"]["width"] > 0
     assert recovered["viewport"]["height"] > 0
@@ -488,14 +488,14 @@ def test_user_view_context_follows_real_tabs_without_changing_the_page(browser, 
     def views():
         return user_views_model.read_user_views(
             directory, files_model.latest_revision(directory)
-        )["sessions"]
+        )["tabs"]
 
     seen = wait_for(
         views,
         lambda records: len(records) == 1 and records[0]["checks"] is not None,
         failure="the live document never reported its view and checks",
     )
-    identity = seen[0]["session"]
+    identity = seen[0]["tab"]
     assert seen[0]["visible"] and seen[0]["freshness"] == "fresh"
     assert seen[0]["checks"]["matches_view"]
     assert seen[0]["checks"]["reading"]["checks"]["shrunk_labels"]["drawings"]
@@ -514,7 +514,7 @@ def test_user_view_context_follows_real_tabs_without_changing_the_page(browser, 
         ),
         failure="resizing and changing scheme did not reach the agent view",
     )[0]
-    assert changed["session"] == identity
+    assert changed["tab"] == identity
     assert changed["reduced_motion"]
     assert changed["checks"]["viewport"] == {"width": 600, "height": 720}
     assert page_reading(directory) == file_reading
@@ -527,14 +527,14 @@ def test_user_view_context_follows_real_tabs_without_changing_the_page(browser, 
         lambda records: len(records) == 2 and all(r["checks"] for r in records),
         failure="the second document replaced the first view",
     )
-    assert len({r["session"] for r in seen}) == 2
+    assert len({r["tab"] for r in seen}) == 2
     assert {r["viewport"]["width"] for r in seen} == {
         600,
         second.viewport_size["width"],
     }
     state = CliRunner().invoke(cli_model.cli, ["page", "state", str(directory)])
     assert state.exit_code == 0, state.output
-    assert len(json.loads(state.output)["user_views"]["sessions"]) == 2
+    assert len(json.loads(state.output)["user_views"]["tabs"]) == 2
     assert "user_views" not in second.evaluate(
         "async () => await (await fetch(new URL('api/state', document.querySelector('link[rel=canonical]').href))).json()"
     )
@@ -551,9 +551,7 @@ def test_user_view_context_follows_real_tabs_without_changing_the_page(browser, 
     )
     hidden = wait_for(
         views,
-        lambda records: any(
-            r["session"] == identity and not r["visible"] for r in records
-        ),
+        lambda records: any(r["tab"] == identity and not r["visible"] for r in records),
         failure="hiding one document did not release its view",
     )
     assert sum(r["visible"] for r in hidden) == 1
@@ -570,8 +568,8 @@ def test_user_view_context_follows_real_tabs_without_changing_the_page(browser, 
         ),
         failure="the new revision never reached its visible document's reading",
     )
-    old = next(r for r in seen if r["session"] == identity)
-    current = next(r for r in seen if r["session"] != identity)
+    old = next(r for r in seen if r["tab"] == identity)
+    current = next(r for r in seen if r["tab"] != identity)
     assert old["revision"] == 1 and not old["matches_active_revision"]
     assert current["revision"] == 2 and current["matches_active_revision"]
 
@@ -642,10 +640,10 @@ export default defineWidget('lf-probe', Probe);"""
 
 
 # Each answer and each focus once: which answer arrives and where focus stood are
-# independent facts, and the composer's keeping its words is one decision over both.
+# independent facts, and the anchored comment box's keeping its words is one decision over both.
 @pytest.mark.parametrize("answer, focus", [("ready", "sample"), ("offline", "chrome")])
 def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, focus):
-    """Presentation applies saved facts without re-deciding the user's open composer."""
+    """Presentation applies saved facts without re-deciding the user's open anchored comment box."""
     source = leaf_page(
         "Uninterrupted draft",
         '<h1>Uninterrupted draft</h1><p id="passage">The prototype needs a mobile check.</p>'
@@ -660,9 +658,9 @@ def test_first_history_answer_keeps_an_open_quote_draft(browser, serve, answer, 
     page.goto(serve(source), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     select_words(page, "#passage")
-    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
     page.keyboard.press("c")
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     write(field, "Keep these words.")
     field.evaluate("field => field.setSelectionRange(7, 7)")
@@ -702,7 +700,7 @@ def test_offline_reaction_waits_for_its_saved_state(browser, serve):
         "author": "user",
         "revision": 1,
         "emoji": "👍",
-        "anchor": {"section": "target"},
+        "anchor": {"element": "target"},
     }
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     posts = []

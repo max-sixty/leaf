@@ -24,7 +24,7 @@ from render_harness import (
     take_browser_errors,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the
@@ -1400,7 +1400,7 @@ def test_append_growth_may_grow_a_standing_port_down_then_raise_it(
 ):
     """A port standing on its foot whose growth outruns the room beneath it, as a
     margin card held by its top does when an answer grows it past the window's foot
-    (thread-preview.js, `rises`), grows down to that foot and rises for the rest in one
+    (margin-card.js, `rises`), grows down to that foot and rises for the rest in one
     frame: its head and what it holds rise by the rise, what stands below it moves down
     by the rest, and the two together come to no more than the growth."""
     page = browser.new_page()
@@ -1806,7 +1806,7 @@ def test_a_marked_page_watches_typing_and_unasked_shifts(browser):
     )
 
 
-# A composer pinned to the viewport's foot, standing partly past its right edge and
+# An anchored comment box pinned to the viewport's foot, standing partly past its right edge and
 # painting a shadow to its left, whose field grows up as a key lands in it: what Chrome
 # reports of it is clipped and shadowed, not its box.
 FOOT = """<!doctype html><body style="margin:0">
@@ -4333,13 +4333,14 @@ CARRIED_ROW_BESIDE_PRIVATE = CARRIED_ROW.replace(
     1,
 )
 # The same row carried through an inner scroll box, whose wheel scroll moves its
-# anchor one frame ahead of Chrome's anchor-positioned carrier.
+# anchor one frame ahead of Chrome's anchor-positioned carrier. The pulse's transition
+# keeps a run of motion going until the test finishes it.
 CARRIED_ROW_IN_SCROLLER = """<!doctype html><body style="margin:0">
 <div id="scroller" style="height:160px;width:300px;overflow:auto">
 <div style="height:600px"><p id="anchor" style="margin-top:40px;anchor-name:--words">Words</p></div></div>
 <div id="carrier" style="position:fixed;position-anchor:--words;left:0;top:0;width:0;height:0;display:grid;grid-template:0px/0px;position-visibility:always">
 <button id="row" style="grid-area:1/1;align-self:start;justify-self:start;margin-left:320px">Row</button></div>
-<div id="pulse" style="position:fixed;left:0;top:220px;width:10px;height:10px;transition:transform 0.2s linear"></div>
+<div id="pulse" style="position:fixed;left:0;top:220px;width:10px;height:10px;transition:transform 1000s linear"></div>
 <script>function place(by = 0) {
   const at = anchor.getBoundingClientRect().top;
   carrier.style.top = `calc(anchor(top) - ${at}px)`;
@@ -4413,21 +4414,26 @@ def test_a_carried_row_keeps_its_anchor_s_lagging_scroll(browser, scroll, fault,
         # on the input-owned frame (`run.from`), while a wheel-owned transition keeps
         # the subsequent non-input `run` open past paint checkpoints (`retire`);
         # retaining the frame before `run.from` preserves the one-frame lag credit.
+        # The row moves on its own once the wheel's rendering has closed, which a
+        # slow machine reaches later than any fixed delay, and the watch judges a
+        # checkpoint before the test finishes the transition that holds the run open.
         page.evaluate(
-            """by => {
-              window.__done = new Promise((done) => {
-                scroller.addEventListener('wheel', () => {
-                  pulse.style.transform = 'translateX(40px)';
-                  if (by) setTimeout(() => place(by), 80);
-                  pulse.addEventListener('transitionend', () => done(), {once: true});
-                }, {once: true});
-              });
-            }""",
-            int(moved),
+            """() => scroller.addEventListener('wheel', () => {
+              pulse.style.transform = 'translateX(40px)';
+            }, {once: true})"""
         )
         page.mouse.move(50, 50)
         page.mouse.wheel(0, -200)
-        page.evaluate("() => window.__done")
+        page.wait_for_function(
+            "() => pulse.getAnimations().length > 0 && !lfInputRenderingOpen()"
+        )
+        if fault:
+            page.evaluate(f"place({moved})")
+        judge_watches()
+        page.evaluate(
+            "() => { const [motion] = pulse.getAnimations(); motion.finish();"
+            " return motion.finished; }"
+        )
     else:
         page.evaluate(
             """by => new Promise((done) => {

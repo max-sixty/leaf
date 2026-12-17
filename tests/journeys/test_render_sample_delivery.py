@@ -25,8 +25,8 @@ from render_harness import (
     write,
 )
 
-from leaf.log import interaction_log as interaction_model
-from leaf.source.render_checks import HANDOVER_DEADLINE_MS
+from leaf.log import observation_log as observation_model
+from leaf.source.render_probes import HANDOVER_DEADLINE_MS
 
 
 @pytest.mark.parametrize("surface", ["panel", "page"])
@@ -46,7 +46,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
         '<h1>Practice</h1><p id="inner">Child passage.</p>'
         "</template></lf-sample>",
         head="""<script id="history" type="application/json">
-          [{"id":"saved-thread","kind":"comment","anchor":{"section":"inner"},
+          [{"id":"saved-thread","kind":"comment","anchor":{"element":"inner"},
             "text":"A saved child conversation."}]
         </script>""",
     )
@@ -64,7 +64,7 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     expect(child.locator("html")).not_to_have_attribute("inert")
     expect(child.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     expect(child.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Page menu · Loading comments and choices…"
+        "aria-label", "Menu · Loading comments and choices…"
     )
     # The page's own panel floats over the window's foot, where the sample's stands
     # too until the page is scrolled to its end, which the column's end padding keeps
@@ -155,7 +155,7 @@ def interaction_records(page, page_dir, *, document=None):
         )
     return [
         json.loads(line)
-        for line in (page_dir / interaction_model.INTERACTIONS_FILE)
+        for line in (page_dir / observation_model.OBSERVATIONS_FILE)
         .read_text()
         .splitlines()
     ]
@@ -167,7 +167,7 @@ def sample_records(page, serve, *, wait_phase=None):
     def read():
         return [
             row
-            for line in (serve.page_dir / interaction_model.INTERACTIONS_FILE)
+            for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
             .read_text()
             .splitlines()
             if (row := json.loads(line)).get("type") == "sample"

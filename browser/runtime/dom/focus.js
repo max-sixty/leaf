@@ -178,7 +178,7 @@ export function focusDestination(
 //
 // Whether the node shows its focus follows the input that led here. Left to guess,
 // the platform carries over the visibility of the focus being left, so a keyboard
-// route after a press would land unseen in Firefox, as a composer return does, and a
+// route after a press would land unseen in Firefox, as an anchored comment box return does, and a
 // press after a key would land ringed, as on the first reaction of a list a click
 // opens. A field that takes typing shows its focus however the user arrived, as the
 // platform's own rule has it. A press-led placement asks for unseen focus only where
@@ -586,7 +586,7 @@ const cause = (node                , left          = null)                 =>
 // focus event, focus ends the drag selection the press starts in Chromium and WebKit; a
 // task later every engine keeps it, but Chromium can deliver a quick click's release
 // before that task, and the press's other ends read DOM focus at the release, as the
-// comment bar does as it stands down (annotations/composing/surface.js), so the pass runs first of
+// comment box does as it stands down (annotations/composing/surface.js), so the pass runs first of
 // them. Until then every reading of where the user is, holds included, reads where the
 // press will land, and no reader hears the panel. A tap focuses at its click, after its
 // release, and lands a task later, since Chromium drops the tap's caret when focus moves

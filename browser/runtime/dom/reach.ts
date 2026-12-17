@@ -149,7 +149,7 @@ export function reachReadingScroller(el: Element) {
   };
 }
 
-// A composition change, such as a tab set switching, puts each reading region's place
+// A composition change, such as a view holder switching, puts each reading region's place
 // back only when the change ends (readings/reading-regions.js, `preserveReadingRegions`), so a
 // cue painted while it runs reads a scroll the restore is about to move, and paints
 // again after it. A body under an owner whose change is open waits for that end.
@@ -417,7 +417,7 @@ function paintSidewaysReach(el: Element, readStyle: boolean = false) {
     );
   });
 }
-// A surface its holder keeps while it stands outside the page, as a composer it puts
+// A surface its holder keeps while it stands outside the page, as an anchored comment box it puts
 // away keeps its shelf, waits there with the observation it has, and is read again
 // once it returns drawn.
 function gone(el: Element) {

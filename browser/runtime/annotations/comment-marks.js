@@ -6,7 +6,7 @@
  *
  * What is marked is a reading (`markReadingAtom`) of where placement stands each thread
  * and the comment box's anchor (records/thread/anchor-placement.js, `placedThread`,
- * `pendingPlacement`), the comment bar's target, and whether the annotations are hidden,
+ * `pendingPlacement`), the comment box's target, and whether the annotations are hidden,
  * all through `get`, so a thread placed again repaints as it is placed, with no pass of
  * the document behind it. `CommentMarks`, which the chrome draws (document-root.js),
  * paints it: each painting is a Subscription that stands while what it paints does,
@@ -87,7 +87,10 @@ import { carriersOf } from "../readings/scroll-containers.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { barAnchor, composerDraft } from "./composing/comment-bar.js";
+import {
+  boxAnchor,
+  anchoredCommentBoxDraft,
+} from "./composing/anchored-comment-box.js";
 import {
   contents,
   elementRef,
@@ -119,7 +122,7 @@ const HERE = "lf-mark-here";
  *  element parts each thread on an element stands on, which wear a contour only for a
  *  moment (the pointer on its row in Threads, the user in it); the surface each such
  *  element draws its contour on; the comment box's draft, as words or as an element,
- *  unless it draws; the comment bar's target; and whether the annotations are hidden. */
+ *  unless it draws; the comment box's target; and whether the annotations are hidden. */
 
 
 
@@ -181,7 +184,7 @@ const markReadingAtom = Atom.make((get)              => {
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
-  const draft = composerDraft(get);
+  const draft = anchoredCommentBoxDraft(get);
   const resolved = draft.anchor ? pendingPlacement(get) : null;
   if (resolved) remember(resolved);
   const drafted = Boolean(resolved && resolved.status !== "outdated") && !draft.drawing;
@@ -192,10 +195,10 @@ const markReadingAtom = Atom.make((get)              => {
           parts: targetElement(resolved) ? shownTargetParts(get, resolved) : [],
         }
       : null;
-  // The comment bar's target, while no box is open on it: an element it names, which
+  // The comment box's target, while no box is open on it: an element it names, which
   // takes a press.
-  const active = draft.open ? null : get(barAnchor.atom);
-  if (active?.section) followId(get, active.section);
+  const active = draft.open ? null : get(boxAnchor.atom);
+  if (active?.element) followId(get, active.element);
   const action = active && !active.quote ? resolveAnchor(active) : null;
   if (action) remember(action);
   return Object.freeze({
@@ -700,8 +703,8 @@ const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         
       // are floats. Asked at the rounded point, it can answer a different thread than the
       // marks' aim just promised at the true one: a quote lit up under the hand and a
       // press on it opening nothing. A click with no press behind it carries 0,0 rather
-      // than a position (`offer` calls click() to supply the keys a span doesn't come
-      // with), and the record would answer for wherever the pointer is parked, so that
+      // than a position (a key's press calls click(), supplying the keys a span doesn't
+      // come with), and the record would answer for wherever the pointer is parked, so that
       // one reads the event.
       //
       // The press picked words where they stood, and the thread opens without travel, so

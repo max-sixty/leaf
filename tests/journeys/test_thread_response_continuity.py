@@ -17,7 +17,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 EDITOR_INSPECTION = """(() => {
   const attach = Element.prototype.attachShadow;
@@ -106,14 +106,14 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         source = SEATED_OBLIGATION_PAGE.replace(
             "</main>", "<p>" + "Further context. " * 600 + "</p></main>"
         )
-        anchor = {"section": "jobs"}
+        anchor = {"element": "jobs"}
         selector = "#jobs .lf-page-thread"
     else:
         source = leaf_page(
             "Reply editing",
             '<h1 id="h">Review the release</h1><p id="plan">Keep the order visible.</p>',
         )
-        anchor = {"section": "plan"}
+        anchor = {"element": "plan"}
         selector = ".lf-margin-preview .lf-page-thread"
     url = serve(source)
     parent = events_model.append_event(
@@ -359,7 +359,7 @@ def test_a_draft_typed_in_another_tab_shows_whole(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Keep the review clear.",
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
         },
     )["id"]
     context = browser.new_context(
@@ -440,7 +440,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             '<h1 id="h">Shipping order</h1><p id="plan">Keep the release order visible.</p>'
             + tail,
         )
-        anchor = {"section": "plan"}
+        anchor = {"element": "plan"}
         # The panel's thread view stands its reply in the field, inside the panel's
         # card with the reply's Send.
         selector = (
@@ -459,7 +459,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
                 + "</div></lf-pane>"
             )
         authored = leaf_page("Response continuity", contents)
-        anchor = {"section": "patch", "datum": '["app.py","new",1]', "source": "change"}
+        anchor = {"element": "patch", "datum": '["app.py","new",1]', "source": "change"}
         selector = "lf-diff .lf-page-thread"
     url = serve(authored)
     if place not in ("margin", "panel"):
@@ -582,7 +582,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
         else:
             # A card gives the refused turn's room back too, and its field grows to show
             # the words whole: the reply box, and the page after it, move. A margin card
-            # holds its top through a send (`keptLine`, thread-preview.js), so its reply
+            # holds its top through a send (`keptLine`, margin-card.js), so its reply
             # box rises into that room while its head row stands still; the watch names
             # the reply's field, beside its compose field, as what rose.
             def carried_by_card(problem):

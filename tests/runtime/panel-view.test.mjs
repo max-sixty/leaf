@@ -1,6 +1,6 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
-   (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
+   (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
    `onListView`) and `newsNoticeView`, how it keeps its field's box across its views and
    draws search, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
@@ -14,6 +14,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
+  ActiveLeaf,
   FloatingPanelView,
   PanelAct,
   PanelActs,
@@ -27,12 +28,14 @@ import {
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
+import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
+import { PanelSeat } from "/runtime/panel/panel-trigger.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
   rest: "row",
+  flipped: false,
   long: false,
   offers: false,
   asks: false,
@@ -52,7 +55,7 @@ const baseProps = (overrides = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Page menu · Idle", tone: "", expanded: false },
+  leaf: { name: "Menu · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   callbacks: null,
@@ -82,8 +85,9 @@ const scene = (props, steps) =>
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
-    // No comment box stands in the panel's row (comment-bar.js).
+    // No comment box stands in the panel's row (anchored-comment-box.js).
     s.shared(CommentSeat, null);
+    s.shared(PanelSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
@@ -109,6 +113,7 @@ const scene = (props, steps) =>
       }),
     );
     s.expectMount(PanelSearchField({ listSearching, activeKey }));
+    s.expectMount(ActiveLeaf({ seated: false }));
     // The row of filters scrolls sideways.
     if (props.controls) s.expectMount(ReadingRegion({ name: "" }));
     return steps(s);
@@ -130,7 +135,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(panel.attrs["data-lf-rest"], "row");
     s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
-    const leaf = s.get(HtmlLocator.role("button", { name: "Page menu · Idle" }));
+    const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
@@ -414,7 +419,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
-      s.click(HtmlLocator.role("button", { name: "Page menu · Idle" }));
+      s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
       s.emitted({ _tag: "PressedLeaf" });
       s.click(HtmlLocator.role("button", { name: "Fold to the leaf" }));
       s.emitted({ _tag: "PressedMinimize" });
@@ -573,7 +578,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
   }
 });
 
-test("renders Pages, Menu, and Threads views inline and emits their events directly", async () => {
+test("renders Menu and Threads views inline and emits their events directly", async () => {
   scene(
     baseProps({
       stage: {
@@ -673,7 +678,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       });
     },
   );
-  // Mounted root renders PagesList and the notice of joining threads, which a press
+  // Mounted root renders an open view and the notice of joining threads, which a press
   // shows, and runs PresentView's mountView cleanup.
   const host = document.createElement("div");
   let mountedViews = 0;
@@ -693,25 +698,12 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       joinedNotice: { text: "1 new", label: "1 new thread" },
       stage: {
         openingKey: "4",
-        route: "leaves",
+        route: "errors",
         threadId: null,
         rises: false,
         body: {
-          kind: "leaves",
-          props: {
-            rows: [
-              {
-                key: "self",
-                self: true,
-                href: null,
-                title: "Current page",
-                tone: "ready",
-                parts: [{ text: "Ready", voice: "leaf" }],
-                account: "Current page",
-                rest: "",
-              },
-            ],
-          },
+          kind: "errors",
+          props: { rows: [], details: null },
         },
       },
     }),
@@ -728,10 +720,6 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
     assert.equal(joined?.textContent, "1 new");
     joined.click();
     assert.deepEqual(emitted, ["PressedJoined"]);
-    assert.equal(
-      host.querySelector(".lf-fp-page .lf-fp-label")?.textContent,
-      "Current page",
-    );
     // Switching to another opening unmounts the previous view.
     props.set(
       baseProps({
@@ -792,7 +780,7 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
   );
 });
 
-test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and folded items", () => {
+test("story: list walk skips rules, disabled menu rows, and folded items", () => {
   story(
     baseProps({
       stage: {
@@ -1056,54 +1044,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
       );
     });
   }
-
-  // All pages: skips this page (`self: true`) and unlinked rows (`href: null`).
-  const leavesStage = {
-    openingKey: "l-1",
-    route: "leaves",
-    threadId: null,
-    rises: false,
-    body: {
-      kind: "leaves",
-      props: {
-        rows: [
-          {
-            key: "self",
-            self: true,
-            href: null,
-            title: "Current",
-            tone: "",
-            parts: [],
-            account: "",
-            rest: "",
-          },
-          {
-            key: "unlinked",
-            self: false,
-            href: null,
-            title: "Offline peer",
-            tone: "",
-            parts: [],
-            account: "",
-            rest: "",
-          },
-          {
-            key: "peer-1",
-            self: false,
-            href: "http://127.0.0.1:4123/",
-            title: "Peer",
-            tone: "",
-            parts: [],
-            account: "",
-            rest: "",
-          },
-        ],
-      },
-    },
-  };
-  story(baseProps({ stage: leavesStage }), () => {
-    assert.deepEqual(panelWalkModel(leavesStage).stops, ["peer-1"]);
-  });
 });
 
 test("story: Versions walks normalize from Compare and Left/Right switch columns only on comparable rows", () =>
@@ -1686,39 +1626,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
             },
           ],
           token: "v2",
-        },
-      },
-    },
-    {
-      openingKey: "c-leaves",
-      route: "leaves",
-      threadId: null,
-      rises: false,
-      body: {
-        kind: "leaves",
-        props: {
-          rows: [
-            {
-              key: "self",
-              self: true,
-              href: null,
-              title: "Current",
-              tone: "",
-              parts: [],
-              account: "",
-              rest: "",
-            },
-            {
-              key: "peer-1",
-              self: false,
-              href: "http://127.0.0.1:4123/",
-              title: "Peer",
-              tone: "",
-              parts: [],
-              account: "",
-              rest: "",
-            },
-          ],
         },
       },
     },

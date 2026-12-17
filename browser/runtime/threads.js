@@ -21,7 +21,7 @@
    Leaf's margin stays in core. These names stay public as the package interface
    shrinks, so that another package can draw its own markers beside threads and
    questions as the margin does: here, `readThreads(get, document.body)` (each thread's
-   `id`, `title`, `resolved`, `unread` and `attention.next_actor`, and `places`) and
+   `id`, `title`, `resolved`, `unread` and `leading.next_actor`, and `places`) and
    `OpenThread`; in widget-api.js, `readObligations(get, document.body)` (`user` and
    `places`) and `frameFor`; in effect-widget.js, `Navigate` to an
    obligation. Leaf adds no name that only a fuller margin would need, such as a
@@ -52,7 +52,10 @@ import {
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
-import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
+import {
+  AnchoredCommentBox,
+  CommentSeat,
+} from "./annotations/composing/anchored-comment-box.js";
 import { contents } from "./lib/effect-helpers.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 
@@ -132,11 +135,11 @@ const ThreadCardsNoDeps = Html.component({
           editing: seat?.editing ?? NO_THREADS,
         },
         // The comment box being written on the outlet's target stands in its row
-        // (annotations/composing/comment-bar.js).
+        // (annotations/composing/anchored-comment-box.js).
         slots: {
-          composer:
+          anchoredCommentBox:
             h.reads.comment === id
-              ? CommentBar(h, { key: "comment", props: { surface: "inline" } })
+              ? AnchoredCommentBox(h, { key: "comment", props: { surface: "inline" } })
               : null,
         },
       }),

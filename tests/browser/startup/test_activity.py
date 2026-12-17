@@ -25,7 +25,7 @@ from render_harness import (
     told,
 )
 
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -52,7 +52,7 @@ def expect_status_says(page, words):
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
     page.keyboard.press(".")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Page menu"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Menu"))
 
 
 def workflow_of(scope, message):
@@ -175,7 +175,7 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
     }""")
     page.wait_for_function(
         "() => globalThis.__lfTabMarkWidth !== null",
-        timeout=render_checks_model.SERVED_TIMEOUT_MS,
+        timeout=render_probes_model.SERVED_TIMEOUT_MS,
     )
     drawn = page.evaluate("() => globalThis.__lfTabMarkWidth")
     assert drawn > 0, "the tab's mark is not an image the browser can decode"

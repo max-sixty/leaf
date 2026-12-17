@@ -1,23 +1,23 @@
 """A captured revision as one HTML file that opens offline.
 
-Every export starts from one package (`export_document`): the captured revision, its
+Every export starts from one bundle (`export_document`): the captured revision, its
 resources, the exporting Leaf's runtime (`runtime_selection`), and a state reading of
 the page, which that runtime reads. Neighboring live pages are omitted: their access
 URLs grant machine-wide server access and have no place in an offline record.
 
 Most exports are read rather than operated, so by default the file is the page the
-package draws, not the package (`static_document`): the host's browser boots the
-package once, and the file keeps the page's markup with each widget in its current
+bundle draws, not the bundle (`static_document`): the host's browser boots the
+bundle once, and the file keeps the page's markup with each widget in its current
 state, what each fold draws once opened, its images and fonts as data URLs, and no
 script. It shows the same with scripts off, and it leaves out the runtime, which is
-nearly all of a package's bytes. With `runtime` the file is the package, for a reader
+nearly all of a bundle's bytes. With `runtime` the file is the bundle, for a reader
 who should operate the widgets.
 
 Widgets draw only in the browser, so a file without the runtime needs either a browser
 at export time or a second, script-free renderer for every widget. A browser keeps one
 renderer and asks nothing of a package; the host already supplies one for `page check
 --render`. Its cost is that what a widget computes while drawing keeps the desktop
-window it was drawn in (`render_checks.RENDER_VIEWPORT`): on a phone a chart shrinks to
+window it was drawn in (`render_probes.RENDER_VIEWPORT`): on a phone a chart shrinks to
 fit rather than redrawing, and a contents list the runtime folds for a narrow window
 stays open. The file's CSS adapts the rest to its reader's window and color scheme. A
 renderer per widget would need no browser, but every package, a third party's too,
@@ -38,7 +38,7 @@ off hides the discussion from the page's reader and leaves it readable in the fi
 source. Showing the threads read-only would put the discussion in front of
 the same people.
 
-The package's resource owner allocates one object URL per embedded body before handing
+The bundle's resource owner allocates one object URL per embedded body before handing
 the composed document to the native HTML parser; Leaf's normal
 runtime then boots from that document. The normal composer also supplies the
 scripts-off record: authored text, layout and alt text, with an explanation that
@@ -50,7 +50,7 @@ Data is embedded beside media, not in the reading the composed document carries:
 the sources' values are one gzipped JSON object, embedded as one file, so they cost
 startup one object URL. The runtime decodes them when it reads the page's
 state, as a served page's first state answer brings them (`runtime/state/context.js`). A
-value inside the composed document would cross the package's JSON, the HTML parser
+value inside the composed document would cross the bundle's JSON, the HTML parser
 and the reading's JSON before any widget read it, escaped again at each JSON layer.
 """
 
@@ -68,7 +68,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from leaf.base.files import (
-    published_versions,
+    stamped_versions,
     version_name,
     version_revisions,
 )
@@ -87,7 +87,7 @@ from leaf.serving.served_state.service import PageStateService
 from leaf.source.data import data_of, read_data
 from leaf.source.data_contracts import data_bindings
 from leaf.source.registry.kernel import verb_writers
-from leaf.source.render_checks import (
+from leaf.source.render_probes import (
     RENDER_VIEWPORT,
     PageNotReady,
     open_render_page,
@@ -107,7 +107,7 @@ from leaf.source.structure import SourceDocument
 ResourceReader = Callable[[str], Resource]
 
 DRAWING = Path(__file__).with_name("static-export.js")
-# Where the browser opens the package to draw it. An https origin is a secure context,
+# Where the browser opens the bundle to draw it. An https origin is a secure context,
 # as a file is, and `.invalid` never resolves, so a request the page makes beyond
 # itself fails as it would offline. The address's path is `/`, so the drawing carries
 # no local path, as the page's storage scope would from a file (`prepaint.js`).
@@ -326,14 +326,14 @@ def _module_urls(
     return urls | {alias: urls[path] for alias, path in aliases.items() if path in urls}
 
 
-# The fields an `activation` shares with the reply or note that put a revision live.
+# The fields an `activation` shares with the reply or stamp that put a revision live.
 PUT_LIVE = (
     "id",
     "seq",
     "ts",
     "attention",
     "revision",
-    "publication",
+    "activation",
     "replaced",
     "restated",
 )
@@ -343,11 +343,11 @@ def _page_log(events: list[dict]) -> list[dict]:
     """The log an export's reading folds (the module header): each action and report on
     a page widget (`verb_writers`), each undo of one, each stamp, which maps a version
     to its revision, and what each revision put
-    live recorded of the one it replaced (`replaced_versions`), such as the ranks it
+    live recorded of the one it replaced (`replaced_revisions`), such as the ranks it
     translated moves to, and the decisions it takes back.
 
     A widget in a message belongs to its thread, so the file leaves its actions
-    out with the thread. A stamp's changelog is the agent's words to the user, so a
+    out with the thread. A stamp's version note is the agent's words to the user, so a
     blank replaces it, since the record's schema requires text. A reply that put a
     revision live keeps only that record, as the `activation` a page read would have
     appended. An event's `session` names the agent's session, and the page has no use
@@ -360,7 +360,7 @@ def _page_log(events: list[dict]) -> list[dict]:
     }
     page_log = []
     for event in events:
-        if event["kind"] == "note":
+        if event["kind"] == "version":
             event = {**event, "text": " "}
         elif "replaced" in event:
             event = {
@@ -393,7 +393,7 @@ def export_document(
     version: int | None,
     data_resources: Mapping[str, Resource],
 ) -> str:
-    """Package one captured revision for Leaf's normal runtime without a host.
+    """Bundle one captured revision for Leaf's normal runtime without a host.
 
     `document` is that revision's parsed markup (`read_revision`); a page declaring a
     live sample is refused before this, by `cmd_export`.
@@ -475,7 +475,7 @@ def export_document(
                 }
             },
             # The generation the revision was captured at, which the runtime holds
-            # the embedded registry and reading to (`transport/layer-client.js`), as it holds a
+            # the embedded registry and reading to (`transport/server-client.js`), as it holds a
             # served document's.
             runtime=runtime_settings(
                 payload,
@@ -490,7 +490,7 @@ def export_document(
     # Native attributes, inline styles, CSS imports and the runtime address table all
     # name the same tokens. Allocate their object URLs before this composed document
     # enters the HTML parser, so no consumer can fetch an unresolved reference.
-    package = json_script(
+    bundle = json_script(
         {
             "document": composed,
             "prefix": inliner.prefix,
@@ -519,7 +519,7 @@ def export_document(
             head=(
                 "<style>[data-lf-export-pending] body {visibility:hidden}</style>"
                 "<noscript><style>[data-lf-export-pending] body {visibility:visible}</style></noscript>"
-                f'<script type="application/json" data-lf-export>{package}</script>'
+                f'<script type="application/json" data-lf-export>{bundle}</script>'
                 f"<script>{bootstrap}</script>"
             ),
         ),
@@ -534,24 +534,24 @@ def export_document(
     return fallback[:body] + note + fallback[body:]
 
 
-def static_document(package: str) -> str:
-    """The page `package` (`export_document`) draws, as one file with no script.
+def static_document(bundle: str) -> str:
+    """The page `bundle` (`export_document`) draws, as one file with no script.
 
-    The host's browser opens the package at the fixed desktop window
-    (`render_checks.RENDER_VIEWPORT`) and waits until the page is ready, as any reader
+    The host's browser opens the bundle at the fixed desktop window
+    (`render_probes.RENDER_VIEWPORT`) and waits until the page is ready, as any reader
     outside it does. It then opens the page's folds, waiting again after each round,
     until a round finds none, closes them again, and once the page is ready once more
     serializes what it drew (`static-export.js`).
     Refused where the host has no browser, or the page cannot start, since there is
     then no drawing to keep."""
-    from leaf.pages.render_gate.command import NoBrowser, run_in_browser
+    from leaf.pages.render_check.command import NoBrowser, run_in_browser
 
     def draw(browser) -> str:
         page = open_render_page(browser, viewport=RENDER_VIEWPORT)
         page.add_init_script(path=DRAWING)
         page.route(
             DRAWING_URL,
-            lambda route: route.fulfill(body=package, content_type="text/html"),
+            lambda route: route.fulfill(body=bundle, content_type="text/html"),
         )
         page.goto(DRAWING_URL, wait_until="load")
         wait_until_ready(page, fixed_server=True)
@@ -581,8 +581,8 @@ def cmd_export(
     draft: bool = False,
     runtime: bool = False,
 ) -> dict:
-    """Export the selected stamp, or current valid source with `draft`, as the page
-    it draws, or with `runtime` as the package that draws it (the module header).
+    """Export the selected stamp, or the valid saved source with `draft`, as the page
+    it draws, or with `runtime` as the bundle that draws it (the module header).
 
     Draft export activates source through the same check as a live page, preserving
     decisions and reanchors without adding a version checkpoint. Selection and the
@@ -600,17 +600,17 @@ def cmd_export(
             assert revision is not None
             url = "/"
         else:
-            published = published_versions(page_dir, page.events)
-            if not published:
+            stamped = stamped_versions(page_dir, page.events)
+            if not stamped:
                 raise Refused(
                     f"{page_dir} has no stamped version to export; "
-                    "use --draft for current source or run `leaf page stamp` first"
+                    "use --draft for the saved source or run `leaf page stamp` first"
                 )
-            version = published[-1] if version is None else version
-            if version not in published:
+            version = stamped[-1] if version is None else version
+            if version not in stamped:
                 raise Refused(
                     f"v{version} is not stamped — stamped: "
-                    + ", ".join(f"v{v}" for v in published)
+                    + ", ".join(f"v{v}" for v in stamped)
                 )
             revision = version_revisions(page.events)[version]
             url = f"/versions/{version_name(version)}"

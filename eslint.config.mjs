@@ -378,7 +378,7 @@ const runtimeName = (file) =>
 // only modules of its own layer and of the layers listed after it, whether it imports
 // them or names their types in its JSDoc. The entry points and the private composition
 // root (`application.js`) form the top layer at the runtime's top level, since pages,
-// packages, the server and the render checks load entries by served path and
+// packages, the server and the render probes load entries by served path and
 // `application.js` constructs owners across all layers. Each other layer is a directory
 // of the runtime. The library
 // of shared web code (`lib/`) keeps its served path and belongs to the bottom layer.
@@ -456,7 +456,7 @@ const layerOf = (name) => {
 // browser resolves it from the module's served URL (`/runtime/…`); null where it names
 // none. A bare specifier is an import map's to resolve, one that doesn't parse as a URL
 // is the browser's and the type check's to refuse, and a path outside `/runtime/`, such
-// as a `/vendor/` bundle, a `/checks/` probe or browser/types/, holds no runtime module.
+// as a `/vendor/` bundle, a `/probes/` probe or browser/types/, holds no runtime module.
 // JSON is data.
 const SERVED = new URL("https://page.invalid/runtime/");
 const servedName = (file, specifier) => {
@@ -817,7 +817,7 @@ export const movesRule = {
 // hides the layer and places nothing, so a placement written there is refused too. So is a
 // `focusDestination(..., "return")` outside a landing where a statement before it in its
 // function hides something by the platform's means, a layer return spelled out by hand;
-// a hide through an owner's own function, as `showFab(null)`, is out of the rule's
+// a hide through an owner's own function, as `showBox(null)`, is out of the rule's
 // sight. `letGo` lands the user on the page by a route, as `g p` does, so it is no layer
 // return of itself. The option names the files that may still return the user directly.
 const LAYER_RETURN_MESSAGE =
@@ -1480,7 +1480,7 @@ export default [
     },
   },
   {
-    files: ["src/leaf/source/render-checks/*.js"],
+    files: ["src/leaf/source/render-probes/*.js"],
     languageOptions: { globals: browserGlobals },
     rules: {
       ...publicRuntimeBoundary,
@@ -1496,7 +1496,7 @@ export default [
   {
     // The Playwright driver imports the probe route Python selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
-    files: ["src/leaf/source/render-checks/driver.js"],
+    files: ["src/leaf/source/render-probes/driver.js"],
     languageOptions: { sourceType: "script" },
     rules: {
       "no-restricted-syntax": [
@@ -1508,9 +1508,9 @@ export default [
     },
   },
   {
-    files: ["src/leaf/source/render-checks/*.js"],
+    files: ["src/leaf/source/render-probes/*.js"],
     rules: {
-      // Render checks use their diagnostic adapter alongside the public widget API.
+      // Render probes use their diagnostic adapter alongside the public widget API.
       // Every other runtime owner remains private to the kernel.
       "no-restricted-imports": [
         "error",
@@ -1526,11 +1526,11 @@ export default [
               regex:
                 "^/runtime/(?!widget-api\\.js$|threads\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
               message:
-                "Render checks use the public API, the library or the diagnostic adapter.",
+                "Render probes use the public API, the library or the diagnostic adapter.",
             },
             {
               regex: "^\\.{1,2}/(?:.*/)?runtime/",
-              message: "Render checks use absolute runtime boundaries.",
+              message: "Render probes use absolute runtime boundaries.",
             },
             {
               regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
@@ -1803,7 +1803,7 @@ export default [
     },
   },
   {
-    files: ["src/leaf/source/render-checks/init.js"],
+    files: ["src/leaf/source/render-probes/init.js"],
     languageOptions: { sourceType: "script" },
   },
   {

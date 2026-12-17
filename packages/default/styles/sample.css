@@ -79,11 +79,13 @@
  * holds this is a reading of the painted bar against the exhibit's own boxes over every
  * sample the corpus has (test_the_gutter_runs_beside_the_exhibit_and_no_further). */
 /* A table box keeps to its content unless given a width, so the sample fills its holder,
- * and an authored width widens it (layouts.css). */
+ * and an authored width widens it (layouts.css). In a grid or flex row it keeps its own
+ * height, so its gutter runs beside the exhibit and no further. */
 lf-sample {
   display: table;
   table-layout: fixed;
   width: 100%;
+  align-self: start;
   box-sizing: border-box;
   margin: 18px 0;
   padding-left: var(--lf-sp-4);

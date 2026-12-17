@@ -12,9 +12,9 @@ from interact_support import (
     append_command,
     declare_on_page,
     last_deliverable_seq,
-    publish,
     queue_board_registry,
     receive_through,
+    stamp_version,
     state_json,
 )
 
@@ -48,7 +48,7 @@ def _owed_answers(page_dir, reading):
 def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
     """The reply to the newer message answers both, so only the newer one publishes a
     record, and the older one's workflow delivers toward it too."""
-    publish(page_dir)
+    stamp_version(page_dir)
     first = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "A"}
     )
@@ -138,7 +138,7 @@ def test_a_widget_the_user_discusses_is_listed_once_through_the_comment():
         "id": "c1",
         "author": "user",
         "text": "What does this mean?",
-        "anchor": {"section": "a", "quote": "A"},
+        "anchor": {"element": "a", "quote": "A"},
     }
     assert _listed_once(model.reading(document, [comment])) == {
         "on_user": [],
@@ -178,7 +178,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             '<lf-draft id="note"><pre>Blue room.</pre></lf-draft></section>',
         )
     )
-    publish(claimed)
+    stamp_version(claimed)
     first = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "A"}
     )
@@ -218,7 +218,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
                 "author": "user",
                 "revision": 1,
                 "widget": "triage",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": card, "value": "keep", "rank": rank},
                 # The queue says it is answered once its Queued column is empty.
                 "answered": emptied,
@@ -233,7 +233,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             "author": "user",
             "revision": 1,
             "widget": "note",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Green room."},
             # A draft says words stand in it, whether or not it asks the user.
             "answered": True,
@@ -246,7 +246,7 @@ def test_stop_and_idle_hold_the_agent_to_the_answers_it_owed_before(claimed):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },

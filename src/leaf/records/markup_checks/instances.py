@@ -57,7 +57,7 @@ _GLOBAL_ATTRIBUTE = re.compile(GLOBAL_ATTRIBUTES)
 def _outside_schema(name: str) -> bool:
     """Whether an attribute a widget's entry doesn't declare stands outside its schema:
     one of HTML's global attributes, which describe an element as on any other and
-    record nothing a version carries. Leaf's own `data-lf-` namespace stays Leaf's, and
+    record nothing a revision carries. Leaf's own `data-lf-` namespace stays Leaf's, and
     `hidden` and `inert` still meet the schema, since either could hide what the widget
     asks of the user."""
     return (
@@ -69,7 +69,7 @@ def _outside_schema(name: str) -> bool:
 
 def message_settlement_advice(parser, registry: dict) -> list[Finding]:
     """Each widget in a message's markup whose decision retires part of it, as a
-    suggestion's does, which no version writes into the page (`message-settlement`)."""
+    suggestion's does, which no revision writes into the page (`message-settlement`)."""
     settled = retirement_slots(registry)
     return [
         found_at("message-settlement", rec)

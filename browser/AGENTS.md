@@ -1,7 +1,7 @@
 # The page in the browser
 
 This file holds the browser rules that span `browser/` and `packages/`: how pages look
-and move, styles and layouts, keeping authored markup intact, widget rules, render gates
+and move, styles and layouts, keeping authored markup intact, widget rules, render checks
 and Effect UI renderers.
 Runtime-internal ownership, startup and runtime build checks live in `runtime/AGENTS.md`
 (which also covers `leaf.js`), and its owner tables in `runtime/owners.md`. Each
@@ -29,7 +29,7 @@ sheet `@import`s where the import stands (`stylesheet` in `src/leaf/source/layer
 - [The browser answers first](#the-browser-answers-first)
 - [Authored markup stays intact](#authored-markup-stays-intact)
 - [The widget vocabulary stays open](#the-widget-vocabulary-stays-open)
-- [Render gates](#render-gates)
+- [Render checks](#render-checks)
 - [Renderers](#renderers)
 
 ## Leaf's interface
@@ -90,7 +90,7 @@ header lists what it credits.
 - **Place a box's controls on the edge the box keeps fixed as its content changes**, or
   keep the box's size fixed while those controls act; each box's header specifies that
   edge (`panel/floating-panel.js`, **Opened**;
-  `annotations/annotation-overlay/thread-preview.js`). When siblings in a bounded box
+  `annotations/annotation-overlay/margin-card.js`). When siblings in a bounded box
   share height, cap the outer box so one sibling's growth trades space with the other
   instead of moving the box's opposite edge.
 - **Incoming thread updates move visible content only in the thread the user is in.**
@@ -128,7 +128,7 @@ header lists what it credits.
   room, and sending and later growth never scroll the page to make room. Only a freshly
   opened card scrolls, to open clear of its target, and a field in flow, to keep its
   controls in view (`records/thread/reply-landing.js`). Owners:
-  `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
+  `annotations/annotation-overlay/comment-placement.js` and `margin-card.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
   body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root on
   the parsed `<body>`, drawing the page and, last, `.lf-chrome`, and writing the
@@ -143,8 +143,9 @@ header lists what it credits.
 - **Room is held only for what will be drawn.** A state that may never come, such as a
   failed save, shows in a slot already on screen, and the user's gesture makes the room
   it needs. Feedback may repaint a control or change its label, never its size
-  (`data-lf-room` sizes a label to its widest words). Adjacent actions keep their hit
-  areas apart.
+  (`data-lf-room` sizes a label to its widest words). A control that seats its own
+  shortcut badge inside its frame may hold that badge's inline room on screen so revealing
+  the key on focus or `m` shifts nothing. Adjacent actions keep their hit areas apart.
 - **Shared containers determine control dimensions.** Where several modes share a
   container, as the floating panel's field does, the container sets its size from a
   theme token and each mode fills it; it grows only for content or an explicit action
@@ -202,9 +203,9 @@ server (root `AGENTS.md`, "Responsiveness", says which results wait).
 - **The pressed control stays live**: it draws from the same reading, the pending
   gesture included, with no busy or disabled face, and a second press does what it then
   says, such as Undo.
-- **A refused or undone gesture gives back what it took.** A refusal restores the
+- **A refused or withdrawn gesture gives back what it took.** A refusal restores the
   server's state and says why in the notice seat, a refused send returns its words to
-  their box, an undone message or widget action the words it recorded to their draft,
+  their box, a withdrawn message or widget action the words it recorded to their draft,
   and undoing a gesture that moved the user, such as resolving a thread, puts them
   back where they were (`records/draft-delivery.js`, `records/undo.js`).
 
@@ -217,7 +218,8 @@ and takes no more room or emphasis than its task needs.
   and symbols are no licence for more controls.
 - **A control takes only its own room.** Leaf never reserves a strip, a row or
   full-width padding to seat one small control; the control joins a line already there,
-  or a corner its content leaves free.
+  or a corner its content leaves free (inline shortcut-badge room inside a control's own
+  frame follows "Room is held only for what will be drawn" above).
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A standard symbol is one readers already know, such as ✕ or ✓; a
   symbol only related to the action leaves the reader guessing, and a tooltip doesn't
@@ -502,7 +504,7 @@ decision (root `AGENTS.md`, "Leaf's role"). How an element stands before its mod
 draws is its package's stylesheet's to say. Python reads only the text changes the
 registry declares (`verbatim`), so words Python should read belong in the markup.
 
-## Render gates
+## Render checks
 
 Run `leaf page check <page> --render` after changing `leaf.js`, a runtime owner, a
 widget module, the registry or the theme (`../src/leaf/validation.md`, "Browser

@@ -31,7 +31,7 @@ from browser.controls import (
 from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from browser.threads import open_panel_thread
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import (
     NAMED,
@@ -579,7 +579,7 @@ def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_the_composer_rings_when_tabbed_into(request, serve, engine):
+def test_the_anchored_comment_box_rings_when_tabbed_into(request, serve, engine):
     """Tab onto a card's reply field rings the field's box, whose words the caret is
     in. Read off the screen, so the test holds whichever box draws the ring."""
     page = open_page(
@@ -641,7 +641,7 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
                 "author": "user",
                 "revision": 1,
                 "text": "Say more about this.",
-                "anchor": {"section": ident},
+                "anchor": {"element": ident},
             },
         )
     page = open_page(browser, url, context=context)
@@ -695,7 +695,7 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
                 "author": "user",
                 "revision": 1,
                 "text": "Say more about this.",
-                "anchor": {"section": ident},
+                "anchor": {"element": ident},
             },
         )
     page = open_page(request.getfixturevalue(engine), url)
@@ -758,7 +758,9 @@ def test_the_ring_reading_names_every_way_a_box_can_draw_nothing_past_its_edge(
 
     plant = """(how) => {
       const el = document.activeElement;
-      const p = el.parentElement;
+      // The box holding the control, past any that draws no box of its own.
+      let p = el.parentElement;
+      while (getComputedStyle(p).display === 'contents') p = p.parentElement;
       p.style.overflow = p.style.contain = p.style.contentVisibility = '';
       // The ring past the parent's edge with the control still inside it. Moving the
       // control out instead takes its own edge out of the box too, and a box is held to
@@ -1440,7 +1442,7 @@ def test_an_obligations_margin_marker_keeps_its_location_ring_whole(browser, ser
 def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     """A scroller's edge fade uses `mask-image`, which clips outlines outside its
     border box. Aiming at or commenting on an overflowing scroller — where focus
-    moves into the floating composer outside it — lifts its own fade so its
+    moves into the floating anchored comment box outside it — lifts its own fade so its
     contour paints whole without stripping a nested scroller's fade."""
     long_line = "x" * 240
     paragraphs = "".join(

@@ -191,7 +191,7 @@ mornings last winter.</p></section>
 
 # The other place a question lives: a widget that seats the threads about it in an
 # outlet of its own (`ThreadSeat`), where the answer is words rather than a pick.
-# `jobs` names the widget, so a comment anchored to `{section: "jobs"}` is the one
+# `jobs` names the widget, so a comment anchored to `{element: "jobs"}` is the one
 # coordinate the panel and the page share.
 SEATED_OBLIGATION_PAGE = leaf_page(
     "seated question",
@@ -213,7 +213,7 @@ def open_seat_box(page, host):
     outlet and the comment box now standing in it."""
     seat = page.locator(f"{host} {SEAT}")
     page.locator(f"{host} .lf-test-comment").click()
-    box = seat.locator(".lf-fab-input")
+    box = seat.locator(".lf-response-control")
     expect(box).to_be_focused()
     return seat, box
 
@@ -473,7 +473,7 @@ HOLD_MOTION = """
 # away from that edge, and the card Send opens keeps it.
 HELD_EDGE = """() => document.querySelector("script[data-lf-entry]")
   .lfFloatingSelections()
-  .find((selection) => selection.floating.matches(".lf-fab-bar")).edges.left"""
+  .find((selection) => selection.floating.matches(".lf-anchored-comment-box")).edges.left"""
 # Every shape the decision predicate has to tell apart, on one page: four things the page is
 # waiting on the user for, one the user has answered (`serve_obligations` logs the pick,
 # since markup alone answers nothing), and, beneath them, one of each way of not being one.
@@ -545,7 +545,7 @@ HONORED_PICK = {
     "author": "user",
     "revision": 1,
     "widget": "honored",
-    "action": "choose",
+    "verb": "choose",
     "detail": {"value": ["hon-tiers"]},
     "answered": True,
 }
@@ -1378,7 +1378,7 @@ WORKSHOP_THREAD_EVENTS = tuple(
             "kind": "comment",
             "revision": 1,
             "id": LUNCH_THREAD,
-            "anchor": {"section": "p-lunch"},
+            "anchor": {"element": "p-lunch"},
             "text": "Is lunch provided, or should attendees make their own plans?",
             "ts": "2026-09-02T00:12:33-07:00",
         },
@@ -1386,7 +1386,7 @@ WORKSHOP_THREAD_EVENTS = tuple(
             "kind": "comment",
             "revision": 1,
             "id": PHOTO_THREAD,
-            "anchor": {"section": "p-agenda"},
+            "anchor": {"element": "p-agenda"},
             "text": "I moved the practice exercise before lunch.",
             "ts": "2026-09-02T00:12:33-07:00",
         },
@@ -1419,7 +1419,7 @@ WORKSHOP_THREAD_EVENTS = tuple(
             "kind": "comment",
             "revision": 1,
             "id": PROJECTOR_THREAD,
-            "anchor": {"section": "p-projector"},
+            "anchor": {"element": "p-projector"},
             "text": "Can the facilitator show a map?",
             "ts": "2026-09-02T00:12:33-07:00",
         },
@@ -1438,7 +1438,7 @@ WORKSHOP_THREAD_EVENTS = tuple(
         },
         {
             "kind": "resolve",
-            "parent": PROJECTOR_THREAD,
+            "thread": PROJECTOR_THREAD,
             "ts": "2026-09-02T00:13:02-07:00",
         },
     )

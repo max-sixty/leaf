@@ -18,9 +18,9 @@ from interact_support import (
     leaf,
     package_findings,
     package_path,
-    published,
     read_page_data,
     registry_refusal,
+    stamped,
 )
 
 from leaf.agents import thread as thread_model
@@ -494,7 +494,7 @@ def test_a_message_is_refused_only_for_its_own_bindings(page_dir):
     """A conflicting binding lies within one document, so a message's gate reads the
     message's bindings alone: an unsaved edit that binds one source twice is the
     source check's to refuse, and the agent can still post a message meanwhile."""
-    published(page_dir)
+    stamped(page_dir)
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", bound_twice("shared") + "</main>")
     )
@@ -574,7 +574,7 @@ def test_a_sample_checks_the_messages_it_copies_under_its_own_registry(page_dir)
 
 @pytest.mark.parametrize(
     "publishing",
-    [{"validate_source": True}, {"section": "plan"}],
+    [{"validate_source": True}, {"element": "plan"}],
     ids=["check", "move"],
 )
 def test_a_reply_publishing_saved_edits_checks_its_markup_under_their_registry(

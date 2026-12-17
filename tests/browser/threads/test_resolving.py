@@ -42,7 +42,7 @@ from browser.threads import (
     open_panel_thread,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -62,7 +62,7 @@ def test_inline_settlement_retains_focus_when_its_controls_are_replaced(browser,
         layer_widgets=SEATED_OBLIGATION_WIDGETS,
     )
     root = panel_comment(
-        serve.page_dir, "Please combine the jobs.", {"section": "proposal"}
+        serve.page_dir, "Please combine the jobs.", {"element": "proposal"}
     )
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
@@ -120,7 +120,7 @@ def test_a_thread_resolved_while_the_user_writes_folds_onto_its_summary(browser,
         layer_widgets=SEATED_OBLIGATION_WIDGETS,
     )
     root = panel_comment(
-        serve.page_dir, "Please combine the jobs.", {"section": "proposal"}
+        serve.page_dir, "Please combine the jobs.", {"element": "proposal"}
     )
     page = open_page(browser, url)
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
@@ -129,7 +129,7 @@ def test_a_thread_resolved_while_the_user_writes_folds_onto_its_summary(browser,
     page.keyboard.type("Thinking it over")
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Claude", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Claude", "thread": root},
     )
     told(page)
     thread.locator(".lf-thread-news").click()
@@ -140,7 +140,7 @@ def test_a_thread_resolved_while_the_user_writes_folds_onto_its_summary(browser,
     # Reopened from another tab, the thread leaves the disclosure, which goes, and the
     # user on its summary goes on to the thread.
     append_carried_log_record(
-        serve.page_dir, {"kind": "unresolve", "author": "user", "parent": root}
+        serve.page_dir, {"kind": "reopen", "author": "user", "thread": root}
     )
     told(page)
     expect(summary).to_have_count(0)
@@ -160,7 +160,7 @@ def test_resolve_acknowledges_the_press_and_recovers_a_refusal(held_events, serv
                     "author": "user",
                     "revision": 1,
                     "text": "Check whether these jobs can share one visit.",
-                    "anchor": {"section": "bracket"},
+                    "anchor": {"element": "bracket"},
                 }
             ],
         ),
@@ -201,7 +201,7 @@ def test_resolve_acknowledges_the_press_and_recovers_a_refusal(held_events, serv
     page.unroute("**/api/event")
     round_trip(page)
     assert [
-        event["parent"]
+        event["thread"]
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "resolve"
     ] == [root]
@@ -214,7 +214,7 @@ def let_go_with_nothing_in_the_card_s_place(page):
     does, so its place empties: no comment box rests where it stood, as one does beside
     a target the user stands on."""
     page.wait_for_function("() => document.activeElement === document.body")
-    expect(page.locator(".lf-fab-bar[data-lf-rest]")).to_have_count(0)
+    expect(page.locator(".lf-anchored-comment-box[data-lf-rest]")).to_have_count(0)
 
 
 # Where focus stands, followed into shadow roots: inside `node`, or on it.
@@ -275,7 +275,7 @@ def anchored_long_page(serve, gesture):
     )
     if gesture == "reopen":
         append_carried_log_record(
-            serve.page_dir, {"kind": "resolve", "author": "user", "parent": root}
+            serve.page_dir, {"kind": "resolve", "author": "user", "thread": root}
         )
     return url, root
 
@@ -366,13 +366,13 @@ def seat_surface(browser, serve, gesture):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "These jobs can share one visit.",
         },
     )["id"]
     if gesture == "reopen":
         append_carried_log_record(
-            serve.page_dir, {"kind": "resolve", "author": "user", "parent": root}
+            serve.page_dir, {"kind": "resolve", "author": "user", "thread": root}
         )
     page = open_page(browser, url)
     resized(page, 1920, 900)
@@ -429,7 +429,7 @@ def reader_surface(browser, serve, gesture):
     url = package_workspace(serve, before_reader=FILLER)
     if gesture == "reopen":
         append_carried_log_record(
-            serve.page_dir, {"kind": "resolve", "author": "user", "parent": "opening"}
+            serve.page_dir, {"kind": "resolve", "author": "user", "thread": "opening"}
         )
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -539,7 +539,7 @@ def test_resolving_one_of_two_threads_leaves_the_user_in_the_card(browser, serve
         "kind": "comment",
         "author": "user",
         "revision": 1,
-        "anchor": {"section": "bracket"},
+        "anchor": {"element": "bracket"},
     }
     page = open_page(
         browser,
@@ -581,12 +581,12 @@ def test_resolving_one_of_two_threads_leaves_the_user_in_the_card(browser, serve
 def test_resolve_in_a_card_moves_on_to_the_next_thread_at_its_passage(browser, serve):
     """Resolve in a card shows the thread after the resolved one at the same passage,
     else the one before, standing the user on it, and the page doesn't move; ⌘Z brings
-    the thread back where it was resolved (thread-preview.js, the user's choice)."""
+    the thread back where it was resolved (margin-card.js, the user's choice)."""
     comment = {
         "kind": "comment",
         "author": "user",
         "revision": 1,
-        "anchor": {"section": "bracket"},
+        "anchor": {"element": "bracket"},
     }
     said = (
         "First: can these jobs share one visit?",
@@ -650,12 +650,12 @@ def test_resolve_in_a_card_moves_on_across_the_passages_of_its_target(browser, s
                 {
                     **comment,
                     "text": "Is one mount enough?",
-                    "anchor": {"section": "mounts-p"},
+                    "anchor": {"element": "mounts-p"},
                 },
                 {
                     **comment,
                     "text": "Which January?",
-                    "anchor": {"section": "mounts-p", "quote": "January"},
+                    "anchor": {"element": "mounts-p", "quote": "January"},
                 },
             ],
         ),
@@ -702,7 +702,7 @@ def test_a_card_repaint_keeps_the_user_on_the_control_they_reached(browser, serv
                     "author": "user",
                     "revision": 1,
                     "text": "Check whether these jobs can share one visit.",
-                    "anchor": {"section": "bracket"},
+                    "anchor": {"element": "bracket"},
                 }
             ],
         ),
@@ -753,7 +753,7 @@ def test_a_card_repaint_keeps_the_user_on_the_control_they_reached(browser, serv
         page.keyboard.press("Enter")
     round_trip(page)
     assert [
-        event["parent"]
+        event["thread"]
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "resolve"
     ] == [root]
@@ -761,7 +761,7 @@ def test_a_card_repaint_keeps_the_user_on_the_control_they_reached(browser, serv
 
 def test_a_settlement_in_flight_leaves_its_opposite_live(held_events, serve):
     """While a Resolve travels, the Reopen it leaves is live at once: it wears no busy
-    or unavailable face, and a press sends the unresolve after the resolve, as the
+    or unavailable face, and a press sends the reopen after the resolve, as the
     ledger orders them, rather than being swallowed."""
     browser, held = held_events
     url = serve(SEATED_OBLIGATION_PAGE)
@@ -771,7 +771,7 @@ def test_a_settlement_in_flight_leaves_its_opposite_live(held_events, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Resolve this and change my mind before the page answers.",
         },
     )["id"]
@@ -793,15 +793,15 @@ def test_a_settlement_in_flight_leaves_its_opposite_live(held_events, serve):
 
     with page.expect_request("**/api/event"):
         held.pop().continue_()
-    holding(page, held, 1, "the unresolve sent after the resolve")
+    holding(page, held, 1, "the reopen sent after the resolve")
     held.pop().continue_()
     page.unroute("**/api/event")
     round_trip(page)
     assert [
         event["kind"]
         for event in events_model.read_events(serve.page_dir)
-        if event.get("parent") == root
-    ] == ["resolve", "unresolve"]
+        if event.get("thread") == root
+    ] == ["resolve", "reopen"]
     expect(resolve).to_be_visible()
 
 
@@ -859,7 +859,7 @@ def test_a_resolved_thread_can_be_reopened(browser, serve):
     page.keyboard.type("Back to this.")
     expect(reply).to_have_js_property("value", "Back to this.")
     expect_open_threads(page, 18)
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "unresolve"
+    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "reopen"
 
 
 def test_a_reply_in_a_resolved_thread_reopens_it(browser, serve):
@@ -872,7 +872,7 @@ def test_a_reply_in_a_resolved_thread_reopens_it(browser, serve):
         if event["kind"] == "comment"
     )
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": root}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": root}
     )
     page = open_page(browser, url)
     expect_open_threads(page, 0)
@@ -904,12 +904,12 @@ def test_a_reply_in_a_seat_s_resolved_thread_reopens_it(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Is the retry budget per job?",
         },
     )["id"]
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": root}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": root}
     )
     page = open_page(browser, url)
     resized(page, 1920, 900)
@@ -945,7 +945,7 @@ def test_a_late_reply_reopens_its_resolved_thread(browser, serve):
         if event["kind"] == "comment"
     )
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "user", "parent": root["id"]}
+        serve.page_dir, {"kind": "resolve", "author": "user", "thread": root["id"]}
     )
     page = open_page(browser, url)
     expect_open_threads(page, 0)
@@ -998,7 +998,7 @@ def test_r_settles_the_thread_shown_for_the_element_the_user_stands_on(
     section = "cache-ask" if arrival == "walk" else "passage"
     url = serve(ATTACHED_THREAD_PAGE)
     root = answered_comment(
-        serve.page_dir, "The disk cache costs more.", {"section": section}
+        serve.page_dir, "The disk cache costs more.", {"element": section}
     )
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -1041,7 +1041,7 @@ def test_r_leaves_a_thread_the_user_scrolled_away_from(browser, serve):
         "author": "user",
         "revision": 1,
         "text": "Does this paragraph need a source?",
-        "anchor": {"section": "p2"},
+        "anchor": {"element": "p2"},
     }
     page = open_page(browser, serve(LONG_PAGE, events=[comment]))
     resized(page, 1440, 900)

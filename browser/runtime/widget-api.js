@@ -4,7 +4,7 @@
 
    The runtime tree is not the set of importers: package widget modules reach this file
    over HTTP from the served page, as `/runtime/widget-api.js`. What only the render
-   gate's probes read belongs in check-api.js instead.
+   check's probes read belongs in check-api.js instead.
 
    Every export is supported for independent and bundled packages alike; the
    references/extending-leaf.md files document each one. Kernel widgets import private
@@ -107,7 +107,7 @@ export { answerWordsWith as answerWords } from "./records/obligations/answer.js"
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
 // tells the widget the words as they change and asks it to send them, and Leaf keeps
 // the editing, the errors over the box and the keys that send it.
-export { WidgetField as CommentField } from "./records/comment-field.js";
+export { WidgetField } from "./records/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
 export { presentContributionEntry } from "./features/contribution-controls.js";
 export { pageLinks } from "./records/page-markdown.js";
@@ -140,7 +140,7 @@ export function PresentCopy({
 }
 export { dressCode } from "./readings/code-dressing.js";
 export { readHistory } from "./state/semantic-state.js";
-export { readLivePages } from "./host/live-leaves.js";
+export { readLivePages } from "./host/live-pages.js";
 export { aimedAt } from "./dom/widget-elements.js";
 
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module

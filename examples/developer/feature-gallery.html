@@ -79,6 +79,20 @@
         margin: 0;
       }
 
+      #bg-compare-box > section {
+        border: 1px solid var(--lf-rule);
+        border-radius: var(--lf-r);
+        background: var(--lf-card);
+      }
+      #bg-compare-box > section > header {
+        padding: var(--lf-sp-2) var(--lf-sp-3);
+        border-block-end: 1px solid var(--lf-rule);
+      }
+      #bg-compare-box > section > p {
+        padding: var(--lf-sp-2) var(--lf-sp-3);
+        margin: 0;
+      }
+
       #bg-charts > * {
         margin: 0;
       }
@@ -131,7 +145,7 @@
           "kind": "action",
           "author": "user",
           "widget": "bg-margin-layer-packing",
-          "action": "move",
+          "verb": "move",
           "detail": {
             "unit": "bg-margin-layer-map",
             "value": "bg-margin-layer-ready",
@@ -157,7 +171,7 @@
           "id": "bg-window-question",
           "kind": "comment",
           "author": "user",
-          "anchor": { "section": "bg-window-sample-copy" },
+          "anchor": { "element": "bg-window-sample-copy" },
           "text": "Does Sunday keep this timetable?"
         },
         {
@@ -326,9 +340,8 @@
               </lf-sample>
             </section>
             <p id="bg-core-controls-guide">
-              The leaf's menu also holds <strong>Versions</strong>,
-              <strong>Keyboard shortcuts</strong> (<kbd>?</kbd>), and under Navigate
-              <strong>All pages</strong> when another Leaf page is live;
+              The leaf's menu also holds <strong>Versions</strong> and
+              <strong>Keyboard shortcuts</strong> (<kbd>?</kbd>);
               <strong>Page Map</strong> is <kbd>g</kbd> then <kbd>Shift+P</kbd>. The
               empty comment field reports the current keyboard walk or a useful command
               result where it would show the agent's status.
@@ -372,7 +385,7 @@
               their first items,
               <a id="bg-link-code" href="#bg-javascript-code">the code sample</a>
               its first lines, and
-              <a id="bg-link-image" href="#bg-image-preview">the pasted screenshot</a>
+              <a id="bg-link-image" href="#bg-image-viewer">the pasted screenshot</a>
               its picture.
               <a id="bg-link-site" href="https://leaf.page/">Leaf's site</a>
               is another document, so it keeps only the browser's status bar.
@@ -687,7 +700,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                   beside Undo last stroke and Remove drawing. Click the drawing to
                   inspect its frozen page context and ink;
                   <kbd>z</kbd> toggles fit and native size when the image is larger than
-                  the window. Close Image preview to return to the same draft. Send the
+                  the window. Close Image viewer to return to the same draft. Send the
                   drawing alone, or add words first.
                 </li>
                 <li>
@@ -721,15 +734,15 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </ul>
             </section>
 
-            <section id="bg-area-capture">
+            <section id="bg-capture-area">
               <h3>
                 <strong>Capture area</strong
                 ><span class="bg-feature-detail">: attach part of the page</span>
               </h3>
-              <p id="bg-area-capture-guide">
+              <p id="bg-capture-area-guide">
                 “Capture area” attaches an image of part of the page to a comment.
               </p>
-              <ul id="bg-area-capture-steps">
+              <ul id="bg-capture-area-steps">
                 <li>
                   Open Annotations in the leaf's menu, choose “Capture area”, and drag a
                   rectangle around this paragraph or a nearby widget. Lifting the drag
@@ -966,9 +979,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
           <section id="bg-panel-views">
             <h2><strong>Threads in the panel</strong></h2>
             <p id="bg-panel-views-guide">
-              Choose a view to open its thread in this practice page's Leaf panel. The
-              controls, messages, search, and unread state are live. Reset restores the
-              seeded discussion after trying a reply or changing a thread.
+              Choose a view to open its thread in this practice page's floating panel.
+              The controls, messages, search, and unread state are live. Reset restores
+              the seeded discussion after trying a reply or changing a thread.
             </p>
             <div id="bg-panel-presets" role="group" aria-label="Threads in the panel">
               <button
@@ -1533,11 +1546,11 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                   <p id="bg-thread-media">
                     <strong>Pasted images.</strong> That thread includes an image
                     supplied by its companion thread log, outside this document. Click
-                    the image to inspect it in Leaf’s Image preview. Paste a screenshot
+                    the image to inspect it in Leaf’s Image viewer. Paste a screenshot
                     into its reply box to see the thumbnail Leaf keeps in the draft
                     without exposing image Markdown.
                   </p>
-                  <figure id="bg-image-preview">
+                  <figure id="bg-image-viewer">
                     <a href="/media/051bee487bfb5d13.png">
                       <img
                         src="/media/051bee487bfb5d13.png"
@@ -1751,6 +1764,33 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 <text x="20" y="110" font-size="12" fill="currentColor">:00</text>
                 <text x="1540" y="110" font-size="12" fill="currentColor">:59</text>
               </svg>
+            </div>
+          </section>
+
+          <section id="bg-compare-grid">
+            <hgroup>
+              <p>lf-compare</p>
+              <h2><strong>Side-by-side cards with aligned rows</strong></h2>
+            </hgroup>
+            <p id="bg-compare-grid-guide">
+              Two cards in an <code>lf-compare</code> container share their row tracks,
+              even though the second header wraps across lines. Inspect that the bodies
+              stay level; narrow the window to see them stack.
+            </p>
+            <div id="bg-compare-box" class="lf-compare">
+              <section id="bg-compare-current">
+                <header><strong>Current</strong></header>
+                <p>Warm cache lost after each worker restart.</p>
+              </section>
+              <section id="bg-compare-proposed">
+                <header>
+                  <strong
+                    >Proposed shared cache persisted across every rolling worker restart
+                    and region failover</strong
+                  >
+                </header>
+                <p>Entries survive deploys with one round trip on first read.</p>
+              </section>
             </div>
           </section>
 
@@ -2680,15 +2720,15 @@ gallery/
               <p id="bg-activity-guide">
                 Press Show activity to read this page's own log: the seeded threads,
                 reactions, user actions, and published versions. The board move near the
-                end was taken back, so its row stays struck through and marked “undone”.
-                Press a thread row to open its thread, or a widget row to travel to the
-                widget. New rows wait behind the fixed control while you read; press it
-                to reveal them.
+                end was withdrawn, so its row stays struck through and marked
+                “withdrawn”. Press a thread row to open its thread, or a widget row to
+                travel to the widget. New rows wait behind the fixed control while you
+                read; press it to reveal them.
               </p>
               <lf-activity id="bg-activity"></lf-activity>
             </section>
 
-            <section id="bg-tab-set">
+            <section id="bg-view-holder">
               <hgroup>
                 <p class="bg-feature-elements">lf-tabs · lf-tab · lf-toc</p>
                 <h3>
@@ -2698,8 +2738,8 @@ gallery/
               </hgroup>
               <p id="bg-tabs-guide">
                 This embedded sample is a framed tabbed section. At the root of a page,
-                the same tab set becomes borderless top navigation for page-scale views,
-                as the browser test presents it.
+                the same view holder becomes borderless top navigation for page-scale
+                views, as the browser test presents it.
               </p>
               <ul id="bg-tabs-steps">
                 <li>
@@ -3129,7 +3169,7 @@ gallery/
               <section id="bg-window-practice">
                 <h3>Window sample</h3>
                 <p id="bg-window-sample-guide">
-                  A practice page as a whole window: its Leaf panel floats at the
+                  A practice page as a whole window: its floating panel floats at the
                   window's foot, and the frame keeps a window's height however short the
                   page is. Press its
                   <strong>Open threads</strong>
@@ -3257,7 +3297,7 @@ gallery/
               <p id="bg-capture-table-guide">
                 Captures that differ by something other than a version, such as the
                 moments of one journey, share a table whose heads name each column's and
-                each row's value once. Open a capture: Image preview names it by its
+                each row's value once. Open a capture: Image viewer names it by its
                 column and its row. Press <kbd>→</kbd> or Next image to step to the
                 capture beside it, and on past the table to the page's next image;
                 <kbd>←</kbd> steps back, and Escape returns to the last one shown.

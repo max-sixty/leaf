@@ -84,9 +84,9 @@ function placeName(
 )         {
   if (anchor?.quote && !anchor.datum && about !== "design")
     return quotedInline(anchor.quote, NAME);
-  if (anchor?.visual || anchor?.datum || about === "design")
+  if (anchor?.part || anchor?.datum || about === "design")
     return excerptInline(anchorLabel(get, anchor, about), NAME);
-  return nameById(get, anchor?.section ?? null);
+  return nameById(get, anchor?.element ?? null);
 }
 
 const actorOf = (row                  ) =>
@@ -106,38 +106,38 @@ const topicOf = (get                 , served                            )      
   return thread ? quotedInline(nameOf(get, thread), 48) : "“a thread”";
 };
 
-// What a widget gesture did, as the words before its widget and any after it.
-function gesturePhrase(gesture               )
+// What a widget action did, as the words before its widget and any after it.
+function actionPhrase(action                   )
 
 
   {
-  switch (gesture.form) {
+  switch (action.form) {
     case "choice":
       return {
-        what: `chose ${gesture.chosen.map(named).join(", ") || "nothing"} in`,
+        what: `chose ${action.chosen.map(named).join(", ") || "nothing"} in`,
       };
     case "move":
       return {
-        what: `moved ${named(gesture.unit)}${gesture.to ? ` to ${named(gesture.to)}` : ""} in`,
+        what: `moved ${named(action.unit)}${action.to ? ` to ${named(action.to)}` : ""} in`,
       };
     case "edit":
       return { what: "edited" };
     case "add":
-      return { what: `added ${named(gesture.words)} to` };
+      return { what: `added ${named(action.words)} to` };
     case "set": {
-      const value = excerptWords(gesture.value, NAME);
+      const value = excerptWords(action.value, NAME);
       return value
         ? { what: "set", after: `to ${quoted(value)}` }
         : { what: "cleared" };
     }
     case "answer": {
-      const chosen = gesture.chosen.map(named).join(", ");
+      const chosen = action.chosen.map(named).join(", ");
       return chosen
         ? { what: "answered", after: `with ${chosen}` }
         : { what: "answered" };
     }
     default:
-      return { what: `recorded ${quoted(gesture.verb)} on` };
+      return { what: `recorded ${quoted(action.verb)} on` };
   }
 }
 
@@ -172,14 +172,14 @@ function describe(
       return thread("edited a message in");
     case "resolve":
       return thread("resolved");
-    case "unresolve":
+    case "reopen":
       return thread("reopened");
     case "action":
-      return { ...gesturePhrase(row.gesture), widget: row.widget };
+      return { ...actionPhrase(row.action), widget: row.widget };
     case "report":
       return { what: `reported ${quoted(row.value)} on`, widget: row.widget };
-    case "note":
-      return { what: `published v${row.version}` };
+    case "version":
+      return { what: `stamped v${row.version}` };
   }
 }
 
@@ -193,7 +193,7 @@ const ActivityRow = Schema.Struct({
   widget: Schema.optional(Schema.NullOr(Schema.String)),
   thread: Schema.optional(Schema.String),
   excerpt: Schema.NullOr(InlineSchema),
-  undone: Schema.Boolean,
+  withdrawn: Schema.Boolean,
 });
 
 const Rows = Schema.Array(ActivityRow);
@@ -263,7 +263,7 @@ export const ActivityHistory = UiAtom.share(
         id: served.id,
         ts: served.ts,
         actor: actorOf(served),
-        undone: served.undone,
+        withdrawn: served.withdrawn,
       };
     });
     return { ready, current };
@@ -500,7 +500,7 @@ export const Activity = Html.component({
               h.li
                 .key(row.id)
                 .class("lf-activity-row")
-                .attr("data-lf-undone", row.undone ? "" : undefined)
+                .attr("data-lf-withdrawn", row.withdrawn ? "" : undefined)
                 .children(
                   h.p
                     .class("lf-activity-line")
@@ -519,9 +519,9 @@ export const Activity = Html.component({
                         .el("lf-age")
                         .attr("class", "lf-activity-time")
                         .attr("datetime", row.ts),
-                      row.undone ? " " : null,
-                      row.undone
-                        ? h.span.class("lf-activity-undone").children("undone")
+                      row.withdrawn ? " " : null,
+                      row.withdrawn
+                        ? h.span.class("lf-activity-withdrawn").children("withdrawn")
                         : null,
                     ),
                   row.excerpt

@@ -1,5 +1,4 @@
-/* What the status and All pages say for each served activity reading
-   (`state/activity-words.js`).
+/* What the status says for each served activity reading (`state/activity-words.js`).
 
    Every case starts from the activity the server sends for a page a live session holds
    (`served.mjs`), changing only the fields the case is about, and reads it at the moment
@@ -10,12 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 
-import {
-  activityFacts,
-  leafRow,
-  pageStatus,
-  statusModel,
-} from "/runtime/state/activity-words.js";
+import { pageStatus, statusModel } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { getService } from "/runtime/base/document-context.js";
@@ -307,7 +301,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     tone: "blocked",
     summary: "Lost the connection — reconnecting",
     explanation:
-      "Lost the connection — reconnecting. Keep this page open so changes made here go through.",
+      "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
     adds: "",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
@@ -332,8 +326,8 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "broken" }), {
     kind: "broken",
     tone: "blocked",
-    summary: "Couldn't show the latest — reload",
-    explanation: "Couldn't show the latest — reload",
+    summary: "Latest changes not shown — reload",
+    explanation: "Latest changes not shown — reload",
     adds: "",
     asks: true,
   });
@@ -440,7 +434,7 @@ test("the explanation names what waits on each side", () => {
   );
   assert.equal(
     offline.explanation,
-    "Lost the connection — reconnecting. Keep this page open so changes made here go through.",
+    "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
   );
 });
 
@@ -541,67 +535,4 @@ test("a hosted copy's agent is on call", () => {
   const working = published({ ...WORKING, detail: "revising the plan" });
   assert.equal(working.tone, "working");
   assert.equal(working.summary, "revising the plan");
-});
-
-test("a leaves row says each kind in a row's words, with the updates still waiting", () => {
-  const row = (activity) => leafRow(readAtom, state(activity)).line;
-  assert.equal(row({ ...WORKING, detail: "recording the demo" }), "recording the demo");
-  assert.equal(
-    row({
-      ...WORKING,
-      detail: "",
-      observed_kind: "working",
-      counts: { undelivered: 3 },
-    }),
-    "Working · 3 responses owed on updates awaiting delivery",
-  );
-  assert.equal(
-    row({
-      ...TERMINAL,
-      detail: "Writing the page",
-      observed_kind: "terminal",
-    }),
-    "Waiting in the terminal — Writing the page",
-  );
-  // Each part is in the voice of whoever said it.
-  const voices = (activity) =>
-    leafRow(readAtom, state(activity)).parts.map((part) => [part.text, part.voice]);
-  assert.deepEqual(voices({ ...WORKING, detail: "recording the demo" }), [
-    ["recording the demo", "agent"],
-  ]);
-  assert.deepEqual(voices({ ...QUIET, detail: "revising", ts: minutesAgo(20) }), [
-    ["Last checked in 20m ago", "leaf"],
-    [" — ", "leaf"],
-    ["revising", "agent"],
-  ]);
-  assert.equal(row({ ...READY, detail: "" }), "Ready");
-  assert.equal(
-    row({ ...READY, detail: "", counts: { undelivered: 1 } }),
-    "Ready · 1 response owed on updates awaiting delivery",
-  );
-  assert.equal(
-    row({ ...QUIET, detail: "revising", ts: minutesAgo(20) }),
-    "Last checked in 20m ago — revising",
-  );
-  assert.equal(row({ ...STOPPED, detail: "", ts: minutesAgo(5) }), "Stopped 5m ago");
-  assert.equal(row(AWAY), "Away");
-  assert.equal(
-    row({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }),
-    "Stopped 5m ago",
-  );
-  assert.equal(row(GONE), "Not on this page right now");
-  assert.equal(leafRow(readAtom, state(QUIET)).tone, "away");
-});
-
-test("the facts both seats share count what the agent owes apart from what waits", () => {
-  const facts = activityFacts(
-    readAtom,
-    state({ counts: { running: 1, waiting: 2, stalled: 1, undelivered: 3 } }),
-  );
-  assert.deepEqual(facts.waiting, ["3 responses owed on updates awaiting delivery"]);
-  assert.deepEqual(facts.owed, [
-    "1 response being worked on",
-    "2 responses owed",
-    "1 response held up",
-  ]);
 });

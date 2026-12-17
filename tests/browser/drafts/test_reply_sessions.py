@@ -1,5 +1,5 @@
-"""A reply editor's native session: what typing, clicks, sends, resolution and a
-replaced outlet leave of its caret, focus, reading position and Send."""
+"""A reply editor's native session: what typing, clicks, sends, resolution, leaving the
+box and a replaced outlet leave of its caret, focus, reading position and Send."""
 
 import re
 
@@ -37,7 +37,7 @@ from browser.threads import (
 )
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -69,7 +69,7 @@ What should we do next?</lf-test-task></lf-test-plan>
             "agent": "Codex",
             "revision": 1,
             "text": "A short question the reader has already passed.",
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
         },
     )
     page = open_page(browser, url)
@@ -284,7 +284,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     write(field, words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     expect(field).to_be_focused()
@@ -338,7 +338,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     expect(field).to_have_js_property("value", next_words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     rendered(page)
@@ -361,7 +361,7 @@ def opened_by_a_click(browser, serve, threads):
         "kind": "comment",
         "author": "user",
         "revision": 1,
-        "anchor": {"section": "bracket"},
+        "anchor": {"element": "bracket"},
     }
     said = ("First words.", "Second words.", "Third words.")[:threads]
     page = open_page(
@@ -390,7 +390,7 @@ def test_the_caret_an_opening_places_begins_no_reply(browser, serve, threads):
     page, card, _box, roots = opened_by_a_click(browser, serve, threads)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
     told(page)
     if threads == 1:
@@ -423,7 +423,7 @@ def test_the_user_s_own_act_in_an_opened_box_begins_their_reply(browser, serve, 
     expect(box).to_be_focused()
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
     told(page)
     rendered(page)
@@ -445,13 +445,13 @@ def test_a_tab_within_an_empty_reply_begins_no_reply(browser, serve):
     expect(box).to_be_focused()
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
     told(page)
     expect(card).to_be_hidden()
 
 
-def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
+def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_resolution(
     browser, serve
 ):
     """The empty box a click's opening leaves the caret in counts as written in once the
@@ -473,7 +473,7 @@ def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
     expect(field).to_have_js_property("value", words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     rendered(page)
@@ -489,7 +489,7 @@ def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
 def test_reply_editing_and_saved_words_have_separate_resolution_lifetimes(
     browser, serve, surface, resolution
 ):
-    """Only an external settlement interrupting active editing retains the editor.
+    """Only an external resolution interrupting active editing retains the editor.
 
     Deliberate Resolve and reload close it. Every path preserves the words, which the
     panel's reply box shows in the resolved thread and keeps through Reopen, while an
@@ -515,7 +515,7 @@ def test_reply_editing_and_saved_words_have_separate_resolution_lifetimes(
                 "kind": "resolve",
                 "author": "agent",
                 "agent": "Codex",
-                "parent": root,
+                "thread": root,
             },
         )
         told(page)
@@ -571,7 +571,7 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
     write(field, words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     if continuation == "clear":
@@ -628,6 +628,71 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
         assert stored_draft_text(page, f"reply:{root}") == words
 
 
+# A thread on a passage between two of the page's own buttons, which Tab reaches from
+# the thread's margin card.
+BUTTONS_AROUND_A_THREAD = leaf_page(
+    "A thread between buttons",
+    '<p><button id="before">Before</button></p>'
+    '<p id="open">Two layers close onto the control that opened them.</p>'
+    '<p><button id="after">After</button></p>',
+)
+
+
+@pytest.mark.parametrize("leave", ["shift-tab", "escape"])
+def test_a_card_reply_keeps_its_words_and_caret_as_the_user_leaves_and_comes_back(
+    browser, serve, leave
+):
+    """The user writes in a margin card's reply, puts the caret inside the words and
+    leaves. Shift+Tab out to a button on the page leaves the card standing, since
+    moving focus is no key meant to put away a box holding words, and Tab brings them
+    back into it; Escape twice puts the card away, and a press on the thread's marker
+    opens it again. Either way the words come back with the caret where the user left
+    it."""
+    comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "What should we do here?",
+        "anchor": {"element": "open"},
+    }
+    page = open_page(browser, serve(BUTTONS_AROUND_A_THREAD, events=[comment]))
+    resized(page, 1440, 900)
+    marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker')
+    marker.click()
+    card = page.locator(".lf-margin-preview")
+    reply = text_field(card, name="Reply", exact=True)
+    reply.click()
+    words = "the words typed"
+    page.keyboard.type(words)
+    for _ in range(5):
+        page.keyboard.press("ArrowLeft")
+    caret = "field => [field.selectionStart, field.selectionEnd]"
+    assert reply.evaluate(caret) == [10, 10]
+    in_reply = "() => document.activeElement.matches('.lf-margin-preview leaf-text')"
+    if leave == "shift-tab":
+        after = page.locator("#after")
+        for _ in range(10):
+            page.keyboard.press("Shift+Tab")
+            if page.evaluate("() => document.activeElement.id === 'after'"):
+                break
+        expect(after).to_be_focused()
+        # Back by Tab: the margin entry the card hangs from, then on into the card.
+        for _ in range(10):
+            page.keyboard.press("Tab")
+            if page.evaluate(in_reply):
+                break
+    else:
+        # The first Escape stands the user on the thread, the second puts the card away.
+        page.keyboard.press("Escape")
+        expect(card.locator(".lf-page-thread")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(card).to_be_hidden()
+        marker.click()
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", words)
+    assert reply.evaluate(caret) == [10, 10]
+
+
 def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, serve):
     """A replaced patch carries the same Send control to the thread's margin card."""
     patch = (
@@ -648,7 +713,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -663,7 +728,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
     write(inline.locator("leaf-text"), words)
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     page.keyboard.press("Tab")
@@ -701,7 +766,7 @@ def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -747,7 +812,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -767,7 +832,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
     if resolved:
         events_model.append_event(
             serve.page_dir,
-            {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+            {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
         )
         told(page)
     page.keyboard.press("Tab")
@@ -822,7 +887,7 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
             "revision": 1,
             "text": "What about this return value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -889,7 +954,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
             "revision": 1,
             "text": "Can this line return a different value?",
             "anchor": {
-                "section": "patch",
+                "element": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
                 "value": patch_value(
@@ -908,7 +973,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     page.keyboard.press("ArrowRight")
     events_model.append_event(
         serve.page_dir,
-        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
     page.keyboard.press("Tab")
@@ -1037,7 +1102,7 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
         held.pop().continue_()
     page.unroute("**/api/media")
     rendered(page)
-    shelf = page.locator(".lf-fp-field .lf-composer-media-item")
+    shelf = page.locator(".lf-fp-field .lf-compose-media-item")
     assert shelf.count() == 1
     expect(field).not_to_have_attribute("aria-busy", "true")
     expect(field).to_have_js_property("value", "Keep the reaper")
@@ -1048,14 +1113,14 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     expect(card).to_be_visible()
     typed = card.locator("leaf-text")
     expect(typed).to_be_focused()
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
     page.keyboard.press("ControlOrMeta+z")
-    expect(card.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(0)
     expect(typed).to_have_js_property("value", "Keep the reaper")
     # Redo is pressed as a keyboard sends it, Shift making the key "Z": a "Shift+z"
     # press sends "z", which CodeMirror on Linux reads as Ctrl+Z, undo.
     page.keyboard.press("ControlOrMeta+Shift+Z")
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
     expect(typed).to_have_js_property("value", "Keep the reaper")
 
 
@@ -1081,7 +1146,7 @@ def test_a_picture_uploading_into_a_reply_put_away_lets_the_page_settle(browser,
     assert kept.startswith("Keep the reaper\n\n![Attached image](/media/"), kept
     page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click()
     expect(card).to_be_visible()
-    expect(card.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(card.locator(".lf-compose-media-item")).to_have_count(1)
 
 
 def test_words_an_input_method_composes_in_a_card_s_reply_go_on_into_the_panel(

@@ -30,10 +30,10 @@ def test_a_target_hint_opens_comment_and_a_reaction_leaves_only_its_thread_marke
     contour."""
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.type(hint_code(page, "#prose", 3))
-    bar = page.locator(".lf-fab-bar")
+    bar = page.locator(".lf-anchored-comment-box")
     expect(bar).to_be_visible()
-    expect(page.locator(".lf-composer")).to_be_visible()
-    expect(bar.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(bar.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Tab")
     reaction = bar.locator('.lf-react[data-lf-emoji="🎯"]')
     reaction.focus()
@@ -41,7 +41,7 @@ def test_a_target_hint_opens_comment_and_a_reaction_leaves_only_its_thread_marke
     with sending(page, "the 🎯 reaction"):
         page.keyboard.press("Space")
     sent = events_model.read_events(serve.page_dir)[-1]
-    assert sent["emoji"] == "🎯" and sent["anchor"] == {"section": "prose"}
+    assert sent["emoji"] == "🎯" and sent["anchor"] == {"element": "prose"}
     shown = painted(page, ["prose"])
     assert shown["washed"] == "", shown
     expect(page.locator("#prose")).to_be_focused()

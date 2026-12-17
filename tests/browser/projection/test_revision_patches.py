@@ -24,7 +24,7 @@ from render_harness import (
     write,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -698,7 +698,7 @@ def test_a_prose_revision_takes_only_the_words_it_rewrote(browser, serve):
     }, f"the revision took something the user was holding: {kept}"
     # The retained selection still names a commentable passage after the revision.
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_contain_text("account")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_contain_text("account")
     expect(
         panel_menu(page, "versions").locator(".lf-fp-version[data-lf-current]")
     ).to_contain_text("Current · Draft after v1")
@@ -1120,9 +1120,9 @@ def test_a_revision_inside_a_widgets_own_children_keeps_the_users_words_and_focu
 def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     browser, serve
 ):
-    """A tab set's module builds its strip beside the panels and reads only their labels
+    """A view holder's module builds its strip beside the panels and reads only their labels
     through its seat, so a revision that rewrites a sentence in one tab edits that
-    sentence: the tab set, the tab the user has open and the question in the other tab
+    sentence: the view holder, the tab the user has open and the question in the other tab
     are the elements they were. A revision that adds a tab changes what the strip was
     built from, and the set is rebuilt with a tab for it."""
 
@@ -1162,7 +1162,7 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     assert page.evaluate(
         "window.__tpTabs === document.getElementById('tp-views')"
         " && window.__tpStore === document.getElementById('tp-store')"
-    ), "a sentence in one tab rebuilt the tab set"
+    ), "a sentence in one tab rebuilt the view holder"
     expect(page.locator("#tp-ask-tab")).to_be_visible()
     expect(page.get_by_role("tab")).to_have_count(2)
 
@@ -1404,7 +1404,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     second = first.replace(reading, questions + reading)
     page = open_page(browser, live_url(serve(first, packages=("diff",))))
     door = page.locator(".lf-fp-leaf")
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Page menu · "))
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
     target = (
         page.locator("#reading")
         if subject != "diff"
@@ -1414,12 +1414,12 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
         target.click(click_count=3)
     else:
         target.click(modifiers=["Alt"])
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     if subject != "selection":
         expect(editor).to_be_focused()
-    editor.evaluate("node => { window.heldComposer = node; }")
+    editor.evaluate("node => { window.heldAnchoredCommentBox = node; }")
 
-    # An empty but open composer was sufficient to hold the original report.
+    # An empty but open anchored comment box was sufficient to hold the original report.
     (serve.page_dir / "index.html").write_text(second)
     expect(page.locator("lf-options")).to_have_count(3)
     expect(door).to_have_attribute(
@@ -1433,7 +1433,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     else:
         expect(editor).to_be_focused()
     expect(editor).to_be_in_viewport()
-    assert editor.evaluate("node => node === window.heldComposer")
+    assert editor.evaluate("node => node === window.heldAnchoredCommentBox")
 
     write(editor, "Keep this comment while questions change.")
     editor.evaluate("node => node.setSelectionRange(5, 9)")
@@ -1441,12 +1441,12 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     expect(page.locator("lf-options")).to_have_count(0)
     # With nothing on the user, the door opens the menu again: the comment they are
     # writing stands open in its box, so the door counts no draft put away.
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Page menu · "))
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property(
         "value", "Keep this comment while questions change."
     )
-    assert editor.evaluate("node => node === window.heldComposer")
+    assert editor.evaluate("node => node === window.heldAnchoredCommentBox")
     assert editor.evaluate("node => [node.selectionStart, node.selectionEnd]") == [5, 9]
 
 
@@ -1465,14 +1465,14 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     )
     page = open_page(browser, live_url(serve(first)))
     page.locator("#subject p").click(click_count=3)
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     write(editor, "This occurrence matters.")
 
     (serve.page_dir / "index.html").write_text(second)
     told(page)
     expect(page.locator("#subject p")).to_have_count(1)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Page menu · ")
+        "aria-label", re.compile(r"^Menu · ")
     )
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "This occurrence matters.")

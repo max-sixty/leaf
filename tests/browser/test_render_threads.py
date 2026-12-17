@@ -30,7 +30,7 @@ from browser.threads import (
 )
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -111,7 +111,7 @@ def test_walking_the_threads_lands_each_on_its_latest_message(browser, serve):
 def test_agent_titles_update_without_losing_the_users_draft(browser, serve):
     url = serve(PANEL_PAGE)
     opening = "I was wondering which space would be easier for everyone to find."
-    root = panel_comment(serve.page_dir, opening, {"section": "h-how"})
+    root = panel_comment(serve.page_dir, opening, {"element": "h-how"})
     other = panel_comment(serve.page_dir, "Keep the filter rows compact.")
     page = open_page(browser, url)
     thread = open_panel_thread(page, root)
@@ -177,7 +177,7 @@ def test_the_user_rewrites_their_own_message_where_it_stands(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Fit the north bracket.",
-            "anchor": {"section": "cd-q"},
+            "anchor": {"element": "cd-q"},
         },
     )
     append_carried_log_record(

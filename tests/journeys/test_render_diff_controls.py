@@ -16,7 +16,7 @@ from render_harness import (
 )
 
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import patch_manifest
 
 
@@ -100,7 +100,7 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
     ).to_have_count(1)
 
     buttons.nth(2).click()
-    editor = diff.locator(".lf-fab-input")
+    editor = diff.locator(".lf-response-control")
     expect(editor).to_be_visible()
     expect(editor).to_be_focused()
     reader = diff.locator("code[data-code]")
@@ -160,7 +160,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
             '<h1>Review source and prose</h1><p id="subject">Discuss this paragraph.</p>'
             '<lf-diff id="patch" source="patch-data"></lf-diff>',
             head="""<style id="response-inset-override">
-              :is(.lf-fab-bar, .lf-margin-preview, [data-lf-thread-surface]) {
+              :is(.lf-anchored-comment-box, .lf-margin-preview, [data-lf-thread-surface]) {
                 --lf-thread-text-pad-block: 12px !important;
                 --lf-compose-action-inset: 16px !important;
               }
@@ -243,7 +243,7 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
         }""")
 
     page.locator("#subject").click(modifiers=["Alt"])
-    floating = page.locator(".lf-fab-input:visible").first
+    floating = page.locator(".lf-response-control:visible").first
     expect(floating).to_be_focused()
     # The floating box is the frame of the card it becomes, and a seated box stands
     # where its card will, so across the card each box's words stand where its card's
@@ -281,18 +281,18 @@ def test_response_and_message_reading_keep_their_face_across_widget_seating(
     diff = page.locator("#patch")
     # The page's own inputs dress the field the diff seats, which stands in the page.
     diff.locator(".lf-diff-line-comment").last.click()
-    inline = diff.locator(".lf-fab-input")
+    inline = diff.locator(".lf-response-control")
     expect(inline).to_be_focused()
     assert face(inline) == physical_face
-    seated_insets = insets(inline, ".lf-fab-bar")
+    seated_insets = insets(inline, ".lf-anchored-comment-box")
     assert seated_insets == physical_insets | {"top": 12}
     page.emulate_media(forced_colors="active")
     assert forced_ring(inline) == forced
     page.emulate_media(forced_colors="none")
     write(inline, markdown)
     assert face(inline) == draft_face
-    # A seated composer is capped at the card measure, so its draft insets match a card's.
-    seated_draft = insets(inline, ".lf-fab-bar")
+    # A seated anchored comment box is capped at the card measure, so its draft insets match a card's.
+    seated_draft = insets(inline, ".lf-anchored-comment-box")
     assert seated_draft == draft_insets | {"top": 12}
     inline.press("Control+Enter" if touch else "Enter")
     seated_message = diff.locator(".lf-msg-body").first

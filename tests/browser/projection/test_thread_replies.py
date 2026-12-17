@@ -37,7 +37,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import one_frame
+from leaf.source.render_probes import one_frame
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -268,7 +268,7 @@ export default defineWidget('lf-delayed-body', DelayedBody);
         data={
             "kind": "action",
             "widget": "reply-body",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "User's exact words.\n"},
             "revision": 1,
             # A draft asks, so its act says whether it answers; the asynchronous body
@@ -469,7 +469,7 @@ def test_a_reply_widget_replays_and_withdraws_its_action(browser, serve):
             "author": "user",
             "revision": 1,
             "widget": "rp-live",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["rp-shim"]},
             "answered": True,
         },
@@ -541,9 +541,9 @@ def test_a_thread_answer_is_not_repainted_after_its_undo_arrives_with_it(
     page.route("**/api/state*", refuse)
     expect(done).not_to_have_attribute("aria-busy", "true")
     expect(done).to_have_attribute("aria-pressed", "false")
-    assert [
-        (event["widget"], event["action"]) for event in actions(serve.page_dir)
-    ] == [("tq-set", "answer")]
+    assert [(event["widget"], event["verb"]) for event in actions(serve.page_dir)] == [
+        ("tq-set", "answer")
+    ]
     held[0].fulfill(response=accepted_answer)
     page.unroute("**/api/event")
 
@@ -611,9 +611,7 @@ def test_a_refused_thread_choice_replays_recorded_and_recordless_history(
     expect(page.locator("#tq-logs")).to_have_attribute("selected", "")
     expect(page.locator("#tq-metrics")).not_to_have_attribute("selected", "")
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
-    assert [
-        (event["action"], event["detail"]) for event in actions(serve.page_dir)
-    ] == [
+    assert [(event["verb"], event["detail"]) for event in actions(serve.page_dir)] == [
         ("choose", {"value": ["tq-logs"]}),
         ("answer", {}),
     ]
@@ -710,7 +708,7 @@ def test_a_done_press_answers_optimistically_and_the_next_press_follows_its_face
     events = events_model.read_events(serve.page_dir)
     answers = [e for e in events if e["kind"] == "action" and e["widget"] == "tq-set"]
     withdrawn = {e["undoes"] for e in events if e["kind"] == "undo"}
-    assert [e["action"] for e in answers if e["id"] not in withdrawn] == ["answer"]
+    assert [e["verb"] for e in answers if e["id"] not in withdrawn] == ["answer"]
 
 
 def test_closing_a_thread_withdraws_the_obligation_in_it(browser, serve):
@@ -725,7 +723,7 @@ def test_closing_a_thread_withdraws_the_obligation_in_it(browser, serve):
     expect_obligations_answered(page, "0/1")
 
     append_carried_log_record(
-        serve.page_dir, {"kind": "resolve", "author": "agent", "parent": "c-which"}
+        serve.page_dir, {"kind": "resolve", "author": "agent", "thread": "c-which"}
     )
     told(page)
     expect_on_me(page, 0)

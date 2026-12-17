@@ -53,8 +53,6 @@ export interface MenuControllerOptions {
   getStatus: (get?: AtomRead) => MenuStatusModel;
   observeFeedback: ObserveFeedbackFn;
   unseenErrors: (get?: AtomRead) => boolean;
-  ownViews: readonly PanelRoute[];
-  opensOverMenu: (route: PanelRoute) => boolean;
   open: (route: PanelRoute) => unknown;
   putAwayThen: (run: () => unknown) => void;
   openRow: (key: string) => unknown;
@@ -64,7 +62,7 @@ export interface MenuControllerOptions {
   replaceErrorsRoute: (id: number | null) => void;
 }
 
-// Each row of Versions is named by the version it is (`rowKey`), so the row the user
+// Each row of Versions is named by the revision it is (`rowKey`), so the row the user
 // stood on comes back as they left it (records/history.js), whichever versions the list
 // has gained since.
 const versionKey = (entry: VersionRowEntry): string =>
@@ -76,8 +74,6 @@ export function createMenuController({
   getStatus,
   observeFeedback,
   unseenErrors,
-  ownViews,
-  opensOverMenu,
   open,
   putAwayThen,
   openRow,
@@ -95,7 +91,7 @@ export function createMenuController({
   // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
   // which the menu drops its copy shortcuts (`copyRefused`).
 
-  // A row the menu or a group lists: neither held elsewhere nor a stance's way out, at
+  // A row the menu or a group lists: neither held elsewhere nor a mode's way out, at
   // the row's end.
   const listed = (entry: PageControlEntry, get: AtomRead = readAtom): boolean =>
     !entry.exit &&
@@ -116,7 +112,6 @@ export function createMenuController({
         disabled: entry.disabled,
         title: entry.title || entry.value || null,
       };
-    const route = ownViews.find((candidate) => candidate.view === entry.key) ?? null;
     const steps =
       entry.shortcut.length || !entry.command
         ? entry.shortcut
@@ -131,7 +126,7 @@ export function createMenuController({
       command: entry.command,
       urgent: Boolean(entry.urgent),
       disabled: entry.disabled,
-      opens: Boolean(route && opensOverMenu(route)),
+      opens: entry.key === "versions",
     };
   }
 
@@ -161,16 +156,10 @@ export function createMenuController({
     all: readonly PageControlEntry[],
     get: AtomRead,
   ): MenuRowItem[] {
-    // The panel's own views lead, in the order the user reaches for them; the rest of
-    // the page's rows follow in their rank's order.
-    const lead: readonly string[] = ownViews.map((route) => route.view);
+    // Versions leads the page's rows, followed by the rest in rank order.
     const page = all
       .filter((entry) => entry.group === "page" && listed(entry, get))
-      .sort(
-        (a, b) =>
-          (lead.includes(a.key) ? lead.indexOf(a.key) : lead.length) -
-          (lead.includes(b.key) ? lead.indexOf(b.key) : lead.length),
-      );
+      .sort((a, b) => (a.key === "versions" ? 0 : 1) - (b.key === "versions" ? 0 : 1));
     const keyboard = all.find((entry) => entry.key === "keyboard");
     const fold = all.find((entry) => entry.key === `command:${FOLD}`);
     const groups = GROUPS.filter((group) =>
@@ -294,11 +283,11 @@ export function createMenuController({
     const { summaryParts, adds, addsParts } = getStatus(get);
     const offered = offeredMenuRows(all, get);
     // The menu grows upward from the row, so a row news adds or takes away, such as the
-    // newer version a revision offers, would carry every row above it up or down under
-    // the reader. So while one opening of the menu stands, its rows keep the seats they
-    // first took (`menuSeats`): a row news takes off offer stands disabled, and one news
-    // offers joins at the next opening. Its head holds its own lines while it is drawn
-    // (`MenuStatus`, panel/menu-view.ts).
+    // newer revision an activation offers, would carry every row above it up or down
+    // under the reader. So while one opening of the menu stands, its rows keep the
+    // seats they first took (`menuSeats`): a row news takes off offer stands disabled,
+    // and one news offers joins at the next opening. Its head holds its own lines while
+    // it is drawn (`MenuStatus`, panel/menu-view.ts).
     const now = new Map(offered.map((row) => [row.key, row]));
     const seats = seated ?? offered;
     return {
@@ -325,7 +314,7 @@ export function createMenuController({
     };
   }
 
-  // A version the user chose, by its row, its number or the menu's search, shows once
+  // A revision the user chose, by its row, its number or the menu's search, shows once
   // the panel is put away.
   const showVersion = (entry: VersionActivation) =>
     putAwayThen(() => versionPicker.activate(entry));
@@ -342,9 +331,7 @@ export function createMenuController({
         return;
       }
       case "PressedControl": {
-        const route =
-          ownViews.find((candidate) => candidate.view === event.key) ?? null;
-        if (route) open(route);
+        if (event.key === "versions") open({ view: "versions" });
         else {
           const entry = pageControls().find((candidate) => candidate.key === event.key);
           if (entry)
@@ -384,7 +371,7 @@ export function createMenuController({
 
   // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
   // it offers to compare with (features/version-picker.js, `selection.offered`), else at the
-  // version shown.
+  // revision shown.
   function versionsProps(get: AtomRead = readAtom): VersionsListProps {
     const { rows, picker, selection, latest } = get(versionsAtom);
     return {
@@ -410,8 +397,8 @@ export function createMenuController({
     };
   }
 
-  // A version's row and its digit show it pinned; `l` opens the live latest version from
-  // an older one, as Open latest does; Compare and `v` compare with it. Each puts
+  // A version's row and its digit show it pinned; `l` opens the live latest revision
+  // from an older one, as Open latest does; Compare and `v` compare with it. Each puts
   // Versions away first.
   function heardVersions(event: VersionsListEvents) {
     if (event._tag === "RequestedShow") showVersion(event);

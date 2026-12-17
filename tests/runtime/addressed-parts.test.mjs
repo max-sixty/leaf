@@ -253,7 +253,7 @@ test("a part a visual is too large to list is found by its id, and only it is li
   document.querySelector("main").append(element);
 
   assert.deepEqual(visualParts(element), [], "the plot lists no point nobody named");
-  const found = resolveAnchor({ section: "plot", visual: "point:b" });
+  const found = resolveAnchor({ element: "plot", part: "point:b" });
   assert.equal(targetElement(found), marks.get("point:b")?.element);
   assert.deepEqual(state.asked, ["point:b"], "the plot is asked, not searched");
   assert.deepEqual(
@@ -263,11 +263,11 @@ test("a part a visual is too large to list is found by its id, and only it is li
   assert.equal(visualPartLabel(element, "point:b"), "point b");
   // A point the plot doesn't draw stands on the whole plot, which may draw it once it
   // can, and is named by the plot's label reader.
-  const absent = resolveAnchor({ section: "plot", visual: "point:z" });
+  const absent = resolveAnchor({ element: "plot", part: "point:z" });
   assert.equal(targetElement(absent), element);
   assert.equal(absent?.status, "fallback");
   assert.equal(visualPartLabel(element, "point:z"), "point z, no longer drawn");
-  assert.equal(resolveAnchor({ section: "plot", visual: "frame:b" }), null);
+  assert.equal(resolveAnchor({ element: "plot", part: "frame:b" }), null);
 });
 
 test("a node of a visual stands for the part the visual names for it", () => {
@@ -277,23 +277,23 @@ test("a node of a visual stands for the part the visual names for it", () => {
 
   // A hit on the line takes the whole plot while the plot's aim stands nowhere, and
   // the point it stands on once it does, though no element of that point was hit.
-  assert.deepEqual(aimTargetAt(line)?.anchor, { section: "plot" });
+  assert.deepEqual(aimTargetAt(line)?.anchor, { element: "plot" });
   state.aimed = "point:a";
   const aimed = aimTargetAt(line);
-  assert.deepEqual(aimed?.anchor, { section: "plot", visual: "point:a" });
+  assert.deepEqual(aimed?.anchor, { element: "plot", part: "point:a" });
   assert.equal(aimed?.element, ring);
   // Focus on the plot takes the point the plot stands on, while the plot read as one
-  // element, as the target picker reads it, stays whole.
+  // element, as Select mode reads it, stays whole.
   assert.deepEqual(focusTargetAt(element)?.anchor, {
-    section: "plot",
-    visual: "point:a",
+    element: "plot",
+    part: "point:a",
   });
-  assert.deepEqual(aimTargetAt(element)?.anchor, { section: "plot" });
+  assert.deepEqual(aimTargetAt(element)?.anchor, { element: "plot" });
   state.aimed = null;
-  assert.deepEqual(focusTargetAt(element)?.anchor, { section: "plot" });
+  assert.deepEqual(focusTargetAt(element)?.anchor, { element: "plot" });
   // A part outside the declared prefixes is not taken.
   state.aimed = "frame:a";
-  assert.deepEqual(aimTargetAt(line)?.anchor, { section: "plot" });
+  assert.deepEqual(aimTargetAt(line)?.anchor, { element: "plot" });
 });
 
 test("a visual settles on its part as focus is placed there, and at no other time", () => {
@@ -323,8 +323,8 @@ test("a visual settles on its part as focus is placed there, and at no other tim
   assert.equal(document.activeElement, element);
   assert.deepEqual(state.settled, ["point:b"]);
   assert.deepEqual(focusTargetAt(element)?.anchor, {
-    section: "plot",
-    visual: "point:b",
+    element: "plot",
+    part: "point:b",
   });
 });
 
@@ -349,12 +349,12 @@ test("a visual whose lfParts reads nothing is read by the parts it marks", () =>
     ["frame:one", one, "The first frame"],
     ["frame:two", two, "The second frame"],
   ]);
-  const found = resolveAnchor({ section: "marked", visual: "frame:two" });
+  const found = resolveAnchor({ element: "marked", part: "frame:two" });
   assert.equal(targetElement(found), two);
   // A hit inside a marked node is a hit on its part.
   assert.deepEqual(aimTargetAt(one.querySelector("b"))?.anchor, {
-    section: "marked",
-    visual: "frame:one",
+    element: "marked",
+    part: "frame:one",
   });
   // A mark of the film's own that its prefixes don't admit is no part, and is what the
   // render check names.

@@ -3,7 +3,7 @@
 ## Layouts
 
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
-Layout-less `main`, or on a child inside each view of a page-level view set ("Page views"):
+Layout-less `main`, or on a child inside each view of a page-level view holder ("Page views"):
 
 | Class              | The page                                                  |
 | ------------------ | --------------------------------------------------------- |
@@ -37,7 +37,7 @@ it off the box's height.
 ## Page views
 
 When a page's views need different Layouts — such as a workspace beside a reading
-column — omit the Layout class on `main`, put one view set (such as `lf-tabs`) directly
+column — omit the Layout class on `main`, put one view holder (such as `lf-tabs`) directly
 under `main`, and put each view's Layout class on a child inside its view:
 
 ```html
@@ -60,7 +60,7 @@ under `main`, and put each view's Layout class on a child inside its view:
 Put the page's title in `<header>` (one row, pinned on desktop) directly before the view
 set, and the lede in the first view. Give each view its own heading.
 
-When every view is a reading column under a top bar, put a `flow` view set (such as
+When every view is a reading column under a top bar, put a `flow` view holder (such as
 `lf-tabs flow="page"`) inside `<main class="layout-column">` so the title, tabs, and
 prose share one left edge. Where views hold `wide` or `available` blocks, use a
 Layout-less `<main>` as above so the title row and view bar span the window above them.
@@ -157,7 +157,8 @@ and the margin") so comment markers sit on their passages instead.
 
 `<main class="layout-workspace">` fills the window so the reader works in its regions
 rather than scrolling the page; Leaf's floating panel starts folded in the bottom-right
-corner and may sit over the regions' feet. `header` and `footer` take their content's
+corner and may sit over the regions' feet, unless the page places an
+`<lf-panel-trigger>` seat (`browser/registry.json`). `header` and `footer` take their content's
 height and the single body takes the rest. Keep shared context concise enough to leave
 the working regions usable, placing region-specific explanation with its subject.
 
@@ -190,7 +191,7 @@ page's own grid of panes:
 ```
 
 To add secondary material (such as a report or open-items list) beside the regions without
-splitting window height, make the body an unframed view set (such as `lf-tabs flow="page"`)
+splitting window height, make the body an unframed view holder (such as `lf-tabs flow="page"`)
 with the regions in its first view and the secondary material in another. When the body
 is an asking widget such as a playground, make its question's `reading-role: group`
 element (such as `lf-group`; `authoring-on-me.md`, "On the page") the body.
@@ -201,7 +202,7 @@ workspace or pane `<footer>` stays pinned as long bodies scroll, stacked panes s
 remaining height, and each pane's body scrolls independently; when it flows, panes grow
 with content.
 
-For a queue of items decided one at a time, make the body a side-list view set (such as
+For a queue of items decided one at a time, make the body a side-list view holder (such as
 `lf-tabs list="side"` with an `lf-tab` per item; see their registry entries for summaries
 and grouping) and place a tally widget (such as `lf-tally`) in the header so Leaf tracks
 open obligations and remaining counts automatically. Where the user prefers taking one

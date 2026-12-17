@@ -12,7 +12,7 @@ from interact_support import (
     fetch,
     found,
     leaf,
-    publish,
+    stamp_version,
 )
 
 from leaf.log import event_log as events_model
@@ -89,7 +89,7 @@ def test_the_reply_door_refuses_a_picture_the_page_directory_has_not_got(page_di
     )
 
     (page_dir / "index.html").write_text(PAGE)
-    publish(page_dir)
+    stamp_version(page_dir)
     opened = comment(page_dir, "--text", "show me?")
     assert opened.exit_code == 0, opened.output
     posted = leaf(
@@ -123,7 +123,7 @@ def test_the_reply_door_reads_a_message_stylesheet_as_the_capture_does(
     """A picture a message names in a style attribute is one the page delivers as
     surely as one in an attribute, so the reply door reads its CSS through the
     reader the page's capture uses, and refuses a picture the page won't answer."""
-    publish(page_dir)
+    stamp_version(page_dir)
     opened = comment(
         page_dir,
         "--text",
@@ -149,7 +149,7 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
     `/media/…` destination is asked about, the predicate the markup door's attribute
     harvest already keeps, and the server answers only a digest name there, so a
     destination that isn't one renders as a picture no request will ever answer."""
-    publish(page_dir)
+    stamp_version(page_dir)
     missing = "/media/deadbeefdeadbeef.png"
     posted = leaf(
         "thread",

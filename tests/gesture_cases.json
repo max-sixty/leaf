@@ -144,7 +144,7 @@
           "text": "Yes."
         }
       ],
-      "gesture": { "kind": "resolve", "parent": "e1" },
+      "gesture": { "kind": "resolve", "thread": "e1" },
       "differs": [
         {
           "reason": "Whether an event changes what the user owes is admission's reading (`attention_reading`).",
@@ -164,7 +164,7 @@
           "responds": "e1",
           "text": "Yes."
         },
-        { "kind": "resolve", "parent": "e1" }
+        { "kind": "resolve", "thread": "e1" }
       ],
       "gesture": {
         "kind": "reply",
@@ -180,7 +180,7 @@
         "kind": "action",
         "revision": 1,
         "widget": "pick",
-        "action": "choose",
+        "verb": "choose",
         "detail": { "value": ["one"] },
         "answered": true
       },
@@ -212,7 +212,7 @@
         "kind": "action",
         "revision": 1,
         "widget": "pick",
-        "action": "choose",
+        "verb": "choose",
         "detail": { "value": ["one"] },
         "answered": true
       },
@@ -239,7 +239,7 @@
         {
           "kind": "action",
           "widget": "pick",
-          "action": "choose",
+          "verb": "choose",
           "detail": { "value": ["one"] },
           "answered": true
         }
@@ -269,7 +269,7 @@
         "kind": "action",
         "revision": 1,
         "widget": "way",
-        "action": "choose",
+        "verb": "choose",
         "detail": { "value": ["east"] },
         "answered": true
       },

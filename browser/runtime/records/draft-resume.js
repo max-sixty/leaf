@@ -53,7 +53,7 @@ import { Atom, Equal } from "/vendor/effect-ui.js";
 const onPage = (words        ) =>
   [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
 
-// Words nothing on the active document holds a box for, as when a version removes the
+// Words nothing on the active document holds a box for, as when a revision removes the
 // content an edit was for, join the page's own draft after the words it already holds,
 // and Resume writing moves with them (`moveDraft`): one copy, sent or put away like
 // any page comment. Whatever took the box away, the words now stand where a comment
@@ -212,7 +212,7 @@ export function createWritingResume({
     const field = editor?.input;
     // Whether the box takes words now, as its subscription says (`closed`), not its
     // painted `readOnly`, which still reads shut until the next paint after the same
-    // task ends a stance, as `g i` ends Go-to's.
+    // task ends a mode, as `g i` ends Go-to's.
     if (
       field?.isConnected &&
       field.checkVisibility() &&
@@ -239,7 +239,7 @@ export function createWritingResume({
       return resume();
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
-    // panel, is no fault of the version shown.
+    // panel, is no fault of the revision shown.
     getService(Errors).raiseError(
       `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
     );

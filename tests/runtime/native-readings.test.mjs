@@ -16,7 +16,11 @@ import {
   keyCaretsLayer,
 } from "/runtime/dom/focus-targets.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { KEY_SCOPE, keyLocation } from "/runtime/dom/keyboard/key-location.js";
+import {
+  KEY_SCOPE,
+  declareContainerScope,
+  keyLocation,
+} from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 
@@ -274,4 +278,82 @@ test("a field's moves wake only that field's readings, and cost nothing while no
   } finally {
     stop();
   }
+});
+
+test("a focused selected tab includes its panel's single scope after its tablist, only in the same native layer", async (t) => {
+  const stopHearing = hearLayers(document);
+  const scopeAtom = Atom.make("question:widget:q1");
+  declareContainerScope((get, el) => (el === panel ? get(scopeAtom) : null));
+  const tablist = document.createElement("div");
+  tablist.setAttribute("role", "tablist");
+  tablist.setAttribute(KEY_SCOPE, "strip");
+  const tab = document.createElement("button");
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-selected", "false");
+  const label = document.createElement("span");
+  label.tabIndex = 0;
+  label.textContent = "One";
+  tab.append(label);
+  tablist.append(tab);
+  const panel = document.createElement("div");
+  // happy-dom lacks `ariaControlsElements` reflection, so bind the element reference directly.
+  tab.ariaControlsElements = [panel];
+  const modal = document.createElement("dialog");
+  document.body.append(tablist, panel, modal);
+  const stop = registry.subscribe(keyLocation, () => {});
+  t.after(() => {
+    stop();
+    declareContainerScope(() => null);
+    stopHearing();
+    if (modal.open) modal.close();
+    [tablist, panel, modal].forEach((el) => el.remove());
+  });
+
+  const aroundScopes = () =>
+    registry
+      .get(keyLocation)
+      .around.flatMap((entry) => ("scope" in entry ? [entry.scope] : []));
+
+  tab.focus();
+  assert.equal(aroundScopes().includes("question:widget:q1"), false);
+
+  tab.setAttribute("aria-selected", "true");
+  await Promise.resolve();
+  assert.deepEqual(aroundScopes().slice(0, 2), ["strip", "question:widget:q1"]);
+
+  // Dropping to no single question reactively clears the scope without moving focus.
+  registry.set(scopeAtom, null);
+  assert.equal(aroundScopes().includes("question:widget:q1"), false);
+  registry.set(scopeAtom, "question:widget:q1");
+  assert.equal(aroundScopes().includes("question:widget:q1"), true);
+
+  // Focusing a descendant observes both `aria-selected` and `aria-controls` on the tab.
+  tab.setAttribute("aria-selected", "false");
+  label.focus();
+  await Promise.resolve();
+  assert.equal(aroundScopes().includes("question:widget:q1"), false);
+  tab.setAttribute("aria-selected", "true");
+  await Promise.resolve();
+  assert.equal(aroundScopes().includes("question:widget:q1"), true);
+  tab.ariaControlsElements = [];
+  tab.setAttribute("aria-controls", "");
+  await Promise.resolve();
+  assert.equal(aroundScopes().includes("question:widget:q1"), false);
+  tab.ariaControlsElements = [panel];
+  tab.setAttribute("aria-controls", "panel");
+  await Promise.resolve();
+  assert.equal(aroundScopes().includes("question:widget:q1"), true);
+
+  // A tab in a modal does not activate a panel outside it; moving both in restores it.
+  modal.append(tablist);
+  modal.showModal();
+  tab.focus();
+  await Promise.resolve();
+  assert.equal(aroundScopes().includes("question:widget:q1"), false);
+  modal.close();
+  modal.append(panel);
+  modal.showModal();
+  tab.focus();
+  await Promise.resolve();
+  assert.equal(aroundScopes().includes("question:widget:q1"), true);
 });

@@ -61,7 +61,7 @@ function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}
     return {
       id: threadId,
       resolved,
-      attention: nextActor === undefined ? null : { next_actor: nextActor },
+      leading: nextActor === undefined ? null : { next_actor: nextActor },
     };
   });
   const onMePlaces = new Map();
@@ -275,33 +275,33 @@ test("On Me counts come from grouped queue rows while ordinary open threads coun
           {
             id: "t-ask",
             resolved: null,
-            attention: { id: "message:e-ask", next_actor: "user" },
+            leading: { id: "message:e-ask", next_actor: "user" },
           },
           {
             id: "t-join",
             resolved: null,
-            attention: { id: "message:e-join", next_actor: "user" },
+            leading: { id: "message:e-join", next_actor: "user" },
           },
           {
             id: "t-two",
             resolved: null,
-            attention: { id: "widget:tw-1", next_actor: "user" },
+            leading: { id: "widget:tw-1", next_actor: "user" },
           },
           {
             id: "t-inline",
             resolved: null,
-            attention: { id: "widget:inline-w", next_actor: "user" },
+            leading: { id: "widget:inline-w", next_actor: "user" },
           },
           {
             id: "t-mixed-ask",
             resolved: null,
-            attention: { id: "message:e-mixed", next_actor: "user" },
+            leading: { id: "message:e-mixed", next_actor: "user" },
           },
-          { id: "t-mixed-fyi", resolved: null, attention: null },
+          { id: "t-mixed-fyi", resolved: null, leading: null },
           {
             id: "t-agent",
             resolved: null,
-            attention: { id: "message:e-agent", next_actor: "agent" },
+            leading: { id: "message:e-agent", next_actor: "agent" },
           },
         ],
         places: new Map([

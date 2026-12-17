@@ -21,8 +21,8 @@ from interact_support import (
     Prose,
     append_carried_log_record,
     append_command,
-    publish,
     shipped_core_registry,
+    stamp_version,
     yaml_document,
 )
 
@@ -231,7 +231,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     """Measure real built delivery envelopes for three common turns, including
     a thread with superseded progress messages and a summary so digest pruning
     shows directly in the budget ledger."""
-    publish(page)
+    stamp_version(page)
     # Admitted, so the comment records the element its anchor names (`about`).
     comment = append_command(
         page,
@@ -240,7 +240,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
             "text": "Should we gate the rollout behind a flag first?",
         },
     )
@@ -334,7 +334,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
             "id": "res00001",
             "kind": "resolve",
             "author": "user",
-            "parent": comment["id"],
+            "thread": comment["id"],
         },
     )
     resolve_budget = _measure_envelope(page, [resolved], "1111111100000004")
@@ -347,7 +347,7 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
             "author": "user",
             "revision": 1,
             "widget": "plan-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },

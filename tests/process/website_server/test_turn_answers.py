@@ -18,14 +18,14 @@ from interact_support import (
     inlined,
     owed_answers,
     page_state,
-    publish,
     running_http_server,
+    stamp_version,
 )
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents import codex as codex_model
 from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
-from leaf.agents.delivery import current_responses, read_delivery
+from leaf.agents.delivery import current_answers, read_delivery
 from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model
 from leaf.log.event_log import read_events
@@ -106,7 +106,7 @@ def _page_pick(page_dir: Path) -> dict:
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     return append_command(
         page_dir,
         {
@@ -114,7 +114,7 @@ def _page_pick(page_dir: Path) -> dict:
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },
@@ -122,7 +122,7 @@ def _page_pick(page_dir: Path) -> dict:
 
 
 def _message(page_dir: Path) -> dict:
-    publish(page_dir)
+    stamp_version(page_dir)
     return append_event(
         page_dir,
         {
@@ -280,7 +280,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     thread.
     """
     move = owed_move(page_dir)
-    assert current_responses(page_dir, read_events(page_dir))[move["id"]]["kind"] == (
+    assert current_answers(page_dir, read_events(page_dir))[move["id"]]["kind"] == (
         answer
     )
     prepared = website_server.prepare_codex_delivery(
@@ -375,7 +375,7 @@ def test_a_harness_failure_answer_reaches_a_gesture_on_its_thread(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["east"]},
             "answered": True,
         },
@@ -437,7 +437,7 @@ def test_an_unanswered_widget_gesture_gets_its_failure_answer_on_its_thread(
             "author": "user",
             "revision": 1,
             "widget": "region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["east"]},
             "answered": True,
         },

@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE, executable_revision, live_url
 from render_cases_navigation import (
     _publish,
-    composer_quote,
+    anchored_comment_box_quote,
     data_projection_page,
     source_revision,
     value_digest,
@@ -48,7 +48,7 @@ from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -87,9 +87,12 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     expect(api).to_have_attribute("data-lf-source", "deployments")
     expect(api).to_have_attribute("data-lf-value", value_digest("Ready"))
     api.click(click_count=3)
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Which readiness check is this?")
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Which readiness check is this?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
 
@@ -97,7 +100,7 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     )
     assert comment["anchor"] == {
-        "section": "deployments",
+        "element": "deployments",
         "datum": "api",
         "quote": "Ready",
         "prefix": "",
@@ -229,8 +232,11 @@ export default defineWidget('lf-feed', Feed);
     )
     page = open_page(browser, url)
     page.locator('[data-lf-datum="a-1"]').click(click_count=3)
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Check this deployment.")
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Check this deployment.",
+    )
     with sending(page, "the keyed record comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     comment = next(
@@ -243,7 +249,7 @@ export default defineWidget('lf-feed', Feed);
 
     page.locator('[data-lf-datum="a-1"]').click(modifiers=["Alt"])
     page.keyboard.press("Tab")
-    reaction = page.locator('.lf-fab-bar .lf-react[data-lf-emoji="👍"]')
+    reaction = page.locator('.lf-anchored-comment-box .lf-react[data-lf-emoji="👍"]')
     expect(reaction).to_be_visible()
     with sending(page, "the record reaction"):
         reaction.click()
@@ -255,7 +261,7 @@ export default defineWidget('lf-feed', Feed);
     assert "quote" not in marked["anchor"]
 
     page.locator('[data-lf-datum="a-1"]').click(click_count=3)
-    draft = page.locator(".lf-fab-input")
+    draft = page.locator(".lf-response-control")
     write(draft, "Keep this draft with the row.")
     expect(draft).to_be_focused()
 
@@ -532,15 +538,18 @@ export default defineWidget('lf-derived', Derived);
     )
 
     page.locator('[data-lf-datum="api"]').click(click_count=3)
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Which readiness check is this?")
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Which readiness check is this?",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     comment = next(
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     )
     assert comment["anchor"] == {
-        "section": "deployments",
+        "element": "deployments",
         "datum": "api",
         "quote": "Ready",
         "prefix": "",
@@ -679,16 +688,23 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     )
     assert bounds is not None
     select(page, (bounds["left"] + 1, bounds["y"]), (bounds["right"] - 1, bounds["y"]))
-    expect(page.locator("#lf-composer-quote")).to_have_text("“Original instructions.”")
-    expect(page.locator(".lf-fab-input")).not_to_be_focused()
-    assert composer_quote(page)["text"].strip("“”") == "Original instructions."
-    write(page.locator(".lf-composer leaf-text"), "Keep this exact source.")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        "“Original instructions.”"
+    )
+    expect(page.locator(".lf-response-control")).not_to_be_focused()
+    assert (
+        anchored_comment_box_quote(page)["text"].strip("“”") == "Original instructions."
+    )
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Keep this exact source.",
+    )
     page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     comment = next(
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     )
-    assert comment["anchor"]["section"] == "skill-source"
+    assert comment["anchor"]["element"] == "skill-source"
     assert comment["anchor"]["datum"] == "document"
 
     page_data_model.cmd_data_set(serve.page_dir, "leaf-skill", "Changed again.\n")
@@ -863,7 +879,7 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     # Its row in Threads says how long ago it was resolved.
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "user", "parent": "earlier", "ts": hour_ago},
+        {"kind": "resolve", "author": "user", "thread": "earlier", "ts": hour_ago},
     )
     page = open_page(browser, url)
     timestamp = thread_row(page, "earlier").locator("time")
@@ -1644,14 +1660,14 @@ def test_a_comment_on_a_whole_row_drawn_twice_is_saved_detached(request, serve, 
     than moving to the other copy once one goes."""
     page = open_revealing(request.getfixturevalue(engine), serve)
     page.get_by_text("First copy").click(modifiers=["Alt"])
-    field = page.locator(".lf-fab-input")
+    field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
     with sending(page, "the comment on a row drawn twice"):
         write(field, "Which copy is this?")
         page.keyboard.press("ControlOrMeta+Enter")
     comment = events_model.read_events(serve.page_dir)[-1]
     assert comment["anchor"] == {
-        "section": "revealing",
+        "element": "revealing",
         "datum": "dup",
         "quote": "First copy",
         "detached": True,

@@ -1,19 +1,19 @@
 /* Canonical browser reading of where work stands, in words.
 
    Python says where every obligation record and every update's delivery (its
-   workflow) stands, in one vocabulary (`standing.py`): whose move it is (`next_actor`),
+   workflow) stands, in one vocabulary (`standing.py`): whose turn it is (`next_actor`),
    `state` (waiting, running, stalled, later, on_hold, ended), the `reason` a state leaves out, and on an
    update whether a turn has taken it in (`taken_in`). It names the record that speaks for
-   each thread (`attention`), the workflow each update's record stands by (`workflow`),
+   each thread (`leading`), the workflow each update's record stands by (`workflow`),
    which thread each workflow stands in (`thread`) and the workflows strongest first
    (`served_workflows`). The application publisher adds the unresolved local send after
-   the served ones (`local`); only a thread the user opened takes its attention from
-   it. Every message, compact thread row and margin entry reads these values; none
+   the served ones (`local`); only a thread the user opened takes its leading record
+   from it. Every message, compact thread row and margin entry reads these values; none
    decides again whose turn a thread is, whether work moves, or which workflow is
    stronger. `strongestWorkflow` only places this tab's own sends against the served
    order. A workflow's word is `workflowWord`, its last step's line `workflowStep`, and
    its face on a control `progressFace`, on every surface; a thread's word is
-   `threadWord`'s (Resolved once settled, else `threadAttention`'s), which Threads states
+   `threadWord`'s (Resolved once settled, else `threadLeading`'s), which Threads states
    as its status and the margin and Page Map as its line (`features/margin-model.js`,
    `threadMarks`). Each word is said by the agent or by
    Leaf (base/voice.js), and each word function takes `agent`, what the page calls its agent
@@ -187,10 +187,10 @@ export const todoWord = (todo: {
         );
 
 // Whose turn a thread is while it isn't resolved: the user's where the record that
-// speaks for it (`attention`) waits on them, else the agent's, with the record, whose
-// `state` says how the work stands. `threadAttention` gives it its words.
+// speaks for it (`leading`) waits on them, else the agent's, with the record, whose
+// `state` says how the work stands. `threadLeading` gives it its words.
 export function threadTurn(thread: ThreadRecord) {
-  const record = thread.resolved ? null : thread.attention;
+  const record = thread.resolved ? null : thread.leading;
   if (!record) return null;
   const turn = record.next_actor === "user" ? ("user" as const) : ("agent" as const);
   return { turn, record };
@@ -198,7 +198,7 @@ export function threadTurn(thread: ThreadRecord) {
 
 // Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
 // its `word`. `workflow` is the one an update's record stands by.
-export function threadAttention(thread: ThreadRecord, agent: string) {
+export function threadLeading(thread: ThreadRecord, agent: string) {
   const reading = threadTurn(thread);
   if (!reading) return null;
   const { turn, record } = reading;
@@ -237,13 +237,13 @@ export function threadAttention(thread: ThreadRecord, agent: string) {
 }
 
 // The thread's own word, said by whoever says it: Resolved once settled, else its
-// attention word (`threadAttention`), or null.
+// leading word (`threadLeading`), or null.
 export const threadWord = (thread: ThreadRecord, agent: string) =>
-  thread.resolved ? RESOLVED : (threadAttention(thread, agent)?.word ?? null);
+  thread.resolved ? RESOLVED : (threadLeading(thread, agent)?.word ?? null);
 
 // The thread's word as a line says it, with the age an On it carries (`datedWords`).
 export function threadWords(thread: ThreadRecord, agent: string): Words | null {
   if (thread.resolved) return RESOLVED;
-  const attention = threadAttention(thread, agent);
-  return attention ? datedWords(attention.word, attention.since) : null;
+  const leading = threadLeading(thread, agent);
+  return leading ? datedWords(leading.word, leading.since) : null;
 }

@@ -199,7 +199,7 @@ const DatumThreads = UiAtom.family(
       const threads = {};
       for (const { anchor, key, resolved } of readThreads(get).threads) {
         if (
-          anchor?.section === id &&
+          anchor?.element === id &&
           anchor.datum &&
           !resolved &&
           !Object.hasOwn(threads, anchor.datum)

@@ -3,24 +3,23 @@
  *
  * 1. View state (annotations hidden, pinned version, panel folded) persists across
  *    transitions and does not register here.
- * 2. Page modes (persistent: Draw, Design, Comparison mode, which the user sees as
- *    Changes and this module knows as `comparison`; one-shot: Target picker, Page
- *    search, Area capture) share one active slot: entering a mode exits any incompatible active mode
- *    first and asks open views and floating bars to yield (`onPageModeEnter`), keeping
- *    every draft and stroke intact. Targeting modes (`target-picker`, `region-capture`)
+ * 2. Page modes (persistent: Draw, Design, Changes; one-shot: Select mode, Page
+ *    search, Capture area) share one active slot: entering a mode exits any incompatible active mode
+ *    first and asks open views and floating comment boxes to yield (`onPageModeEnter`), keeping
+ *    every draft and stroke intact. Targeting modes (`select-mode`, `capture-area`)
  *    may nest inside Design mode (`nestIn`) so they keep Design mode's target set and
  *    design intent. Page search sets `keepsView` so searching from an open panel thread
  *    or margin card keeps that view and its reply editor intact.
  * 3. Reading and writing surfaces (panel views, Comment field, Resume writing, First
  *    unread) call `leavePageModes()`, which exits active page modes and stands down
- *    floating bars and their reaction strip (`onPageModesLeave`), keeping drafts and
+ *    floating comment boxes and their reaction strip (`onPageModesLeave`), keeping drafts and
  *    ink intact.
  * 4. Interrupts (Command reference, Page Map, Preview, Reactions, Response options,
  *    and the leaf's launcher menu) stack above whatever is open and restore it on Escape.
  *
  * This module keeps its own active slot rather than running each mode's way out (its
- * `stance`'s `exit`, dom/keyboard/key-reading.ts): silent mode replacement passes `{ spoken: false }` so
- * announcements do not collide, target picker's user-facing exit steps back from search
+ * `mode`'s `exit`, dom/keyboard/key-reading.ts): silent mode replacement passes `{ spoken: false }` so
+ * announcements do not collide, Select mode's user-facing exit steps back from search
  * to hints with focus restoration rather than closing the picker outright, and area
  * capture claims exclusivity before its lazy-loaded selector mounts a keyboard scope.
  */
@@ -30,9 +29,9 @@ export type PageModeOptions = {
   /** True when the mode borrows the panel's row over an open panel view or margin card
    * (page search) instead of closing the view. */
   keepsView?: boolean;
-  /** Draws the mode's own stance once the modes it replaces have exited and before
-   * open surfaces yield, so neither an exiting mode nor a yielding view paints over a
-   * stance drawn for the other. */
+  /** Draws the mode's chip in the panel's row once the modes it replaces have exited
+   * and before open surfaces yield, so neither an exiting mode nor a yielding view paints
+   * over a chip drawn for the other. */
   stand?: () => void;
 };
 
@@ -46,7 +45,7 @@ const modeYields = new Set<(options: PageModeOptions) => void>();
 const leaveYields = new Set<() => void>();
 
 /** Register a surface that yields when a page mode starts (closing an open panel view,
- * margin thread card, or floating bar). */
+ * margin thread card, or floating comment box). */
 export function onPageModeEnter(fn: (options: PageModeOptions) => void): () => void {
   modeYields.add(fn);
   return () => {
@@ -55,7 +54,7 @@ export function onPageModeEnter(fn: (options: PageModeOptions) => void): () => v
 }
 
 /** Register a surface that yields when leaving page modes for a reading or writing
- * surface (standing down a floating bar and its reaction strip so it cannot steal
+ * surface (standing down a floating comment box and its reaction strip so it cannot steal
  * Escape). */
 export function onPageModesLeave(fn: () => void): () => void {
   leaveYields.add(fn);
@@ -103,7 +102,7 @@ export function leavePageMode(id: string): void {
   }
 }
 
-/** Exit any active page modes and stand down floating bars when entering a reading or
+/** Exit any active page modes and stand down floating comment boxes when entering a reading or
  * writing surface (a panel view, Comment field, Resume writing, or First unread),
  * keeping every draft and stroke intact. */
 export function leavePageModes(): void {

@@ -10,7 +10,7 @@ import {
 import { annotationItems, entryControls } from "./margin-model.js";
 import { wordsText } from "../base/voice.js";
 import { inlineText } from "../lib/inline.js";
-import type { AnnotationItem, MarginEntry, Offer } from "./margin-model.js";
+import type { AnnotationItem, MarginRow, Offer } from "./margin-model.js";
 import type { Words } from "../base/voice.js";
 import type { KindFace, OwnedEntry } from "../base/contribution-model.js";
 import type { Workflow } from "../../types/domain.js";
@@ -28,7 +28,7 @@ type ActionBase = {
 };
 type ItemAction<O extends Offer> = ActionBase & {
   kind: "item";
-  entry: MarginEntry<O>;
+  entry: MarginRow<O>;
   item: Item;
   visibleWords: Words;
   glyph?: never;
@@ -37,7 +37,7 @@ type ItemAction<O extends Offer> = ActionBase & {
 type ControlAction<O extends Offer> = ActionBase & {
   kind: "control";
   id: string;
-  entry: MarginEntry<O>;
+  entry: MarginRow<O>;
   offered: O;
   record: EntryRecord;
   glyph: string | null;
@@ -74,7 +74,7 @@ const mapActionLabel = (item: Item, visibleLabel: string, entryTitle: string) =>
 /** @param saidOf An item's words as the map opens, where the inventory's copy would
  *   be stale, as a draft's is. */
 export function marginMapGroups<O extends Offer>(
-  entries: readonly MarginEntry<O>[],
+  entries: readonly MarginRow<O>[],
   faceFor: (item: Item) => KindFace,
   searchTextByKey: ReadonlyMap<string, string>,
   saidOf: (item: Item) => string | null = () => null,

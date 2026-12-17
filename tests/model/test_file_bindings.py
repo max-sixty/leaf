@@ -19,10 +19,10 @@ from interact_support import (
     check_findings,
     fetch,
     lock_contention,
-    publish,
     read_page_data,
     refused_on,
     running_http_server,
+    stamp_version,
 )
 
 from leaf.base.locations import PATH_LOCKS, path_lock_key
@@ -508,7 +508,7 @@ def test_a_bound_file_is_the_page_s_source_under_its_binding(
             'preview="markdown"></lf-text-document>\n</main>',
         )
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     read = read_page_data(page_dir)["sources"]["readme"]
     saved = read_file(page_dir, "readme")
     assert saved is not None
@@ -538,7 +538,7 @@ def test_a_bound_file_is_the_page_s_source_under_its_binding(
             "revision": 1,
             "text": "Say what the notes are for.",
             "anchor": {
-                "section": "readme-preview",
+                "element": "readme-preview",
                 "datum": "source",
                 "source": "readme",
                 "source_revision": source_revision,

@@ -112,7 +112,9 @@ type LedgerEntry = {
    * or the user's rewrite of one of theirs. */
   thread: LocalMessage | LocalEdit | null;
   undoTarget: string | null;
-  namedParent?: string;
+  /** The pending id the gesture first named its thread through, kept once the log
+   * renames it (`nameEvents`). */
+  pendingName?: string;
   state: GestureState;
   admitted: Event | null;
   /** Whether the server had to launch the page's agent before it could take the
@@ -239,7 +241,7 @@ const admittedEntry = (
   e: wire.event,
   restated: wire.restated,
   rank: wire.rank,
-  stands: wire.stands,
+  inForce: wire.in_force,
   scope: wire.scope,
   spec: wire.spec,
   unit: wire.coordinate[1],
@@ -335,9 +337,9 @@ const widgetObligation = (
   const { value, present } = obligationValue(widget, verb, item.answered);
   const pendingValue =
     (widget.entries as { e: Event }[]).some(
-      ({ e }) => e.action === verb && !Number.isInteger(e.seq),
+      ({ e }) => e.verb === verb && !Number.isInteger(e.seq),
     ) ||
-    withdrawals.some(({ e }) => e.action === verb || e.id === item.answer?.event?.id);
+    withdrawals.some(({ e }) => e.verb === verb || e.id === item.answer?.event?.id);
   const answer = present
     ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
     : null;
@@ -707,10 +709,10 @@ function widgetReading(
             !descriptor.quoted,
           unavailable: parts.hostAvailable ? null : "no agent or server is available",
           inForce: desired
-            .filter(({ e }) => e.action === verb)
+            .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
           undo: parts.hostAvailable
-            ? [...localUndo, ...durableUndo].filter((event) => event.action === verb)
+            ? [...localUndo, ...durableUndo].filter((event) => event.verb === verb)
             : [],
         },
       ]),
@@ -849,16 +851,16 @@ export function createSemanticApplication({
     const ready = phase === "ready";
     // The ledger's thread gestures, in the order the user made them.
     const gestures = local.flatMap(
-      ({ event, thread, namedParent, localId, timestamp }): ThreadGesture[] =>
+      ({ event, thread, pendingName, localId, timestamp }): ThreadGesture[] =>
         thread
           ? [thread]
-          : event.kind === "resolve" || event.kind === "unresolve"
+          : event.kind === "resolve" || event.kind === "reopen"
             ? [
                 {
                   ...event,
                   id: localId,
                   ts: timestamp,
-                  ...(namedParent ? { localParent: namedParent } : {}),
+                  ...(pendingName ? { localName: pendingName } : {}),
                 },
               ]
             : event.kind === "undo"
@@ -888,11 +890,11 @@ export function createSemanticApplication({
     // comment opens the thread its own id names, and a reply joins the thread holding
     // its parent, or, where no thread holds it, the thread its parent names: a comment
     // of this tab's that the log refused, whose pending id named its thread. A rewrite
-    // stands in its message's thread, a settlement in the thread it settles, and an
+    // stands in its message's thread, a resolution in the thread it settles, and an
     // action in the thread whose markup froze its widget; a page widget's action stands
     // in none.
     const named = threadNames(folded);
-    const threadOfEntry = ({ event, thread: drawn, namedParent }: LedgerEntry) => {
+    const threadOfEntry = ({ event, thread: drawn, pendingName }: LedgerEntry) => {
       const drawnIn = drawn && named.get(drawn.id)?.id;
       if (drawnIn) return drawnIn;
       switch (event.kind) {
@@ -903,10 +905,10 @@ export function createSemanticApplication({
         case "edit":
           return named.get(event.message)?.id ?? null;
         case "resolve":
-        case "unresolve":
+        case "reopen":
           return (
-            named.get(event.parent)?.id ??
-            (namedParent ? named.get(namedParent)?.id : null) ??
+            named.get(event.thread)?.id ??
+            (pendingName ? named.get(pendingName)?.id : null) ??
             null
           );
         case "action": {
@@ -967,7 +969,7 @@ export function createSemanticApplication({
         delivery_session: null,
         delivery_turn: null,
         handed_seq: null,
-        response: null,
+        failure: null,
         started_by: [],
         launching: entry.launching,
         subject: { kind: "thread", id: thread },
@@ -979,7 +981,7 @@ export function createSemanticApplication({
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);
     const workflows = sends.workflows;
-    // Thread attention is the server's reading, except that a thread this tab opened
+    // The record leading a thread is the server's reading, except that a thread this tab opened
     // before the server has read it stands by the record its newest send in flight
     // publishes.
     const sendingIn = new Map(
@@ -991,10 +993,10 @@ export function createSemanticApplication({
     );
     const obligated = folded.map((thread): Thread => {
       const served =
-        thread.attention === null ? undefined : servedItems.get(thread.attention);
+        thread.leading === null ? undefined : servedItems.get(thread.leading);
       const sent = sendingIn.get(thread.id);
-      return sent && thread.attention !== null && thread.attention !== sent && !served
-        ? { ...thread, attention: sent }
+      return sent && thread.leading !== null && thread.leading !== sent && !served
+        ? { ...thread, leading: sent }
         : thread;
     });
     // The records this tab's sends publish join the served inventory once it is read.
@@ -1315,7 +1317,7 @@ export function createSemanticApplication({
           ? before.document.descriptors.get(event.widget)?.declaration
           : null;
       const spec =
-        event.kind === "action" && widget ? declaration?.verbs?.[event.action] : null;
+        event.kind === "action" && widget ? declaration?.verbs?.[event.verb] : null;
       const unit =
         event.kind === "action" && spec
           ? spec.unit === "widget"
@@ -1338,18 +1340,18 @@ export function createSemanticApplication({
             ? {
                 unit,
                 spec,
-                coordinate: stateCoordinate(event.widget, unit, event.action),
+                coordinate: stateCoordinate(event.widget, unit, event.verb),
                 localOrder,
                 e: {
                   ...event,
                   id: localId,
                   meaning: {
                     state:
-                      before.document.registry.$states[widget.tag]?.[event.action]
+                      before.document.registry.$states[widget.tag]?.[event.verb]
                         ?.definition,
                   },
                 },
-                value: spec.record ? foldedValue(event, spec.record) : event.action,
+                value: spec.record ? foldedValue(event, spec.record) : event.verb,
               }
             : null;
       // The action whose widget's question the gesture speaks for: the action itself,
@@ -1449,24 +1451,28 @@ export function createSemanticApplication({
     drawnLocally: (entry: Pick<LedgerEntry, "state">) => DRAWN_LOCALLY.has(entry.state),
     // Just before a send, a gesture naming one this tab sent, by its pending id, names
     // it by the id the log gave it once the log has answered, in every field that names
-    // an event (`nameAdmitted`): a reply's `parent`, the revision an edit is written over
-    // (`base`), as a second rewrite over a first still sending is, an undo's target. A
-    // renamed `parent` is kept as `namedParent`, which still finds the thread the reply
-    // was drawn in. Returns the gesture to send, or null for an undo still naming a
-    // gesture the log never took, since it would take back nothing the log knows.
+    // an event (`nameAdmitted`): a reply's `parent`, a resolution's `thread`, the
+    // revision an edit is written over (`base`), as a second rewrite over a first still
+    // sending is, an undo's target. A renamed `parent` or `thread` is kept as
+    // `pendingName`, which still finds the thread the gesture was drawn in. Returns the
+    // gesture to send, or null for an undo still naming a gesture the log never took,
+    // since it would take back nothing the log knows.
     nameEvents(sent: Command) {
       const event = nameAdmitted(sent, (pending) =>
         admittedId(pending, ...ledgerAndLog()),
       );
+      const threadName = (named: Command) => named.parent ?? named.thread;
       if (event !== sent)
-        update(sent.attempt, (item) => ({
-          ...item,
-          ...(event.parent !== item.event.parent &&
-          typeof item.event.parent === "string"
-            ? { namedParent: item.event.parent }
-            : {}),
-          event,
-        }));
+        update(sent.attempt, (item) => {
+          const was = threadName(item.event);
+          return {
+            ...item,
+            ...(threadName(event) !== was && typeof was === "string"
+              ? { pendingName: was }
+              : {}),
+            event,
+          };
+        });
       return event.kind === "undo" && namesPending(event) ? null : event;
     },
   });

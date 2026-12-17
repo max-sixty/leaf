@@ -18,7 +18,7 @@
  * container captured it, which the store serves only to that release. A session's
  * containers run the deployed image from the deploy's first request on (`LeafSession`),
  * so a tab reloads onto the deployed release at its first answer after the deploy
- * (`transport/layer-client.js`).
+ * (`transport/server-client.js`).
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -44,8 +44,8 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type {
   Event,
-  ServedEventAnswer,
-  ServedSampleAnswer,
+  ServedEventResponse,
+  ServedSampleResponse,
   ServedState,
 } from "../../browser/types/contract.js";
 import {
@@ -75,6 +75,8 @@ import {
   hex,
   pageRoute,
   releaseAssetRoute,
+  sampleCorsHeaders,
+  sampleObjectId,
   sessionCookie,
   sessionFromCookie,
   sessionReference,
@@ -458,7 +460,7 @@ export class LeafSession extends DurableObject<Env> {
     // the request, so a request Python answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
     // started, rather than showing the visitor a 500: a read, or a view report,
-    // which replaces only an older report of its session (`leaf.serving.user_views`).
+    // which replaces only an older report of its tab (`leaf.serving.user_views`).
     // Any other write may already have reached Python, so its loss reaches the
     // caller instead.
     const replay =
@@ -503,6 +505,14 @@ export class LeafSession extends DurableObject<Env> {
     if (!this.ctx.container?.running) {
       const route = pageRoute(url.pathname, manifest);
       if (route !== null) {
+        // Live samples exist only inside a running container, so a stopped one
+        // holds none and answers 404 with CORS headers instead of waking.
+        if (sampleObjectId(route.inside) !== null) {
+          return new Response("not found", {
+            status: 404,
+            headers: sampleCorsHeaders(request.headers),
+          });
+        }
         // Optional viewport observations are useful only to a running agent.
         // Like captured previews, a dormant page acknowledges them without work.
         if (request.method === "POST" && route.inside === "api/user-view") {
@@ -692,7 +702,7 @@ function unrecordedRead(
   route: PageRoute,
   reference: string,
 ): Response {
-  const refusal: ServedEventAnswer = {
+  const refusal: ServedEventResponse = {
     ok: false,
     final: true,
     error: "A published page records no reads until you act on it",
@@ -770,7 +780,7 @@ async function recordInteractions(
 async function acceptedEvent(response: Response): Promise<AcceptedEvent | null> {
   if (!response.ok) return null;
   try {
-    const answer = (await response.clone().json()) as ServedEventAnswer;
+    const answer = (await response.clone().json()) as ServedEventResponse;
     if (answer.ok !== true) return null;
     return { event: answer.event, needsReply: answer.needs_reply };
   } catch {
@@ -791,7 +801,7 @@ function recordAcceptedEvent(
       route.root,
       route.kind,
       accepted.event.kind,
-      accepted.event.action ?? null,
+      accepted.event.verb ?? null,
       release,
       reference,
     ],
@@ -920,13 +930,17 @@ export default {
     // An opaque sample has no session cookie. The first sample segment carries a
     // namespace object ID for routing; Python admits only the independent random
     // sample capability. Nested samples retain this first routing reference.
-    const sample = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/.exec(
-      route.inside,
-    );
-    if (sample) {
+    const sampleTarget = sampleObjectId(route.inside);
+    if (sampleTarget !== null) {
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: sampleCorsHeaders(request.headers),
+        });
+      }
       let id: DurableObjectId;
       try {
-        id = env.PAGES.idFromString(sample[1]);
+        id = env.PAGES.idFromString(sampleTarget);
       } catch {
         return new Response("not found", { status: 404 });
       }
@@ -938,7 +952,9 @@ export default {
           : null;
       const interaction =
         sampleReference === null ? null : { request: request.clone(), sampleReference };
-      const fetched = await env.PAGES.get(id).fetch(request);
+      const forwarded = new Request(request);
+      forwarded.headers.delete("Cookie");
+      const fetched = await env.PAGES.get(id).fetch(forwarded);
       const response = new Response(fetched.body, fetched);
       response.headers.delete("Set-Cookie");
       // Only the container can admit this capability. After admission, retain the
@@ -1066,7 +1082,7 @@ export default {
     }
     let body: BodyInit | null = response.body;
     if (request.method === "POST" && route.inside === "api/samples" && response.ok) {
-      const answer = (await response.json()) as ServedSampleAnswer;
+      const answer = (await response.json()) as ServedSampleResponse;
       const allocated = new URL(answer.url, request.url);
       const objectId = env.PAGES.idFromName(privateContainer).toString();
       allocated.pathname = `${allocated.pathname.slice(0, -1)}~${objectId}/`;

@@ -12,7 +12,7 @@ from playwright.sync_api import expect
 from render_harness import clocked, leaf_page, open_page, resized, scroll_settled
 
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import one_frame, rendered
+from leaf.source.render_probes import one_frame, rendered
 from leaf_dev.rings import current_location_ring, ring_faults
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -76,8 +76,8 @@ def test_a_comment_editor_seated_in_a_widget_stays_in_view_as_the_window_changes
     page = open_page(browser, url)
     resized(page, 1366, 768)
     choose_comment_target(page, 'lf-diff [data-lf-datum=\'["app.py","file"]\']')
-    seated = page.locator("lf-diff .lf-diff-file-thread-outlet .lf-fab-input")
-    field = page.locator(".lf-fab-input")
+    seated = page.locator("lf-diff .lf-diff-file-thread-outlet .lf-response-control")
+    field = page.locator(".lf-response-control")
     expect(seated).to_be_focused()
     page.keyboard.type("Keep the destinations together")
     page.keyboard.press("Shift+ArrowLeft")

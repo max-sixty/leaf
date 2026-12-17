@@ -10,15 +10,15 @@ from playwright.sync_api import expect
 from render_harness import (
     holding,
     leaf_page,
+    mode_exit,
     open_page,
     press_visible,
     resized,
-    stance_exit,
 )
 
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -50,7 +50,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
         url = out.as_uri()
     page = open_page(browser, url)
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     if not offline:
         # Until PhotoSwipe arrives the viewer shows no image, so the image's first
         # box is PhotoSwipe's, here where the viewport's height binds the fit.
@@ -168,7 +168,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         assert page.evaluate("({url:location.href,scroll:scrollY})") == before
         image_link.click()
         expect(viewer).to_be_visible()
-        viewer.get_by_role("button", name="Close image preview", exact=True).click()
+        viewer.get_by_role("button", name="Close image viewer", exact=True).click()
         expect(viewer).to_be_hidden()
         expect(image_link).to_be_focused()
     # Even an image that initially fits at 100% can be enlarged by a wheel gesture.
@@ -234,19 +234,19 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     rendered(page)
     expect(surface).to_be_visible()
     expect(selection).to_be_hidden()
-    stance_exit(page).tap()
+    mode_exit(page).tap()
     expect(surface).to_be_hidden()
     assert page.evaluate("captureTouchStarts.at(-2).defaultPrevented"), (
         "a selection must consume its native touch gesture, including fling generation"
     )
     assert page.evaluate("!captureTouchStarts.at(-1).defaultPrevented")
-    expect(page.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(page.locator(".lf-compose-media-item")).to_have_count(0)
     assert events_model.read_events(serve.page_dir) == before
     assert sorted((serve.page_dir / "media").glob("*")) == before_media
     surface = open_capture_area(page, touch=True)
     page.keyboard.press("Escape")
     expect(surface).to_be_hidden()
-    expect(page.locator(".lf-composer-media-item")).to_have_count(0)
+    expect(page.locator(".lf-compose-media-item")).to_have_count(0)
     surface = open_capture_area(page, touch=True)
     # The lift must start capture, and the next press must belong to its own gesture,
     # before queued work from the drag runs. Keep that ordering independent of load.
@@ -258,14 +258,14 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
             "lifting the drag must start capture before drag timers run"
         )
     expect(surface).to_be_hidden()
-    attachment = page.locator(".lf-composer-media-item img")
+    attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
     image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
     assert image.size == (360, 260)
     # Which element each part of the removal tap reached, for the reading below.
     page.evaluate("""() => {
         window.removalTap = [];
-        const original = document.querySelector('.lf-composer-media-remove');
+        const original = document.querySelector('.lf-compose-media-remove');
         const box = node => node?.getBoundingClientRect().toJSON();
         const named = node => node instanceof Element
             ? `${node.localName}.${[...node.classList].join('.')}`
@@ -281,9 +281,9 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
                     point: [point.clientX, point.clientY],
                     hit: named(document.elementFromPoint(point.clientX, point.clientY)),
                     originalConnected: original.isConnected,
-                    sameButton: original === document.querySelector('.lf-composer-media-remove'),
+                    sameButton: original === document.querySelector('.lf-compose-media-remove'),
                     button: box(original),
-                    grip: box(document.querySelector('.lf-fab-bar > .lf-surface-grip')),
+                    grip: box(document.querySelector('.lf-anchored-comment-box > .lf-surface-grip')),
                 });
             }, {capture: true});
     }""")

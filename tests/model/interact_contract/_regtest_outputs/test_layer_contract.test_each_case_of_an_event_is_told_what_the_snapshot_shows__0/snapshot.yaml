@@ -16,13 +16,13 @@
 #    and comments "why here?". The page's JavaScript sends this to the page's
 #    server as POST /api/event:
 #
-#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"section": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015"}
+#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"element": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015"}
 #
 # 2. The server checks the comment against the page, adds who wrote it (`author`),
 #    when (`ts`) and an `id`, and appends it to the page's event log, events.jsonl,
 #    as this one line:
 #
-#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"section": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "element": {"tag": "section", "name": "Plan", "says": "Plan The nightly backfill moves to Tuesdays so it stops colliding with the report run."}, "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
+#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"element": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "element": {"tag": "section", "name": "Plan", "says": "Plan The nightly backfill moves to Tuesdays so it stops colliding with the report run."}, "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
 #
 # 3. The agent runs `leaf wait`, which notices the new input and prints a complete
 #    delivery for the comment. The explicit wait carries the input even if the
@@ -81,15 +81,16 @@
 #      clause 6, does not apply:
 #        when: {"required": ["about"], "properties": {"about": {"const": "design"}}}
 #        text: A design comment is about how the page looks or behaves. Its anchor's
-#              `section` is an authored element's id or, if it starts `lf-`, a part of
-#              Leaf's chrome, such as `lf-composer`. `part`, when present, describes
-#              the control, region or picture the user clicked. Fix it in this page's
-#              source. If the behavior belongs to a package's widget, or the user asks
-#              for a wider fix, change the package and take the change into the page
-#              as the Leaf skill's `references/extending-leaf.md` says, and note the
-#              package change on the stamp. A fix to Leaf itself is the user's to
-#              raise; offer to file it (SKILL.md, "Improve Leaf through use"). Your
-#              reply names the stamped version that carries the fix.
+#              `element` is an authored element's id or, if it starts `lf-`, a part of
+#              Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the
+#              accessible name of the control, region or picture the user clicked. Fix
+#              it in this page's source. If the behavior belongs to a package's
+#              widget, or the user asks for a wider fix, change the package and take
+#              the change into the page as the Leaf skill's
+#              `references/extending-leaf.md` says, and note the package change on the
+#              stamp. A fix to Leaf itself is the user's to raise; offer to file it
+#              (SKILL.md, "Improve Leaf through use"). Your reply names the stamped
+#              version that carries the fix.
 #      clause 7, does not apply:
 #        when: {"required": ["unsent"]}
 #        text: The user wrote this while unsubmitted widget work stood on the page:
@@ -104,8 +105,8 @@
 #              what shows the result and answer with `leaf thread reply <answer.ref>
 #              <declaration> --file reply.md`: what changed and where it shows, in a
 #              sentence or two (or answer at once if no work is needed). The reply
-#              checks your saved edit and makes it live before posting. The
-#              declaration says whose move your answer leaves, which completing what
+#              checks your saved source and activates it before posting. The
+#              declaration says whose turn your answer leaves, which completing what
 #              was asked doesn't settle. `--obligation` when it is the user's (a
 #              decision, something to try or review before deciding, or an answer or
 #              permission) — puts the reply on On Me even where the decision itself is
@@ -130,7 +131,7 @@
 #        (no `when`, so it always applies)
 #        text: Replies render as Markdown in a narrow card; keep points in short
 #              paragraphs or list items and fence code or markup. The thread already
-#              reaches its own passage or section, so describe changes there in words
+#              reaches its own passage or element, so describe changes there in words
 #              and link only sections elsewhere as `[name](#section-id)`. Where an
 #              answer rests on a source, quote the whole passage it turns on,
 #              conditions included (collapse long passages in `<details>`).
@@ -162,7 +163,7 @@
 #    This comment fits in one reading, shown here as the wait prints it:
 #
 #      {
-#        "format": "leaf-delivery/78",
+#        "format": "leaf-delivery/79",
 #        "id": "e8417b8a",
 #        "created_at": 1790046750.29,
 #        "ack": "required",
@@ -177,7 +178,7 @@
 #                "id": "1946b466",
 #                "title": null,
 #                "anchor": {
-#                  "section": "plan",
+#                  "element": "plan",
 #                  "quote": "moves to Tuesdays"
 #                },
 #                "resolved": null,
@@ -191,8 +192,8 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved edit and makes it live before posting. The declaration says whose move your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\"; add `--resolve` with either to close the thread.",
-#              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or section, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--obligation` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\"; add `--resolve` with either to close the thread.",
+#              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
 #            },
 #            "events": [
 #              {
@@ -200,7 +201,7 @@
 #                "revision": 1,
 #                "text": "why here?",
 #                "anchor": {
-#                  "section": "plan",
+#                  "element": "plan",
 #                  "quote": "moves to Tuesdays"
 #                },
 #                "author": "user",
@@ -274,8 +275,8 @@
 #              --text "<what you will do>"`. Then update the page with what shows the result
 #              and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
 #              what changed and where it shows, in a sentence or two (or answer at once
-#              if no work is needed). The reply checks your saved edit and makes it live
-#              before posting. The declaration says whose move your answer leaves, which
+#              if no work is needed). The reply checks your saved source and activates
+#              it before posting. The declaration says whose turn your answer leaves, which
 #              completing what was asked doesn't settle. `--obligation` when it is the
 #              user's (a decision, something to try or review before deciding, or an answer
 #              or permission) — puts the reply on On Me even where the decision itself
@@ -290,7 +291,7 @@
 #          - text: >-
 #              Replies render as Markdown in a narrow card; keep points in short paragraphs
 #              or list items and fence code or markup. The thread already reaches its own
-#              passage or section, so describe changes there in words and link only sections
+#              passage or element, so describe changes there in words and link only sections
 #              elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
 #              the whole passage it turns on, conditions included (collapse long passages
 #              in `<details>`).
@@ -313,8 +314,8 @@ comment:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -329,7 +330,7 @@ comment:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -351,8 +352,8 @@ comment on a decision:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -376,7 +377,7 @@ comment on a decision:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -403,8 +404,8 @@ comment on the page, written while slides showed:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -419,7 +420,7 @@ comment on the page, written while slides showed:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -453,8 +454,8 @@ comment with a drawing:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -469,7 +470,7 @@ comment with a drawing:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -492,8 +493,8 @@ comment with a pasted image:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -508,7 +509,7 @@ comment with a pasted image:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -531,8 +532,8 @@ comment on a page with a held to-do:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -547,7 +548,7 @@ comment on a page with a held to-do:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -584,8 +585,8 @@ suggestion:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -600,7 +601,7 @@ suggestion:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -614,23 +615,24 @@ design comment:
   told:
     - when: {"required": ["about"], "properties": {"about": {"const": "design"}}}
       text: >-
-        A design comment is about how the page looks or behaves. Its anchor's `section`
+        A design comment is about how the page looks or behaves. Its anchor's `element`
         is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome,
-        such as `lf-composer`. `part`, when present, describes the control, region
-        or picture the user clicked. Fix it in this page's source. If the behavior
-        belongs to a package's widget, or the user asks for a wider fix, change
-        the package and take the change into the page as the Leaf skill's `references/extending-leaf.md`
-        says, and note the package change on the stamp. A fix to Leaf itself is
-        the user's to raise; offer to file it (SKILL.md, "Improve Leaf through use").
-        Your reply names the stamped version that carries the fix.
+        such as `lf-comment-field`. `name`, when present, is the accessible name
+        of the control, region or picture the user clicked. Fix it in this page's
+        source. If the behavior belongs to a package's widget, or the user asks
+        for a wider fix, change the package and take the change into the page as
+        the Leaf skill's `references/extending-leaf.md` says, and note the package
+        change on the stamp. A fix to Leaf itself is the user's to raise; offer
+        to file it (SKILL.md, "Improve Leaf through use"). Your reply names the
+        stamped version that carries the fix.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -645,7 +647,7 @@ design comment:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -658,7 +660,7 @@ comment with unsent widget work:
         seq: 3
         author: user
         widget: card
-        action: tune
+        verb: tune
         detail:
           radius: 16
     thread:
@@ -678,8 +680,8 @@ comment with unsent widget work:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -694,7 +696,7 @@ comment with unsent widget work:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -725,8 +727,8 @@ reaction on the page:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -741,7 +743,7 @@ reaction on the page:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -763,8 +765,8 @@ reply:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -779,7 +781,7 @@ reply:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -801,8 +803,8 @@ reply in an untitled thread:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -817,7 +819,7 @@ reply in an untitled thread:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -843,8 +845,8 @@ reply with a pasted image:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -859,7 +861,7 @@ reply with a pasted image:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -890,8 +892,8 @@ reply in a long thread:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -906,7 +908,7 @@ reply in a long thread:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -938,8 +940,8 @@ reply in words to a choice the agent sent:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -954,7 +956,7 @@ reply in words to a choice the agent sent:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -991,8 +993,8 @@ reply in words that answered the agent's question:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1007,7 +1009,7 @@ reply in words that answered the agent's question:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1020,7 +1022,7 @@ reply with unsent widget work:
         seq: 3
         author: user
         widget: card
-        action: tune
+        verb: tune
         detail:
           radius: 16
     thread:
@@ -1043,8 +1045,8 @@ reply with unsent widget work:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1059,7 +1061,7 @@ reply with unsent widget work:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1093,8 +1095,8 @@ reaction on a message:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1109,7 +1111,7 @@ reaction on a message:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1137,8 +1139,8 @@ rewritten message:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1153,7 +1155,7 @@ rewritten message:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1179,8 +1181,8 @@ deleted message:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1195,7 +1197,7 @@ deleted message:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1232,8 +1234,8 @@ rewritten message in a summarized thread:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1248,7 +1250,7 @@ rewritten message in a summarized thread:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1262,7 +1264,7 @@ rewritten message with unsent widget work:
         seq: 3
         author: user
         widget: card
-        action: tune
+        verb: tune
         detail:
           radius: 16
     thread:
@@ -1290,8 +1292,8 @@ rewritten message with unsent widget work:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1306,7 +1308,7 @@ rewritten message with unsent widget work:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1339,8 +1341,8 @@ rewritten suggestion:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1355,7 +1357,7 @@ rewritten suggestion:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1382,8 +1384,8 @@ deleted suggestion:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1398,7 +1400,7 @@ deleted suggestion:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1413,14 +1415,15 @@ pick on the page:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
-        The log keeps this action across later versions, so leave it out of the
+        The log keeps this action across later revisions, so leave it out of the
         markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and tell the user why.
+        a choice back in a later revision, mark it `restated` and tell the user
+        why.
     - text: >-
         It answers the page's obligation, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
@@ -1440,14 +1443,15 @@ option the user added:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
-        The log keeps this action across later versions, so leave it out of the
+        The log keeps this action across later revisions, so leave it out of the
         markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and tell the user why.
+        a choice back in a later revision, mark it `restated` and tell the user
+        why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1466,14 +1470,15 @@ pick on a page with a held to-do:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
-        The log keeps this action across later versions, so leave it out of the
+        The log keeps this action across later revisions, so leave it out of the
         markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and tell the user why.
+        a choice back in a later revision, mark it `restated` and tell the user
+        why.
     - text: >-
         It answers the page's obligation, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
@@ -1502,14 +1507,15 @@ pick before Done:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
-        The log keeps this action across later versions, so leave it out of the
+        The log keeps this action across later revisions, so leave it out of the
         markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and tell the user why.
+        a choice back in a later revision, mark it `restated` and tell the user
+        why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1527,14 +1533,15 @@ pick a thread's open question is about:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["action"], "properties": {"action": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
-        The log keeps this action across later versions, so leave it out of the
+        The log keeps this action across later revisions, so leave it out of the
         markup.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and tell the user why.
+        a choice back in a later revision, mark it `restated` and tell the user
+        why.
     - when: {"required": ["waiting"]}
       text: >-
         Your questions in `waiting`, asked in a thread about this widget, still
@@ -1555,7 +1562,7 @@ pick a thread's open question is about:
 decided suggestion:
   event:
     kind: action
-    action: decide
+    verb: decide
     meaning:
       scope: page
     answer:
@@ -1563,15 +1570,16 @@ decided suggestion:
   told:
     - text: >-
         The user already sees the action applied.
-    - when: {"required": ["action"], "properties": {"action": {"const": "decide"}}}
+    - when: {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
       text: >-
         The user decided a suggestion; `detail.outcome` says which way: `accept`
-        keeps the lf-new branch and `reject` the lf-old one. In the next version,
+        keeps the lf-new branch and `reject` the lf-old one. In the next revision,
         write the kept branch in as plain prose with its ids and remove the suggestion.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and tell the user why.
+        a choice back in a later revision, mark it `restated` and tell the user
+        why.
     - text: >-
         It answers the page's obligation, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
@@ -1598,8 +1606,8 @@ pick inside a thread:
         --text "<what you will do>"`. Then update the page with what shows the result
         and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
         what changed and where it shows, in a sentence or two (or answer at once
-        if no work is needed). The reply checks your saved edit and makes it live
-        before posting. The declaration says whose move your answer leaves, which
+        if no work is needed). The reply checks your saved source and activates
+        it before posting. The declaration says whose turn your answer leaves, which
         completing what was asked doesn't settle. `--obligation` when it is the
         user's (a decision, something to try or review before deciding, or an answer
         or permission) — puts the reply on On Me even where the decision itself
@@ -1614,7 +1622,7 @@ pick inside a thread:
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
-        passage or section, so describe changes there in words and link only sections
+        passage or element, so describe changes there in words and link only sections
         elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
@@ -1636,9 +1644,9 @@ resolve:
         news they would want to stop and read, such as that you could not do what
         they asked (`references/threads.md`).
 
-unresolve:
+reopen:
   event:
-    kind: unresolve
+    kind: reopen
   told:
     - text: >-
         The user reopened a closed thread. Reopening needs no separate answer; if
@@ -1650,10 +1658,10 @@ undo:
     kind: undo
   told:
     - text: >-
-        The user took back the gesture `undoes` names. Treat it as withdrawn: don't
-        answer or record it, and if you have already acted on it, undo or redo what
-        depended on it. Undoing an action that answered or closed a thread reopens
-        that thread, and undoing an `edit` takes that rewrite of its message back.
+        The user withdrew the event `undoes` names: don't answer or record it, and
+        if you have already acted on it, undo or redo what depended on it. Undoing
+        an action that answered or closed a thread reopens that thread, and undoing
+        an `edit` takes that rewrite of its message back.
 
 report:
   event:
@@ -1678,7 +1686,7 @@ render:
     kind: render
   told:
     - text: >-
-        Leaf's render check read the version you handed over, as the user's browser
+        Leaf's render check read the revision you handed over, as the user's browser
         draws it. Fix each failure it lists and save the fix. Weigh each piece of
         advice against the page, and change the page only where that helps the user.
         Reply only if the user asked about it.

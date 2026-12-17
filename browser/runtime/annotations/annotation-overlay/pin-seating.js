@@ -78,7 +78,6 @@ import { createStateAtom } from "../../base/state-atom.js";
 
 
 
-
 const GAP = 4;
 // Leaf's own surfaces in and over the page, which no seat reads and no row stands by: the
 // chrome, and the key hints command hints lend into a widget (`.lf-binding-seat`), which
@@ -469,26 +468,30 @@ function coverIn(
 }
 
 // The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
-// projection presents a row folded by asking `standsFolded`, and a row's `fold.changed`
-// tells it to ask again; a reading through `get`, as the margin's keys are, follows
-// `foldedRowsAtom`.
+// rail draws a row folded from `foldedRowsAtom` (margin-projection.js, `rowReading`), as
+// the margin's keys read it, through `get`. A pass folds and unfolds its rows in the
+// set it works on (`folding`) and publishes it once, as it ends (`publishFolded`), so the
+// readings that follow it read each pass's folds once rather than once a row.
 const foldedRows = createStateAtom                      (new Set());
 export const foldedRowsAtom = foldedRows.atom;
-export const standsFolded = (row         ) => foldedRows.peek().has(row);
+let folding                      = null;
+export const standsFolded = (row         ) => (folding ?? foldedRows.peek()).has(row);
 export function clearFolded(row         ) {
-  if (!foldedRows.peek().has(row)) return;
-  const rows = new Set(foldedRows.peek());
-  rows.delete(row);
+  standFolded(row, false);
+  publishFolded();
+}
+export function publishFolded() {
+  if (!folding) return;
+  const rows = folding;
+  folding = null;
   foldedRows.set(rows);
 }
 
-function standFolded(row             , fold                         , on         ) {
+function standFolded(row         , on         ) {
   if (standsFolded(row) === on) return;
-  const rows = new Set(foldedRows.peek());
-  if (on) rows.add(row);
-  else rows.delete(row);
-  foldedRows.set(rows);
-  fold?.changed();
+  folding ??= new Set(foldedRows.peek());
+  if (on) folding.add(row);
+  else folding.delete(row);
 }
 
 // Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
@@ -562,7 +565,7 @@ export function pinSeating(
     const { read } = entry;
     if (entry.kept) continue;
     if (read.place !== "pin") {
-      standFolded(read.row, read.options.fold, false);
+      standFolded(read.row, false);
       entry.pin = null;
       // A rail row reads the page only level with itself, for a note it would cover.
       const around = entry.rect.bottom - entry.rect.top + GAP;
@@ -590,7 +593,7 @@ export function pinSeating(
           bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
         };
     const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
-    if (!fold) standFolded(row, read.options.fold, false);
+    if (!fold) standFolded(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
     const across = (count        , style                     ) =>
@@ -753,6 +756,6 @@ export function seatEntry(entry                 , occupied            , shell   
       : rect.left;
   entry.rect = rect;
   entry.push = 0;
-  if (entry.fold) standFolded(entry.read.row, entry.fold, on);
+  if (entry.fold) standFolded(entry.read.row, on);
   return rect;
 }

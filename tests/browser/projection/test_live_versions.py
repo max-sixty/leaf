@@ -41,8 +41,8 @@ from render_harness import (
 
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
-from leaf.source import render_checks as render_checks_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source import render_probes as render_probes_model
+from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -172,15 +172,18 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     told(page)
 
     # The hold has to outlast every press this test makes through it, and it takes both
-    # of the following to get there. A composer the user opened is one of the gestures
+    # of the following to get there. An anchored comment box the user opened is one of the gestures
     # a revision install defers to and does not end when focus moves; words in a box the
     # user merely has focus in do, and the draft store rather than a hold is what
     # carries those across the install (`browser/runtime/records/carry.js`). The
-    # composer holds only a revision that rewrites the passage it is on, so the third
+    # anchored comment box holds only a revision that rewrites the passage it is on, so the third
     # revision rewrites it.
     page.locator("#live-reading").click(click_count=3)
-    page.locator(".lf-fab-input").click()
-    write(page.locator(".lf-composer leaf-text"), "Keep reading this revision.")
+    page.locator(".lf-response-control").click()
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "Keep reading this revision.",
+    )
     (serve.page_dir / "index.html").write_text(
         LIVE_V3.replace(
             LIVE_READING, LIVE_READING.replace("halfway", "most of the way")
@@ -193,15 +196,15 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     expect(page).to_have_title("Live second")
 
     # Versions is reached by its launcher shortcut (`g V`), after moving focus off the
-    # composer's text box so `g` is not typed into the draft. A mouse press outside the
-    # composer or opening a non-launcher panel view such as Threads stands the composer
+    # anchored comment box's text box so `g` is not typed into the draft. A mouse press outside the
+    # anchored comment box or opening a non-launcher panel view such as Threads stands the anchored comment box
     # down (`standDown`), ending the revision hold on the next heartbeat. `g V` opens
-    # Versions (`launcher: true`) directly and leaves the composer open.
+    # Versions (`launcher: true`) directly and leaves the anchored comment box open.
     page.locator(".lf-fp-leaf").focus()
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "versions")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     rows = page.locator(panel_view("versions")).locator(".lf-fp-version")
     # The third revision's row is what the hold leaves the page short of.
     expect(rows).to_have_count(4)
@@ -267,7 +270,7 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     browser, serve
 ):
     """A forced fresh-document reload for changed executable identity defers while
-    focus is inside a composer or authored text input, lets the user finish typing,
+    focus is inside an anchored comment box or authored text input, lets the user finish typing,
     and reloads once focus leaves — restoring draft, form value, and focus by id."""
     form = (
         '<p><label>Note <input id="note" autocomplete="off"></label> '
@@ -283,7 +286,7 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
 
     (serve.page_dir / "index.html").write_text(second)
     told(page)
-    # Focused in the composer (even while empty): hard reload stays deferred.
+    # Focused in the anchored comment box (even while empty): hard reload stays deferred.
     assert page.evaluate("performance.timeOrigin") == first_document
     expect(page).to_have_title("Live first")
     page.keyboard.type("Keep these words")
@@ -499,7 +502,7 @@ def test_a_revision_the_page_has_to_refuse_leaves_the_beat_beating(browser, serv
         # The refusal reloads, and the page that comes back is on the layer it was told
         # about, holding the revision it could not be given in place.
         expect(page).to_have_title(
-            "Beat second", timeout=render_checks_model.HANDOVER_DEADLINE_MS
+            "Beat second", timeout=render_probes_model.HANDOVER_DEADLINE_MS
         )
         wait_until_ready(page)
         problems = take_browser_errors(page)
@@ -548,7 +551,7 @@ def test_a_latest_press_whose_revision_failed_to_load_leaves_it_waiting_on_a_com
         holding(page, failed, before + 2, "the revision's loads after the press")
         select_words(page, "#wt-line")
         page.keyboard.press("c")
-        editor = page.locator(".lf-fab-input")
+        editor = page.locator(".lf-response-control")
         write(editor, "Hold the revision for this.")
     finally:
         page.unroute("**/revisions/*", fail)

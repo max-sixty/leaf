@@ -33,7 +33,6 @@ from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     TEST_KEYS,
-    all_pages_offered,
     available_commands,
     expect_obligations_answered,
     expect_open_threads,
@@ -61,7 +60,7 @@ from journeys import expect_showing
 from leaf.base import server as server_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, show_resolved, text_field
 from leaf_dev.example_data import named_source
 
@@ -307,25 +306,6 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     assert page.evaluate("() => document.activeElement === document.body")
 
 
-def test_the_g_chord_reaches_the_all_leaves_panel(browser, serve, live_leaf):
-    """All pages is a destination of the panel's and follows the same focus contract."""
-    live_leaf("second", "A second leaf")
-    page = open_page(browser, serve(ADDRESSED_PAGE))
-    all_pages_offered(page)
-
-    page.keyboard.press("g")
-    # A live page arriving while the sequence stands keeps its destination operable.
-    live_leaf("third", "A third leaf")
-    round_trip(page)
-    page.keyboard.press("Shift+l")
-
-    panel_settled(page, view="leaves")
-    leaves = page.locator(panel_view("leaves"))
-    expect(leaves.locator(".lf-fp-page[href]")).to_have_count(2)
-    expect(leaves.locator(".lf-fp-page[href]").first).to_be_focused()
-    expect(page.locator(CHIPS)).to_have_count(0)
-
-
 def test_a_box_that_starts_scrolling_after_it_arrives_gets_reach_marks_and_focus(
     browser, serve
 ):
@@ -460,7 +440,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert was["onScreen"], "the control needs the card visible to begin with"
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     assert page.evaluate(seen, scroller)["left"] == was["left"], (
         "the page moved under a user who could already see the card"
     )
@@ -482,7 +462,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     was = page.evaluate(seen, scroller)
     assert 0 < was["visible"] < was["width"] / 4, was
     page.keyboard.press("c")
-    expect(page.locator(".lf-composer")).to_be_visible()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     now = page.evaluate(seen, scroller)
     assert now == was
     page.close()
@@ -501,7 +481,7 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
     )
     page.keyboard.press("c")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
-    expect(page.locator(".lf-composer")).to_be_hidden()
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
     assert not page.evaluate(seen, scroller)["onScreen"], (
         "the press took the board from where the user scrolled it"
     )
@@ -572,12 +552,12 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
-    reference.locator('[role=option][data-lf-command="target.picker.open"]').click()
+    reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
     rendered(page)
-    expect(page.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(page.locator(".lf-select-mode-hint")).to_have_count(0)
     expect(page.locator(".lf-live")).not_to_contain_text("type one of")
     page.keyboard.press("a")
-    expect(page.locator(".lf-fab-input")).to_be_hidden()
+    expect(page.locator(".lf-response-control")).to_be_hidden()
     page.keyboard.press("Tab")
     expect(page.locator(".lf-live")).to_contain_text("Enter choose target")
     expect(page.locator(".lf-live")).not_to_contain_text("Hint ")
@@ -586,7 +566,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     expect(native_target).not_to_have_attribute("data-lf-hint-code")
     expect(native_target.locator("kbd")).to_have_text("⏎")
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     expect(native_target).to_have_count(0)
     page.keyboard.press("Escape")
     rendered(page)
@@ -637,9 +617,9 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     page.locator("body").focus()
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Select mode")
-    reference.locator('[role=option][data-lf-command="target.picker.open"]').click()
+    reference.locator('[role=option][data-lf-command="select.mode.open"]').click()
     rendered(page)
-    expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(page.locator(".lf-select-mode-hint").first).to_be_visible()
     page.keyboard.press("Escape")
 
 
@@ -655,15 +635,15 @@ GALLERY_DESTINATIONS = {
 
 
 @pytest.mark.watch_shifts
-def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_leaf):
+def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     """The gallery is a journey through the core, not merely its samples beside it.
 
     A preview can name a gallery section directly: arriving at a fragment held in a
     closed tab is one runtime path whichever section it names, so one arrival proves
     it, and the same page answers which tab holds every other destination. Each core
     surface then opens and shows the gallery's own content: its obligation in On Me, its
-    open, resolved, and media threads in Threads, its earlier version, the other open
-    page, and at phone width its Page Map. Live external data and the Threads tab's
+    open, resolved, and media threads in Threads, its earlier version, and at phone width
+    its Page Map. Live external data and the Threads tab's
     presets operating a sample's panel are real journeys on it too. The gallery also
     draws every kind of margin entry at once, so the same page holds the margin
     readings: the unchanged refresh watch, the margin entry atlas, and the
@@ -672,7 +652,6 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     One page carries all of them because opening the gallery, watched, is the suite's
     most expensive page open, which puts this test over the `browser/` tier's budget;
     how each surface behaves belongs to that surface's own tests."""
-    live_leaf("second", "A second Leaf page")
     destination = "#bg-external-data"
     root = live_url(serve(FEATURE_GALLERY))
     page = open_page(browser, root + destination)
@@ -777,7 +756,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     expect(show_resolved(page)).not_to_have_count(0)
     media_thread = open_panel_thread(page, "2be2443f0bb6cc49fc86b52f340e6073")
     media_thread.locator(".lf-message-media").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img")).to_have_attribute(
         "src", "/media/051bee487bfb5d13.png"
     )
@@ -854,11 +833,6 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     panel_control(page, "versions").click()
     expect(page.locator(".lf-fp-version").filter(has_text="v1")).to_be_visible()
     page.locator(".lf-fp-leaf").click()
-
-    all_pages_offered(page)
-    panel_control(page, "leaves", at="navigate").click()
-    expect(page.locator("a.lf-fp-page")).to_contain_text("A second Leaf page")
-    page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
 
     resized(page, 390, 900)
@@ -1199,7 +1173,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
         )
     )
     thread = answered_comment(
-        serve.page_dir, "A visible thread.", {"section": "opts-decision"}
+        serve.page_dir, "A visible thread.", {"element": "opts-decision"}
     )
     page = open_page(browser, url)
     resized(page, 1280, 800)
@@ -1290,7 +1264,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     page.locator("#opt-a").click()
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "user", "parent": thread},
+        {"kind": "resolve", "author": "user", "thread": thread},
     )
     round_trip(page)
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="on-me"]')).to_have_count(0)
@@ -1395,7 +1369,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
 
     comment({"quote": "passage under discussion"}, "Sharpen this.")
     comment({"quote": "two separate remarks"}, "Second thought.")
-    c3 = comment({"section": "p2"}, "The short one too.")
+    c3 = comment({"element": "p2"}, "The short one too.")
     page = open_page(browser, url)
     expect_open_threads(page, 3)
     resized(page, 1280, 800)
@@ -1556,7 +1530,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
 
     # A resolved thread is the panel's state rather than an authored fold. Read of the
     # document at large, `f` must not offer a digit for it.
-    append_carried_log_record(d, {"kind": "resolve", "author": "user", "parent": c3})
+    append_carried_log_record(d, {"kind": "resolve", "author": "user", "thread": c3})
     told(page)
     expect_open_threads(page, 2)
     page.keyboard.press("g")
@@ -1673,7 +1647,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
             "revision": 1,
             "text": "Keep this review note beside the line that changes it.",
             "anchor": {
-                "section": "pr-exact-patch",
+                "element": "pr-exact-patch",
                 "datum": target.get_attribute("data-lf-datum"),
                 "source": target.get_attribute("data-lf-source"),
                 "value": target.get_attribute("data-lf-value"),
@@ -1716,7 +1690,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "And one on the prose above the patch.",
-            "anchor": {"section": "pr-scale-intro", "quote": "Risk is concentrated"},
+            "anchor": {"element": "pr-scale-intro", "quote": "Risk is concentrated"},
         },
     )
     told(page)

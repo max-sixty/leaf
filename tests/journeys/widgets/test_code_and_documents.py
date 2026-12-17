@@ -20,7 +20,7 @@ from render_harness import (
 )
 
 from leaf.records import page_data as page_data_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -115,7 +115,7 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
 
     for line, words in ((840, "Where does this start?"), (880, "Why does it repeat?")):
         select_words(page, f"{ROWS} >> nth={line - 1}")
-        write(page.locator(".lf-composer leaf-text"), words)
+        write(page.locator(".lf-anchored-comment-box-draft leaf-text"), words)
         with sending(page, f"the comment on line {line}"):
             page.keyboard.press("ControlOrMeta+Enter")
         page.keyboard.press("Escape")
@@ -165,7 +165,7 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
             "revision": 1,
             "text": "Is line 7 right?",
             "anchor": {
-                "section": "doc-2",
+                "element": "doc-2",
                 "datum": "document",
                 "identity": "document",
                 "source": "text-2",

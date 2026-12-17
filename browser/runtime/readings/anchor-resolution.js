@@ -7,7 +7,7 @@
  * capture stores the context of the one copy the page's files hold, or none where they
  * hold the words zero or several times (`anchor_capture.py`). Words it can't
  * place once, repeated text whose context identifies no one occurrence included, stand
- * on their section as a fallback, or nowhere without one.
+ * on their element as a fallback, or nowhere without one.
  */
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
@@ -126,8 +126,8 @@ export function setAnchoringReady(ready         ) {
 
 // Which element an anchor names, asked in one place: the element a quoteless anchor
 // resolves to and the subtree a quoted candidate must occupy.
-export const sectionOf = (anchor                                                ) =>
-  anchor?.section ? elementById(anchor.section) : null;
+export const elementOf = (anchor                                                ) =>
+  anchor?.element ? elementById(anchor.element) : null;
 
 /** What one pass over many anchors reads once for all of them, as placement places
  *  every thread (records/thread/anchor-placement.js): each datum's words, as the page
@@ -236,8 +236,8 @@ export const projectedDatum = (source                , key        ) => {
 // module's options.
 export function datumLabel(get          , anchor                           ) {
   if (!anchor?.datum) return "";
-  const widget = anchor.section
-    ? (sourceNodeById(get, anchor.section)                             )
+  const widget = anchor.element
+    ? (sourceNodeById(get, anchor.element)                             )
     : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   const labelOf = (key        , identity               ) => {
@@ -245,10 +245,10 @@ export function datumLabel(get          , anchor                           ) {
     return typeof label === "string" ? label.trim() : "";
   };
   // The label the projection gave the one element drawn for the datum, which follows
-  // the widget the page draws by the anchor's section and what it draws.
+  // the widget the page draws by the anchor's element and what it draws.
   const drawnLabel = (key        , identity               ) => {
-    if (anchor.section) followId(get, anchor.section);
-    const source = sectionOf(anchor);
+    if (anchor.element) followId(get, anchor.element);
+    const source = elementOf(anchor);
     if (source) followDrawn(get, source);
     const datums = currentDatums(source, key, identity, anchor.source ?? null);
     return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
@@ -313,10 +313,10 @@ export function revealAnchor(
   anchor        ,
   mayReveal               ,
 )                          {
-  const keys = [anchor.visual, anchor.from, anchor.datum].filter(
+  const keys = [anchor.part, anchor.from, anchor.datum].filter(
     (key) => key !== undefined,
   );
-  const widget = { id: anchor.section ?? "", scope: PAGE_OUTPUT_SCOPE };
+  const widget = { id: anchor.element ?? "", scope: PAGE_OUTPUT_SCOPE };
   const from = (at        )                          => {
     for (const [i, key] of [...keys.entries()].slice(at)) {
       const trip = revealAddressed(source, widget, key, mayReveal);
@@ -335,7 +335,7 @@ export const standsIn = (
   placement                                   ,
 ) =>
   Boolean(
-    (anchor?.datum || anchor?.visual) &&
+    (anchor?.datum || anchor?.part) &&
     placement &&
     placement.status !== "exact" &&
     !placement.datumElement,
@@ -345,9 +345,9 @@ export const standsIn = (
 // them, so where no context picks a copy, the words are on the page but no passage of
 // them is the thread's (`resolveAnchor`).
 export function quoteRepeats(anchor                           ) {
-  if (!anchor?.quote || anchor.datum || anchor.visual) return false;
-  const section = sectionOf(anchor);
-  if (anchor.section && !section) return false;
+  if (!anchor?.quote || anchor.datum || anchor.part) return false;
+  const section = elementOf(anchor);
+  if (anchor.element && !section) return false;
   return quoteCopies(pageText(), anchor.quote, section) > 1;
 }
 
@@ -510,7 +510,7 @@ function addressableAt(node             )                 {
   return null;
 }
 
-// The seat of a node: the element its margin row, response bar, note and reaction
+// The seat of a node: the element its margin row, comment box, note and reaction
 // receipt stand at. Markdown block structure is reading geometry, not authored
 // annotation identity. A whole-body formatter replaces one authored data record with
 // paragraphs/lists; its declared host remains the seat that comments and reactions can
@@ -537,7 +537,7 @@ const aimLabel = (
 ) => [kindWord(addressable), says].filter(Boolean).join(": ");
 
 const addressableAimTarget = (addressable         )            => ({
-  anchor: { section: addressable.id },
+  anchor: { element: addressable.id },
   element: addressable,
   label: aimLabel(addressable),
   surface: wholeVisualSurface(addressable),
@@ -549,7 +549,7 @@ const addressableAimTarget = (addressable         )            => ({
 // A datum whose key its widget draws twice names neither copy unless the rows'
 // identities tell them apart, so a comment on it keeps its words and stands detached
 // from the start, as a selection in it does. An empty key is no coordinate at all, so a
-// comment on its row keeps only its section and words.
+// comment on its row keeps only its element and words.
 const anchorForDatum = (
   datum         ,
   fields                                    = {},
@@ -565,7 +565,7 @@ const anchorForDatum = (
   // An empty identity names no subject, so the row is told apart by its key alone.
   const identity = datum.getAttribute("data-lf-identity") || null;
   const anchor = {
-    section,
+    element: section,
     datum: key,
     ...fields,
     ...(source && {
@@ -578,8 +578,8 @@ const anchorForDatum = (
   if (key && currentDatums(owner, key, identity).length <= 1) return anchor;
   const quote = anchor.quote ?? pageText(datum).raw.trim();
   return quote
-    ? { ...(key ? anchor : { section }), quote, detached: true }
-    : { section };
+    ? { ...(key ? anchor : { element: section }), quote, detached: true }
+    : { element: section };
 };
 
 // Whether a widget drew two datums from one source, as both ends of a passage across
@@ -727,12 +727,12 @@ export function anchorForPassage(
       : null;
   if (projected && !quote) return projected;
   const section = closestAcross(holder, ADDRESSABLE)?.id ?? null;
-  if (!quote) return section === null ? null : { section };
+  if (!quote) return section === null ? null : { element: section };
   // Other words on both sides of a part's edge stand in no one reading, and no copy of
   // them is found again, since every part is a passage cell of its own (passages.js,
   // `pageText`).
   if (!projected && segments.some((seg) => readingPart(seg.node)))
-    return { section, quote, detached: true };
+    return { element: section, quote, detached: true };
   // Identity is the context for projected data: the display values beside a datum may
   // reorder or repeat, so their words would make incidental layout a second,
   // conflicting answer to which datum the user selected. Its own words still tell
@@ -745,7 +745,7 @@ export function anchorForPassage(
     : projected && first && last
       ? runReading(first, last)
       : pageText();
-  const base = projected || { section };
+  const base = projected || { element: section };
   const context = passageContext(reading, segments, units, (context) => {
     const resolved = resolveAnchor({ ...base, quote, ...context });
     return resolved?.exact && resolved.kind === "passage" ? resolved.segments : [];
@@ -961,7 +961,7 @@ function designTargetAt(
     .join(" · ");
   const named = {
     ...target,
-    anchor: { ...target.anchor, part },
+    anchor: { ...target.anchor, name: part },
     label: `${part}${detail ? ` · ${detail}` : ""} · ${target.label}`,
     controlElement: partElement,
     controlFaces: faces,
@@ -1013,7 +1013,7 @@ function designTargetAt(
               .join(" · ");
             return {
               ...named,
-              anchor: { ...target.anchor, ...captured, part },
+              anchor: { ...target.anchor, ...captured, name: part },
               label: repeatedName ? phrase : named.label,
             };
           }
@@ -1051,7 +1051,7 @@ const partTarget = (
   visual                                          ,
   part            ,
 )            => ({
-  anchor: { section: visual.id, visual: part.id },
+  anchor: { element: visual.id, part: part.id },
   element: part.element,
   label: aimLabel(visual.seat, part.label),
   surface: part.surface ?? null,
@@ -1060,7 +1060,7 @@ const partTarget = (
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as
-// a whole, as the target picker's, keeps it whole.
+// a whole, as Select mode's, keeps it whole.
 export function focusTargetAt(node         )                   {
   const visual = visualAt(node, { unclaimed: false });
   const admits = visual?.element === node ? visualAdmission(node) : null;
@@ -1192,7 +1192,7 @@ export function resolveAnchor(
   // Later uniqueness cannot prove that the survivor was the user's occurrence.
   if (anchor.detached) return null;
   if (anchor.datum) {
-    const source = sectionOf(anchor);
+    const source = elementOf(anchor);
     const datums = currentDatums(
       source,
       anchor.datum,
@@ -1307,12 +1307,12 @@ export function resolveAnchor(
         };
   }
 
-  if (anchor.visual) {
-    const section = sectionOf(anchor);
+  if (anchor.part) {
+    const section = elementOf(anchor);
     // A missing declaration or provider detaches instead of silently widening a visual
     // part coordinate to the containing widget.
     if (!section || settledAway(readAtom, section)) return null;
-    const found = visualPart(section, anchor.visual);
+    const found = visualPart(section, anchor.part);
     if (found)
       return resolvedElement({
         element: found.element,
@@ -1323,12 +1323,12 @@ export function resolveAnchor(
     // A declared part the visual draws only in another state stands in for the whole
     // visual, as a lazy datum does, until travel reveals it or the visual draws it. It
     // keeps the name its visual gives it there.
-    return admitsVisualPart(section, anchor.visual) && drawsAbsentParts(section)
+    return admitsVisualPart(section, anchor.part) && drawsAbsentParts(section)
       ? {
           ...resolvedElement({
             element: section,
             surface: wholeVisualSurface(section),
-            label: visualPartLabel(section, anchor.visual),
+            label: visualPartLabel(section, anchor.part),
           }),
           exact: false,
           status: "fallback",
@@ -1337,7 +1337,7 @@ export function resolveAnchor(
   }
 
   if (!anchor.quote) {
-    const section = sectionOf(anchor);
+    const section = elementOf(anchor);
     if (!section || settledAway(readAtom, section)) return null;
     const target = resolvedElement({
       element: section,
@@ -1346,19 +1346,19 @@ export function resolveAnchor(
     // A named part describes a control, region or picture, not a durable id. Without
     // captured words, only its owner is known. A later revision leaving one control
     // never promotes an earlier ambiguous gesture into an exact one.
-    return anchor.part ? { ...target, exact: false, status: "fallback" } : target;
+    return anchor.name ? { ...target, exact: false, status: "fallback" } : target;
   }
 
-  const section = sectionOf(anchor);
-  // A section the page doesn't hold, as one a revision dropped, leaves its words
+  const section = elementOf(anchor);
+  // An element the page doesn't hold, as one a revision dropped, leaves its words
   // nowhere to be looked for.
-  if (anchor.section && !section) return null;
+  if (anchor.element && !section) return null;
   const segments = findQuote(pageText(), anchor.quote, anchor, section);
   const [first] = segments;
   // Words the page doesn't show once, and no context picks a copy of, stand on their
-  // section, as a dropped part stands on its visual, until they stand there once
+  // element, as a dropped part stands on its visual, until they stand there once
   // again: a revision rewrote them, or the agent quoted words the page draws twice or
-  // not at all. A quote with no section has nowhere to stand.
+  // not at all. A quote with no element has nowhere to stand.
   if (!first)
     return section && !settledAway(readAtom, section)
       ? (quoteInData(anchor.quote, anchor, section, pass) ?? {
@@ -1372,7 +1372,7 @@ export function resolveAnchor(
       : null;
   // An exact named-control quote identifies its actual readable face, so both the
   // editor and sent thread clear that face. Ordinary prose still clears its block.
-  const face = anchor.part && closestAcross(first.node, WORKS);
+  const face = anchor.name && closestAcross(first.node, WORKS);
   const controlFace =
     face && segments.every(({ node }) => closestAcross(node, WORKS) === face);
   return resolvedPassage({
@@ -1381,10 +1381,10 @@ export function resolveAnchor(
   });
 }
 
-const pageElement = (id        ) => targetElement(resolveAnchor({ section: id }));
+const pageElement = (id        ) => targetElement(resolveAnchor({ element: id }));
 
 // What a fragment names (base/anchor-coordinate.js, `fragmentKey`): the element whose id it
-// spells, as `named` finds one, which by default reads the id as the anchor `{section}`
+// spells, as `named` finds one, which by default reads the id as the anchor `{element}`
 // is, so content a revision settled away names nothing. Failing that, a widget and a
 // key, whose `place` is the element the widget draws for the key (`addressedElement`),
 // or for the address it answered a trip to the key with (`shown`, `revealAddressed`),

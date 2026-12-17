@@ -25,7 +25,7 @@ from browser.margin import (
     _comment_on,
     put_card_away,
 )
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -43,7 +43,7 @@ def test_a_held_marker_keeps_the_keyboard_when_the_rail_falls(browser, serve):
         "author": "user",
         "revision": 1,
         "text": "Hold this thread's marker with the keyboard.",
-        "anchor": {"section": "how-cap"},
+        "anchor": {"element": "how-cap"},
     }
     page = open_page(browser, serve(PANEL_PAGE, events=[comment]))
     resized(page, 1440, 900)
@@ -155,7 +155,7 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     assert prospective["right"] - prospective["left"] == pytest.approx(55)
     expect(page.locator(".lf-margin-entry")).to_have_count(0)
     page.locator("#subject").click(modifiers=["Alt"])
-    editor = page.locator(".lf-fab-input")
+    editor = page.locator(".lf-response-control")
     expect(editor).to_be_focused()
     editor.press_sequentially("The first comment")
     with sending(page, "the first rail comment"):
@@ -194,7 +194,9 @@ def test_the_first_rail_allocation_matches_its_native_row(browser, serve):
     }""")
     entry.focus()
     expect(
-        entry.locator("xpath=..").locator(":scope > .lf-margin-options")
+        entry.locator("xpath=ancestor::*[@data-lf-margin-for][1]").locator(
+            ":scope > .lf-margin-options"
+        )
     ).to_be_visible()
     expanded = page.evaluate("""async () => {
       const owner = await window.__lfOverlayApi();
@@ -253,7 +255,7 @@ def test_a_live_page_leaves_no_empty_thread_column_and_keeps_its_reading_positio
             "author": "user",
             "revision": 1,
             "text": "A first thought",
-            "anchor": {"section": "passage"},
+            "anchor": {"element": "passage"},
         },
     )
     told(page)
@@ -266,7 +268,7 @@ def test_a_live_page_leaves_no_empty_thread_column_and_keeps_its_reading_positio
 
     append_carried_log_record(
         serve.page_dir,
-        {"kind": "resolve", "author": "user", "parent": comment["id"]},
+        {"kind": "resolve", "author": "user", "thread": comment["id"]},
     )
     told(page)
     expect_open_threads(page, 0)
@@ -465,6 +467,28 @@ def test_a_comment_in_a_table_wider_than_the_column_keeps_the_rail(browser, serv
     expect(
         page.locator('.lf-margin-cluster[data-lf-margin-for="first-cell"]')
     ).to_have_attribute("data-lf-place", "rail")
+
+
+def test_rows_that_ask_for_one_place_stand_in_the_order_of_their_targets(
+    browser, serve
+):
+    """Rows whose targets share a line stack in the order their targets read, whatever
+    their entries are called."""
+    fixture = leaf_page(
+        "One line",
+        '<p>Swap <lf-suggestion id="zz-first"><lf-old>a</lf-old><lf-new>b</lf-new>'
+        '</lf-suggestion> then <lf-suggestion id="mm-second"><lf-old>c</lf-old>'
+        '<lf-new>d</lf-new></lf-suggestion> then <lf-suggestion id="aa-third">'
+        "<lf-old>e</lf-old><lf-new>f</lf-new></lf-suggestion>.</p>",
+    )
+    page = open_page(browser, serve(fixture))
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    tops = [
+        page.locator(f'[data-lf-margin-for="{target}"]').bounding_box()["y"]
+        for target in ("zz-first", "mm-second", "aa-third")
+    ]
+    assert tops == sorted(tops) and len(set(tops)) == 3, tops
 
 
 def test_the_margin_layer_follows_the_page_in_the_tab_order(browser, serve):
@@ -704,9 +728,9 @@ def test_a_quoted_passage_stands_its_own_rail_row_level_with_its_words(browser, 
     events = [
         {"kind": "comment", "author": "user", "revision": 1, "text": says, "anchor": a}
         for says, a in (
-            ("On the paragraph", {"section": "long"}),
-            ("On its end", {"section": "long", "quote": "the last words land"}),
-            ("On its end again", {"section": "long", "quote": "the last words land"}),
+            ("On the paragraph", {"element": "long"}),
+            ("On its end", {"element": "long", "quote": "the last words land"}),
+            ("On its end again", {"element": "long", "quote": "the last words land"}),
         )
     ]
     context = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -728,15 +752,15 @@ def test_a_quoted_passage_stands_its_own_rail_row_level_with_its_words(browser, 
           .map((row) => ({
             place: row.dataset.lfPlace,
             top: row.getBoundingClientRect().top,
-            says: row.lfEntry.items.map((item) => item.text),
+            // How many threads the row stands for, which tells the paragraph's
+            // row from its last line's.
+            threads: row.querySelector('.lf-margin-marker .lf-badge-count')
+              ?.textContent ?? '1',
           }))
           .sort((a, b) => a.top - b.top),
       };
     }""")
-    assert [row["says"] for row in read["rows"]] == [
-        ["On the paragraph"],
-        ["On its end", "On its end again"],
-    ], read
+    assert [row["threads"] for row in read["rows"]] == ["1", "2"], read
     whole, passage = read["rows"]
     assert whole["place"] == passage["place"] == "rail", read
     assert abs(whole["top"] - read["paragraph"]) < 1, read
@@ -755,7 +779,7 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
             "author": "user",
             "revision": 1,
             "text": "Hold the figure marker",
-            "anchor": {"section": "pin-target"},
+            "anchor": {"element": "pin-target"},
         }
     ]
     context = browser.new_context(viewport={"width": 1440, "height": 900})

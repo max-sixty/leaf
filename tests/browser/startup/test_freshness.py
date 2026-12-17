@@ -33,7 +33,7 @@ from render_harness import (
 )
 
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -415,7 +415,7 @@ def test_a_widget_presents_its_authored_state_offline_and_the_log_on_recovery(
             "author": "user",
             "revision": 1,
             "widget": "options",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["two"]},
             "answered": True,
         },
@@ -451,7 +451,7 @@ def test_a_widget_draws_its_authored_state_while_its_first_read_waits(browser, s
             "author": "user",
             "revision": 1,
             "widget": "options",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["two"]},
             "answered": True,
         },
@@ -648,7 +648,7 @@ def test_a_page_asks_its_source_before_reloading_onto_the_same_document(browser,
         wake("The source moved.")
         page.wait_for_function(
             "() => window.lfSameDocument === undefined",
-            timeout=render_checks_model.HANDOVER_DEADLINE_MS,
+            timeout=render_probes_model.HANDOVER_DEADLINE_MS,
         )
     finally:
         page.unroute("**/api/state", foreign)

@@ -113,7 +113,7 @@ function responseFailures(workflows: NewsReading["workflows"]) {
   > = new Map();
   for (const workflow of workflows) {
     if (workflow.reason !== "handed_back") continue;
-    const source = workflow.response;
+    const source = workflow.failure;
     if (!source) continue;
     const key = identity(source);
     if (!key) continue;

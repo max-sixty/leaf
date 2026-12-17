@@ -1,21 +1,21 @@
 """Read revision predecessors and relocate anchors after authored edits.
 
 Revisions may change or remove any historical subject. A thread follows its
-surviving section when its passage or part disappears, and detaches when its
-section leaves the authored page. A decision that hides a section, as an accepted
+surviving element when its passage or part disappears, and detaches when its
+element leaves the authored page. A decision that hides an element, as an accepted
 suggestion hides the words it replaces, moves no thread, since undoing the decision
-shows the section again. The original anchor remains in the append-only log.
+shows the element again. The original anchor remains in the append-only log.
 
 A passage disappears where the file's reading of the predecessor finds the quote's
 words and the candidate's finds none (`anchor_capture.copies`). The reading only
 approximates the drawn page. Words it still finds but the page no longer shows once
-stand on their section in the browser all the same (`resolveAnchor`), and words the
+stand on their element in the browser all the same (`resolveAnchor`), and words the
 page still shows where the reading finds none, as after an edit that splits a word
 across two inline elements, move with the rest. The move makes the fallback durable,
-so neither a later version that says the words again nor a copy the reading doesn't
+so neither a later revision that says the words again nor a copy the reading doesn't
 hold, such as a code block's, takes the thread, and it tells the agent
 (`relocated-anchor`). A quote the reading never found gets no move,
-and follows its words to the one copy a later version shows.
+and follows its words to the one copy a later revision shows.
 """
 
 from functools import cache
@@ -47,7 +47,7 @@ class PredecessorReading(NamedTuple):
     previous: SourceReading
 
 
-# The predecessor of a first version or an unreadable source.
+# The predecessor of a first revision or an unreadable source.
 EMPTY_READING = SourceReading(SourceDocument(""), {})
 NO_PREDECESSOR = PredecessorReading(0, 1, False, 0, EMPTY_READING)
 
@@ -61,12 +61,12 @@ def revision_reanchors(
 ) -> tuple[dict, list[Finding]]:
     """Relocate open threads whose authored anchor no longer survives.
 
-    A surviving section is a precise fallback the document supplies. A dropped
-    section detaches instead of guessing a different subject. Data-backed and
+    A surviving element is a precise fallback the document supplies. A dropped
+    element detaches instead of guessing a different subject. Data-backed and
     runtime-produced passages stay with their own coordinate resolvers.
     """
-    # A log gesture may retire a passage within the same authored revision, but
-    # another gesture can restore it. Only an authored revision transition may
+    # A logged action may retire a passage within the same authored revision, but
+    # another action can restore it. Only an authored revision transition may
     # record a permanent reanchor.
     if revision.unchanged or not revision.predecessor:
         return {}, []
@@ -85,38 +85,38 @@ def revision_reanchors(
         anchor = thread["anchor"]
         if thread["resolved"] or not anchor:
             continue
-        section = anchor.get("section")
-        # Thread markup and generated widget identities are not authored section
+        element = anchor.get("element")
+        # Thread markup and generated widget identities are not authored element
         # removals. Their own owners retain their coordinate and lifecycle.
-        if section and section not in previous.document.ids:
+        if element and element not in previous.document.ids:
             continue
-        surviving = section in current_passages().enclosing
+        surviving = element in current_passages().enclosing
         # A selection captured as detached names no copy to lose.
         quoted = anchor.get("quote") and not (
             anchor.get("source") or anchor.get("datum") or anchor.get("detached")
         )
-        if surviving and anchor.get("visual"):
-            part = anchor["visual"]
+        if surviving and anchor.get("part"):
+            part = anchor["part"]
             missing = part in visual_parts(
-                previous.document.by_id.get(section, {}), previous.registry
+                previous.document.by_id.get(element, {}), previous.registry
             ) and part not in visual_parts(
-                current.document.by_id.get(section, {}), current.registry
+                current.document.by_id.get(element, {}), current.registry
             )
-        elif quoted and (surviving or not section):
+        elif quoted and (surviving or not element):
             missing = bool(
-                copies(previous_passages(), anchor["quote"], section)
-            ) and not copies(current_passages(), anchor["quote"], section)
+                copies(previous_passages(), anchor["quote"], element)
+            ) and not copies(current_passages(), anchor["quote"], element)
         else:
-            missing = bool(section) and not surviving
+            missing = bool(element) and not surviving
         if not missing:
             continue
-        moves[thread["id"]] = {"section": section} if surviving else None
+        moves[thread["id"]] = {"element": element} if surviving else None
         advice.append(
             Finding(
                 "relocated-anchor",
                 values={
                     "thread": thread["id"],
-                    "section": section if surviving else None,
+                    "element": element if surviving else None,
                 },
             )
         )

@@ -144,7 +144,7 @@ const headLine = (scroller: Element) =>
 // hold of where the user stepped in from, and a revision's handoff of the panel's view
 // (panel/floating-panel.js, `captureCurrentLocation`). A card holding its transcript through
 // one placement keeps the offset it reads and writes within that fit instead
-// (thread-preview.js), since the drawing it measures stays the same.
+// (margin-card.js), since the drawing it measures stays the same.
 export function readingIn(held: Element): ThreadReading | null {
   const transcript = held.querySelector(".lf-thread-transcript");
   if (!transcript) return null;
@@ -411,6 +411,6 @@ export function readBoxPlace(input: Element) {
 // stood, as every reading from outside the tab does (readings/user-place.js,
 // `holdUserPlace`). A user on the
 // thread itself, where a send leaves them, waits at its reply box, so the box is what
-// stays still while it is shown, as a chat's composer does, and what stands above it
+// stays still while it is shown, as a chat's message box does, and what stands above it
 // moves up by the turn; a message they stand on stays and the box below it moves down.
 standsAt(THREAD, (thread) => thread.querySelector(SAY_BOX));

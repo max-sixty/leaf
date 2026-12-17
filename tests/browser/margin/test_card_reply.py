@@ -54,7 +54,7 @@ from browser.margin import (
 )
 from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.rings import NAMED, ring_faults, rings_drawn
 
@@ -725,7 +725,7 @@ def test_news_at_a_card_s_end_shows_where_its_held_edge_keeps_the_reply_still(
     down past the box. Once the user types there, a card beside its words keeps the
     box's top, so an answer shows at once and grows it up, the box staying where it
     stood; a card under its words keeps its top, so an answer waits behind the card's
-    notice (thread-preview.js, `keptLine`, `endNewsMoves`)."""
+    notice (margin-card.js, `keptLine`, `endNewsMoves`)."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     resized(page, *size)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
@@ -765,7 +765,7 @@ def test_news_under_a_card_s_words_waits_once_the_user_begins_in_its_reply_box(
     """Under its words a card keeps its top, so news at its end moves the reply box
     down. The empty box a click's opening leaves the caret in, and the thread a send
     leaves the user on, let the answer the user waits for show until they begin a reply
-    in the box (thread-preview.js, `endNewsMoves`; records/thread/replies.js): by typing, even
+    in the box (margin-card.js, `endNewsMoves`; records/thread/replies.js): by typing, even
     words they erase, or by coming back to it."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     resized(page, 1000, 600)
@@ -846,7 +846,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     """A send from a margin card beside its words, with room below it, keeps the
     card's outline, its head row and the turn already there where they stood, from the
     send's first frame to rest: the sent turn joins under them and the reply box moves
-    down, rather than the whole transcript moving up (thread-preview.js). Read at the
+    down, rather than the whole transcript moving up (margin-card.js). Read at the
     first frame, held, and again at rest."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     page.emulate_media(reduced_motion="no-preference")
@@ -1520,7 +1520,7 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
         }""",
         base64.b64encode(pixels).decode(),
     )
-    image = preview.locator(".lf-composer-media img")
+    image = preview.locator(".lf-compose-media img")
     expect(image).to_have_count(1)
     rendered(page)
     clearance = image.evaluate(
@@ -1534,7 +1534,7 @@ def test_a_margin_reply_with_a_pasted_image_keeps_its_editor_and_attachment_visi
           const ring = Math.max(0, ...worn.map(style =>
             -(parseFloat(style.top) || 0) + parseFloat(style.outlineWidth)
               + parseFloat(style.outlineOffset)));
-          const shelf = getComputedStyle(image.closest('.lf-composer-media'));
+          const shelf = getComputedStyle(image.closest('.lf-compose-media'));
           return {worn: worn.length, ring,
                   gap: parseFloat(shelf.getPropertyValue('--lf-media-gap')),
                   clear: field.getBoundingClientRect().top - ring
@@ -1728,7 +1728,7 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     panel_comment(
         serve.page_dir,
         "A long comment about capacity. " + "Review the capacity limit. " * 250,
-        {"section": "how-cap"},
+        {"element": "how-cap"},
     )
     page = open_page(browser, url)
     resized(page, 1440, 700)
@@ -1915,7 +1915,7 @@ def test_anchored_thread_reading_keys_and_page_return(browser, serve):
     panel_comment(
         serve.page_dir,
         "A long comment about capacity. " + "Review the capacity limit. " * 250,
-        {"section": "how-cap"},
+        {"element": "how-cap"},
     )
     context = browser.new_context(
         viewport={"width": 1440, "height": 700}, reduced_motion="reduce"
@@ -1942,7 +1942,7 @@ def test_anchored_thread_reading_keys_and_page_return(browser, serve):
     expect(preview).to_be_visible()
     assert page.evaluate("() => document.activeElement === document.body")
 
-    preview.get_by_role("button", name="Dismiss thread view").focus()
+    preview.get_by_role("button", name="Close thread card").focus()
     page.keyboard.press("g")
     page.keyboard.press("p")
     expect(preview).to_be_visible()
@@ -2254,7 +2254,7 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
     # The suite's paste reaches Chromium's editor alone.
     if engine == "browser":
         paste_image(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
-        expect(preview.locator(".lf-composer-media img")).to_have_count(1)
+        expect(preview.locator(".lf-compose-media img")).to_have_count(1)
         rendered(page)
         readings.append(read())
     for now in readings:
@@ -2545,7 +2545,7 @@ def test_an_answer_arriving_lifts_a_card_beside_its_words(browser, serve, repeat
             "author": "agent",
             "agent": "Codex",
             "parent": LONG_THREAD_ROOT["id"],
-            "text": "One shared geometry reading can simplify the render gate while "
+            "text": "One shared geometry reading can simplify the render check while "
             "individual tests keep their assertions. The experiment checks that "
             "taking those readings together still detects known faults. " * repeats,
         },
@@ -2660,7 +2660,7 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how, side):
     admission, an answer, and the next draft typed in the box Send emptied. Under its
     words it keeps its top, so the sent turn and the answer move the reply row down:
     the answer shows at once, since the send left the user on the thread
-    (thread-preview.js, `endNewsMoves`). Clearing several lines may lower the editor's
+    (margin-card.js, `endNewsMoves`). Clearing several lines may lower the editor's
     top, but cannot move the card's column or the page, even for one frame."""
     page, preview, editor = drafting_in_a_short_card(browser, serve, *size)
     write(editor, "First point.\nSecond point.\nThird point.")
@@ -2910,7 +2910,7 @@ def test_a_press_on_a_cards_news_leaves_the_caret_in_its_reply(browser, serve):
     took focus from the box would land it on the thread, as a key on the notice does."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
-        serve.page_dir, "Where should this explanation go?", {"section": "how-store"}
+        serve.page_dir, "Where should this explanation go?", {"element": "how-store"}
     )
     page = open_page(browser, url)
     # Too narrow for the card beside the column, which shows the answer at once and
@@ -3092,7 +3092,7 @@ def test_a_wheel_up_a_card_as_its_answer_arrives_goes_where_it_takes_the_reader(
 def test_an_answer_that_widens_its_card_is_placed_in_the_card_at_its_new_width(
     browser, serve
 ):
-    """A long answer widens the slim card it arrives in (thread-preview.js,
+    """A long answer widens the slim card it arrives in (margin-card.js,
     `standsTall`), and the card places the answer once its box stands at the new width
     (card.ts, `CardWork`): with the user's comment above it, the answer fits the wider
     card, so the card shows it whole, where at the card's first width it ran past the
@@ -3162,19 +3162,23 @@ def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
     browser, serve
 ):
     """New reply's wait is the thread's, so it goes with the thread from a margin card
-    to the panel's view (answers.ts, `answerWaitAtom`). Where the view, wider than the
-    card, opens with the answer whole in sight, the wait ends there, rather than
-    standing at the view's foot over the answer it says is below."""
+    to the panel's view (answers.ts, `answerWaitAtom`). The card keeps the user's long
+    turn in sight and has no room for the answer below it; the view opens at the
+    thread's end with the answer whole in sight, and the wait ends there, rather than
+    standing at the view's foot over the answer it says is below. The long turn, not the
+    answer's length, sets the two apart: a card beside the column stands taller than the
+    view, so an answer sized between them fits or not by how the platform's font wraps
+    it."""
     page, preview, _ = open_long_thread(browser, serve)
     preview.locator(".lf-thread-reply leaf-text").click()
-    page.keyboard.insert_text("And over the weekend?")
+    page.keyboard.insert_text("And over the weekend, who covers it? " * 24)
     with sending(page, "the turn"):
         page.keyboard.press("ControlOrMeta+Enter")
     rendered(page)
     agent_says(
         page,
         serve.page_dir,
-        "It would. " + "Someone stays on call through Sunday. " * 45,
+        "It would. " + "Someone stays on call through Sunday. " * 36,
     )
     expect(preview.locator(".lf-new-reply")).to_have_text("New reply")
     preview.get_by_role("button", name="Open in panel", exact=True).click()
@@ -3498,9 +3502,9 @@ def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, s
     page.locator("#low").evaluate("el => el.scrollIntoView({block: 'end'})")
     rendered(page)
     page.locator("#low p").click(modifiers=["Alt"])
-    fab = page.locator(".lf-fab-bar leaf-text")
-    expect(fab).to_be_visible()
-    write(fab, "Opening turn above the subject.")
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_visible()
+    write(field, "Opening turn above the subject.")
     with sending(page, "opening comment"):
         page.keyboard.press("Enter")
     preview = page.locator(".lf-margin-preview")
@@ -3566,9 +3570,9 @@ def test_live_agent_reply_cancels_in_flight_card_expansion_after_ack(browser, se
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
     page.locator("#h-how").click(modifiers=["Alt"])
-    fab = page.locator(".lf-fab-bar leaf-text")
-    expect(fab).to_be_visible()
-    write(fab, "Opening comment.")
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_visible()
+    write(field, "Opening comment.")
     rendered(page)
 
     page.evaluate(

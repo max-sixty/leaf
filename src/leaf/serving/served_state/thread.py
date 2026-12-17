@@ -3,14 +3,14 @@
 from collections.abc import Callable
 
 from leaf.base.schema import agent_name
+from leaf.log.action_words import about_element, thread_element
 from leaf.log.events import (
     active_summaries,
-    owed_turns,
+    owed_updates,
     progress_completions,
-    seat_root,
-    spoken_turns,
+    spoken_messages,
+    thread_outlet,
 )
-from leaf.log.gesture_words import about_element, thread_element
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
 from leaf.serving.served_state.wire import browser_projection
@@ -31,7 +31,7 @@ def unread_open_threads(threads: list[dict]) -> list[dict]:
 
 
 def thread_counts(threads: list[dict]) -> dict:
-    """What the Leaf panel's Threads tab counts of `browser_thread`'s threads
+    """What the floating panel's Threads tab counts of `browser_thread`'s threads
     (`threadCounts` in the runtime's `state/thread/model.js`): the ones still open, and
     of those the ones holding words the user hasn't read.
     `tests/thread_count_cases.json` holds both runtimes to the same cases."""
@@ -58,7 +58,7 @@ def progress_ends(
     start of its own."""
     superseded = progress_completions(thread)
     ends: dict[str, str | None] = {}
-    for message in spoken_turns(thread):
+    for message in spoken_messages(thread):
         if not message.get("ephemeral"):
             continue
         if (by := superseded.get(message["id"])) is not None:
@@ -69,11 +69,11 @@ def progress_ends(
 
 
 def gone_element(thread: dict, held: dict) -> dict | None:
-    """The element a thread is about (`about_element`), where the latest version
+    """The element a thread is about (`about_element`), where the latest revision
     doesn't hold it, as the message that placed the thread on it recorded it
-    (`thread_element`). `held` is the latest version's ids (`WorkReading.within`),
-    which every view keeps, so a view of an earlier version that lacks an element a
-    later version added doesn't call it gone."""
+    (`thread_element`). `held` is the latest revision's ids (`WorkReading.within`),
+    which every view keeps, so a view of an earlier revision that lacks an element a
+    later revision added doesn't call it gone."""
     if about_element(thread) in held:
         return None
     return thread_element(thread)
@@ -91,7 +91,7 @@ def browser_thread(
     the thread no longer shows carries `completed_by` (`progress_ends`), where `runs`
     says whether a step's work still holds. A thread carries `gone_element`
     (`gone_element`), so the page can name the element it is about where the latest
-    version doesn't hold it."""
+    revision doesn't hold it."""
     events, threads = work.events, work.threads
     reading = work.thread
     fragments = reading.structure.fragments
@@ -102,7 +102,7 @@ def browser_thread(
     rendered_threads: list[dict] = []
     owed_since: dict[str, int | None] = {}
     for thread_id, thread in threads.items():
-        owed = owed_turns(thread)
+        owed = owed_updates(thread)
         owed_since[thread_id] = owed[0]["seq"] if owed else None
         messages = [
             {
@@ -115,7 +115,7 @@ def browser_thread(
         rendered_threads.append(
             {
                 # A thread's turn, rewrite and closure histories are the server's to
-                # read (`unanswered_turns`, `events.exchange`, `obligations`), and its
+                # read (`unanswered_updates`, `events.exchange`, `obligations`), and its
                 # root is the first of its messages.
                 **{
                     key: value
@@ -124,7 +124,7 @@ def browser_thread(
                     not in (
                         "root",
                         "turns",
-                        "revisions",
+                        "edits",
                         "closings",
                         "answered_by",
                         "closed_by_user",
@@ -133,7 +133,7 @@ def browser_thread(
                 "msgs": messages,
                 "resolved": thread["resolved"] and _named(thread["resolved"]),
                 "gone_element": gone_element(thread, work.within),
-                "seat": seat_root(thread),
+                "outlet": thread_outlet(thread),
                 "summaries": summaries_for[thread_id],
                 "unread": unread[thread_id],
             }

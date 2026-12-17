@@ -28,11 +28,11 @@ from interact_support import (
     fetch,
     neighbour_page,
     page_packages,
-    publish,
     read_record,
     record_claim,
     revision_root,
     spawn_probe,
+    stamp_version,
     wait_for,
     write_record,
 )
@@ -58,7 +58,7 @@ from leaf.records import transaction as transaction_model
 from leaf.serving import media as media_model
 from leaf.serving import server_rows as server_rows_model
 from leaf.serving.http_assets import assets_path
-from leaf.source import render_checks as render_checks_model
+from leaf.source import render_probes as render_probes_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
@@ -91,7 +91,7 @@ def test_authored_recordings_are_served_with_seekable_captured_bytes(
         paths.append((path, mime))
     markup = "".join(f'<audio controls src="{path}"></audio>' for path, _ in paths)
     (page_dir / "index.html").write_text(PAGE.replace("</main>", markup + "</main>"))
-    publish(page_dir)
+    stamp_version(page_dir)
     for path, mime in paths:
         conn = http.client.HTTPConnection(urllib.parse.urlsplit(server).netloc)
         try:
@@ -188,7 +188,7 @@ def test_server_round_trip(server, page_dir):
     # don't.
     for path in [
         "/registry.json",
-        *render_checks_model.PROBE_SOURCES,
+        *render_probes_model.PROBE_SOURCES,
     ]:
         assert fetch(server + path)[0] == 200, path
     for path in [
@@ -253,7 +253,7 @@ def test_server_round_trip(server, page_dir):
                 "kind": "action",
                 "revision": newest,
                 "widget": "feeder-board",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
             }
         ).encode(),
@@ -271,13 +271,13 @@ def test_server_round_trip(server, page_dir):
                 "revision": 2,
                 "text": "the grip reads dim",
                 "about": "design",
-                "anchor": {"section": "feeder-board", "part": "grip"},
+                "anchor": {"element": "feeder-board", "name": "grip"},
             }
         ).encode(),
     )
     assert status == 200
     design = event_model.read_events(page_dir)[-1]
-    assert design["about"] == "design" and design["anchor"]["part"] == "grip"
+    assert design["about"] == "design" and design["anchor"]["name"] == "grip"
     status, _ = fetch(
         f"{server}/api/event",
         data=json.dumps(
@@ -287,8 +287,8 @@ def test_server_round_trip(server, page_dir):
                 "text": "Keep this control readable",
                 "about": "design",
                 "anchor": {
-                    "section": "feeder-board",
-                    "part": "grip",
+                    "element": "feeder-board",
+                    "name": "grip",
                     "quote": "Remove",
                 },
             }
@@ -296,7 +296,7 @@ def test_server_round_trip(server, page_dir):
     )
     assert status == 200
     quoted = event_model.read_events(page_dir)[-1]["anchor"]
-    assert (quoted["quote"], quoted["part"]) == ("Remove", "grip")
+    assert (quoted["quote"], quoted["name"]) == ("Remove", "grip")
     drawing = {
         "strokes": [[[-20, 74], [50, 10], [120, 74]]],
         "box": [640.5, 96],
@@ -314,7 +314,7 @@ def test_server_round_trip(server, page_dir):
             {
                 "kind": "comment",
                 "revision": 2,
-                "anchor": {"section": "feeder-board"},
+                "anchor": {"element": "feeder-board"},
                 "drawing": drawing,
             }
         ).encode(),
@@ -325,41 +325,41 @@ def test_server_round_trip(server, page_dir):
     assert "text" not in drawn
     for bad in [
         {"kind": []},
-        {"kind": "action", "action": "move"},  # no widget
-        {"kind": "action", "widget": "", "action": "move", "detail": {}, "revision": 2},
-        {"kind": "action", "widget": "b", "action": "move", "revision": 2},  # no detail
+        {"kind": "action", "verb": "move"},  # no widget
+        {"kind": "action", "widget": "", "verb": "move", "detail": {}, "revision": 2},
+        {"kind": "action", "widget": "b", "verb": "move", "revision": 2},  # no detail
         {
             "kind": "action",
             "widget": "b",
-            "action": "move",
+            "verb": "move",
             "detail": None,
             "revision": 2,
         },
         {
             "kind": "action",
             "widget": "b",
-            "action": "move",
+            "verb": "move",
             "detail": {},
             "revision": "2",
         },
         {
             "kind": "action",
             "widget": "b",
-            "action": "move",
+            "verb": "move",
             "detail": {},
             "revision": True,
         },
         {
             "kind": "action",
             "widget": "b",
-            "action": "move",
+            "verb": "move",
             "detail": {},
             "revision": 0,
         },
         {
             "kind": "action",
             "widget": "b",
-            "action": "move",
+            "verb": "move",
             "detail": {},
             "revision": 3,
         },
@@ -368,7 +368,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "emoji": "👍",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": drawing,
         },
         {"kind": "comment", "revision": 2, "text": "x", "anchor": "intro"},
@@ -392,7 +392,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 "strokes": [[[10, 60]]],
             },
@@ -401,7 +401,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 "strokes": [[[10], [50, 20]]],
             },
@@ -410,7 +410,7 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 "strokes": [[[10, 60], [33554433, 20]]],
             },
@@ -426,13 +426,13 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board", "part": "Move"},
+            "anchor": {"element": "feeder-board", "name": "Move"},
             "drawing": drawing,
         },
         {
             "kind": "comment",
             "revision": 2,
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {
                 **drawing,
                 "frame": {"root": "figure", "path": [{"tag": "svg", "index": 0}]},
@@ -442,28 +442,28 @@ def test_server_round_trip(server, page_dir):
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": [[[0.1, 0.2]] * 257]},
         },
         {
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": []},
         },
         {
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": drawing["strokes"] * 33},
         },
         {
             "kind": "comment",
             "revision": 2,
             "text": "x",
-            "anchor": {"section": "feeder-board"},
+            "anchor": {"element": "feeder-board"},
             "drawing": {**drawing, "strokes": [[[float("nan"), 0.2], [0.5, 0.2]]]},
         },
         # Every drawing stands on an element, whose box its offsets are measured in.
@@ -477,7 +477,7 @@ def test_server_round_trip(server, page_dir):
                 "kind": "comment",
                 "revision": 2,
                 "text": "x",
-                "anchor": {"section": "feeder-board"},
+                "anchor": {"element": "feeder-board"},
                 "drawing": {**drawing, **wrong},
             }
             for wrong in (
@@ -497,7 +497,7 @@ def test_server_round_trip(server, page_dir):
                 "kind": "comment",
                 "revision": 2,
                 "text": "x",
-                "anchor": {"section": "feeder-board"},
+                "anchor": {"element": "feeder-board"},
                 "drawing": {
                     key: value for key, value in drawing.items() if key != missing
                 },
@@ -521,17 +521,17 @@ def test_server_round_trip(server, page_dir):
             "parent": posted["id"],
             "revision": 2,
             "text": "hi",
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
         },
         {"kind": "reply", "parent": "nope", "revision": 2, "text": "hi"},
-        {"kind": "resolve", "parent": "nope"},
+        {"kind": "resolve", "thread": "nope"},
         # A report is agent-authored: its one door is `leaf page report`,
         # so the browser door refuses the kind outright rather than minting user
         # events that outrank nothing.
         {
             "kind": "report",
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
             "revision": 2,
         },
@@ -568,7 +568,7 @@ def test_the_live_root_places_its_delivery_at_the_parsers_head_boundary(
     ).replace("</head>", "  </head>")
     (page_dir / "index.html").write_text(source, encoding="utf-8")
     assert check(page_dir).exit_code == 0
-    publish(page_dir)
+    stamp_version(page_dir)
 
     body = fetch(f"{server}/")[1].decode()
 
@@ -669,7 +669,7 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
                 "kind": "action",
                 "revision": files_model.latest_revision(page_dir),
                 "widget": "local-draft",
-                "action": "edit",
+                "verb": "edit",
                 "detail": {"value": "New words."},
                 "answered": True,
             }
@@ -706,7 +706,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     )
 
     def rows():
-        return presence_model.other_leaves(page_dir)
+        return presence_model.other_pages(page_dir)
 
     def await_row(accepts):
         return wait_for(
@@ -771,7 +771,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
     assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
 
 
-def test_pages_lists_the_machines_other_live_leaves(page_dir, server, tmp_path):
+def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
     """Both discovery homes supply compact publications of live server owners.
 
     Dead servers stay out; a corrupt neighbor cannot make this page parse its
@@ -792,12 +792,12 @@ def test_pages_lists_the_machines_other_live_leaves(page_dir, server, tmp_path):
     # the file says served and nothing holds it, which is what reads as stale.
     neighbour_page(pages / "dead", title="A dead server's page", dead=True)
     draft_url = neighbour_page(
-        pages / "unpublished", title="Nothing to link", published=False
+        pages / "unstamped", title="Nothing to link", stamped=False
     )
     # A neighbour something corrupted: its log no longer parses, and the fault
     # stays its own — skipped, rather than 500ing every other page's poll.
     corrupt_url = neighbour_page(pages / "corrupt", title="A corrupted page")
-    (pages / "corrupt" / "events.jsonl").write_text('{"kind": "note", "author"')
+    (pages / "corrupt" / "events.jsonl").write_text('{"kind": "version", "author"')
     # A page served from a session's scratch directory, plus the asking page
     # itself: the claim index finds the first, and the second stays out of its own
     # list. Untitled, so the title falls back to the directory's name.
@@ -840,7 +840,7 @@ def test_neighbours_follow_their_servers_and_ignore_deleted_pages(page_dir, tmp_
     shutil.rmtree(deleted)
 
     def titles():
-        return [entry["title"] for entry in presence_model.other_leaves(page_dir)]
+        return [entry["title"] for entry in presence_model.other_pages(page_dir)]
 
     assert titles() == ["Scratch"]
     assert claims_model.CLAIM.file(claims_model.claim_path(deleted)).exists()
@@ -861,7 +861,7 @@ def test_neighbours_follow_their_servers_and_ignore_deleted_pages(page_dir, tmp_
 
 
 def test_concurrent_posts_never_tear_the_log(server, page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
 
     def post(i):
         fetch(
@@ -897,7 +897,7 @@ from process.test_interact_server import (
 
 from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.base import schema as schema_model
-from leaf.log import interaction_log as interaction_model
+from leaf.log import observation_log as observation_model
 
 
 def test_a_failed_row_producer_keeps_serving_and_recovers_after_repair(page_dir):
@@ -924,7 +924,7 @@ def test_a_failed_row_producer_keeps_serving_and_recovers_after_repair(page_dir)
     claim.parent.mkdir(parents=True, exist_ok=True)
     claim.write_text("{invalid")
     failed = wait_for(
-        lambda: interaction_model.read_interactions(
+        lambda: observation_model.read_observations(
             neighbor, types=("row_publication_failed",)
         ),
         bool,
@@ -940,7 +940,7 @@ def test_a_failed_row_producer_keeps_serving_and_recovers_after_repair(page_dir)
     record_claim(neighbor)
     declare_work(neighbor, "repaired", ts=cleanup_model.now_iso())
     [row] = wait_for(
-        lambda: presence_model.other_leaves(page_dir),
+        lambda: presence_model.other_pages(page_dir),
         lambda rows: len(rows) == 1 and rows[0]["activity"]["detail"] == "repaired",
         failure="the running server did not recover row publication after repair",
     )
@@ -949,7 +949,7 @@ def test_a_failed_row_producer_keeps_serving_and_recovers_after_repair(page_dir)
     assert after is not None and after["server_id"] == original["server_id"]
 
     assert hosting_model.cmd_stop(neighbor) is True
-    exits = interaction_model.read_interactions(neighbor, types=("server_exit",))
+    exits = observation_model.read_observations(neighbor, types=("server_exit",))
     assert len(exits) == 1
     assert exits[0]["source"] == "server"
     assert exits[0]["status"] == 0
@@ -1131,7 +1131,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_row(
     hosting_model.cmd_stop(neighbor)
     desired = {**read_record(neighbor / "service.json"), "enabled": True}
     write_record(neighbor / "service.json", desired)
-    assert presence_model.other_leaves(page_dir) == []
+    assert presence_model.other_pages(page_dir) == []
     # The stopped incarnation's row is retired by that reading, so a row present
     # later is one the reservation published.
     assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
@@ -1163,12 +1163,12 @@ def test_private_revival_cannot_advertise_the_previous_serving_row(
             assert read_record(neighbor / "service.json") == desired
             assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
             assert server_model.running_server(neighbor) is None
-            assert presence_model.other_leaves(page_dir) == []
+            assert presence_model.other_pages(page_dir) == []
             if accepted:
                 caller.sendall(b"\n")
                 assert json.loads(announcements.readline())["url"] == previous["url"]
                 rows = wait_for(
-                    lambda: presence_model.other_leaves(page_dir),
+                    lambda: presence_model.other_pages(page_dir),
                     lambda rows: len(rows) == 1,
                     failure="the accepted revival did not publish its own row",
                 )
@@ -1187,7 +1187,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_row(
             assert child.wait(timeout=STATED_TIMEOUT) == 0
             assert read_record(neighbor / "service.json") == desired
             assert not rows_model.ROW.file(rows_model.row_path(neighbor)).exists()
-            assert presence_model.other_leaves(page_dir) == []
+            assert presence_model.other_pages(page_dir) == []
     finally:
         caller.close()
         hosting_model.cmd_stop(neighbor)
@@ -1410,7 +1410,7 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
     (package / "vendor").mkdir(parents=True)
     (package / "vendor" / "effect-ui.js").write_bytes(b"// the package's own Effect UI")
     vendoring_model.cmd_init(page_dir, (*page_packages(), "./own-vendor"))
-    publish(page_dir)
+    stamp_version(page_dir)
     runtime = serving_runtime().resources({}, {})
     executed = executing(artifact_model.read_artifact(page_dir, 1)).resources
     root = revision_root(page_dir, 1)
@@ -1451,7 +1451,7 @@ def test_a_reader_retires_rows_no_server_lease_holds(page_dir, tmp_path):
     deleted = tmp_path / "deleted"
     neighbour_page(deleted, title="Deleted", dead=True)
     shutil.rmtree(deleted)
-    assert [row["title"] for row in presence_model.other_leaves(page_dir)] == ["Live"]
+    assert [row["title"] for row in presence_model.other_pages(page_dir)] == ["Live"]
     assert rows_model.ROW.file(rows_model.row_path(live)).is_file()
     assert rows_model.ROW.file(rows_model.row_path(reserved)).is_file()
     assert not rows_model.ROW.file(rows_model.row_path(stopped)).exists()
@@ -1616,7 +1616,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
       <template id="inner" data-sample><h1>Nested practice</h1></template>
     </template>"""
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
-    publish(page_dir)
+    stamp_version(page_dir)
     with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as preview:
         origin = preview.origin
 
@@ -1669,7 +1669,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 token=None,
                 data=json.dumps(
                     {
-                        "session": "a" * 32,
+                        "tab": "a" * 32,
                         "entries": [browser_observation("checkpoint")],
                     }
                 ).encode(),
@@ -1680,11 +1680,11 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             row
             for row in map(
                 json.loads,
-                (page_dir / interaction_model.INTERACTIONS_FILE)
+                (page_dir / observation_model.OBSERVATIONS_FILE)
                 .read_text()
                 .splitlines(),
             )
-            if row.get("session") == "a" * 32
+            if row.get("tab") == "a" * 32
         )
         assert routed_trace["page"] == first.removeprefix(origin)
         assert fetch(origin + "/api/state", token=None)[0] == 401
@@ -1697,7 +1697,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 token=None,
                 data=json.dumps(
                     {
-                        "session": "b" * 32,
+                        "tab": "b" * 32,
                         "entries": [browser_observation("checkpoint")],
                     }
                 ).encode(),
@@ -1729,11 +1729,11 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             row
             for row in map(
                 json.loads,
-                (page_dir / interaction_model.INTERACTIONS_FILE)
+                (page_dir / observation_model.OBSERVATIONS_FILE)
                 .read_text()
                 .splitlines(),
             )
-            if row.get("session") == "b" * 32
+            if row.get("tab") == "b" * 32
         )
         assert (
             nested_trace["page"]

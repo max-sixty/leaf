@@ -150,12 +150,14 @@ rendered together, each output appears once for each grading.
 
 `--judge pair` compares two provider columns of the saved runs, pairing each
 task's Nth sample in one column with its Nth in the other, in the order the runs
-and their results list them. Each pair is judged in both presentation orders, as
-two tests in a column named for both. A winner is counted only when both completed
-live judgments name it. Decision controls are judged on the latest saved version
-before the decision; final evidence, layout, comment responses and recorded
-decisions are judged on the final revision. Both use the sample's original
-runtime. Each sample captures its task inputs, author phase order, comparison
+and their results list them. Each pair is judged under every reader persona in
+`evals/workflows/regrade.yaml` (`personas:`) and in both presentation orders, as
+two tests per persona in a column named for both providers (pass Promptfoo's
+`--filter-metadata persona=NAME` to run a single persona). A winner is counted
+for a pair and persona only when both completed live judgments name it.
+Decision controls are judged on the latest saved version before the decision;
+final evidence, layout, comment responses and recorded decisions are judged on
+the final revision. Both use the sample's original runtime. Each sample captures its task inputs, author phase order, comparison
 phase roles and viewports before authoring in `comparison.json` and returned
 diagnostics. Saved inputs remain authoritative if the catalog changes; the judge
 methodology comes from the current checkout. Unlike task inputs fail the test.
@@ -172,6 +174,12 @@ adds a relative comparison without rerunning the author. Each judgment's evidenc
 goes under `judgments/` in the new run, so judging the same samples again adds a
 comparison rather than replacing one. Render the report from the judging run and
 the runs it judged.
+
+Single-turn `pair` judgments (`pair_single`) hide Leaf's floating panel (and any
+`<lf-panel-trigger>` seat) in the judge's browser context so the judge focuses on each page's presentation and
+in-page controls rather than live agent chrome. This is an eval-only aberration:
+production Leaf and every other judge (multi-turn or decision-task `pair`,
+`authoring`, `discovery`, and `page_defects`) keep it visible.
 
 ### Explore a saved sample
 
@@ -224,9 +232,11 @@ The browser's **Judge preferences** view reads each retained native pair judgmen
 and shows both presentation orders separately. Its five overall preference categories
 are ordinal, not numerical quality scores or independent author replications. Only
 pairs identified by their saved output metadata as one Leaf and one Plain HTML output
-appear on the format axis; other pairs remain in the exact-outcome table. Saved-output
-views lead with the page and its saved copy, with earlier phases and other
-captured sizes beneath it.
+appear on the format axis; other pairs remain in the exact-outcome table. The
+**Visual pairs** view beside it lists each matched Leaf and Plain HTML pair in one
+table with its primary final-phase capture side by side, ordered by verdict when pair
+judgments are present. Saved-output views lead with the page and its saved copy, with
+earlier phases and other captured sizes beneath it.
 
 To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 `--review FILE` (starting with an `<h1>` and optional `<lf-tabs>`). Inside that file,
@@ -479,7 +489,11 @@ partly the judge's. Pass `--judge-harness` and `--model` with `--from` to grade
 saved samples again with another judge harness or model (across text rubrics,
 static screenshot rubrics, live authoring judges, and `--judge pair|discovery`),
 starting with the `dashboard/reader-*` calibration, on the original authored
-pages and runtimes.
+pages and runtimes. When an Antigravity-only run defaults `--judge pair` to `antigravity`, re-run Leaf
+losses with `--judge-harness codex` before acting on them. Because the pair rubrics in
+`evals/workflows/regrade.yaml` do not excuse fixed or sticky chrome, a second model
+family separates shared defects from how one judge weighs floating chrome against
+layout and reload persistence, spending Codex quota only on the re-checked pairs.
 Both live and pair judges receive each author's recorded decision handover alongside
 the common task: the actual page events or copied/typed message can differ from the
 prescribed decision summary. Those inputs establish what the final revision responds

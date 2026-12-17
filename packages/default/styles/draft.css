@@ -126,7 +126,8 @@ lf-draft > pre {
   box-shadow: none;
 }
 @media not screen {
-  .lf-draft-tools {
+  .lf-draft-tools,
+  lf-draft > .lf-draft-saved {
     display: none;
   }
 }
@@ -182,7 +183,8 @@ lf-draft > pre {
   /* It stacks over the Copy of a code block that opens the draft's words, which takes
      the same corner (integration.css, `.lf-code-copy`, at z-index 1) and stands after
      the toolbar in the tree, so the draft's own marks take the corner's presses. */
-  .lf-draft-tools {
+  .lf-draft-tools,
+  lf-draft > .lf-draft-saved {
     /* A mark bar holds 20px `.lf-mark-action` faces inside a 1px hairline (`controls.css`). */
     --lf-draft-bar: 22px;
     grid-area: 1 / 1;
@@ -205,8 +207,36 @@ lf-draft > pre {
     margin-inline-end: calc(
       var(--lf-block-control-inset) - 1px - var(--lf-draft-inset)
     );
+  }
+  .lf-draft-tools {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
+  }
+  .lf-draft-saved {
+    display: grid;
+    place-items: center;
+    color: var(--lf-ok-ink);
+  }
+  .lf-draft-saved > svg {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+  /* Lone corner chip when a changed edit exits without keeping the toolbar open;
+     mutually exclusive with `.lf-draft-tools > .lf-draft-saved` inside the visible bar. */
+  lf-draft > .lf-draft-saved {
+    inline-size: var(--lf-draft-bar);
+    block-size: var(--lf-draft-bar);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--lf-motion-disclosure);
+  }
+  lf-draft > .lf-draft-saved[data-lf-shown] {
+    opacity: 1;
+    transition: none;
+  }
+  .lf-draft-tools > .lf-draft-saved {
+    inline-size: calc(var(--lf-draft-bar) - 2px);
+    block-size: calc(var(--lf-draft-bar) - 2px);
   }
   /* A full-height pane body scrolls itself, so its toolbar's sticky slot restarts at
      the scrollport's top. */
@@ -228,6 +258,10 @@ lf-draft > pre {
     opacity: 1;
   }
   @media (hover: hover) {
+    lf-draft:is(:hover, :focus-within, [required]) > .lf-draft-saved,
+    lf-draft:not(:hover, :focus-within, [required]) .lf-draft-tools > .lf-draft-saved {
+      display: none;
+    }
     .lf-draft-tools[data-lf-typing] {
       pointer-events: none;
     }
@@ -239,6 +273,9 @@ lf-draft > pre {
      which the box's padding keeps clear of words, so a press on the last line puts
      the caret there rather than pressing Discard. */
   @media (hover: none) {
+    lf-draft > .lf-draft-saved {
+      display: none;
+    }
     lf-draft {
       padding-block-end: max(10px, var(--lf-aim-floor) / 2);
     }

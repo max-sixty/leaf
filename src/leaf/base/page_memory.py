@@ -25,7 +25,7 @@ dropped, but for the activation answer the last rule names:
 - The activation answer is kept beside its source's stamps alone
   (`revisioning.held_activation`). A few findings that refuse a source compare it
   with the log, so an event can clear one, and the refusal stands until the source is
-  saved again. Checking it again whenever the log moved would cost every gesture a
+  saved again. Checking it again whenever the log moved would cost every update a
   whole check of the source.
 
 A memory also holds what lasts as long as the process keeps the page: the page's
@@ -39,7 +39,7 @@ gallery opens.
 
 A one-page server reads its own page and the samples it serves, and nothing of any
 other page: a neighbour's panel row reads small files and keeps nothing
-(`presence.other_leaves`). A command reads one page or a few. The website, and the
+(`presence.other_pages`). A command reads one page or a few. The website, and the
 test suite serving a fresh page per test, read many, and keep the last eight however
 many they read. A page read again after it was dropped is read afresh, which costs
 time and never correctness.

@@ -34,7 +34,7 @@ const baseProps = (overrides = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Page menu · Idle", tone: "", expanded: false },
+  leaf: { name: "Menu · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   callbacks: null,

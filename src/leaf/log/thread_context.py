@@ -11,12 +11,12 @@ from leaf.log.events import (
     event_coordinate,
     progress_completions,
     settle,
-    spoken_turns,
-    taken_back,
+    spoken_messages,
     thread_structure,
     turn_message,
     unlined,
     widget_messages,
+    withdrawn_ids,
 )
 from leaf.source.passages import enclosing_ids
 from leaf.source.registry.kernel import kinds_declaring
@@ -36,7 +36,7 @@ def sample_events(
 
     The selection is authored markup naming records the log owns, and the document
     is what starts a page: one served before any thread stands in it — a first
-    version, or a page re-created from its source without the log it shipped beside
+    revision, or a page re-created from its source without the log it shipped beside
     — opens its samples the same as any other. So a thread the log does not hold
     reads here as absent and the child begins without it, rather than the
     template's declaration deciding whether the page works at all.
@@ -59,28 +59,28 @@ def sample_events(
         if event["kind"] == "action" and selected.intersection(memberships[event["id"]])
     }
     # The child has one revision, this document, so every copied event is made on
-    # it. A version's retractions are applied here rather than copied: what a later
-    # version took out of force stays behind, with the notes that took it and anything
-    # undoing it, and the rest stands in the child as it stands in the log: a pick a
-    # version took an option out of is copied without it (`InForce`). An action the
-    # user took back while it stood is copied with its undo.
+    # it. A revision's retractions are applied here rather than copied: what a later
+    # revision took out of force stays behind, with the activations that took it and
+    # anything undoing it, and the rest stands in the child as it stands in the log: a
+    # pick a revision took an option out of is copied without it (`InForce`). An
+    # action the user took back while it stood is copied with its undo.
     walk = InForce(within)
-    undone = set()
+    withdrawn = set()
     for event in events:
         if event["kind"] == "action":
             walk.admit(event)
         elif event["kind"] == "undo":
             if event["undoes"] in walk:
-                undone.add(event["undoes"])
+                withdrawn.add(event["undoes"])
             walk.withdraw(event["undoes"])
         elif "restated" in event:
             walk.restate(event)
     standing = walk.standing()
-    kept = standing.keys() | undone
+    kept = standing.keys() | withdrawn
     copied = {}
     for event in events:
         kind = event["kind"]
-        if kind == "note" or (kind == "action" and event["id"] not in kept):
+        if kind == "version" or (kind == "action" and event["id"] not in kept):
             continue
         if (
             event["undoes"] in copied
@@ -94,7 +94,7 @@ def sample_events(
             **{
                 key: value
                 for key, value in event.items()
-                if key not in {"seq", "publication", "replaced", "restated"}
+                if key not in {"seq", "activation", "replaced", "restated"}
             },
             **({"revision": 1} if "revision" in event else {}),
         }
@@ -124,11 +124,11 @@ def id_subject(
     A thread is named by its own id, any message in it, a widget in its
     markup, or any other event whose history it is part of
     (`thread_memberships`). An event on a page widget, an action or a worker's report,
-    names that widget, and an undo names what the gesture it withdraws named.
-    Versions and message markup refuse an id the log already gives an event
+    names that widget, and an undo names what the event it withdraws named.
+    Revisions and message markup refuse an id the log already gives an event
     (`ids-taken-by-events`), and each other's ids, but the log mints a new event's id
     clear only of other events' (`event_log.new_event_id`). So an id minted equal to
-    one a version already holds names both, and a widget on the page wins here."""
+    one a revision already holds names both, and a widget on the page wins here."""
     if name in page_widgets:
         return {"kind": "widget", "id": name}
     names = thread_names(events)
@@ -152,7 +152,7 @@ def thread_names(events: list) -> dict:
     """Every name that reaches a thread → that thread's id.
 
     The names are the thread's own id and the id of each message in it, which a
-    reply, edit, or resolve names. A thread's id is the id of the comment that
+    reply or edit names. A thread's id is the id of the comment that
     opened it, and a reply's parent is a message admitted before it
     (`event_contracts._parent_error`).
 
@@ -208,9 +208,9 @@ def thread_widgets(structure: ThreadStructure, names: dict) -> dict:
 def event_threads(event: dict, names: dict, widgets: dict) -> list:
     """The threads one event belongs to — empty for news about the page.
 
-    Every kind that belongs to a thread names it differently, and none of them
-    names it outright: a message through the message it answers, a resolve
-    through any name in `thread_names`, an action two ways at once. One reading
+    Every kind that belongs to a thread names it in its own way: a message through
+    the message it answers, a resolve, reopen, summary, title or reanchor outright,
+    an action two ways at once. One reading
     of that relation, so a delivery and a projection cannot put the same event
     in different threads.
 
@@ -219,8 +219,8 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
     which admitted `meaning.answer` names — the same key `build_threads` folds on to close
     one. Those are usually different threads and often only the second exists: the
     shipped settling verb is `lf-suggestion`'s decide, whose widget stands on the
-    page and in no thread at all. Reading the widget alone left the gesture
-    that closes a thread as the one gesture arriving with nothing behind it.
+    page and in no thread at all. Reading the widget alone left the action
+    that closes a thread as the one action arriving with nothing behind it.
 
     A `report` carries a widget too and belongs to no thread: `reports.cmd_report`
     validates its target against the active revision's own elements, so one
@@ -230,10 +230,8 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
         named = [names.get(event["id"])]
     elif kind == "edit":
         named = [names.get(event["message"])]
-    elif kind in {"summary", "thread_title", "reanchor"}:
+    elif kind in {"summary", "thread_title", "reanchor", "resolve", "reopen"}:
         named = [event["thread"]]
-    elif kind in {"resolve", "unresolve"}:
-        named = [names.get(event["parent"])]
     elif kind == "action":
         named = [widgets.get(event["widget"]), event["meaning"].get("answer")]
     else:
@@ -248,15 +246,15 @@ def thread_memberships(
 
     Leaf owns the relation because each event kind names its thread in a
     different way (`event_threads`), and some change a thread without naming it at
-    all: an action, undo, or version note that changes which action wins a
+    all: an action, undo, or revision that changes which action wins a
     coordinate (`InForce`) changes the threads the winner before and after it
     answer. A later action supersedes the answer there, its undo restores it, and a
-    note restating what the answer rests on reopens the answer's thread. An undo also
-    inherits the membership of the gesture it takes back.
+    revision restating what the answer rests on reopens the answer's thread. An undo
+    also inherits the membership of the event it withdraws.
 
     This is the shared join for wait delivery, sampled thread closures, and the
     browser state, which serves it so the browser files an unsent undo or action
-    with the logged gesture it takes back or replaces. Current resolution still
+    with the logged event it withdraws or replaces. Current resolution still
     comes from `build_threads`, which reads the same winners; membership says which
     raw records explain that fold rather than becoming another state projection.
     Read state and the history feed read the direct relation, `event_threads`: an
@@ -340,10 +338,10 @@ MESSAGE_FIELDS = (
 # (`batch_threads`).
 SHOWN = 8
 
-# What one gesture on a sent widget is, unfolded. `author` for the same reason a
+# What one action on a sent widget is, unfolded. `author` for the same reason a
 # message carries one: who did it is part of what happened, and the alternative
 # is this reading asserting that only the user ever can.
-ACTION_FIELDS = ("id", "seq", "author", "widget", "action", "detail")
+ACTION_FIELDS = ("id", "seq", "author", "widget", "verb", "detail")
 
 
 def ends_kept(items: list, pin: frozenset = frozenset()) -> list:
@@ -443,7 +441,7 @@ def summary_hint(thread: dict, summaries: list) -> dict | None:
     bound = max(at[identity] for identity in prefix)
     span = [
         message["id"]
-        for message in spoken_turns(thread)
+        for message in spoken_messages(thread)
         if message["id"] in inside and at[message["id"]] <= bound
     ]
     start, end = span[0], span[-1]
@@ -468,7 +466,7 @@ def _gapless(thread: dict, summaries: list, start: str, end: str) -> tuple[str, 
     summary folds (`events.progress_completions`). Only `covers` is read of each
     summary."""
     covered = {identity for summary in summaries for identity in summary["covers"]}
-    spoken = spoken_turns(thread)
+    spoken = spoken_messages(thread)
     drawn = conversation_turns(thread)
     last = max(
         (at for at, message in enumerate(drawn) if message["id"] in covered),
@@ -512,7 +510,7 @@ def batch_threads(
     list with the thread named, and one fact read twice in one object is a fact
     that can differ from itself.
 
-    `within` is the published page's containment, which the caller reads without
+    `within` is the active revision's containment, which the caller reads without
     a vocabulary. A delivery may not raise, and loading a page's registry is a
     gate — a page whose own declarations no longer validate over its layer fails
     it by design — but containment was never the vocabulary's to answer. Folding
@@ -522,16 +520,16 @@ def batch_threads(
     told it was answered, and neither side can see the disagreement.
 
     The actions are unfolded because folding wants the declarations that say
-    what a verb's unit is, and they need no window: no version bounds thread
+    what a verb's unit is, and they need no window: no revision bounds thread
     markup and no retraction floor reaches it, and undo is the whole of what
     unseats one.
 
-    `whole` carries every message and gesture, for a reader that can't page
+    `whole` carries every message and action, for a reader that can't page
     through the rest, as a fork can't (`forks.line_prompt`). Otherwise, when every
     event in `batch` belonging to a thread is `resolve`, the digest keeps only
     inputs the agent still owes (`settle.waiting` when not `answered_by`, with each
     owed widget action's declaring message pinned) and omits settled messages,
-    summaries, settled widget gestures, and `summary_hint`, recording the omitted
+    summaries, settled widget actions, and `summary_hint`, recording the omitted
     counts in `elided`. `beside_line` says that
     a follower lists line forks for the session the batch goes to (`leases.lane_up`),
     each with a fork beside it that summarizes its thread (`summary_fork`)."""
@@ -554,8 +552,8 @@ def batch_threads(
             declaring.setdefault(identity, []).append(sent)
     threads = build_threads(events, within)
     delivered = frozenset(event["seq"] for event in batch)
-    withdrawn = taken_back(events)
-    gestures: dict = {}
+    withdrawn = withdrawn_ids(events)
+    actions_by_thread: dict = {}
     for event in events:
         if (
             event["kind"] == "action"
@@ -563,13 +561,13 @@ def batch_threads(
             and event["seq"] not in delivered
             and (thread := widgets.get(event["widget"]))
         ):
-            gestures.setdefault(thread, []).append(
+            actions_by_thread.setdefault(thread, []).append(
                 {key: event[key] for key in ACTION_FIELDS}
             )
-    # A gesture names a widget, and what that widget asked lives only in the
+    # An action names a widget, and what that widget asked lives only in the
     # message that sent it — page markup is a file read away, thread markup is
     # nowhere but the log. So the message declaring a widget any carried or
-    # delivered gesture names is pinned past the bound; eliding it leaves an
+    # delivered action names is pinned past the bound; eliding it leaves an
     # action naming ids nothing in the envelope spells out, which is the defect
     # this whole reading exists to fix, surviving in the long-thread case.
     summaries_for = active_summaries(events, threads)
@@ -586,7 +584,7 @@ def batch_threads(
             and all(event["kind"] == "resolve" for event in in_thread)
         )
         if whole:
-            acted = gestures.get(t, [])
+            acted = actions_by_thread.get(t, [])
             spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
             pin = frozenset(
                 sent for widget in spoken_for for sent in declaring.get(widget, ())
@@ -603,7 +601,7 @@ def batch_threads(
                 turn["id"] for turn in waiting if turn["kind"] == "action"
             }
             acted = ends_kept(
-                [a for a in gestures.get(t, []) if a["id"] in waiting_actions]
+                [a for a in actions_by_thread.get(t, []) if a["id"] in waiting_actions]
             )
             spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
             pin = frozenset(
@@ -619,7 +617,7 @@ def batch_threads(
             ) - len(digest["messages"])
             summaries = []
         else:
-            acted = ends_kept(gestures.get(t, []))
+            acted = ends_kept(actions_by_thread.get(t, []))
             spoken_for = {a["widget"] for a in acted} | acted_in.get(t, set())
             pin = frozenset(
                 sent for widget in spoken_for for sent in declaring.get(widget, ())
@@ -659,7 +657,7 @@ def batch_threads(
         ):
             # The range only: what the agent does with it is a `handling` clause.
             digest["summary_hint"] = hint
-        digest["elided"]["actions"] = len(gestures.get(t, [])) - len(acted)
+        digest["elided"]["actions"] = len(actions_by_thread.get(t, [])) - len(acted)
         digest["actions"] = acted
         carried.append(digest)
     return carried
@@ -685,8 +683,8 @@ def unsent_at_messages(
     only placement an undo withdraws is a thread's opening comment, and admission
     keeps an input's thread in force (`event_contracts._parent_error`,
     `_edit_error`). A comment withdrawn after the input still counts, as it stood
-    then. The second walk is the one `thread_memberships` makes, so an action undone
-    after an input still counts and one undone before it doesn't. The walk keeps,
+    then. The second walk is the one `thread_memberships` makes, so an action withdrawn
+    after an input still counts and one withdrawn before it doesn't. The walk keeps,
     for each widget, the coordinates whose winner records unsent work, updated at
     each step that moves a winner, so an input reads only the work it carries, in
     the order `InForce.winners` keeps it."""
@@ -715,8 +713,8 @@ def unsent_at_messages(
             anchors[thread] = event.get("anchor") or {}
         if event["id"] in inputs:
             thread = inputs[event["id"]]
-            section = anchors.get(thread, {}).get("section")
-            about[event["id"]] = set(within.get(section, ())) | sent.get(thread, set())
+            element = anchors.get(thread, {}).get("element")
+            about[event["id"]] = set(within.get(element, ())) | sent.get(thread, set())
     if not any(about.values()):
         return {}
     in_force = InForce(within)

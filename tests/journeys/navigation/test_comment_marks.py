@@ -27,7 +27,7 @@ from render_cases_navigation import (
 )
 from render_harness import CHROME_ROOT, RELEASE_FOCUS, open_page, select
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -80,7 +80,7 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
         box = page.evaluate(WORDS_BOX, list(PASSAGES["draft"]))["box"]
         middle = box["y"] + box["height"] / 2
         select(page, (box["x"] + 1, middle), (box["x"] + box["width"] - 1, middle))
-        page.locator(".lf-fab-input").click()
+        page.locator(".lf-response-control").click()
         wait_for_pending_mark(page)
         assert pending_text(page) == PASSAGES["draft"][1]
         page.mouse.move(0, 0)
@@ -136,7 +136,7 @@ def test_hiding_annotations_gives_marked_words_their_own_colours_back(
                     "author": "user",
                     "revision": 1,
                     "anchor": {
-                        "section": "doc",
+                        "element": "doc",
                         "datum": "document",
                         "identity": "document",
                         "quote": 'message = "resend now"',

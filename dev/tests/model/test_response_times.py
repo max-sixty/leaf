@@ -8,7 +8,7 @@ from click.testing import CliRunner
 
 from leaf.log import event_log
 from leaf.log.event_log import append_event
-from leaf.log.interaction_log import append_interactions, client_records
+from leaf.log.observation_log import append_observations, client_records
 from leaf_dev.cli import cli
 
 
@@ -138,7 +138,7 @@ def test_query_keeps_input_identity_and_missing_observations(tmp_path, monkeypat
         event("reply", "outside", 40, parent="third", responds="third"),
     ]:
         append_event(tmp_path, row)
-    append_interactions(
+    append_observations(
         tmp_path,
         [
             {
@@ -276,13 +276,13 @@ def test_query_reports_clock_errors_and_requires_qualified_timestamps(tmp_path):
         },
     ]:
         append_event(tmp_path, row)
-    append_interactions(
+    append_observations(
         tmp_path,
         [
             {
                 **row,
                 "source": "client",
-                "session": "origin",
+                "tab": "origin",
                 "page": "/",
                 "ts": "2026-10-14T12:00:06Z",
                 "visibility": "visible",
@@ -391,7 +391,7 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
         },
     ]:
         append_event(tmp_path, row)
-    append_interactions(
+    append_observations(
         tmp_path,
         [
             {
@@ -417,7 +417,7 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
             },
         ],
     )
-    monkeypatch.setattr("leaf.log.interaction_log.now_iso", lambda: at(20))
+    monkeypatch.setattr("leaf.log.observation_log.now_iso", lambda: at(20))
 
     def row(sequence, type, monotonic_ms, **fields):
         return {
@@ -477,12 +477,12 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
             surface="panel",
         ),
     ]
-    append_interactions(tmp_path, client_records("origin", "/", records[4:]))
-    append_interactions(tmp_path, client_records("origin", "/", records[:4]))
-    append_interactions(tmp_path, client_records("origin", "/", records[4:5]))
+    append_observations(tmp_path, client_records("origin", "/", records[4:]))
+    append_observations(tmp_path, client_records("origin", "/", records[:4]))
+    append_observations(tmp_path, client_records("origin", "/", records[4:5]))
     # Another viewer has no matching submission on its own clock; sample paths
     # cannot collide with the containing page's event identities either.
-    append_interactions(
+    append_observations(
         tmp_path,
         client_records(
             "viewer",
@@ -492,7 +492,7 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
             ],
         ),
     )
-    append_interactions(
+    append_observations(
         tmp_path,
         client_records(
             "origin",
@@ -522,11 +522,11 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
     assert filtered["selection"]["excluded_inputs"] == 1
 
 
-def test_query_times_titles_and_publications_for_the_inputs_awaiting_them(tmp_path):
+def test_query_times_titles_and_activations_for_the_inputs_awaiting_them(tmp_path):
     """A thread's first title times each input admitted while it had none, whether
     the page server or the agent's own answer named it; one admitted later has none.
-    An answer times the publication of the revision it stands on where the page
-    published that revision after the input."""
+    An answer times the activation of the revision it stands on where the page
+    activated that revision after the input."""
 
     def at(second):
         return f"2026-10-14T12:00:{second:02d}Z"
@@ -571,10 +571,10 @@ def test_query_times_titles_and_publications_for_the_inputs_awaiting_them(tmp_pa
         append_event(tmp_path, row)
     revisions = tmp_path / "revisions"
     revisions.mkdir()
-    for revision, published in ((1, "2026-10-14T11:59:00Z"), (2, at(8))):
+    for revision, activated in ((1, "2026-10-14T11:59:00Z"), (2, at(8))):
         marker = revisions / f"r{revision}-{revision:016x}.html"
         marker.write_text("<main></main>")
-        stamp = datetime.fromisoformat(published).timestamp()
+        stamp = datetime.fromisoformat(activated).timestamp()
         os.utime(marker, (stamp, stamp))
     result = CliRunner().invoke(
         cli, ["logs", "response-times", str(tmp_path), "--until", at(30), "--json"]
@@ -585,7 +585,7 @@ def test_query_times_titles_and_publications_for_the_inputs_awaiting_them(tmp_pa
     milestones = {
         input_id: {
             name: rows[input_id]["milestones"][name]["elapsed_s"]
-            for name in ("titled", "published")
+            for name in ("titled", "activated")
             if name in rows[input_id]["milestones"]
         }
         for input_id in rows
@@ -593,11 +593,11 @@ def test_query_times_titles_and_publications_for_the_inputs_awaiting_them(tmp_pa
     assert milestones == {
         "asked": {"titled": 2},
         "again": {},
-        "change": {"titled": 6, "published": 4},
+        "change": {"titled": 6, "activated": 4},
     }
-    assert rows["change"]["milestones"]["published"]["revision"] == 2
+    assert rows["change"]["milestones"]["activated"]["revision"] == 2
     assert report["summary"]["titled"]["observed"] == 2
-    assert report["summary"]["published"]["observed"] == 1
+    assert report["summary"]["activated"]["observed"] == 1
 
 
 def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch):
@@ -692,7 +692,7 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
             "ts": at(29),
             "revision": 1,
             "widget": "pick-1",
-            "action": "select",
+            "verb": "select",
             "detail": {"value": ["opt-a"]},
             "answered": True,
             "meaning": {
@@ -720,8 +720,8 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
     stamp = datetime.fromisoformat(at(8)).timestamp()
     os.utime(marker, (stamp, stamp))
 
-    monkeypatch.setattr("leaf.log.interaction_log.now_iso", lambda: at(20))
-    append_interactions(
+    monkeypatch.setattr("leaf.log.observation_log.now_iso", lambda: at(20))
+    append_observations(
         tmp_path,
         client_records(
             "origin",
@@ -769,10 +769,10 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
     assert rows["second"]["owed"] is False
     assert rows["first"]["milestones"]["answered"]["elapsed_s"] == 10
     assert rows["first"]["milestones"]["first_reply"]["elapsed_s"] == 10
-    assert rows["first"]["milestones"]["published"]["elapsed_s"] == 8
+    assert rows["first"]["milestones"]["activated"]["elapsed_s"] == 8
     assert rows["first"]["milestones"]["send_to_visible"]["elapsed_s"] == 9.5
     assert rows["second"]["milestones"]["answered"]["elapsed_s"] == 7
-    assert rows["second"]["milestones"]["published"]["elapsed_s"] == 5
+    assert rows["second"]["milestones"]["activated"]["elapsed_s"] == 5
     assert rows["second"]["milestones"]["send_to_visible"]["elapsed_s"] == 6.5
 
     assert rows["thumbs"]["owed"] is False

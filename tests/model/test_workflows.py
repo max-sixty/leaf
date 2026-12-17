@@ -1,6 +1,6 @@
-"""Workflows and thread attention: each user input's response obligation, where it
-stands and who acts next, the order surfaces show them in, and the attention a
-thread reads from them."""
+"""Workflows and the record leading each thread: each user input's response
+obligation, where it stands and who acts next, the order surfaces show them in, and
+the record a thread's `leading` names from them."""
 
 import json
 from datetime import datetime, timedelta
@@ -25,12 +25,12 @@ from interact_support import (
     owed,
     owed_answers,
     page_state,
-    publish,
     receive_through,
     served_obligations,
     served_thread,
     served_updates,
     serving,
+    stamp_version,
     state_json,
 )
 
@@ -130,7 +130,7 @@ def test_consecutive_user_inputs_share_one_exact_response_obligation(page_dir):
 def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligation(
     page_dir,
 ):
-    publish(page_dir)
+    stamp_version(page_dir)
     source = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "failed-input", "author": "user", "text": "A"},
@@ -169,7 +169,7 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligat
     # the agent to pick up.
     assert set(state["activity"]["counts"].values()) == {0}
     [thread] = served_thread(state["browser"])["threads"]
-    assert thread["attention"] == record["id"]
+    assert thread["leading"] == record["id"]
 
 
 @pytest.mark.parametrize("resolved_first", [True, False])
@@ -177,11 +177,11 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
     """The user's resolve leaves a request owed, so a harness that then gives up on
     it hands it back to the user as in an open thread: nothing else would say that no
     answer is coming. Resolving over a failure the user already has retires it."""
-    publish(page_dir)
+    stamp_version(page_dir)
     source = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "A"}
     )
-    resolve = {"kind": "resolve", "author": "user", "parent": source["id"]}
+    resolve = {"kind": "resolve", "author": "user", "thread": source["id"]}
     if resolved_first:
         append_carried_log_record(page_dir, resolve)
     thread_model.post_reply(
@@ -207,7 +207,7 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
 
 
 def test_user_resend_clears_terminal_failure_recovery(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "failed-first", "author": "user", "text": "A"},
@@ -235,7 +235,7 @@ def test_user_resend_clears_terminal_failure_recovery(page_dir):
     ]
     [thread] = served_thread(state["browser"])["threads"]
     [record] = served_updates(state["browser"])
-    assert thread["attention"] == record["id"] == resent["id"]
+    assert thread["leading"] == record["id"] == resent["id"]
     assert (record["next_actor"], record["workflow"]) == ("agent", resent["id"])
 
 
@@ -321,7 +321,7 @@ def test_input_after_a_settled_response_batch_does_not_revive_older_inputs(page_
 
 
 def test_unrelated_agent_update_does_not_clear_an_open_user_obligation(page_dir):
-    publish(page_dir)
+    stamp_version(page_dir)
     root = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "ask-root", "author": "user", "text": "Start"},
@@ -354,7 +354,7 @@ def test_unrelated_agent_update_does_not_clear_an_open_user_obligation(page_dir)
     [thread] = served_thread(browser)["threads"]
     [owed] = served_obligations(browser)["user"]
     assert owed["message"] == question["id"]
-    assert thread["attention"] == owed["id"]
+    assert thread["leading"] == owed["id"]
 
 
 def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
@@ -362,7 +362,7 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
     owed: its record stays the agent's, on the agent's list, and the answer goes into
     the thread, which stays closed. The agent's own resolve answers for the thread,
     whatever the user closes after it, until the thread reopens."""
-    publish(page_dir)
+    stamp_version(page_dir)
     asked = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "text": "Say so in CLAUDE.md."},
@@ -381,13 +381,13 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
     stands = [(asked["id"], request)]
     assert reading() == (None, stands, [request])
     closing = append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": asked["id"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": asked["id"]}
     )
     assert reading() == ("user", stands, [request])
     browser = page_state(page_dir)["browser"]
     [thread] = served_thread(browser)["threads"]
     [update] = served_updates(browser)
-    assert (thread["attention"], update["thread"], update["next_actor"]) == (
+    assert (thread["leading"], update["thread"], update["next_actor"]) == (
         None,
         asked["id"],
         "agent",
@@ -397,16 +397,16 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
     assert reading() == ("agent", [], [])
     # The user closing a thread the agent already closed revives nothing.
     append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": asked["id"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": asked["id"]}
     )
     assert reading() == ("user", [], [])
     append_carried_log_record(
-        page_dir, {"kind": "unresolve", "author": "user", "parent": asked["id"]}
+        page_dir, {"kind": "reopen", "author": "user", "thread": asked["id"]}
     )
     assert reading() == (None, stands, [request])
 
     append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": closing["parent"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": closing["thread"]}
     )
     thread_model.post_reply(
         page_dir, {"parent": asked["id"], "responds": asked["id"]}, "It says so now."
@@ -417,13 +417,13 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
 def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
     """The user's reaction on the agent's question answers it and hands the thread to
     the agent, which `--no-reply` settles quietly without adding a visible message."""
-    publish(page_dir)
+    stamp_version(page_dir)
     question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
     browser = page_state(page_dir)["browser"]
     [before] = served_thread(browser)["threads"]
     [asked_ob] = served_obligations(browser)["user"]
     assert asked_ob["message"] == question["id"]
-    assert before["attention"] == asked_ob["id"]
+    assert before["leading"] == asked_ob["id"]
 
     nod = append_carried_log_record(
         page_dir,
@@ -438,9 +438,9 @@ def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
     browser = page_state(page_dir)["browser"]
     [after] = served_thread(browser)["threads"]
     assert served_obligations(browser)["user"] == []
-    # Inline reaction chips stay quiet in thread attention while waiting,
+    # Inline reaction chips stay quiet in the thread's leading record while waiting,
     # even though the agent still owes an answer or `--no-reply`.
-    assert after["attention"] is None
+    assert after["leading"] is None
     assert [item["input"] for item in owed(state_json(page_dir))] == [nod["id"]]
 
     settled = thread_model.post_reply(
@@ -452,7 +452,7 @@ def test_a_reaction_on_a_question_answers_it_and_hands_back_to_agent(page_dir):
     assert settled is not None and settled["no_reply"] is True
     browser = page_state(page_dir)["browser"]
     [quiet] = served_thread(browser)["threads"]
-    assert quiet["attention"] is None
+    assert quiet["leading"] is None
     assert all(msg["id"] != settled["id"] for msg in quiet["msgs"])
     assert quiet["unread"] == {}
 
@@ -480,7 +480,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "thread-region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["thread-east"]},
             "answered": True,
         },
@@ -492,7 +492,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "thread-region",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -517,7 +517,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
         if item["id"] == asked["id"]
     )
     [record] = served_updates(state["browser"])
-    assert thread["attention"] == record["id"] == answered["id"]
+    assert thread["leading"] == record["id"] == answered["id"]
     assert (record["next_actor"], record["workflow"]) == ("agent", answered["id"])
 
     # A harness that gives up answers the move with a failure reply, which hands it
@@ -545,11 +545,11 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
     assert (record["id"], record["next_actor"]) == (answered["id"], "user")
     assert owed_answers(page_dir) == []
     [thread] = served_thread(state["browser"])["threads"]
-    assert thread["attention"] == record["id"]
+    assert thread["leading"] == record["id"]
 
     # Closing the thread over the move handed back retires it.
     append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": asked["id"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": asked["id"]}
     )
     state = page_state(page_dir)
     assert state["workflows"] == []
@@ -580,13 +580,13 @@ def test_an_owed_pick_in_a_thread_outlives_the_users_resolve(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "thread-region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["thread-east"]},
             "answered": True,
         },
     )
     append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "parent": asked["id"]}
+        page_dir, {"kind": "resolve", "author": "user", "thread": asked["id"]}
     )
     [owed] = owed_answers(page_dir)
     assert (owed["input"], owed["answer"]["parent"]) == (answered["id"], asked["id"])
@@ -625,7 +625,7 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
 
     def users(kind: str) -> None:
         append_carried_log_record(
-            page_dir, {"kind": kind, "author": "user", "parent": asked["id"]}
+            page_dir, {"kind": kind, "author": "user", "thread": asked["id"]}
         )
 
     waiting, ended = (["widget:thread-region"], "user"), ([], None)
@@ -636,7 +636,7 @@ def test_reopening_a_thread_asks_again_what_its_resolve_ended(page_dir):
     assert on_me() == waiting
     users("resolve")
     assert on_me() == ended
-    users("unresolve")
+    users("reopen")
     assert on_me() == waiting
     users("resolve")
     thread_model.cmd_reopen(page_dir, asked["id"])
@@ -681,7 +681,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
             "author": "user",
             "revision": 1,
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-doing", "rank": "0i"},
         },
     )
@@ -689,7 +689,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
     def reading():
         state = page_state(page_dir)
         [thread] = served_thread(state["browser"])["threads"]
-        return state, thread["attention"]
+        return state, thread["leading"]
 
     state, attention = reading()
     [workflow] = state["workflows"]
@@ -724,7 +724,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
             "author": "user",
             "revision": 1,
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-baffle", "value": "col-done", "rank": "0i"},
         },
     )
@@ -753,7 +753,7 @@ def test_a_thread_move_that_answers_no_obligation_keeps_a_receipt_and_owes_nothi
             "author": "user",
             "revision": 1,
             "widget": "feeder-board",
-            "action": "move",
+            "verb": "move",
             "detail": {"unit": "card-heater", "value": "col-done", "rank": "0i"},
         },
     )
@@ -806,7 +806,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
     # A playground is answered once its settings are submitted, not by a tune.
     tune = {
         **action,
-        "action": "tune",
+        "verb": "tune",
         "detail": {"values": {"tone": "urgent"}},
         "answered": False,
     }
@@ -814,7 +814,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
     chosen = admit(
         {
             **action,
-            "action": "choose",
+            "verb": "choose",
             "detail": {"values": {"tone": "urgent"}, "instruction": "Build it."},
             "answered": True,
         }
@@ -1050,7 +1050,7 @@ def test_a_widget_reply_does_not_settle_newer_thread_input(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "region",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["east"]},
             "answered": True,
         },
@@ -1107,7 +1107,7 @@ def choose(page_dir, option: str) -> dict:
             "author": "user",
             "revision": 1,
             "widget": "file-issue",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": [option]},
             "answered": True,
         },
@@ -1302,7 +1302,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
             "author": "user",
             "revision": 1,
             "widget": "regions",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["east"]},
             "answered": False,
         },
@@ -1322,7 +1322,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
             "author": "user",
             "revision": 1,
             "widget": "regions",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -1352,7 +1352,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
             "author": "user",
             "revision": 1,
             "widget": "regions",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -1397,7 +1397,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
     `<lf-history>`, cannot be named as a reply parent, and refuses an already-answered
     reference with `no-reply-nothing-owed`."""
-    from leaf.log.gesture_words import GestureWords
+    from leaf.log.action_words import ActionWords
     from leaf.log.history import history as log_history
 
     assert revisioning_model.activate_source(page_dir).error is None
@@ -1408,7 +1408,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
             "author": "user",
             "revision": 1,
             "emoji": "👍",
-            "anchor": {"section": None, "quote": "Ship dark"},
+            "anchor": {"element": None, "quote": "Ship dark"},
         },
     )
     settled = thread_model.post_reply(
@@ -1449,7 +1449,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     rows = log_history(
         events,
         build_threads(events, {}),
-        GestureWords(events, reading.registry, ctx.revision),
+        ActionWords(events, reading.registry, ctx.revision),
         thread_names(events),
         {},
     )
@@ -1463,7 +1463,7 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
 
 
 def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
-    """Server-owned `thread.attention` stays None for a standalone waiting reaction
+    """Server-owned `thread.leading` stays None for a standalone waiting reaction
     chip, surfaces queued attention when words share the batch, falls through to an
     open `--todo` on the same thread, and surfaces once a reaction chip starts running."""
     from interact_support import record_claim
@@ -1485,7 +1485,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t1["id"]
     )
-    assert thread1["attention"] is None
+    assert thread1["leading"] is None
 
     # Starting work on the reaction chip makes its state running -> surfaces.
     sessions_model.prompt_turn("s1")
@@ -1500,7 +1500,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t1["id"]
     )
-    assert thread1["attention"] == chip1["id"]
+    assert thread1["leading"] == chip1["id"]
 
     # 2. Unanswered text + reaction chip in the same batch -> NOT quiet.
     t2 = append_carried_log_record(
@@ -1520,7 +1520,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t2["id"]
     )
-    assert thread2["attention"] == chip2["id"]
+    assert thread2["leading"] == chip2["id"]
 
     # 3. Open `--todo` + waiting reaction chip -> falls through to the `--todo`.
     t3 = append_carried_log_record(
@@ -1543,7 +1543,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t3["id"]
     )
-    assert thread3["attention"] == todo_reply["id"]
+    assert thread3["leading"] == todo_reply["id"]
 
     # 4. Owed thread-widget pick + waiting reaction chip -> NOT quiet.
     t4 = append_carried_log_record(
@@ -1565,7 +1565,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
             "author": "user",
             "revision": 1,
             "widget": "ship-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["ship-yes"]},
             "answered": True,
         },
@@ -1579,7 +1579,7 @@ def test_server_thread_attention_quiets_only_waiting_reaction_chips(page_dir):
         for t in served_thread(page_state(page_dir)["browser"])["threads"]
         if t["id"] == t4["id"]
     )
-    assert thread4["attention"] == chip4["id"]
+    assert thread4["leading"] == chip4["id"]
 
 
 @pytest.mark.parametrize(
@@ -1599,7 +1599,7 @@ def test_a_pick_the_server_admits_folds_the_log_once(
     from the kept fold after the page's memory drops the revision's parse. Count
     folds rather than time, so contention cannot change the result."""
     (page_dir / "index.html").write_text(PAGE.replace(PAGE_GROUP, group, 1))
-    publish(page_dir)
+    stamp_version(page_dir)
     folds = []
     fold = work_reading_model.WorkReading.__init__
     monkeypatch.setattr(
@@ -1622,7 +1622,7 @@ def test_a_pick_the_server_admits_folds_the_log_once(
                     "kind": "action",
                     "revision": 1,
                     "widget": "choice",
-                    "action": "choose",
+                    "verb": "choose",
                     "detail": {"value": [option]},
                     "answered": True,
                     "attempt": f"pick-attempt-{attempt:010d}",
@@ -1649,7 +1649,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     ones before it, and appends none where any is refused. The fold kept of a trial
     log it admitted against is the reading of that log alone, so a later read in the
     process answers from the log the page holds."""
-    publish(page_dir)
+    stamp_version(page_dir)
     todo = {
         "kind": "todo",
         "author": "agent",

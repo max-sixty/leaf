@@ -1,5 +1,5 @@
 /* The grip a floating comment surface is carried by, a band along its edge: the comment
-   box (composing/floating-response.js) and the thread card (thread-preview.js).
+   box (composing/floating-response.js) and the thread card (margin-card.js).
    annotation-chrome.css draws the band and bounds where it takes a press.
 
    While the pointer is down the surface stays under it by a CSS `translate`, held
@@ -136,7 +136,7 @@ export function surfaceGrip({
     },
     { signal },
   );
-  // Pressing the grip is not an outside press on the page's open composer.
+  // Pressing the grip is not an outside press on the page's open anchored comment box.
   grip.addEventListener("mousedown", (event: MouseEvent) => event.stopPropagation(), {
     signal,
   });

@@ -44,15 +44,13 @@
    `g G` glide what `u` and `d` move, a workspace's pane as well as the page, to its
    edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open
-   surfaces in place. Uppercase mnemonics remain named
-   global destinations: `g C` Comment field, `g T` Threads, `g M` On Me,
-   `g A` On <agent>, `g L` All pages, `g P` the searchable Page Map and `g V` Versions,
-   and one named view, `g H`, which hides or shows the annotation layer
-   (annotations/annotation-layer.js). `g T`, `g M`, `g A` and
-   `g L` open the floating panel's view of that name, and `g V` its Versions, through
-   the panel's own doors (`doors`, panel/floating-panel.js), as its leaf, tabs and menu rows
-   open them; `g C` opens and focuses the panel's comment field, leaving any open
-   view or standing stance.
+   surfaces in place. Uppercase mnemonics remain named global destinations: `g C` Comment
+   field, `g T` Threads, `g M` On Me, `g A` On <agent>, `g P` the searchable Page Map and
+   `g V` Versions, and one named view, `g H`, which hides or shows the annotation layer
+   (annotations/annotation-layer.js). `g T`, `g M` and `g A` open the floating panel's
+   view of that name, and `g V` its Versions, through the panel's own doors (`doors`,
+   panel/floating-panel.js), as its leaf, tabs and menu rows open them; `g C` opens and
+   focuses the panel's comment field, leaving any open view or standing mode.
    Completing one that opens a surface leaves the user in that surface, whose own Escape
    step is the way out of it — the same step for a surface the user already had, and
    none of this sequence's to declare; completing the mnemonic again closes it.
@@ -71,7 +69,7 @@
    visible target. Generated targets show only their suffix; the reference retains
    that shared prefix. A moving target cannot carry a readable opaque route, so the generated
    part of the map is withheld until the scene settles. Escape removes one typed letter,
-   then a filter, then closes the sequence. Armed, the sequence is a stance
+   then a filter, then closes the sequence. Armed, the sequence is a mode
    (touch-controls.js): the panel's row names it Go to beside the ✕ that takes the
    sequence off from any step, so the next key's owner is named where the user reads.
    Every key is the sequence's while it stands. Any invalid or unavailable character
@@ -88,7 +86,7 @@
    not an Escape rung, because it gives no layer back. The Go-to address states what
    remains open: `g p` returns to the document and keeps the panel's open view.
 
-   A destination declares no way back. `g T`, `g M`, `g A` and `g L` may exchange one of
+   A destination declares no way back. `g T`, `g M` and `g A` may exchange one of
    the panel's views for another, and the surface the user ends in owns the one step that
    takes it off again — the same step whichever door opened it, and the same for a
    surface they already had. Exchanging one for another is lateral, so the one replaced
@@ -433,11 +431,11 @@ const goToScopes = Atom.make((get)                      => {
   return [
     GO_TO_DOOR,
     {
-      scope: "go to",
+      scope: "go-to",
       stands: "over",
       title: "Go to",
       claims: "all",
-      stance: {
+      mode: {
         says: filter ? `Go to · ${filter.words[1]}` : "Go to",
         exit: GO_TO_CLOSE,
       },
@@ -507,7 +505,7 @@ const goToScopes = Atom.make((get)                      => {
           keys: back ? ["Escape"] : [],
           does: there(back),
         },
-        // The stance's way out, live at every step so the panel's Close takes the
+        // The mode's way out, live at every step so the panel's Close takes the
         // sequence off from any of them; Escape reaches it once nothing is left to back.
         {
           command: GO_TO_CLOSE,
@@ -613,7 +611,7 @@ export const GoToKeys = Html.component({
 });
 
 export function createGoToSequence({
-  heldByStance,
+  heldByMode,
   openPageMap,
   marginEntries,
   commentBox,
@@ -626,7 +624,7 @@ export function createGoToSequence({
   // the map by the visibility and exposure tests every member passes
   // (`visibleCandidates`), so a surface Leaf keeps closed or covered adds no hint. So
   // does the part of the panel's row Go-to holds while it stands, its ✕ and the field's
-  // Close (`heldByStance`), which would only end Go-to, as Escape does.
+  // Close (`heldByMode`), which would only end Go-to, as Escape does.
   const links = ()                      => pageQueryAll                   ("a[href]");
   // The tabs rather than their panels: the visible choice is what wears the hint and
   // what the user is on afterwards. `role=tab` is the platform vocabulary, so an
@@ -655,7 +653,7 @@ export function createGoToSequence({
   // Controls across the page, widgets and Leaf chrome share the canonical native/ARIA
   // press vocabulary (`DIRECT_PRESSES`) beside declared `PRESSABLE` hosts, excluding text
   // fields (owned by `Field`, so read-only text boxes never fall through here) and gutter
-  // line buttons (which stand for diff lines owned by the target picker, control-faces.js).
+  // line buttons (which stand for diff lines owned by Select mode, control-faces.js).
   const gutterClass = actionClass("gutter");
   const controls = ()                =>
     pageQueryAll(`${DIRECT_PRESSES}, ${PRESSABLE}, ${MEDIA_ZOOM_IMAGE}`).filter(
@@ -664,12 +662,12 @@ export function createGoToSequence({
         !control.classList.contains(gutterClass) &&
         !typesText(control),
     );
-  // Editable text fields — thread reply boxes, composers, search fields and authored
+  // Editable text fields — thread reply boxes, the anchored comment box, search fields and authored
   // inputs — read from the canonical `typesText` contract, excluding nested
   // contenteditable descendants and read-only fields, so Go-to can land the caret
   // directly in a reply or filter box. A wired Leaf field temporarily closed by a
-  // stance (`takesNoWords`, such as the floating panel's comment or reply box while
-  // Go-to stands) stays in the map because taking it leaves the stance and opens it.
+  // mode (`takesNoWords`, such as the floating panel's comment or reply box while
+  // Go-to stands) stays in the map because taking it leaves the mode and opens it.
   const FIELD_SELECTOR =
     `${TEXT_BOX}, input, ` +
     '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
@@ -995,7 +993,7 @@ export function createGoToSequence({
           member.matches(":disabled") ||
           member.getAttribute("aria-disabled") === "true" ||
           closestAcross(member, "[inert]") ||
-          heldByStance(member);
+          heldByMode(member);
         if (unavailable) continue;
         const rect = placement.badgeBox(member);
         if (!rect || !placement.exposes(member, rect, candidate.exposure)) continue;
@@ -1305,7 +1303,7 @@ export function createGoToSequence({
     else openPageMap();
   }
   // What a listener hears of the sequence's keys: each key that runs one of its rows now.
-  const sayGoToKeys = (get          ) => sayKeys(get, ({ scope }) => scope === "go to");
+  const sayGoToKeys = (get          ) => sayKeys(get, ({ scope }) => scope === "go-to");
 
   function bounceMiss(steps                   , say                      ) {
     setGoToSequence(false);

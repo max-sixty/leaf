@@ -5,7 +5,7 @@
       "id": "a copy a fence parts is passed by, and the next starts past it",
       "markup": "<p id=\"s\">A<span contenteditable=\"true\">AAA</span></p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "AA"
       },
       "before": 2
@@ -14,7 +14,7 @@
       "id": "copies that overlap are one, the first",
       "markup": "<p id=\"s\">aaa</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "aa"
       },
       "before": 0
@@ -23,7 +23,7 @@
       "id": "two copies past each other are two",
       "markup": "<p id=\"s\">aaaa</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "aa"
       },
       "before": null
@@ -32,7 +32,7 @@
       "id": "the words beside a copy tell it apart",
       "markup": "<p id=\"s\">x MARK y MARK z</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "MARK",
         "prefix": "y",
         "suffix": "z"
@@ -43,7 +43,7 @@
       "id": "copies nothing tells apart name no passage",
       "markup": "<p id=\"s\">MARK and MARK</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "MARK"
       },
       "before": null
@@ -52,7 +52,7 @@
       "id": "an anchor that leaves its context out names neither copy, even one that fills its cell",
       "markup": "<div id=\"s\"><span contenteditable=\"true\">MARK</span> then MARK again</div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "MARK"
       },
       "before": null
@@ -61,7 +61,7 @@
       "id": "empty sides say a copy fills its cell",
       "markup": "<div id=\"s\"><span contenteditable=\"true\">MARK</span> then MARK again</div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "MARK",
         "prefix": "",
         "suffix": ""
@@ -72,7 +72,7 @@
       "id": "a section holds its own copy",
       "markup": "<p id=\"a\">one two</p><p id=\"b\">one two</p>",
       "anchor": {
-        "section": "b",
+        "element": "b",
         "quote": "one two"
       },
       "before": 0
@@ -81,7 +81,7 @@
       "id": "spaces beside an inline element's edges are its words' gaps",
       "markup": "<p id=\"s\">bold <b>text</b> here</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "bold text here"
       },
       "before": 0
@@ -90,7 +90,7 @@
       "id": "words the page runs together are not two",
       "markup": "<p id=\"s\">setup</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "set up"
       },
       "before": null
@@ -99,7 +99,7 @@
       "id": "a quote runs from one block into the next",
       "markup": "<div id=\"s\"><p>one</p><p>two</p></div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "one two"
       },
       "before": 0
@@ -108,7 +108,7 @@
       "id": "an inline element's edge may part two words",
       "markup": "<p id=\"s\"><span>one</span><span>two</span></p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "one two"
       },
       "before": 0
@@ -117,7 +117,7 @@
       "id": "an inline element's edge falls inside a word",
       "markup": "<p id=\"s\"><span>one</span><span>two</span></p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "onetwo"
       },
       "before": 0
@@ -126,7 +126,7 @@
       "id": "a line break is a gap",
       "markup": "<p id=\"s\">one<br>two</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "one two"
       },
       "before": 0
@@ -135,7 +135,7 @@
       "id": "a block's end is a gap, not the inside of a word",
       "markup": "<div id=\"s\"><p>bold</p><p>text</p></div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "boldtext"
       },
       "before": null
@@ -144,7 +144,7 @@
       "id": "spans side by side outside a text block are one word",
       "markup": "<div id=\"s\"><span>alpha</span><span>beta</span></div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alphabeta"
       },
       "before": 0
@@ -153,7 +153,7 @@
       "id": "spans side by side outside a text block may read as two words",
       "markup": "<div id=\"s\"><span>alpha</span><span>beta</span></div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alpha beta"
       },
       "before": 0
@@ -162,7 +162,7 @@
       "id": "a table cell's end is a gap",
       "markup": "<table id=\"s\"><tr><td>alpha</td><td>beta</td></tr></table>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alpha beta"
       },
       "before": 0
@@ -171,7 +171,7 @@
       "id": "a list item's end is a gap",
       "markup": "<ul id=\"s\"><li>alpha</li><li>beta</li></ul>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alpha beta"
       },
       "before": 0
@@ -180,7 +180,7 @@
       "id": "an image's alt text is no word",
       "markup": "<p id=\"s\">alpha<img alt=\"between\">beta</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alphabeta"
       },
       "before": 0
@@ -197,7 +197,7 @@
         "lf-gap-slot": "<p><slot></slot></p>"
       },
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alpha beta"
       },
       "before": 0
@@ -206,7 +206,7 @@
       "id": "an output runs into the words beside it",
       "markup": "<div id=\"s\">alpha<output>beta</output>gamma</div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alphabetagamma"
       },
       "before": 0
@@ -215,7 +215,7 @@
       "id": "a ruby's base runs into the words before it",
       "markup": "<div id=\"s\">alpha<ruby>beta<rt>delta</rt></ruby>gamma</div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alphabeta"
       },
       "before": 0
@@ -224,7 +224,7 @@
       "id": "words a widget's slot draws run together",
       "markup": "<div id=\"s\"><lf-gap-slot><span>alpha</span><span>beta</span></lf-gap-slot></div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alphabeta"
       },
       "before": 0,
@@ -241,7 +241,7 @@
       "id": "a button's label stands apart from the words beside it",
       "markup": "<p id=\"s\">alpha<button>beta</button>gamma</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alpha beta gamma"
       },
       "before": 0
@@ -258,7 +258,7 @@
         "lf-word": true
       },
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alpha beta"
       },
       "before": 0
@@ -275,7 +275,7 @@
         "lf-word": true
       },
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alphabeta"
       },
       "before": null
@@ -284,7 +284,7 @@
       "id": "a quote runs across a popover, whose words the page doesn't say",
       "markup": "<p id=\"s\">lead <span>gloss<span popover>Tip</span></span> tail</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "gloss tail"
       },
       "before": 4
@@ -293,7 +293,7 @@
       "id": "a popover's words are no passage",
       "markup": "<p id=\"s\">lead <span>gloss<span popover>Tip</span></span> tail</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "Tip"
       },
       "before": null
@@ -302,7 +302,7 @@
       "id": "a slot outside any shadow tree draws its own children",
       "markup": "<p id=\"s\">alpha<slot>beta</slot>gamma</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "alphabetagamma"
       },
       "before": 0
@@ -311,7 +311,7 @@
       "id": "a flex row's label and value may read as two words",
       "markup": "<div id=\"s\" style=\"display: flex\"><strong>Status</strong><span>Ready</span></div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "Status Ready"
       },
       "before": 0
@@ -320,7 +320,7 @@
       "id": "an option's chip and title may read as two words",
       "markup": "<lf-options id=\"s\"><lf-option id=\"o\"><small class=\"lf-tag ok\">recommended</small><strong>Drop the oldest</strong> Editing continues.</lf-option></lf-options>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "recommended Drop"
       },
       "before": 0
@@ -329,7 +329,7 @@
       "id": "an option's chip and title may read as one word",
       "markup": "<lf-options id=\"s\"><lf-option id=\"o\"><small class=\"lf-tag ok\">recommended</small><strong>Drop the oldest</strong> Editing continues.</lf-option></lf-options>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "recommendedDrop"
       },
       "before": 0
@@ -338,7 +338,7 @@
       "id": "a context reads formatted labels apart where the page shows them apart",
       "markup": "<div id=\"s\"><small>MARK</small><strong><em>one</em></strong> <small>MARK</small><strong><em>two</em></strong></div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "MARK",
         "suffix": "one MARK two"
       },
@@ -348,7 +348,7 @@
       "id": "a context reads no space before a closing mark or after an opening one",
       "markup": "<div id=\"s\">Keep ( beta ) ; MARK. <strong>Keep</strong> (<code>beta</code>); MARK.</div>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "MARK",
         "prefix": "Keep (beta);",
         "suffix": "."
@@ -359,7 +359,7 @@
       "id": "a character only Python calls whitespace is a letter of the word",
       "markup": "<p id=\"s\">x A\u001eB y</p>",
       "anchor": {
-        "section": "s",
+        "element": "s",
         "quote": "A B"
       },
       "before": null

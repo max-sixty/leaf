@@ -1,6 +1,6 @@
 /* Where a comment's surfaces stand: the comment box the user types in
    (annotations/composing/surface.js) and the thread card the sent comment becomes
-   (thread-preview.js). They are one comment at two moments, so one rule places
+   (margin-card.js). They are one comment at two moments, so one rule places
    both, and Send changes the surface without moving the place. What a reader sees
    them do is stated rule by rule in `placement-rules.json`, beside this module; this
    header says how the code keeps each rule, by its id, and which designs it rejected.
@@ -44,9 +44,11 @@
    give: the part of the window the page shows, within the place whose flow holds the
    pointed row, else the target, where that place holds a card, else within the page
    shell. `flowOf` (margin-layout.js) walks outward from `enclosingScroller` past every
-   scrolling box inside the flow (`blocks`) to the place holding them (`flow`), which
-   also decides where the row's margin entry stands, so the card and the row follow one
-   rule. The boundary's `cut` holds the place's edges and each edge of a scrolling box
+   scrolling box inside the flow (`blocks`) to the place holding them (`flow`), and
+   returns `frame` alongside `flow` (the bounded region's host when the context sits in
+   its chrome outside its body, else `flow`). Margin entries still read `flow` alone, so
+   a standalone bounded pane's chrome keeps its card in the pane while its row stays in
+   the column's flow. The boundary's `cut` holds the place's edges and each edge of a scrolling box
    around the row that the row has crossed (`scroll-cut`). The cut never bounds
    the room, so a crossed edge never moves the card (`scroll-with-text`). A region in
    flow scrolls nothing itself, so a surface on words in a pane the page scrolls stands
@@ -141,7 +143,7 @@
    grows a card clear of its words down over them. What joins it under its line never
    stands it taller than the room, unless it has stood that tall: in a card that
    fills the room, the transcript gives way to the draft and the line rises. One
-   that `rises` (`size-rises`, decided in thread-preview.js)
+   that `rises` (`size-rises`, decided in margin-card.js)
    holds its top but has the boundary's whole height, so the boundary
    lifts it as it outgrows the room below; its held top is the spot before that lift,
    so shrinking brings it back down to where it stood. Against
@@ -166,7 +168,7 @@
    target's bottom edge. The maintainer chose to keep this unpainted frame despite
    those downsides so typed words do not move at Send. Rejected alternatives:
    - Dropping the transparent padding (and gliding the card into bounds during Send's
-     `cardMotion` in `thread-preview.js`), which uses the empty edge space while typing
+     `cardMotion` in `margin-card.js`), which uses the empty edge space while typing
      and clamps onto nearby targets less often, but moves the typed words at Send near
      viewport edges or when placed above or below a target.
    - Letting the reserved row on the growing edge overhang the boundary, which lets the
@@ -184,13 +186,13 @@
    side, the left included, and its attachment limit stretches to take in the spot it
    was dropped at, so it stands there and still leaves with what it is about.
 
-   The card's preview (`thread-preview.js`) chooses the edge to preserve.
+   The card's preview (`margin-card.js`) chooses the edge to preserve.
    This solver knows only its physical attachment and landed rectangle. Focus and
    transcript landing at Send belong to `records/thread/reply-landing.js`; width retention
-   belongs to the preview's lifetime (`thread-preview.js`).
+   belongs to the preview's lifetime (`margin-card.js`).
 
    The maintainer approved the user-visible placement behavior this module shares with
-   `thread-preview.js`: the comment box's unpainted card-sized frame, typing-width growth
+   `margin-card.js`: the comment box's unpainted card-sized frame, typing-width growth
    and slim-to-wide card widening (`size-width`), split growth around the reply box
    (`under`, `stood`, `rises`), inner `data-bound` block clipping (`room-block`), and
    under/over height capping when at least `LEAST_CAPPED_HEIGHT` clears the subject with
@@ -257,6 +259,8 @@ type Room = DOMRectReadOnly & {
 type Boundary = Room & {
   across: (columns: Columns | null) => Room;
   cut: Box | null;
+  frame: Element;
+  inRegion: boolean;
   scroller: Element;
   key: BoundaryKey;
 };
@@ -328,7 +332,6 @@ type AttachmentRequest = {
       }
     | null
     | undefined;
-  boundary?: Boundary | null | undefined;
 };
 type ScaledData = {
   scale: { x: number; y: number };
@@ -374,13 +377,12 @@ export function commentAttachment({
   target,
   point = null,
   passage = null,
-  boundary = null,
 }: AttachmentRequest): Attachment | null {
   // A detached draft keeps its original semantic coordinate and uses the existing
   // unanchored window posture. A window seat is geometry, never a replacement anchor.
   if (!target) {
     const element = document.documentElement;
-    const extent = boundary ?? commentBoundary();
+    const extent = commentBoundary();
     return {
       element,
       contextNode: element,
@@ -465,8 +467,10 @@ const AXES: readonly ("x" | "y")[] = ["x", "y"];
 // scrollport's gutter (`right`). A
 // pane a resize narrowed, or a short strip of one a scroll left, so yields to the window,
 // which carries the surface rather than withdrawing a draft the user is writing. The
-// boundary names the box that scrolls that room (`scroller`), which makes room for a
-// surface, and the edges that cut the card (`cut`), or null where none do: the
+// boundary names the box that bounds that room (`frame`, which is a bounded region's
+// host when `context` sits in its chrome outside its body, else `flow`), the box that
+// scrolls it (`scroller`, always `flow`), which makes room for a surface, and the edges
+// that cut the card (`cut`), or null where none do: the
 // region's, and each edge of a scrolling box around the row (`blocks`) that the
 // attachment `at` (the row's line and column) has crossed. Crossing an edge cuts
 // the card and never moves it: bounding the room there pushed a card hanging past a
@@ -493,11 +497,13 @@ const AXES: readonly ("x" | "y")[] = ["x", "y"];
 // keyboards); narrow screens already open threads in the floating panel, and mobile may
 // want to route all threads and comments there.
 export function commentBoundary({
-  scroller = pageScroller,
+  context = null,
+  scroller = context ? enclosingScroller(context) : pageScroller,
   at = null,
 }: {
   scroller?: Element | undefined;
   at?: { x: number; y: number } | null | undefined;
+  context?: Node | null | undefined;
 } = {}): Boundary {
   const room = (within: Partial<Box> & { holders?: Holders }) => {
     const across = (columns: Columns | null): Room => {
@@ -520,8 +526,8 @@ export function commentBoundary({
     };
     return Object.assign(across(null), { across });
   };
-  const { blocks, flow } = flowOf(scroller);
-  const bounds = flow !== pageScroller ? shownRectHeld(flow, new Map()) : null;
+  const { blocks, flow, frame } = flowOf(scroller, context);
+  const bounds = frame !== pageScroller ? shownRectHeld(frame, new Map()) : null;
   const region = bounds ? { bounds, room: room(bounds) } : null;
   const inRegion =
     region &&
@@ -550,13 +556,15 @@ export function commentBoundary({
   }
   const cut = inRegion || Object.values(edges).some(Number.isFinite) ? edges : null;
   const shell = inRegion ? inRegion.room : room({ right: shellRight() });
-  const whole = inRegion ? flow.getBoundingClientRect() : shell;
+  const whole = inRegion ? frame.getBoundingClientRect() : shell;
   const layout = layoutWindow();
   const key: BoundaryKey = inRegion
     ? [whole.width, whole.height, layout.right, layout.bottom]
     : [whole.right, layout.right, layout.bottom];
   return Object.assign(shell, {
     cut,
+    frame,
+    inRegion: Boolean(inRegion),
     scroller: flow,
     key,
   });
@@ -590,14 +598,35 @@ const sameBoundary = (a: BoundaryKey, b: BoundaryKey) =>
 
 const vertical = (side: Side | null) => side === "top" || side === "bottom";
 
+// When bounded inside a `frame` that rides with `scroller` (such as a pane's header or
+// footer), scrolling `scroller` moves `frame` and the subject together, so only
+// `frame`'s clipped overhang on `side` can open new room.
+function frameOverhang(side: "top" | "bottom", boundary: Boundary, scroller: Element) {
+  if (!boundary.inRegion || boundary.frame === scroller) return Infinity;
+  const rect = boundary.frame.getBoundingClientRect();
+  return Math.max(
+    0,
+    (side === "top" ? boundary.top - rect.top : rect.bottom - boundary.bottom) -
+      COMMENT_GAP,
+  );
+}
+
 // How far, in viewport pixels, scrolling `scroller` toward the end that brings room in
 // on `side` carries `element` before it first stops riding (dom/geometry.js, `carried`).
 // The browser scrolls in local CSS pixels, which the scroller's transformed axis
 // projects; an inverted axis reverses which local end brings room in on that side.
-function roomTravel(side: Side, scroller: Element, element: Element) {
+function roomTravel(
+  side: "top" | "bottom",
+  scroller: Element,
+  element: Element,
+  boundary: Boundary,
+) {
   const projection = scrollAxes(scroller).y.y;
   const way = (side === "top" ? -1 : 1) * Math.sign(projection);
-  return Math.abs(carried(element, scroller, way * scroller.scrollHeight) * projection);
+  return Math.min(
+    Math.abs(carried(element, scroller, way * scroller.scrollHeight) * projection),
+    frameOverhang(side, boundary, scroller),
+  );
 }
 
 // The room on `side` of `extent` the page can make: what shows there plus the room a
@@ -626,7 +655,7 @@ function reachableRoom(
       0,
       Math.min(
         boundary.height - extent.height - gap,
-        shown + roomTravel(side, scroller, element),
+        shown + roomTravel(side, scroller, element, boundary),
       ),
     ),
   };
@@ -662,10 +691,12 @@ export function makeRoom(
     const gap = subjectGap(room, side);
     const projection = scrollAxes(scroller).y.y;
     if (!projection || extent.height + gap + height > boundary.height) return 0;
-    const overflow =
+    const overflow = Math.min(
       side === "top"
         ? boundary.top - (clear.top - gap - height)
-        : clear.bottom + gap + height - boundary.bottom;
+        : clear.bottom + gap + height - boundary.bottom,
+      frameOverhang(side, boundary, scroller),
+    );
     if (overflow <= 0.5) return 0;
     return carried(
       element,
@@ -753,7 +784,7 @@ const cardLine = () => rootLength("--lf-card-line");
 // Where `size-width` widens a card by its text: a block of words wider than it is tall
 // reads at a glance at the least width; a taller one reads as a column, which the
 // measure's lines halve. The shape needs no constant, so it follows the card's width
-// and face (thread-preview.js records the choice).
+// and face (margin-card.js records the choice).
 /** Whether any of `texts`, laid out at the width it stands at, stands taller than wide. */
 export const standsTall = (texts: Iterable<Element>) => {
   for (const text of texts) {

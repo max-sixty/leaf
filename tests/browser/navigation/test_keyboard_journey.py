@@ -26,7 +26,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -80,9 +80,9 @@ def commands(page):
     return page.evaluate("() => window.ran.splice(0)")
 
 
-def settlements(serve):
+def resolutions(serve):
     return [
-        (event["kind"], event.get("parent") or event.get("thread"))
+        (event["kind"], event["thread"])
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] in ("resolve", "reopen")
     ]
@@ -128,7 +128,7 @@ def test_a_reply_leaves_for_its_thread_whose_keys_then_run(request, serve, engin
     with sending(page, "the resolve"):
         page.keyboard.press("r")
     assert commands(page)[0] == ["thread.resolution.resolve", "r"]
-    assert [kind for kind, _ in settlements(serve)] == ["resolve"]
+    assert [kind for kind, _ in resolutions(serve)] == ["resolve"]
 
 
 @ENGINES
@@ -160,7 +160,7 @@ def test_the_reference_lists_the_thread_first_and_resolves_it(request, serve, en
     with sending(page, "the resolve"):
         thread.locator('[data-lf-command="thread.resolution.resolve"]').click()
     expect(reference).to_have_count(0)
-    assert settlements(serve) == [("resolve", roots[0])]
+    assert resolutions(serve) == [("resolve", roots[0])]
 
 
 @ENGINES
@@ -199,7 +199,7 @@ def test_a_pick_runs_nothing_on_a_thread_that_changed_under_it(request, serve, e
     )
     expect(gone).to_have_count(0)
     expect(reference).to_have_count(0)
-    assert settlements(serve) == [("resolve", roots[0])]
+    assert resolutions(serve) == [("resolve", roots[0])]
 
 
 def where(page):
@@ -359,7 +359,7 @@ def test_held_repeated_unavailable_and_page_handled_keys(request, serve, engine)
     )
     page.keyboard.press("r")
     assert commands(page) == []
-    assert settlements(serve) == []
+    assert resolutions(serve) == []
 
 
 TABS = 40
@@ -469,7 +469,7 @@ def test_a_widget_in_the_thread_s_message_answers_there(request, serve, engine):
     expect(tabs.nth(1)).to_be_focused()
     with sending(page, "the resolve"):
         page.keyboard.press("r")
-    assert [kind for kind, _ in settlements(serve)] == ["resolve"]
+    assert [kind for kind, _ in resolutions(serve)] == ["resolve"]
 
 
 @ENGINES

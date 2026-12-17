@@ -42,7 +42,6 @@ from interact_support import (
     owed,
     owed_answers,
     page_state,
-    publish,
     queue_board_registry,
     receive_through,
     record_claim,
@@ -50,6 +49,7 @@ from interact_support import (
     served_thread,
     spawn_probe,
     stamp,
+    stamp_version,
     state_json,
     wait_for,
     woken,
@@ -295,7 +295,7 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
         claimed,
         {"kind": "comment", "id": "which", "author": "user", "text": "which of these?"},
     )
-    publish(claimed)
+    stamp_version(claimed)
     pick = append_command(
         claimed,
         {
@@ -303,7 +303,7 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
             "author": "user",
             "revision": 1,
             "widget": "picks",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -318,7 +318,7 @@ def test_the_turn_holds_again_when_a_version_takes_the_answer_back(
         },
     )
     note = {
-        "kind": "note",
+        "kind": "version",
         "author": "agent",
         "version": 2,
         "revision": 2,
@@ -576,7 +576,7 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
                 "unit": "t1",
                 "depends": ["t1"],
             },
-            "action": "status",
+            "verb": "status",
             "detail": {"value": "review"},
             "revision": 1,
         },
@@ -975,7 +975,7 @@ def test_a_threads_messages_and_moves_share_one_start_and_one_reply(
                 "author": "user",
                 "revision": 1,
                 "widget": "thread-region",
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 "answered": True,
             },
@@ -1023,7 +1023,7 @@ def test_a_stop_keeps_the_turn_going_only_for_owed_input(claimed, capsys):
         claimed, {"parent": asked["id"], "responds": asked["id"]}, "Because."
     )
     resolve = append_carried_log_record(
-        claimed, {"kind": "resolve", "author": "user", "parent": asked["id"]}
+        claimed, {"kind": "resolve", "author": "user", "thread": asked["id"]}
     )
     assert _stop(capsys) is None
     claim_record_5 = service_model.page_claim(claimed)
@@ -1059,7 +1059,7 @@ def test_a_stop_holds_for_a_request_the_user_resolved(claimed, printing, capsys)
         {
             "kind": "resolve",
             "author": "user",
-            "parent": asked["id"],
+            "thread": asked["id"],
             "attention": False,
         },
     )
@@ -1075,7 +1075,7 @@ def test_a_stop_holds_for_a_request_the_user_resolved(claimed, printing, capsys)
 def test_a_stop_reminder_recovers_the_exact_reply_address(
     page_dir, codex_loop, capsys, history
 ):
-    """The reminder recovers captured input and a usable response address, including
+    """The reminder recovers captured input and a usable answer address, including
     after ownership changes. Consecutive user messages owe the newest one answer.
     An update the previous owner received is offered to the new one as new input,
     which, with a queue adapter running, Stop hands into the ending turn.
@@ -1198,7 +1198,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
         "</section>", '<lf-draft id="note"><pre>Blue room.</pre></lf-draft></section>'
     )
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
     lease = _watched(claimed)
     edit = append_command(
         claimed,
@@ -1207,7 +1207,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
             "author": "user",
             "revision": 1,
             "widget": "note",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Green room."},
             # A draft says words stand in it, whether or not it asks the user.
             "answered": True,
@@ -1235,7 +1235,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },
@@ -1305,7 +1305,7 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
     [recorded_pick] = [
         item
         for item in final["state"]
-        if item["widget"] == "choice" and item["action"] == "choose"
+        if item["widget"] == "choice" and item["verb"] == "choose"
     ]
     assert recorded_pick["detail"]["value"] == ["backfill-first"]
     assert _stop(capsys) is None
@@ -1324,7 +1324,7 @@ def test_confirming_a_preselected_option_stays_owed_until_task_status_done(
         '<lf-option id="flag-first" label="Flag first" selected>',
     )
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
     lease = _watched(claimed)
     picked = append_command(
         claimed,
@@ -1333,7 +1333,7 @@ def test_confirming_a_preselected_option_stays_owed_until_task_status_done(
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -1380,7 +1380,7 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
     )
     source = PAGE.replace("</section>", f"{draft}{suggestion}</section>")
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
     lease = _watched(claimed)
 
     # Optional draft edited (no `required`, so never owed) and then removed.
@@ -1391,7 +1391,7 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
             "author": "user",
             "revision": 1,
             "widget": "notes",
-            "action": "edit",
+            "verb": "edit",
             "detail": {"value": "Updated note."},
             "answered": True,
         },
@@ -1406,7 +1406,7 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
             "author": "user",
             "revision": 1,
             "widget": "sug-rollout",
-            "action": "decide",
+            "verb": "decide",
             "detail": {"outcome": "accept"},
             "answered": True,
         },
@@ -1477,7 +1477,7 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
     settled by `task status … done`."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
     lease = _watched(claimed)
 
     first = append_command(
@@ -1487,7 +1487,7 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": True,
         },
@@ -1523,7 +1523,7 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["backfill-first"]},
             "answered": True,
         },
@@ -1580,7 +1580,7 @@ def test_removed_widget_late_done_matches_workflows_clock_rules(claimed):
     )
     source = PAGE.replace("</section>", f"{first_widget}{second_widget}</section>")
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
 
     # 1. Undo-on-coordinate: settle A -> pick B -> settle B -> undo B -> remove widget.
     u_a = append_command(
@@ -1590,7 +1590,7 @@ def test_removed_widget_late_done_matches_workflows_clock_rules(claimed):
             "author": "user",
             "revision": 1,
             "widget": "undo-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["u-a"]},
             "answered": True,
         },
@@ -1608,7 +1608,7 @@ def test_removed_widget_late_done_matches_workflows_clock_rules(claimed):
             "author": "user",
             "revision": 1,
             "widget": "undo-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["u-b"]},
             "answered": True,
         },
@@ -1638,7 +1638,7 @@ def test_removed_widget_late_done_matches_workflows_clock_rules(claimed):
             "author": "user",
             "revision": 1,
             "widget": "settled-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["s-a"]},
             "answered": True,
         },
@@ -1650,7 +1650,7 @@ def test_removed_widget_late_done_matches_workflows_clock_rules(claimed):
             "author": "user",
             "revision": 1,
             "widget": "settled-choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["s-b"]},
             "answered": True,
         },
@@ -1690,7 +1690,7 @@ def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(
         '<lf-option id="flag-first" label="Flag first" selected>',
     )
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
     for action, detail, answered in [
         ("add", {"option": "choice-option-mine", "text": "Neither yet."}, False),
         ("choose", {"value": ["choice-option-mine"]}, True),
@@ -1702,7 +1702,7 @@ def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(
                 "author": "user",
                 "revision": 1,
                 "widget": "choice",
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 "answered": answered,
             },
@@ -1726,7 +1726,7 @@ def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(
     [recorded_pick] = [
         item
         for item in final["state"]
-        if item["widget"] == "choice" and item["action"] == "choose"
+        if item["widget"] == "choice" and item["verb"] == "choose"
     ]
     assert recorded_pick["detail"]["value"] == ["choice-option-mine"]
 
@@ -1736,7 +1736,7 @@ def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
     settlement while the log keeps both authored and added picks."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>')
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
     for action, detail, answered in [
         ("add", {"option": "choice-option-mine", "text": "Both, staged."}, False),
         ("choose", {"value": ["flag-first", "choice-option-mine"]}, False),
@@ -1749,7 +1749,7 @@ def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
                 "author": "user",
                 "revision": 1,
                 "widget": "choice",
-                "action": action,
+                "verb": action,
                 "detail": detail,
                 "answered": answered,
             },
@@ -1770,7 +1770,7 @@ def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
     [recorded_pick] = [
         item
         for item in final["state"]
-        if item["widget"] == "choice" and item["action"] == "choose"
+        if item["widget"] == "choice" and item["verb"] == "choose"
     ]
     assert recorded_pick["detail"]["value"] == [
         "flag-first",
@@ -1787,7 +1787,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     The tick is held because the group says its question stands open."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>')
     (claimed / "index.html").write_text(source)
-    publish(claimed)
+    stamp_version(claimed)
     lease = _watched(claimed)
     append_command(
         claimed,
@@ -1796,7 +1796,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "choose",
+            "verb": "choose",
             "detail": {"value": ["flag-first"]},
             "answered": False,
         },
@@ -1821,7 +1821,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
             "author": "user",
             "revision": 1,
             "widget": "choice",
-            "action": "answer",
+            "verb": "answer",
             "detail": {},
             "answered": True,
         },
@@ -1867,7 +1867,7 @@ def test_a_queue_owes_nothing_until_it_is_finished_and_then_every_card_moved(
                 f"{board}</lf-group></section>",
             )
         )
-        publish(page_dir)
+        stamp_version(page_dir)
     else:
         activated = revisioning_model.activate_source(page_dir)
         assert activated.error is None and activated.revision == 1
@@ -1889,7 +1889,7 @@ def test_a_queue_owes_nothing_until_it_is_finished_and_then_every_card_moved(
                 "author": "user",
                 "revision": 1,
                 "widget": "triage",
-                "action": "move",
+                "verb": "move",
                 "detail": {"unit": card, "value": "keep", "rank": rank},
                 # The queue says it is answered once its Queued column is empty.
                 "answered": emptied,

@@ -122,7 +122,7 @@ def history_sections(_n: int) -> str:
     """`PATCH`, 16 sections that ask, and a 17th whose question is settled and so
     doesn't ask. A read lists a question that doesn't ask now only if it once asked,
     which it learns from what the log records of each replaced version
-    (`replaced_versions`), so its cost grows with the log rather than with the
+    (`replaced_revisions`), so its cost grows with the log rather than with the
     versions' documents."""
     sections = "".join(ask(g) for g in range(1, 17)) + ask(17, settled=True)
     return page("Questions", PATCH + sections)
@@ -479,8 +479,8 @@ def side_asks(n: int) -> str:
     return page("Asks", f'<lf-tabs id="tabs" list="side">{tabs}</lf-tabs>')
 
 
-def tab_sets(n: int) -> str:
-    """`n` sections, each a boxed tab set of three tabs, so what each set costs as it
+def view_holders(n: int) -> str:
+    """`n` sections, each a boxed view holder of three tabs, so what each set costs as it
     draws, opens a tab and lays out grows with `n`, where `side_asks` grows the tabs of
     one set."""
     sets = "".join(
@@ -493,7 +493,7 @@ def tab_sets(n: int) -> str:
         + "</lf-tabs></section>"
         for g in range(1, n + 1)
     )
-    return page("Tab sets", sets)
+    return page("View holders", sets)
 
 
 def document_text(d: int, first: str | None = None) -> str:
@@ -558,7 +558,7 @@ def pick(g: int, *options: int, revision: int = 1) -> dict:
         "author": "user",
         "revision": revision,
         "widget": f"o{g}",
-        "action": "choose",
+        "verb": "choose",
         "detail": {"value": [f"o{g}-{i}" for i in options]},
         # Each ask takes several options, so a pick leaves it open until Done.
         "answered": False,
@@ -573,7 +573,7 @@ def move(b: int, j: int, k: int) -> dict:
         "author": "user",
         "revision": 1,
         "widget": f"b{b}",
-        "action": "move",
+        "verb": "move",
         "detail": {"unit": f"b{b}-todo{j}", "value": f"b{b}-done", "rank": f"{k:05d}i"},
     }
 
@@ -586,7 +586,7 @@ def comment(t: int) -> dict:
         "revision": 1,
         "id": f"c{t}",
         "text": f"A question {t} about this section?",
-        "anchor": {"section": f"s{t % 64 + 1}"},
+        "anchor": {"element": f"s{t % 64 + 1}"},
     }
 
 
@@ -599,7 +599,7 @@ PASSAGE_COMMENT = {
     "revision": 1,
     "id": "c-passage",
     "text": "Why these words?",
-    "anchor": {"section": "s1", "quote": "Some words about section 1."},
+    "anchor": {"element": "s1", "quote": "Some words about section 1."},
 }
 
 
@@ -613,7 +613,7 @@ def passage_comment(t: int) -> dict:
         "id": f"p{t}",
         "text": f"Why these words in section {t}?",
         "anchor": {
-            "section": f"s{t}",
+            "element": f"s{t}",
             "quote": f"Some words about the {WORD} of section {t},",
         },
     }
@@ -628,7 +628,7 @@ def crowd_comment(t: int) -> dict:
         "revision": 1,
         "id": f"q{t}",
         "text": f"Question {t} on section 1?",
-        "anchor": {"section": "s1"},
+        "anchor": {"element": "s1"},
     }
 
 
@@ -645,7 +645,7 @@ def long_line_comment(t: int) -> dict:
         "id": f"l{t}",
         "text": f"A question {t} about this line?",
         "anchor": {
-            "section": "lines",
+            "element": "lines",
             "datum": json.dumps(
                 ["steps.py", "both", t + 1, t + 1], separators=(",", ":")
             ),
@@ -664,7 +664,7 @@ def line_comment(t: int) -> dict:
         "id": f"c{t}",
         "text": f"A question {t} about this line?",
         "anchor": {
-            "section": f"seat-{t % SEATS + 1}",
+            "element": f"seat-{t % SEATS + 1}",
             "datum": json.dumps(
                 ["steps.py", "both", line, line], separators=(",", ":")
             ),
@@ -895,7 +895,7 @@ COLLECTIONS: dict[str, Collection] = {
     "contents": Collection(lambda n: prose_sections(n, contents=True)),
     "documents": Collection(side_documents, data=document_sources),
     "asktabs": Collection(side_asks),
-    "tabsets": Collection(tab_sets),
+    "tabsets": Collection(view_holders),
     "widgets": Collection(
         ask_sections, lambda n: [pick(g, g % 4 + 1) for g in range(1, n + 1)]
     ),

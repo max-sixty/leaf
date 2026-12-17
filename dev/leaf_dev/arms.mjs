@@ -17,4 +17,4 @@ export function python(...args) {
   return JSON.parse(output);
 }
 
-export const { MODELS, JUDGE_MODELS } = python("-m", "leaf_dev.arms");
+export const { MODELS, JUDGE_MODELS, PYTHON } = python("-m", "leaf_dev.arms");

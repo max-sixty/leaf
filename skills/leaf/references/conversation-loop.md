@@ -12,8 +12,8 @@ Status lines have no read receipt.
 
 ## The user's view
 
-`user_views` in `leaf page state <page>` lists the user's fresh browser loads (or the
-single newest load if all are stale; pass `--all` for the last day), giving viewport,
+`user_views.tabs` in `leaf page state <page>` lists the user's fresh browser tabs (or the
+single newest tab if all are stale; pass `--all` for the last day), giving viewport,
 usable area after Leaf chrome, color scheme, pointer, scroll position, visible regions,
 and `checks` (browser-measured layout issues — context, not a substitute for
 `leaf page check --render` per `page-checkpoints.md`, "Pre-handover review"). `visible`
@@ -37,7 +37,7 @@ rereading current state when later input could change the work, and avoiding rep
 edits or external actions on retried input. `DELIVERY` in `src/leaf/agents/delivery.py`
 declares every field; key semantics:
 
-- `says` / `names`: `says` maps every element id the gesture names (such as a picked
+- `says` / `names`: `says` maps every element id the event names (such as a picked
   option, moved card and column, or committed selection) to its authored words on that
   revision, unchanged by later rewording; `names` maps referenced and `viewing` element
   ids to declared `label`/heading, else full words.

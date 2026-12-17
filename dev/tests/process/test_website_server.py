@@ -40,7 +40,7 @@ from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.records.reply_phases import turn_phases
 from leaf.serving.served_state.page import tab_events
-from leaf.source.render_checks import HANDOVER_DEADLINE_MS, OUTSTANDING
+from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.commands.journey import chart as journey_chart
@@ -203,6 +203,7 @@ class _FailedTurn:
             *self.comments,
             {
                 "kind": "reply",
+                "id": "reply-1",
                 "parent": "comment-1",
                 "author": "agent",
                 "responds": "comment-1",
@@ -593,7 +594,7 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
             "opened": picked_up,
             "titled": titled,
             "progress": progress,
-            "published": replied - 500,
+            "activated": replied - 500,
             "answered": replied,
         }
         comment = {
@@ -954,6 +955,7 @@ def test_the_deploy_gate_stops_on_the_first_failure():
 
 def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
     """`failure` decides, so the wording may change and old pages still read right."""
+    root = {"kind": "comment", "author": "user", "id": "root"}
     for text in (
         "deployment verified",
         *website_server.FAILURE_ANSWERS.values(),
@@ -964,16 +966,17 @@ def test_the_deploy_gate_reads_outcomes_independently_of_reply_wording():
     ):
         answer = {
             "kind": "reply",
+            "id": "reply-1",
             "author": "agent",
             "parent": "root",
             "responds": "comment",
             "text": text,
         }
-        assert journey.deployment_answer([answer], "comment") is answer
+        assert journey.deployment_answer([root, answer], "comment") == answer
         assert not journey.turn_failed([answer])
         for failure in ("startup_failed", "rate_limited"):
             failed = {**answer, "failure": failure}
-            assert journey.deployment_answer([failed], "comment") is None
+            assert journey.deployment_answer([root, failed], "comment") is None
             assert journey.turn_failed([failed])
 
 
@@ -1050,6 +1053,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
         "events": [
             {
                 "kind": "reply",
+                "id": "reply-1",
                 "parent": "comment-id",
                 "author": "agent",
                 "responds": "comment-id",
@@ -1151,7 +1155,7 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
         "milestones"
     ]
     assert milestones["titled"]["elapsed_s"] > 0
-    assert "published" not in milestones
+    assert "activated" not in milestones
 
 
 def test_an_agent_turn_splits_into_delivery_model_and_tool_phases():

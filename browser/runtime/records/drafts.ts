@@ -6,9 +6,9 @@
 
    Every unsent composition persists:
 
-   - the general comment box;
+   - the box that writes a page comment;
    - each thread reply;
-   - the selection composer, including its anchor, mode and drawing;
+   - the anchored comment box, including its anchor, mode and drawing;
    - a thread's first message and replies;
    - the words a widget's verb will record, such as an `lf-draft` edit or an option
      written into `lf-options` (`widgetDraft`).
@@ -24,7 +24,7 @@
      orphaned-draft relocation (`moveToPage`).
 
    The page's server keeps each draft (`src/leaf/serving/drafts.py`), because the words must
-   survive reload, version navigation, closing the tab where they were typed, and the
+   survive reload, revision navigation, closing the tab where they were typed, and the
    user moving to another tab or device. This document holds its copy of each
    (`draftCache`), which every box here reads and writes at once, and the copy goes on
    to the server behind the keystroke (`writeDraft`); a page going away sends what is
@@ -84,7 +84,7 @@
    generation the log admitted (`drafts.py`), so nothing here asks the log whether
    words were sent.
 
-   The selection composer keys drafts by anchor, not by one global composer slot. Its
+   The anchored comment box keys drafts by anchor, not by one global slot. Its
    record carries the anchor, mode, and last-touch time; startup reopens the most
    recently touched draft. Different passages may therefore hold independent
    unfinished comments.
@@ -121,7 +121,7 @@ import {
   unhandledRunner,
 } from "../base/effect-runtime.js";
 import { DocumentConfig } from "../state/context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
@@ -134,9 +134,9 @@ import { createStateAtom, readAtom, stateOf } from "../base/state-atom.js";
 import type {
   EventMap,
   ServedDraft,
-  ServedDraftWriteAnswer,
-  ServedDraftsAnswer,
-  ServedNewsAnswer,
+  ServedDraftWriteResponse,
+  ServedDraftsResponse,
+  ServedNewsResponse,
 } from "../../types/contract.js";
 import type { Caret } from "../base/held-place.js";
 import type { Anchor, DraftDrawing } from "../../types/domain.js";
@@ -160,9 +160,9 @@ type SettledDraft = {
   payload?: never;
 };
 type DraftRecord = ActiveDraft | SettledDraft;
-type DraftsReading = ServedDraftsAnswer;
-type DraftWriteAnswer = ServedDraftWriteAnswer;
-type DraftsNews = ServedNewsAnswer["drafts"];
+type DraftsReading = ServedDraftsResponse;
+type DraftWriteResponse = ServedDraftWriteResponse;
+type DraftsNews = ServedNewsResponse["drafts"];
 type DraftCopy = {
   record: DraftRecord;
   stored: string | null;
@@ -183,8 +183,8 @@ export type WritingPlace = {
 };
 
 // ---------- draft persistence ----------
-// Text the user typed but hasn't sent must survive navigation, reload, version switches
-// and the tab itself. That last one needs a store outside the tab: each
+// Text the user typed but hasn't sent must survive navigation, reload, revision
+// switches and the tab itself. That last one needs a store outside the tab: each
 // round's reply hands the URL over again and the user opens the page from the turn in
 // front of them, so a page's tabs accumulate and the one holding a half-written sentence
 // is as likely to be closed as any other. Tab-local storage carries a draft through
@@ -322,7 +322,7 @@ function publish(ctx: string) {
 
 // The server's record as this document keeps it, less the version it carries apart.
 const recordOf = (
-  record: ServedDraft | DraftWriteAnswer["record"],
+  record: ServedDraft | DraftWriteResponse["record"],
 ): DraftRecord | null => {
   if (record === null) return null;
   const { version: _, ...rest } = record;
@@ -343,7 +343,7 @@ const bothWords = (theirs: string = "", mine: string = "") =>
 // them, the draft becomes both (`bothWords`), with this document's payload if it has
 // one, else the server's: a new generation written over the server's, which every tab
 // then hears. Words alone decide whether to write one. A payload such as the selection
-// composer's, which records when it was last touched, differs between tabs whatever
+// anchored comment box's, which records when it was last touched, differs between tabs whatever
 // they hold, so letting it decide would have two tabs write over each other without
 // end.
 function adopt(
@@ -489,7 +489,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
     Drafts,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const layerClient = yield* LayerClient;
+      const serverClient = yield* ServerClient;
       const registry = yield* AtomRegistry.AtomRegistry;
       const runRead = yield* FiberHandle.makeRuntime<
         HttpClient.HttpClient,
@@ -508,10 +508,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         Effect.gen(function* () {
           const payload = yield* executeHttp(
             config.pageUrl("api/drafts"),
-            { headers: layerClient.layerHeaders() },
+            { headers: serverClient.layerHeaders() },
             (response) =>
               Effect.gen(function* () {
-                if (!layerClient.admitResponse(response)) {
+                if (!serverClient.admitResponse(response)) {
                   return yield* new DraftTransferError({
                     message: "drafts belong to another delivery",
                   });
@@ -538,12 +538,12 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         expect: (string | null)[],
         record: DraftRecord,
         keepalive: boolean = false,
-      ): Effect.Effect<DraftWriteAnswer, unknown, HttpClient.HttpClient> =>
+      ): Effect.Effect<DraftWriteResponse, unknown, HttpClient.HttpClient> =>
         executeHttp(
           config.pageUrl("api/draft"),
           {
             method: "POST",
-            headers: layerClient.layerHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.layerHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),
@@ -553,7 +553,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           },
           (response) =>
             Effect.gen(function* () {
-              if (!layerClient.admitResponse(response)) {
+              if (!serverClient.admitResponse(response)) {
                 return yield* new DraftTransferError({
                   message: "draft answer belongs to another delivery",
                 });
@@ -565,7 +565,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               }
               return (yield* Effect.tryPromise(() =>
                 response.json(),
-              )) as DraftWriteAnswer;
+              )) as DraftWriteResponse;
             }),
         );
 
@@ -619,7 +619,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       };
 
       const onBeforeUnload = (event: BeforeUnloadEvent) => {
-        if (layerClient.takeLeafUnload()) return;
+        if (serverClient.takeLeafUnload()) return;
         const stranded = [...draftCache].some(
           ([ctx, { durable }]) =>
             !durable &&
@@ -720,7 +720,7 @@ export const draftsWaiting = () =>
 function heardWrite(
   ctx: string,
   sent: DraftRecord,
-  { written, settled, store, version, record }: DraftWriteAnswer,
+  { written, settled, store, version, record }: DraftWriteResponse,
   onReadNeeded: () => void,
   flushWrites: () => void,
 ) {
@@ -777,7 +777,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite";
 // - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
 //   (`pageDraftContext`, listed under Drafts);
 // - `comment`: a comment on a passage or element, under its anchor's key
-//   (`composerCtx`), its record holding the anchor (`ComposerDraft`);
+//   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
@@ -785,7 +785,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite";
 // record (`widgetDraft`).
 const PREFIX: Record<DraftPart, string> = {
   page: "page:",
-  comment: "composer:",
+  comment: "comment:",
   reply: "reply:",
   rewrite: "rewrite:",
 };
@@ -803,7 +803,7 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 export const widgetDraft = (widget: string, verb: string) => `widget:${verb}:${widget}`;
 
 type CommentAnchor = NonNullable<EventMap["comment"]["anchor"]>;
-export type ComposerDraft = {
+export type AnchoredCommentBoxDraft = {
   format: typeof DRAFT_FORMAT;
   anchor: CommentAnchor | null;
   revision: number | null;
@@ -813,26 +813,26 @@ export type ComposerDraft = {
   touched: number;
 };
 
-// A passage comment's draft, as the selection composer (annotations/composing/selection.js)
-// keeps it. `composerCtx` is the key the draft is kept under, which
-// `createSelectionComposer` explains, and `composerPayload` is the record kept beside the
+// A passage comment's draft, as the anchored comment box (annotations/composing/selection.js)
+// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, which
+// `createAnchoredCommentBox` explains, and `anchoredCommentBoxPayload` is the record kept beside the
 // words, touched now. DRAFT_FORMAT identifies the record's complete current shape, which
-// `composerRecord` checks before restoring its box.
-export const composerCtx = (anchor: CommentAnchor | null) =>
+// `anchoredCommentBoxRecord` checks before restoring its box.
+export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
   commentContext(anchorKey(anchor));
-export const composerPayload = (
-  fields: Omit<ComposerDraft, "format" | "touched">,
-): ComposerDraft => ({
+export const anchoredCommentBoxPayload = (
+  fields: Omit<AnchoredCommentBoxDraft, "format" | "touched">,
+): AnchoredCommentBoxDraft => ({
   format: DRAFT_FORMAT,
   ...fields,
   touched: Date.now(),
 });
-export function isComposerDraft(
+export function isAnchoredCommentBoxDraft(
   payload: object | null | undefined,
-): payload is ComposerDraft {
+): payload is AnchoredCommentBoxDraft {
   return payload != null && "format" in payload && payload.format === DRAFT_FORMAT;
 }
-// The draft a comment the log holds on a passage was written in, as the composer keeps
+// The draft a comment the log holds on a passage was written in, as the anchored comment box keeps
 // it, which taking the comment back puts its words back in (records/undo.js).
 export const commentDraft = (comment: {
   anchor: CommentAnchor;
@@ -841,8 +841,8 @@ export const commentDraft = (comment: {
   about?: "design" | undefined;
   drawing?: DraftDrawing | undefined;
 }) => ({
-  ctx: composerCtx(comment.anchor),
-  payload: composerPayload({
+  ctx: anchoredCommentBoxCtx(comment.anchor),
+  payload: anchoredCommentBoxPayload({
     anchor: comment.anchor,
     revision: comment.revision ?? null,
     suggest: Boolean(comment.suggestion),
@@ -1038,7 +1038,7 @@ export type ListedDraft =
       part: "comment";
       name: string;
       context: string;
-      payload: Partial<ComposerDraft> | undefined;
+      payload: Partial<AnchoredCommentBoxDraft> | undefined;
     }
   | {
       part: "page" | "reply" | "rewrite";
@@ -1065,7 +1065,7 @@ const LISTED = ["anchor", "suggest", "about", "drawing"];
 export const field = (payload: DraftPayload | undefined, key: string) =>
   (payload as Record<string, unknown> | undefined)?.[key];
 // Whether a draft holds the user's work: words, or a comment's drawing, which a
-// selection composer can hold with no words. Leaving asks over it and the drafts list
+// anchored comment box can hold with no words. Leaving asks over it and the drafts list
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record: ActiveDraft | null) =>
   Boolean(record?.text.trim() || field(record?.payload, "drawing"));
@@ -1092,7 +1092,7 @@ function listDraft(ctx: string) {
             part: "comment",
             name: subject.name,
             context: ctx,
-            payload: record?.payload as Partial<ComposerDraft> | undefined,
+            payload: record?.payload as Partial<AnchoredCommentBoxDraft> | undefined,
           }
         : {
             part: subject.part,

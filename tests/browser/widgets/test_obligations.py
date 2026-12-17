@@ -1568,7 +1568,7 @@ def test_a_commented_obligation_does_not_wear_its_ring_on_the_runtime_s_own_note
     answered_comment(
         serve.page_dir,
         "Does this hold when the camera is offline?",
-        {"section": "sug-refill"},
+        {"element": "sug-refill"},
     )
     page = open_page(browser, url)
     # The note is what this test is about, so its presence is stated rather than assumed:
@@ -1624,7 +1624,7 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "pick"},
+            "anchor": {"element": "pick"},
             "text": "neither — cap the retries instead",
         },
     )
@@ -1639,7 +1639,7 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
     # The log is what holds this, and the control above cannot: the module paints the
     # answer before either guard runs, so with the wrong reading at this door the press
     # reads exactly as it does here and the log stays empty.
-    assert [event["action"] for event in actions(serve.page_dir)] == ["settle"]
+    assert [event["verb"] for event in actions(serve.page_dir)] == ["settle"]
 
 
 QUESTION_PAGE = leaf_page(

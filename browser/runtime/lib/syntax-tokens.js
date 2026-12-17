@@ -134,7 +134,7 @@ export async function syntaxNow(lang        ) {
       // them, `hi` and each note's `at` address those numbers, and the anchor pass reads
       // the spans as the text the file holds — and a dropped character slides all three
       // with nothing on screen saying so. Failing here fails the block soft to its plain
-      // source, and the console error fails the render gate, which is what puts it in
+      // source, and the console error fails the render check, which is what puts it in
       // front of whoever can drop the language declaration.
       if (tokenized.tokens.map((t) => t.text).join("") !== source)
         throw new Error(`the ${lang} tokenizer did not return the source unchanged`);
@@ -155,7 +155,7 @@ export async function syntaxNow(lang        ) {
 // their theme colour without font style (browser/browser-support.md, "Font style in
 // syntax highlights"). A token whose colour is no `--lf-*` variable, or that has none,
 // returns null. Priority -1 ranks under comment, pending and search marks
-// (`comment-marks.js`, `target-picker.js`), and above background-only washes
+// (`comment-marks.js`, `select-mode.js`), and above background-only washes
 // (`lf-mark-hover`, `lf-mark-here`, `lf-suggestion.js`) so WebKit keeps syntax ink on
 // top of those washes.
 export function tokenHighlight(

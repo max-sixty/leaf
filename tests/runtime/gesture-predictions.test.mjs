@@ -79,7 +79,7 @@ const servedMessage = without(
     "plainText",
     "attention",
     "session",
-    "publication",
+    "activation",
     "responds",
     "start",
     "title",

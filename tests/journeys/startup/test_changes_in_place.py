@@ -29,7 +29,7 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import panel_tab, scroll_settled
 
 
@@ -196,7 +196,10 @@ def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
         page.keyboard.press("h")
         rendered(page)
         scroll_settled(page)
-        on_block = page.evaluate("() => document.activeElement.id")
+        on_block = page.evaluate(
+            "() => document.activeElement.matches('.lf-change-gap')"
+            " ? '' : document.activeElement.id"
+        )
         stops.append(on_block or page.evaluate(RING))
         if len(stops) == 1:
             expect(page.locator("#more")).not_to_have_attribute("open", "")

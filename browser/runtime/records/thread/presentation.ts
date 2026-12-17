@@ -10,7 +10,7 @@
    presented, which no surface's drawing waits for. Which outlet draws each thread is
    state (outlets.js): the outlets the widgets offer and those the primary reader's view
    draws, which the reading holds, so an outlet drawn or taken away claims the region.
-   The seats, the composer and the primary reader's parts commit together after every
+   The seats, the anchored comment box and the primary reader's parts commit together after every
    required member is ready. The region's reading holds everything of Leaf's the paint
    draws from (`readRegion`), so a change to any of it claims the region, and the paint,
    before and after it waits for preparation, draws from that reading alone. When each
@@ -124,10 +124,10 @@ export function createThreadPresentation({
       section != null && outletsOf(get, section).size > 0;
     const ids = new Set(
       get(threadCollectionAtom)
-        .threads.filter((thread) => offered(thread.anchor?.section))
+        .threads.filter((thread) => offered(thread.anchor?.element))
         .map(({ id }) => id),
     );
-    return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.section) });
+    return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.element) });
   });
   // The saved comment drafts, each by its context, the words it is about, which
   // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
@@ -179,8 +179,8 @@ export function createThreadPresentation({
   function offeredOutlets(get: AtomRead) {
     const sections = new Set<string>();
     for (const thread of get(threadCollectionAtom).threads)
-      if (thread.anchor?.section) sections.add(thread.anchor.section);
-    const composing = get(composingAtom)?.anchor.section;
+      if (thread.anchor?.element) sections.add(thread.anchor.element);
+    const composing = get(composingAtom)?.anchor.element;
     if (composing) sections.add(composing);
     return [...sections].flatMap((section) => [...outletsOf(get, section).values()]);
   }
@@ -267,7 +267,7 @@ export function createThreadPresentation({
       if (!current()) return;
       // Preparation may materialize or retire targets without another publication;
       // each outlet draws the threads placement seats in it (inline.js), and the comment
-      // box where its seat names it (annotations/composing/comment-bar.js).
+      // box where its seat names it (annotations/composing/anchored-comment-box.js).
       placeTargets();
       pageGeometry.pageShifted();
       read.present();

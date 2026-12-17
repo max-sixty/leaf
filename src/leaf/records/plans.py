@@ -40,10 +40,10 @@ step below the root reads as a goal (`_depths`), so `leaf task plan` says so bes
 plan it wrote (`skipped_levels`) rather than refusing an outline that draws whole.
 Every reader takes the plan from `plan_reading`: each step with its standing
 (`next_actor`, `state`, `reason`, `outcome`), the `item` it names (none for a
-heading) by its id and its side (`_item_kind`), the `start` in force on a
-named to-do, `detail`, the words a finished to-do's end gave, `waiting_on`, its
-`steps`, and `done` of `total`, its steps that ended done of those not dropped. A step
-naming an obligation a later version removed reads as dropped.
+heading) by its id and its side (`_item_kind`), the `start` in force on a named
+to-do, `detail`, the words a finished to-do's end gave, `waiting_on`, its `steps`, and
+`done` of `total`, its steps that ended done of those not dropped. A step naming an
+obligation a later revision removed reads as dropped.
 
 The floating panel's On <agent> shows the plan above its list while one stands, and On
 Me can group its items under the goals whose steps name them (`panel/floating-panel.js`,
@@ -138,7 +138,7 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
             # A heading's standing is the records' under it, read once they are
             # (`_settle`).
             return {"title": step["title"], "item": None}
-        # An obligation whose source a later version removed is gone from the
+        # An obligation whose source a later revision removed is gone from the
         # inventory, so it reads as dropped.
         item = by_id.get(step["item"])
         todo = item is not None and item["source"]["kind"] == "todo"

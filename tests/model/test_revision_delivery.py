@@ -666,7 +666,7 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
         [named] = [
             event
             for event in event_log_model.read_events(page_dir)
-            if event.get("publication") and event["revision"] == revision
+            if event.get("activation") and event["revision"] == revision
         ]
         return named["seq"]
 
@@ -680,7 +680,7 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
             "author": "user",
             "revision": first,
             "text": "Which flag?",
-            "anchor": {"section": "plan"},
+            "anchor": {"element": "plan"},
         },
     )
     assert place(unread) < asked["seq"]

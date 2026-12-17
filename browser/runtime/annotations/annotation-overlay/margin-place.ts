@@ -20,7 +20,7 @@
    card closes, and a user who was in it is let go beside the target, as the card's
    Escape does, so nothing stands where the card stood. Landing that user on the target
    instead raised the empty comment box that rests beside a focused target
-   (composing/surface.js, `restFab`) in the card's place, and the thread read as giving
+   (composing/surface.js, `letBoxRest`) in the card's place, and the thread read as giving
    way to a new comment rather than as done. A user who resolved with `r` while standing
    on the target stays on it, and the box rests there as at any target they stand on:
    their `r` settled the thread beside them and left their place to them, which may be an
@@ -37,7 +37,7 @@
    under a pointer resolving several threads in a row but takes a placement rule and a
    press hold of its own, and still moves ✓ on a card above its subject. */
 import { threadReading } from "../../features/margin-model.js";
-import type { InventoryEntry as Entry } from "../../features/annotation-inventory.js";
+import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type {
   ThreadChoice as Choice,
   ThreadItem as Item,

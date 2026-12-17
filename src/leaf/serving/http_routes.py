@@ -25,7 +25,7 @@ from leaf.base.files import (
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
 from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
-from leaf.log.interaction_log import admit_batch, append_interactions, client_records
+from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
 from leaf.serving.http_assets import (
@@ -180,7 +180,7 @@ def revision_layer(
     token, in that layer. The newer layer reaches it as a revision whose executable
     changed, which the tab installs once the user is not in the middle of
     something (`features/version.js`). Named in the page's newer layer, the same answer
-    would be refused and reload the tab at once (`transport/layer-client.js`)."""
+    would be refused and reload the tab at once (`transport/server-client.js`)."""
     if revision is None:
         return fallback_layer
     return source.revision(revision).registry["$layer"]["generation"]
@@ -199,6 +199,12 @@ def child_interaction_page(page_root: str, owner_root: str) -> str:
     return page_root[len(owner_root) :]
 
 
+def _other_pages(endpoint: RouteEndpoint) -> list[dict]:
+    # Live samples answer with wildcard CORS under a scoped capability URL,
+    # so they must not expose other live local pages or their host-key URLs.
+    return [] if endpoint.parent is not None else endpoint.source.other_pages()
+
+
 def news_route(endpoint: RouteEndpoint) -> Response:
     """A finite reading of what a visible page is watching: the page's own files
     and presence (`reading`), and the machine's other live pages (`pages`).
@@ -207,7 +213,7 @@ def news_route(endpoint: RouteEndpoint) -> Response:
     `/api/state` only when the page's own reading differs, and `/api/pages` only
     when the pages reading does, so another page's change never makes this one
     read its state again. Each request releases its HTTP slot, so live child
-    pages cannot hold the origin's connections away from modules, gestures or
+    pages cannot hold the origin's connections away from modules, updates or
     revisions. Presence caches its process and lease observations; page files
     are read anew, including external data and authored dependencies. A look
     never waits for the page's transaction (`LivePage.news`).
@@ -217,7 +223,7 @@ def news_route(endpoint: RouteEndpoint) -> Response:
     return endpoint.json_body(
         {
             "reading": endpoint.source.news(),
-            "pages": pages_reading(endpoint.source.other_pages()),
+            "pages": pages_reading(_other_pages(endpoint)),
             "drafts": {"store": drafts["store"], "version": drafts["version"]},
         }
     )
@@ -260,7 +266,7 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         version = version_num(Path(path).name)
         events = endpoint.source.events()
         mapping = version_revisions(events)
-        if version not in endpoint.source.published_versions(events):
+        if version not in endpoint.source.stamped_versions(events):
             return endpoint.json(
                 {"error": "not stamped yet; run `leaf page stamp` first"},
                 404,
@@ -340,7 +346,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         return news_route(endpoint)
     if path == "/api/pages":
         endpoint.housekeeping = True
-        return endpoint.json_body(endpoint.source.other_pages())
+        return endpoint.json_body(_other_pages(endpoint))
     if path == "/api/drafts":
         return endpoint.json_body(endpoint.source.drafts())
     if path == "/api/events":
@@ -547,8 +553,8 @@ def record_interactions(endpoint: RouteEndpoint) -> Response:
         if owner is not endpoint
         else "/"
     )
-    append_interactions(
-        owner.page_dir, client_records(batch["session"], page, batch["entries"])
+    append_observations(
+        owner.page_dir, client_records(batch["tab"], page, batch["entries"])
     )
     return endpoint.content(204, "text/plain", b"")
 

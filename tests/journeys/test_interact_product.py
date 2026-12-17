@@ -15,9 +15,9 @@ from interact_support import (
     markup_findings,
     page_packages,
     page_state,
-    publish,
     response_reference,
     served_thread,
+    stamp_version,
 )
 from model.test_interact_product import PAGE_FIXTURES
 
@@ -57,7 +57,7 @@ def test_a_settled_group_keeps_an_id_but_an_unreferenced_group_may_leave(page_di
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", group.format("", "") + "</main>")
     )
-    publish(page_dir)
+    stamp_version(page_dir)
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", group.format(" settled", " selected") + "</main>")
     )
@@ -188,9 +188,9 @@ def test_reply_validates_widget_markup(page_dir):
 
     # An earlier version under a layer without `diagram`'s lf-diagram.
     init(*(package for package in page_packages() if package != "diagram"))
-    publish(page_dir)
+    stamp_version(page_dir)
     init(*page_packages())
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
     )
@@ -244,7 +244,7 @@ def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypat
         "author": "user",
         "revision": 1,
         "text": "Why this plan?\u2028Spring is soon.",
-        "anchor": {"section": "plan"},
+        "anchor": {"element": "plan"},
         "attention": True,
     }
     source.with_suffix(".jsonl").write_text(
@@ -267,7 +267,7 @@ def test_a_reply_drawn_before_posting_runs_no_script_its_thread_would_not(page_d
     """A thread inserts a message's markup through `template.innerHTML`, which runs no
     script in it, so the browser run that draws the message's widgets before it posts
     leaves its scripts unrun too, rather than refusing it for code the user never runs."""
-    publish(page_dir)
+    stamp_version(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
     )

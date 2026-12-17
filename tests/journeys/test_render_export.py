@@ -12,7 +12,7 @@ from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     neighbour_page,
-    publish,
+    stamp_version,
 )
 from playwright.sync_api import expect
 from render_harness import (
@@ -23,12 +23,12 @@ from render_harness import (
 
 from leaf.base import server as server_model
 from leaf.base import state as cleanup_model
-from leaf.base.files import published_versions
+from leaf.base.files import stamped_versions
 from leaf.commands import cli as cli_model
 from leaf.log.event_log import read_events
 from leaf.pages import exporting as exporting_model
 from leaf.serving.served_state.service import LivePage
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -348,7 +348,7 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     )
     offline.goto(document_url, wait_until="load")
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(offline.locator(".lf-floating-panel")).to_have_count(0)
+    expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator(".lf-playground-submit")).to_be_disabled()
     expect(offline.locator(".lf-playground-unavailable")).to_have_text(
         "Submission unavailable: no agent or server is available."
@@ -428,9 +428,9 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert first["version"] is None
     assert first["revision"] == 1
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
-    assert published_versions(page_dir, read_events(page_dir)) == []
+    assert stamped_versions(page_dir, read_events(page_dir)) == []
 
-    publish(page_dir)
+    stamp_version(page_dir)
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
     result = runner.invoke(cli_model.cli, args)
     assert result.exit_code == 0, result.output
@@ -445,4 +445,4 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert draft["version"] is None
     assert draft["revision"] > first["revision"]
     assert '<h1 id="export-heading">Second</h1>' in output.read_text()
-    assert published_versions(page_dir, read_events(page_dir)) == [1]
+    assert stamped_versions(page_dir, read_events(page_dir)) == [1]

@@ -36,7 +36,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
-from leaf.log.interaction_log import read_interactions
+from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
@@ -980,7 +980,7 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         message,
         True,
     )
-    [note] = read_interactions(page_dir, types=("turn_end_check",))
+    [note] = read_observations(page_dir, types=("turn_end_check",))
     assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     driven.quit()
@@ -1094,7 +1094,7 @@ def test_a_failed_fork_stays_out_of_the_conversation_and_the_next_turn_forks(
     driven.settle()
     assert driven.forks.empty()
     assert driven.diagnostics.empty()
-    notes = read_interactions(page_dir, types=("turn_end_check",))
+    notes = read_observations(page_dir, types=("turn_end_check",))
     assert [note["failed"] for note in notes] == [
         "Error: the model refused the request"
     ] * 2, notes
@@ -1155,7 +1155,7 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
         "cc-reply",
         True,
     )
-    [note] = read_interactions(page_dir, types=("fork_outcome",))
+    [note] = read_observations(page_dir, types=("fork_outcome",))
     assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     assert driven.diagnostics.empty()
@@ -1195,7 +1195,7 @@ def test_a_fork_after_a_compaction_names_no_row_of_the_request_before_it(
         lambda line: line.startswith("Leaf: the line fork for thread"),
         failure=lambda: f"the fork never reported: {list(driven.diagnostics.queue)}",
     )
-    [note] = read_interactions(page_dir, types=("fork_outcome",))
+    [note] = read_observations(page_dir, types=("fork_outcome",))
     assert note["request"] == {
         "model": "claude-opus-5-5",
         "effort": "xhigh",
@@ -1280,7 +1280,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         "q5",
         "The earlier discussion.",
     )
-    [note] = read_interactions(page_dir, types=("summary_fork",))
+    [note] = read_observations(page_dir, types=("summary_fork",))
     assert note["usage"] == FORK_USAGE and note["request"] == RESENT, note
     assert driven.diagnostics.empty()
     driven.quit()
@@ -1317,7 +1317,7 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
         page_dir, {"kind": "comment", "author": "user", "text": "Which Python?"}
     )
     [routed] = wait_for(
-        lambda: read_interactions(page_dir, types=("fork_outcome",)),
+        lambda: read_observations(page_dir, types=("fork_outcome",)),
         bool,
         failure=lambda: f"Leaf never routed the thread: {list(driven.debug.queue)}",
     )
@@ -1523,7 +1523,7 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
             if event["kind"] == "thread_title"
         ],
         bool,
-        failure=lambda: f"no title: {read_interactions(page_dir)}",
+        failure=lambda: f"no title: {read_observations(page_dir)}",
     )
     assert (title["thread"], title["title"], title["session"]) == (
         body["event"]["id"],
@@ -1531,7 +1531,7 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
         "cc-title",
     )
     [logged] = wait_for(
-        lambda: read_interactions(page_dir, types=("thread_title_generated",)),
+        lambda: read_observations(page_dir, types=("thread_title_generated",)),
         bool,
         failure="the title was never recorded",
     )

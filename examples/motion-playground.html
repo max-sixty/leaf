@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Choose the Leaf panel’s motion</title>
+    <title>Choose the floating panel’s motion</title>
     <meta
       name="description"
       content="Compare real panel recordings on one timeline, choose the preview you prefer, and send its timing as a playground configuration."
@@ -22,22 +22,14 @@
       /* The recordings stand two by two, each a card the user selects by pressing it,
          the chosen one in the accent. */
       #timing {
-        display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         font: var(--lf-font-ui);
-        gap: var(--lf-sp-3);
-        align-items: start;
-        min-width: 0;
-        margin: 0;
-        padding: 0;
-        border: 0;
       }
       #timing > legend {
         padding: 0 0 var(--lf-sp-2);
         font-weight: 600;
       }
       .timing-candidate {
-        min-width: 0;
         padding: var(--lf-sp-3);
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
@@ -60,7 +52,7 @@
         border-radius: var(--lf-r);
       }
       #panel-candidates p {
-        margin-block: var(--lf-sp-2);
+        margin-block: var(--lf-sp-2) 0;
       }
       #panel-candidates figure {
         margin: var(--lf-sp-3) 0 0;
@@ -106,7 +98,7 @@
             aria-label="Compare panel recordings"
           >
             <div id="panel-candidates">
-              <fieldset id="timing">
+              <fieldset id="timing" class="lf-compare">
                 <legend>Panel timing</legend>
                 <article id="timing-original" class="timing-candidate">
                   <label
@@ -117,7 +109,7 @@
                     />
                     Keep the original timing</label
                   >
-                  <small class="lf-tag">Baseline · 300 ms</small>
+                  <div><small class="lf-tag">Baseline · 300 ms</small></div>
                   <p>Fast departure, long settling tail.</p>
                   <figure>
                     <video
@@ -148,7 +140,7 @@
                     />
                     Make it crisp</label
                   >
-                  <small class="lf-tag">A · 220 ms</small>
+                  <div><small class="lf-tag">A · 220 ms</small></div>
                   <p>Quick departure, short settle.</p>
                   <figure>
                     <video
@@ -180,8 +172,10 @@
                     />
                     Make it balanced</label
                   >
-                  <small class="lf-tag">B · 260 ms</small>
-                  <small class="lf-tag ok">recommended</small>
+                  <div>
+                    <small class="lf-tag">B · 260 ms</small>
+                    <small class="lf-tag ok">recommended</small>
+                  </div>
                   <p>Gentler departure, clean arrival.</p>
                   <figure>
                     <video
@@ -212,7 +206,7 @@
                     />
                     Give it a glide</label
                   >
-                  <small class="lf-tag">C · 280 ms</small>
+                  <div><small class="lf-tag">C · 280 ms</small></div>
                   <p>Build speed, then ease into place.</p>
                   <figure>
                     <video
@@ -238,7 +232,7 @@
             </div>
           </lf-motion>
           <lf-playground-output
-            >Set the Leaf panel’s fold and unfold movement to
+            >Set the floating panel’s fold and unfold movement to
             <output for="timing"></output>. Preserve its geometry and verify that
             reversing the movement midway remains continuous.</lf-playground-output
           >
@@ -247,11 +241,11 @@
       <details id="motion-method">
         <summary>What the recordings establish</summary>
         <p>
-          These recordings capture the real Leaf panel from the original motion study.
-          Each candidate changes its movement’s duration and easing. They were recorded
-          slowly and retimed to nominal speed for comparison; they illustrate the
-          proposed timing, rather than measure performance. The recorded panels cannot
-          be operated.
+          These recordings capture the real floating panel from the original motion
+          study. Each candidate changes its movement’s duration and easing. They were
+          recorded slowly and retimed to nominal speed for comparison; they illustrate
+          the proposed timing, rather than measure performance. The recorded panels
+          cannot be operated.
         </p>
         <p>
           The baseline is the version recorded for that study, not a promise about the

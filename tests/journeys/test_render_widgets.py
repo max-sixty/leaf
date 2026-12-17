@@ -51,7 +51,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -77,7 +77,7 @@ MOTION_SAMPLE_CONTENT = """
 
 
 def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
-    """`list="side"` stands a tab set's list beside its panels: a queue whose items open
+    """`list="side"` stands a view holder's list beside its panels: a queue whose items open
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
@@ -198,7 +198,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
           return firstTab === queue.querySelector('[role=tab]');
         }"""
     )
-    assert moved, "moving the tab set replaced its retained answer row"
+    assert moved, "moving the view holder replaced its retained answer row"
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
 
@@ -383,9 +383,9 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
 
     expect(line).to_be_focused()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator(".lf-response-control")).to_be_focused()
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Does this preserve sparse-checkout behavior?",
     )
     page.keyboard.press("ControlOrMeta+Enter")
@@ -1207,8 +1207,8 @@ def test_a_narrow_rename_header_reserves_basenames_before_folders(
         assert file.get_attribute("data-lf-datum") == identity
         assert "legacy/" in head.aria_snapshot() and "plugins/" in head.aria_snapshot()
     page.get_by_role("button", name=f"Comment on {path}", exact=True).click()
-    expect(page.locator("#lf-composer-quote")).to_contain_text(path)
-    expect(page.locator(".lf-fab-input")).to_be_focused()
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_contain_text(path)
+    expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.press("Escape")
 
 
@@ -1257,7 +1257,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         for event in reversed(events_model.read_events(serve.page_dir))
         if event["kind"] == "comment" and event.get("emoji")
     )
-    assert reaction["anchor"]["section"] == owner
+    assert reaction["anchor"]["element"] == owner
     assert reaction["anchor"]["datum"] == datum
     assert reaction["anchor"]["value"] == value
 
@@ -1506,10 +1506,10 @@ body { font-family: system-ui, sans-serif; }
     receipt_copy.scroll_into_view_if_needed()
     receipt_copy.select_text()
     page.keyboard.press("c")
-    expect(page.locator(".lf-fab-input")).to_be_visible()
-    page.locator(".lf-fab-input").click()
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    page.locator(".lf-response-control").click()
     write(
-        page.locator(".lf-composer leaf-text"),
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Add a link to the deployment run without changing this receipt copy.",
     )
     page.keyboard.press("ControlOrMeta+Enter")
@@ -1520,7 +1520,7 @@ body { font-family: system-ui, sans-serif; }
         if event["kind"] == "comment"
     )
     # The receipt stands in a card the page's script drew, which carries an id.
-    assert comment["anchor"]["section"] == "format-banner-1"
+    assert comment["anchor"]["element"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
     logged_comment = next(
         event

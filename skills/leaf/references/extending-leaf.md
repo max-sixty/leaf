@@ -150,7 +150,7 @@ export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 state, or input data settles (read whether the widget is drawn or not):
 
 - **`kept`**: Model fields persisted across reloads.
-- **`answerWords`**, **`answered`**: how a gesture summarizes its answer and whether it
+- **`answerWords`**, **`answered`**: how an action summarizes its answer and whether it
   satisfies the question.
 - **`word`**: display noun for this widget kind (such as `"rewrite"` for a suggestion).
 - **`says`**: fallback text naming the widget when none is authored.
@@ -317,7 +317,7 @@ for `phase === "ready"` before showing counts. In `work`:
 
 Use `Navigate` with `to: { obligation: id }` for a destination (page-wide to-dos have none).
 
-For other live pages (All pages' list), read `readLivePages(get)` from
+For other live pages served on this machine, read `readLivePages(get)` from
 `/runtime/widget-api.js` (empty when none are live). Each entry holds `page_key`,
 `title`, `url`, `agent`, `session_cwd`, `activity`, `on_user_items` (`id`, `kind`,
 `title`, `target`, `thread`), `threads` (`open`, `unread`), and `unread_threads` (`id`,
@@ -344,7 +344,7 @@ key listeners, and add margin entries with `Contribute({ margin })`:
   editor or third-party tree), apply `keys.field` attributes to it whenever they change
   to attach the scope (taking priority over typing keys) and set `aria-keyshortcuts`.
 - **Save**: bind `Mod+s` to Save in editors modifying existing content; leave `Mod+s` to
-  the browser in composers for new comments or replies.
+  the browser in comment boxes for new comments or replies.
 
 Asking widgets (`awaits`) mark answer rows `decision: true` with `recommended`, `chosen`,
 and `commits` from Model: On Me offers them as buttons, and their `contextKeys` (such as
@@ -478,11 +478,11 @@ Chrome inherits role tokens, colour scheme, and text direction from `:root` or `
 ignores other page rules unless heavier than one class (`body.dark button`) or in a
 cascade layer — scope those to page elements. Target a chrome surface by its `part`:
 
-| Part       | Surface                                             |
-| ---------- | --------------------------------------------------- |
-| `panel`    | the floating panel at the window's foot             |
-| `card`     | a thread card                                       |
-| `composer` | the comment box, and the choices a selection offers |
+| Part          | Surface                                             |
+| ------------- | --------------------------------------------------- |
+| `panel`       | the floating panel at the window's foot             |
+| `card`        | a thread card                                       |
+| `comment-box` | the comment box, and the choices a selection offers |
 
 Set role tokens (`--lf-paper`, `--lf-ink`, `--lf-accent`, `--lf-ok`, `--lf-r`,
 `--lf-sans`) on those parts from any sheet; Leaf derives each part's surfaces, neutrals,

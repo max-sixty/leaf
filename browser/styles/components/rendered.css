@@ -46,7 +46,7 @@ leaf-text:not([file]) {
   --lf-quote-inset: 10px;
   --lf-pre-inset: 10px;
 }
-leaf-text.lf-fab-input,
+leaf-text.lf-response-control,
 .lf-msg-body {
   font: var(--lf-font-message);
   color: var(--lf-ink);
@@ -64,6 +64,11 @@ leaf-text.lf-fab-input,
   margin: var(--lf-msg-body-gap) 0 0;
   overflow-wrap: anywhere;
   --lf-measure: none;
+}
+/* A `<lf-panel-trigger>` written inside a message must not reserve room, including in
+   page-owned `ThreadCards` outside chrome. */
+.lf-msg-body lf-panel-trigger {
+  display: none;
 }
 /* The user's own words and pictures end as far inside the thread's column as they
    start, the room their rewrite's frame stands in (response.css, `.lf-msg-editor`);

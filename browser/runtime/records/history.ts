@@ -76,7 +76,7 @@
  *
  * Every reload returns to this one record, the checkpoint, whoever asked for it: the
  * user, or Leaf for an update, a revision it can't patch in place, startup recovery or
- * the root's own failure (`reloadAt`, transport/layer-client.js `reloadDocument`). What
+ * the root's own failure (`reloadAt`, transport/server-client.js `reloadDocument`). What
  * the record doesn't hold, such as a reading region's own place, an open popover, the
  * comparison or the pointer, a reload loses whoever asked for it (the maintainer's
  * pick). The record's thread opens where the user stands, moving
@@ -122,7 +122,7 @@
  * instead (measured: Back to `#s2` after reading 3000px down landed on `#s2` at 666).
  * So every same-document traversal comes through here, through the Navigation API.
  * Where the entry's fragment names a place in another of the page's views, such as a
- * root tab set's, that view is revealed first (`mountHistory`'s `view`, views.js), and
+ * root view holder's, that view is revealed first (`mountHistory`'s `view`, views.js), and
  * the entry's record then returns the user to where they were in it. Travel takes the
  * traversal after that (`mountHistory`'s `returnToFragment`, features/anchor-travel.js)
  * where the entry's fragment still names a place the page doesn't show, such as a
@@ -209,7 +209,7 @@ import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
 import { getService } from "../base/document-context.js";
-import { LayerClient } from "../transport/layer-client.js";
+import { ServerClient } from "../transport/server-client.js";
 
 import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
 import type { OpenThread } from "./thread/address.js";
@@ -705,11 +705,11 @@ export function holdCheckpoint() {
 }
 
 /** Rename the entry the user is on to `url`, which names the thread its view shows as the
- * caller read it, and reload it as Leaf's own reload (transport/layer-client.js,
+ * caller read it, and reload it as Leaf's own reload (transport/server-client.js,
  * `reloadDocument`), without waiting for a navigation under way. */
 export function reloadAt(url: URL) {
   write("replaceState", history.state, url);
-  getService(LayerClient).reloadDocument();
+  getService(ServerClient).reloadDocument();
 }
 
 // A route can reveal or hydrate before it knows whether arrival will succeed. Read

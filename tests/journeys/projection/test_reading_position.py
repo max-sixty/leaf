@@ -17,7 +17,7 @@ from render_harness import (
     write,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -50,7 +50,7 @@ def test_live_news_keeps_the_reading_draft_in_the_thread_being_written_in(
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "anchor": {"section": "jobs"},
+            "anchor": {"element": "jobs"},
             "text": "Which job comes first?",
         },
     )

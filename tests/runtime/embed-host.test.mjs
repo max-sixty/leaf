@@ -115,7 +115,7 @@ test("embedParentOrigin and notifyParent require a trusted hello handshake and r
     sendHello({ origin: helloOrigin, source: fakeParent });
     assert.equal(embedParentOrigin(), null);
     const before = posted.length;
-    notifyParent({ type: "leaf-embed", kind: "on-me", reason: "empty", dir: 1 });
+    notifyParent({ type: "leaf-embed", kind: "return" });
     assert.equal(posted.length, before);
   }
 });

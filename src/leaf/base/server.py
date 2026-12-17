@@ -11,7 +11,7 @@ import os
 import re
 import secrets
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from leaf.base.leases import lock_is_held
 from leaf.base.machine import settings, settings_path
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     class PageAddress(TypedDict):
         host: str
         bind: str
+        port: NotRequired[int]
 
     class RunningService(ServiceRecord):
         url: str
@@ -165,9 +166,12 @@ def loopback_only(page_dir: Path) -> bool:
         return False
 
 
-def page_access(page_dir: Path, host: str | None = None) -> ServiceRecord | PageAddress:
-    """Where a page is reached: the name its URL carries and the interface its
-    server binds. The key that URL also carries is the machine's — `host_key`.
+def page_access(
+    page_dir: Path, host: str | None = None, port: int | None = None
+) -> ServiceRecord | PageAddress:
+    """Where a page is reached: the name its URL carries, the interface its
+    server binds, and an optional explicit port. The key that URL also carries
+    is the machine's — `host_key`.
 
     Derived — no `host` — the address is read from SSH_CONNECTION, whose third
     field is this machine as the client just reached it: a route the session
@@ -195,13 +199,13 @@ def page_access(page_dir: Path, host: str | None = None) -> ServiceRecord | Page
 
     Recorded once and kept. `start_server` restarts a dead server by re-running
     `server run` bare, and a fresh address there would leave the user's open page
-    polling a URL that no longer answers — which is why a stated host is recorded
-    here rather than passed per run. For the same reason a record outranks the
-    `host` setting: a page first served elsewhere, or before the user set it, keeps
-    its address until a `--host` restates it."""
+    polling a URL that no longer answers — which is why a stated host or port is
+    recorded here rather than passed per run. For the same reason a record outranks
+    the `host` setting: a page first served elsewhere, or before the user set it,
+    keeps its address until `--host` or `--port` restates it."""
     access: ServiceRecord | PageAddress | None = read_service(page_dir)
     if access and not host:
-        return access
+        return {**access, "port": port} if port is not None else access
     if stated := host or settings().get("host"):
         # The record's one door checks what it keeps: a scheme, a port, or a
         # path pasted into --host would mint a URL no browser resolves, handed
@@ -215,7 +219,7 @@ def page_access(page_dir: Path, host: str | None = None) -> ServiceRecord | Page
                 )
                 raise Refused(
                     f"{source}: not a hostname or IP address "
-                    "(no scheme, no port — leaf picks the port)"
+                    "(no scheme, no port — pass --port to choose one)"
                 ) from None
         # Over the record, not in place of it: a --host restates where the page
         # is reached, and the record's other facts — the exact port an open tab
@@ -226,6 +230,8 @@ def page_access(page_dir: Path, host: str | None = None) -> ServiceRecord | Page
         ssh = os.environ.get("SSH_CONNECTION", "").split()
         addr = ssh[2] if len(ssh) == 4 else "127.0.0.1"
         access = {"host": addr, "bind": addr}
+    if port is not None:
+        access = {**access, "port": port}
     return access
 
 

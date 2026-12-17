@@ -4211,6 +4211,118 @@ def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
     expect(key).to_have_text("c")
 
 
+def test_thread_walk_pips_stay_through_resolving_and_switching(browser, serve):
+    """Once the user walks threads with `t`, the panel's pips stay through resolving a
+    multi-thread card, stepping with the card's Next button, toggling Open in panel /
+    Show on page (including over the notice), resolving a sole-thread card (remaining
+    pips stay at rest until stepping or clicking a pip), and resolving a panel thread
+    that advances to another thread; resolving the final thread retires the strip."""
+    url = serve(
+        leaf_page(
+            "thread walk",
+            '<h1 id="t">Thread walk</h1>'
+            '<p id="p0">First passage under review.</p>'
+            '<p id="p1">Second passage under review.</p>',
+        )
+    )
+    for section, text in [
+        ("p0", "First on p0"),
+        ("p0", "Second on p0"),
+        ("p1", "Sole on p1"),
+    ]:
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "anchor": {"section": section},
+                "text": text,
+            },
+        )
+    panel_comment(serve.page_dir, "General thread")
+    page = floating(browser, url)
+    pips = page.locator(".lf-fp-field .lf-stops")
+    current_pip = pips.locator(".lf-stop[data-lf-current]")
+
+    # `t` lands on the first thread; clicking the card's Next button keeps the walk live.
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    expect(pips).to_have_attribute("aria-label", "Thread 1 of 4")
+    page.locator('.lf-margin-preview button[aria-label="Next thread"]').click()
+    expect(pips).to_have_attribute("aria-label", "Thread 2 of 4")
+
+    # Resolving one of two threads on p0 advances the card to the sibling and keeps pips.
+    page.keyboard.press("Escape")
+    with sending(page, "resolve second on p0"):
+        page.keyboard.press("r")
+    expect(pips).to_have_attribute("aria-label", "Thread 1 of 3")
+
+    # Switching a walked thread into the panel keeps pips even over the notice.
+    page.keyboard.press("p")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    expect(pips).to_have_attribute("aria-label", "Thread 1 of 3")
+    page.keyboard.press("p")
+    expect(page.locator(".lf-margin-preview")).to_be_visible()
+    expect(pips).to_have_attribute("aria-label", "Thread 1 of 3")
+
+    # Resolving a sole-thread card closes it to the page while keeping remaining pips at
+    # rest; clicking a pip resumes on a thread.
+    page.keyboard.press("t")
+    expect(pips).to_have_attribute("aria-label", "Thread 2 of 3")
+    with sending(page, "resolve sole on p1"):
+        page.keyboard.press("r")
+    expect(pips).to_have_attribute("aria-label", "2 threads")
+    expect(current_pip).to_have_count(0)
+    pips.locator(".lf-stop-press").last.click()
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    expect(pips).to_have_attribute("aria-label", "Thread 2 of 2")
+
+    # Resolving the panel thread advances to the remaining card with pips intact;
+    # resolving the final thread retires the strip cleanly.
+    with sending(page, "resolve general thread"):
+        page.keyboard.press("r")
+    expect(pips).to_have_attribute("aria-label", "Thread 1 of 1")
+    with sending(page, "resolve final"):
+        page.keyboard.press("r")
+    expect(pips).to_have_count(0)
+
+
+def test_on_me_walk_pips_stay_between_answered_obligations_until_leaving(
+    browser, serve
+):
+    """Answering the obligation an `m` walk stands on keeps the remaining On Me pips at
+    rest while staying in or parked beside that obligation so `m` or a pip click carries
+    on; clicking elsewhere on the page retires the strip."""
+    page = floating(browser, serve(OBLIGATION_PAGE))
+    pips = page.locator(".lf-fp-field .lf-stops")
+    current_pip = pips.locator(".lf-stop[data-lf-current]")
+
+    page.locator("body").focus()
+    page.keyboard.press("m")
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    with sending(page, "answer first obligation"):
+        page.keyboard.press("1")
+    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
+    expect(current_pip).to_have_count(0)
+
+    # Moving within the answered obligation or parking with Escape keeps pips at rest;
+    # clicking elsewhere on the page retires the parked walk.
+    page.keyboard.press("ArrowDown")
+    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
+    page.keyboard.press("Escape")
+    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
+    page.locator("h1").click()
+    expect(pips).to_have_count(0)
+
+    # Stepping with `m` resumes onto the remaining stop, and answering it retires the strip.
+    page.keyboard.press("m")
+    expect(pips).to_have_attribute("aria-label", "1 of 1 waiting on me")
+    with sending(page, "answer second obligation"):
+        page.keyboard.press("1")
+    expect(pips).to_have_count(0)
+
+
 END_KEY = """() => {
   const press = document.querySelector('.lf-fp-field .lf-compose-press');
   if (press && press.checkVisibility({ visibilityProperty: true }))

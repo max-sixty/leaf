@@ -593,7 +593,7 @@ def test_an_absent_walk_destination_returns_to_the_callers_fallback(browser, ser
     fallback = page.evaluate(
         """async () => {
           const {beginWalk} = await window.__lfCheckApi();
-          return beginWalk('thread', 'Thread', () => null) ?? 'Thread 1 of 1';
+          return beginWalk('thread', () => null) ?? 'Thread 1 of 1';
         }"""
     )
     assert fallback == "Thread 1 of 1"

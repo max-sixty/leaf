@@ -60,6 +60,7 @@ from leaf.serving.http_routes import (
 from leaf.serving.http_security import (
     CACHE_CONTROL,
     MAX_POSTED_BYTES,
+    apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
     sample_cors_headers,
@@ -383,6 +384,7 @@ class PageEndpoint:
             token=self.token,
             set_cookie=self.set_cookie,
             body_unread=self.body_unread,
+            scheme=self.request.url.scheme,
         )
 
     def content(self, status: int, ctype: str, body: bytes) -> Response:
@@ -750,7 +752,10 @@ def page_app(endpoint, server):
     async def app(scope, receive, send) -> None:
         if scope["type"] != "http":
             raise ValueError(f"leaf serves HTTP, not {scope['type']}")
+        scope, forwarded_prefix = apply_loopback_proxy_headers(scope)
         answering = endpoint(Request(scope, receive), server)
+        if forwarded_prefix:
+            answering.page_root = forwarded_prefix
         await answering(scope, receive, send)
 
     return app

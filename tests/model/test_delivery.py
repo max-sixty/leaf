@@ -1338,6 +1338,52 @@ def test_a_pick_carries_the_questions_still_waiting_about_its_decision(page_dir)
     assert any("`waiting`" in batch["handling"][clause] for clause in event["handling"])
 
 
+def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_dir):
+    """The user's comment on a decision takes it off On Me until the agent answers,
+    and an answer's `--todo` returns it unless `--gates` names it. So the comment's
+    delivery carries in `discussed` each decision it is about, with the clause that
+    says so: one option's decision alone, both of a group's from its heading, and
+    none from elsewhere."""
+    source = PAGE.replace(
+        "</section>",
+        '</section><lf-group id="ship-ask"><h2 id="ship-ask-h">Ship on Friday?</h2>'
+        '<lf-options id="permit"><lf-option id="publish">Publish</lf-option>'
+        '<lf-option id="hold">Keep it private</lf-option></lf-options>'
+        '<lf-options id="rename"><lf-option id="keep">Keep the name</lf-option>'
+        '<lf-option id="change">Rename it</lf-option></lf-options></lf-group>'
+        '<p id="aside">An aside.</p>',
+    )
+    (page_dir / "index.html").write_text(source)
+    publish(page_dir)
+
+    def delivered(anchor):
+        comment = append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": "Show me previews first.",
+                "anchor": {"section": anchor},
+            },
+        )
+        [batch] = freeze_events(page_dir, [comment])["batches"]
+        [event] = batch["events"]
+        return batch, event
+
+    batch, event = delivered("publish")
+    assert event["discussed"] == [{"id": "widget:permit", "text": "Ship on Friday?"}]
+    assert any(
+        "`discussed`" in batch["handling"][clause] for clause in event["handling"]
+    )
+    heading = delivered("ship-ask-h")[1]["discussed"]
+    assert [decision["id"] for decision in heading] == [
+        "widget:permit",
+        "widget:rename",
+    ]
+    assert "discussed" not in delivered("aside")[1]
+
+
 def test_a_message_on_a_playground_carries_the_settings_it_showed(
     tmp_path, initialized_page
 ):

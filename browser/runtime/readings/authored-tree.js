@@ -46,7 +46,11 @@ import {
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
 
-import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
+import {
+  PAGE_PAINT_ATTRIBUTE,
+  RUNTIME_PROJECTED_ATTRIBUTE,
+  sidewaysBlock,
+} from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
@@ -361,6 +365,10 @@ export function walkSource(
 
   // Stamp pane scroll marks and external links (`opensElsewhere`) onto
   // `declaredMarks` in the same pass, then freeze bottom-up with `inExhibit` top-down.
+  // A link that leaves the page opens in a new tab where its author set no `target`,
+  // as a Markdown link does (records/page-markdown.js, `pageLinks`), so the page and
+  // the thread the reader followed it from stay open; the author's `target` outranks the
+  // mark (`mergeSourceAttrs`).
   const freezeNode = (
     node               ,
     inExhibit         ,
@@ -369,11 +377,16 @@ export function walkSource(
     const marks                         = {
       ...(declaredMarks.get(node                   ) ?? {}),
     };
-    // An HTML link only, as `markExternalLink`: an SVG `<a>` draws no `::after` mark,
-    // and one that shows no words takes none (`showsWords`).
-    if (node.tag === "a" && !node.ns && Object.hasOwn(node.attrs, "href")) {
-      if (opensElsewhere(node.attrs.href ) && showsWords(node))
-        marks[PAGE_PAINT_ATTRIBUTE.external] = "";
+    // Any link that leaves the page opens in a new tab; only an HTML link takes the
+    // mark, as `markExternalLink`: an SVG `<a>` draws no `::after` mark, and one that
+    // shows no words takes none (`showsWords`).
+    if (
+      node.tag === "a" &&
+      Object.hasOwn(node.attrs, "href") &&
+      opensElsewhere(node.attrs.href )
+    ) {
+      marks[RUNTIME_PROJECTED_ATTRIBUTE.target] = "_blank";
+      if (!node.ns && showsWords(node)) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
     const isPane = marks["data-lf-reading-role"] === "pane";
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";

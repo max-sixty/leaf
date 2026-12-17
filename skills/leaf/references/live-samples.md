@@ -126,13 +126,11 @@ machine serves. Give the frame the page's port from `leaf page list` on
 so the child stays on the parent's cookie host when a host panel embeds the parent on
 `127.0.0.1`. A framing host can switch threads without reloading the frame by updating
 its fragment to `#thread=<id>` (omitting the one-shot `?t=` handover key after the first
-load). A parent sharing the frame's hostname or loopback opts into keyboard notifications
+load). A parent sharing the frame's hostname or loopback can opt into Escape notifications
 by posting `{ type: "leaf-embed", kind: "hello" }` to `iframe.contentWindow` (targeting
-the child origin); once connected, the framed page notifies that parent with `postMessage`
-(`type: "leaf-embed"`) when Escape reaches the document base (`kind: "return"`) or when
-`m`/`Shift+m` meets an empty or wrapping On Me list (`kind: "on-me"`,
-`reason: "empty" | "boundary"`, `dir: 1 | -1`). `page check --render` shows a stand-in in
-a frame of another live Leaf page, which is checked on its own.
+the child origin). Once connected, the framed page posts `{ type: "leaf-embed", kind: "return" }`
+to that parent when Escape reaches the document base. `page check --render` shows a
+stand-in in a frame of another live Leaf page, which is checked on its own.
 
 ## Generated samples
 

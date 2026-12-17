@@ -5324,6 +5324,15 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     margins_laid_out(page)
     active_card = page.locator("#card-three").bounding_box()
     assert active_marker.bounding_box()["y"] >= active_card["y"] - 2
+    # The marker stands where it can be pressed, not under the deck's sticky bar.
+    assert active_marker.evaluate(
+        """(marker) => {
+          const r = marker.getBoundingClientRect();
+          const hit = marker.getRootNode().elementFromPoint(
+            r.left + r.width / 2, r.top + r.height / 2);
+          return marker.contains(hit);
+        }"""
+    )
 
     # Opening card one's thread from the Threads panel reveals card one with both its
     # thread and On Me entries, and withholds card three.

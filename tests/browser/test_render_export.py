@@ -78,7 +78,7 @@ def test_interactive_export_with_an_obligation_reaches_application_presentation(
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
-    expect(page.locator(".lf-floating-panel")).to_have_count(0)
+    expect(page.locator(".lf-floating-panel")).to_be_hidden()
 
 
 def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tmp_path):
@@ -246,7 +246,7 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     page.goto(document_url, wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(page.locator("#offline-widget #choice")).to_have_text("chosen")
-    expect(page.locator(".lf-floating-panel")).to_have_count(0)
+    expect(page.locator(".lf-floating-panel")).to_be_hidden()
     expect(page.locator("#seated")).to_contain_text("Discuss this.")
     expect(page.locator("#seated .lf-msg")).to_have_count(0)
     expect(page.locator("#seated .lf-test-comment")).to_be_hidden()

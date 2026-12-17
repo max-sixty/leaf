@@ -28,7 +28,7 @@ import {
   readAtom,
 
 } from "../base/state-atom.js";
-import { readCaret } from "../dom/focus-targets.js";
+import { holdsCaret, readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
@@ -36,11 +36,11 @@ import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
-  currentWritingPlace,
   draftAtom,
   draftsAtom,
-  dropWritingPlace,
   keepWritingPlace,
+  savedWritingSelection,
+  updateWritingSelection,
 } from "./drafts.js";
 
 
@@ -49,7 +49,6 @@ import {
 import { sameFields } from "../base/snapshot.js";
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
-
 
 
 
@@ -246,21 +245,10 @@ export function findDraftHost(ctx        )                   {
   return null;
 }
 
-// Words put away, discarded or sent, leave nowhere to resume there: Resume writing goes
-// back to the latest place still holding words, or a destination its owner can resume
-// without words, as a drawing's anchored comment box.
-export function forgetWritingPlace(ctx        ) {
-  dropWritingPlace(ctx, (context) =>
-    Boolean(findDraftHost(context)?.destination?.(context)?.hasContent),
-  );
-}
-
 const writingEditor = (get           = readAtom) => editorForField(focused(get));
 const keepWritingCaret = () => {
   const editor = writingEditor();
-  const place = currentWritingPlace();
-  if (editor && editor.ctx === place?.context)
-    keepWritingPlace({ ...place, selection: readCaret(editor.input) });
+  if (editor) updateWritingSelection(editor.ctx, readCaret(editor.input));
 };
 const recordWriting = (ctx        , input                   ) =>
   keepWritingPlace({
@@ -298,8 +286,7 @@ document.addEventListener(
 document.addEventListener("pointerup", keepWritingCaret);
 
 export function registerDraftHost(prefix        , host           ) {
-  // Availability can include an empty current editor. `destination().hasContent` tells
-  // fallback selection whether its owner holds work beyond the shared draft's words.
+  // Availability can include an empty current editor.
   prefixHosts.set(prefix, host);
   return () => {
     if (prefixHosts.get(prefix) === host) prefixHosts.delete(prefix);
@@ -427,9 +414,10 @@ export function restoreDraftEditing(editing              , input                
 /** Stand the box `input`, or the place Resume writing can open one (`resume`), as an
  *  editor of the draft `ctx` until the function given back is called: the editors are
  *  what Resume writing, revision continuity, history and the drafts the user put away
- *  read (`shownIn`, `draftIn`, `findDraftHost`). A comment field registers its own
- *  editor as it stands (records/comment-field.js), and follows the draft's
- *  reading in its view. */
+ *  read (`shownIn`, `draftIn`, `findDraftHost`). Where `input` holds a caret and `ctx`
+ *  has a saved selection for its active draft attempt, it starts there. A comment field
+ *  registers its own editor as it stands (records/comment-field.js), and follows the
+ *  draft's reading in its view. */
 export function registerDraftEditor(
   ctx        ,
   {
@@ -440,6 +428,10 @@ export function registerDraftEditor(
     box = () => null,
   }               ,
 ) {
+  if (input && holdsCaret(input)) {
+    const left = savedWritingSelection(ctx);
+    if (left) input.setSelectionRange(...left);
+  }
   const editor = { ctx, input, mirrored, resume, closed, box };
   addEditor(editor);
   return () => removeEditor(editor);

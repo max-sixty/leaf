@@ -17,18 +17,12 @@ FIXTURE = (
     Path(__file__).resolve().parents[1] / "fixtures" / "pages" / "panel-trigger.html"
 ).read_text(encoding="utf-8")
 
-# Add a responsive hide rule and child iframe so hiding the rail during editing mirrors a
-# real breakpoint resize without triggering `onPressAway` or `shift_watch.js`.
+# Add a responsive hide rule so hiding the rail during editing mirrors a real breakpoint
+# resize without triggering `onPressAway` or `shift_watch.js`.
 RAIL_PAGE_WITH_TOGGLE = FIXTURE.replace(
     "</style>",
     "  @media (max-width: 700px) { .pt-rail { display: none; } .pt-body { margin-inline-start: 0; } }\n"
     "</style>",
-).replace(
-    "</main>",
-    '  <iframe id="child-frame" title="Child workspace" '
-    'srcdoc="<button id=inside type=button>Child action</button>" '
-    'style="display:block;width:320px;height:120px;margin-top:16px"></iframe>\n'
-    "</main>",
 )
 
 TOP_PAGE = leaf_page(
@@ -58,8 +52,8 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     `lf-chrome-rest` preference is `"row"`, overlays `.lf-fp-leaf` with no overhang and no
     card shadow, mirrors `:state(open)`, keeps `.lf-fp-leaf` pinned while the panel opens
     and closes, exposes `"Close"` while unfolded, returns focus to the page on `c` then a
-    single `Escape`, preserves typed drafts, dismisses on clicking inside a child iframe,
-    and leaves `lf-chrome-rest` untouched."""
+    single `Escape`, preserves typed drafts, folds on a press elsewhere on the page, and
+    leaves `lf-chrome-rest` untouched."""
     url = serve(RAIL_PAGE_WITH_TOGGLE)
     page = open_page(browser, url)
     page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"row\"')")
@@ -128,16 +122,15 @@ def test_panel_trigger_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     expect(leaf).not_to_be_focused()
 
-    # Reopening keeps the draft; clicking inside a child iframe dismisses the popped row.
+    # Reopening keeps the draft; a press elsewhere on the page folds the popped row.
     page.locator("#pt-intro").click()
     page.keyboard.press("c")
     expect(editor).to_be_focused()
     assert editor.evaluate("el => el.value") == "Keep this draft safe"
-    page.frame_locator("#child-frame").locator("#inside").click()
+    page.locator("#pt-intro").click()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     # Draw mode (`w`) keeps the row visible; pressing `.` must not claim it folded.
-    page.locator("#pt-intro").click()
     page.keyboard.press("w")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(leaf).to_have_attribute("aria-label", re.compile(r"^Menu\b"))

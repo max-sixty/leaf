@@ -1319,7 +1319,7 @@ def told(page):
     context's request API rather than the page: it carries the same cookie, and it is
     not seen by page routes or by the traffic watcher, so a test that stubs or counts
     /api/state sees exactly what it did before this call existed. Another page's
-    change is no part of that answer (`all_pages_offered`)."""
+    change is no part of that answer."""
     page.wait_for_function(
         "() => !window.lfInputRenderingOpen || !window.lfInputRenderingOpen()"
     )
@@ -1327,14 +1327,6 @@ def told(page):
     answer = page.request.get(f"{origin.scheme}://{origin.netloc}/api/state")
     assert answer.ok, f"the server would not say what it holds: {answer.status}"
     wait_until_ready(page, answer.json(), through="state")
-
-
-def all_pages_offered(page):
-    """Wait until the page offers All pages: another page is live, and this one has
-    read the list of them. It reads that list apart from its own state, once a news
-    look names it (host/live-pages.js, `hearPages`), so a page that has taken in all its
-    own state may not hold it yet."""
-    wait_for_check_api(page, "(api) => api.pagesOffered(api.readAtom)")
 
 
 def nudge(page_dir):
@@ -2664,8 +2656,7 @@ def panel_control(page, key, at=None):
     On Me (`queue`) is the leaf where the leaf opens it, and otherwise, as Threads
     (`threads`) always is, a tab at the foot of the On view the leaf opens
     (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
-    `versions`, `leaves` (All pages, under `navigate` where other pages are live),
-    `latest`, `blanket:accept`, `command:<id>` for a page command such as
+    `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
@@ -3312,11 +3303,10 @@ def one_user(browser):
 
 @pytest.fixture
 def live_page(tmp_path, monkeypatch):
-    """Stands up a live leaf for All pages to find: published, served by
-    a real handler, and written down under the state home the way `server run` writes
-    it — which is the whole of how one page learns another exists. Each claims to be
-    working, freshly, so its row has a judged state to show. A factory rather than one
-    fixture, because All pages is a list and a walk down it needs somewhere to walk to."""
+    """Stands up a live page for `/api/pages` and cross-page framing tests: published,
+    served by a real handler, and written down under the state home the way `server run`
+    writes it — which is the whole of how one page learns another exists. Each claims to
+    be working, freshly, so its row has a judged state to show."""
     monkeypatch.chdir(tmp_path)  # keep the project layer out of the overlay
     served = []
     waiters = []
@@ -3331,9 +3321,8 @@ def live_page(tmp_path, monkeypatch):
             "t",
         )
         declare_work(d, "running the suite")
-        # A live leaf has a session behind it, and what All pages says on hover about a
-        # page is the work that session is doing it for — so the fixture's pages come
-        # out of somewhere nameable rather than out of nowhere.
+        # A live page has a session behind it, so the fixture's pages carry a
+        # nameable working directory on their published row (`session_cwd`).
         record_claim(
             d,
             id=f"s-{name}",
@@ -3350,7 +3339,7 @@ def live_page(tmp_path, monkeypatch):
             d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
         ).url
         served.append(d)
-        # The address is announced before the row producer starts. All pages can
+        # The address is announced before the row producer starts. Callers can
         # discover this neighbour only after that producer publishes its first row.
         wait_for(
             lambda: presence_model.live_pages({d.resolve()}),

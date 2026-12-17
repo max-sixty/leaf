@@ -53,7 +53,6 @@ from render_harness import (
     _traffic,
     _until,
     at_rest,
-    close_panel_menu,
     compare_with,
     confirming_resize_notices,
     consume_browser_errors,
@@ -63,7 +62,6 @@ from render_harness import (
     open_page,
     pane_scroll_behavior,
     panel_control,
-    panel_menu,
     plant_quiet_word,
     primed,
     reader_state,
@@ -2238,25 +2236,15 @@ def test_reader_state_observes_behavior_without_freezing_the_dom(browser, serve)
 
 
 # Each surface a page-level key opens, by the keys that open it from the page, and the
-# control that shows the page has one to open: a page with no thread has no card, and a
-# page with no other page live has no All pages. Escape unwinds any of them to the
-# page (dom/keyboard/AGENTS.md); the ones Go-to opens take the most presses. A new surface
-# joins by its keys.
+# control that shows the page has one to open: a page with no thread has no card. Escape
+# unwinds any of them to the page (dom/keyboard/AGENTS.md); the ones Go-to opens take the
+# most presses. A new surface joins by its keys.
 #
 
 
 def has_open_thread(page):
     """Whether the page has a thread to open: its reading holds an open thread."""
     return bool(page.evaluate(OPEN_THREAD_COUNT))
-
-
-def other_pages(page):
-    """Whether the leaf's menu offers All pages, which it does only while other pages
-    are live; the menu is put away again."""
-    offered = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="pages"]')
-    count = offered.count()
-    close_panel_menu(page)
-    return count > 0
 
 
 # Where the focus stands in a thread, by the runtime's own selectors
@@ -2285,7 +2273,6 @@ SURFACES = {
     "thread card": (["t"], has_open_thread),
     "threads view": (["g", "Shift+t"], None),
     "on me view": (["g", "Shift+m"], None),
-    "all pages view": (["g", "Shift+l"], other_pages),
     "page map": (["g", "Shift+p"], None),
     "versions menu": (["g", "Shift+v"], None),
     "draw mode": (["w"], None),

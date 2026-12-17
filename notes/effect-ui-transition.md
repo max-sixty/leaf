@@ -368,7 +368,7 @@ Each document-pass stage goes in the PR that removes its last user.
     `closed`. Design mode's legend reads the aim again as the panel's cover moves
     (`watchCovers`), so turned on from the menu under full motion it names what a
     still pointer stands over once the card has gone.
-  - **F, first part: the focus proof, with the dialog opening: done (#PRNUM).** A view
+  - **F, first part: the focus proof, with the dialog opening: done (#10046).** A view
     whose draw closes a layer lands the user from the update that closes it: the update
     marks the layer closing, its draw closes it, and a Command the update issues hands
     the user on once that draw has committed (`handOn`, `records/dialog-opening.ts`, the
@@ -621,7 +621,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
-  (#PRNUM).
+  (#10046).
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,

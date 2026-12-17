@@ -483,11 +483,13 @@ chrome surface, target its public `part`:
 | `card`     | a thread card                                       |
 | `composer` | the comment box, and the choices a selection offers |
 
-Set tokens on `[part~="panel"|"card"|"composer"]` from any sheet (redeclare `--lf-card`
-beside `--lf-paper`, and `--lf-focus-ring` beside `--lf-ok`). Put non-token rules in
-`chrome.css`: Leaf nests them inside `.lf-chrome` above its own rules (use `&` for outer
-selectors such as `html.dark & [part~="panel"]`). `ThreadCards` threads sit outside
-chrome.
+Set role tokens (`--lf-paper`, `--lf-ink`, `--lf-accent`, `--lf-ok`, `--lf-r`, `--lf-sans`)
+on `[part~="panel"]`, `[part~="card"]` or `[part~="composer"]` from any sheet, and Leaf
+derives that part's surfaces, neutrals, tints, focus ring, corners and fonts from them.
+Each part derives these itself, so the parts ignore a derived token such as `--lf-card`
+set only on `:root`; set it on the parts as well. Put non-token rules in `chrome.css`:
+Leaf nests them inside `.lf-chrome` above its own rules (use `&` for outer selectors such
+as `html.dark & [part~="panel"]`). `ThreadCards` threads sit outside chrome.
 
 ## Pages without Leaf
 

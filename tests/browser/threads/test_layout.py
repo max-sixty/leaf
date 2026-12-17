@@ -1132,6 +1132,83 @@ def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, en
     assert faces["prose"] != "rgb(255, 0, 0)", faces
 
 
+def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
+    """Setting only `--lf-paper` and `--lf-accent` on `[part~="panel"]` derives the
+    panel's colour and surface palette in both schemes (`styles/tokens.css`): "Me"
+    message strips (`--lf-card`) stay strictly lighter than agent strips (`--lf-paper`),
+    `--lf-accent-tint` follows the part's purple accent rather than `:root`'s blue `ui`
+    theme, `--lf-ok-wash` mixes against achromatic lightness so picked controls stay
+    green, and `ui`'s `--lf-code-inline-bg: none` still reaches the panel."""
+    url = serve(
+        leaf_page(
+            "Tinted panel",
+            "<h1>Tinted panel</h1><p id='lede'>A page with tinted chrome.</p>",
+            head=(
+                '<style>[part~="panel"] {'
+                " --lf-paper: light-dark(#f2effc, #1d1931);"
+                " --lf-accent: light-dark(#5b3fd6, #a994ff);"
+                " }</style>"
+            ),
+        ),
+        packages=("ui",),
+        reading=False,
+    )
+    root = panel_comment(serve.page_dir, "A user note on the tinted panel.")
+    append_agent_reply(serve.page_dir, root, "An agent reply on the tinted panel.")
+    page = open_page(browser, url)
+    card = open_panel_thread(page, root)
+    expect(card.locator('.lf-msg[data-lf-author="user"]')).to_be_visible()
+    expect(card.locator('.lf-msg[data-lf-author="agent"]')).to_be_visible()
+
+    luma = lambda rgb: 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        rendered(page)
+        colours = card.evaluate("""card => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext('2d', {willReadFrequently: true});
+            const rgb = value => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = value;
+                ctx.fillRect(0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+            };
+            const tokenOn = (host, name) => {
+                const probe = host.appendChild(document.createElement('span'));
+                probe.style.color = `var(${name})`;
+                const colour = getComputedStyle(probe).color;
+                probe.remove();
+                return rgb(colour);
+            };
+            const panel = document.querySelector('[part~="panel"].lf-floating-panel');
+            const userStrip = card.querySelector('.lf-msg[data-lf-author="user"]');
+            const agentStrip = card.querySelector('.lf-msg[data-lf-author="agent"]');
+            return {
+                userStrip: rgb(getComputedStyle(userStrip).backgroundColor),
+                agentStrip: rgb(getComputedStyle(agentStrip).backgroundColor),
+                panelOkWash: tokenOn(panel, '--lf-ok-wash'),
+                panelAccentTint: tokenOn(panel, '--lf-accent-tint'),
+                inlineCodeBg: getComputedStyle(panel)
+                    .getPropertyValue('--lf-code-inline-bg')
+                    .trim(),
+            };
+        }""")
+        user_rgb = colours["userStrip"]
+        agent_rgb = colours["agentStrip"]
+        assert luma(user_rgb) > luma(agent_rgb), (scheme, colours)
+        assert user_rgb[2] > user_rgb[0] > user_rgb[1], (scheme, colours)
+
+        ok_r, ok_g, ok_b = colours["panelOkWash"]
+        assert ok_g > ok_r and ok_g > ok_b, (scheme, colours)
+
+        p_acc_r, p_acc_g, p_acc_b = colours["panelAccentTint"]
+        assert p_acc_b > p_acc_r > p_acc_g, (scheme, colours)
+
+        assert colours["inlineCodeBg"] == "none", (scheme, colours)
+
+
 def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
     """The chrome's private rules live in one @scope block rooted at the runtime's
     own container, so whatever name a widget or a page coins, it matches none of

@@ -18,7 +18,7 @@ from pathlib import Path
 
 STUB_HTML = """\
 <!doctype html>
-<html lang="en">
+<html lang="en" class="fleet-page">
   <head>
     <meta charset="utf-8" />
     <title>Fleet</title>

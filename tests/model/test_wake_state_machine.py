@@ -328,11 +328,11 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
 
     # 3. Codex `Stop` where `offer_hook_delivery` returns None and `repeated=True`
     # aborts cleanly (returns `ended=True`) without stamping a reminder for
-    # already-owed updates.
+    # tasks it already owed.
     monkeypatch.setattr(
         codex_model, "offer_hook_delivery", lambda s, exp, received=True: (None, exp)
     )
-    # Give `sid` its own owed update (with ref) AND a new pending comment so
+    # Give `sid` its own update's task (with ref) AND a new pending comment so
     # `batches` is the sole reason `stop_continues(..., repeated=True)` enters.
     with PageTransaction(page_dir) as page:
         work = presence_model.read_work(page_dir, page.events)

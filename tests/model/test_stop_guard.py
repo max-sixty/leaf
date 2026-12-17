@@ -1278,8 +1278,8 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(
     assert owes in _idle(claimed).output
 
     # Stamping a version (even marking `settled` or echoing `selected`) does not settle
-    # an owed page action; explicit `task status … done` settles it while the log keeps
-    # the pick.
+    # the task a press on a page widget opens; explicit `task status … done` settles it
+    # while the log keeps the pick.
     settled = source.replace(
         '<lf-options id="choice">', '<lf-options id="choice" settled>'
     )

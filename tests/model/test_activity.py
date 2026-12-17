@@ -215,7 +215,7 @@ def _standing(item: dict) -> tuple:
 
 
 def _overdue(activity: dict) -> int:
-    """How many owed updates have stalled with the agent to act, which only the
+    """How many updates' tasks have stalled with the agent to act, which only the
     user's nudge moves (`standing.STRANDED`)."""
     return sum(
         item["state"] == "stalled" and item["reason"] in standing_model.STRANDED
@@ -1031,7 +1031,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         )
 
     def owed_moves():
-        """The owed updates as activity reads them, with what only Python holds:
+        """The updates' tasks as activity reads them, with what only Python holds:
         whether a harness queue has each, and whether the claimant's running turn
         took it in."""
         return [

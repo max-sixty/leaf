@@ -2664,7 +2664,7 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
         assert finding.code == "update-status"
         assert f"leaf task status <page> {comment['id']} running" in str(finding)
 
-    # Owed page actions accept `running` and `done`, refuse other states with `update-status`, and refuse already-settled or superseded
+    # Presses on page widgets accept `running` and `done`, refuse other states with `update-status`, and refuse already-settled or superseded
     # picks with `unowed-update`.
     (page_dir / "index.html").write_text(
         PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
@@ -2766,7 +2766,7 @@ def test_task_state_machine_transitions_and_task_status(page_dir):
 
 
 def test_task_status_starts_an_update_and_reports_ended_task_on_start(page_dir):
-    """`leaf task status ... running` takes an owed update by the id `leaf page state`
+    """`leaf task status ... running` takes an update's task by the id `leaf page state`
     gives its record, and starting an already-ended task returns `ended-task` rather
     than `unowed-start`."""
     stamp_version(page_dir)

@@ -891,7 +891,7 @@ def test_thread_attention_names_the_record_the_thread_waits_on():
         **standing_model.on("agent"),
     }
     # With no record open in it, an open task keeps the thread on the agent; an
-    # owed update there speaks ahead of it.
+    # update's task there speaks ahead of it.
     assert standing_model.leading([promise]) is promise
     assert standing_model.leading([promise, owed]) is owed
 

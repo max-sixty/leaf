@@ -2101,7 +2101,7 @@ def test_a_start_written_before_the_page_was_held_is_asked_about_once(
 def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
     claimed, interactive, monkeypatch, capsys
 ):
-    """An owed update reminded once and then started is asked about once more, at the
+    """An update's task reminded once and then started is asked about once more, at the
     first close on it, however often it was named before; a started task likewise.
     A waiting task that isn't running wakes once via `left_owed` until resumed,
     deferred (`later`), held (`on_hold`), or ended."""
@@ -2116,7 +2116,7 @@ def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
 
-    # 1. An owed update reminded once, then started, is asked about once at the first
+    # 1. An update's task reminded once, then started, is asked about once at the first
     # close on it, and its start stands past the turn.
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Run the audit."}

@@ -1551,14 +1551,18 @@ def test_an_open_thread_refresh_keeps_the_current_margin_entry_target_highlighte
     expect(traced).to_have_id("sug-thistle")
 
 
-def test_a_card_follows_the_margin_entry_it_hangs_from_in_the_tab_order(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_card_follows_the_margin_entry_it_hangs_from_in_the_tab_order(
+    request, serve, engine
+):
     """A card stands in the Tab order just after the margin entry that opened it, as a
-    popover stands after its invoker. Shift+Tab from the card's first stop goes back to
-    the entry, keeping the card open and the page still, rather than to the page's last
-    stop; Tab from the entry goes into the card; and leaving that pair either way
-    passes over the card rather than circling through it."""
+    popover stands after its invoker, in each engine. Shift+Tab from the card's first
+    stop goes back to the entry, keeping the card open and the page still, rather than
+    to the page's last stop; Tab from the entry goes into the card; Tab from the card's
+    last stop goes on past the entry, and Shift+Tab from there comes back to that stop;
+    and Shift+Tab from the entry goes on to the page, over the card."""
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(PANEL_PAGE, events=[_comment_on("lede", "Check the schedule.")]),
     )
     resized(page, 1440, 900)
@@ -1580,17 +1584,24 @@ def test_a_card_follows_the_margin_entry_it_hangs_from_in_the_tab_order(browser,
     page.keyboard.press("Shift+Tab")
     expect(marker).to_be_focused()
 
-    # Out past the card's last stop, to the stop after the entry, and back to the entry.
+    # Through the card and out past its last stop, which the page notes as Tab leaves it,
+    # then back to that stop.
     page.keyboard.press("Tab")
     for _ in range(10):
+        page.evaluate("() => { window.lastInCard = document.activeElement; }")
         page.keyboard.press("Tab")
         if not page.evaluate(in_card):
             break
     assert not page.evaluate(in_card), "Tab never left the card"
     expect(marker).not_to_be_focused()
     page.keyboard.press("Shift+Tab")
+    assert page.evaluate("() => document.activeElement === window.lastInCard")
+    # Back through the card to the entry, and from the entry to the page, over the card.
+    for _ in range(10):
+        page.keyboard.press("Shift+Tab")
+        if not page.evaluate(in_card):
+            break
     expect(marker).to_be_focused()
-    # Back from the entry to the page, over the card.
     page.keyboard.press("Shift+Tab")
     assert page.evaluate(ON_THE_PAGE)
 

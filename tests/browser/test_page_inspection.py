@@ -97,6 +97,19 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     with subtests.test("Leaf version"):
         version = dialog.get_by_label("Leaf version", exact=True)
         expect(version).to_contain_text("Revision")
+        dirty = version.locator("dt", has_text="Dirty").locator("+ dd")
+        if dirty.count():
+            assert dirty.text_content() in ("Yes", "No")
+        fp = version.locator("dt", has_text="Fingerprint").locator(
+            "+ dd .lf-inspection-fact-value"
+        )
+        expect(fp).to_have_text(identity["layer"]["fingerprint"])
+        fp.hover()
+        version.get_by_role("button", name="Copy Fingerprint", exact=True).click()
+        page.wait_for_function(
+            "expected => navigator.clipboard.readText().then(text => text === expected)",
+            arg=identity["layer"]["fingerprint"],
+        )
         dialog.get_by_role("button", name="Copy Leaf version", exact=True).click()
         page.wait_for_function(
             "navigator.clipboard.readText().then(text => text.startsWith('Leaf layer'))"
@@ -104,15 +117,29 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
         copied = page.evaluate("navigator.clipboard.readText()")
         assert "revision: 1" in copied
     with subtests.test("rendering environment"):
+        pre = dialog.locator('[aria-label="rendering environment"]')
+        expect(pre.locator("code.language-json")).not_to_have_attribute(
+            "data-lf-syntax", "json"
+        )
         dialog.get_by_text("Rendering environment", exact=True).click()
-        dialog.get_by_role(
+        expect(pre.locator("code.language-json")).to_have_attribute(
+            "data-lf-syntax", "json"
+        )
+        copy_env = dialog.get_by_role(
             "button", name="Copy rendering environment", exact=True
-        ).click()
+        )
+        pre_box = pre.bounding_box()
+        copy_box = copy_env.bounding_box()
+        assert pre_box and copy_box
+        assert copy_box["x"] >= pre_box["x"]
+        assert copy_box["y"] >= pre_box["y"]
+        assert copy_box["x"] + copy_box["width"] <= pre_box["x"] + pre_box["width"]
+        copy_env.click()
         page.wait_for_function(
             "navigator.clipboard.readText().then(text => text.startsWith('{'))"
         )
-        identity = json.loads(page.evaluate("navigator.clipboard.readText()"))
-        assert identity["delivery"]["runtime"]
+        copied_env = json.loads(page.evaluate("navigator.clipboard.readText()"))
+        assert copied_env["delivery"]["runtime"]
     page.keyboard.press("Escape")
     expect(dialog).not_to_be_visible()
 

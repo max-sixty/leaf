@@ -1052,6 +1052,7 @@ def test_review_citations_become_leaf_elements_the_page_check_accepts(tmp_path):
         "report-introduction",
         "all-results",
     ]
+    assert document.select_one("#visual-pairs") is None
     assert written.count("<lf-shot ") == 1
     assert written.count('<lf-diff id="patch" collapsed>') == 1
     assert "\n&#32;\n-old" in written
@@ -1083,6 +1084,309 @@ def test_review_citations_become_leaf_elements_the_page_check_accepts(tmp_path):
         result = CliRunner().invoke(eval_report.eval_report, arguments)
         assert result.exit_code != 0 and said in result.output
     assert (page / "index.html").read_text() == written
+
+
+def test_visual_pairs_tab_renders_judged_and_unjudged_format_pairs(tmp_path):
+    """`Visual pairs` groups matched Leaf and Plain HTML captures side by side with
+    stable ids, keeps missing captures visible, handles multiple judges, orders rows by
+    verdict when judgments exist, and stays absent without Leaf-vs-HTML pairs."""
+    from collections import Counter
+
+    import turbohtml
+    from PIL import Image
+
+    from leaf_dev.commands.eval import report as eval_report
+
+    leaf_col, html_col = "antigravity/head", "antigravity/html"
+    authored = tmp_path / "authored"
+    authored.mkdir()
+    providers = [
+        {
+            "id": "file://provider.py",
+            "label": leaf_col,
+            "config": {
+                "harness": "antigravity",
+                "model": "author-m",
+                "condition": "leaf",
+                "viewports": ["desktop"],
+            },
+        },
+        {
+            "id": "file://provider.py",
+            "label": html_col,
+            "config": {
+                "harness": "antigravity",
+                "model": "author-m",
+                "condition": "html",
+                "viewports": ["desktop"],
+            },
+        },
+    ]
+    tasks = [
+        ("alpha-leaf-win", "alpha leaf win", {"desktop": [1280, 800]}, True, True),
+        ("beta-html-win", "beta html win", {"phone": [390, 844]}, True, True),
+        ("gamma-mixed", "gamma mixed", {"desktop": [1280, 800]}, True, True),
+        ("delta-missing", "delta missing", {"desktop": [1280, 800]}, True, False),
+    ]
+    results = []
+    sample_ids: dict[tuple[str, str], tuple[str, str]] = {}
+    alpha_leaf_screens: list[Path] = []
+    color = 0
+
+    def add_sample(
+        subject: str, title: str, col: str, cond: str, widths: dict, save_shot: bool
+    ) -> None:
+        nonlocal color
+        slug = f"{subject}-{cond}"
+        result_id = f"res-{slug}"
+        work = authored / "samples" / slug
+        work.mkdir(parents=True)
+        phase_page = work / "page-phase1"
+        phase_page.mkdir()
+        (phase_page / "index.html").write_text(f"<h1>{title} {cond}</h1>")
+        if save_shot:
+            shots = authored / "screenshots" / slug
+            shots.mkdir(parents=True)
+            vname = next(iter(widths))
+            first = shots / f"p1-{vname}-0.png"
+            color += 10
+            Image.new("RGB", (16, 10), (color, 20, 30)).save(first)
+            if subject == "alpha-leaf-win" and cond == "leaf":
+                second = shots / f"p1-{vname}-1.png"
+                Image.new("RGB", (16, 10), (color, 200, 30)).save(second)
+                alpha_leaf_screens.extend((first, second))
+        results.append(
+            {
+                "id": result_id,
+                "provider": {"id": "file://provider.py", "label": col},
+                "testCase": {
+                    "description": title,
+                    "metadata": {"case": subject, "condition": cond, "authoring": True},
+                },
+                "response": {
+                    "output": f"{title} {cond}",
+                    "metadata": {
+                        "work": str(work),
+                        "checks": {"completed": True, "page": True},
+                        "diagnostics": {
+                            "subject": subject,
+                            "condition": cond,
+                            "payload": "/unused",
+                            "comparison": {
+                                "brief": title,
+                                "decision_task": None,
+                                "phases": {"": "1"},
+                                "author_phases": [1],
+                                "widths": widths,
+                            },
+                            "phases": {
+                                "1": {
+                                    "page": str(phase_page),
+                                    "trace": {"reply": "done", "completed": True},
+                                }
+                            },
+                        },
+                    },
+                },
+            }
+        )
+        sample_ids[(subject, cond)] = (result_id, slug)
+
+    for subject, title, widths, has_leaf, has_html in tasks:
+        add_sample(subject, title, leaf_col, "leaf", widths, has_leaf)
+        add_sample(subject, title, html_col, "html", widths, has_html)
+    add_sample(
+        "epsilon-unpaired",
+        "epsilon unpaired",
+        leaf_col,
+        "leaf",
+        {"desktop": [1280, 800]},
+        True,
+    )
+    (authored / "results.json").write_text(
+        json.dumps(
+            {"config": {"providers": providers}, "results": {"results": results}}
+        )
+    )
+
+    page = tmp_path / "report"
+    res = CliRunner().invoke(eval_report.eval_report, [str(page), str(authored)])
+    assert res.exit_code == 0, res.output
+
+    def one(node, selector: str):
+        found = node.select_one(selector)
+        assert found is not None, selector
+        return found
+
+    doc = turbohtml.parse((page / "index.html").read_text())
+    overview_tabs = [
+        tab.attrs["id"]
+        for tab in doc.select('#report-views > lf-tab[group="Overview"]')
+    ]
+    assert overview_tabs == ["visual-pairs", "scores"]
+    tab = one(doc, "#visual-pairs")
+    assert tab.attrs["label"] == "Visual pairs"
+    assert [th.text.strip() for th in tab.select("thead th[scope='col']")] == [
+        "Task",
+        "Leaf",
+        "Plain HTML",
+    ]
+    rows = tab.select("tbody > tr")
+    unjudged_titles = [one(row, "th[scope='row'] a").text.strip() for row in rows]
+    assert unjudged_titles == [
+        "Alpha leaf win",
+        "Beta html win",
+        "Delta missing",
+        "Gamma mixed",
+    ]
+    assert "Unjudged" not in tab.text
+    anchors_before: dict[str, tuple[str, list[str]]] = {}
+    for row in rows:
+        title = one(row, "th[scope='row'] a").text.strip()
+        imgs = row.select("td img")
+        anchors_before[title] = (
+            str(row.attrs["id"]),
+            [str(i.attrs["id"]) for i in imgs],
+        )
+        assert all(i.attrs.get("loading") == "lazy" for i in imgs)
+    delta_row = rows[2]
+    assert len(delta_row.select("td img")) == 1
+    assert "Missing desktop capture: Plain HTML." in one(delta_row, "th").text
+    assert "No desktop capture." in delta_row.select("td")[1].text
+    assert "phone · 390 × 844" in one(rows[1], "th").text
+    # First retained screen (p1-desktop-0.png) is chosen over later scrolled screens.
+    alpha_leaf_src = str(one(rows[0].select("td")[0], "img").attrs["src"])
+    assert (page / alpha_leaf_src.lstrip("/")).read_bytes() == alpha_leaf_screens[
+        0
+    ].read_bytes()
+
+    def write_judge_run(
+        name: str, harness: str, model: str, verdicts: dict[str, tuple[str, str]]
+    ) -> Path:
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        jresults = []
+        for idx, (subject, (winner_cond, margin)) in enumerate(verdicts.items(), 1):
+            leaf_ref = {
+                "run": str(authored),
+                "result": sample_ids[(subject, "leaf")][0],
+                "column": leaf_col,
+                "sample": sample_ids[(subject, "leaf")][1],
+            }
+            html_ref = {
+                "run": str(authored),
+                "result": sample_ids[(subject, "html")][0],
+                "column": html_col,
+                "sample": sample_ids[(subject, "html")][1],
+            }
+            for order, saved in ((1, [leaf_ref, html_ref]), (2, [html_ref, leaf_ref])):
+                win_pos = "A" if (order == 1) == (winner_cond == "leaf") else "B"
+                jresults.append(
+                    {
+                        "id": f"{name}-{subject}-{order}",
+                        "testCase": {
+                            "metadata": {
+                                "judgment": "pair",
+                                "subject": subject,
+                                "pair": idx,
+                                "order": order,
+                                "saved": saved,
+                            }
+                        },
+                        "gradingResult": {
+                            "componentResults": [
+                                {
+                                    "pass": True,
+                                    "metadata": {
+                                        "judge": {
+                                            "metadata": {
+                                                "harness": harness,
+                                                "model": model,
+                                                "evidence": str(run_dir / "judgments"),
+                                            },
+                                            "output": {
+                                                "status": "complete",
+                                                "overall": win_pos,
+                                                "margin": margin,
+                                                "defects_A": [],
+                                                "defects_B": [],
+                                                "reason": "A and B compared.",
+                                            },
+                                        }
+                                    },
+                                }
+                            ]
+                        },
+                    }
+                )
+        (run_dir / "results.json").write_text(
+            json.dumps({"config": {"providers": []}, "results": {"results": jresults}})
+        )
+        return run_dir
+
+    codex_run = write_judge_run(
+        "judge-codex",
+        "codex",
+        "gpt-6.3-astra",
+        {
+            "beta-html-win": ("html", "clear"),
+            "gamma-mixed": ("html", "slight"),
+            "alpha-leaf-win": ("leaf", "clear"),
+        },
+    )
+    gemini_run = write_judge_run(
+        "judge-gemini",
+        "antigravity",
+        "gemini-4-neon-xhigh",
+        {"gamma-mixed": ("leaf", "slight")},
+    )
+
+    res = CliRunner().invoke(
+        eval_report.eval_report,
+        [str(page), str(authored), str(codex_run), str(gemini_run)],
+    )
+    assert res.exit_code == 0, res.output
+    doc = turbohtml.parse((page / "index.html").read_text())
+    assert [
+        tab.attrs["id"]
+        for tab in doc.select('#report-views > lf-tab[group="Overview"]')
+    ] == ["judge-preferences", "visual-pairs", "scores"]
+    rows = doc.select("#visual-pairs tbody > tr")
+    assert [one(row, "th[scope='row'] a").text.strip() for row in rows] == [
+        "Beta html win",
+        "Gamma mixed",
+        "Alpha leaf win",
+        "Delta missing",
+    ]
+    for row in rows:
+        link = one(row, "th[scope='row'] a")
+        title = link.text.strip()
+        imgs = row.select("td img")
+        assert (
+            str(row.attrs["id"]),
+            [str(i.attrs["id"]) for i in imgs],
+        ) == anchors_before[title]
+        assert str(link.attrs["href"]).endswith("-view")
+    gamma_text = one(rows[1], "th").text
+    assert "gpt-6.3-astra" in gamma_text and "gemini-4-neon-xhigh" in gamma_text
+    assert [tag.text.strip() for tag in rows[1].select(".lf-tag")] == [
+        "HTML slight",
+        "HTML slight",
+        "Leaf slight",
+        "Leaf slight",
+    ]
+    assert [tag.text.strip() for tag in rows[3].select(".lf-tag")] == ["Unjudged"]
+
+    all_ids = [str(el.attrs["id"]) for el in doc.select("[id]")]
+    assert not [ident for ident, count in Counter(all_ids).items() if count > 1]
+    hrefs = {str(link.attrs["href"])[1:] for link in doc.select('a[href^="#"]')}
+    assert hrefs <= set(all_ids)
+    eval_report.leaf("page", "check", str(page))
+
+    # Judgment runs without matching authored samples omit the tab cleanly.
+    assert (
+        eval_report.visual_pairs(page, eval_report.pair_records((codex_run,)), {}) == ""
+    )
 
 
 def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, browser):

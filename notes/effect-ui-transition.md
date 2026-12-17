@@ -221,8 +221,8 @@ Each document-pass stage goes in the PR that removes its last user.
   imperative `present` and its call in the annotations stage, the inline seat's
   `lfTarget` expando, the contribution notification pump (`watchContributions`,
   `presentingContributions`), the rail's and the Page Map's own tracking of a control,
-  and the stage's own print listener. `paintFace` stays for the writing beacon and the
-  feature gallery until 1d's D deletes it.
+  and the stage's own print listener. `paintFace` stays for the feature gallery alone
+  (1d, D; "Open maintainer decisions").
   - _Failure modes:_ Regressing margin card `max-height` fitting (`margin-card.ts`
     `transcriptOf` / `floating.ts`), scroll-following, or same-frame resize placement
     (`test_card_placement.py:42` disables `shift_watch` by default).
@@ -264,7 +264,7 @@ Each document-pass stage goes in the PR that removes its last user.
     panel's own settlement and its `PressedSettlement` event, and `arriveAt`.
   - **Done: On Me draws its asked messages in the panel's tree (PR B).** Each asked or
     carried message draws once as a part of its thread (`records/thread/message-part.ts`,
-    `MessagePart`, the contract's home) in the queue view, every part acting by one set
+    `MessagePart`, the contract's home) in the On-list view, every part acting by one set
     of commands (`partCommands`), and the On Me list measures each thread's news once
     across every part it draws (`MeasureParts`, the parts place, with the one movement
     test `partsMove`, the watch on held parts and the handling of arrivals in them the
@@ -421,13 +421,22 @@ Each document-pass stage goes in the PR that removes its last user.
     document listeners and `declareKeys`, the two press records and claim copies, the
     legend's `legendPainter` boxes and `.lf-in` class, and margin bars' own stand Mount
     and stands drawing.
-  - **D, reduced**, beside C: draws the missing bar grip and the writing beacon as
-    views, and with the beacon deletes `paintFace`, `presentContributionEntry` and its
-    `widget-api.ts` export, moving the feature gallery's `lf-margin-entry-gallery.js`
-    onto the view face; they are `paintFace`'s last users. Placement's lifetime and the
-    grip's Mount stay as they are (`FloatingPlace`'s `floatBox` and `CardMount` own
-    them), and so do `stood`'s geometry and its diagnostic consumers (`floating.ts`,
-    `tests/shift_watch.js`). It owns `floating-response.ts`'s closer.
+  - **D, reduced: done (#10063).** The writing beacon is a view the margin's chrome draws
+    while the user's keys type into a floating box (`WritingBeacon`,
+    `annotations/annotation-overlay/writing-beacon.ts`, the header is the contract),
+    wearing its entry's face (`entryFace`); one Mount on it follows the caret from box
+    to box, measures where the box stands, writes where the beacon stands as styles and
+    tells the view which way it points. The floating comment box's view draws its grip,
+    as the card's does, and `surfaceGrip` hears the grip its surface's view draws and
+    builds none. Whether the floating box waits for room is state its
+    placement alone sets and the box draws (`boxWithheld`,
+    `annotations/composing/anchored-comment-box.ts`); the user it held as it hid goes
+    back once a draw that shows it again has committed (`FloatingPlace`, `shown`). It
+    deleted `createWritingBeacon`'s own node, its append into `chromeRoot`, its face
+    painted by hand and its handlers, `surfaceGrip`'s own grip and the box's `append` of
+    it, and the withhold's `closeLayer` with its `data-lf-withheld` writes. `paintFace`,
+    `presentContributionEntry` and its `widget-api.ts` export stand for the feature
+    gallery's `lf-margin-entry-gallery.js` alone ("Open maintainer decisions").
   - **E. Reactions' margin form** keeps its look and its underlying disclosure, and
     becomes state: the temporary override (pressing `e` from an unfolded cluster replaces
     the choices; Escape restores the fold and the covered control unless a newer gesture
@@ -577,8 +586,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   `.github/workflows/ci.yaml` unchanged. Builders run the focused browser tests for the
   subsystem they touched locally (`tests/AGENTS.md`, "Selecting checks"), answer for
   growth with `leaf-dev bench` base beside head on the generated pages and inputs the
-  change can reach (fixing any new `!` or raised order before landing, per root
-  `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
+  change can reach (fixing any new over-limit reading or raised order before landing,
+  per root `AGENTS.md`, "Responsiveness"), rely on Tend for routine PR review, and reserve
   cross-harness Codex review for contract moves and the zoomed-out review below.
 - **Stop and escalate to the maintainer immediately when any trigger fires:**
   1. **Before the second dependent port:** Do not dispatch parallel builders on a shared
@@ -647,7 +656,8 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
   the panel's arrival asks the document pass for nothing (#9916).
 - **11 (Partial chrome):** Design mode (#9604), key badges (#9606), block controls (#9614),
   margin bars (#9986), page modes (#10033), the focus proof with the dialog opening
-  (#10046), drawing and Capture area.
+  (#10046), the writing beacon, the floating box's grip and its wait for room (#10063),
+  drawing and Capture area.
 - **13 (Views, revision planning, & reload checkpoint):** `Views` service, caller-tree
   revision planning, and single reload checkpoint (#9599, #9660, #9668).
 - **15 A–H (Widget architecture):** `Seat`, `drawRoot`, `Component.lazy`, `WidgetOutput`,
@@ -661,6 +671,15 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
+- **Open:** how the feature gallery's margin entry samples
+  (`examples/developer/feature-gallery.page/widgets/lf-margin-entry-gallery.js`) draw
+  Leaf's face once `paintFace` goes, its last use. `Contribute` can't carry them: a
+  contributed control shows no selection, turn or unread dot, and a widget's one
+  contribution folds them into one margin cluster, out of the gallery's still. Either
+  `widget-api.ts` exports `entryFace`, `presentContributionHost` and
+  `presentContributionReceipts`, which Leaf's own surfaces draw with, in place of
+  `presentContributionEntry`, or the gallery draws a copy of the face that nothing
+  keeps matching Leaf's.
 - **Open:** whether to retire the let-go's mute (`withoutFocusEvents`,
   `dom/focus-layers.ts`, `landAtReading`). Retiring it lets every reader of where the
   user is hear the let-go's passing focus on the reading block; the walk cursor then

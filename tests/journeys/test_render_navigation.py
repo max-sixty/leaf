@@ -276,7 +276,7 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     page = open_page(browser, serve_questions(serve))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     item = page.locator("#live-question-decision")
     item.evaluate("el => { el.tabIndex = -1; el.focus(); }")
     expect(item).to_be_focused()
@@ -734,7 +734,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^On Me · .+ · \S")
     )
-    panel_control(page, "queue").click()
+    panel_control(page, "on-list").click()
     map_question = page.locator(".lf-fp-on-item").filter(
         has_text="Which map should the sample team carry?"
     )
@@ -1420,7 +1420,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     # The On Me sequence follows the same contract: the view opens on its first card.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     expect(page.locator(".lf-fp-on-item").first).to_be_focused()
     expect(page.locator(CHIPS)).to_have_count(0)
 
@@ -1438,7 +1438,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     # where it was.
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     sheet = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -1460,7 +1460,7 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     )
     page.keyboard.press("Escape")
     page.wait_for_function("() => window.__lfPageMapClosed")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "queue")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "on-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 

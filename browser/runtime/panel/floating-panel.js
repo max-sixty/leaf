@@ -671,10 +671,11 @@ export function createFloatingPanel({
     const leafLabel =
       anchored && leafCloses
         ? "Close"
-        : folded && !anchored
-          ? leafTarget === "user"
-            ? LEAF_PRESSES.user
-            : "Unfold Leaf"
+        : folded &&
+            (anchored
+              ? anchoredUnfoldsSelection(leafTarget, reading, get)
+              : leafTarget !== "user")
+          ? "Unfold Leaf"
           : LEAF_PRESSES[leafTarget];
     return {
       rest: folded ? "mark" : "row",
@@ -1064,7 +1065,7 @@ export function createFloatingPanel({
     thread: {
       title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
     },
-    queue: {
+    "on-list": {
       title: (_route, get) => tabLabel(get(store.atom).onListTab, get(agentAtom)),
       quiet: () => true,
       listed: (get) => get(onListsAtom).phase === "ready",
@@ -1117,8 +1118,8 @@ export function createFloatingPanel({
         return { kind: "menu", props: groupProps(route.group.name, get) };
       case "threads":
         return { kind: "threads", props: threadsProps(get) };
-      case "queue":
-        return { kind: "queue", props: onListProps(get) };
+      case "on-list":
+        return { kind: "on-list", props: onListProps(get) };
       case "thread":
         return {
           kind: "thread",
@@ -1575,7 +1576,7 @@ export function createFloatingPanel({
     toggleFoldGroup,
     getTop: () => getTrail().at(-1),
     getOpening,
-    showingOnList: () => showing({ view: "queue" }),
+    showingOnList: () => showing({ view: "on-list" }),
     shownView,
     hasPrimaryReader,
     open,
@@ -1684,8 +1685,8 @@ export function createFloatingPanel({
         return;
       }
       chooseOnListTab(tab, entry);
-      if (!showing({ view: "queue" }))
-        open({ view: "queue" }, { replace: true, focus: false, entry });
+      if (!showing({ view: "on-list" }))
+        open({ view: "on-list" }, { replace: true, focus: false, entry });
     });
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
@@ -1697,7 +1698,7 @@ export function createFloatingPanel({
     get          ,
   )                     {
     const current =
-      top.view === "queue"
+      top.view === "on-list"
         ? state.onListTab
         : top.view === "threads"
           ? "threads"
@@ -1705,7 +1706,7 @@ export function createFloatingPanel({
     const aux                            =
       top.view === "threads"
         ? { kind: "find", pressed: state.searching }
-        : top.view === "queue"
+        : top.view === "on-list"
           ? onListControlsAux(get)
           : null;
     return {
@@ -1751,8 +1752,14 @@ export function createFloatingPanel({
   // keyboard rises (panel-view.js, `entered`).
   function pressLeaf() {
     if (isPanelAnchored()) {
-      if (readRow().leafCloses) setRest("mark");
-      else openDoor(leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null)));
+      const row = readRow();
+      if (row.leafCloses) setRest("mark");
+      else {
+        const reading = fieldReading(getTrail().at(-1)?.thread ?? null);
+        const door = leafOpens(reading);
+        if (row.folded && anchoredUnfoldsSelection(door, reading)) setRest("row");
+        else openDoor(door);
+      }
       return;
     }
     if (isFolded()) {
@@ -1803,6 +1810,20 @@ export function createFloatingPanel({
         ),
       kept: news ? 0 : get(putAwayDraftsAtom).length,
     };
+  }
+  // While folded onto `<lf-panel-trigger>`, a page selection unfolds the bare row instead
+  // of opening Menu, unless unseen errors wait. Menu focuses its search input and clears
+  // a desktop selection; on touch it hides the selection field — the finger's only route
+  // to comment on selected words (`field-readings.ts`). On Me and Threads already keep
+  // both the selection and the field.
+  function anchoredUnfoldsSelection(
+    door                           ,
+    reading                                 ,
+    get           ,
+  )          {
+    return (
+      door === "menu" && reading.says === "selection" && !errorsWaiting(reading, get)
+    );
   }
   // The tab a press on the leaf opens the On view on, read from what its marks say: the
   // menu while a page mode stands (so the leaf acts as its launcher interrupt without
@@ -2161,7 +2182,7 @@ export function createFloatingPanel({
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
       return {
         view: top.view,
-        tab: top.view === "queue" ? getOnListTab() : null,
+        tab: top.view === "on-list" ? getOnListTab() : null,
         ...place,
       };
     },

@@ -56,6 +56,10 @@ updates:
       - dependency-name: esbuild
       - dependency-name: rolldown
       - dependency-name: amaro
+      # promptfoo's openai:codex-sdk provider, which the eval graders load, refuses
+      # SDK releases outside its supported range. Raise this bound with promptfoo's.
+      - dependency-name: "@openai/codex-sdk"
+        versions: [">=0.173.0"]
     groups:
       dependencies:
         patterns: ["*"]

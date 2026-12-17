@@ -1279,13 +1279,14 @@
     align-items: center;
     gap: 2px;
   }
-  /* The tabs stay on one line beside the presses and Close; when the tabs at their
-     narrowest outrun the remaining room, the strip scrolls sideways behind `reach.ts`'s
-     edge fade rather than wrapping the presses onto a second row (matching `lf-tabs`;
-     the maintainer chose this over wrapping, dropping the `On` prefix, or dropping the
-     two-digit count reserve). Each tab's view keeps room for one press before Close,
-     Menu's none included, so turning between tabs keeps the strip width and Close
-     fixed. */
+  /* The tabs stay on one line beside the presses and Close; when the tabs outrun the
+     remaining room, the strip scrolls sideways behind `reach.ts`'s edge fade rather than
+     wrapping the presses onto a second row (matching `lf-tabs`; the maintainer chose
+     scrolling over wrapping or dropping the `On` prefix, and chose fixed insets and gaps
+     with no two-digit count reserve for symmetric pills, accepting a ~7px shift across
+     9↔10 and Menu scrolling off-screen below ~406px for `On Claude`). Each tab's view
+     keeps room for one press before Close, Menu's none included, so turning between tabs
+     keeps the strip width and Close fixed. */
   .lf-fp-controls > .lf-fp-crumb {
     min-height: var(--lf-fp-press);
     align-items: center;
@@ -1296,7 +1297,7 @@
     justify-content: flex-end;
     margin-inline-start: auto;
   }
-  /* The tabs scroll sideways once their narrowest form outruns the room `.lf-fp-crumb`
+  /* The tabs scroll sideways once they outrun the room `.lf-fp-crumb`
      leaves beside `.lf-fp-aux`, drawing no scrollbar so a track never adds to the row's
      height. The tabs keep their face under a finger and reach the pointer's floor as the
      presses beside them do. The strip scrolls, which would clip a reach beyond its box,
@@ -1305,12 +1306,10 @@
      draws as selected (controls.css), a tab's line tall (`--lf-line`).
 
      A tab's words stand as far inside its frame as the field's words stand inside
-     the field (`--lf-thread-text-inset`, surfaces.css), and the strip hangs into the panel's padding by that
-     much, so the first tab's words start on the panel's text line and a selected
-     tab's frame on the field's edge under it. Between two tabs stands an empty gap
-     (panel/floating-panel.js, `tabs`) in a gutter track an inset wide, so a selected tab's
-     frame stands an inset from the next tab's. The gutter gives way with the tabs'
-     insets (below); a `column-gap` would keep its width and trigger scrolling earlier. */
+     the field (`--lf-thread-text-inset`, surfaces.css), and the strip hangs into the
+     panel's padding by that much, so the first tab's words start on the panel's text line
+     and a selected tab's frame on the field's edge under it. Insets and gaps stay fixed
+     so active pills stay symmetric and overflow straight into horizontal scroll. */
   .lf-fp-filters {
     --lf-fp-tab: 26px;
     --lf-line: var(--lf-fp-tab);
@@ -1318,11 +1317,8 @@
       var(--lf-focus-ring-room),
       (var(--lf-aim-floor) - var(--lf-fp-tab)) / 2
     );
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(min-content, max-content)
-      minmax(0, var(--lf-thread-text-inset));
-    justify-content: start;
+    display: flex;
+    column-gap: var(--lf-sp-1);
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
@@ -1333,34 +1329,15 @@
       -1 * (var(--lf-focus-ring-room) + var(--lf-thread-text-inset))
     );
   }
-  /* A tab's inset gives way before the strip scrolls: its words stand between two rooms
-     that shrink to nothing as the strip narrows, each tab and gutter giving up the
-     same, so the tabs take only their words' width (and a finger's, `--lf-aim-floor`)
-     before overflowing into horizontal scroll, whatever faces the words are set in.
-     Where the insets shrink, a selected tab's frame still stands on the field's edge,
-     and its words start as far left of the text line as its inset has given way. */
   .lf-fp-filters > .lf-fp-tab {
-    display: grid;
-    grid-template-columns:
-      minmax(0, calc(var(--lf-thread-text-inset) - 1px)) max-content
-      minmax(0, calc(var(--lf-thread-text-inset) - 1px));
-    min-width: auto;
-    padding-inline: 0;
+    flex: none;
+    padding-inline: calc(var(--lf-thread-text-inset) - 1px);
     font: var(--lf-font-small);
   }
-  .lf-fp-tab-words {
-    grid-column: 2;
-    min-inline-size: calc(var(--lf-aim-floor) - 2px);
-    white-space: nowrap;
-    text-align: center;
-  }
-  /* Room for two digits, so news changing a count moves no tab beside it; a count of
-     nothing says 0 in the quieter ink, so the room never stands blank. */
+  /* Tabular digits sized to the count's actual width keep single-digit tabs symmetric;
+     a count of nothing says 0 in the quieter ink. */
   .lf-fp-count {
-    display: inline-block;
-    min-width: 2ch;
     margin-left: 1px;
-    text-align: start;
     font-variant-numeric: tabular-nums;
   }
   .lf-fp-count[data-lf-zero] {
@@ -1717,10 +1694,10 @@
      `.lf-rows-group`), so On's and Threads' views take off their top padding; what
      stands first in place of a list keeps that room. The lines in a group take the
      list's columns too, so every line's title starts on one edge in every group. */
-  .lf-fp-view:is([data-lf-route="queue"], [data-lf-route="threads"]) {
+  .lf-fp-view:is([data-lf-route="on-list"], [data-lf-route="threads"]) {
     padding-top: 0;
-    > :first-child:not(.lf-rows, .lf-fp-queue, .lf-fp-list),
-    > .lf-fp-queue > :first-child:not(.lf-rows),
+    > :first-child:not(.lf-rows, .lf-fp-on, .lf-fp-list),
+    > .lf-fp-on > :first-child:not(.lf-rows),
     > .lf-rows > .lf-rows-empty:first-child,
     > .lf-fp-list > .lf-rows:empty + .lf-rows-empty {
       margin-block-start: 8px;
@@ -1734,7 +1711,7 @@
      `scroll-padding`. That padding also bounds where the browser's scroll anchoring
      picks the box it keeps still, so a card ending under the stuck band is no anchor,
      and a card arriving between it and the card read moves nothing in sight. */
-  .lf-fp-view:has(> .lf-fp-queue > .lf-fp-on-list:first-child) {
+  .lf-fp-view:has(> .lf-fp-on > .lf-fp-on-list:first-child) {
     --lf-top-covered: var(--lf-rows-band);
     scroll-padding-top: var(--lf-top-covered);
   }

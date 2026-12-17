@@ -197,6 +197,18 @@ def label(reading: str) -> str:
     )
 
 
+def growth(slope: float | None, function: float | None, bound: float) -> str:
+    """Format a reading's fitted growth, its steeper function's when present, and
+    `bound` when exceeded, as `n^1.89 (> n^1.5)` or `n^0.48, n^2.25 (> n^1.5)`."""
+    shown = "-" if slope is None else f"n^{slope:.2f}"
+    if function is not None:
+        shown += f", n^{function:.2f}"
+    grows = slope if function is None else function
+    if grows is not None and grows > bound:
+        shown += f" (> n^{bound})"
+    return shown
+
+
 def table(
     title: str,
     columns: list[tuple[str, dict[str, float]]],
@@ -206,53 +218,65 @@ def table(
     ],
 ) -> str:
     """Each of `readings` a line under its label, with its value in each of `columns`,
-    then its exponent in each of `fits`, followed by its steepest function's where
-    that is steeper (`steepest`), and marked `!` where the steeper of the two is above
-    its `limit` among the readings that fit's arm read. A line under the table says
-    what a cell of two exponents holds."""
+    then its fitted growth (`n^k`) in each of `fits`, followed by its steepest
+    function's where that is steeper (`steepest`), and `(> n^limit)` where the steeper
+    of the two is above its `limit` among the readings that fit's arm read. A line
+    under the table says what a cell with two values holds."""
     width = max((len(label(reading)) for reading in readings), default=0) + 1
+    fit_columns = [
+        (
+            head,
+            [
+                growth(slopes.get(reading), steeper.get(reading), limit(reading, read))
+                for reading in readings
+            ],
+        )
+        for head, slopes, steeper, read in fits
+    ]
+    fit_widths = [
+        max([len(head), *(len(cell) for cell in cells)]) for head, cells in fit_columns
+    ]
     lines = [
         title,
-        " " * width
-        + "".join(f"{head:>12}" for head, _ in columns)
-        + "".join(f"{head:>13}" for head, *_ in fits),
+        (
+            " " * width
+            + "".join(f"{head:>12}" for head, _ in columns)
+            + "".join(
+                f"  {head:<{col_width}}"
+                for (head, _), col_width in zip(fit_columns, fit_widths, strict=True)
+            )
+        ).rstrip(),
     ]
-    for reading in readings:
+    for index, reading in enumerate(readings):
         cells = [
             f"{values[reading]:>12.1f}" if reading in values else f"{'-':>12}"
             for _, values in columns
         ]
-        for _, slopes, steeper, read in fits:
-            slope, function = slopes.get(reading), steeper.get(reading)
-            shown = "-" if slope is None else f"{slope:.2f}"
-            if function is not None:
-                shown += f" {function:.2f}"
-            grows = slope if function is None else function
-            mark = "!" if grows is not None and grows > limit(reading, read) else " "
-            cells.append(f"{shown:>12}{mark}")
-        lines.append(f"{label(reading):<{width}}" + "".join(cells))
+        cells += [
+            f"  {col_cells[index]:<{col_width}}"
+            for (_, col_cells), col_width in zip(fit_columns, fit_widths, strict=True)
+        ]
+        lines.append((f"{label(reading):<{width}}" + "".join(cells)).rstrip())
     if any(steeper for _, _, steeper, _ in fits):
         lines.append(
-            "  a cell of two exponents holds the reading's own, then its steepest "
-            "function's"
+            "  a cell with two values holds the reading's own growth, then its "
+            "steepest function's"
         )
     return "\n".join(lines)
 
 
 def fits_growth(sizes: Sequence) -> bool:
     """Whether a run of `sizes` has enough of them to fit an exponent (`exponent`),
-    and so to mark a reading `!`."""
+    and so to flag a reading over its limit."""
     return len(sizes) >= FIT_SIZES
 
 
 def echo_unfitted(sizes: Sequence) -> None:
     """Say, under a table of a run with too few `sizes` to fit growth, that it has no
-    exponents and no `!` marks, which the table alone would leave a reader to take as
-    no growth."""
+    growth column, which the table alone would leave a reader to take as no growth."""
     if not fits_growth(sizes):
         click.echo(
-            "  no exponents and no ! marks: growth is fitted over "
-            f"{FIT_SIZES} sizes or more"
+            f"  no growth column: growth is fitted over {FIT_SIZES} sizes or more"
         )
 
 
@@ -287,10 +311,10 @@ def steepest(slopes: dict, fits: dict, measure: str) -> dict[str, float]:
     hottest block once the page is large enough for that function to outweigh the
     rest: 49,000 blocks per section plus 175 per section squared, which at 256
     sections adds as much again, fits 1.3 over 32-256, and its quadratic part 2.0. So
-    the table marks the reading by the function's exponent and shows the reading's own
-    exponent before it (`table`). Where both arms run the same steepest function, the
-    function gives both arms the same exponent, and only the reading's own exponent
-    shows a raise in the rest of the span's work."""
+    the table compares the reading's limit against the function's exponent and shows the
+    reading's own growth before it (`table`). Where both arms run the same steepest
+    function, the function gives both arms the same exponent, and only the reading's own
+    exponent shows a raise in the rest of the span's work."""
     return {
         reading: rows[0][0]
         for span, rows in fits.items()
@@ -307,17 +331,17 @@ def echo_functions(title: str, fits: dict, measure: str, read: Container[str]):
         bound = limit(f"{span} {measure}", read)
         if over := [row for row in rows if row[0] > bound][:NAMED]:
             click.echo(
-                f"  {title}{span}: functions whose hottest block grows with exponent "
-                f"over {bound}, runs by size"
+                f"  {title}{span}: functions whose hottest block grows faster than "
+                f"n^{bound}, runs by size"
             )
             for slope, runs, function in over:
                 counts = "".join(f"{n:>9.0f}" for n in runs)
-                click.echo(f"  {counts} {slope:6.2f}!  {function}")
+                click.echo(f"  {counts}  {growth(slope, None, bound)}  {function}")
 
 
 def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool):
     """Echo one page's table, each reading's lowest over the rounds by size and arm,
-    with each arm's exponents of its counts where there are sizes to fit, a span's
+    with each arm's fitted growth for its counts where there are sizes to fit, a span's
     `blocks` followed by its steepest function's where that is steeper (`steepest`),
     then the functions that grow past their span's limit, what the readings leave out,
     and with `profile` where the paint windows' time went."""
@@ -370,7 +394,7 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
             for reading in counted
             if all(reading in least[n, arm] for n in sizes)
         }
-        head = "exponent" if len(arms) == 1 else f"{arm} exp"
+        head = "growth" if len(arms) == 1 else f"{arm} growth"
         steeper = steepest(slopes, functions[arm], "blocks")
         fits.append((head, slopes, steeper, seen[arm]))
     rounds = 1 + max(r.round for r in records)

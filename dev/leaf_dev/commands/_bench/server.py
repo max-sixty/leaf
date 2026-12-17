@@ -25,9 +25,9 @@ readings of what didn't change kept. A `leaf` command starts with none kept, whi
 `cold` times; a command also pays its imports and the readings a process keeps of
 no one page, such as each message's rendering (`events._fragment`).
 
-A path's exponent fits its lines, a count no host's speed changes, and is followed
-by its steepest function's where that is steeper (`steepest`); its CPU is a level
-for the reader and for `over_budget`.
+A path's growth is fitted from its lines, a count no host's speed changes, and is
+followed by its steepest function's where that is steeper (`steepest`); its CPU is a
+level for the reader and for `over_budget`.
 """
 
 import gc
@@ -454,7 +454,7 @@ def bench_server(
         columns = [(str(row["n"]), row) for row in rows]
         order = ["events", *(r for path in paths for r in (path, f"{path} lines"))]
         exponents = (
-            [("exponent", fits, steepest(fits, fitted, "lines"), readings)]
+            [("growth", fits, steepest(fits, fitted, "lines"), readings)]
             if fits_growth(sized)
             else []
         )

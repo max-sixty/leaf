@@ -1345,7 +1345,7 @@ def test_going_to_a_side_surface_folds_the_cluster_the_user_left(browser, serve)
 
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
-    panel_settled(page, view="queue")
+    panel_settled(page, view="on-list")
     assert page.locator(PANEL).evaluate("panel => panel.matches(':focus-within')")
     expect(item).not_to_have_attribute("data-lf-options-open", "")
 

@@ -19,7 +19,7 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_cases_layout import (
-    toggle_queue,
+    toggle_on_me,
     with_one_question,
 )
 from render_cases_navigation import patch_value
@@ -1426,13 +1426,13 @@ WIDE_PAGE = leaf_page(
 SURFACE_PAGES = {
     "threads-column": ("threads", lambda: LONG_PAGE),
     "threads-wide-page": ("threads", lambda: WIDE_PAGE),
-    "queue": ("queue", lambda: with_one_question(LONG_PAGE)),
+    "on-me": ("on-list", lambda: with_one_question(LONG_PAGE)),
 }
 
 
 def toggle_surface(page, surface, open=True):
-    if surface == "queue":
-        toggle_queue(page, open)
+    if surface == "on-list":
+        toggle_on_me(page, open)
     elif open:
         open_threads(page)
     else:
@@ -1445,7 +1445,7 @@ def toggle_surface(page, surface, open=True):
     [
         ("threads-column", 900),
         ("threads-wide-page", 1440),
-        ("queue", 1440),
+        ("on-me", 1440),
     ],
 )
 def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(

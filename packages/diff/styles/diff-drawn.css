@@ -23,6 +23,7 @@
   }
   :scope > .lf-diff-body {
     --lf-diff-head-inset: 10px;
+    --lf-diff-opener: 28px;
   }
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary,
   :scope > .lf-diff-body .lf-diff-metadata {
@@ -317,7 +318,7 @@
     --lf-aim-floor: 0px;
     min-width: 0;
     min-height: 0;
-    padding-inline: 28px 1ch;
+    padding-inline: var(--lf-diff-opener) 1ch;
     padding-block: 0;
     font: inherit;
     display: grid;
@@ -503,6 +504,28 @@
      (default/styles/code.css), so they read as the same line. */
   pre[data-overflow="wrap"] .lf-diff-line > [data-line] {
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
+  }
+  /* At 34rem and narrower, the maintainer chose sideways scrolling by default (unlike
+     `lf-code` in default/styles/code.css, a diff's two-number gutter leaves a narrower
+     code column) and dropping the hover-opener reserve to the head inset. With that
+     reserve gone, the `+` pseudo-element has no separate room beside the line numbers,
+     so it is omitted while the number button keeps its press, tooltip, and focus ring.
+     Explicit `overflow="wrap"` keeps wrapping at every width; `@media print` wraps on
+     paper regardless. */
+  @media screen {
+    @container (width <= 34rem) {
+      .lf-diff-rows {
+        --lf-diff-opener: var(--lf-diff-head-inset);
+      }
+      .lf-diff-line-comment::before {
+        content: none;
+      }
+      :scope:not([overflow="wrap"]) pre[data-overflow="wrap"] .lf-diff-rows {
+        width: max-content;
+        white-space: pre;
+        overflow-wrap: normal;
+      }
+    }
   }
   .lf-diff-line[data-line-type="change-deletion"] {
     background: var(--lf-code-del-fill);

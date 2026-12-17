@@ -19,7 +19,9 @@
    `standBox`): the field each box wires as it stands takes up the words, caret and undo
    history the last held, and the user with them where they were writing there
    (records/comment-field.js, `CommentField`). The floating comment box's placement is the
-   overlay's, made for that box as it stands and let go as it goes (`FloatingPlace`).
+   overlay's, made for that box as it stands and let go as it goes (`FloatingPlace`); it
+   alone decides whether the box waits for room (`boxWithheld`), which the box draws, and
+   it carries the box by the grip the box draws (annotation-overlay/surface-grip.js).
 
    Other responses are the kit's `Popover` (effect/ui/kit) over the field's end, opened
    from the ⋯ in the field, Tab in it, or `e`, as the anchored comment box says (selection.ts,
@@ -46,7 +48,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { COMMENT_HINT } from "../../base/voice.js";
+import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
 import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -193,6 +195,11 @@ export const restingOn = createStateAtom<RestingTarget | null>(null);
 // The plane the box's target paints in, which the surface sets as the box comes to a
 // target (surface.js, `showBox`, `letBoxRest`).
 export const boxPlane = createStateAtom<"chrome" | "page" | null>(null);
+// Whether the floating box waits out of view for room to stand, keeping its draft,
+// anchor, side and caret, which its placement alone sets
+// (annotation-overlay/composing/floating-response.js, `withholdBox`, `stoodAgain`): the
+// box draws itself hidden while it waits, and its keys stand down (surface.js).
+export const boxWithheld = createStateAtom(false);
 // How the margin lets go of the reactions it raised for the target, while it holds them
 // raised (reactions.js), which the box stands aside for; `land` names the control the
 // raise covered that the user goes back to once the margin draws it again.
@@ -273,6 +280,8 @@ const BoxReading = Schema.Struct({
   open: Schema.Boolean,
   // The plane the box paints in, its target's.
   plane: Schema.NullOr(Schema.Literals(["chrome", "page"])),
+  // Whether the floating box waits for room (`boxWithheld`).
+  withheld: Schema.Boolean,
   // The face the box rests with (surface.js, `letBoxRest`).
   rest: Schema.NullOr(
     Schema.Struct({ label: Schema.String, words: InlineSchema, key: Schema.String }),
@@ -363,6 +372,7 @@ const readBox = (get: AtomRead): BoxReading => {
     targetOnly: Boolean(anchor && !open),
     open,
     plane: get(boxPlane.atom),
+    withheld: get(boxWithheld.atom),
     rest: restFace(get),
     quote: { words: quoted, quiet: !quoted || (located && !draft.about) },
     suggest: { offered: get(suggestOffered.atom), suggesting: get(suggesting.atom) },
@@ -464,7 +474,7 @@ export class CommentBox extends Context.Service<
       box: AnchoredCommentBoxParts,
       inline: boolean,
     ) => { placed: () => void; go: () => void };
-    floatBox: (element: HTMLElement) => () => void;
+    floatBox: (element: HTMLElement) => { shown: () => void; letGo: () => void };
     pressComment: () => unknown;
     pressRest: () => unknown;
     pressSuggest: () => unknown;
@@ -648,17 +658,25 @@ const field = (
   });
 
 // The floating comment box, which the overlay places beside its target while it stands.
+// Its placement decides when the box waits for room (`boxWithheld`), and the box draws
+// that; once a draw that shows the box again has committed, the placement puts back the
+// user it held while the box waited (floating-response.js, `shown`), since only a drawn
+// field takes focus.
 const FloatingPlace = Mount.make(
   "AnchoredCommentBox.float",
-  {},
-  (element: HTMLElement) =>
+  { args: { withheld: Schema.Boolean } },
+  (element: HTMLElement, _first, changes) =>
     Effect.gen(function* () {
       const box = yield* CommentBox;
-      yield* Effect.acquireRelease(
+      const placement = yield* Effect.acquireRelease(
         Effect.sync(() => box.floatBox(element)),
-        (letGo) => Effect.sync(letGo),
+        ({ letGo }) => Effect.sync(letGo),
       );
-      return Component.noop;
+      return yield* Stream.runForEach(changes, ({ withheld }) =>
+        Effect.sync(() => {
+          if (!withheld) placement.shown();
+        }),
+      ).pipe(Effect.as(Component.noop));
     }),
 );
 
@@ -905,8 +923,14 @@ const AnchoredCommentBoxNoDeps = Html.component({
       .attr("data-lf-target-only", box.targetOnly ? "" : undefined)
       .attr("data-lf-paint-plane", box.plane ?? undefined)
       .attr("data-lf-rest", box.rest ? "" : undefined)
+      // Floating, hidden while it waits for room (annotation-chrome.css).
+      .attr("data-lf-withheld", surface === "floating" && box.withheld ? "" : undefined)
       .attr("data-lf-margin-raised", box.raised ? "1" : undefined);
-    return (surface === "floating" ? shell.onMount(FloatingPlace({})) : shell).children(
+    return (
+      surface === "floating"
+        ? shell.onMount(FloatingPlace({ withheld: box.withheld }))
+        : shell
+    ).children(
       h.div
         .key("draft")
         .class("lf-ui lf-anchored-comment-box-draft")
@@ -1057,6 +1081,11 @@ const AnchoredCommentBoxNoDeps = Html.component({
             ),
           ) ?? contents(h, []),
       }),
+      // Floating, the box is carried by its edge (annotation-overlay/surface-grip.js),
+      // which its placement hears (`FloatingPlace`).
+      surface === "floating"
+        ? h.div.key("grip").class("lf-ui lf-surface-grip").attr("title", DRAG_TITLE)
+        : null,
     );
   },
 });

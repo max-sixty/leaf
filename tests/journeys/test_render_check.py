@@ -61,7 +61,7 @@ from render_cases_layout import (
     moved_at,
     page_at_rest,
     resize_notice_after_last_probe,
-    toggle_queue,
+    toggle_on_me,
     user_view_restore_cases,
 )
 from render_cases_widgets import (
@@ -1722,7 +1722,7 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     # is the runtime's business and is not named here; that it paints at all is this
     # reading's, and a reading that reports nothing when something moved would pass
     # every assertion after it.
-    toggle_queue(page)
+    toggle_on_me(page)
     gesture = moved()
     assert gesture, "a gesture moved nothing the browser reported, so no silence counts"
 

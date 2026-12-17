@@ -1426,7 +1426,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
         return [Math.round((r.x + strip.scrollLeft) * 10) / 10, r.y, r.width];
       });
     }"""
-    for width in (420, 340):
+    for width in (420, 360):
         with subtests.test(width=width):
             page.set_viewport_size({"width": width, "height": 844})
             stood = closed = None
@@ -1479,7 +1479,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                     line,
                     active_box,
                 )
-            if width == 340:
+            if width == 360:
                 # Arrow navigation and direct tap on a clipped tab both reveal it without
                 # relying on Playwright's own scroll-into-view, while the leading aux
                 # control stays unobstructed beside the overflowing strip.
@@ -1511,10 +1511,20 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                     page.keyboard.press("ArrowLeft")
                 panel_settled(page, view="menu")
                 assert strip.evaluate("el => el.scrollLeft === 0")
-                # Tap the visible leading slice of clipped Threads directly.
+                # Tap the visible leading slice of clipped Threads directly (360px
+                # overflows while still keeping a tappable slice visible past the
+                # preceding tabs on both macOS and Linux fonts).
                 threads_before = panel_tab(page, "Threads").bounding_box()
                 aux_before = page.locator(".lf-fp-controls .lf-fp-aux").bounding_box()
+                assert (
+                    threads_before["x"] + threads_before["width"]
+                    > line["x"] + line["width"]
+                )
                 tap_x = min(threads_before["x"] + 8, aux_before["x"] - 8)
+                assert threads_before["x"] <= tap_x < aux_before["x"], (
+                    threads_before,
+                    aux_before,
+                )
                 page.touchscreen.tap(
                     tap_x, threads_before["y"] + threads_before["height"] / 2
                 )

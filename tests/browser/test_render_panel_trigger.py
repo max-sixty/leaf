@@ -372,32 +372,29 @@ def test_ordinary_pages_keep_cross_tab_fold_sync(browser, serve):
     # Cross-tab `storage` events fold the sibling tab without a trusted input event in
     # that tab, which `shift_watch.js` treats as an uncredited move in headless Chromium.
     context = browser.unwatched.new_context()
-    try:
-        tab_a = context.new_page()
-        tab_a.goto(url, wait_until="load")
-        wait_until_ready(tab_a, fixed_server=True)
-        tab_a.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
-        tab_a.reload()
-        wait_until_ready(tab_a, fixed_server=True)
-        tab_b = context.new_page()
-        tab_b.goto(url, wait_until="load")
-        wait_until_ready(tab_b, fixed_server=True)
-        panel_a = tab_a.locator(".lf-floating-panel")
-        panel_b = tab_b.locator(".lf-floating-panel")
-        expect(panel_a).to_have_attribute("data-lf-rest", "mark")
-        expect(panel_b).to_have_attribute("data-lf-rest", "mark")
+    tab_a = context.new_page()
+    tab_a.goto(url, wait_until="load")
+    wait_until_ready(tab_a, fixed_server=True)
+    tab_a.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
+    tab_a.reload()
+    wait_until_ready(tab_a, fixed_server=True)
+    tab_b = context.new_page()
+    tab_b.goto(url, wait_until="load")
+    wait_until_ready(tab_b, fixed_server=True)
+    panel_a = tab_a.locator(".lf-floating-panel")
+    panel_b = tab_b.locator(".lf-floating-panel")
+    expect(panel_a).to_have_attribute("data-lf-rest", "mark")
+    expect(panel_b).to_have_attribute("data-lf-rest", "mark")
 
-        tab_a.bring_to_front()
-        tab_a.keyboard.press(".")
-        expect(panel_a).to_have_attribute("data-lf-rest", "row")
-        expect(panel_b).to_have_attribute("data-lf-rest", "row")
+    tab_a.bring_to_front()
+    tab_a.keyboard.press(".")
+    expect(panel_a).to_have_attribute("data-lf-rest", "row")
+    expect(panel_b).to_have_attribute("data-lf-rest", "row")
 
-        tab_b.bring_to_front()
-        tab_b.keyboard.press(".")
-        expect(panel_b).to_have_attribute("data-lf-rest", "mark")
-        expect(panel_a).to_have_attribute("data-lf-rest", "mark")
-    finally:
-        context.close()
+    tab_b.bring_to_front()
+    tab_b.keyboard.press(".")
+    expect(panel_b).to_have_attribute("data-lf-rest", "mark")
+    expect(panel_a).to_have_attribute("data-lf-rest", "mark")
 
 
 def test_panel_trigger_inherits_styles_tab_order_stacking_and_hands_off(browser, serve):
@@ -536,4 +533,3 @@ def test_panel_trigger_is_stripped_from_static_export(browser, serve, tmp_path):
     expect(seat).to_be_hidden()
     expect(seat.locator(".lf-fp-leaf")).to_have_count(0)
     assert not errors
-    page.close()

@@ -16,8 +16,8 @@
    focus.ts's listeners, once the last of the items that move focus.ts's readers into
    components (notes/effect-ui-transition.md, items 2, 8 to 11 and 13) has done so.
 
-   Depends only on input observation, pointer activation classification, and composed
-   ancestry. */
+   Depends only on input observation, focus targets, pointer activation classification,
+   and composed ancestry. */
 import { deepFocus, onDocumentKeyboardFocus } from "./focus-targets.js";
 import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
@@ -136,7 +136,13 @@ export const claimReleaseClick = () => {
 // mode claims, a stroke or a capture, is one away from it. A control standing in for a
 // place elsewhere (`standsFor`), as the beacon stands for the comment box it points at
 // (annotations/annotation-overlay/writing-beacon.js), is pressed at that place: its path is the
-// place's, so pressing it puts away nothing a press in the place would keep.
+// place's, so pressing it puts away nothing a press in the place would keep. Because
+// the browser delivers neither pointer events from inside a child `<iframe>` nor a
+// signal separating a click there from Tabbing into it, focus leaving this document
+// for an `<iframe>` (`onDocumentKeyboardFocus` + `deepFocus`) also treats the frame's
+// own path as a press away; Tabbing into a child frame therefore dismisses open
+// surfaces outside it (panel views, composers, margin previews), unlike Tabbing to
+// another element in this document.
 const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);

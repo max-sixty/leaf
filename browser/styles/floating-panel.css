@@ -2300,7 +2300,6 @@
     min-inline-size: 0;
     min-block-size: 0;
     margin: 0;
-    border-radius: inherit;
     color-scheme: inherit;
     --lf-ring-at: var(--lf-focus-ring-inset);
     transition: opacity var(--lf-motion-disclosure);

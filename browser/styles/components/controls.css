@@ -997,6 +997,12 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-icon-action:has(> .lf-badges) {
   background: none;
 }
+/* A symbol seated inside a page-owned box (`data-lf-seated`), as the panel's leaf is
+   inside `<lf-panel-trigger>`, inherits its seat's corner radius so its focus ring
+   follows the seat's shape. */
+.lf-icon-action[data-lf-seated] {
+  border-radius: inherit;
+}
 /* #region Face: Toggle */
 /* A toggle's selected face, a word's or a symbol's: a full accent border on the
    accent's tint, matching pressed discs and `aria-current` rows. It is the faces' own

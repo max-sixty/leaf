@@ -35,11 +35,12 @@ something anywhere in the package:
 
 Where the agent's work stands has one vocabulary (`base/standing.py`), and Python
 decides it once for every surface: `records/activity.py` for the page and
-`records/workflows.py` for each obligation and user update. A busy page doesn't mean
-every message is being worked on. Another page's activity reaches a page only as its
-`serving/server_rows.py` row and whether its server is alive, shown only in
-`/api/pages`, which feeds no page's own state or server reading. `leaf page state`
-reports what deliveries said about each event (`records/event_facts.py`).
+`records/workflows.py` for each update the user handed over and the task it opens. A
+busy page doesn't mean every message is being worked on. Another page's activity reaches
+a page only as its `serving/server_rows.py` row and whether its server is alive, shown
+only in `/api/pages`, which feeds no page's own state or server reading.
+`leaf page state` reports what deliveries said about each event
+(`records/event_facts.py`).
 
 Leaf wakes an agent, or holds its turn, only for something the agent can end
 (`leaf/session-lifetime.md`, "The hook", owns how a wake names, records and settles its

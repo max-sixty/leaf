@@ -36,7 +36,7 @@ def test_a_reply_asking_the_user_is_heard_whole_and_shown_as_the_question(
         serve.page_dir,
         {"responds": root},
         "I changed the route. Does this answer your question?",
-        obligation=True,
+        question=True,
     )
     told(page)
     # One fact: the question is the reply, not a second clause beside it.

@@ -163,7 +163,7 @@ def test_a_move_queued_behind_one_that_could_not_start_is_reached_too(
 ):
     """Failing a move the container could not start is not the end of the chain.
 
-    Two messages sent during a turn are two obligations, both answered `started` on
+    Two messages sent during a turn are two tasks, both answered `started` on
     that turn's thread, and a start that fails gives back every move it carried. The
     ending is the only scan either gets: one that stopped at the first failure would
     leave the second with no delivery, no dispatch and nothing coming, which reads as

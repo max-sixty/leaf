@@ -7,7 +7,7 @@ import pytest
 from click.testing import CliRunner
 from interact_support import append_carried_log_record, record_claim, write_handover
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, PANEL_PAGE, live_url
+from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, live_url
 from render_cases_layout import assert_drawn_in, token_colour
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
@@ -32,7 +32,7 @@ from render_harness import (
 )
 
 from browser.margin import (
-    COMMENT_ON_OBLIGATION,
+    COMMENT_ON_QUESTION,
     leave_card,
 )
 from browser.threads import open_panel_thread
@@ -217,11 +217,11 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
         browser,
         live_url(
             serve(
-                OBLIGATION_PAGE,
+                QUESTION_PAGE,
                 events=[
-                    {**COMMENT_ON_OBLIGATION, "id": "1" * 32},
+                    {**COMMENT_ON_QUESTION, "id": "1" * 32},
                     {
-                        **COMMENT_ON_OBLIGATION,
+                        **COMMENT_ON_QUESTION,
                         "id": "2" * 32,
                         "text": "Check the return visit too.",
                     },
@@ -358,12 +358,12 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
     expect(preview).to_be_visible()
     expect(preview.locator(".lf-margin-thread")).to_have_count(1)
     expect(preview.locator(".lf-margin-preview-position")).to_have_text("1/2")
-    expect(preview).to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview).to_contain_text(COMMENT_ON_QUESTION["text"])
     preview.get_by_role("button", name="Next thread").click()
     expect(preview.locator(".lf-margin-preview-position")).to_have_text("2/2")
     expect(preview.locator(".lf-margin-thread")).to_have_count(1)
     expect(preview).to_contain_text("Check the return visit too.")
-    expect(preview).not_to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview).not_to_contain_text(COMMENT_ON_QUESTION["text"])
     # A click on › lands in the reply (records/thread/focus.js, `openingPart`); Escape stands
     # the user on the thread, from which leaving takes the card down.
     expect(text_field(preview, name="Reply", exact=True)).to_be_focused()
@@ -461,11 +461,11 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
         browser,
         live_url(
             serve(
-                OBLIGATION_PAGE,
+                QUESTION_PAGE,
                 events=[
-                    {**COMMENT_ON_OBLIGATION, "id": "1" * 32},
+                    {**COMMENT_ON_QUESTION, "id": "1" * 32},
                     {
-                        **COMMENT_ON_OBLIGATION,
+                        **COMMENT_ON_QUESTION,
                         "id": "2" * 32,
                         "text": "Check the return visit too.",
                     },
@@ -601,7 +601,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
             "revision": 1,
             "parent": "ask-root",
             "responds": "ask-root",
-            "obligation": True,
+            "question": True,
             "text": "Keep or drop it?",
         },
         {
@@ -611,7 +611,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
             "agent": "Claude",
             "revision": 1,
             "parent": "ask-root",
-            "text": "Follow-up detail without a second obligation.\n\n" + long_body,
+            "text": "Follow-up detail without a second question.\n\n" + long_body,
         },
         {
             "kind": "comment",
@@ -686,7 +686,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # Replies inside cards (too tall to mark read on arrival): a non-obligation follow-up
+    # Replies inside cards (too tall to mark read on arrival): a non-question follow-up
     # in an On Me thread still wears green, while a reply in a non-On-Me thread wears blue.
     asking_marker.click()
     ask_followup = page.locator(
@@ -749,19 +749,19 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     expect(fyi_marker.locator(".lf-unread-dot")).to_have_css("background-color", blue)
 
 
-def test_a_thread_an_open_to_do_holds_says_so_beside_the_page(browser, serve):
-    """A thread with no title yet, held by a to-do its agent opened, reads as
+def test_a_thread_an_open_task_holds_says_so_beside_the_page(browser, serve):
+    """A thread with no title yet, held by a task its agent opened, reads as
     Threads states it on every surface that shows it: the margin entry's line, which
     its name says too, and its Page Map row say Still to do as the card's status does,
     and Threads, Page Map and the activity feed name the thread by the words its
     opening renders, not that opening's Markdown, until a title names it on all of
     them."""
     comment = {
-        **COMMENT_ON_OBLIGATION,
+        **COMMENT_ON_QUESTION,
         "text": "Can **these** share one visit?",
         "anchor": {"element": "bracket"},
     }
-    source = OBLIGATION_PAGE.replace(
+    source = QUESTION_PAGE.replace(
         '<h1 id="h">Three jobs</h1>',
         '<h1 id="h">Three jobs</h1><lf-activity id="feed"></lf-activity>',
     )
@@ -783,7 +783,7 @@ def test_a_thread_an_open_to_do_holds_says_so_beside_the_page(browser, serve):
     expect(owed).to_have_count(1)
     expect(owed.get_by_role("button").locator(".lf-fp-label")).to_have_text(named)
     page.keyboard.press("Escape")
-    # The agent's answer settles the comment and opens the to-do that holds it.
+    # The agent's answer settles the comment and opens the task that holds it.
     append_carried_log_record(
         serve.page_dir,
         {
@@ -794,7 +794,7 @@ def test_a_thread_an_open_to_do_holds_says_so_beside_the_page(browser, serve):
             "responds": root["id"],
             "revision": 1,
             "text": "I'll check the visit windows.",
-            "todo": {"title": "Check the visit windows"},
+            "task": {"title": "Check the visit windows"},
         },
     )
     told(page)

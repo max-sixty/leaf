@@ -85,7 +85,7 @@ ANTIGRAVITY_APP = Record(
 
 class AntigravityHarness(EnvironmentHarness):
     """Antigravity (`agy` CLI and Antigravity App): synchronous hooks (`PreInvocation`
-    and `Stop`) carry input mid-turn and enforce turn obligations, and
+    and `Stop`) carry input mid-turn and hold the turn for the answers it owes, and
     `agentapi send-message` wakes an idle conversation as a `SYSTEM_MESSAGE`.
 
     `PreInvocation` fires before every model call (`invocationNum == 0` at a turn's

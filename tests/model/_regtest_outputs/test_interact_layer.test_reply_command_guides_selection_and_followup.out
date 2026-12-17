@@ -26,7 +26,7 @@ $ leaf thread reply /page user-1 --text Follow-up --done
 exit: 2
 {"error": "use an answer reference with --done; use `leaf thread reply <answer.ref>`", "findings": [], "usage": "leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]"}
 
-$ leaf thread reply /page user-1 --text Follow-up --obligation
+$ leaf thread reply /page user-1 --text Follow-up --question
 exit: 0
 {"kind": "reply", "parent": "user-1", "notes": []}
 

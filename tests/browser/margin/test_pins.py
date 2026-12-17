@@ -968,7 +968,7 @@ def test_an_on_me_pin_on_a_phone_clears_card_copy_inside_its_tap_target(browser,
     assert any(_meets(word, reading["carrier"]) for word in reading["words"]), reading
 
 
-FOOTER_OBLIGATION_PAGE = leaf_page(
+FOOTER_QUESTION_PAGE = leaf_page(
     "an Ask in a pane's footer",
     """
   <div id="ask-split">
@@ -1005,14 +1005,14 @@ FOOTER_OBLIGATION_PAGE = leaf_page(
 
 def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     """A pin goes below a control of the page level with it rather than take its
-    presses. Were the controls read at their whole boxes, a body obligation's controls
+    presses. Were the controls read at their whole boxes, a body question's controls
     scrolled behind the pane's footer, where nobody can see or press them, would push
-    the footer obligation's marker below the heading it stands beside."""
-    page = open_page(browser, serve(FOOTER_OBLIGATION_PAGE))
+    the footer question's marker below the heading it stands beside."""
+    page = open_page(browser, serve(FOOTER_QUESTION_PAGE))
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-pane"), "bounded")
-    # Scroll the body until its obligation's last control, Add's submit at the obligation's right
-    # edge where a pin stands, is behind the footer obligation's heading, with the body obligation's heading in
+    # Scroll the body until its question's last control, Add's submit at the question's right
+    # edge where a pin stands, is behind the footer question's heading, with the body question's heading in
     # view.
     page.evaluate(
         """() => {
@@ -1045,7 +1045,7 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
 
 
 def test_a_pin_keeps_clear_of_controls_slotted_into_its_reading_region(browser, serve):
-    """A native control in a slotted obligation takes presses before the obligation's overlay
+    """A native control in a slotted question takes presses before the question's overlay
     pin."""
     source = leaf_page(
         "A slotted Ask",

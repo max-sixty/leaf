@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from browser.margin import COMMENT_ON_OBLIGATION
+from browser.margin import COMMENT_ON_QUESTION
 from browser.margin.test_status import (
     RECEIPT_PHASES,
     _margin_entry_paint,
@@ -13,7 +13,7 @@ from browser.margin.test_status import (
 from click.testing import CliRunner
 from interact_support import append_carried_log_record, record_claim, write_handover
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE, live_url
+from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
 from render_cases_navigation import go_to_address
 from render_harness import (
@@ -49,12 +49,12 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     only thing that changes between the two readings is who spoke last. Pickup and work
     remain secondary when another thread on the same target still needs the user.
     Rails and pins keep that priority in both color schemes, including a target
-    whose authored obligation has been handed to the agent by its comment.
+    whose authored question has been handed to the agent by its comment.
     """
-    comment = {**COMMENT_ON_OBLIGATION, "anchor": {"element": target}}
+    comment = {**COMMENT_ON_QUESTION, "anchor": {"element": target}}
     page = open_page(
         browser,
-        live_url(serve(OBLIGATION_PAGE, events=[comment])),
+        live_url(serve(QUESTION_PAGE, events=[comment])),
         color_scheme=scheme,
     )
     resized(page, 1440, 900)
@@ -75,7 +75,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
             "agent": "Claude",
             "revision": 1,
             "text": "Two of them can share a visit; the third cannot. Which two share it?",
-            "obligation": True,
+            "question": True,
             "anchor": {"element": target},
         },
     )
@@ -113,7 +113,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     assert _margin_entry_paint(marker) == {
         "background": with_agent["background"],
         "icon": token_colour(page, "--lf-accent"),
-    }, "the answered thread lost its blue cue after the obligation handoff"
+    }, "the answered thread lost its blue cue after the question handoff"
     append_carried_log_record(
         serve.page_dir,
         {
@@ -123,7 +123,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
             "parent": agent_comment["id"],
             "revision": 1,
             "text": "Which visit should we choose?",
-            "obligation": True,
+            "question": True,
         },
     )
     told(page)
@@ -245,10 +245,10 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     shows the pick leaves the work owed; once the agent marks it done, the margin entry
     leaves instead of restating widget state.
 
-    The group is single-choice so the pick itself answers the obligation: a tick in a
+    The group is single-choice so the pick itself answers the question: a tick in a
     group that waits for Done hands the agent nothing, so it has no receipt.
     """
-    single = OBLIGATION_PAGE.replace(
+    single = QUESTION_PAGE.replace(
         '<lf-options id="jobs" multiple>', '<lf-options id="jobs">'
     )
     page = open_page(browser, live_url(serve(single)))

@@ -1,21 +1,21 @@
 """Where the agent's work stands, projected from durable evidence and the live claim.
 
-The log says what is owed (`obligations`, `workflows`, `todos`). This module adds what
+The log says what is owed (`questions`, `workflows`, `tasks`). This module adds what
 only the claim, the turn and the harness can say, and is the one producer of `running`
-and `stalled` (`standing`): for each update's delivery, each update's record and each
-to-do, and for the page.
+and `stalled` (`standing`): for each update's delivery, each update's task and each
+promise, and for the page.
 
 The evidence, each dated by when it was written: the agent's newest `handover`
 event, which hands over saved source (`handover`); a start is the agent's word
 that it has the item it names in hand, which stands until it says otherwise
-(`todos`, `start_holds`); the claim proves who holds the page and when its turn opened
+(`tasks`, `start_holds`); the claim proves who holds the page and when its turn opened
 and closed; a pickup proves a delivery; the harness's own record says what its
 session is doing.
 
 The page's reading is the agent's side of all of it, in the same words: `running`
 while its turn is at work (including while waiting on the user in its own window,
 `terminal`), `stalled` when what it had in hand has stopped or gone quiet or when
-nothing takes input and an owed update is stranded, which it says in that update's own
+nothing takes input and an update's task is stranded, which it says in that task's own
 reason; `waiting` while it owes something nobody is on, `done` when it owes nothing. Its
 `next_actor` is whose turn it is to change that: the user's for a dialog in the terminal
 and for an update only a nudge will move. `presence` says whether anyone is there to take
@@ -30,8 +30,7 @@ from typing import NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.log.obligations import answer_address
-from leaf.records.todos import TodoReading, last_start
+from leaf.records.tasks import TaskReading, answer_address, last_start
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
@@ -87,8 +86,8 @@ def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
 
 
 def answer_command(answer: dict, page_dir: Path) -> str:
-    """The one operation that settles an owed update on the page at `page_dir`, as
-    every refusal and reminder naming an owed update says it."""
+    """The one operation that settles an update's task on the page at `page_dir`, as
+    every refusal and reminder naming one says it."""
     if answer["kind"] == "reply":
         return reply_command(answer, page_dir)
     return f"`leaf task status {page_dir} {answer['action']} done`"
@@ -125,52 +124,43 @@ def reply_command(answer: dict, page_dir: Path) -> str:
     )
 
 
-def unanswered(obligations: list[dict], page_dir: Path, of: str = "") -> str:
+def unanswered(answers: list[dict], page_dir: Path, of: str = "") -> str:
     """Say how many user updates on the page at `page_dir` have no answer and name
     what answers each. `of` narrows which updates these are, such as the
     acknowledged ones."""
-    commands = "; ".join(
-        answer_command(item["answer"], page_dir) for item in obligations
-    )
-    updates = f"user update{'s' if len(obligations) != 1 else ''}"
+    commands = "; ".join(answer_command(item["answer"], page_dir) for item in answers)
+    updates = f"user update{'s' if len(answers) != 1 else ''}"
     return (
-        f"{len(obligations)} {of + ' ' if of else ''}{updates} with no answer "
-        f"({commands})"
+        f"{len(answers)} {of + ' ' if of else ''}{updates} with no answer ({commands})"
     )
 
 
-def acknowledged_obligations(state: dict) -> list[dict]:
-    """The owed answers whose updates the page cursor has passed. A delivery brings
+def acknowledged_answers(state: dict) -> list[dict]:
+    """The answers owed whose updates the page cursor has passed. A delivery brings
     one back only to an owner holding no usable ref for it (`delivery.unreferenced`)."""
     return [
-        obligation
-        for obligation in state["activity"]["obligations"]
-        if obligation["seq"] <= state["cursor"]
+        item for item in state["activity"]["answers"] if item["seq"] <= state["cursor"]
     ]
 
 
-def blocking_obligations(state: dict) -> list[dict]:
-    """The owed answers that keep the agent from idling the page, and from which
-    the Stop hook takes the ones that hold its turn (`turn_obligations`).
+def blocking_answers(state: dict) -> list[dict]:
+    """The answers owed that keep the agent from idling the page, and from which
+    the Stop hook takes the ones that hold its turn (`turn_answers`).
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
     the queue opens, where the turn's `leaf delivery read` (or `leaf delivery ack`) of
     the queued pointer records it `opened` (`codex.confirm_codex_pointer`) and it
     blocks from then on."""
-    return [
-        obligation
-        for obligation in acknowledged_obligations(state)
-        if not obligation["queued"]
-    ]
+    return [item for item in acknowledged_answers(state) if not item["queued"]]
 
 
 def start_holds(start: dict, present: dict) -> bool:
     """Whether `start`, written by the claimant's session, is still active under the
     session's current generation (`sessions.SESSION`, `began`, `_start_age`, `in_hand`).
 
-    See `src/leaf/session-lifetime.md` ("Workflows and obligations") for when a start
-    ends (`todos.item_starts`, `workflows.handed_over`), why turns and harness
+    See `src/leaf/session-lifetime.md` ("Workflows and tasks") for when a start
+    ends (`tasks.item_starts`, `workflows.handed_over`), why turns and harness
     background-work reports don't end it, and how prompts and the running check
     (`marked_running`) keep forgotten starts visible.
 
@@ -183,16 +173,16 @@ def start_holds(start: dict, present: dict) -> bool:
     )
 
 
-def holding_start(obligation: dict, state: dict) -> dict | None:
+def holding_start(owed: dict, state: dict) -> dict | None:
     """The start of the claimant's session that holds this update now
     (`start_holds`, `tasks.take_in_hand`), or None: the one in force on it
     (`workflows.handed_over`, `started_by`), written since the update was first
     handed toward the session."""
-    delivered = obligation["handed_seq"] or obligation["seq"]
+    delivered = owed["handed_seq"] or owed["seq"]
     return next(
         (
             start
-            for start in obligation["started_by"]
+            for start in owed["started_by"]
             if start["session"] == state["claim_session"]
             and start["seq"] >= delivered
             and start_holds(start, state)
@@ -201,47 +191,43 @@ def holding_start(obligation: dict, state: dict) -> dict | None:
     )
 
 
-def in_hand(obligation: dict, state: dict) -> bool:
+def in_hand(owed: dict, state: dict) -> bool:
     """Whether a start of the claimant's session holds this update now
     (`holding_start`)."""
-    return holding_start(obligation, state) is not None
+    return holding_start(owed, state) is not None
 
 
 def item_ids(item: dict) -> set[str]:
-    """The ids the agent's work on an owed update or a to-do is written under: its own,
-    and for an update each item a start on it names, as a to-do over a widget does
-    for the widget's actions (`workflows.handed_over`)."""
+    """The ids the agent's work on a task is written under: its own, and for an
+    update's task each item a start on it names, as a promise over a widget does for
+    the widget's actions (`workflows.handed_over`)."""
     if "input" in item:
         return {item["input"], *(start["item"] for start in item["started_by"])}
     return {item["id"]}
 
 
-def left_owed(state: dict) -> list[dict]:
-    """The owed answers the claimant's closed turn left (`turn_obligations`) with a
+def answers_left(state: dict) -> list[dict]:
+    """The answers owed that the claimant's closed turn left (`turn_answers`) with a
     ref the owner can use. An update with no usable ref is input again, which wakes a
     turn as input does (`delivery.deliverable`)."""
-    return [
-        obligation
-        for obligation in turn_obligations(state)
-        if "ref" in obligation["answer"]
-    ]
+    return [item for item in turn_answers(state) if "ref" in item["answer"]]
 
 
-def due_todos(state: dict) -> list[dict]:
-    """Open to-dos that are ready or stalled (`waiting` or `stalled`: never started,
+def due_promises(state: dict) -> list[dict]:
+    """Open promises that are ready or stalled (`waiting` or `stalled`: never started,
     or whose start no longer holds, `stopped`, or another session's went `quiet`),
     excluding `running` (including `terminal`), `later`, and `on_hold`."""
     return [
-        todo
-        for todo in state["activity"]["todos"]
-        if todo["state"] in {"waiting", "stalled"}
+        promise
+        for promise in state["activity"]["promises"]
+        if promise["state"] in {"waiting", "stalled"}
     ]
 
 
 def marked_running(state: dict) -> list[dict]:
     """The items the claimant's session has marked running and still holds
-    (`start_holds`): each owed update a start of its holds (`holding_start`), and each
-    open to-do one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
+    (`start_holds`): each update's task a start of its holds (`holding_start`), and each
+    open promise one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
     the agent names it by, which that start names; the ids its work is written under
     (`item_ids`); the start's line and moment; and, for an update, the operation that
     answers it (`answer_command`).
@@ -252,23 +238,23 @@ def marked_running(state: dict) -> list[dict]:
     (`wake.left_owed`)."""
     session = state["claim_session"]
     items: dict[str, dict] = {}
-    for obligation in state["activity"]["obligations"]:
-        if start := holding_start(obligation, state):
+    for owed in state["activity"]["answers"]:
+        if start := holding_start(owed, state):
             items[start["item"]] = {
                 "id": start["item"],
-                "ids": item_ids(obligation),
+                "ids": item_ids(owed),
                 "text": start["text"],
                 "ts": start["ts"],
-                "answer": obligation["answer"],
+                "answer": owed["answer"],
             }
-    for todo in state["activity"]["todos"]:
-        start = todo["start"]
-        if todo["state"] == "running" and start and start["session"] == session:
+    for promise in state["activity"]["promises"]:
+        start = promise["start"]
+        if promise["state"] == "running" and start and start["session"] == session:
             items.setdefault(
-                todo["id"],
+                promise["id"],
                 {
-                    "id": todo["id"],
-                    "ids": {todo["id"]},
+                    "id": promise["id"],
+                    "ids": {promise["id"]},
                     "text": start["text"],
                     "ts": start["ts"],
                     "answer": None,
@@ -321,13 +307,13 @@ def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
     )
 
 
-def todo_choices(todos: list[dict], page_dir: Path) -> str:
-    """Name waiting to-dos on the page at `page_dir` that nothing has in hand, and what
+def promise_choices(promises: list[dict], page_dir: Path) -> str:
+    """Name waiting promises on the page at `page_dir` that nothing has in hand, and what
     the agent can do with each, as every reminder of one says it."""
-    named = "; ".join(f"{todo['id']} ({todo['prompt']['text']})" for todo in todos)
+    named = "; ".join(f"{task['id']} ({task['prompt']['text']})" for task in promises)
     return (
-        f"Leaf sees no work of yours going on for {len(todos)} waiting "
-        f"to-do{'s' if len(todos) != 1 else ''}: {named}. Set each with "
+        f"Leaf sees no work of yours going on for {len(promises)} waiting "
+        f"task{'s' if len(promises) != 1 else ''}: {named}. Set each with "
         f"`leaf task status {page_dir} <id> ...`: "
         '`running --text "<what you are doing>"` if you go on with it; '
         '`on_hold --text "<what>"` if it waits on anything else; `later` to defer it; '
@@ -335,14 +321,10 @@ def todo_choices(todos: list[dict], page_dir: Path) -> str:
     )
 
 
-def turn_obligations(state: dict) -> list[dict]:
-    """The blocking obligations that hold the claimant's turn open: those with no active
-    start (`in_hand`). See `src/leaf/session-lifetime.md` ("Workflows and obligations")."""
-    return [
-        obligation
-        for obligation in blocking_obligations(state)
-        if not in_hand(obligation, state)
-    ]
+def turn_answers(state: dict) -> list[dict]:
+    """The blocking answers owed that hold the claimant's turn open: those with no
+    active start (`in_hand`). See `src/leaf/session-lifetime.md` ("Workflows and tasks")."""
+    return [item for item in blocking_answers(state) if not in_hand(item, state)]
 
 
 class Turn(NamedTuple):
@@ -418,7 +400,7 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
 
 def declared_at(present: dict, events: list) -> str | None:
     """When the agent last declared anything about the page: its newest handover, or
-    the newest start in the log (`todos.last_start`)."""
+    the newest start in the log (`tasks.last_start`)."""
     moments = [
         (parsed, moment)
         for moment in (present["handover"].get("ts"), last_start(events))
@@ -540,7 +522,7 @@ def _stand_workflows(
                     and item["delivery_turn"] == present["turn"]
                 )
                 handling = in_turn and turn.running
-                if not handling and item["obligation"] in owed:
+                if not handling and item["task"] in owed:
                     state = "stalled"
                     reason = (
                         "stopped" if in_turn and turn.ended is not None else "quiet"
@@ -562,55 +544,55 @@ def _stand_workflows(
         )
         result.append(item)
     covered = {
-        item["obligation"]
+        item["task"]
         for item in result
         if item["state"] == "running" and item["id"] in aging
     }
     for item in left:
-        if item["obligation"] in covered:
+        if item["task"] in covered:
             item["state"], item["reason"] = "waiting", None
     return result, aging, sent
 
 
-def _stand_todos(
-    todos: list[dict],
+def _stand_promises(
+    promises: list[dict],
     present: dict,
     now: datetime,
     *,
     held: bool,
 ) -> tuple[list[dict], dict[str, tuple[dict, bool, bool]]]:
-    """Say where each open to-do stands as an update a start holds does, and return
-    beside them, for each to-do a start ran on, that start and how quiet and whether
-    dropped it is. A to-do nothing has started keeps its durable state (`waiting`,
+    """Say where each open promise stands as an update a start holds does, and return
+    beside them, for each promise a start ran on, that start and how quiet and whether
+    dropped it is. A promise nothing has started keeps its durable state (`waiting`,
     `later`, or `on_hold`); one whose start went quiet or was dropped is `stalled` and
     keeps the line it last said. Nobody holding the page has nothing in hand, so an
-    unheld page's to-dos keep their durable state with no start."""
+    unheld page's promises keep their durable state with no start."""
     result = []
     aging = {}
-    for raw in todos:
-        todo = dict(raw)
-        start = todo["start"]
+    for raw in promises:
+        promise = dict(raw)
+        start = promise["start"]
         if start is not None and held:
             quiet, dropped = _start_age(start, present, now)
-            aging[todo["id"]] = (start, quiet, dropped)
-            todo["state"], todo["reason"] = (
+            aging[promise["id"]] = (start, quiet, dropped)
+            promise["state"], promise["reason"] = (
                 ("stalled", "stopped" if dropped else "quiet")
                 if quiet
                 else ("running", None)
             )
         else:
-            todo["start"] = None
-        result.append(todo)
+            promise["start"] = None
+        result.append(promise)
     return result, aging
 
 
 def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
-    """Each update's record standing where the strongest workflow serving it does
+    """Each update's task standing where the strongest workflow serving it does
     (`standing.strength`, then the newer input), which `workflow` names."""
     serving: dict[str, list[dict]] = {}
     for item in workflows:
-        if item["obligation"] is not None:
-            serving.setdefault(item["obligation"], []).append(item)
+        if item["task"] is not None:
+            serving.setdefault(item["task"], []).append(item)
     records = []
     for record in updates:
         record = dict(record)
@@ -632,22 +614,22 @@ def canonical_activity(
     events: list,
     now_iso: str,
     *,
-    todo_reading=None,
+    task_reading=None,
     updates: dict,
     on_it: dict[str, str] | None = None,
 ) -> dict:
     """Return the one current reading of agent activity for a page snapshot.
 
-    `interaction_evidence` are the page's workflows and `updates` the records the
-    user's updates publish (`workflows.handed_over`), and `events` the log they were
-    read from, which holds the agent's open to-dos and the starts running on them
-    (`todos.TodoReading`). Each comes back saying where it stands (`standing`):
-    `workflows`, `records` for the updates, and `todos` for the open to-dos.
+    `interaction_evidence` are the page's workflows and `updates` the tasks the
+    user's updates open (`workflows.handed_over`), and `events` the log they were
+    read from, which holds the agent's open promises and the starts running on them
+    (`tasks.TaskReading`). Each comes back saying where it stands (`standing`):
+    `workflows`, `records` for the updates' tasks, and `promises` for the open promises.
 
-    `obligations` are the answers the agent owes: for each update record whose next
-    actor is the agent, the workflow of the input it names, carrying the record's id as
-    `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
-    operation that answers it (`obligations.answer_address`) with what its workflow
+    `answers` are the answers the agent owes: for each update's task whose next
+    actor is the agent, the workflow of the input it names, carrying the task's id as
+    `task`, whether a harness queue holds it (`queued`) and, as `answer`, the
+    operation that answers it (`tasks.answer_address`) with what its workflow
     gives it: the markup a stamped version must hold, and its pickup's `ref`
     (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
@@ -660,7 +642,7 @@ def canonical_activity(
     its authored words supply the status's detail. Harness observations and handovers
     have no exact input source. Consumers never recover one
     by matching the displayed words."""
-    log = todo_reading or TodoReading(events)
+    log = task_reading or TaskReading(events)
     now = datetime.fromisoformat(now_iso)
     handed = present["handover"]
     declared = declared_at(present, events)
@@ -704,7 +686,9 @@ def canonical_activity(
         owed=owed,
         on_it=on_it or {},
     )
-    todos, todo_aging = _stand_todos(log.owed, present, now, held=held)
+    promises, promise_aging = _stand_promises(
+        log.open_promises, present, now, held=held
+    )
     bindings = _answer_bindings(workflows, present)
 
     def owed_answer(item: dict) -> dict:
@@ -714,20 +698,22 @@ def canonical_activity(
         }
 
     # The items in hand: each update a start holds, unless a harness failed it, and
-    # each to-do a start runs on, each beside how quiet and whether dropped that start
+    # each promise a start runs on, each beside how quiet and whether dropped that start
     # is. Their newest start is the line the page's status shows.
     in_hand: list[tuple[dict, tuple[bool, bool]]] = [
         (aging[item["id"]][0], aging[item["id"]][1:])
         for item in workflows
         if item["id"] in aging
-    ] + [(start, (quiet, dropped)) for start, quiet, dropped in todo_aging.values()]
+    ] + [(start, (quiet, dropped)) for start, quiet, dropped in promise_aging.values()]
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
     # user's answer there is the move that frees it, while the turn stays `running`.
     terminal = bool(observed and observed["kind"] == TERMINAL)
     if terminal:
-        for item in (*workflows, *todos):
-            start = (aging.get(item["id"]) or todo_aging.get(item["id"]) or (None,))[0]
+        for item in (*workflows, *promises):
+            start = (aging.get(item["id"]) or promise_aging.get(item["id"]) or (None,))[
+                0
+            ]
             if (
                 item["state"] == "running"
                 and start is not None
@@ -753,16 +739,16 @@ def canonical_activity(
         moment + grace for moment, grace in lapses if moment and moment + grace > now
     ]
 
-    # Page activity counts the updates the agent owes, one per record. A receipt
+    # Page activity counts the updates the agent owes, one per task. A receipt
     # reports delivery for every update the user handed over, but an update that owes
     # nothing, an input a newer one in its thread answers through, and a failed
     # answer the user must resend are no work the status may promise the agent
     # picks up.
-    obligations = [item for item in workflows if item["input"] in owing]
+    answers = [item for item in workflows if item["input"] in owing]
     in_hand_now = [(start, age) for start, age in in_hand if not age[0]]
     # The updates the claimant's running turn took in and has not started.
-    handling = [item for item in obligations if item["handling"]]
-    # Owed updates that stalled with the agent to act: left by a turn seen to end
+    handling = [item for item in answers if item["handling"]]
+    # Updates' tasks that stalled with the agent to act: left by a turn seen to end
     # or be interrupted before answering, or still unpicked past the pickup grace.
     # With nothing taking input, these are what only a nudge will move. Work merely
     # gone quiet is left out, since a turn Leaf stopped believing in may still be
@@ -771,7 +757,7 @@ def canonical_activity(
     # to see an interrupt the user's nudge is its only remedy.
     stranded = [
         item
-        for item in obligations
+        for item in answers
         if item["state"] == "stalled" and item["reason"] in STRANDED
     ]
 
@@ -784,7 +770,7 @@ def canonical_activity(
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    state = "waiting" if obligations or todos else "done"
+    state = "waiting" if answers or promises else "done"
     reason = None
     detail = ""
     detail_source = None
@@ -853,19 +839,19 @@ def canonical_activity(
         else "agent"
     )
 
-    served_obligations = [
+    served_answers = [
         {
             **item,
-            "obligation": owing[item["input"]]["id"],
+            "task": owing[item["input"]]["id"],
             "answer": owed_answer(item),
         }
-        for item in obligations
+        for item in answers
     ]
     counts = Counter(
         "undelivered"
         if not item["taken_in"] and item["state"] != "running"
         else item["state"]
-        for item in obligations
+        for item in answers
     )
     for item in workflows:
         del item["queued"], item["handling"]
@@ -890,7 +876,7 @@ def canonical_activity(
         "ts": ts,
         "next_transition_at": min(deadlines).isoformat() if deadlines else None,
         "workflows": workflows,
-        "todos": todos,
+        "promises": promises,
         "records": _stand_records(updates["all"], workflows),
-        "obligations": served_obligations,
+        "answers": served_answers,
     }

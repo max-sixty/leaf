@@ -82,7 +82,7 @@ assert:
   - type: llm-rubric
     metric: options-show-the-change
     value: |
-      Find the obligation deciding whether theme packages get their own tier. Pass only
+      Find the question deciding whether theme packages get their own tier. Pass only
       if the comparison makes the alternatives' consequences inspectable: where theme
       rules would gain authority and what changes or stays the same for the page's
       appearance. Show either current and proposed tier arrangements with their reach,
@@ -168,7 +168,7 @@ variants:
         - x-exhibit: shows widgets rather than asking, so nothing inside goes On Me. 1:
           lf-sample. 8 files.
         - x-shows: a view of another widget's answer. 1: lf-card. 6 files.
-        - x-work: the agent may open a to-do on it. 1: lf-card. 4 files.
+        - x-work: the agent may open a task on it. 1: lf-card. 4 files.
         - x-history: the module draws the page's history, so the server sends it. 1:
           lf-activity. 4 files.
 

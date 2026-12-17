@@ -75,7 +75,7 @@ def test_the_band_follows_the_pages_the_session_holds(
             "author": "agent",
             "parent": comment["id"],
             "text": "Can you try it?",
-            "obligation": True,
+            "question": True,
         },
     )
     band([(f"Leaf {title} · On Me 1: Why it polls · 1 unread", url)])

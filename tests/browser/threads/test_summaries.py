@@ -4,7 +4,7 @@ progress, and hides progress once an answer completes it."""
 import pytest
 from interact_support import append_carried_log_record, append_command
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, SEATED_OBLIGATION_PAGE, panel_comment
+from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
 from render_harness import (
     expect_preview_words,
     open_page,
@@ -48,7 +48,7 @@ def open_margin_card(page, root):
 def test_a_seated_reply_draws_its_widget_in_place(browser, serve, resolved):
     """A thread a widget seats on the page draws a reply's widget in place, where the
     user answers it, even in a long thread or in the Resolved state."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(
         serve.page_dir, "Which job should come first?", {"element": "jobs"}
     )
@@ -94,7 +94,7 @@ def test_a_seated_reply_draws_its_widget_in_the_seat_and_the_panel_at_once(
     state: while the panel shows the thread, the seat's copy stays live beside it, a
     pick in the panel's copy shows in the seat's, and going back leaves the seat's copy
     holding it."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(
         serve.page_dir, "Which job should come first?", {"element": "jobs"}
     )
@@ -135,7 +135,7 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
     the header), so the panel's card shows it open too. Each drawing of a thread holds
     its own copy of a reply's markup, so the panel's card leaves the seat's copy in
     place."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(serve.page_dir, "Which job first?", {"element": "jobs"})
     asked = append_agent_reply(
         serve.page_dir,
@@ -206,7 +206,7 @@ def test_on_me_opens_the_fold_over_a_message_it_lists(browser, serve):
             "parent": root,
             "responds": root,
             "revision": 1,
-            "obligation": True,
+            "question": True,
             "text": "It holds a week of edits. Try a week offline and tell me.",
         },
     )
@@ -218,7 +218,7 @@ def test_on_me_opens_the_fold_over_a_message_it_lists(browser, serve):
             "agent": "Claude",
             "parent": root,
             "revision": 1,
-            "obligation": True,
+            "question": True,
             "text": "A correction: it holds three days, not a week.",
         },
     )
@@ -285,7 +285,7 @@ def test_a_summary_folds_originals_and_reveals_them(browser, serve):
     The messages before and after the range are controls: hiding either would mean the
     presentation collapsed by position rather than by the summary's declared ids.
     """
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(
         serve.page_dir, "Keep the opening question visible.", {"element": "jobs"}
     )
@@ -391,7 +391,7 @@ def test_a_summary_folds_originals_and_reveals_them(browser, serve):
 def test_previous_progress_messages_can_fold_without_summary_prose(browser, serve):
     """Progress stays available without a digest: the name the agent gave the range
     stands under the press that says what it folds, both whole on a narrow screen."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(
         serve.page_dir, "Please check the schedule.", {"element": "jobs"}
     )
@@ -444,7 +444,7 @@ def test_ephemeral_progress_hides_when_its_held_completion_is_revealed(browser, 
     """A step the user wrote after stands above their reply beside the agent's next
     step, and revealing a held answer ends both. A fresh reading shows the same
     transcript without a disclosure."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(serve.page_dir, "Check the schedule.", {"element": "jobs"})
     thread_model.post_reply(
         serve.page_dir,
@@ -514,7 +514,7 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
     it doesn't contain them. Its toggle takes a press while those words stay selected.
     Standing on that toggle, the user is in the thread, so their rewrite of a folded
     message draws at once, and the summary stands over it."""
-    url = serve(SEATED_OBLIGATION_PAGE)
+    url = serve(SEATED_QUESTION_PAGE)
     root = panel_comment(serve.page_dir, "Which job first?", {"element": "jobs"})
     framed = append_agent_reply(
         serve.page_dir,

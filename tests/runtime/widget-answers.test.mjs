@@ -19,7 +19,7 @@ import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import { holdsState } from "/runtime/state/projection/model.js";
 import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
 import { createSemanticApplication } from "/runtime/state/semantic-application.js";
-import { widgetAnswered } from "/runtime/records/obligations/answer.js";
+import { widgetAnswered } from "/runtime/records/questions/answer.js";
 
 const packaged = JSON.parse(
   readFileSync(
@@ -308,7 +308,7 @@ test("an answered that throws is the widget's failure, and leaves its question o
 test("an answer's words follow the state of the widget that words them", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { answerWordsWith } = await import("/runtime/records/obligations/answer.js");
+  const { answerWordsWith } = await import("/runtime/records/questions/answer.js");
   const item = /** @type {any} */ ({
     id: "widget:w",
     source: { kind: "widget", id: "w", tag: "lf-test-words" },

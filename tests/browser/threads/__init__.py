@@ -10,8 +10,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
-    SEATED_OBLIGATION_LAYER,
-    SEATED_OBLIGATION_WIDGETS,
+    SEATED_QUESTION_LAYER,
+    SEATED_QUESTION_WIDGETS,
     open_seat_box,
     panel_comment,
 )
@@ -513,8 +513,8 @@ def seated_page(serve, kind):
             '<lf-verdict id="proposal" asks>Should these jobs share a visit?</lf-verdict>'
             f"</lf-group>{SEAT_FILLER}",
         ),
-        layer_registry=SEATED_OBLIGATION_LAYER,
-        layer_widgets=SEATED_OBLIGATION_WIDGETS,
+        layer_registry=SEATED_QUESTION_LAYER,
+        layer_widgets=SEATED_QUESTION_WIDGETS,
     ), "#proposal"
 
 

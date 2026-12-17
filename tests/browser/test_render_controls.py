@@ -82,7 +82,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
                 "revision": 1,
                 "parent": f"q{n}",
                 "responds": f"q{n}",
-                "obligation": True,
+                "question": True,
                 "text": "The hatch or the window?",
             },
         )
@@ -224,7 +224,7 @@ def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
         "revision": 1,
         "parent": "q",
         "responds": "q",
-        "obligation": True,
+        "question": True,
         "text": "The hatch or the window?",
     }
     alone = _dot_places(browser, serve, [answer], counted=False)
@@ -246,7 +246,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     pin, and leaf, keeping clear of the window's edge on a flush 390px block."""
     source = leaf_page(
         "Count colours and corner",
-        '<p id="fyi">Two non-obligation threads.</p>'
+        '<p id="fyi">Two non-question threads.</p>'
         '<p id="owed">Two threads, one waiting on me.</p>'
         '<p id="custom">A custom counted contribution.</p>'
         '<div id="flush" style="margin-inline: calc(50% - 50vw); padding: 8px">'
@@ -284,7 +284,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             "revision": 1,
             "parent": "ask-owed",
             "responds": "ask-owed",
-            "obligation": True,
+            "question": True,
             "text": "Yes, once you pick the rollout target.",
         },
         {

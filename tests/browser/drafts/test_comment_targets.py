@@ -598,7 +598,7 @@ def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve)
             "agent": "Codex",
             "parent": root,
             "responds": root,
-            "obligation": True,
+            "question": True,
             "revision": 1,
             "text": "Fresh question from the agent.",
         },

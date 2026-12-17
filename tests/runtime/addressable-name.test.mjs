@@ -9,7 +9,7 @@
    The chrome's label (`addressableLabel`) reads that name first and an element's words
    only where they are its own.
 
-   The words are the ones the author wrote, so the server names an obligation's element
+   The words are the ones the author wrote, so the server names a question's element
    by the same rule off the document, and a widget names one by it off the authored
    Source before the page draws it; `tests/name_cases.json` holds all three to one set
    of cases. Each case states its vocabulary rather than loading it, so the

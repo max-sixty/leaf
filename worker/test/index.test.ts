@@ -1568,7 +1568,7 @@ describe("product-site delivery", () => {
         ok: true,
         event: { id: "1f".repeat(16), attempt, kind: "read", revision: 1 },
         needs_reply: false,
-        state: { events: [], activity: { obligations: [] } },
+        state: { events: [], activity: { answers: [] } },
       }),
     );
     getByName.mockReturnValue({ fetch: containerFetch } as never);
@@ -1808,7 +1808,7 @@ describe("website event analytics", () => {
                 detail: { private: "not analytics" },
               },
             ],
-            activity: { obligations: [] },
+            activity: { answers: [] },
           },
         }),
       )
@@ -1917,7 +1917,7 @@ describe("page faults", () => {
         ok: true,
         event: { id: "15".repeat(16), kind: "comment", revision: 1 },
         needs_reply: false,
-        state: { events: [], activity: { obligations: [] } },
+        state: { events: [], activity: { answers: [] } },
       }),
     );
     getByName.mockReturnValue({ fetch: containerFetch } as never);
@@ -3005,7 +3005,7 @@ describe("website page agent", () => {
             needs_reply: true,
             state: {
               events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-              activity: { obligations: [eventId] },
+              activity: { answers: [eventId] },
             },
           });
         }
@@ -3057,7 +3057,7 @@ describe("website page agent", () => {
           needs_reply: false,
           state: {
             events: [{ id: "07".repeat(16), attempt, kind: "comment", revision: 1 }],
-            activity: { obligations: [] },
+            activity: { answers: [] },
           },
         }),
     } as never);
@@ -3092,7 +3092,7 @@ describe("website page agent", () => {
           needs_reply: true,
           state: {
             events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { obligations: [eventId] },
+            activity: { answers: [eventId] },
           },
         }),
       )
@@ -3141,7 +3141,7 @@ describe("website page agent", () => {
           needs_reply: true,
           state: {
             events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { obligations: [eventId] },
+            activity: { answers: [eventId] },
           },
         }),
       )

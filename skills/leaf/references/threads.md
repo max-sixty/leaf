@@ -1,15 +1,15 @@
 # Threads
 
-Open a thread when the answer depends on the user. Add `--obligation` to put the message
+Open a thread when the answer depends on the user. Add `--question` to put the message
 on their On Me list until they answer (or offer a choice widget when answers are listable,
 per "Ask for a pick"). Anchor it to a quoted passage, an element id, a visual part, or the
 page as a whole, a page comment:
 
 ```bash
-leaf thread create <page> --quote "<passage in the current page>" --title "…" --obligation --text "…?"
+leaf thread create <page> --quote "<passage in the current page>" --title "…" --question --text "…?"
 leaf thread create <page> --element <element-id> --title "…" --text "…"
 leaf thread create <page> --element <visual-id> --part <part-id> --title "…" --text "…"
-leaf thread create <page> --title "…" --obligation --text "…?"
+leaf thread create <page> --title "…" --question --text "…?"
 ```
 
 A visual is a widget whose `leaf page vocabulary <page>` entry declares `visual`. When
@@ -99,7 +99,7 @@ leaf thread reply <page> <message> --text "The monitoring window has ended."
 Use the full `answer.ref` to answer a delivered update or post progress on it (settling
 every waiting input in the thread up to that ref; Leaf refuses stale refs if the user
 replied or undid since, and delivers the change). Multiple replies at the newest ref are
-allowed (use `--todo` if work remains). Posting by `<page> <message>` answers no owed
+allowed (use `--task` if work remains). Posting by `<page> <message>` answers no
 update. `leaf page state` shows the current usable `ref` on each owed `answer`.
 
 Successful answers check and activate saved `index.html` (with the first reply on a
@@ -127,39 +127,39 @@ reopened.
 
 Every answer declares whose turn it leaves:
 
-- `--obligation`: the user's (a decision, something to try/review, or an answer/permission),
+- `--question`: the user's (a decision, something to try/review, or an answer/permission),
   putting the reply on On Me. Include a choice widget when answers are listable ("Ask for a
   pick" below) so the widget owns the On Me ask; plain text puts `message:<id>` on On Me
-  until they reply, react, or resolve. Repeat `--obligation <id>` for each prior question
+  until they reply, react, or resolve. Repeat `--question <id>` for each prior question
   their reply left standing (since any reply clears On Me); ask new questions with bare
-  `--obligation`.
-- `--todo "<what you owe>"`: yours beyond this turn, opening a to-do under the reply's id
+  `--question`.
+- `--task "<what you owe>"`: yours beyond this turn, opening a task under the reply's id
   until `leaf task status <page> <reply-id> done` ([Long-running work](conversation-loop.md#long-running-work)).
   Starts `waiting` (with a reminder if unstarted or stalled at turn end); add `--running "<line>"` to
   start it immediately, `--later` for deferred work, `--on-hold "<what>"` when blocked
   externally (listed under `on_hold` on future deliveries per
   [conversation loop](conversation-loop.md#delivered-event-batches)), or
-  `--gates widget:<id>` when a decision waits on it. Move existing to-dos between states via
+  `--gates widget:<id>` when a decision waits on it. Move existing tasks between states via
   `leaf task status`.
 - `--done`: nobody's; delivers what was asked and leaves no user decision.
 - `--no-reply`: nobody's, quietly (no text, bubble, unread mark, or reopen), for pure
   acknowledgements such as 👍 or `"thanks!"`.
 
 Add `--resolve` alongside `--done`, `--no-reply`, or `<page> <message>` to close the
-thread atomically in the same command (refused with `--obligation`, `--todo`,
+thread atomically in the same command (refused with `--question`, `--task`,
 `--ephemeral`, or an asking widget).
 
 ```bash
-leaf thread reply <answer.ref> --obligation --text "How long must exports be kept?"
-leaf thread reply <answer.ref> --todo "Rebuild the banner quieter" --running "Drafting the quieter banner layout" --text "Rebuilding it; it lands in v4."
-leaf thread reply <answer.ref> --todo "Redo the card's top line" --on-hold "Whose Words" --text "Held until Whose Words lands, since the top line depends on it."
+leaf thread reply <answer.ref> --question --text "How long must exports be kept?"
+leaf thread reply <answer.ref> --task "Rebuild the banner quieter" --running "Drafting the quieter banner layout" --text "Rebuilding it; it lands in v4."
+leaf thread reply <answer.ref> --task "Redo the card's top line" --on-hold "Whose Words" --text "Held until Whose Words lands, since the top line depends on it."
 leaf thread reply <answer.ref> --no-reply
 leaf thread reply <answer.ref> --done --resolve --text "Applied; closing this thread."
 ```
 
 The reply header displays **Waiting on me**, **Still to do**, **Later**, or
 **Waiting on <what>**; `--done` reads as finished. A single-emoji reply (`--emoji 👍` with
-`--done` or `--todo`) works when an emoji is the whole answer; `--obligation`,
+`--done` or `--task`) works when an emoji is the whole answer; `--question`,
 `--ephemeral`, and anchor moves require words.
 
 ### Ask for a pick
@@ -175,7 +175,7 @@ a question holds"), and write in your own voice (“I” = you, “you” = user
 you've read it”):
 
 ```bash
-leaf thread reply <answer.ref> --obligation <<'EOF'
+leaf thread reply <answer.ref> --question <<'EOF'
 Which store should own sessions?
 
 I'd keep the account store, which already expires them.
@@ -194,9 +194,10 @@ or ones needing column-width evidence, on the page (`authoring-on-me.md`) and li
 
 ### Progress messages
 
-Use `--ephemeral` for one-line progress while work runs (starts an owed update or an open
-to-do, updates Leaf's panel status per [conversation loop, "When to write"](conversation-loop.md#when-to-write),
-and does not answer the update; use `<page> <message> --ephemeral` when no reply is owed):
+Use `--ephemeral` for one-line progress while work runs (starts the task it addresses,
+the update's or your own open one, updates Leaf's panel status per
+[conversation loop, "When to write"](conversation-loop.md#when-to-write), and does not
+answer the update; use `<page> <message> --ephemeral` when no reply is owed):
 
 ```bash
 leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
@@ -204,10 +205,10 @@ leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
 
 Progress displays as one dim working message (not unread), replaced by your next message
 (unless the user wrote after it) and cleared once its linked start or session generation
-ends if nothing before it owes an answer. Progress carries text only — questions, to-dos,
+ends if nothing before it owes an answer. Progress carries text only — questions, tasks,
 HTML, anchor moves, and failure answers require ordinary replies. Asking widgets keep
 their thread at "Your turn" until answered; opening a thread waits on the user only with
-`--obligation` or an asking widget.
+`--question` or an asking widget.
 
 ## Keeping a thread current
 
@@ -226,7 +227,7 @@ leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
 ```
 
 Edits may update message HTML too (user answers stay attached to kept widget ids; later
-user replies stay as written, and edits do not answer owed user updates).
+user replies stay as written, and edits answer none of the user's updates).
 
 Ordinary replies leave threads open (or reopen agent-resolved ones) so the user can review
 and resolve them. Resolve a thread yourself only when asked, when `handling` instructs it,

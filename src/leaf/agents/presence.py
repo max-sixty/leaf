@@ -21,7 +21,7 @@ from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.state import now_iso, state_home
 from leaf.records.activity import (
     Turn,
-    blocking_obligations,
+    blocking_answers,
     claimant_turn,
     declared_at,
     handover,
@@ -518,24 +518,24 @@ def presence_reading(page_dir: Path, files: str) -> str:
 
 
 class PageDebt(NamedTuple):
-    """Unfinished work still on a page: events not yet acknowledged, owed answers,
-    and open to-dos, read once so `leaf page close` and `leaf page release` share one
+    """Unfinished work still on a page: events not yet acknowledged, answers owed,
+    and open promises, read once so `leaf page close` and `leaf page release` share one
     definition of what a page still owes."""
 
     unacknowledged: int
     owed: list[dict]
-    todos: list[dict]
+    promises: list[dict]
     state: dict
 
 
 def page_debt(page_dir: Path, events: list) -> PageDebt:
-    """Unacknowledged events, owed answers, and open to-dos standing on `page_dir`."""
+    """Unacknowledged events, answers owed, and open promises standing on `page_dir`."""
     work = read_work(page_dir, events)
     state: dict = work.activity_state()
     return PageDebt(
         unacknowledged=len(unacknowledged(events, acknowledged(events))),
-        owed=blocking_obligations(state),
-        todos=work.durable.log.owed,
+        owed=blocking_answers(state),
+        promises=work.durable.log.open_promises,
         state=state,
     )
 

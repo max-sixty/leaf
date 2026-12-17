@@ -136,7 +136,7 @@
     }
   },
   "lf-repo-feed": {
-    "description": "An obligation-free stream of repository changes with distance, topic and contextual discussion.",
+    "description": "A stream of repository changes that asks nothing of the user, with distance, topic and contextual discussion.",
     "attributes": {
       "required": ["id", "source"]
     },

@@ -6,7 +6,7 @@ import re
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import live_url, serve_obligations
+from render_cases_interaction import live_url, serve_questions
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
@@ -253,7 +253,7 @@ def test_the_reference_enters_named_go_to_destinations(
 ):
     """A named destination is one capability whether a keyboard sequence or the
     command reference reaches it; native controls keep their own activation."""
-    page = open_page(browser, serve_obligations(serve, comments=2))
+    page = open_page(browser, serve_questions(serve, comments=2))
     destination = page.locator(surface)
     if suffix == "M":
         panel_control(page, "queue").click()
@@ -307,7 +307,7 @@ def test_a_command_reference_versions_press_enters_the_menu_from_the_leaf(
     browser, serve
 ):
     """A command chosen in the reference enters its destination from the panel leaf."""
-    page = open_page(browser, serve_obligations(serve, comments=2))
+    page = open_page(browser, serve_questions(serve, comments=2))
     leaf = page.locator(".lf-fp-leaf")
     panel_menu(page)
     page.keyboard.press("Escape")
@@ -611,7 +611,7 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     """Opening `?` inside an option group or thread puts its active scope first above
     On this page, keeps the order of the rest when toggling Quick shortcuts, and still
     dispatches the group's digits."""
-    page = open_page(browser, serve_obligations(serve, comments=1))
+    page = open_page(browser, serve_questions(serve, comments=1))
 
     # Focused on an option group: `In the options` promotes to section #1 without splitting
     # into `While answering`, and toggling Quick shortcuts off takes its digits away while

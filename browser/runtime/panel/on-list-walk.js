@@ -11,7 +11,7 @@
    through the groups' items in the list's one order (`groupsOf`), so successive
    presses reach successive rows. The user chose these groupings over Leaf
    ordering by what the plan waits on, an agent's note with picks, and a priority on
-   every obligation, each needing a new contract or a guess. By place, a group is a run of
+   every question, each needing a new contract or a guess. By place, a group is a run of
    items under one heading in page order, so a part the page returns to after another
    heads a second group and successive presses go down the page. A step from where the
    user reads goes to the first item in that order after their place (`stepFrom`),
@@ -19,17 +19,17 @@
 
    What waits on the user is the application's one reading, `on_lists.on_user`
    (the server's `served_state.on_lists`, with this tab's sends placed against it): each open
-   obligation on the user, each thread holding a resend, and each page widget action
+   question on the user, each thread holding a resend, and each page widget action
    handed back to them. The walk does not decide membership; it stops once at each place
-   an obligation is arrived at, so a thread holding an open obligation is reached as that obligation. `t` still walks every open thread
+   a question is arrived at, so a thread holding an open question is reached as that question. `t` still walks every open thread
    (navigation.js).
 
    Arrival belongs to the item's owner, so the walk adds no arrival of its own beside
-   theirs: an obligation arrives through the obligation view's `arriveAtRecord`, at the
-   place records/obligations/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
-   wherever that walk lands. Only what is no obligation the page places has no owner
+   theirs: a question arrives through the question view's `arriveAtRecord`, at the
+   place records/questions/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
+   wherever that walk lands. Only what is no question the page places has no owner
    that arrives at it, a page widget action handed back to the user or an On <agent>
-   card's to-do, so travel's `arrive` puts the user where its subject stands
+   card's task, so travel's `arrive` puts the user where its subject stands
    (`subjectPlace`). An On Me card's Show arrives through the same
    function (`arriveAtItem`), for an item on either list or one that is done, and
    offers itself where that arrival goes anywhere (`arrivesAtWith`).
@@ -37,8 +37,8 @@
    A walk starts from the user's place, and steps off a stop only where the user is on
    it, by the rule every walk shares (records/current-target.js, `walkOrigin` and `stepFrom`).
    The chrome is a binding badge, not a page position, so its controls do not become
-   the walk's origin. The user is on an obligation when their current location is in
-   its place (`obligationHolding`, records/current-target.js) or on its On Me card
+   the walk's origin. The user is on a question when their current location is in
+   its place (`questionHolding`, records/current-target.js) or on its On Me card
    (`ON_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
    records/current-target.js), and on an action handed back when they are in its widget.
 
@@ -57,10 +57,10 @@
    The walk opens what answers each item it reaches: a thread opens, and a widget's
    controls stand at its place. Everything on the user's list is answered there, by
    the widget's own controls or a reply in the thread, so the walk adds no control of
-   its own (`obligations.py`).
+   its own (`questions.py`).
 
-   Page order is each obligation's place in the page as rendered: an obligation's own
-   element (records/obligations/place.js), or its thread's passage for an obligation seated in
+   Page order is each question's place in the page as rendered: a question's own
+   element (records/questions/place.js), or its thread's passage for a question seated in
    a thread; a thread's passage; the widget an action was made on. An item with no place
    on the page, a general thread or one whose passage is gone, comes after every placed one in the list's own order, as the t/T walk reaches
    such threads from its list's ends. A step past either end comes round to the other.
@@ -68,16 +68,16 @@
    goal's by its steps' order.
 
    The walk can also step within one region of the page (`Navigate`, as an
-   `lf-tally`'s Next On Me presses it): its stops are then the obligations waiting on the user
-   that the region holds (`readObligations(get, region)`, records/obligations/place.js), stepped by the same current location and
+   `lf-tally`'s Next On Me presses it): its stops are then the questions waiting on the user
+   that the region holds (`readWork(get, region)`, records/questions/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
-   one on the tally's own control above it, counts from the obligation the user last went to, if
+   one on the tally's own control above it, counts from the question the user last went to, if
    it is in the region: Tab and Shift+Tab pass over what they cross on the way to the
    control, so they keep it, while any other move the user makes ends it. Without one it
    counts from what they see of the region, the block they read there (readings/reading-place.js,
    `readingBlock`) or a stop in view ahead of it (records/current-target.js, `stepFrom`), as a
    place they are at without being on it, and with none in sight it counts from where
-   they are. That obligation, kept by identity
+   they are. That question, kept by identity
    so a revision replacing its node keeps it, is the one place this walk keeps, and only
    this case reads it: anywhere else the user's own place decides.
 
@@ -102,8 +102,8 @@ import { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
-  obligationHolding,
-  obligationIn,
+  questionHolding,
+  questionIn,
   placeOf,
   currentLocationOrigin,
   locationAt,
@@ -118,15 +118,15 @@ import { readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import { byRenderedOrder, under, closestAcross } from "../lib/shadow-tree.js";
 
-import { ON_CARD } from "../records/obligations/view-elements.js";
-import { obligationEnding, obligationWord } from "../records/obligations/answer.js";
-import { answeredInWords } from "../records/obligations/model.js";
+import { ON_CARD } from "../records/questions/view-elements.js";
+import { questionEnding, questionWord } from "../records/questions/answer.js";
+import { answeredInWords } from "../records/questions/model.js";
 import {
-  obligationPlace,
-  obligationsAtom,
-  readObligations,
+  questionPlace,
+  workAtom,
+  readWork,
   subjectPlace,
-} from "../records/obligations/place.js";
+} from "../records/questions/place.js";
 import {                readAtom } from "../base/state-atom.js";
 import {
   onUserCountAtom,
@@ -142,9 +142,9 @@ import { addressableLabelWith } from "../readings/addressable-names.js";
 
 import { preference } from "../state/storage.js";
 import {
-  obligationPlaceNames,
+  questionPlaceNames,
 
-} from "../state/obligations/source.js";
+} from "../state/questions/source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
   beginWalk,
@@ -172,8 +172,7 @@ import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 
 
 
-
-// A walk's stops, each one's pip, and the records its obligation stops stand for and
+// A walk's stops, each one's pip, and the records its question stops stand for and
 // their place names.
 
 
@@ -204,38 +203,38 @@ const NOUNS = Object.freeze({
   thread: "Thread",
   subject: "Update",
 });
-// What a stop is called: an obligation by its widget's own word, else by where it is arrived
-// at, but the agent's to-do is a To-do rather than the Update a subject's stop otherwise
+// What a stop is called: a question by its widget's own word, else by where it is arrived
+// at, but the agent's promise is a Task rather than the Update a subject's stop otherwise
 // is.
 const nounOf = (item            , stop      ) =>
   asksQuestion(item)
-    ? obligationWord(item.obligation)
-    : stop.kind === "subject" && itemNoun(item) === "todo"
-      ? "To-do"
-      : stop.kind === "obligation"
-        ? obligationWord(stop.obligation)
+    ? questionWord(item.record)
+    : stop.kind === "subject" && itemNoun(item) === "task"
+      ? "Task"
+      : stop.kind === "question"
+        ? questionWord(stop.question)
         : NOUNS[stop.kind];
 
-// Where an item of either list, or one that is done, is arrived at: an obligation by its
+// Where an item of either list, or one that is done, is arrived at: a question by its
 // own id, but in a thread only a widget's answered by its controls, since a question
 // asked in words is arrived at, like anything else there, by the thread it stands in;
 // or else where its subject stands (`subjectPlace`), as an action
-// handed back is arrived at on the widget it was made on and the agent's to-do at its
+// handed back is arrived at on the widget it was made on and the agent's promise at its
 // element.
 const stopOf = (item            )       =>
-  asksQuestion(item) && (item.thread === null || item.kind === "widget")
+  asksQuestion(item) && (item.thread === null || item.record.source.kind === "widget")
     ? {
-        kind: "obligation",
+        kind: "question",
         id: item.id,
         thread: item.thread,
-        obligation: item.obligation,
+        question: item.record,
       }
     : item.thread !== null
       ? {
           kind: "thread",
           id: item.thread,
           thread: item.thread,
-          message: answeredInWords(item.obligation) ? item.obligation.message : null,
+          message: answeredInWords(item.record) ? item.record.message : null,
         }
       : {
           kind: "subject",
@@ -353,7 +352,7 @@ export function createOnListWalk({
 
  ) {
   // Key a stop's page placement by a small plain record (`Equal.equals` compares it
-  // structurally without carrying full `OnListItem`/`ObligationRecord` payloads) and
+  // structurally without carrying full `OnListItem`/`Question | Task` payloads) and
   // resolve every stop's element through one lookup (`placeElement`).
 
 
@@ -363,19 +362,19 @@ export function createOnListWalk({
   const placeKey = (stop      )           =>
     stop.thread !== null
       ? { kind: "thread", thread: stop.thread }
-      : stop.kind === "obligation"
-        ? { kind: "obligation", id: stop.id }
+      : stop.kind === "question"
+        ? { kind: "question", id: stop.id }
         : { kind: "subject", subject: stop.subject };
 
   // Where a stop stands, read through `get`, which follows what finds it: placement for
-  // a thread, and the element an id finds for a widget's obligation or a subject.
+  // a thread, and the element an id finds for a widget's question or a subject.
   const placeElement = (get          , key          )                 => {
     if (key.kind === "thread")
       return resolveThreadPlace(get, threadNamed(key.thread, get(threadStateAtom)));
-    if (key.kind === "obligation") {
-      const obligations = get(obligationsAtom);
-      const record = obligations.byId.get(key.id);
-      return record ? obligationPlace(record, obligations, null, get).node : null;
+    if (key.kind === "question") {
+      const questions = get(workAtom);
+      const record = questions.byId.get(key.id);
+      return record ? questionPlace(record, questions, null, get).node : null;
     }
     return subjectPlace(key.subject, get);
   };
@@ -544,29 +543,28 @@ export function createOnListWalk({
   }
 
   // The walk's stops among `items`, in their order: an item's stop, once, where its
-  // first item stands, with the obligation stops' records and their place names, so
+  // first item stands, with the question stops' records and their place names, so
   // that asking which holds a place costs the place's depth (`placeStop`).
   function stopsAmong(get          , items                       )        {
     const list               = [];
     const labels           = [];
     const listed = new Set();
-    const inventory = get(obligationsAtom);
+    const inventory = get(workAtom);
     for (const item of items) {
       const { stop, place } = seatsWith(get)(item);
       // Two items arrived at in one place, such as a question in a thread and an update
       // to send again there, are one stop: the user standing there is on the first of
       // them, and the next press goes on past the place.
       const at =
-        (stop.kind === "obligation" &&
-          obligationPlace(stop.obligation, inventory).node) ||
+        (stop.kind === "question" && questionPlace(stop.question, inventory).node) ||
         stop.key;
       if (listed.has(at)) continue;
       listed.add(at);
       list.push({ ...stop, place });
-      labels.push(onListTitleWith(get, item.obligation));
+      labels.push(onListTitleWith(get, item.record));
     }
     const records = list.flatMap((stop) =>
-      stop.kind === "obligation" ? [stop.obligation] : [],
+      stop.kind === "question" ? [stop.question] : [],
     );
     const threads = get(threadStateAtom);
     const marks = list.map((stop, index)           => {
@@ -575,7 +573,7 @@ export function createOnListWalk({
       const label = labels[index];
       return label ? { ...base, label } : base;
     });
-    return { list, marks, records, placeNames: obligationPlaceNames(records) };
+    return { list, marks, records, placeNames: questionPlaceNames(records) };
   }
   // The walk's stops in On Me's order, and in page order whatever On Me's grouping, each
   // read once where the walk reads it (`readAtom`).
@@ -598,10 +596,10 @@ export function createOnListWalk({
   ).pipe(Atom.keepAlive);
 
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
-  // holds (`readObligations(get, region).user`), in page order whatever On Me's grouping,
+  // holds (`readWork(get, region).user`), in page order whatever On Me's grouping,
   // as the region is read on the page.
   function stopsWithin(region         ) {
-    const held = new Set(readObligations(readAtom, region).user.map((item) => item.id));
+    const held = new Set(readWork(readAtom, region).user.map((item) => item.id));
     return stopsAmong(
       readAtom,
       inWalkOrder(
@@ -615,11 +613,11 @@ export function createOnListWalk({
 
   // The item the user is on, if any: the thread holding them, else the question that
   // thread asks them (`questionAsked`, records/current-target.js), else the innermost of the
-  // list's obligations holding their place, as `obligationHolding` reads obligations,
+  // list's questions holding their place, as `questionHolding` reads questions,
   // or the innermost widget an action was handed back on, in page order the last that holds
-  // them. A thread drawn beside their place, such as the card a thread about an
-  // obligation opens, is not one they are in, so a thread stop of its own is the next
-  // one along from the obligation, and from the thread's target the press arrives at
+  // them. A thread drawn beside their place, such as the card a thread about a
+  // question opens, is not one they are in, so a thread stop of its own is the next
+  // one along from the question, and from the thread's target the press arrives at
   // it. `origin` names the user's place unless a walk supplies its own starting point;
   // only a current location can be on a stop, so a place they let go of or a reading in
   // the viewport starts a walk but selects no task to finish or count.
@@ -650,7 +648,7 @@ export function createOnListWalk({
     return get(onListsAtom).on_user.find((item) => item.id === card) ?? null;
   }
 
-  // The obligation or subject stop the user is on, if any.
+  // The question or subject stop the user is on, if any.
   function placeStop(
     { list, records, placeNames }       ,
     { node, place: here }        ,
@@ -658,13 +656,13 @@ export function createOnListWalk({
   ) {
     const item =
       questionAsked(get, node) ??
-      obligationHolding(
-        { all: records, placeNames, contexts: readObligations(get).contexts },
+      questionHolding(
+        { all: records, placeNames, contexts: readWork(get).contexts },
         placeOf(get, here),
       );
     if (item)
       return (
-        list.find((stop) => stop.kind === "obligation" && stop.id === item.id) ?? null
+        list.find((stop) => stop.kind === "question" && stop.id === item.id) ?? null
       );
     return (
       list.findLast((stop) => {
@@ -678,7 +676,7 @@ export function createOnListWalk({
   // The stop `dir` steps to: off the one
   // the user is on, else from their place by the page walks' rule (`stepFrom`,
   // records/current-target.js). Within a region, a place outside it enters at the end the step
-  // faces. `enter` starts inside a selected tab's panel; `at` starts at a visible obligation
+  // faces. `enter` starts inside a selected tab's panel; `at` starts at a visible question
   // without stepping off it.
   function step(
     stops       ,
@@ -697,7 +695,7 @@ export function createOnListWalk({
       if (pinned) return { current: pinned, next: off(pinned) };
     }
     // Outside the region nothing the user is on is one of its stops, even where the
-    // press sits inside the group around an obligation.
+    // press sits inside the group around a question.
     if (region && !under(origin.place, region))
       return { current: null, next: off(null) };
     const current = currentLocationStop(stops, origin);
@@ -738,11 +736,11 @@ export function createOnListWalk({
     );
   }
 
-  // An answered obligation is arrived at the same way, which is how On Me's Done
+  // An answered question is arrived at the same way, which is how On Me's Done
   // rows return the user to one to review or revise it.
   function arriveAt(stop      ) {
-    if (stop.kind === "obligation") {
-      const record = readObligations(readAtom).byId.get(stop.id);
+    if (stop.kind === "question") {
+      const record = readWork(readAtom).byId.get(stop.id);
       return record ? arriveAtRecord(record) : Promise.resolve(false);
     }
     if (stop.kind === "thread") return arriveAtThread(stop.id, stop.message);
@@ -757,10 +755,10 @@ export function createOnListWalk({
     if (!stops.list.length) return null;
     const origin = currentLocationOrigin();
     const current = currentLocationStop(stops, origin);
-    const onObligation =
-      Boolean(origin && obligationIn(readAtom, origin.node)) &&
+    const onQuestion =
+      Boolean(origin && questionIn(readAtom, origin.node)) &&
       (!region || Boolean(origin?.place && under(origin.place, region)));
-    if (!current && !onObligation && !walkCursorHolds("queue")) return null;
+    if (!current && !onQuestion && !walkCursorHolds("queue")) return null;
     const index = current
       ? stops.list.findIndex((stop) => stop.key === current.key)
       : -1;
@@ -798,8 +796,8 @@ export function createOnListWalk({
       stops: list,
       identity: (stop) => stop.key,
       ...(explicitOrigin ? { origin: explicitOrigin } : {}),
-      // Standing in a stop is not being where its arrival puts the user, as on an
-      // obligation's Done, or in the panel holding the stop's place, so even the only
+      // Standing in a stop is not being where its arrival puts the user, as on a
+      // question's Done, or in the panel holding the stop's place, so even the only
       // stop is arrived at again rather than stayed on.
       resolveSettled: (origin) => ({
         ...step(stops, dir, region, origin, explicitStopKey),
@@ -816,21 +814,21 @@ export function createOnListWalk({
     });
   }
 
-  // An On Me row arrives where the walk would, whichever list its obligation is on.
+  // An On Me row arrives where the walk would, whichever list its question is on.
   const arriveAtItem = (item            ) => arriveAt(stopOf(item));
 
-  // A press naming one obligation outright, as a Page Map row or
+  // A press naming one question outright, as a Page Map row or
   // `Navigate` does, arrives where the walk would and says where the
-  // obligation stands in On Me as `m` landing there would, so every route counts the one
-  // list. It says so only where the stop the user then stands on is the obligation's
+  // question stands in On Me as `m` landing there would, so every route counts the one
+  // list. It says so only where the stop the user then stands on is the question's
   // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
   // stop that waits, as a question inside a proposal does, and has no position of its
   // own there. A finished one says how it ended.
-  function goToObligation(record            , from                 = null) {
-    const key = `obligation:${record.id}`;
+  function goToQuestion(record          , from                 = null) {
+    const key = `question:${record.id}`;
     const ready = arriveAtRecord(record, from).then((arrived) => {
       if (!arrived) return false;
-      // Begin the walk only where the user landed on this obligation's own waiting stop,
+      // Begin the walk only where the user landed on this question's own waiting stop,
       // and clear any prior walk otherwise so a position another stop declared ends here.
       const landedOnOwn = position(null)?.target === key;
       const said =
@@ -840,7 +838,7 @@ export function createOnListWalk({
               jump: (index) => walk(1, null, undefined, null, index),
             })
           : (retireWalk(), null)) ??
-        (record.state !== "ended" ? null : obligationEnding(record));
+        (record.state !== "ended" ? null : questionEnding(record));
       if (said) getService(Notifications).announce(said);
       return true;
     });
@@ -856,14 +854,14 @@ export function createOnListWalk({
     return (
       Boolean(seatsWith(get)(item).place) ||
       (stop.kind === "thread" && Boolean(stop.message)) ||
-      (stop.kind === "obligation" && stop.thread !== null)
+      (stop.kind === "question" && stop.thread !== null)
     );
   };
 
   // The stop (and page place) the user last went to, for a walk within a region pressed
   // from outside it. Sequential navigation passes over what it crosses, so it keeps the
   // stop across Tab to a tally's Next On Me button (for anchored threads and resends as
-  // well as widget obligations).
+  // well as widget questions).
   let wentTo                                                       = null;
   onCurrentLocation((node, cause) => {
     if (cause === "step" || !node) return;
@@ -874,12 +872,12 @@ export function createOnListWalk({
       return;
     }
     if (wentTo?.key && place && place === wentTo.place) return;
-    const inventory = readObligations(readAtom);
-    const held = place && obligationHolding(inventory, place);
+    const inventory = readWork(readAtom);
+    const held = place && questionHolding(inventory, place);
     wentTo = held
       ? {
           key: null,
-          place: obligationPlace(held, inventory, closestAcross(place, MESSAGE_BODY))
+          place: questionPlace(held, inventory, closestAcross(place, MESSAGE_BODY))
             .source,
         }
       : null;
@@ -906,7 +904,7 @@ export function createOnListWalk({
     }
     if (here.kind === "at" && under(here.place, within)) return walk(1, within, here);
     // What the user sees of the region, where they are without being on any of its
-    // obligations, so one on screen ahead of what they read there, else the one
+    // questions, so one on screen ahead of what they read there, else the one
     // holding it or the next waiting one, is the next.
     const reading = readingBlock(readingRegionFor(within) ?? null, within);
     return walk(
@@ -938,5 +936,5 @@ export function createOnListWalk({
     },
   });
 
-  return { arriveAtItem, goToObligation, onMe, nextWithin, walk };
+  return { arriveAtItem, goToQuestion, onMe, nextWithin, walk };
 }

@@ -51,22 +51,22 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 )
 
 
-def panel_comment(d, text, anchor=None, author="user", *, obligation=False):
+def panel_comment(d, text, anchor=None, author="user", *, question=False):
     """One thread's opening message, written straight to the log. An agent's that
-    waits on the user for an answer in words carries `obligation`."""
+    waits on the user for an answer in words carries `question`."""
     event = {"kind": "comment", "author": author, "revision": 1, "text": text}
     if author == "agent":
         event["agent"] = "Claude"
     if anchor:
         event["anchor"] = anchor
-    if obligation:
-        event["obligation"] = True
+    if question:
+        event["question"] = True
     return append_carried_log_record(d, event)["id"]
 
 
 def answered_comment(d, text, anchor):
-    """A user's thread the agent has replied to, so an obligation it is about waits on the
-    user again rather than on that reply (`obligations.anchors_with_agent`)."""
+    """A user's thread the agent has replied to, so a question it is about waits on the
+    user again rather than on that reply (`questions.anchors_with_agent`)."""
     root = panel_comment(d, text, anchor)
     append_carried_log_record(
         d,
@@ -128,9 +128,9 @@ STACKED_OPTIONS_PAGE = leaf_page(
 """,
     head=CELLS,
 )
-# A heading-first obligation in every shape its choice group takes: cards, rows, and a settled
+# A heading-first question in every shape its choice group takes: cards, rows, and a settled
 # collapse. The question belongs to the document region; the group only owns answers.
-OBLIGATION_SHAPES_PAGE = leaf_page(
+QUESTION_SHAPES_PAGE = leaf_page(
     "asked",
     """
 <h1 id="t">Asked</h1>
@@ -161,8 +161,8 @@ OBLIGATION_SHAPES_PAGE = leaf_page(
 # (#bracket). Which is what makes a claim about arity testable on its own — #jobs against
 # #bracket differs in two things at once, and a rule that was really the list form's
 # would pass that pair either way.
-OBLIGATION_PAGE = leaf_page(
-    "obligation",
+QUESTION_PAGE = leaf_page(
+    "question",
     """
 <h1 id="h">Three jobs</h1>
 <lf-group id="jobs-decision" label="Which jobs are worth starting?"><h2 id="jobs-decision-h">Which jobs are worth starting?</h2>
@@ -193,7 +193,7 @@ mornings last winter.</p></section>
 # outlet of its own (`ThreadSeat`), where the answer is words rather than a pick.
 # `jobs` names the widget, so a comment anchored to `{element: "jobs"}` is the one
 # coordinate the panel and the page share.
-SEATED_OBLIGATION_PAGE = leaf_page(
+SEATED_QUESTION_PAGE = leaf_page(
     "seated question",
     """
 <h1 id="h">Three jobs</h1>
@@ -218,7 +218,7 @@ def open_seat_box(page, host):
     return seat, box
 
 
-NESTED_OBLIGATION_PAGE = leaf_page(
+NESTED_QUESTION_PAGE = leaf_page(
     "nested",
     """
 <h1 id="h">Two jobs</h1>
@@ -277,7 +277,7 @@ CHIP_PAGE = leaf_page(
 <dl class="lf-facts"><dt>Owner</dt><dd id="owner-fact"><span class="lf-tag">finch</span></dd></dl>
 """,
 )
-SETTLED_OBLIGATION_PAGE = OBLIGATION_PAGE.replace(
+SETTLED_QUESTION_PAGE = QUESTION_PAGE.replace(
     '<lf-options id="jobs" multiple>',
     '<lf-options id="jobs" multiple settled>',
 )
@@ -475,11 +475,11 @@ HELD_EDGE = """() => document.querySelector("script[data-lf-entry]")
   .lfFloatingSelections()
   .find((selection) => selection.floating.matches(".lf-anchored-comment-box")).edges.left"""
 # Every shape the decision predicate has to tell apart, on one page: four things the page is
-# waiting on the user for, one the user has answered (`serve_obligations` logs the pick,
+# waiting on the user for, one the user has answered (`serve_questions` logs the pick,
 # since markup alone answers nothing), and, beneath them, one of each way of not being one.
 # The four are in document order, because that is the order the walk below must take them in.
-OBLIGATIONS_PAGE = leaf_page(
-    "obligations",
+QUESTIONS_PAGE = leaf_page(
+    "questions",
     """
 <h1 id="h">What is still open</h1>
 <lf-group id="live-question-decision" label="Where should sessions live?"><h2 id="live-question-decision-h">Where should sessions live?</h2>
@@ -532,13 +532,13 @@ OBLIGATIONS_PAGE = leaf_page(
 </lf-sample>
 """,
 )
-OBLIGATIONS_IN_ORDER = [
+QUESTIONS_IN_ORDER = [
     "live-question-decision",
     "sug-refill",
     "t-baffles-decision",
     "t-bath-decision",
 ]
-ALL_OBLIGATIONS_IN_ORDER = [*OBLIGATIONS_IN_ORDER, "honored-decision"]
+ALL_QUESTIONS_IN_ORDER = [*QUESTIONS_IN_ORDER, "honored-decision"]
 # The user's pick that answers `honored-decision`.
 HONORED_PICK = {
     "kind": "action",
@@ -551,14 +551,14 @@ HONORED_PICK = {
 }
 
 
-def serve_obligations(serve, **kwargs):
-    """Serve OBLIGATIONS_PAGE with the user's answer to `honored-decision` in its log."""
-    url = serve(OBLIGATIONS_PAGE, **kwargs)
+def serve_questions(serve, **kwargs):
+    """Serve QUESTIONS_PAGE with the user's answer to `honored-decision` in its log."""
+    url = serve(QUESTIONS_PAGE, **kwargs)
     append_command(serve.page_dir, HONORED_PICK)
     return url
 
 
-OBLIGATION_WITH_CONTEXT_PAGE = leaf_page(
+QUESTION_WITH_CONTEXT_PAGE = leaf_page(
     "ask with context",
     f"""
 <h1 id="h">A decision with context</h1>
@@ -580,8 +580,8 @@ OBLIGATION_WITH_CONTEXT_PAGE = leaf_page(
 )
 
 
-# An obligation that declares no group of its own: the change is a phrase inside a sentence,
-# and what explains it is that sentence, the block holding it. One obligation, so the
+# A question that declares no group of its own: the change is a phrase inside a sentence,
+# and what explains it is that sentence, the block holding it. One question, so the
 # walk stays on it and a second press can be asked what it does to a page the user has
 # already adjusted.
 SUGGESTION_IN_CONTEXT_PAGE = leaf_page(
@@ -605,12 +605,12 @@ SUGGESTION_IN_CONTEXT_PAGE = leaf_page(
 )
 
 
-# An obligation inside a scroller of its own, below that scroller's own band, in a group
+# A question inside a scroller of its own, below that scroller's own band, in a group
 # that holds the scroller. The arrival places the group, and the box that moves for a
 # region is whichever one scrolls it — for the group out on the page, never this card's. So
-# the obligation has to be brought into its card by the reveal that runs first, or the
+# the question has to be brought into its card by the reveal that runs first, or the
 # ring lands on a group whose answer the card hides.
-OBLIGATION_IN_A_CARD_PAGE = leaf_page(
+QUESTION_IN_A_CARD_PAGE = leaf_page(
     "ask in a card",
     f"""
 <h1 id="ac-h">Bracket order</h1>
@@ -633,9 +633,7 @@ OBLIGATION_IN_A_CARD_PAGE = leaf_page(
 # hangs it on the boxes its contents make — so what says the walk is in one place is
 # the outermost page element wearing it, never the count of elements that do. Scoped to
 # main because the On panel's row mirrors the same fact in the chrome.
-CURRENT_OBLIGATION = (
-    "main [data-lf-obligation]:not([data-lf-obligation] [data-lf-obligation])"
-)
+CURRENT_QUESTION = "main [data-lf-question]:not([data-lf-question] [data-lf-question])"
 # The shipped board measures its grip from a live box. Author it into the page and
 # send it in a reply with the same words, so the two readings can be compared.
 ROOM_WIDGETS = """<lf-board id="{id}-b">
@@ -666,7 +664,7 @@ MESSAGE_ROOM_PAGE = leaf_page(
 
 
 # What each item of the panel's On view says, as On Me's card or On <agent>'s line: its
-# obligation's id, the list it stands in ("user", "agent" or "done"), its title, its
+# record's id, the list it stands in ("user", "agent" or "done"), its title, its
 # prompt where its card is open, and what it says of its ending (such as "Answered: …"),
 # each null where the item has none, and its box.
 ON_ITEM_SAYS = """() => [...document.querySelectorAll(
@@ -852,9 +850,9 @@ LIVE_KEYS_DECISION = f"""{LIVE_KEYS_ASKS}
 </lf-options></lf-group>"""
 
 # A revision that restates the question the user is answering, which is the revision
-# they most need to stay with. The obligation keeps its id and its options keep theirs, but every
+# they most need to stay with. The question keeps its id and its options keep theirs, but every
 # element in it is rewritten, so nothing inside it is the node the user was holding.
-LIVE_KEYS_OBLIGATION_REWRITTEN = LIVE_KEYS_V1.replace(
+LIVE_KEYS_QUESTION_REWRITTEN = LIVE_KEYS_V1.replace(
     "<title>Live keys first</title>", "<title>Live keys rewritten</title>"
 ).replace(
     LIVE_KEYS_DECISION,
@@ -885,7 +883,7 @@ LIVE_KEYS_APPARATUS_REWRITTEN = LIVE_KEYS_APPARATUS.replace(
 
 # And a revision that withdraws the question, which is the one with nowhere to put the
 # user back.
-LIVE_KEYS_OBLIGATION_WITHDRAWN = LIVE_KEYS_V1.replace(
+LIVE_KEYS_QUESTION_WITHDRAWN = LIVE_KEYS_V1.replace(
     "<title>Live keys first</title>", "<title>Live keys without it</title>"
 ).replace(LIVE_KEYS_DECISION, '<p id="lk-settled">That one is settled.</p>')
 
@@ -1236,7 +1234,7 @@ REF_PAGE = leaf_page(
 </section>
 """,
 )
-THREAD_OBLIGATIONS = [
+THREAD_QUESTIONS = [
     {
         "kind": "comment",
         "id": "c-which",
@@ -1264,15 +1262,15 @@ THREAD_OBLIGATIONS = [
 ]
 
 # A widget the shipped packages don't have: one the user owes an answer on that also
-# seats a thread of its own. A thread anchored on any obligation splits the user's list
-# from the unanswered decisions while the agent has the next word, taking the obligation
-# off the list without answering it (`obligations.anchors_with_agent`); a seat is where
+# seats a thread of its own. A thread anchored on any question splits the user's list
+# from the unanswered decisions while the agent has the next word, taking the question
+# off the list without answering it (`questions.anchors_with_agent`); a seat is where
 # a user most often starts one. The pair is declared here rather than borrowed from
 # whichever shipped entry happens to carry it: the reading under test is the layer's,
 # and the tag it runs on is the layer's business rather than the test's. Its module
 # seats the threads (`widgets/seated-ask.js`).
-SEATED_OBLIGATION_TAG = "lf-verdict"
-SEATED_OBLIGATION_ENTRY: dict[str, Any] = {
+SEATED_QUESTION_TAG = "lf-verdict"
+SEATED_QUESTION_ENTRY: dict[str, Any] = {
     "description": "A proposal the user settles with one press and may talk over first in a seat "
     "of its own. `asks` opens the decision; the press settles it.",
     "attributes": {
@@ -1303,14 +1301,14 @@ SEATED_OBLIGATION_ENTRY: dict[str, Any] = {
 # reason the browser door matters as much as the POST one: with the wrong list read here
 # the answer is already on the page, so a refusal is not a refusal the user can see —
 # the control flips, nothing is logged, and the next poll puts it back saying nothing.
-SEATED_OBLIGATION_MODULE = (
+SEATED_QUESTION_MODULE = (
     browser_source("widgets/seated-ask.js")
-    + "\nexport default defineSeatedObligation();\n"
+    + "\nexport default defineSeatedQuestion();\n"
 )
-SEATED_OBLIGATION_LAYER = {SEATED_OBLIGATION_TAG: SEATED_OBLIGATION_ENTRY}
+SEATED_QUESTION_LAYER = {SEATED_QUESTION_TAG: SEATED_QUESTION_ENTRY}
 
 # The declaration of `lf-keyboard-probe`, a widget each keyboard test gives a module of
-# its own, which asks its question as the seated obligation does.
+# its own, which asks its question as the seated question does.
 KEYBOARD_HINT_REGISTRY = {
     "lf-keyboard-probe": {
         "description": "Exercises declared keyboard commands and their controls.",
@@ -1321,15 +1319,15 @@ KEYBOARD_HINT_REGISTRY = {
             "required": ["id"],
         },
         "content": "empty",
-        "verbs": SEATED_OBLIGATION_LAYER["lf-verdict"]["verbs"],
-        "awaits": SEATED_OBLIGATION_LAYER["lf-verdict"]["awaits"],
+        "verbs": SEATED_QUESTION_LAYER["lf-verdict"]["verbs"],
+        "awaits": SEATED_QUESTION_LAYER["lf-verdict"]["awaits"],
     }
 }
 
-SEATED_OBLIGATION_WIDGETS = {f"{SEATED_OBLIGATION_TAG}.js": SEATED_OBLIGATION_MODULE}
+SEATED_QUESTION_WIDGETS = {f"{SEATED_QUESTION_TAG}.js": SEATED_QUESTION_MODULE}
 
 
-# A block proposal whose new text holds an obligation of its own.
+# A block proposal whose new text holds a question of its own.
 NESTED_PROPOSAL_PAGE = leaf_page(
     "nested proposal",
     """
@@ -1402,7 +1400,7 @@ WORKSHOP_THREAD_EVENTS = tuple(
             "responds": PHOTO_THREAD,
             "id": PHOTO_QUESTION,
             "text": "Does the room photo show enough, or should I reshoot it wider?",
-            "obligation": True,
+            "question": True,
             "ts": "2026-09-02T00:12:55-07:00",
         },
         # Newer than the question and not one: the thread stays on the user for the

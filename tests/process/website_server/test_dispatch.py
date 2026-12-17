@@ -517,7 +517,7 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
     assert website_server.page_claim(page_dir) is None
     activity = activity_reading(page_dir)
     assert activity["observed_kind"] is None
-    assert [(item["state"], item["taken_in"]) for item in activity["obligations"]] == [
+    assert [(item["state"], item["taken_in"]) for item in activity["answers"]] == [
         ("waiting", False)
     ]
     assert (
@@ -590,7 +590,7 @@ def test_an_acknowledged_start_answers_a_user_with_no_turn_started_notification(
     claim_record = website_server.page_claim(page_dir)
     assert claim_record is not None
     assert claim_record["turn_closed"] is not None
-    assert (activity["presence"], activity["state"], activity["obligations"]) == (
+    assert (activity["presence"], activity["state"], activity["answers"]) == (
         "here",
         "done",
         [],

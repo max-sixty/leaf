@@ -436,7 +436,7 @@ const DismissMap = UiCommand.make(
 
 /** Run a row's act on an item as the map closes: land the user on the margin's place
  *  for its entry, else on the exact element a location without one is about, and run
- *  the act the item carries, which may open a thread or an obligation of its own. The
+ *  the act the item carries, which may open a thread or a question of its own. The
  *  application provides it from the owners that run the acts and the margin
  *  (`pressMapItemLayer`). */
 export class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {

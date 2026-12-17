@@ -3,9 +3,9 @@
 import re
 
 import pytest
-from browser.margin import ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION
+from browser.margin import ACTION_ON_QUESTION, COMMENT_ON_QUESTION
 from playwright.sync_api import expect
-from render_cases_interaction import OBLIGATION_PAGE
+from render_cases_interaction import QUESTION_PAGE
 from render_harness import open_page, preview_parts, resized
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -23,9 +23,9 @@ def test_a_margin_entry_says_where_it_stands_only_while_focus_is_on_it(browser, 
         "while keeping the bird bath available and leaving enough time to replace "
         "the mounts before the next storm arrives?"
     )
-    source = OBLIGATION_PAGE.replace("Which jobs are worth starting?", subject)
+    source = QUESTION_PAGE.replace("Which jobs are worth starting?", subject)
     page = open_page(
-        browser, serve(source, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION])
+        browser, serve(source, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION])
     )
     resized(page, 1440, 900)
     entries = page.locator(".lf-margin-entry")

@@ -1,2 +1,2 @@
-"""The append-only event log and the readings folded from it: threads, obligations,
+"""The append-only event log and the readings folded from it: threads, questions,
 projections and history."""

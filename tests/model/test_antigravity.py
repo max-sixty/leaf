@@ -76,7 +76,7 @@ class _FakeJsonResponse:
 def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkeypatch):
     """`PreInvocation` opens the turn at invocation 0, injects pending input as a
     `systemMessage` step inline (or pointer above 48 KiB), delivers mid-turn input
-    at invocation > 0 without reopening, `Stop` continues when input or obligations
+    at invocation > 0 without reopening, `Stop` continues when input or answers owed
     are pending and closes when settled, and `USER_CANCELED` closes without
     continuing."""
     page_dir, sid = agy_claimed
@@ -132,7 +132,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
     assert comment2["id"] in out["injectSteps"][0]["systemMessage"]["systemMessage"]
     assert _session_record(sid)["turn"] == first_turn
 
-    # 4. Stop(NO_TOOL_CALL) while obligations are unanswered -> continues turn with reason.
+    # 4. Stop(NO_TOOL_CALL) while answers are owed -> continues turn with reason.
     out = _run_hook(
         {
             "hookEventName": "Stop",
@@ -545,8 +545,8 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
         "antigravity",
         {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
     )
-    todo = tasks_model.cmd_create(page_dir, "page", "Audit in subagent")
-    tasks_model.cmd_status(page_dir, todo["id"], "running", "Subagent auditing code")
+    promise = tasks_model.cmd_create(page_dir, "page", "Audit in subagent")
+    tasks_model.cmd_status(page_dir, promise["id"], "running", "Subagent auditing code")
     sessions_model.close_session_turn(sid)
     rec = _session_record(sid)
     t1_open = rec["turn_opened"]
@@ -630,7 +630,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     }
     assert harness.live_turn() == {"state": "idle", "since": "2026-12-03T23:24:45Z"}
 
-    # 4. Background work finishes (`not_fully_idle=0`, `RUN_STATE_IDLE`): the to-do
+    # 4. Background work finishes (`not_fully_idle=0`, `RUN_STATE_IDLE`): the task
     #    still reads running, and nothing is nudged.
     clock[0] += antigravity_model.REGISTRY_READ_S
     rpc_response["state"] = {
@@ -648,7 +648,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     assert live_done == {"state": "idle", "since": "2026-12-03T23:25:08.340641Z"}
     wake_model.wake_interrupted(page_dir, {"live_turn": live_done, "listening": False})
     assert nudges == []
-    [standing] = activity_reading(page_dir)["todos"]
+    [standing] = activity_reading(page_dir)["promises"]
     assert standing["state"] == "running"
 
     # 5. `agy` CLI (`GetConversation` returns None / 404): `conversation_summaries.db`
@@ -992,7 +992,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     transitions `claim["wake"]` into exponential `backoff` so immediate polls do
     not retry-storm while a retry at `retry_at` succeeds.
     Also verifies `wake_pending_page` wakes Antigravity on turn close for a due
-    to-do even when there is no new user input."""
+    task even when there is no new user input."""
     import threading
 
     from interact_support import STATED_TIMEOUT
@@ -1019,7 +1019,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
         "antigravity",
         {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
     )
-    todo = tasks_model.cmd_create(page_dir, "page", "Run follow-up")
+    promise = tasks_model.cmd_create(page_dir, "page", "Run follow-up")
     sessions_model.close_session_turn(sid)
 
     done = threading.Event()
@@ -1034,7 +1034,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
             return b"", b"unauthenticated: invalid CSRF token\n"
 
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FailingProc())
-    # No new user input, only a due to-do: wake_pending_page still wakes.
+    # No new user input, only a due task: wake_pending_page still wakes.
     assert wake_model.wake_pending_page(page_dir) is True
     assert done.wait(STATED_TIMEOUT)
 
@@ -1084,7 +1084,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert retried[0][4] == "Leaf: reminder"
     assert retried[0][6].startswith(
         f"leaf wake: {page_dir}: Leaf sees no work of yours going on for "
-        f"1 waiting to-do: {todo['id']} "
+        f"1 waiting task: {promise['id']} "
     )
     claim = service_model.page_claim(page_dir)
     assert claim is not None
@@ -1096,13 +1096,13 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
 def test_antigravity_asks_once_what_carries_a_started_to_do(
     agy_claimed, monkeypatch, capsys
 ):
-    """Antigravity's Stop asks once what carries a to-do its turn left marked running
+    """Antigravity's Stop asks once what carries a task its turn left marked running
     (`activity.marked_running`) and records that it did, so neither the nudge Leaf may
     send once the turn closes (`hooks.py`, `wake.wake_session`) nor a later turn's
-    close asks again, while each prompt lists the to-do. Its `fullyIdle`, and a record
-    that later says nothing runs, move nothing: the to-do reads running until the
+    close asks again, while each prompt lists the task. Its `fullyIdle`, and a record
+    that later says nothing runs, move nothing: the task reads running until the
     agent says otherwise. A turn that closes with no Stop to ask, as a cancel closes
-    one, starts no other for the check: the next prompt lists the to-do, and that
+    one, starts no other for the check: the next prompt lists the task, and that
     turn's Stop asks."""
     from datetime import datetime
 
@@ -1129,37 +1129,41 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
     ):
         monkeypatch.setattr(antigravity_model.AntigravityHarness, name, stub)
 
-    def standing(todo: str) -> str:
+    def standing(promise: str) -> str:
         [found] = [
-            item for item in activity_reading(page_dir)["todos"] if item["id"] == todo
+            item
+            for item in activity_reading(page_dir)["promises"]
+            if item["id"] == promise
         ]
         return found["state"]
 
     hooks_model.cmd_hook("antigravity", prompt)
-    todo = tasks_model.cmd_create(page_dir, "page", "Background check")["id"]
-    tasks_model.cmd_status(page_dir, todo, "running", "Two subagents checking the PR")
+    promise = tasks_model.cmd_create(page_dir, "page", "Background check")["id"]
+    tasks_model.cmd_status(
+        page_dir, promise, "running", "Two subagents checking the PR"
+    )
     hooks_model.cmd_hook("antigravity", stop)
-    assert f"your turn left 1 item marked running: {todo}" in capsys.readouterr().out
+    assert f"your turn left 1 item marked running: {promise}" in capsys.readouterr().out
     hooks_model.cmd_hook("antigravity", {**stop, "continuationActive": True})
     capsys.readouterr()
     wake_model.wake_interrupted(page_dir, {"live_turn": idle, "listening": False})
     assert nudges == []
-    assert standing(todo) == "running"
+    assert standing(promise) == "running"
 
     hooks_model.cmd_hook("antigravity", prompt)
     assert (
-        f"1 item you marked running reads On it until you answer or settle it: {todo}"
+        f"1 item you marked running reads On it until you answer or settle it: {promise}"
         in capsys.readouterr().out
     )
     hooks_model.cmd_hook("antigravity", stop)
     assert "your turn left" not in capsys.readouterr().out
 
-    # The user cancels a turn that restarted the to-do: nothing wakes for it, and the
+    # The user cancels a turn that restarted the task: nothing wakes for it, and the
     # next turn's Stop asks.
-    tasks_model.cmd_status(page_dir, todo, "later")
+    tasks_model.cmd_status(page_dir, promise, "later")
     hooks_model.cmd_hook("antigravity", prompt)
     capsys.readouterr()
-    tasks_model.cmd_status(page_dir, todo, "running", "Rechecking the PR")
+    tasks_model.cmd_status(page_dir, promise, "running", "Rechecking the PR")
     hooks_model.cmd_hook("antigravity", {**stop, "terminationReason": "USER_CANCELED"})
     capsys.readouterr()
     wake_model.wake_interrupted(page_dir, {"live_turn": idle, "listening": False})
@@ -1167,8 +1171,8 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
     hooks_model.cmd_hook("antigravity", prompt)
     capsys.readouterr()
     hooks_model.cmd_hook("antigravity", stop)
-    assert f"your turn left 1 item marked running: {todo}" in capsys.readouterr().out
-    assert standing(todo) == "running"
+    assert f"your turn left 1 item marked running: {promise}" in capsys.readouterr().out
+    assert standing(promise) == "running"
 
 
 def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(

@@ -20,13 +20,10 @@ import {
   documentStage,
 } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
-import { hasObligationSource, questionScope } from "./state/obligations/source.js";
-import { answeredInWords } from "./records/obligations/model.js";
-import { readObligations } from "./records/obligations/place.js";
-import {
-  createObligationView,
-  repaintAsPageChanges,
-} from "./records/obligations/view.js";
+import { isTask, questionScope } from "./state/questions/source.js";
+import { answeredInWords } from "./records/questions/model.js";
+import { readWork } from "./records/questions/place.js";
+import { createQuestionView, repaintAsPageChanges } from "./records/questions/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { CommandDispatch, MarginLayout, PageNavigation } from "./host/app-services.js";
@@ -104,6 +101,7 @@ import {
 } from "./annotations/visual-actions.js";
 import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
 import { createDesignMode } from "./annotations/design.js";
+import { revealOnShrink } from "./readings/off-flow.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
 import {
@@ -177,7 +175,7 @@ function createApplication({
   let threadDestinations: ReturnType<typeof createThreadDestinations>;
   let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
   let engagement: ReturnType<typeof createEngagement>;
-  let items: ReturnType<typeof createObligationView>;
+  let items: ReturnType<typeof createQuestionView>;
   let onListWalk: ReturnType<typeof createOnListWalk>;
   let floatingPanel: ReturnType<typeof createFloatingPanel>;
   let responseSurface: ReturnType<typeof createResponseSurface>;
@@ -334,7 +332,7 @@ function createApplication({
   });
   standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
   declareContainerScope((get, container) => {
-    const held = readObligations(get, container).all;
+    const held = readWork(get, container).all;
     return held.length === 1 ? questionScope(held[0]!.id) : null;
   });
 
@@ -375,8 +373,8 @@ function createApplication({
         (snapshot, intent) => overlay?.restoreCurrentLocation(snapshot, intent),
       ),
     ],
-    captureObligationCurrentLocation: () => items.captureCurrentLocation(),
-    restoreObligationCurrentLocation: (currentLocation) =>
+    captureQuestionCurrentLocation: () => items.captureCurrentLocation(),
+    restoreQuestionCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),
     versionsShown: (get) => floatingPanel.doors.versions.shows(get),
   });
@@ -511,9 +509,9 @@ function createApplication({
     reaction: reactionView,
     read,
     openThread: openPageThread,
-    // Where a promise's word in a message's head leads: its to-do's row in On <agent>.
-    showTodo: (todo: Parameters<typeof floatingPanel.showTodo>[0]) =>
-      floatingPanel.showTodo(todo),
+    // Where a promise's word in a message's head leads: its task's row in On <agent>.
+    showTask: (task: Parameters<typeof floatingPanel.showTask>[0]) =>
+      floatingPanel.showTask(task),
   };
   const surfaceView = {
     ...inlineView,
@@ -525,7 +523,7 @@ function createApplication({
   // carries through the owners that do it.
   const actOn = createItemActs({
     openThread: openPageThread,
-    goToObligation: (record) => onListWalk.goToObligation(record),
+    goToQuestion: (record) => onListWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
   // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
@@ -772,21 +770,20 @@ function createApplication({
   const composeThread = (caller: WidgetIdentity, datum?: string) =>
     composeThreadAt(caller, datum, threadSurfaceCommands);
 
-  // Goes to an obligation by its id, which is also its row's on an On list: an
-  // update's or a to-do's at its row's arrival, a question asked in words at its
-  // message, and any other where the walk would, from the widget that asks (`caller`).
-  const openObligation = (id: string, caller: WidgetIdentity) => {
-    const item = readObligations(readAtom).byId.get(id);
+  // Goes to a question or task by its id, which is also its row's on an On list: a
+  // task at its row's arrival, a question asked in words at its message, and any other
+  // where the walk would, from the widget that asks (`caller`).
+  const openWork = (id: string, caller: WidgetIdentity) => {
+    const item = readWork(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
-    if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
-      return onListActions.open(id);
+    if (isTask(item)) return onListActions.open(id);
     if (item.thread !== null && answeredInWords(item)) {
       showHeld(item.thread);
       return threadDestinations.openPageThread(item.message, {
         part: "message",
       });
     }
-    return onListWalk.goToObligation(item, drawnWidget(caller));
+    return onListWalk.goToQuestion(item, drawnWidget(caller));
   };
 
   if (offlineInteractive) applicationState.setHostAvailable(false);
@@ -800,7 +797,7 @@ function createApplication({
     // The control the user sees for `control`: the margin's copy of one it presents.
     const presentedControl = (control: Element) =>
       overlay?.presentedControl(control) ?? control;
-    items = createObligationView({
+    items = createQuestionView({
       focusForNavigation,
       arrive: anchorTravel.arrive,
       openPageThread,
@@ -973,6 +970,7 @@ function createApplication({
   });
   const layer = Layer.mergeAll(
     trafficWatchLayer,
+    revealOnShrink,
     dataProjectionLayer,
     repaintAsPageChanges,
     Layer.mergeAll(
@@ -1020,8 +1018,8 @@ function createApplication({
     designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
-      openObligation,
-      nextObligation: (within, caller) => {
+      openWork,
+      nextOnMe: (within, caller) => {
         const drawing = drawingOf(caller.scope);
         const region = drawing && elementNamed(readAtom, within, drawing);
         return region

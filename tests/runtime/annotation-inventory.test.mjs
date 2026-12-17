@@ -21,11 +21,11 @@ import {
   saveDraft,
 } from "/runtime/records/drafts.js";
 import { registry } from "/runtime/state/registry.js";
-import { obligationContexts } from "/runtime/state/obligations/source.js";
+import { questionContexts } from "/runtime/state/questions/source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
-const obligation = (id) => ({
+const question = (id) => ({
   id,
   thread: null,
   message: null,
@@ -33,10 +33,10 @@ const obligation = (id) => ({
   prompt: { target: "asked" },
 });
 
-// What a collection draws on in place of the page's own reading: `user` the obligations
-// the user owes.
+// What a collection draws on in place of the page's own reading: `user` the questions
+// on the user.
 const readingWith = (user = []) => ({
-  obligations: { all: user, user, contexts: obligationContexts(user) },
+  work: { all: user, user, contexts: questionContexts(user) },
 });
 
 // An inventory over the page's reading, with the fields a collection is handed in place
@@ -63,7 +63,7 @@ const entryFor = (entries, id) => entries.find((entry) => entry.targetId === id)
 test("an entry stays one object until what it is made from changes", () => {
   document.body.innerHTML =
     '<main><p id="asked">A question</p><p id="other">Other</p></main>';
-  const asks = [obligation("first")];
+  const asks = [question("first")];
   const inventory = inventoryOf();
   const registration = registerContribution({
     key: "probe",
@@ -93,7 +93,7 @@ test("an entry stays one object until what it is made from changes", () => {
     assert.notEqual(entryFor(named, "asked"), entryFor(published, "asked"));
     assert.equal(entryFor(named, "other"), entryFor(published, "other"));
 
-    asks.push(obligation("second"));
+    asks.push(question("second"));
     const grown = inventory.collect(readingWith(asks));
     assert.notEqual(entryFor(grown, "asked"), entryFor(named, "asked"));
     assert.equal(entryFor(grown, "asked").items.length, 2);
@@ -117,7 +117,7 @@ test("words written into a target rename its entry", async () => {
   await heard();
   const inventory = inventoryOf({ still: true });
   try {
-    const [entry] = inventory.collect(readingWith([obligation("first")]));
+    const [entry] = inventory.collect(readingWith([question("first")]));
     assert.match(entry.title, /A question$/);
     /** @type {Text} */ (document.getElementById("asked").firstChild).data =
       "Another question";
@@ -142,7 +142,7 @@ test("words a script writes under a target's name leave its entry alone", async 
   await heard();
   const inventory = inventoryOf({ still: true });
   try {
-    inventory.collect(readingWith([obligation("first")]));
+    inventory.collect(readingWith([question("first")]));
     const collected = readAtom(inventory.atom);
     assert.match(collected.entries[0].title, /A question$/);
     /** @type {Text} */ (document.getElementById("count").firstChild).data = "2 events";
@@ -169,7 +169,7 @@ test("words a script gives a target its holder names rename its entry", async ()
   await heard();
   const inventory = inventoryOf({ still: true });
   try {
-    const [entry] = inventory.collect(readingWith([obligation("first")]));
+    const [entry] = inventory.collect(readingWith([question("first")]));
     assert.match(entry.title, /A question$/);
     document.getElementById("asked").append("Result is 42");
     await heard();
@@ -196,7 +196,7 @@ test("a press on a package's reading runs its own target's reading", () => {
   const inventory = inventoryOf();
   const act = createItemActs({
     openThread() {},
-    goToObligation: () => Promise.resolve(false),
+    goToQuestion: () => Promise.resolve(false),
     resumeDraft: () => Promise.resolve(),
   });
   try {

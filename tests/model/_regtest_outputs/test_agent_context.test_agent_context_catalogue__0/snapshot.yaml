@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 3250
-      handling_bytes: 1748
+      total_bytes: 3248
+      handling_bytes: 1746
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 3998
-      handling_bytes: 1867
+      total_bytes: 3996
+      handling_bytes: 1865
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -17,21 +17,21 @@ budget_summary:
       handling_bytes: 489
       threads_bytes: 456
       events_bytes: 287
-    action_page_obligation:
+    action_page_question:
       total_bytes: 1536
       handling_bytes: 357
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11460
+  delivery_clauses_distinct_total_chars: 11465
   typical_event_clause_chars:
-    comment_untitled: 1699
-    reply_titled: 1807
-    reaction_on_reply: 2410
-    action_page_obligation: 846
-    action_in_thread: 1858
+    comment_untitled: 1697
+    reply_titled: 1805
+    reaction_on_reply: 2408
+    action_page_question: 864
+    action_in_thread: 1856
     resolve: 476
-    edit_rewrite: 2104
+    edit_rewrite: 2102
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -60,7 +60,7 @@ budget_summary:
     attention_opening: 21
     answer_instruction: 109
     owed_update: 88
-    due_todo: 325
+    due_promise: 324
     running_list: 126
     running_check: 378
     unpicked_claude: 96
@@ -73,13 +73,13 @@ budget_summary:
   wakes_chars:
     wake_input: 93
     wake_owed_update: 177
-    wake_due_todo: 325
+    wake_due_promise: 324
     wake_running_check: 378
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
     summary_fork: 2484
-    turn_end_check_static_without_page_text: 7412
+    turn_end_check_static_without_page_text: 7405
 
 delivery_clauses_index:
   c01:
@@ -136,7 +136,7 @@ delivery_clauses_index:
       - {"required": ["thread"], "properties": {"thread": {"required": ["summary_hint"]}}}
     opening: This thread's entry in the batch's `threads` has a
   c10:
-    chars: 730
+    chars: 724
     applies_to: [handling.reply]
     when:
       - {"required": ["settled"]}
@@ -237,12 +237,12 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 1301
+    chars: 1299
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
   c29:
-    chars: 463
+    chars: 461
     applies_to: [answering.reply]
     when:
       - {"required": ["discussed"]}
@@ -259,16 +259,16 @@ delivery_clauses_index:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
   c32:
-    chars: 549
-    applies_to: [answering.reply, answering.task]
+    chars: 546
+    applies_to: [answering.reply, answering.status]
     when:
       - {"required": ["on_hold"]}
-    opening: Your to-dos in the batch's `on_hold` are on hold for
+    opening: Your tasks in the batch's `on_hold` are on hold for what
   c33:
-    chars: 573
-    applies_to: [answering.task]
+    chars: 591
+    applies_to: [answering.status]
     when: [always]
-    opening: It answers the page's obligation, which waits on you
+    opening: It answers a question on the page and opens a task on
 
 delivery_framing:
   inline_opening: >-
@@ -396,8 +396,8 @@ remedies:
     reads a thread's history.
   owed_update: >-
     <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
-  due_todo: >-
-    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
+  due_promise: >-
+    <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
     "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
@@ -443,8 +443,8 @@ wakes:
     <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
     and Leaf sees no work of yours going on for it. The user wrote “Add the camera
     first.”
-  wake_due_todo: >-
-    <page>: Leaf sees no work of yours going on for 1 waiting to-do: t1 (Rebuild
+  wake_due_promise: >-
+    <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
     "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
@@ -533,7 +533,7 @@ fork_prompts:
 
     2. Check that what the finding calls out of date still is, against the page
     as it reads now. Where it isn''t, or the fix needs a choice only the agent or
-    the user can make, or a change to Leaf''s records, such as a thread or a to-do,
+    the user can make, or a change to Leaf''s records, such as a thread or a task,
     change nothing.
 
     3. Otherwise rewrite only what the finding names, with Edit, in the page''s
@@ -546,10 +546,10 @@ fork_prompts:
     turn_end_check_md: 5644
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
-      'conversation-loop.md: For an action you take once the user agrees': 667
+      'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 8618
-    total_static_chars: 7412
+    writer_system: 8609
+    total_static_chars: 7405
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

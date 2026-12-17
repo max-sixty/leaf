@@ -5,7 +5,7 @@
 
    - Each turn is one `ThreadMessage` component, which shows whether its version is unread,
      reports its exposure to read tracking (read.js), handles its own rewrite editor
-     (message-edit.js), reaction presses and to-do links, and wears the arrival tint once
+     (message-edit.js), reaction presses and task links, and wears the arrival tint once
      on first mount when arriving in an already-drawn thread or when the user just sent
      it (`pending`). Opening or re-requesting a rewrite sets an `entering` target in the
      component's Model (`RewriteEditorMount` enters and focuses the editor on commit and
@@ -501,7 +501,7 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   // send of them, Escape keeping it, Discard, or ↑ to the message before
   // (message-edit.js).
   Rewrote: { act: RewriteAct, value: Schema.String },
-  ClickedTodo: { todo: Schema.String },
+  ClickedTask: { task: Schema.String },
   ClickedReaction: { emoji: Schema.String },
   // The kit asking to open or close the reply's reactions, or their trigger leaving
   // view.
@@ -596,17 +596,17 @@ export const CloseAndLandRewrite = Command.make(
     }),
 );
 
-const ShowTodo = Command.make(
-  "ThreadMessage.ShowTodo",
+const ShowTask = Command.make(
+  "ThreadMessage.ShowTask",
   {
     args: {
-      todo: Schema.String,
-      showTodo: callbackRef<MessageCommands["showTodo"]>(),
+      task: Schema.String,
+      showTask: callbackRef<MessageCommands["showTask"]>(),
     },
   },
-  ({ todo, showTodo }) =>
+  ({ task, showTask }) =>
     Effect.sync(() => {
-      void showTodo(todo);
+      void showTask(task);
       return Component.noop;
     }),
 );
@@ -873,8 +873,8 @@ const Rewriting = Command.make(
 
 function leavesView(h: MessageH, { leaves, opens }: MessageReading) {
   if (!leaves) return null;
-  const { word, todo } = leaves;
-  if (!todo)
+  const { word, task } = leaves;
+  if (!task)
     return h.span.key("leaves").class("lf-msg-leaves").children(voicedNodes(h, word));
   return actionPress(
     h,
@@ -887,7 +887,7 @@ function leavesView(h: MessageH, { leaves, opens }: MessageReading) {
         .attr("data-lf-hint", "")
         .attr("data-lf-link", "")
         .attr("aria-label", `${word.text}, ${opens}`)
-        .on("click", ThreadMessageMessage.ClickedTodo({ todo }))
+        .on("click", ThreadMessageMessage.ClickedTask({ task }))
         .children(voicedNodes(h, word)),
   );
 }
@@ -1290,8 +1290,8 @@ const ThreadMessageNoDeps = Html.component({
         }),
       );
     },
-    ClickedTodo: ($, { todo }) =>
-      $.run(ShowTodo.make({ todo, showTodo: $.props.commands.showTodo })),
+    ClickedTask: ($, { task }) =>
+      $.run(ShowTask.make({ task, showTask: $.props.commands.showTask })),
     PressedMissingLink: ($, { href }) => $.run(RefuseLink.make({ href })),
     // A press closes the list it stood in.
     ClickedReaction: ($, { emoji }) => {

@@ -121,7 +121,7 @@ have had the key, so a popup open on that control closes first.
 - An anchored comment box returns to its element, a reply box to its thread, a find box to its panel,
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
-- A selected destination, such as a thread, an obligation or a heading, steps back to the
+- A selected destination, such as a thread, a question or a heading, steps back to the
   document through `letGo` (`dom/focus-layers.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on
   from there. Page Map returns focus to whatever opened it.

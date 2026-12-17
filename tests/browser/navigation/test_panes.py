@@ -1692,10 +1692,10 @@ def test_reading_keys_page_the_bounded_log_the_user_stands_in(browser, serve):
     assert after == pytest.approx(before, abs=1), f"the page moved {after - before}px"
 
 
-def test_the_obligation_walk_lands_an_obligation_in_a_bounded_log_at_the_log_top(
+def test_the_question_walk_lands_a_question_in_a_bounded_log_at_the_log_top(
     browser, serve
 ):
-    """An obligation inside a block that bounds its height arrives at the top of that block,
+    """A question inside a block that bounds its height arrives at the top of that block,
     which is the box scrolling it. A walk that measured its run-up against the window
     would move the page to put it at the window's top, sliding a log the user could
     already see."""
@@ -1734,7 +1734,7 @@ def test_the_obligation_walk_lands_an_obligation_in_a_bounded_log_at_the_log_top
     scroll_settled(page)
     after = page.evaluate("() => document.scrollingElement.scrollTop")
     assert after == pytest.approx(before, abs=1), f"the page moved {after - before}px"
-    # Leave the obligation's focus ring inside the bounded log's visible edge.
+    # Leave the question's focus ring inside the bounded log's visible edge.
     landed = page.evaluate(
         """() => { const q = document.getElementById('q');
           return q.getBoundingClientRect().top

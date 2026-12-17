@@ -1043,7 +1043,7 @@ export function textNodesUnder(
 
 // getElementById searches the document tree alone, which is the same boundary again and
 // the one every question the runtime asks by id runs into: which element an anchor names,
-// what an action rests on, which unit a fold paints, which obligation a key steps to. A widget
+// what an action rests on, which unit a fold paints, which question a key steps to. A widget
 // that stages its authored children into a shadow tree takes their ids in there with it,
 // and each of those answers would come back null and quietly do nothing — the anchor
 // captured, the mark never painted, no error anywhere. The document first, because that
@@ -1056,7 +1056,7 @@ export function textNodesUnder(
 // only where another element with the id stands before the answer, as a message's copy
 // of a page id can. Past the document, each stage is asked for the id and kept only
 // where it is a root declared in `root`'s tree (`declaredIn`), so an id no tree holds,
-// as an obligation's widget in a thread no one has opened, costs the stages rather than
+// as a question's widget in a thread no one has opened, costs the stages rather than
 // a walk of the page on each paint that places it.
 export const elementById = (
   id                           ,

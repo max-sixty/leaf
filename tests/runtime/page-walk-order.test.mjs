@@ -179,7 +179,7 @@ test("entering a region reaches its first or last stop before leaving it", () =>
   const origin = { place: widget, kind: "enter" };
   assert.equal(stepFrom(items, origin, 1, at), innerA);
   assert.equal(stepFrom(items, origin, -1, at), innerB);
-  // A visible obligation is a point to arrive at, even when it contains another obligation.
+  // A visible question is a point to arrive at, even when it contains another question.
   assert.equal(
     stepFrom(
       [first, widget, innerA, innerB, last],

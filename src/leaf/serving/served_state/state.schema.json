@@ -307,7 +307,7 @@
       "unevaluatedProperties": false
     },
     "EventReference": {
-      "description": "The admitted event an answer or ending came from (`obligations.event_reference`).",
+      "description": "The admitted event an answer or ending came from (`standing.event_reference`).",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -360,7 +360,7 @@
       "additionalProperties": false
     },
     "Subject": {
-      "description": "What a workflow or to-do stands on.",
+      "description": "What a workflow or task stands on.",
       "anyOf": [
         {
           "type": "object",
@@ -388,7 +388,7 @@
       "enum": ["waiting", "running", "stalled"]
     },
     "RecordState": {
-      "description": "Where an obligation or plan step stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
+      "description": "Where a question, task or plan step stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
       "enum": ["waiting", "running", "stalled", "later", "on_hold", "ended"]
     },
     "WorkReason": {
@@ -449,8 +449,8 @@
         },
         "ts": { "type": ["string", "null"] },
         "next_transition_at": { "type": ["string", "null"] },
-        "obligations": {
-          "description": "The ids of the update records whose next actor is the agent: the answers it owes (`activity.canonical_activity`).",
+        "answers": {
+          "description": "The ids of the tasks updates opened whose next actor is the agent: the answers it owes (`activity.canonical_activity`).",
           "type": "array",
           "items": { "type": "string" }
         }
@@ -467,7 +467,7 @@
         "counts",
         "ts",
         "next_transition_at",
-        "obligations"
+        "answers"
       ],
       "additionalProperties": false
     },
@@ -509,8 +509,8 @@
         "revision": { "type": ["integer", "null"] },
         "subject": { "$ref": "#/$defs/Subject" },
         "coordinate": { "type": "array", "items": { "type": "string" } },
-        "obligation": {
-          "description": "The id of the obligation record this update serves (`workflows.handed_over`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+        "task": {
+          "description": "The id of the task this update serves (`workflows.handed_over`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
           "type": ["string", "null"]
         },
         "state": { "$ref": "#/$defs/WorkflowState" },
@@ -579,7 +579,7 @@
         "revision",
         "subject",
         "coordinate",
-        "obligation",
+        "task",
         "state",
         "reason",
         "taken_in",
@@ -628,7 +628,7 @@
       ]
     },
     "Start": {
-      "description": "A start in force on an item (`todos.running`): the line the agent said of it, when, by whom, and the turn it holds the item for.",
+      "description": "A start in force on an item (`tasks.running`): the line the agent said of it, when, by whom, and the turn it holds the item for.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -644,7 +644,7 @@
       "additionalProperties": false
     },
     "PlanStep": {
-      "description": "One step of the plan (`plans.plan_reading`): a heading, which names no `item` and reads its standing from the records its steps name, or a step naming an obligation, a to-do among them, whose title and standing it shows, with the words a finished to-do's end gave as `detail`; `done` of `total` counts its steps that ended done, dropped ones left out.",
+      "description": "One step of the plan (`plans.plan_reading`): a heading, which names no `item` and reads its standing from the records its steps name, or a step naming a question or task, whose title and standing it shows, with the words a finished task's end gave as `detail`; `done` of `total` counts its steps that ended done, dropped ones left out.",
       "type": "object",
       "properties": {
         "title": { "type": ["string", "null"] },
@@ -653,7 +653,7 @@
         "reason": { "$ref": "#/$defs/WorkReason" },
         "outcome": { "$ref": "#/$defs/Outcome" },
         "item": {
-          "description": "The obligation the step names, by its id and its side: a `question` the user answers or a `task` the agent owes. Null on a heading.",
+          "description": "The question or task the step names, by its id and its side: a `question` the user answers or a `task` the agent owes. Null on a heading.",
           "anyOf": [
             {
               "type": "object",
@@ -672,7 +672,7 @@
         },
         "detail": { "type": ["string", "null"] },
         "waiting_on": {
-          "description": "On a to-do's step, or a heading whose leading step is on hold: what the work waits on, as its record says (`todos`), or null.",
+          "description": "On a promise's step, or a heading whose leading step is on hold: what the work waits on, as its record says (`tasks`), or null.",
           "type": ["string", "null"]
         },
         "steps": { "type": "array", "items": { "$ref": "#/$defs/PlanStep" } },
@@ -845,7 +845,7 @@
           "additionalProperties": { "$ref": "#/$defs/View" }
         },
         "plan": {
-          "description": "The agent's outline of the work, its steps naming obligations by id (`plans.plan_reading`), or null.",
+          "description": "The agent's outline of the work, its steps naming questions and tasks by id (`plans.plan_reading`), or null.",
           "anyOf": [
             {
               "type": "object",
@@ -904,7 +904,7 @@
         },
         "document": { "$ref": "#/$defs/ViewDocument" },
         "thread": {
-          "description": "The threads as this revision reads them: its registry classifies their widgets' decisions, and so the obligations and attention those give.",
+          "description": "The threads as this revision reads them: its registry classifies their widgets' decisions, and so the questions and attention those give.",
           "type": "object",
           "properties": {
             "projection": { "$ref": "#/$defs/Projection" },
@@ -916,10 +916,15 @@
           "required": ["projection", "threads"],
           "additionalProperties": false
         },
-        "obligations": {
-          "description": "Every obligation record of this view, its document's then its threads', answered and withdrawn ones included. The one copy of each: a list row names an obligation by `id`.",
+        "questions": {
+          "description": "Every question of this view, its document's then its threads', answered and withdrawn ones included. The one copy of each: a list row or plan step names a question by `id`.",
           "type": "array",
-          "items": { "$ref": "#/$defs/Obligation" }
+          "items": { "$ref": "#/$defs/Question" }
+        },
+        "tasks": {
+          "description": "Every task on the page, the updates' and then the agent's own, ended ones included. The one copy of each: a list row or plan step names a task by `id`.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/Task" }
         },
         "undo": {
           "description": "The user's undoable events this document can withdraw, newest first (`served_state.document.browser_undo_candidates`), or in an answer with `since` those new or changed since; `newest` marks the user's newest undoable event, and `action` says what that one did when it is an action.",
@@ -954,7 +959,15 @@
           "additionalProperties": false
         }
       },
-      "required": ["basis", "document", "thread", "obligations", "undo", "on_lists"],
+      "required": [
+        "basis",
+        "document",
+        "thread",
+        "questions",
+        "tasks",
+        "undo",
+        "on_lists"
+      ],
       "additionalProperties": false
     },
     "Projection": {
@@ -1026,59 +1039,16 @@
       "required": ["entries", "actions", "desired"],
       "additionalProperties": false
     },
-    "ObligationAnswer": {
+    "Answer": {
       "type": "object",
       "properties": {
         "value": true,
-        "event": {
-          "anyOf": [{ "$ref": "#/$defs/EventReference" }, { "type": "null" }]
-        }
+        "event": { "anyOf": [{ "$ref": "#/$defs/EventReference" }, { "type": "null" }] }
       },
       "required": ["value", "event"],
       "additionalProperties": false
     },
-    "WidgetObligationSource": {
-      "type": "object",
-      "properties": {
-        "kind": { "const": "widget" },
-        "id": { "type": "string" },
-        "tag": { "type": "string" }
-      },
-      "required": ["kind", "id", "tag"],
-      "additionalProperties": false
-    },
-    "UpdateObligationSource": {
-      "description": "An update the user handed over: `id` is the input's event, `subject` the thread or widget it stands on.",
-      "type": "object",
-      "properties": {
-        "kind": { "const": "update" },
-        "id": { "type": "string" },
-        "subject": { "$ref": "#/$defs/Subject" }
-      },
-      "required": ["kind", "id", "subject"],
-      "additionalProperties": false
-    },
-    "MessageObligationSource": {
-      "type": "object",
-      "properties": {
-        "kind": { "const": "message" },
-        "id": { "type": "string" }
-      },
-      "required": ["kind", "id"],
-      "additionalProperties": false
-    },
-    "TodoObligationSource": {
-      "description": "A to-do the agent opened: `id` is its opening event, `subject` what it stands on.",
-      "type": "object",
-      "properties": {
-        "kind": { "const": "todo" },
-        "id": { "type": "string" },
-        "subject": { "$ref": "#/$defs/Subject" }
-      },
-      "required": ["kind", "id", "subject"],
-      "additionalProperties": false
-    },
-    "ObligationPrompt": {
+    "Prompt": {
       "type": "object",
       "properties": {
         "text": { "type": ["string", "null"] },
@@ -1090,89 +1060,73 @@
       "required": ["text", "target"],
       "additionalProperties": false
     },
-    "Obligation": {
-      "description": "One thing owed, the record every list, thread and plan step reads (`obligations.py`): what a message or widget waits on the user for, what a user update is owed (`workflows.handed_over`), or a to-do the agent opened (`todos.py`). It says where it stands in the fields every record does (`standing.py`). The source owns the canonical value; a question's id includes its kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide; an update's is its input event's id and a to-do's its opening event's, which are distinct events.",
+    "WidgetQuestionSource": {
+      "type": "object",
+      "properties": {
+        "kind": { "const": "widget" },
+        "id": { "type": "string" },
+        "tag": { "type": "string" }
+      },
+      "required": ["kind", "id", "tag"],
+      "additionalProperties": false,
+      "description": "A widget asks the question, as its `awaits` declares: `id` is the widget's, `tag` its element's."
+    },
+    "MessageQuestionSource": {
+      "type": "object",
+      "properties": { "kind": { "const": "message" }, "id": { "type": "string" } },
+      "required": ["kind", "id"],
+      "additionalProperties": false,
+      "description": "An agent's message asks the question in words: `id` is the message that first asked it."
+    },
+    "UpdateTaskSource": {
+      "description": "An update the user handed over opened the task: `id` is the input's event, `subject` the thread or widget it stands on. A press on a page widget stands on no thread and is answered by `leaf task status … done`; any other is answered by a reply.",
+      "type": "object",
+      "properties": {
+        "kind": { "const": "update" },
+        "id": { "type": "string" },
+        "subject": { "$ref": "#/$defs/Subject" }
+      },
+      "required": ["kind", "id", "subject"],
+      "additionalProperties": false
+    },
+    "PromiseTaskSource": {
+      "description": "The agent's own promise opened the task, by a `task` event or a reply carrying `task`: `id` is that event, `subject` what it stands on.",
+      "type": "object",
+      "properties": {
+        "kind": { "const": "promise" },
+        "id": { "type": "string" },
+        "subject": { "$ref": "#/$defs/Subject" }
+      },
+      "required": ["kind", "id", "subject"],
+      "additionalProperties": false
+    },
+    "Question": {
+      "description": "A question on the user, which a widget or an agent's message asks (`questions.py`). It says where it stands in the fields every record does (`standing.py`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
         "source": {
           "anyOf": [
-            { "$ref": "#/$defs/WidgetObligationSource" },
-            { "$ref": "#/$defs/UpdateObligationSource" },
-            { "$ref": "#/$defs/MessageObligationSource" },
-            { "$ref": "#/$defs/TodoObligationSource" }
+            { "$ref": "#/$defs/WidgetQuestionSource" },
+            { "$ref": "#/$defs/MessageQuestionSource" }
           ]
         },
         "thread": { "type": ["string", "null"] },
         "message": { "type": ["string", "null"] },
-        "prompt": { "$ref": "#/$defs/ObligationPrompt" },
-        "answer": {
-          "anyOf": [{ "$ref": "#/$defs/ObligationAnswer" }, { "type": "null" }]
-        },
+        "prompt": { "$ref": "#/$defs/Prompt" },
+        "answer": { "anyOf": [{ "$ref": "#/$defs/Answer" }, { "type": "null" }] },
         "end": {
-          "description": "On a to-do: how the agent ended it, by `leaf task status ... done|failed|dropped`; where the result is, or why there is none.",
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "detail": { "type": ["string", "null"] },
-                "event": {
-                  "description": "The ending's reference, which names no kind.",
-                  "type": "object",
-                  "properties": {
-                    "id": { "type": "string" },
-                    "seq": { "type": "integer" },
-                    "ts": { "type": "string" },
-                    "author": { "type": "string" }
-                  },
-                  "required": ["id", "seq", "ts", "author"],
-                  "additionalProperties": false
-                }
-              },
-              "required": ["detail", "event"],
-              "additionalProperties": false
-            },
-            { "type": "null" }
-          ]
+          "description": "A question has no end of the agent's: its answer or its thread's closing ends it.",
+          "type": "null"
         },
         "next_actor": { "enum": ["user", "agent", null] },
         "state": { "$ref": "#/$defs/RecordState" },
         "reason": { "$ref": "#/$defs/WorkReason" },
         "outcome": { "$ref": "#/$defs/Outcome" },
         "answered": {
-          "description": "Whether the answer its source takes stands on it (`standing.answered`): the user's own answer to a question, or the reply to an update, and not an end the agent recorded.",
+          "description": "Whether the user's own answer stands on it (`standing.answered`).",
           "type": "boolean"
-        },
-        "taken_in": {
-          "description": "On an update: whether a turn of the agent's has taken it in.",
-          "type": "boolean"
-        },
-        "workflow": {
-          "description": "On an update: the id of the workflow it stands by, the strongest serving it, or null once nothing does.",
-          "type": ["string", "null"]
-        },
-        "following": {
-          "description": "The page directory and task id of the to-do this one waits for.",
-          "$ref": "leaf:event/task_status#/properties/following"
-        },
-        "waiting_on": {
-          "description": "On a to-do: what its work waits on, in the agent's words, while `on_hold` (`todos`), or null.",
-          "type": ["string", "null"]
-        },
-        "gates": {
-          "description": "On a to-do: the widget obligation ids this to-do explicitly gates off On Me while open (`todos`).",
-          "type": "array",
-          "items": { "type": "string" }
-        },
-        "start": {
-          "description": "On a to-do: the start in force on it, whose text is the line the agent last said of it, or null.",
-          "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
-        },
-        "seq": { "type": "integer" },
-        "ts": { "type": "string" },
-        "agent": { "type": ["string", "null"] },
-        "session": { "type": ["string", "null"] },
-        "revision": { "type": ["integer", "null"] }
+        }
       },
       "required": [
         "id",
@@ -1206,11 +1160,11 @@
             }
           ],
           "properties": {
-            "source": { "$ref": "#/$defs/WidgetObligationSource" },
+            "source": { "$ref": "#/$defs/WidgetQuestionSource" },
             "answer": {
               "anyOf": [
                 {
-                  "$ref": "#/$defs/ObligationAnswer",
+                  "$ref": "#/$defs/Answer",
                   "properties": { "value": true },
                   "required": ["value"]
                 },
@@ -1221,29 +1175,13 @@
         },
         {
           "properties": {
-            "source": { "$ref": "#/$defs/UpdateObligationSource" },
-            "answer": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/ObligationAnswer",
-                  "properties": { "value": { "type": "null" } },
-                  "required": ["value"]
-                },
-                { "type": "null" }
-              ]
-            }
-          },
-          "required": ["taken_in", "workflow"]
-        },
-        {
-          "properties": {
-            "source": { "$ref": "#/$defs/MessageObligationSource" },
+            "source": { "$ref": "#/$defs/MessageQuestionSource" },
             "thread": { "type": "string" },
             "message": { "type": "string" },
             "answer": {
               "anyOf": [
                 {
-                  "$ref": "#/$defs/ObligationAnswer",
+                  "$ref": "#/$defs/Answer",
                   "properties": {
                     "value": {
                       "type": "object",
@@ -1260,10 +1198,124 @@
               ]
             }
           }
+        }
+      ]
+    },
+    "Task": {
+      "description": "A task on the agent, which an update the user handed over or the agent's own promise opened (`tasks.py`); `source` says which. It says where it stands in the fields every record does (`standing.py`). Its id is the event that opened it: the update's, or the promise's.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "source": {
+          "anyOf": [
+            { "$ref": "#/$defs/UpdateTaskSource" },
+            { "$ref": "#/$defs/PromiseTaskSource" }
+          ]
+        },
+        "thread": { "type": ["string", "null"] },
+        "message": { "type": ["string", "null"] },
+        "prompt": { "$ref": "#/$defs/Prompt" },
+        "answer": { "anyOf": [{ "$ref": "#/$defs/Answer" }, { "type": "null" }] },
+        "end": {
+          "description": "On a promise: how the agent ended it, by `leaf task status ... done|failed|dropped`; where the result is, or why there is none.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "detail": { "type": ["string", "null"] },
+                "event": {
+                  "description": "The ending's reference, which names no kind.",
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "seq": { "type": "integer" },
+                    "ts": { "type": "string" },
+                    "author": { "type": "string" }
+                  },
+                  "required": ["id", "seq", "ts", "author"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["detail", "event"],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
+        "next_actor": { "enum": ["user", "agent", null] },
+        "state": { "$ref": "#/$defs/RecordState" },
+        "reason": { "$ref": "#/$defs/WorkReason" },
+        "outcome": { "$ref": "#/$defs/Outcome" },
+        "answered": {
+          "description": "Whether the answer to its update stands on it (`standing.answered`), and not an end the agent recorded.",
+          "type": "boolean"
+        },
+        "taken_in": {
+          "description": "On an update's task: whether a turn of the agent's has taken it in.",
+          "type": "boolean"
+        },
+        "workflow": {
+          "description": "On an update's task: the id of the workflow it stands by, the strongest serving it, or null once nothing does.",
+          "type": ["string", "null"]
+        },
+        "following": {
+          "description": "The page directory and task id of the task this one waits for.",
+          "$ref": "leaf:event/task_status#/properties/following"
+        },
+        "waiting_on": {
+          "description": "On a promise: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
+          "type": ["string", "null"]
+        },
+        "gates": {
+          "description": "On a promise: the widget question ids it explicitly gates off On Me while open (`tasks`).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "start": {
+          "description": "On a promise: the start in force on it, whose text is the line the agent last said of it, or null.",
+          "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
+        },
+        "seq": { "type": "integer" },
+        "ts": { "type": "string" },
+        "agent": { "type": ["string", "null"] },
+        "session": { "type": ["string", "null"] },
+        "revision": { "type": ["integer", "null"] }
+      },
+      "required": [
+        "id",
+        "source",
+        "thread",
+        "message",
+        "prompt",
+        "answer",
+        "end",
+        "next_actor",
+        "state",
+        "reason",
+        "outcome",
+        "answered"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "source": { "$ref": "#/$defs/UpdateTaskSource" },
+            "answer": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Answer",
+                  "properties": { "value": { "type": "null" } },
+                  "required": ["value"]
+                },
+                { "type": "null" }
+              ]
+            }
+          },
+          "required": ["taken_in", "workflow"]
         },
         {
           "properties": {
-            "source": { "$ref": "#/$defs/TodoObligationSource" },
+            "source": { "$ref": "#/$defs/PromiseTaskSource" },
             "message": { "type": "null" },
             "answer": { "type": "null" }
           },
@@ -1281,35 +1333,15 @@
       ]
     },
     "OnListRow": {
-      "description": "One row of On Me, On <agent> or Done (`served_state.on_lists`); `owner` names its list. It names its obligation by `id`, whose record is the view's `obligations` entry.",
-      "$ref": "#/$defs/ObligationRow",
-      "unevaluatedProperties": false
-    },
-    "ObligationRow": {
-      "anyOf": [
-        {
-          "properties": {
-            "kind": { "enum": ["widget", "message"] },
-            "owner": { "const": "user" }
-          }
-        },
-        { "properties": { "kind": { "const": "update" } } },
-        {
-          "properties": {
-            "kind": { "const": "todo" },
-            "owner": { "const": "agent" }
-          }
-        }
-      ],
-      "description": "An obligation record's row in On Me, On <agent> or Done (`served_state.on_lists`). The record says where it stands, whether the agent has it in hand and how a done one ended.",
+      "description": "One row of On Me, On <agent> or Done (`served_state.on_lists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
       "type": "object",
       "properties": {
         "kind": {
-          "description": "The record's `source.kind`.",
-          "enum": ["widget", "update", "message", "todo"]
+          "description": "The record's side: `question` or `task`.",
+          "enum": ["question", "task"]
         },
         "id": {
-          "description": "The obligation, whose record is the view's `obligations` entry.",
+          "description": "The question or task, whose record is the view's `questions` or `tasks` entry.",
           "type": "string"
         },
         "owner": {
@@ -1322,12 +1354,22 @@
           "type": ["string", "null"]
         },
         "also": {
-          "description": "The other obligations the user answers at the same place, each a view's `obligations` entry: the further records a thread's reply answers, and on an obligation's row those of a thread about it.",
+          "description": "The other questions the user answers at the same place, each a view's `questions` entry: the further questions a thread's reply answers, and on a question's row those of a thread about it.",
           "type": "array",
           "items": { "type": "string" }
         }
       },
-      "required": ["kind", "id", "owner", "subject", "thread", "also"]
+      "required": ["kind", "id", "owner", "subject", "thread", "also"],
+      "anyOf": [
+        {
+          "properties": {
+            "kind": { "const": "question" },
+            "owner": { "const": "user" }
+          }
+        },
+        { "properties": { "kind": { "const": "task" } } }
+      ],
+      "additionalProperties": false
     },
     "Anchor": {
       "description": "Where a thread stands on the page, as a comment, reply or reanchor names it, or null.",
@@ -1468,7 +1510,7 @@
           "additionalProperties": { "type": "string" }
         },
         "leading": {
-          "description": "Whose turn the thread is and where it stands: the id of the open obligation record that speaks for it (`standing.leading`), in the view's `obligations`, or null for nobody's (`served_state.browser._apply_thread_leading`).",
+          "description": "Whose turn the thread is and where it stands: the id of the open question or task that speaks for it (`standing.leading`), in the view's `questions` or `tasks`, or null for nobody's (`served_state.browser._apply_thread_leading`).",
           "type": ["string", "null"]
         }
       },
@@ -1595,7 +1637,7 @@
             "ok": { "const": true },
             "event": { "$ref": "#/$defs/Event" },
             "needs_reply": {
-              "description": "Whether the event owes the agent an answer: its update stands among those the agent owes (`obligations.update_obligation`).",
+              "description": "Whether the event owes the agent an answer: its update's task stands among those the agent owes an answer (`tasks.update_task`).",
               "type": "boolean"
             },
             "state": { "anyOf": [{ "$ref": "#" }, { "$ref": "#/$defs/Tail" }] }

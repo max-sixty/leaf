@@ -27,7 +27,7 @@ or the end of its work ends it, as `served_state.thread.progress_ends` says. The
 answer itself needs read evidence. An edit to other content
 is a new version needing fresh evidence. Writing a summary marks nothing read; the
 user reading it does, through that `read` event. Unread is independent of turn-taking and of the
-user's outstanding work: reading never answers an obligation, and answering one does
+user's outstanding work: reading never answers a question, and answering one does
 mark it read.
 
 The page itself is agent content too, one revision at a time. A `seen` event names the

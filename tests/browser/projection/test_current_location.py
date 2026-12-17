@@ -1,5 +1,5 @@
-"""The current location (the ring, Escape, navigation, the obligation walk) and the presses,
-obligations, controls and drafts they keep across a revision."""
+"""The current location (the ring, Escape, navigation, the question walk) and the presses,
+questions, controls and drafts they keep across a revision."""
 
 import re
 
@@ -9,25 +9,25 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_KEYS_APPARATUS,
     LIVE_KEYS_APPARATUS_REWRITTEN,
-    LIVE_KEYS_OBLIGATION_REWRITTEN,
-    LIVE_KEYS_OBLIGATION_WITHDRAWN,
+    LIVE_KEYS_QUESTION_REWRITTEN,
+    LIVE_KEYS_QUESTION_WITHDRAWN,
     LIVE_KEYS_V1,
     LIVE_KEYS_V2,
     LIVE_KEYS_V3,
-    OBLIGATIONS_IN_ORDER,
-    OBLIGATIONS_PAGE,
+    QUESTIONS_IN_ORDER,
+    QUESTIONS_PAGE,
     RING,
     answered_comment,
     live_url,
-    serve_obligations,
+    serve_questions,
 )
 from render_cases_layout import token_colour
 from render_cases_navigation import address_code, go_to_address
 from render_harness import (
     active_digit_bindings,
     draft_control,
-    expect_obligations_answered,
     expect_panel_offers,
+    expect_questions_answered,
     leaf_page,
     open_page,
     panel_field,
@@ -64,7 +64,7 @@ def test_the_presses_a_user_is_mid_way_through_survive_the_page_following(
     names the visible targets, and the chips are read off whichever document is current,
     so the window holds through the revision and the hints land on the new page — minus
     the hint for a link the revision took away, which is the honest reading. The user's
-    current location is the document's: the obligation's actions remain live over a focused pick mark,
+    current location is the document's: the question's actions remain live over a focused pick mark,
     and a revision that leaves that widget's markup alone leaves the mark itself alone,
     so the digit still picks and the panel's field acknowledges it. One revision arrives
     as a draft and the next as a stamped version, since both bring the page to the user
@@ -108,19 +108,19 @@ def test_the_presses_a_user_is_mid_way_through_survive_the_page_following(
     round_trip(page)
 
 
-def test_a_revision_that_restates_an_obligation_preserves_the_users_location_in_it(
+def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     browser, serve
 ):
-    """The obligation a user is working survives the revision that rewrites it.
+    """The question a user is working survives the revision that rewrites it.
 
     A patch keeps every node the revision did not rewrite, so an untouched control is
     still holding the focus the user put on it. The question they are answering is the
     one thing a revision is most likely to rewrite, and rewriting it replaces every node
     inside — which would drop the user onto `body` in the same breath as "Updated
-    to …". An obligation is named by a declared id rather than by a control's shape, so the
-    current location is a lookup: the user is put back on the obligation, or on the control that
+    to …". A question is named by a declared id rather than by a control's shape, so the
+    current location is a lookup: the user is put back on the question, or on the control that
     answers it, according to which of the two they held. A revision that withdraws the
-    obligation has nowhere to put them back, which the tests below cover along with the user
+    question has nowhere to put them back, which the tests below cover along with the user
     who was holding one of its controls.
     """
     version_url = serve(LIVE_KEYS_V1)
@@ -129,14 +129,14 @@ def test_a_revision_that_restates_an_obligation_preserves_the_users_location_in_
 
     page.keyboard.press("m")
     expect(decision).to_be_focused()
-    (serve.page_dir / "index.html").write_text(LIVE_KEYS_OBLIGATION_REWRITTEN)
+    (serve.page_dir / "index.html").write_text(LIVE_KEYS_QUESTION_REWRITTEN)
     told(page)
     expect(page).to_have_title("(1) Live keys rewritten")
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile("^Updated to Draft after v1")
     )
     expect(decision).to_be_focused()
-    # The current location, not a bare tab stop: the obligation's own action routes are live over the user
+    # The current location, not a bare tab stop: the question's own action routes are live over the user
     # again, and the third option the revision brought is among them. The group stood
     # through the revision, so its digits name what they named before it, and the new
     # option takes the next digit after them, as an option the user adds does
@@ -146,8 +146,8 @@ def test_a_revision_that_restates_an_obligation_preserves_the_users_location_in_
     expect(page.locator("#lk-three")).to_have_attribute("selected", "")
 
 
-def test_a_restated_obligation_keeps_a_user_on_the_control_they_held(browser, serve):
-    """A user holding one of an obligation's controls is never put on a guessed one.
+def test_a_restated_question_keeps_a_user_on_the_control_they_held(browser, serve):
+    """A user holding one of a question's controls is never put on a guessed one.
 
     A revision that restates the question around the control keeps that control, so the
     user is still on it and their next press means what it meant. Where the revision
@@ -159,7 +159,7 @@ def test_a_restated_obligation_keeps_a_user_on_the_control_they_held(browser, se
     mark.focus()
     expect(mark).to_be_focused()
 
-    (serve.page_dir / "index.html").write_text(LIVE_KEYS_OBLIGATION_REWRITTEN)
+    (serve.page_dir / "index.html").write_text(LIVE_KEYS_QUESTION_REWRITTEN)
     told(page)
     expect(page).to_have_title("(1) Live keys rewritten")
     expect(mark).to_be_focused()
@@ -168,7 +168,7 @@ def test_a_restated_obligation_keeps_a_user_on_the_control_they_held(browser, se
     expect(page.locator("#lk-two")).to_have_attribute("selected", "")
 
 
-def test_a_withdrawn_obligation_leaves_the_user_on_the_page(browser, serve):
+def test_a_withdrawn_question_leaves_the_user_on_the_page(browser, serve):
     """A revision that takes the question away has nowhere to put the user back."""
     version_url = serve(LIVE_KEYS_V1)
     page = open_page(browser, live_url(version_url))
@@ -176,7 +176,7 @@ def test_a_withdrawn_obligation_leaves_the_user_on_the_page(browser, serve):
     mark.focus()
     expect(mark).to_be_focused()
 
-    (serve.page_dir / "index.html").write_text(LIVE_KEYS_OBLIGATION_WITHDRAWN)
+    (serve.page_dir / "index.html").write_text(LIVE_KEYS_QUESTION_WITHDRAWN)
     told(page)
     expect(page).to_have_title("Live keys without it")
     expect(page.locator("body")).to_be_focused()
@@ -280,7 +280,7 @@ def test_a_revision_gives_back_what_the_user_moved_and_nothing_they_left(
     expect(page.locator("#lk-note")).to_be_focused()
     assert page.locator("#lk-note").evaluate("el => el.selectionStart") == 4
     assert page.locator("#lk-evidence").evaluate("el => el.scrollTop") == 40
-    # Located in the obligation is where the user already is, so the obligation restore has nothing
+    # Located in the question is where the user already is, so the question restore has nothing
     # to do and does not pull them out of the field onto the question.
     assert page.locator("#lk-note").evaluate("el => el === document.activeElement")
 
@@ -489,14 +489,12 @@ def test_replacing_document_keeps_typing_while_presentation_is_held(browser, ser
     expect(note).to_be_focused()
 
 
-def test_a_user_working_an_obligation_keeps_it_across_a_replacing_document(
-    browser, serve
-):
+def test_a_user_working_a_question_keeps_it_across_a_replacing_document(browser, serve):
     """The fresh-document install hands back the same current location the patch does.
 
     A revision whose executable identity differs cannot be patched in, so the user
     arrives in a new document where nothing they held exists. They were told the same
-    "Updated to …" either way and cannot tell the two installs apart, so the obligation rides
+    "Updated to …" either way and cannot tell the two installs apart, so the question rides
     across in the one-use handoff beside their reading position.
     """
     module = """<script type="module">
@@ -505,7 +503,7 @@ customElements.define('page-counter', class extends HTMLElement {
 });
 </script>"""
     first = LIVE_KEYS_V1.replace("</head>", module + "</head>")
-    second = LIVE_KEYS_OBLIGATION_REWRITTEN.replace(
+    second = LIVE_KEYS_QUESTION_REWRITTEN.replace(
         "</head>", module.replace("count 0", "count 10") + "</head>"
     )
     page = open_page(browser, live_url(serve(first)))
@@ -524,50 +522,50 @@ customElements.define('page-counter', class extends HTMLElement {
     assert active_digit_bindings(page) == "1–4"
 
 
-def test_the_obligation_walk_keeps_its_place_when_a_version_lands(browser, serve):
+def test_the_question_walk_keeps_its_place_when_a_version_lands(browser, serve):
     """A stamped version follows by navigation, and the user's place rides across.
     The passage they were reading does; where the walk had got to, kept as a variable in
     a module the navigation throws away, would not, and the user would be demoted
     without a word from the most exact reading of where they stand to the coarsest.
-    Located on the third of four obligations when v2 lands, they would press `m` and be
-    handed the third again — after looking slightly back above that obligation, the
+    Located on the third of four questions when v2 lands, they would press `m` and be
+    handed the third again — after looking slightly back above that question, the
     block at the top of the window is somewhere they had already walked past.
 
     So the walk's place travels in the same record as the passage, and the press after
     the version lands is the press they would have made before it. The ring is not owed a
     record of its own: it is painted from the focus, and the activation hands the user
-    back the control they were located on, so the obligation they were in wears it still."""
-    url = serve_obligations(serve)
+    back the control they were located on, so the question they were in wears it still."""
+    url = serve_questions(serve)
     d = serve.page_dir
     page = open_page(browser, live_url(url))
-    # Short enough that an obligation in the middle of the window has page text above it,
+    # Short enough that a question in the middle of the window has page text above it,
     # which is the whole of what makes the coarse reading the wrong one.
     resized(page, 900, 600)
 
-    for item in OBLIGATIONS_IN_ORDER[:3]:
+    for item in QUESTIONS_IN_ORDER[:3]:
         page.keyboard.press("m")
-        expect(page.locator(f"#{item}")).to_have_attribute("data-lf-obligation", "1")
+        expect(page.locator(f"#{item}")).to_have_attribute("data-lf-question", "1")
     scroll_settled(page)
 
-    # Obligation travel starts at the obligation's opening, which normally makes the coarse
+    # Question travel starts at the question's opening, which normally makes the coarse
     # reading agree with the saved landing. Look back just far enough to make the two
     # meanings diverge: the scroll position says the preceding change, while the walk's
-    # exact record still says the third obligation.
+    # exact record still says the third question.
     page.evaluate("""() => {
         const earlier = document.getElementById('refill-now').getBoundingClientRect();
         document.scrollingElement.scrollBy({top: earlier.bottom - 220, behavior: 'instant'});
     }""")
 
-    stamp_page(d, OBLIGATIONS_PAGE, "two")
+    stamp_page(d, QUESTIONS_PAGE, "two")
     wait_for_revision(page, 2)
 
     expect(page.locator("#t-baffles-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
+        "data-lf-question", "1"
     )
-    expect(page.locator("[data-lf-obligation]")).to_have_count(1)
-    # The condition the restore is for, stated rather than assumed: an earlier obligation's
+    expect(page.locator("[data-lf-question]")).to_have_count(1)
+    # The condition the restore is for, stated rather than assumed: an earlier question's
     # own prose is on screen above the one the user was located on, so a walk reading
-    # the page alone starts behind them and steps forward onto the obligation they just left.
+    # the page alone starts behind them and steps forward onto the question they just left.
     position = page.evaluate("""() => {
             const decision = document.getElementById('t-baffles-decision').getBoundingClientRect();
         const earlier = document.getElementById('refill-now').getBoundingClientRect();
@@ -576,16 +574,14 @@ def test_the_obligation_walk_keeps_its_place_when_a_version_lands(browser, serve
     }""")
     assert 42 < position["earlierBottom"] <= position["decisionTop"], position
     page.keyboard.press("m")
-    expect(page.locator("#t-bath-decision")).to_have_attribute(
-        "data-lf-obligation", "1"
-    )
+    expect(page.locator("#t-bath-decision")).to_have_attribute("data-lf-question", "1")
 
 
 def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     browser, serve
 ):
     """A choosing lf-options that stands at its own source, as each does in a named
-    group holding two questions (`records/obligations/place.js`), hands the focus ring to
+    group holding two questions (`records/questions/place.js`), hands the focus ring to
     the row as a group's question does. If the choice kept its ring, a Tab in would
     draw the choice's ring on its frame and the row's just inside it, two rings
     for one fact. The options are bare labels, the form that joins its rows in one
@@ -614,8 +610,8 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     choice = page.locator("#ship")
     page.keyboard.press("m")
     expect(choice).to_be_focused()
-    expect(choice).to_have_attribute("data-lf-obligation", "1")
-    expect(page.locator("#release")).not_to_have_attribute("data-lf-obligation", "1")
+    expect(choice).to_have_attribute("data-lf-question", "1")
+    expect(page.locator("#release")).not_to_have_attribute("data-lf-question", "1")
     assert choice.evaluate(RING)[0] == "solid"
     # An arrival rings the choice on its frame.
     assert choice.evaluate("el => getComputedStyle(el).outlineOffset") == "0px"
@@ -665,7 +661,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
     page.keyboard.press("Tab")
     expect(link).to_be_focused()
     rendered(page)
-    expect(question).to_have_attribute("data-lf-obligation", "1")
+    expect(question).to_have_attribute("data-lf-question", "1")
     assert question.evaluate(RING)[0] == "none", (
         "the question kept its ring round the focused link"
     )
@@ -674,7 +670,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
     draft = page.locator("#opening-draft")
     expect(draft.locator("leaf-text")).to_be_focused()
     rendered(page)
-    expect(question).to_have_attribute("data-lf-obligation", "1")
+    expect(question).to_have_attribute("data-lf-question", "1")
     assert draft.evaluate(RING)[0] == "solid", "the draft's frame shows no focus"
     assert question.evaluate(RING)[0] == "none", (
         "the question kept its ring round the draft being edited"
@@ -684,7 +680,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
     page.locator(".lf-mark-note").focus()
     expect(page.locator("#opening-h")).to_have_attribute("data-lf-proxied", "")
     rendered(page)
-    expect(question).to_have_attribute("data-lf-obligation", "1")
+    expect(question).to_have_attribute("data-lf-question", "1")
     assert question.evaluate(RING)[0] == "none", (
         "the question kept its ring round the heading the note rings"
     )
@@ -712,11 +708,11 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     row the keyboard is on carries the band alone. Which row, in the same band — one ring
     still meaning one thing. An arrival is the other side of that: it places the user on
     the decision rather than in the control, so there the decision's own ring is the one."""
-    page = open_page(browser, serve_obligations(serve))
+    page = open_page(browser, serve_questions(serve))
     question = page.locator("#live-question-decision")
     page.keyboard.press("m")
     expect(question).to_be_focused()
-    expect(question).to_have_attribute("data-lf-obligation", "1")
+    expect(question).to_have_attribute("data-lf-question", "1")
     arrival_ring = question.evaluate(RING)
     assert arrival_ring == [
         "solid",
@@ -746,7 +742,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     page.keyboard.press("m")
     suggestion = page.locator("#sug-refill")
     expect(suggestion).to_be_focused()
-    expect(suggestion).to_have_attribute("data-lf-obligation", "1")
+    expect(suggestion).to_have_attribute("data-lf-question", "1")
     assert suggestion.evaluate(RING) == row_ring, (
         "the suggestion arrival does not wear the same Tier 1 ring as an options row"
     )
@@ -779,18 +775,18 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
 
     # Located somewhere that asks nothing takes it off, rather than leaving it behind.
     page.locator("#h").click()
-    expect(page.locator("[data-lf-obligation]")).to_have_count(0)
+    expect(page.locator("[data-lf-question]")).to_have_count(0)
 
     # A pointer landing inside an open decision makes it the current location, though no walk brought
     # them there: the ring renders the focus rather than remembering a press.
     page.locator("#live-question .lf-another leaf-text").click()
-    expect(question).to_have_attribute("data-lf-obligation", "1")
+    expect(question).to_have_attribute("data-lf-question", "1")
 
     # Answering takes it off with the focus still inside: the ring is for the question
     # the user is working, and an answered one is no longer a question.
     page.locator("#lq-token .lf-pick").click()
-    expect_obligations_answered(page, "2/5")
-    expect(page.locator("[data-lf-obligation]")).to_have_count(0)
+    expect_questions_answered(page, "2/5")
+    expect(page.locator("[data-lf-question]")).to_have_count(0)
     expect(page.locator("#lq-token .lf-pick")).to_be_focused()
 
     # The chrome's own control, which the user reaches by Tab or by the panel's own
@@ -878,7 +874,7 @@ def test_a_thread_about_an_ask_stands_at_the_ask_from_the_panel(browser, serve):
     page.keyboard.press("Enter")
     panel_settled(page, view="thread")
     expect(page.locator(PANEL_REPLY)).to_be_focused()
-    expect(ask).to_have_attribute("data-lf-obligation", "1")
+    expect(ask).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-view[data-lf-thread='t-open']")).to_be_focused()
     rendered(page)
@@ -889,10 +885,10 @@ def test_a_thread_about_an_ask_stands_at_the_ask_from_the_panel(browser, serve):
 
     view = open_panel_thread(page, "t-done")
     expect(page.locator(PANEL_REPLY)).to_be_focused()
-    expect(ask).to_have_attribute("data-lf-obligation", "1")
+    expect(ask).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("Escape")
     expect(view).to_be_focused()
-    expect(ask).to_have_attribute("data-lf-obligation", "1")
+    expect(ask).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("2")
     expect(page.locator("#store-cookie")).to_have_attribute("selected", "")
     page.keyboard.press("Escape")
@@ -901,7 +897,7 @@ def test_a_thread_about_an_ask_stands_at_the_ask_from_the_panel(browser, serve):
     view = open_panel_thread(page, "t-open")
     reply = page.locator(PANEL_REPLY)
     expect(reply).to_be_focused()
-    expect(ask).to_have_attribute("data-lf-obligation", "1")
+    expect(ask).to_have_attribute("data-lf-question", "1")
     page.keyboard.type("3")
     expect(reply).to_have_js_property("value", "3")
     expect(page.locator("#store-db")).not_to_have_attribute("selected", "")
@@ -925,7 +921,7 @@ def test_a_finger_opening_a_thread_about_an_ask_stands_in_its_view(browser, serv
     assert page.evaluate("() => matchMedia('(pointer: coarse)').matches")
     view = open_panel_thread(page, "t-open")
     expect(view).to_be_focused()
-    expect(page.locator("#store-ask")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
 
 
 def test_an_on_me_card_represents_its_ask(browser, serve):
@@ -936,19 +932,19 @@ def test_an_on_me_card_represents_its_ask(browser, serve):
     panel_settled(page, view="queue")
     card = page.locator(".lf-fp-on-item[data-lf-key='widget:store']")
     card.focus()
-    expect(page.locator("#store-ask")).to_have_attribute("data-lf-obligation", "1")
+    expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("2")
     expect(page.locator("#store-cookie")).to_have_attribute("selected", "")
 
 
-def test_escape_lets_go_of_the_obligation_the_users_current_location_names(
+def test_escape_lets_go_of_the_question_the_users_current_location_names(
     browser, serve
 ):
-    """Escape closes the command reference, then lets go of the obligation and focuses body.
-    The next obligation walk reads the visible page place, returning to the first obligation before
+    """Escape closes the command reference, then lets go of the question and focuses body.
+    The next question walk reads the visible page place, returning to the first question before
     advancing. Letting go also works on a page with no scroll range and after a Page
     Map action leaves focus in a margin cluster."""
-    url = serve_obligations(serve)
+    url = serve_questions(serve)
     # A third action puts the suggestion's cluster beyond its two resting controls.
     answered_comment(
         serve.page_dir,
@@ -957,7 +953,7 @@ def test_escape_lets_go_of_the_obligation_the_users_current_location_names(
     )
     page = open_page(browser, url)
     page.keyboard.press("m")
-    expect(page.locator("#live-question-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
     # The reference says the press in its own words. "Back out one layer" for every rung
     # would be true only while every rung took a layer of chrome off the page: making a
     # decision current is the user holding something, with no layer over the page at all.
@@ -969,21 +965,21 @@ def test_escape_lets_go_of_the_obligation_the_users_current_location_names(
     ).to_contain_text("Let go")
     page.keyboard.press("Escape")  # the reference's own rung, which hands focus back
     expect(page.locator(".lf-command-reference")).to_have_count(0)
-    expect(page.locator("#live-question-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
 
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
-    expect(page.locator("[data-lf-obligation]")).to_have_count(0)
+    expect(page.locator("[data-lf-question]")).to_have_count(0)
     assert page.evaluate("() => document.activeElement === document.body")
 
     # The directional walk reads the user's current visible place after Escape.
-    # Reenter the first obligation from there, then move to the next one.
+    # Reenter the first question from there, then move to the next one.
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_be_focused()
     # The suggestion's thread comes up beside it, hung from its own entry, which the
     # cluster unfolds to show for as long as the card stands there.
     page.keyboard.press("m")
-    expect(page.locator("#sug-refill[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
     walked_item = page.locator('[data-lf-margin-for="sug-refill"]')
     expect(page.locator(".lf-margin-preview")).to_contain_text("Check this wording")
     expect(walked_item.locator(":scope > .lf-margin-options")).to_be_visible()
@@ -992,7 +988,7 @@ def test_escape_lets_go_of_the_obligation_the_users_current_location_names(
     # only the new destination's Tab-style arrival. The two halves share one native
     # focus transition, whose focusout and focusin both fire inside focus().
     page.keyboard.press("m")
-    expect(page.locator("#t-baffles-decision[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#t-baffles-decision[data-lf-question]")).to_have_count(1)
     expect(walked_item.locator(":scope > .lf-margin-more")).to_be_visible()
     expect(walked_item.locator(":scope > .lf-margin-options")).to_be_hidden()
 
@@ -1023,10 +1019,10 @@ def test_escape_lets_go_of_the_obligation_the_users_current_location_names(
     assert page.evaluate("() => document.activeElement === document.body")
 
 
-def test_the_obligation_walk_follows_registry_declarations(browser, serve):
-    """Removing an open-request declaration removes that widget from every obligation
+def test_the_question_walk_follows_registry_declarations(browser, serve):
+    """Removing an open-request declaration removes that widget from every question
     surface without changing the runtime, panel, or keyboard walk."""
-    url = serve_obligations(serve)
+    url = serve_questions(serve)
 
     def undeclare(registry):
         del registry["lf-suggestion"]["awaits"]
@@ -1040,7 +1036,7 @@ def test_the_obligation_walk_follows_registry_declarations(browser, serve):
     )
 
     page = open_page(browser, live_url(url))
-    expect_obligations_answered(page, "1/4")
+    expect_questions_answered(page, "1/4")
     # The blanket answer went with the declaration that named its verb.
     expect_panel_offers(page, "blanket:accept", offered=False)
     for expected in [
@@ -1049,6 +1045,4 @@ def test_the_obligation_walk_follows_registry_declarations(browser, serve):
         "t-bath-decision",
     ]:
         page.keyboard.press("m")
-        expect(page.locator(f"#{expected}")).to_have_attribute(
-            "data-lf-obligation", "1"
-        )
+        expect(page.locator(f"#{expected}")).to_have_attribute("data-lf-question", "1")

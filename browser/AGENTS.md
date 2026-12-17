@@ -642,7 +642,7 @@ so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node,
 or cache: `Seat` passes `widgetProps` (`runtime/effect-widget.ts`) plus each declared input's
 reading (`InputReading`) derived from `Source`, `WidgetState`, `Kept`, `Views`, and
 `Output`, and
-reads of Leaf's page atoms run through `h.queries` (or `readObligations`/`readThreads`/
+reads of Leaf's page atoms run through `h.queries` (or `readWork`/`readThreads`/
 `sourceById` over `Source` ids). What the component can derive from its props and Model,
 it derives where it reads them, and a message carries only what `update` decides.
 `extending-leaf.md`, "Connection and Effect lifetimes", owns the choice between a

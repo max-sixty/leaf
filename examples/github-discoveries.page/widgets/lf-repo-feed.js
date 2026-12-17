@@ -1,5 +1,5 @@
 /** A reading stream over one Leaf data source. Browsing stays in the tab and
- * creates no obligation. An explicit question starts agent work. Keyed story
+ * asks no question. An explicit question starts agent work. Keyed story
  * cards keep comments and native disclosures attached by GitHub id.
  *
  * `HoldReading` holds the reading of new stories while their list is seen, so each

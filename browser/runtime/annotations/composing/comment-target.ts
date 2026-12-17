@@ -7,9 +7,9 @@
    translate their controls through placeOf. A focused thread belongs to its own reply
    route, and chrome with no page target leaves only a general page comment.
 
-   An obligation's controls target the obligation they work. Other focus keeps the
+   A question's controls target the question they work. Other focus keeps the
    exact datum or visual part, or the addressable element it is on, before falling back
-   to the innermost addressable element, which in an obligation's answer widget is the
+   to the innermost addressable element, which in a question's answer widget is the
    part the user can name, as an option a focused link sits in.
 
    A question's group, the context the author declares round its answer widgets, asks
@@ -17,7 +17,7 @@
    a press on a control in it, such as a shot's slider, is the user reading the
    question rather than choosing the shot. That holds answered or not and however many
    widgets the group holds, since it is a fact about the markup, not about which
-   obligation is open.
+   question is open.
 
    The target is the one a comment takes (`captured`), as a press's is, read from the
    page at each reading, as state/visual-parts.ts reads a visual's parts: `c`'s and `e`'s
@@ -31,23 +31,23 @@ import {
   captured,
   focusTargetAt,
 } from "../../readings/anchor-resolution.js";
-import { obligationsAround, placeOf } from "../../records/current-target.js";
+import { questionsAround, placeOf } from "../../records/current-target.js";
 import { widgetPlace } from "../../records/walk-position.js";
 import { heldThread } from "../../records/thread/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { followLayout } from "../../readings/passages.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
-import { obligationPlace, readObligations } from "../../records/obligations/place.js";
-import { OBLIGATION_CONTROL } from "../../records/obligations/view-elements.js";
+import { questionPlace, readWork } from "../../records/questions/place.js";
+import { QUESTION_CONTROL } from "../../records/questions/view-elements.js";
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 
-// The innermost question group holding `node` (`obligationPlace`'s context), or null
+// The innermost question group holding `node` (`questionPlace`'s context), or null
 // where none does or `node` is in one of that group's answer widgets.
 function groupHolding(get: AtomRead, node: Element) {
-  const inventory = readObligations(get);
+  const inventory = readWork(get);
   const scope = closestAcross(node, MESSAGE_BODY);
-  const grouped = obligationsAround(inventory, node)
-    .map((item) => obligationPlace(item, inventory, scope))
+  const grouped = questionsAround(inventory, node)
+    .map((item) => questionPlace(item, inventory, scope))
     .filter(
       ({ source, context }) =>
         source && context && context !== source && under(node, context),
@@ -79,7 +79,7 @@ export function createCommentTarget({
     const place = placeOf(get, held);
     if (!place || inChrome(place)) return null;
     if (place !== held) return aimTargetAt(place);
-    const working = held.matches(OBLIGATION_CONTROL) ? currentLocationIn(get) : null;
+    const working = held.matches(QUESTION_CONTROL) ? currentLocationIn(get) : null;
     if (working) return aimTargetAt(working);
     const aim = focusTargetAt(held);
     if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;

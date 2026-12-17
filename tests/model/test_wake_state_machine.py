@@ -149,13 +149,13 @@ def test_a_start_holds_until_its_generation_ends():
         base + timedelta(minutes=8),
     )
     assert not interrupted.running and interrupted.ended == base + timedelta(minutes=7)
-    obligation = {
+    owed = {
         "seq": 1,
         "handed_seq": 2,
         "started_by": [{"session": "s1", "turn": "t2", "seq": 3, "ts": iso(6)}],
     }
     assert activity_model.in_hand(
-        obligation, present(live_turn={"state": "idle", "since": iso(7)})
+        owed, present(live_turn={"state": "idle", "since": iso(7)})
     )
 
 
@@ -328,11 +328,11 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
 
     # 3. Codex `Stop` where `offer_hook_delivery` returns None and `repeated=True`
     # aborts cleanly (returns `ended=True`) without stamping a reminder for
-    # already-owed updates.
+    # tasks it already owed.
     monkeypatch.setattr(
         codex_model, "offer_hook_delivery", lambda s, exp, received=True: (None, exp)
     )
-    # Give `sid` its own owed update (with ref) AND a new pending comment so
+    # Give `sid` its own update's task (with ref) AND a new pending comment so
     # `batches` is the sole reason `stop_continues(..., repeated=True)` enters.
     with PageTransaction(page_dir) as page:
         work = presence_model.read_work(page_dir, page.events)
@@ -946,12 +946,10 @@ def test_a_correction_stays_owed_however_the_agent_restates_its_start():
     restated = [*events, start(8, "e1", "still checking")]
     for log in (events, restated):
         state = fold(log, turn_closed=at(9)).activity_state()
-        assert [item["input"] for item in activity_model.turn_obligations(state)] == [
-            "e6"
-        ]
+        assert [item["input"] for item in activity_model.turn_answers(state)] == ["e6"]
         assert activity_model.marked_running(state) == []
     started = [*restated, start(10, "e6", "cancelling")]
     state = fold(started, turn_closed=at(11)).activity_state()
-    assert activity_model.turn_obligations(state) == []
+    assert activity_model.turn_answers(state) == []
     [item] = activity_model.marked_running(state)
     assert (item["id"], item["text"]) == ("e6", "cancelling")

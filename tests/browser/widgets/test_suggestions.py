@@ -329,10 +329,8 @@ def test_a_row_waits_for_the_change_it_decides_to_be_on_screen(browser, serve):
     ), "and on the line of the change it decides"
 
 
-def test_the_obligation_walk_lands_on_a_suggestion_the_reveal_just_opened(
-    browser, serve
-):
-    """Stepping the obligations opens the closed <details> a change waits inside, and does
+def test_the_question_walk_lands_on_a_suggestion_the_reveal_just_opened(browser, serve):
+    """Stepping the questions opens the closed <details> a change waits inside, and does
     it in the same task as the arrival. The row un-waits as the arrival lands rather than
     at the observer's next frame: settled asynchronously, the arrival would land on a
     display:none element and the user would stay where they were — at the previous
@@ -340,10 +338,10 @@ def test_the_obligation_walk_lands_on_a_suggestion_the_reveal_just_opened(
     they had already seen."""
     page = open_page(browser, serve(COLLAPSED_PAGE))
     page.keyboard.press("m")
-    expect(page.locator("#sug-now[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#sug-now[data-lf-question]")).to_have_count(1)
     page.keyboard.press("m")
     expect(page.locator("#later")).to_have_attribute("open", "")
-    expect(page.locator("#sug-boxes[data-lf-obligation]")).to_have_count(1)
+    expect(page.locator("#sug-boxes[data-lf-question]")).to_have_count(1)
     # The arrival stands on the suggestion; what the reveal has to have done is leave the
     # control that answers it a thing the user can reach, which a display:none control
     # is not.

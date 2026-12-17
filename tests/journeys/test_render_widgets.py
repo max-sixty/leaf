@@ -19,7 +19,7 @@ from render_cases_interaction import (
 )
 from render_cases_layout import (
     unfolded_button,
-    with_one_obligation,
+    with_one_question,
 )
 from render_cases_navigation import actions
 from render_harness import (
@@ -283,10 +283,10 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     assert page.evaluate("document.scrollingElement.scrollTop") == before
 
 
-def test_an_ordinary_two_part_obligation_retains_document_flow(browser, serve):
-    """An obligation in a document is prose and a control, not a workspace's region.
+def test_an_ordinary_two_part_question_retains_document_flow(browser, serve):
+    """A question in a document is prose and a control, not a workspace's region.
 
-    The control is the same obligation as a full-height workspace's body, which hands its height to
+    The control is the same question as a full-height workspace's body, which hands its height to
     the answer."""
     source = leaf_page(
         "Session-store follow-ups",
@@ -326,7 +326,7 @@ def test_an_ordinary_two_part_obligation_retains_document_flow(browser, serve):
     expect(page.locator("#session-triage-decision")).to_have_css("display", "flex")
     page.close()
 
-    # The workspace's full height reaches every obligation in it; an obligation held in a pane is
+    # The workspace's full height reaches every question in it; a question held in a pane is
     # that pane's content, not the body, and keeps its document flow.
     in_pane = held.replace(
         '<lf-group id="session-triage-decision" label="Which follow-ups should we keep?">',
@@ -477,7 +477,7 @@ def test_a_contents_spine_maps_the_document_until_the_user_enters_it(browser, se
 """,
         layout="column",
     )
-    url = serve(with_one_obligation(source))
+    url = serve(with_one_question(source))
     page = open_page(browser, url)
     resized(page, 1400, 900)
     nav = page.get_by_role("navigation", name="On this page")

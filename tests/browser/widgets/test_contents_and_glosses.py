@@ -1546,7 +1546,7 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
             "agent": "Claude",
             "revision": 1,
             "anchor": {"element": "p-ask"},
-            "obligation": True,
+            "question": True,
             "text": "Should we cut over tonight?",
         },
         {
@@ -1556,7 +1556,7 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
             "agent": "Claude",
             "revision": 1,
             "anchor": {"element": "p-mixed"},
-            "obligation": True,
+            "question": True,
             "text": "Keep thirty days or ninety?",
         },
         {
@@ -1650,7 +1650,7 @@ def test_quoted_on_me_threads_mark_their_exact_subsection_in_contents(browser, s
             "agent": "Claude",
             "revision": 1,
             "anchor": {"element": "outer", "quote": quote},
-            "obligation": True,
+            "question": True,
             "text": "Keep twenty minutes?",
         },
         {
@@ -1660,7 +1660,7 @@ def test_quoted_on_me_threads_mark_their_exact_subsection_in_contents(browser, s
             "agent": "Claude",
             "revision": 1,
             "anchor": {"quote": quote},
-            "obligation": True,
+            "question": True,
             "text": "Should promotion be automatic?",
         },
     ]

@@ -41,8 +41,9 @@
  * that one: a notice's, such as a Resolve's Next thread and t, or Show changes and g V v
  * with news of changes (transport/notifications.js, `press`), or an error's, such as Resume
  * writing and g i after a refused send (transport/errors.js). A notice's press holds the
- * end even while it can't run, as a Resolve's Undo before the log has the Resolve: the
- * end then offers nothing, since another press there would read as the notice's.
+ * end even while it can't run, as a Resolve's Undo before the log has the Resolve, or
+ * its Next thread once it has moved the user on to the last open thread: the end then
+ * offers nothing, since another press there would read as the notice's.
  * Otherwise it offers, by the reading's `end`:
  * - "key": the key that enters the field, alone after the words, as after an error;
  * - "comment": Comment… and that key, as the field says at rest;
@@ -53,9 +54,10 @@
  *   mode). The user chose the forward key alone—relying on Shift reversing every
  *   walk—and keeping it while the walk stays live, over two clickable presses, paired
  *   keys, or clearing after four seconds. Failing a live walk, in a mode its Close;
- *   else the page's own press, Open latest on an older revision, Next On Me while On Me
- *   lists anything, or Next thread while the thread walk has a stop on the page
- *   (field-controller.ts, `pagePress`); else Comment… and its key. In a
+ *   else the page's own press, Open latest on an older revision, or Next On Me, else
+ *   Next thread, while its walk would take the user anywhere: to a stop where they are
+ *   on none, or to another, since on a walk's only stop its press leaves them where they
+ *   are (field-controller.ts, `pagePress`); else Comment… and its key. In a
  *   thread, in a mode its Close; else the thread's own press (Reopen and R on a
  *   resolved thread), else Reply… and its key, after whose turn it is or a notice's
  *   words;
@@ -76,9 +78,9 @@
  * tapped. It keeps the rule for presses: these words name what a tap anywhere on the
  * field does, and the field's end still offers a finger no press. They chose a notice's press, so a Resolve that moves the
  * panel on says which thread it resolved and offers its next step there, over Undo and
- * ⌘Z after a Resolve. They chose Next On Me at rest while On Me lists anything over
- * Comment and c, since from reading or backing out `m` is the press they most often make
- * next; `c` still enters the field, and Comment and c stand again once nothing waits.
+ * ⌘Z after a Resolve. They chose Next On Me at rest, while `m` would take them anywhere,
+ * over Comment and c, since from reading or backing out `m` is the press they most often
+ * make next; `c` still enters the field, and Comment and c stand again once nothing waits.
  * Rejected: Next On Me only after an answer, until the user's next input, which left
  * Comment and c at rest the rest of the time and waited on the server's reading of each
  * gesture to offer it.

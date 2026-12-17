@@ -430,14 +430,16 @@ SEEN_SHARE = """async (selector) => {
 }"""
 
 
-def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, serve):
+def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
+    browser, serve
+):
     """While anything waits on the user, the panel field's end offers Next On Me with
     `m`, and still does once an answer leaves one item there, the send leaving the user
     on the thread, where `m` walks. With the caret back in the card's reply box, where
     `m` is a letter typed, Next On Me stays clickable as a pointer control without its
-    key badge, and the `m` badge returns once the caret leaves. Once nothing is On Me,
-    the field's end falls through to Next thread while open threads exist, and returns
-    to Comment… once none remain."""
+    key badge. On the one item waiting, where `m` would leave the user where they are,
+    the end offers Next thread instead, back to the one open thread, and the same holds
+    once nothing is On Me; once no thread stands open, it returns to Comment…"""
     url = serve(QUEUE_PAGE)
     d = serve.page_dir
     asked = append_carried_log_record(
@@ -494,10 +496,14 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
     expect(box).to_be_focused()
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
     expect(press.locator("kbd")).to_have_count(0)
-    # Clicking Next On Me even while focus sits inside a card's reply box still walks On Me.
+    # Clicking Next On Me even while focus sits inside a card's reply box still walks On Me,
+    # to the one item waiting, where only the thread walk would take the user elsewhere,
+    # which the end offers once the pointer leaves the panel it holds still.
     press.click()
     expect(page.locator("#channel-ask")).to_be_focused()
-    expect(press.locator("kbd")).to_have_text("m")
+    page.mouse.move(0, 0)
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
+    expect(press.locator("kbd")).to_have_text("t")
 
     with sending(page, "the pick"):
         page.locator("#beta").click()
@@ -508,6 +514,11 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
     expect(press.locator("kbd")).to_have_text("t")
     press.click()
     expect(thread).to_be_focused()
+    # On the one open thread, where `t` would leave the user, the end offers nothing.
+    page.mouse.move(0, 0)
+    expect(press).to_have_count(0)
+    page.locator("h1").click()
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next thread")
     # Once the last open thread resolves, the resting field end returns to Comment… [c].
     append_carried_log_record(
         d,

@@ -402,14 +402,17 @@ def test_resolving_a_thread_from_threads_moves_on_to_the_next(browser, serve):
     """Resolving the thread open from Threads moves the user on to the next open
     thread, focused on its view, so a second `r` resolves that one, while the row says
     which thread was resolved, by name, beside the press that matters most next: the
-    next open thread, with `t`, while one stands open, and once none does, the Undo
-    that takes the Resolve back. A bare "Resolved the thread" would read as the thread
-    now open. ⌘Z returns the user to the thread they resolved; with none left, the
-    user is back at Threads and the field says that every thread is resolved. Escape
-    there puts the view away and returns the user to the page."""
+    next open thread, with `t`, while one stands open besides the one the user moved
+    on to, none once the user stands on the last, where `t` would leave them, and once
+    none stands open, the Undo that takes the Resolve back. A bare "Resolved the
+    thread" would read as the thread now open. ⌘Z returns the user to the thread they
+    resolved; with none left, the user is back at Threads and the field says that every
+    thread is resolved. Escape there puts the view away and returns the user to the
+    page."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     panel_comment(serve.page_dir, "Should the mobile cohort wait?")
+    panel_comment(serve.page_dir, "Who watches the weekend?")
     page = floating(browser, url)
     open_threads(page)
     page.locator(f"{panel_view('threads')} .lf-fp-thread").first.click()
@@ -462,8 +465,16 @@ def test_resolving_a_thread_from_threads_moves_on_to_the_next(browser, serve):
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "resolve"
     ]
     assert len(resolved) == 2
-    # The second thread is the one open thread left, so the user moves to it.
     expect(opening(page)).to_have_text(second)
+    with sending(page, "the third resolve"):
+        page.keyboard.press("r")
+    # The user moves on to the one open thread left, where `t` would leave them, so the
+    # notice offers no press.
+    expect(opening(page)).not_to_have_text(second)
+    expect(hint.locator(".lf-compose-placeholder-words")).to_have_text(
+        f"Resolved “{second}”"
+    )
+    expect(press).to_have_count(0)
     with sending(page, "the last resolve"):
         page.keyboard.press("r")
     threads = page.locator(panel_view("threads"))
@@ -4496,7 +4507,11 @@ def test_a_refused_resolve_takes_next_thread_from_under_the_pointer(held_events,
     away from it, leaves the field's end, though the pointer rests on the panel."""
     browser, held = held_events
     url = serve(LONG_PAGE)
-    for words in ("Is the window long enough?", "Who watches the weekend?"):
+    for words in (
+        "Is the window long enough?",
+        "Who watches the weekend?",
+        "Should the mobile cohort wait?",
+    ):
         agent_said(serve.page_dir, panel_comment(serve.page_dir, words), "Noted.")
     page = floating(browser, url)
     open_threads(page)

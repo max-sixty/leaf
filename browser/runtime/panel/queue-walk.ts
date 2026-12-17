@@ -129,6 +129,7 @@ import {
 } from "../records/obligations/place.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import {
+  onUserCountAtom,
   planAtom,
   queuesAtom,
   type CurrentQueueItem,
@@ -623,11 +624,12 @@ export function createQueueWalk({
   // the viewport starts a walk but selects no task to finish or count.
   function currentLocationStop(
     stops: Stops,
-    origin: Origin | null = currentLocationOrigin(),
+    origin: Origin | null,
+    get: AtomRead = readAtom,
   ) {
     if (origin?.kind !== "current-location") return null;
     const thread = origin.thread;
-    const shown = cardItem(origin);
+    const shown = cardItem(origin, get);
     const { list } = stops;
     return (
       (thread &&
@@ -635,28 +637,29 @@ export function createQueueWalk({
           (candidate) => candidate.kind === "thread" && candidate.id === thread,
         )) ||
       (shown && list.find((candidate) => candidate.key === queueStop(shown).key)) ||
-      placeStop(stops, origin)
+      placeStop(stops, origin, get)
     );
   }
 
   // The item the On card the user is on shows, if they are on one: undefined off a card,
   // and null on a card whose item no longer waits on them, as in Done.
-  function cardItem(origin: Origin) {
+  function cardItem(origin: Origin, get: AtomRead) {
     const card = closestAcross(origin.node, ON_CARD)?.getAttribute("data-lf-key");
     if (card == null) return undefined;
-    return readAtom(queuesAtom).on_user.find((item) => item.id === card) ?? null;
+    return get(queuesAtom).on_user.find((item) => item.id === card) ?? null;
   }
 
   // The obligation or subject stop the user is on, if any.
   function placeStop(
     { list, records, placeNames }: Stops,
     { node, place: here }: Origin,
+    get: AtomRead,
   ) {
     const item =
-      questionAsked(readAtom, node) ??
+      questionAsked(get, node) ??
       obligationHolding(
-        { all: records, placeNames, contexts: readObligations(readAtom).contexts },
-        placeOf(readAtom, here),
+        { all: records, placeNames, contexts: readObligations(get).contexts },
+        placeOf(get, here),
       );
     if (item)
       return (
@@ -665,7 +668,7 @@ export function createQueueWalk({
     return (
       list.findLast((stop) => {
         if (stop.kind !== "subject") return false;
-        const at = placeElement(readAtom, placeKey(stop));
+        const at = placeElement(get, placeKey(stop));
         return at && under(here, at);
       }) ?? null
     );
@@ -916,7 +919,10 @@ export function createQueueWalk({
   // user's choice of it, the heading each item's row names as its place, whether the
   // walk takes the user somewhere for an item (`arrivesAtWith`), and whether one of its
   // items is arrived at on `node`, as a walk standing there would be on it
-  // (`currentLocationStop`), so On Me's card shows what travel took the user to.
+  // (`currentLocationStop`), so On Me's card shows what travel took the user to; and
+  // whether a press of the walk takes the user on (`leads`): to the item waiting where
+  // they are on none, else to another, since on the only one it brings them back to it.
+  // It counts what waits, so two items in one place, one stop, count as two.
   const onMe = Object.freeze({
     groupsWith: onMeGroupsWith,
     groupingWith,
@@ -924,6 +930,11 @@ export function createQueueWalk({
     arrivesAtWith,
     lists: (node: Element | null) =>
       Boolean(node && currentLocationStop(readAtom(stopsAtom), locationAt(node))),
+    leads: (get: AtomRead) => {
+      const waiting = get(onUserCountAtom);
+      if (waiting !== 1) return waiting > 1;
+      return !currentLocationStop(get(stopsAtom), currentLocationOrigin(get), get);
+    },
   });
 
   return { arriveAtItem, goToObligation, onMe, nextWithin, walk };

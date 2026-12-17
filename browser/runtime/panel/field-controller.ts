@@ -65,7 +65,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 import type { DrawnThread } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, walkWords, type WalkStops } from "../records/walk-position.js";
-import { onUserCountAtom } from "../state/queue-api.js";
 import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
@@ -76,7 +75,7 @@ import {
 import { getService } from "../base/document-context.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { passingWords, readField } from "./field-readings.js";
-import { hasThreadStops, NEXT_THREAD } from "./navigation.js";
+import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
 import { NEXT_ON_ME } from "./queue-walk.js";
 import { modeSays, statusContextAtom } from "./page-keys/status-context.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
@@ -119,6 +118,12 @@ const canRun = (press: FieldPress, get: AtomRead) =>
   Boolean(
     press.run || (press.command !== null && addressOf(get, press.command) !== null),
   );
+// Whether a notice's press runs now. A Resolve chooses its Next thread as it resolves,
+// before its landing moves the user on, so the press runs only while the thread walk
+// would take them anywhere (navigation.ts, `threadWalkLeads`): not once the Resolve has
+// moved them on to the last open thread.
+const noticeRuns = (press: FieldPress, get: AtomRead) =>
+  canRun(press, get) && (press.command !== NEXT_THREAD.command || threadWalkLeads(get));
 // Make the command `id`'s press, as its key would, wherever the caret stands.
 const pressCommand = (id: string) => {
   const at = addressOf(readAtom, id);
@@ -175,7 +180,7 @@ function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
   const notice = get(noticeReadingAtom);
   const { goTo } = get(statusContextAtom);
   const walk = activeWalk(get);
-  const offers = notice.press !== null && canRun(notice.press, get);
+  const offers = notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
     notice: notice.visible && !said ? notice : null,
@@ -224,6 +229,8 @@ export interface FieldControllerOptions {
   isFolded: (get?: AtomRead) => boolean;
   hasPointerAtom: Atom.Atom<boolean>;
   hasActiveSearch: (get?: AtomRead) => boolean;
+  // Whether a press of the On Me walk takes the user anywhere (queue-walk.ts, `leads`).
+  onMeLeads: (get: AtomRead) => boolean;
   streamSend: () => void;
   // Opens a thread in the panel by the panel's own act, as a page comment's send
   // starts one, and lands the user there.
@@ -245,6 +252,7 @@ export function createFieldController({
   isFolded,
   hasPointerAtom,
   hasActiveSearch,
+  onMeLeads,
   streamSend,
   showThread,
   openPageField,
@@ -423,21 +431,22 @@ export function createFieldController({
   }
 
   // The page's own press at the field's end: Open latest while the page shows an older
-  // revision (`OPEN_LATEST`), else Next On Me while On Me lists anything, else Next
-  // thread while open threads or anchored drafts stand on the page, or null where
-  // Comment… [c] stands (`pageOffer`). It comes and goes with the server's reading
-  // rather than with the user's input, so while the pointer rests on the panel the
-  // field's end keeps what it showed, and takes the change at the user's next input or
-  // once the pointer leaves: a press arriving there would stand where the user was
-  // about to press another (browser/AGENTS.md, "The page holds still under the user's
-  // aim"). A notice's press needs no such hold: it comes and goes with its words, which
+  // revision (`OPEN_LATEST`), else Next On Me while On Me's walk would take the user
+  // anywhere, else Next thread while the thread walk would, or null where Comment… [c]
+  // stands (`pageOffer`). On a walk's only stop its press leaves the user where they
+  // are, so the user in the one open thread is offered no Next thread. It comes and goes
+  // with the server's reading and with where the user stands, so while the pointer
+  // rests on the panel the field's end keeps what it showed, and takes the change at
+  // the user's next input or once the pointer leaves: a press arriving there would
+  // stand where the user was about to press another (browser/AGENTS.md, "The page
+  // holds still under the user's aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
   const pageOfferAtom = Atom.make((get): FieldPress | null =>
     isLatestVersionOffered(get(versionsAtom))
       ? OPEN_LATEST
-      : get(onUserCountAtom)
+      : onMeLeads(get)
         ? NEXT_ON_ME
-        : hasThreadStops(get)
+        : threadWalkLeads(get)
           ? NEXT_THREAD
           : null,
   );
@@ -530,7 +539,7 @@ export function createFieldController({
       notice: notice && {
         message: notice.message,
         press:
-          notice.press && canRun(notice.press, get)
+          notice.press && noticeRuns(notice.press, get)
             ? pressReading(notice.press, get)
             : null,
         owned: notice.press !== null,

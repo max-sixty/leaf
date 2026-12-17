@@ -1862,10 +1862,16 @@ def _picture_pages(test, pages, when):
 def _picture_element(page, element, path):
     """Picture the band of the window `element` stands in (`PICTURE_ROOM`), the element
     outlined as `leaf-dev stills` outlines its crops, and say whether it was drawn: one
-    that isn't, or is no longer in its document, shows nothing to picture."""
+    that isn't, or is no longer in its document, shows nothing to picture. An element in
+    a sample's frame is scrolled to through the frames that hold it
+    (`render_probes_model.holding_frames`)."""
     if not element.is_visible():
         return False
-    element.scroll_into_view_if_needed(timeout=render_probes_model.SERVED_TIMEOUT_MS)
+    for target in (
+        *reversed(render_probes_model.holding_frames(element.owner_frame())),
+        element,
+    ):
+        target.scroll_into_view_if_needed(timeout=render_probes_model.SERVED_TIMEOUT_MS)
     box = element.bounding_box()
     if box is None:
         return False

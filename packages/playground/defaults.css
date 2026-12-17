@@ -851,8 +851,11 @@ lf-playground-output output {
     var(--lf-key-badge-size) + var(--lf-sp-2) + max(var(--lf-clear), var(--lf-sp-1))
   );
 
+  /* On narrow rails and mid-session pointer switches where no symmetric resting padding
+   * is reserved, pad only the trailing edge so longer labels stay unclipped when `[1]`
+   * appears. */
   &:has(> .lf-key-badge:not(:empty)) {
-    padding-inline: var(--lf-playground-submit-key-pad);
+    padding-inline-end: var(--lf-playground-submit-key-pad);
   }
 }
 

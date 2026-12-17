@@ -403,8 +403,8 @@ Each document-pass stage goes in the PR that removes its last user.
     wearing its entry's face (`entryFace`); one Mount on it follows the caret from box
     to box, measures where the box stands, writes where the beacon stands as styles and
     tells the view which way it points. The floating comment box's view draws its grip,
-    as the card's does, and its placement hands that to `surfaceGrip`, which takes a
-    grip and builds none. Whether the floating box waits for room is state its
+    as the card's does, and `surfaceGrip` hears the grip its surface's view draws and
+    builds none. Whether the floating box waits for room is state its
     placement alone sets and the box draws (`boxWithheld`,
     `annotations/composing/anchored-comment-box.ts`); the user it held as it hid goes
     back once a draw that shows it again has committed (`FloatingPlace`, `shown`). It

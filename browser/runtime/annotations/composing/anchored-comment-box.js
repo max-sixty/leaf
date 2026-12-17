@@ -21,7 +21,7 @@
    (records/comment-field.js, `CommentField`). The floating comment box's placement is the
    overlay's, made for that box as it stands and let go as it goes (`FloatingPlace`); it
    alone decides whether the box waits for room (`boxWithheld`), which the box draws, and
-   the box carries the grip it hands the placement.
+   it carries the box by the grip the box draws (annotation-overlay/surface-grip.js).
 
    Other responses are the kit's `Popover` (effect/ui/kit) over the field's end, opened
    from the ⋯ in the field, Tab in it, or `e`, as the anchored comment box says (selection.ts,

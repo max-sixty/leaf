@@ -1335,25 +1335,25 @@ export function createMarginCard({
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
                   const carry = surfaceGrip({
-                        surface: card,
-                        bounds: (() =>
-                          commentBoundary({
-                            context: session?.context,
-                          })) as GripBounds,
-                        dropped: (box) => {
-                          const active = session;
-                          if (!active) return;
-                          if (box) {
-                            active.width = box.width;
-                            active.side.adopt({
-                              box,
-                              placement: { ...active.side.capture(), moved: true },
-                            });
-                          }
-                          clearMotion();
-                          placeThread();
-                        },
-                      });
+                    surface: card,
+                    bounds: (() =>
+                      commentBoundary({
+                        context: session?.context,
+                      })) as GripBounds,
+                    dropped: (box) => {
+                      const active = session;
+                      if (!active) return;
+                      if (box) {
+                        active.width = box.width;
+                        active.side.adopt({
+                          box,
+                          placement: { ...active.side.capture(), moved: true },
+                        });
+                      }
+                      clearMotion();
+                      placeThread();
+                    },
+                  });
                   carryPlaced = carry.placed;
                   // The face resizing, which a size-observer delivery measures against
                   // (`measureThreadCard`).

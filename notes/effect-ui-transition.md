@@ -359,7 +359,9 @@ Each document-pass stage goes in the PR that removes its last user.
     (`PageModeSurfaces`, `Layer.succeed`): after a mode's stance it puts the panel's
     views and the margin's card away unless the mode keeps them, and stands floating
     comment boxes down on every entry and every reading or writing request, inline in
-    the caller's task and batch, each by the surface's own close. The comparison keeps
+    the caller's task and batch, each by the surface's own close. The maintainer chose
+    this form for now, though it may not be Effect's most idiomatic (the header names
+    the alternatives). The comparison keeps
     its own state (`features/version.ts`) until 2b. It deleted `onPageModeEnter`,
     `onPageModesLeave`, `modeYields`, `leaveYields`, the module's `active` slot, Draw
     mode's and Design mode's own on state, Capture area's `opening` and Select mode's

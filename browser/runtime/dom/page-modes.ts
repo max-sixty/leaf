@@ -26,6 +26,13 @@
  * them to give way as part of each transition, in the caller's task and batch, and
  * each gives way by its own close. No surface registers with this module.
  *
+ * Calling the surfaces through a service is the form Leaf takes for now, and it may not
+ * be the most idiomatic Effect form. The alternatives: the surfaces reading a value each
+ * mode's start writes, which would run them at the commit of an enclosing `Atom.batch`,
+ * after the caller's later steps, where a focus move draws a surface half put away; or
+ * each surface deriving whether it stands open from the modes, which would move its
+ * close and its focus landing into its view.
+ *
  * A transition keeps this order, which fixes rest on:
  * - Incompatible modes exit innermost first. Each leaves the reading before its `exit`
  *   runs, so an exit that leaves again (`leavePageMode`) finds nothing to do.

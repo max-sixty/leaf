@@ -61,6 +61,7 @@ const INITIAL                     = {
   offers: false,
   asks: false,
   corner: false,
+  unfocused: false,
   resolved: false,
   head: null,
   joinedNotice: null,

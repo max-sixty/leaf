@@ -285,9 +285,14 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     )
 
     # Blurring into the left pane removes key badges (`[m]` and card `[c]`) with zero
-    # shift while keeping the clickable Next On Me button visible.
+    # shift while keeping the clickable Next On Me button visible, and dims the resting
+    # floating panel's row (restored on hover and when open).
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
+    panel = frame.locator(".lf-floating-panel")
+    row = panel.locator(".lf-fp-row")
+    expect(panel).to_have_attribute("data-lf-unfocused", "")
+    expect(row).to_have_css("opacity", "0.55")
     expect(
         frame.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word")
     ).to_have_text("Next On Me")
@@ -303,9 +308,15 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
         }"""
     )
     assert after == before, f"blur shifted geometry: {before} -> {after}"
+    panel.hover()
+    expect(row).to_have_css("opacity", "1")
+    chat.hover()
+    expect(row).to_have_css("opacity", "0.55")
 
     # Caret inside a reply box hides send/newline keys on blur and restores them on focus.
     card.locator("leaf-text").click()
+    expect(panel).not_to_have_attribute("data-lf-unfocused", "")
+    expect(row).to_have_css("opacity", "1")
     expect(card.locator(".lf-compose-placeholder > .lf-key-badge")).to_be_visible()
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
@@ -391,6 +402,8 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     )
     chat.click()
     leaf.wait_for_function("() => !document.hasFocus()")
+    expect(panel).to_have_attribute("data-lf-unfocused", "")
+    expect(row).to_have_css("opacity", "1")
     expect(menu.locator("kbd.lf-key-badge")).to_have_count(0)
     blurred_rows = menu.locator("[data-lf-row]").evaluate_all(
         "rows => rows.map(row => row.getAttribute('data-lf-row'))"

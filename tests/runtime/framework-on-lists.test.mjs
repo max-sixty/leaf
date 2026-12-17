@@ -1,11 +1,11 @@
 /* The two lists, On Me and On <agent>, the application publishes: the server's selection
-   (`served_state.queues`), with this tab's unresolved sends placed against it. Each
+   (`served_state.on_lists`), with this tab's unresolved sends placed against it. Each
    case adopts a whole reading the server folded (`tests/served_records.py`), so the
    lists it starts from are the ones `page state` prints. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
-import { itemEnding, itemOutcome } from "../../browser/runtime/state/queues.js";
+import { itemEnding, itemOutcome } from "../../browser/runtime/state/on-lists.js";
 import { todoWord } from "../../browser/runtime/records/thread/workflow.js";
 import { servedReading } from "../served.mjs";
 
@@ -25,16 +25,16 @@ const adopted = (name) => {
     ]),
   );
   assert.equal(app.adopt(served, { ...app.peek().document, messageBodies }), true);
-  return { app, served: view.queues, obligations: view.obligations };
+  return { app, served: view.on_lists, obligations: view.obligations };
 };
-const published = (app) => app.peek().effective.queues;
+const published = (app) => app.peek().effective.on_lists;
 const kinds = (items) => items.map(({ kind, id }) => [kind, id]);
 // A row as the server listed it, without the workflow and obligation record this tab
 // joins to it.
 const listed = ({ workflow: _workflow, obligation: _obligation, ...row }) => row;
 
-test("the browser publishes the queues the server selected", () => {
-  const { app, served, obligations } = adopted("queues on both sides");
+test("the browser publishes the On lists the server selected", () => {
+  const { app, served, obligations } = adopted("on lists on both sides");
   const { on_user: onUser, on_agent: onAgent, done } = published(app);
   assert.deepEqual(onUser.map(listed), served.on_user);
   // The server names each row's record by id, a to-do's too, and this tab joins the
@@ -74,7 +74,7 @@ test("a start gone quiet holds nothing, so its to-do reads Gone quiet, not On it
 });
 
 test("a follow-up sent in a thread stands for the answer it was owed", () => {
-  const { app } = adopted("queues on both sides");
+  const { app } = adopted("on lists on both sides");
   const owed = published(app).on_agent.find((item) => item.kind === "update");
   app.enqueue(
     {
@@ -98,11 +98,11 @@ test("a follow-up sent in a thread stands for the answer it was owed", () => {
   );
   // The thread is owed one answer, for its newest turn, however many are sending.
   const answers = published(app).on_agent.filter((item) => item.kind === "update");
-  assert.deepEqual(kinds(answers), [["update", "update:pending:a5"]]);
+  assert.deepEqual(kinds(answers), [["update", "pending:a5"]]);
   app.refuse("a5");
   // The answer falls back to the follow-up still sending, in the same thread.
   const left = published(app).on_agent.filter((item) => item.kind === "update");
-  assert.deepEqual(kinds(left), [["update", "update:pending:a3"]]);
+  assert.deepEqual(kinds(left), [["update", "pending:a3"]]);
   assert.equal(left[0].thread, owed.thread);
   assert.equal(published(app).on_agent.at(-1).kind, "todo");
   app.refuse("a3");
@@ -120,7 +120,7 @@ test("a follow-up sent in a thread stands for the answer it was owed", () => {
 });
 
 test("words sent to a question leave it on the user until the log answers", () => {
-  const { app } = adopted("queues on both sides");
+  const { app } = adopted("on lists on both sides");
   const question = published(app).on_user.find((item) => item.kind === "message");
   app.enqueue(
     {
@@ -135,10 +135,10 @@ test("words sent to a question leave it on the user until the log answers", () =
   // Whether the words answer the question is the server's reading; the send itself
   // is the agent's to answer at once.
   assert.ok(published(app).on_user.some((item) => item.id === question.id));
-  assert.ok(published(app).on_agent.some((item) => item.id === "update:pending:a4"));
+  assert.ok(published(app).on_agent.some((item) => item.id === "pending:a4"));
   app.refuse("a4");
   assert.ok(published(app).on_user.some((item) => item.id === question.id));
-  assert.ok(!published(app).on_agent.some((item) => item.id === "update:pending:a4"));
+  assert.ok(!published(app).on_agent.some((item) => item.id === "pending:a4"));
 });
 
 // The widget's word on its obligation, as the ledger asks `widgetAnswered` for it, for
@@ -149,7 +149,7 @@ const says = (widget, answered) => ({
 const record = (app, id) => app.peek().effective.obligations.byId.get(id);
 
 test("a widget's gesture answers its question in the publication that draws it", () => {
-  const { app } = adopted("queues on both sides");
+  const { app } = adopted("on lists on both sides");
   const onUser = () => published(app).on_user.some(({ id }) => id === "widget:pick");
   assert.ok(onUser());
   // What each publication holding the pick says of it: its word, and whether On Me
@@ -178,7 +178,7 @@ test("a widget's gesture answers its question in the publication that draws it",
   const answered = record(app, "widget:pick");
   assert.deepEqual(
     [answered.state, answered.answered, answered.next_actor],
-    ["done", true, null],
+    ["ended", true, null],
   );
   // A refusal returns the question to where the server has it.
   app.refuse("a2");
@@ -187,7 +187,7 @@ test("a widget's gesture answers its question in the publication that draws it",
 });
 
 test("a gesture that leaves its widget open says nothing new", () => {
-  const { app } = adopted("queues on both sides");
+  const { app } = adopted("on lists on both sides");
   const before = published(app);
   app.enqueue(
     {
@@ -209,7 +209,7 @@ test("a gesture that leaves its widget open says nothing new", () => {
 test("undoing the act that answered a question asks it again at once", () => {
   const { app } = adopted("done");
   const answered = record(app, "widget:ship");
-  assert.equal(answered.state, "done");
+  assert.equal(answered.state, "ended");
   const id = /** @type {string} */ (answered.answer?.event?.id);
   // No captured descriptor names the widget, so the undo asks it by the kind its
   // logged action names, as admission reads it.
@@ -227,7 +227,7 @@ test("undoing the act that answered a question asks it again at once", () => {
 });
 
 test("a gesture on nothing that asks carries no word", () => {
-  const { app } = adopted("queues on both sides");
+  const { app } = adopted("on lists on both sides");
   app.enqueue({ kind: "comment", text: "Hm.", revision: 1, attempt: "a3" }, "now", {
     answered: () => true,
   });
@@ -240,7 +240,7 @@ test("Done lists completed obligations and to-dos through their own records", ()
   const answered = done.find((item) => item.kind === "widget");
   assert.deepEqual(
     [answered.obligation.state, answered.obligation.outcome, answered.obligation.end],
-    ["done", "done", null],
+    ["ended", "done", null],
   );
   assert.equal(answered.id, answered.obligation.id);
   assert.deepEqual(itemOutcome(answered), { text: "Done", voice: "leaf" });
@@ -266,11 +266,11 @@ test("an item lands in the Done of the list it left, newest first", () => {
   );
   // A comment the agent answered keeps the record On <agent> listed it under, so a row
   // moving to Done is the same item, now answered by the reply.
-  const sent = published(adopted("queues on both sides").app).done.find(
+  const sent = published(adopted("on lists on both sides").app).done.find(
     (item) => item.kind === "update",
   );
   assert.deepEqual(
     [sent.id, sent.obligation.state, sent.obligation.answer.event.id],
-    ["update:e1", "done", "e2"],
+    ["e1", "ended", "e2"],
   );
 });

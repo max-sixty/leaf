@@ -215,7 +215,9 @@ def test_obligation_unifies_widget_and_prose_asks_on_thread_reply(
         assert result.exit_code == 0, result.output
         posted = events_model.read_events(page_dir)[-1]
         assert "obligation" not in posted
-        on_user_ids = [item["id"] for item in state_json(page_dir)["queues"]["on_user"]]
+        on_user_ids = [
+            item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]
+        ]
         assert f"message:{posted['id']}" not in on_user_ids
 
     # A reply with an asking widget requires a declaration flag.
@@ -766,14 +768,14 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
         delivery_model.current_answers(page_dir, events_model.read_events(page_dir))
         == {}
     )
-    assert state_json(page_dir)["queues"]["on_user"][0]["id"] == f"update:{asked['id']}"
+    assert state_json(page_dir)["on_lists"]["on_user"][0]["id"] == asked["id"]
     # A turn that recovers answers at the same reference, the thread's newest input,
     # and the failure no longer waits on the user.
     source.write_text(saved)
     answered = leaf("thread", "reply", reference, "--done", "--text", "Here it is.")
     assert answered.exit_code == 0, answered.output
     assert events_model.read_events(page_dir)[-1]["responds"] == asked["id"]
-    assert state_json(page_dir)["queues"]["on_user"] == []
+    assert state_json(page_dir)["on_lists"]["on_user"] == []
     # That answer is the input's, so a second reply there answers nothing new.
     again = leaf("thread", "reply", reference, "--done", "--text", "Also this.")
     assert again.exit_code == 0, again.output

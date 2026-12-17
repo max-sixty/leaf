@@ -25,7 +25,7 @@ import {
 } from "/runtime/widget-api.js";
 import { gatingTasks, outline, type Step, type Work } from "./plan.js";
 
-type Obligation = Work["agent"][number]["obligation"];
+type Obligation = Work["on_agent"][number]["obligation"];
 const marks: { [state: string]: string } = {
   done: "check",
   failed: "cross",
@@ -45,10 +45,10 @@ const WorkPlanReading = UiAtom.share(
     const { phase, work, unanswered, byId } = readObligations(get);
     const gates = get(gatingTasks);
     const tasks = new Map(
-      [...work.agent, ...work.finished].map((row) => [row.obligation.id, row]),
+      [...work.on_agent, ...work.finished].map((row) => [row.obligation.id, row]),
     );
     const updates = new Map(
-      work.agent.flatMap((row) =>
+      work.on_agent.flatMap((row) =>
         row.question ? [[row.question.id, row] as const] : [],
       ),
     );
@@ -72,7 +72,7 @@ const WorkPlanReading = UiAtom.share(
               ? "Review"
               : "Answer";
       } else if (held) {
-        status = "Waiting";
+        status = `Waiting on ${agent}`;
         detail = needed
           ? joinInline(
               [
@@ -84,7 +84,7 @@ const WorkPlanReading = UiAtom.share(
               ],
               "",
             )
-          : `Waiting on ${agent}`;
+          : null;
       } else if (state === "on_hold") {
         status = "On hold";
         detail = task?.status?.text;
@@ -93,7 +93,7 @@ const WorkPlanReading = UiAtom.share(
         detail = task.detail;
       } else {
         status =
-          outcome === "dropped" ? "Withdrawn" : item.answered ? "Answered" : "Done";
+          outcome === "dropped" ? "Dropped" : item.answered ? "Answered" : "Done";
         if (item.answered) detail = answerWords(get, item);
       }
       return {
@@ -144,7 +144,7 @@ const WorkPlanReading = UiAtom.share(
         groups.push(goal ? { title: goal.title, goal, lines } : { title: null, lines });
     }
     const other = [
-      ...work.questions.flat(),
+      ...work.on_user.flat(),
       ...unanswered.filter(
         (q) => q.source.kind === "widget" && q.next_actor === "agent",
       ),

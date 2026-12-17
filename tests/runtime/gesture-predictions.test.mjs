@@ -96,7 +96,7 @@ function subjects(
   /** @type {any[]} */ threads,
   /** @type {(message: object) => object} */ message,
   /** @type {any[]} */ obligations,
-  /** @type {Record<string, {id: string}[]>} */ queues,
+  /** @type {Record<string, {id: string}[]>} */ lists,
 ) {
   /** @type {(rows: {id: string}[]) => Record<string, number>} */
   const counted = (rows) =>
@@ -109,25 +109,25 @@ function subjects(
       ]),
     ),
     obligations: Object.fromEntries(obligations.map((record) => [record.id, record])),
-    queues: Object.fromEntries(LISTS.map((list) => [list, counted(queues[list])])),
+    on_lists: Object.fromEntries(LISTS.map((list) => [list, counted(lists[list])])),
   };
 }
 const served = (/** @type {any} */ reading) => {
-  const { thread, obligations, queues } = view(reading);
-  return subjects(thread.threads, servedMessage, obligations, queues);
+  const { thread, obligations, on_lists } = view(reading);
+  return subjects(thread.threads, servedMessage, obligations, on_lists);
 };
 const published = (/** @type {any} */ { effective }) =>
   subjects(
     effective.thread.collection.threads,
     publishedMessage,
     effective.obligations.all,
-    effective.queues,
+    effective.on_lists,
   );
 
 // The fields that hold the user's or the agent's words rather than ids.
 const WORDS = new Set(["text", "was"]);
 /** `value` with each id `local` names, alone or ending a compound id such as
- * `update:<id>`, named `logged`, and without the marks the browser puts on what the
+ * `message:<id>`, named `logged`, and without the marks the browser puts on what the
  * gesture drew: `pending` on its own record, which `local` names, and `withdrawing` on
  * a message it takes back. */
 function renamed(

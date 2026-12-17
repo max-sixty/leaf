@@ -16,7 +16,7 @@ stronger evidence: claim and turn identity, watcher leases, pickup events and
 unsettled updates. `/api/state`, agent-facing page state, the hooks and
 `leaf page close` all read this fold. The browser paints it and asks for another
 reading at its next deadline; it never folds the evidence itself. Another page reads
-it only from the summary the page's server publishes (`page_summary_publisher.py`),
+it only from the listing the page's server publishes (`page_listing_publisher.py`),
 beside that server's lease.
 
 The table lists each fact the fold reads, and when it stops being believed.

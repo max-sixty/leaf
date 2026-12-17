@@ -71,7 +71,7 @@ from interact_support import (
     stored_file,
     wait_for,
     working,
-    write_page_summary,
+    write_page_listing,
     write_record,
 )
 from starlette.responses import FileResponse
@@ -84,7 +84,7 @@ from leaf.base import detached as detached_model
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
-from leaf.base import page_summaries as summaries_model
+from leaf.base import page_listings as listings_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import sessions as sessions_model
@@ -110,7 +110,7 @@ from leaf.serving import http as http_model
 from leaf.serving import http_assets as http_assets_model
 from leaf.serving import http_security as http_security_model
 from leaf.serving import media as media_model
-from leaf.serving import page_summary_publisher as publisher_model
+from leaf.serving import page_listing_publisher as publisher_model
 from leaf.serving import samples as samples_model
 from leaf.serving.served_state import browser as served_browser
 from leaf.serving.served_state import context as served_context
@@ -1117,7 +1117,7 @@ def test_every_state_answer_holds_the_served_state_schema(server, page_dir):
     stamp_version(page_dir)
     neighbor = cleanup_model.state_home() / "pages" / "schema-neighbor"
     neighbour_page(neighbor, title="Neighbor")
-    publisher_model.PageSummaryPublisher(neighbor, "fixture-server").refresh()
+    publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
     record_claim(page_dir, id="schema-session", cwd="/work/page")
     sent = {"kind": "comment", "revision": 1, "text": "Is this right?"}
     status, raw = fetch(f"{server}/api/event", data=json.dumps(sent).encode())
@@ -2926,7 +2926,7 @@ def test_another_pages_change_moves_only_the_pages_reading(server, page_dir):
 
     record_claim(neighbor)
     declare_work(neighbor, "measuring")
-    publisher_model.PageSummaryPublisher(neighbor, "fixture-server").refresh()
+    publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
     working = _news(server)
     assert working["reading"] == alone["reading"]
     assert working["pages"] not in (None, arrived["pages"])
@@ -2963,24 +2963,24 @@ def test_sample_hides_other_live_pages(server, page_dir):
     assert json.loads(fetch(f"{child}/api/pages", token=None)[1]) == []
 
 
-def test_admitted_event_nudges_page_summary_publisher_immediately(
+def test_admitted_event_nudges_page_listing_publisher_immediately(
     page_dir, monkeypatch
 ):
-    """Admitting a browser event wakes `PageSummaryPublisher` immediately instead of
+    """Admitting a browser event wakes `PageListingPublisher` immediately instead of
     waiting for the next presence-cache tick."""
     stamp_version(page_dir)
     monkeypatch.setattr(publisher_model, "PRESENCE_CACHE_S", threading.TIMEOUT_MAX)
     temporary = hosting_model.TemporaryPageServer(page_dir, token=TOKEN).start()
     try:
-        publisher = publisher_model.PageSummaryPublisher(
+        publisher = publisher_model.PageListingPublisher(
             page_dir, temporary.httpd.server_id
         )
         temporary.httpd.on_admitted = publisher.nudge
         threading.Thread(target=publisher.run, daemon=True).start()
         wait_for(
-            lambda: summaries_model.PAGE_SUMMARY.read(publisher.path),
+            lambda: listings_model.PAGE_LISTING.read(publisher.path),
             lambda record: record is not None,
-            failure="PageSummaryPublisher never wrote its initial page summary",
+            failure="PageListingPublisher never wrote its initial page listing",
         )
         status, raw = fetch(
             f"{temporary.origin}/api/event",
@@ -2990,11 +2990,11 @@ def test_admitted_event_nudges_page_summary_publisher_immediately(
         )
         assert status == 200, raw
         wait_for(
-            lambda: summaries_model.PAGE_SUMMARY.read(publisher.path),
+            lambda: listings_model.PAGE_LISTING.read(publisher.path),
             lambda record: (
-                record is not None and record["summary"]["threads"]["open"] == 1
+                record is not None and record["listing"]["threads"]["open"] == 1
             ),
-            failure="PageSummaryPublisher did not wake after admitted browser event",
+            failure="PageListingPublisher did not wake after admitted browser event",
         )
     finally:
         temporary.close()
@@ -3037,10 +3037,10 @@ def test_unchanged_presence_observation_is_shared_and_file_changes_refresh_it(
 
 
 def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
-    """A neighbor scan costs small summary/service reads, never source or a fold.
+    """A neighbor scan costs small listing/service reads, never source or a fold.
 
     The publication carries real owed-move counts. Changing a declaration alone
-    cannot change that delivered summary, and another server cannot inherit it.
+    cannot change that delivered listing, and another server cannot inherit it.
     """
     neighbor = cleanup_model.state_home() / "pages" / "canonical"
     neighbour_page(neighbor, title="Canonical neighbor")
@@ -3050,11 +3050,11 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     append_carried_log_record(
         neighbor, {"kind": "comment", "author": "user", "text": "why?"}
     )
-    publisher = publisher_model.PageSummaryPublisher(neighbor, "fixture-server")
+    publisher = publisher_model.PageListingPublisher(neighbor, "fixture-server")
     publisher.refresh()
     activity = activity_reading(neighbor)
     assert activity["detail_source"] is not None
-    expected = summaries_model.compact_activity(activity)
+    expected = listings_model.compact_activity(activity)
     reads = []
     read = server_model.SERVICE.read
 
@@ -3066,7 +3066,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
         pytest.fail("a neighbor scan folded another page")
 
     monkeypatch.setattr(server_model.SERVICE, "read", small_read)
-    monkeypatch.setattr(served_service.PageStateService, "page_summary", no_fold)
+    monkeypatch.setattr(served_service.PageStateService, "page_listing", no_fold)
     monkeypatch.setattr(artifact_model, "read_revision", no_fold)
     monkeypatch.setattr(vocabulary_model, "read_revision", no_fold)
     monkeypatch.setattr(event_model, "read_events", no_fold)
@@ -3079,13 +3079,13 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     assert reads == [neighbor / "service.json"]
     declare(neighbor)
     assert presence_model.other_pages(page_dir) == [row]
-    # A summary of another shape in place of the producer's reads as none, and stays
+    # A listing of another shape in place of the producer's reads as none, and stays
     # as its Leaf left it.
-    row = summaries_model.PAGE_SUMMARY.file(publisher.path)
+    row = listings_model.PAGE_LISTING.file(publisher.path)
     record = files_model.read_json(row)
     other = publisher.path.with_name(f"{publisher.path.stem}@0{publisher.path.suffix}")
     row.unlink()
-    cleanup_model.write_json(other, {**record, "format": "leaf-page-summary/0"})
+    cleanup_model.write_json(other, {**record, "format": "leaf-page-listing/0"})
     held = other.read_bytes()
     assert presence_model.other_pages(page_dir) == []
     assert other.read_bytes() == held
@@ -3096,18 +3096,18 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     assert presence_model.other_pages(page_dir) == []
 
 
-def test_a_pages_own_summary_publications_do_not_rescan_its_neighbors(
+def test_a_pages_own_listing_publications_do_not_rescan_its_neighbors(
     page_dir, monkeypatch
 ):
-    """A local writer publishes its summary, which is not this page's neighbor input.
+    """A local writer publishes its listing, which is not this page's neighbor input.
 
     The real producer changes compact activity after status transitions. Twenty
     own publications must reuse the neighbor observation; another producer's
-    changed summary must invalidate it immediately and preserve its new content.
+    changed listing must invalidate it immediately and preserve its new content.
     """
-    neighbor = cleanup_model.state_home() / "pages" / "summary-neighbor"
+    neighbor = cleanup_model.state_home() / "pages" / "listing-neighbor"
     neighbour_page(neighbor, title="Neighbor")
-    own = publisher_model.PageSummaryPublisher(page_dir, "own-server")
+    own = publisher_model.PageListingPublisher(page_dir, "own-server")
     own.refresh()
     # Twenty rounds can outlast the cache's two-second age on a slow machine; age
     # isn't the subject here.
@@ -3124,21 +3124,21 @@ def test_a_pages_own_summary_publications_do_not_rescan_its_neighbors(
     for n in range(20):
         declare(page_dir)
         own.refresh()
-        row = summaries_model.PAGE_SUMMARY.file(own.path)
+        row = listings_model.PAGE_LISTING.file(own.path)
         record = files_model.read_json(row)
         # Give every pass a concrete changed canonical producer publication.
         cleanup_model.write_json(
-            row, {**record, "summary": {**record["summary"], "title": f"Own {n}"}}
+            row, {**record, "listing": {**record["listing"], "title": f"Own {n}"}}
         )
         presence_model.neighbor_reading(page_dir)
     assert len(calls) == 1
-    changed = summaries_model.PAGE_SUMMARY.file(
-        summaries_model.page_summary_path(neighbor)
+    changed = listings_model.PAGE_LISTING.file(
+        listings_model.page_listing_path(neighbor)
     )
     record = files_model.read_json(changed)
     cleanup_model.write_json(
         changed,
-        {**record, "summary": {**record["summary"], "title": "Changed neighbor"}},
+        {**record, "listing": {**record["listing"], "title": "Changed neighbor"}},
     )
     [row] = presence_model.neighbor_reading(page_dir)
     assert row["title"] == "Changed neighbor"
@@ -3148,30 +3148,30 @@ def test_a_pages_own_summary_publications_do_not_rescan_its_neighbors(
 def test_neighbor_discovery_needs_no_native_subscription(
     page_dir, tmp_path, monkeypatch
 ):
-    """A short-lived reader sees new summaries even when native watches cannot start."""
+    """A short-lived reader sees new listings even when native watches cannot start."""
     from leaf.log import file_changes
 
     def no_watcher(*_args, **_kwargs):
         raise RuntimeError("native watch unavailable")
 
     monkeypatch.setattr(file_changes._Native, "schedule", no_watcher)
-    rows = cleanup_model.state_home() / summaries_model.PAGE_SUMMARIES_DIR
+    rows = cleanup_model.state_home() / listings_model.PAGE_LISTINGS_DIR
     assert not rows.exists()
     assert presence_model.neighbor_candidates() == ()
     neighbor = tmp_path / "new-neighbor"
     neighbour_page(neighbor, title="New neighbor")
     assert presence_model.neighbor_candidates()
     second = tmp_path / "second"
-    write_page_summary(rows / "second.json", second)
+    write_page_listing(rows / "second.json", second)
     assert second in [page for page, _record in presence_model.neighbor_candidates()]
 
 
-def test_a_page_summary_ages_at_the_canonical_deadline_and_recovers_after_cache_loss(
+def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_loss(
     page_dir, monkeypatch
 ):
     """Clock-only aging uses the activity's own deadline, with no file or live change.
 
-    Quiet checks retain the delivered summary without folding again; deleting this
+    Quiet checks retain the delivered listing without folding again; deleting this
     output regenerates it from the page, leaving the canonical inputs untouched.
     """
     now = datetime.now().astimezone().replace(microsecond=0)
@@ -3182,35 +3182,35 @@ def test_a_page_summary_ages_at_the_canonical_deadline_and_recovers_after_cache_
     lease_path = leases_model.waiter_lease_path(page_dir, "s1")
     assert lease_path is not None
     waiter = leases_model.take_wait_lease(lease_path)
-    publisher = publisher_model.PageSummaryPublisher(page_dir, "clock-server")
+    publisher = publisher_model.PageListingPublisher(page_dir, "clock-server")
     monkeypatch.setattr(
         publisher_model,
         "time",
         SimpleNamespace(monotonic=time.monotonic, time=lambda: now.timestamp()),
     )
     monkeypatch.setattr(served_context, "now_iso", lambda: now.isoformat())
-    row = summaries_model.PAGE_SUMMARY.file(publisher.path)
+    row = listings_model.PAGE_LISTING.file(publisher.path)
     try:
         publisher.refresh()
-        first = json.loads(row.read_text())["summary"]
+        first = json.loads(row.read_text())["listing"]
         assert first["activity"]["state"] == "running"
         assert (
             first["activity"]["next_transition_at"]
             == (now + timedelta(seconds=1)).isoformat()
         )
         stamp_before = row.stat().st_mtime_ns
-        original_read = publisher.service.page_summary
+        original_read = publisher.service.page_listing
         monkeypatch.setattr(
             publisher.service,
-            "page_summary",
+            "page_listing",
             lambda: pytest.fail("a quiet look refolded the page"),
         )
         publisher.refresh()
         assert row.stat().st_mtime_ns == stamp_before
-        monkeypatch.setattr(publisher.service, "page_summary", original_read)
+        monkeypatch.setattr(publisher.service, "page_listing", original_read)
         now += timedelta(seconds=2)
         publisher.refresh()
-        aged = json.loads(row.read_text())["summary"]
+        aged = json.loads(row.read_text())["listing"]
         assert (
             aged["activity"]["presence"],
             aged["activity"]["state"],
@@ -3219,7 +3219,7 @@ def test_a_page_summary_ages_at_the_canonical_deadline_and_recovers_after_cache_
         assert aged["activity"]["next_transition_at"] is None
         row.unlink()
         publisher.refresh()
-        assert json.loads(row.read_text())["summary"] == aged
+        assert json.loads(row.read_text())["listing"] == aged
     finally:
         leases_model.release_lease(waiter)
 
@@ -4191,22 +4191,22 @@ def test_a_page_reading_waits_out_an_append_in_progress(page_dir):
     assert event_model.read_events(page_dir)[-1]["text"] == "half"
 
 
-def test_neighbour_discovery_sees_a_page_summary_made_in_one_clock_tick(
+def test_neighbour_discovery_sees_a_page_listing_made_in_one_clock_tick(
     page_dir, monkeypatch
 ):
-    """A publication made in page-summaries/ after a scan taken in the write clock's
+    """A publication made in page-listings/ after a scan taken in the write clock's
     tick of the change before it, leaving the directory's size unchanged, is still
     discovered: the scan is keyed on the directory's stamp, and a stamp the second
     change left in place would hide the new page until some later write moved it."""
     written = _coarse_write_clock(monkeypatch)
-    rows = cleanup_model.state_home() / summaries_model.PAGE_SUMMARIES_DIR
+    rows = cleanup_model.state_home() / listings_model.PAGE_LISTINGS_DIR
     rows.mkdir(parents=True, exist_ok=True)
-    write_page_summary(rows / "first.json", page_dir / "first")
+    write_page_listing(rows / "first.json", page_dir / "first")
     (rows / "placeholder").write_text("")
     written(rows)
     before = presence_model.neighbor_candidates()
     (rows / "placeholder").unlink()
-    write_page_summary(rows / "second.json", page_dir / "second")
+    write_page_listing(rows / "second.json", page_dir / "second")
     written(rows)
     assert page_dir / "second" not in [page for page, _record in before]
     assert page_dir / "second" in [

@@ -37,7 +37,7 @@ Where the agent's work stands has one vocabulary (`base/standing.py`), and Pytho
 decides it once for every surface: `records/activity.py` for the page and
 `records/workflows.py` for each update the user handed over and the task it opens. A
 busy page doesn't mean every message is being worked on. Another page's activity reaches
-a page only as its `serving/page_summary_publisher.py` summary and whether its server
+a page only as its `serving/page_listing_publisher.py` listing and whether its server
 is alive, shown only in `/api/pages`, which feeds no page's own state or server
 reading.
 `leaf page state` reports what deliveries said about each event

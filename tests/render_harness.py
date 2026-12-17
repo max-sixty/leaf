@@ -3339,12 +3339,12 @@ def live_page(tmp_path, monkeypatch):
             d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
         ).url
         served.append(d)
-        # The address is announced before the summary publisher starts. Callers can
-        # discover this neighbour only after it publishes its first page summary.
+        # The address is announced before the listing publisher starts. Callers can
+        # discover this neighbour only after it publishes its first page listing.
         wait_for(
             lambda: presence_model.live_pages({d.resolve()}),
             lambda pages: len(pages) == 1,
-            failure=f"{name} never published its page summary",
+            failure=f"{name} never published its page listing",
         )
         return url.split("?")[0].rstrip("/"), d
 

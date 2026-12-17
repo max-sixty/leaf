@@ -736,7 +736,7 @@ def page_list() -> dict:
     page a session claimed, served or not.
 
     A page names its directory, its title, its `url` (null when nothing
-    serves it), whether its server is restarting or waiting for its first page summary
+    serves it), whether its server is restarting or waiting for its first page listing
     (`restarting`), and the session that holds it: `claim_session`, the name its
     harness gives it now (`session_name`), the directory it claimed from
     (`session_cwd`), and whether it still runs (`session_alive`). A serving

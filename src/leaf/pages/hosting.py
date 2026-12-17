@@ -166,7 +166,7 @@ class LeafHTTPServer:
     # Initialized by http.page_app while constructing the server application.
     samples: dict
     # Optional hook invoked once a browser event is admitted on this server's page
-    # (http_routes.accept_event_route), wired to PageSummaryPublisher.nudge so
+    # (http_routes.accept_event_route), wired to PageListingPublisher.nudge so
     # neighbors see updates without waiting for the next presence tick.
     on_admitted: Callable[[], None] | None = None
 
@@ -826,10 +826,10 @@ def cmd_serve(
     The page lock serializes preparation through commitment, so another start
     cannot adopt an uncommitted listener. Binding and delivery preparation happen
     before publication. Only the accepted commit takes a claim and enables a new
-    service, in a short page transaction. The page-summary publisher is prepared
+    service, in a short page transaction. The page-listing publisher is prepared
     privately with its server incarnation and starts only after commitment,
     outside the page lock. The live lease names this exact HTTP incarnation;
-    private preparation cannot advertise a retained service or page summary.
+    private preparation cannot advertise a retained service or page listing.
     A revival takes no acquisition.
 
     A detached serve acts under the serving lock and delivery its starter holds
@@ -839,7 +839,7 @@ def cmd_serve(
     from leaf.agents.delivery import retire_gone_deliveries
     from leaf.serving.handover_pass import HandoverPass
     from leaf.serving.http import page_endpoint
-    from leaf.serving.page_summary_publisher import PageSummaryPublisher
+    from leaf.serving.page_listing_publisher import PageListingPublisher
 
     lease = None
     httpd = None
@@ -884,7 +884,7 @@ def cmd_serve(
                     raise Refused(f"can't serve {page_dir}: {error}") from error
                 lease.write(httpd.server_id.encode())
                 lease.flush()
-                publisher = PageSummaryPublisher(page_dir, httpd.server_id)
+                publisher = PageListingPublisher(page_dir, httpd.server_id)
                 httpd.on_admitted = publisher.nudge
                 service = _service_record(
                     access,

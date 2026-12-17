@@ -1,7 +1,7 @@
-"""The summary a serving page publishes for its neighbours: its record, where it lives
+"""The listing a serving page publishes for its neighbours: its record, where it lives
 in the state home, and the read that takes only the live server's own.
 
-`page_summary_publisher` writes it; `presence` reads the machine's page summaries for
+`page_listing_publisher` writes it; `presence` reads the machine's page listings for
 a page's neighbours, `leaf page list`, and `/api/pages`."""
 
 from collections.abc import Mapping
@@ -17,9 +17,9 @@ from leaf.base.state import (
     state_home,
 )
 
-PAGE_SUMMARIES_DIR = "page-summaries"
+PAGE_LISTINGS_DIR = "page-listings"
 
-# The compact activity shape a page summary carries, as `/api/pages` serves it.
+# The compact activity shape a page listing carries, as `/api/pages` serves it.
 ACTIVITY_FIELDS = frozenset(
     read_json(
         Path(__file__).parents[1] / "serving" / "served_state" / "state.schema.json"
@@ -33,27 +33,27 @@ def compact_activity(activity: dict) -> dict:
     return {key: activity[key] for key in ACTIVITY_FIELDS}
 
 
-def page_summary_path(page_dir: Path) -> Path:
-    return state_home() / PAGE_SUMMARIES_DIR / f"{page_key(page_dir)}.json"
+def page_listing_path(page_dir: Path) -> Path:
+    return state_home() / PAGE_LISTINGS_DIR / f"{page_key(page_dir)}.json"
 
 
 COUNT = {"type": "integer", "minimum": 0}
 
-PAGE_SUMMARY = Record(
-    "page-summary",
+PAGE_LISTING = Record(
+    "page-listing",
     described(
-        "A serving page's summary, which other pages and `leaf page list` show it by, "
-        "in the state home's `page-summaries/<page key>.json`.",
+        "A serving page's listing, which other pages and `leaf page list` show it by, "
+        "in the state home's `page-listings/<page key>.json`.",
         object_schema(
             {
                 "page": described("The page directory.", STRING),
                 "page_key": described("The page's key (`state.page_key`).", STRING),
                 "server_id": described(
-                    "The server incarnation that published the summary; a reader "
+                    "The server incarnation that published the listing; a reader "
                     "takes only the live service's own.",
                     STRING,
                 ),
-                "summary": described(
+                "listing": described(
                     "What other pages show of it.",
                     object_schema(
                         {
@@ -68,7 +68,7 @@ PAGE_SUMMARY = Record(
                             ),
                             "activity": described(
                                 "The page's activity, bounded to the fields a page "
-                                "summary shows (`compact_activity`).",
+                                "listing shows (`compact_activity`).",
                                 {
                                     "type": "object",
                                     "properties": {
@@ -129,13 +129,13 @@ PAGE_SUMMARY = Record(
 )
 
 
-def read_page_summary(
+def read_page_listing(
     page_dir: Path, service: Mapping[str, object], *, record=None
 ) -> dict | None:
-    """The summary this live service's own incarnation published for the page, from
+    """The listing this live service's own incarnation published for the page, from
     `record` where the caller has already read it."""
     if record is None:
-        record = PAGE_SUMMARY.read(page_summary_path(page_dir))
+        record = PAGE_LISTING.read(page_listing_path(page_dir))
     if record is None or record["server_id"] != service["server_id"]:
         return None
-    return record["summary"]
+    return record["listing"]

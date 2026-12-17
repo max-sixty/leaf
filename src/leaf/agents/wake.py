@@ -378,7 +378,7 @@ def wake_session(session_id: str) -> None:
 def wake_interrupted(page_dir: Path, live: dict) -> None:
     """Recover an interrupted turn whose harness record turned `idle` with no
     watch holding its lease, or drive a due wake `backoff` retry even when the harness
-    publishes no `live_turn` (`page_summary_publisher.PageSummaryPublisher.refresh`).
+    publishes no `live_turn` (`page_listing_publisher.PageListingPublisher.refresh`).
 
     No hook runs on an interrupt, so the page's server calls this whenever its
     live presence facts move or a backoff retry deadline arrives."""

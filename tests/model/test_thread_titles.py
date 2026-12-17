@@ -742,7 +742,7 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
 
 def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
     """Claiming a session's first page while no follower is up does NOT prematurely
-    stamp `fallback_title`: once the follower starts, `PageSummaryPublisher` infers real
+    stamp `fallback_title`: once the follower starts, `PageListingPublisher` infers real
     model titles, while sessions without any follower still fall back cleanly on reply.
     Long-lived delivery capture (`start_title_inference`)
     infers titles asynchronously without mutating the log during batch projection."""
@@ -751,12 +751,12 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
     from leaf.base.harnesses import claude_code as claude_code_harness
     from leaf.pages import hosting as hosting_model
     from leaf.records import transaction as transaction_model
-    from leaf.serving import page_summary_publisher as publisher_model
+    from leaf.serving import page_listing_publisher as publisher_model
 
     # 1. Session's first page claimed while no follower is up yet: neither
-    # `claim_for_harness` nor a server `PageSummaryPublisher.refresh()` before the
+    # `claim_for_harness` nor a server `PageListingPublisher.refresh()` before the
     # follower starts stamps `fallback_title`. Once the follower comes up,
-    # `PageSummaryPublisher` gets the real model title (and a repeated refresh does not
+    # `PageListingPublisher` gets the real model title (and a repeated refresh does not
     # double-ask).
     first_page_comment = append_carried_log_record(
         page_dir,
@@ -765,7 +765,7 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
     hosting_model.claim_for_harness(
         page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
     )
-    publisher = publisher_model.PageSummaryPublisher(page_dir, "srv-1")
+    publisher = publisher_model.PageListingPublisher(page_dir, "srv-1")
     publisher.refresh()
     assert [
         e for e in events_model.read_events(page_dir) if e["kind"] == "thread_title"

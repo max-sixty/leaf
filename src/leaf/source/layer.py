@@ -819,7 +819,7 @@ def _held(packages: tuple[str, ...], page_dir: Path) -> tuple[tuple[Path, ...], 
     beside the shared layers, since `forget_layers` replaces those. The layer read
     under either's new stamp replaces the one before it, and goes when the page's
     memory does; a page's server holds that memory for its life
-    (`page_summary_publisher.PageSummaryPublisher`)."""
+    (`page_listing_publisher.PageListingPublisher`)."""
     inputs = tuple(layer_inputs(packages, page_dir))
     copies = tuple(file_stamp(root) for root in inputs if root.is_relative_to(page_dir))
     if not copies:

@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING, NamedTuple
 from leaf.base.files import file_stamp, latest_revision
 from leaf.base.harness import claim_harness
 from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
-from leaf.base.page_memory import memo
-from leaf.base.page_summaries import (
-    PAGE_SUMMARIES_DIR,
-    PAGE_SUMMARY,
-    page_summary_path,
-    read_page_summary,
+from leaf.base.page_listings import (
+    PAGE_LISTING,
+    PAGE_LISTINGS_DIR,
+    page_listing_path,
+    read_page_listing,
 )
+from leaf.base.page_memory import memo
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
@@ -46,15 +46,15 @@ if TYPE_CHECKING:
 # without touching a page file. Readers share one observation for two seconds, while
 # a changed page file invalidates it immediately.
 PRESENCE_CACHE_S = 2.0
-# (page-summaries directory stamp, producer publications): the machine's, so one slot.
+# (page-listings directory stamp, producer publications): the machine's, so one slot.
 _candidates = ((), ())
 _candidates_lock = threading.Lock()
-_summary_files = {}
-_summary_home = None
+_listing_files = {}
+_listing_home = None
 
 
 class _Neighbors:
-    """One page's neighbour-summary observation; its own publication never
+    """One page's neighbour-listing observation; its own publication never
     invalidates it."""
 
     def __init__(self):
@@ -107,44 +107,44 @@ class _Presence:
 
 
 def neighbor_candidates() -> tuple:
-    """Serving publishers discover themselves through their disposable page summaries.
+    """Serving publishers discover themselves through their disposable page listings.
 
     Claims and directories holding idle pages are not a directory of servers.
-    Every server already publishes a page summary, including pages outside pages/, so
+    Every server already publishes a page listing, including pages outside pages/, so
     its publication is the one discovery surface. Atomic replacements move
-    page-summaries/'s stamp; readers hold the parsed envelopes until a producer changes
+    page-listings/'s stamp; readers hold the parsed envelopes until a producer changes
     them. Server leases are still checked on every observation, independent of files.
     """
-    global _candidates, _summary_home, _summary_files
+    global _candidates, _listing_home, _listing_files
     home = state_home()
-    summaries = home / PAGE_SUMMARIES_DIR
-    stamp = (home, file_stamp(summaries))
+    listings = home / PAGE_LISTINGS_DIR
+    stamp = (home, file_stamp(listings))
     with _candidates_lock:
-        if _summary_home != summaries:
-            _summary_files = {}
-            _summary_home = summaries
+        if _listing_home != listings:
+            _listing_files = {}
+            _listing_home = listings
         if _candidates[0] == stamp:
             return _candidates[1]
         # Atomic producer publications move the directory stamp. Scan only when
-        # it changes; the parsed summaries retain their per-file stamps between scans.
-        current = set(PAGE_SUMMARY.glob(summaries)) if summaries.is_dir() else set()
-        for path in _summary_files.keys() - current:
-            del _summary_files[path]
+        # it changes; the parsed listings retain their per-file stamps between scans.
+        current = set(PAGE_LISTING.glob(listings)) if listings.is_dir() else set()
+        for path in _listing_files.keys() - current:
+            del _listing_files[path]
         for path in current:
-            key = file_stamp(PAGE_SUMMARY.file(path))
+            key = file_stamp(PAGE_LISTING.file(path))
             if key is None:
-                _summary_files.pop(path, None)
-            elif path not in _summary_files or _summary_files[path][0] != key:
-                _summary_files[path] = (key, *_summary_reading(path, PAGE_SUMMARY))
+                _listing_files.pop(path, None)
+            elif path not in _listing_files or _listing_files[path][0] != key:
+                _listing_files[path] = (key, *_listing_reading(path, PAGE_LISTING))
         found = tuple(
-            (page, record) for _key, page, record in _summary_files.values() if page
+            (page, record) for _key, page, record in _listing_files.values() if page
         )
         _candidates = (stamp, found)
         return _candidates[1]
 
 
-def _summary_reading(path: Path, kind) -> tuple:
-    """The page and current-format summary, or neither when no readable summary
+def _listing_reading(path: Path, kind) -> tuple:
+    """The page and current-format listing, or neither when no readable listing
     remains."""
     try:
         record = kind.read(path)
@@ -159,12 +159,12 @@ def other_pages(page_dir: Path) -> list:
     A page stays listed while its server runs; a persistent server keeps a page
     listed after its session closes it, as it does a page no session ever held.
 
-    Each candidate costs its server lease/service and one disposable summary read.
-    Never open another page's log, document, or projection. A summary belongs to
-    the server incarnation that computed it; absent or older summaries stay absent.
-    Nothing else removes a summary, so this scan deletes one whose server lease no
+    Each candidate costs its server lease/service and one disposable listing read.
+    Never open another page's log, document, or projection. A listing belongs to
+    the server incarnation that computed it; absent or older listings stay absent.
+    Nothing else removes a listing, so this scan deletes one whose server lease no
     process holds. A server that takes the lease again republishes its missing
-    summary within one look (`PageSummaryPublisher.refresh`).
+    listing within one look (`PageListingPublisher.refresh`).
 
     Each entry names its page by `page_key`, the identity the page's own state-home
     records already use, and links it by `url`. The two are separate because a page
@@ -183,27 +183,27 @@ def _restarting_service(page_dir: Path):
     return service if service and lock_is_held(page_dir / SERVING_LOCK) else None
 
 
-def unpublished_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]:
-    """`(summary, restarting, url)` for a page that had no live summary when
-    `live_pages` ran. Its server may have published its first summary since, as a
+def unlisted_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]:
+    """`(listing, restarting, url)` for a page that had no live listing when
+    `live_pages` ran. Its server may have published its first listing since, as a
     restarted one does while `page_list` scans."""
     server = running_server(page_dir)
     if server is not None:
-        summary = read_page_summary(page_dir, server)
-        if summary is None:
+        listing = read_page_listing(page_dir, server)
+        if listing is None:
             return None, True, server["url"]
-        return {**summary, "url": server["url"]}, False, server["url"]
+        return {**listing, "url": server["url"]}, False, server["url"]
     if service := _restarting_service(page_dir):
         return None, True, page_url(service["host"], service["port"], host_key())
     return None, False, None
 
 
 def live_servers(among: set[Path] | None = None):
-    """Each page a summary names whose server holds its lease, by its directory, with
-    its summary record and running service (`server.running_server`); only those
+    """Each page a listing names whose server holds its lease, by its directory, with
+    its listing record and running service (`server.running_server`); only those
     `among` resolved page directories, where given, whose leases alone it then
     checks. Every such server serves with this state home's key
-    (`server.host_key`). The summary of a page whose lease no process holds is deleted
+    (`server.host_key`). The listing of a page whose lease no process holds is deleted
     here (`other_pages`), except while a change to its server holds the page's
     serving lock (`_restarting_service`)."""
     for candidate, record in neighbor_candidates():
@@ -220,7 +220,7 @@ def live_servers(among: set[Path] | None = None):
                 and not lock_is_held(candidate / SERVER_LOCK)
                 and _restarting_service(candidate) is None
             ):
-                PAGE_SUMMARY.remove(page_summary_path(candidate))
+                PAGE_LISTING.remove(page_listing_path(candidate))
         except Exception:
             continue
         if info is not None:
@@ -228,19 +228,19 @@ def live_servers(among: set[Path] | None = None):
 
 
 def live_pages(among: set[Path] | None = None) -> list:
-    """Each live page, by its directory, with its summary entry, in title order
+    """Each live page, by its directory, with its listing entry, in title order
     (`other_pages` says what each costs and holds); only those `among` resolved
     page directories, where given, whose leases alone it then checks."""
     leaves = []
     for candidate, record, info in live_servers(among):
         try:
-            summary = read_page_summary(candidate, info, record=record)
-            if summary is not None:
+            listing = read_page_listing(candidate, info, record=record)
+            if listing is not None:
                 leaves.append(
                     (
                         candidate,
                         {
-                            **summary,
+                            **listing,
                             "page_key": record["page_key"],
                             "url": info["url"],
                         },
@@ -259,38 +259,38 @@ def page_list() -> list[dict]:
     is actively restarting. A page nothing claimed is otherwise found only while it
     serves.
 
-    The counts a summary carries (`on_user`, `threads`) are a serving page's; a page
-    with no live summary, stopped or restarting, has none here, and `page state`
+    The counts a listing carries (`on_user`, `threads`) are a serving page's; a page
+    with no live listing, stopped or restarting, has none here, and `page state`
     reads it whole. Its title is its latest revision's."""
-    summaries = {page.resolve(): summary for page, summary in live_pages()}
+    listings = {page.resolve(): listing for page, listing in live_pages()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
-    unpublished: dict[Path, tuple[bool, str | None]] = {}
+    unlisted: dict[Path, tuple[bool, str | None]] = {}
     for page in {c.resolve() for c, _ in neighbor_candidates()} | claims.keys():
-        if page in summaries:
+        if page in listings:
             continue
         try:
-            live_summary, restarting, url = unpublished_page_status(page)
+            live_listing, restarting, url = unlisted_page_status(page)
         except Exception:
             if page in claims:
                 raise
             continue
-        if live_summary is not None:
-            summaries[page] = live_summary
+        if live_listing is not None:
+            listings[page] = live_listing
         elif restarting or page in claims:
-            unpublished[page] = (restarting, url)
+            unlisted[page] = (restarting, url)
     listed = []
-    for page in summaries.keys() | unpublished.keys():
-        summary, claim = summaries.get(page), claims.get(page)
-        restarting, url = unpublished.get(page, (False, None))
-        if summary is None:
+    for page in listings.keys() | unlisted.keys():
+        listing, claim = listings.get(page), claims.get(page)
+        restarting, url = unlisted.get(page, (False, None))
+        if listing is None:
             title = latest_title(page)[1] or page.name
             on_user = None
             threads = None
         else:
-            title = summary["title"]
-            url = summary["url"]
-            on_user = len(summary["on_user_items"])
-            threads = summary["threads"]
+            title = listing["title"]
+            url = listing["url"]
+            on_user = len(listing["on_user_items"])
+            threads = listing["threads"]
         listed.append(
             {
                 "page": str(page),
@@ -372,7 +372,7 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     where that agent is working.
 
     `read_served_page` spreads it into the page's own state answer, so the runtime's one
-    claim-against-proof judgment reads these fields. The server's page-summary
+    claim-against-proof judgment reads these fields. The server's page-listing
     publication carries only the compact presentation fields derived from these facts.
     A captured host publication without a process keeps durable acknowledgement and
     pending input, while omitting claimant, watcher and turn facts, and the

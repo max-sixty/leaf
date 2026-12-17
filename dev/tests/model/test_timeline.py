@@ -104,7 +104,7 @@ def test_timeline_names_what_came_of_each_line_fork(tmp_path):
     # its line went in nowhere, with the line it wrote.
     assert "asked for c1 (session running Bash)" in out
     assert "posted in 1.5 s: line “checking the lease”" in out
-    assert "fork's working line in turn t1: “checking the lease”" in out
+    assert "fork's progress message in turn t1: “checking the lease”" in out
     assert "asked for c2 (session running nothing)" in out
     assert f"dropped in 2.5 s: {DROPPED}; line “renaming the lease”" in out
     # Whether a pages follower ran, which lists the line forks.

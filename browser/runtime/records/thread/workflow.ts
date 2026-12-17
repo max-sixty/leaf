@@ -3,7 +3,7 @@
    Python says where every obligation record and every update's delivery (its
    workflow) stands, in one vocabulary (`standing.py`): whose move it is (`next_actor`),
    `state` (waiting, running, stalled, later, on_hold, ended), the `reason` a state leaves out, and on an
-   update whether a turn has taken it in (`seen`). It names the record that speaks for
+   update whether a turn has taken it in (`taken_in`). It names the record that speaks for
    each thread (`attention`), the workflow each update's record stands by (`workflow`),
    which thread each workflow stands in (`thread`) and the workflows strongest first
    (`served_workflows`). The application publisher adds the unresolved local send after
@@ -46,14 +46,14 @@ export const hasWorkflowLine = (
 // Each standing's word, said by whoever says it (glossary.md, "Reader-facing words";
 // base/voice.js). Leaf speaks in the agent's voice where what the agent would say is
 // reliable: it started the update, or a progress message of its own stands after it,
-// such as a line fork's working line (On it), or it answered. Everything else is
+// such as the one a line fork posts (On it), or it answered. Everything else is
 // what Leaf observed of the update's way to the agent, through the harness or the
 // clock, so Leaf says it in its own voice: the update waiting for the agent whether or
 // not the server has logged it yet, a turn taking it in, and every reason it is
 // blocked. The user chose this over words in the agent's voice such as "Got it", which
 // put Leaf's inference in the agent's mouth; they chose Leaf's "Queued for Claude"
-// over the agent's "Not seen yet", and gave a line fork's working line the agent's
-// On it.
+// over the agent's "Not seen yet", and gave a line fork's progress message the
+// agent's On it.
 // On leaf.page a write to a page whose agent isn't running waits seconds while its
 // container starts, a wait only that first write pays, so a send that launches it says
 // so until the server has it. The user asked for these words.
@@ -86,21 +86,21 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
   if (state === "running")
     return reason === "terminal" ? leafSays(REASON_WORDS.terminal) : agentSays("On it");
   if (reason === "handed_back") return NOT_ANSWERED;
-  return workflow.seen
+  return workflow.taken_in
     ? leafSays("Delivered")
     : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
 };
 
 // When the agent last said it is at work on what its word reads On it for: the start or
-// working line a running workflow's served `ts` dates it by (`activity._stand_workflows`),
-// and a running to-do's start. That word stands until the agent says otherwise
-// (`activity.start_holds`), so every seat that says On it gives this age beside it, and
-// a forgotten item reads as old as it is: where the word stands alone, after it
-// (`datedWords`: a thread's margin line, the panel field's hint, a preview's reading
-// line), and in a list row (On <agent>, Threads) at the row's end, as its other ages
-// stand. An open thread dates the agent's line for the item instead, so the On it on a
-// message there carries none (`thread-card.js`, the working line). Null where the word
-// isn't On it.
+// progress message a running workflow's served `ts` dates it by
+// (`activity._stand_workflows`), and a running to-do's start. That word stands until
+// the agent says otherwise (`activity.start_holds`), so every seat that says On it
+// gives this age beside it, and a forgotten item reads as old as it is: where the word
+// stands alone, after it (`datedWords`: a thread's margin line, the panel field's hint,
+// a preview's reading line), and in a list row (On <agent>, Threads) at the row's end,
+// as its other ages stand. An open thread dates the agent's line for the item instead,
+// so the On it on a message there carries none (`thread-card.js`, the working
+// message). Null where the word isn't On it.
 export const workflowSince = (workflow: Workflow | null | undefined) =>
   workflow &&
   !workflow.local &&
@@ -135,16 +135,17 @@ export const progressFace = (workflow: Workflow | null | undefined) =>
     ? null
     : workflow.state === "running"
       ? "working"
-      : workflow.state === "waiting" && workflow.seen
+      : workflow.state === "waiting" && workflow.taken_in
         ? "delivered"
         : null;
 
 export const isWorkflowProgress = (workflow: Workflow | null | undefined) =>
   progressFace(workflow) !== null;
 
-// What the agent's last step on a workflow says while it is at work on it: the line of
-// the start or progress reply that holds it (`detail`), which the page's status says of
-// the newest it holds. Before it says one, and once the work stalls, none.
+// What the agent's last step on a workflow says while it is at work on it: the status
+// line of the start or progress message that holds it (`detail`), which the page's
+// status says of the newest it holds. Before it says one, and once the work stalls,
+// none.
 export const workflowStep = (workflow: Workflow | null | undefined) =>
   progressFace(workflow) === "working" && workflow?.detail
     ? agentSays(workflow.detail)

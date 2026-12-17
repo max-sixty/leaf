@@ -11,7 +11,7 @@ A transaction finishes interrupted publications before admitting a reader
 (`revision_publication.finish_publications`), appending through admission under
 this same transaction.
 
-Cold harness hooks ask which pages a session holds (`owned_pages`), and Codex's tool
+Cold harness hooks ask which pages a session holds (`held_pages`), and Codex's tool
 hook opens a transaction after every tool call, so process inspection (`harness`),
 page-event semantics (`activity`) and the finishing of a publication, which loads
 admission (`revision_publication`), are imported only in the functions that use
@@ -259,8 +259,8 @@ def restore_page_claim(page_dir: Path, transition: ClaimTransition | None) -> No
         page.restore_claim(transition)
 
 
-def owned_pages(session_id: str | None) -> list:
-    """Active pages owned by one session, or by every session when id is None. A
+def held_pages(session_id: str | None) -> list:
+    """Active pages one session holds, or every session when id is None. A
     reader that must keep running for the rest, as a hook or a watch must, reads
     each inside `refusals.reading_page()` and skips one it can't read."""
     pages = {
@@ -273,13 +273,13 @@ def owned_pages(session_id: str | None) -> list:
 
 def acknowledged(events: list) -> int:
     """The acknowledgement cursor: the seq this log's input is confirmed received
-    through, the greatest `through` among its `receipt` events, or 0 before any.
+    through, the greatest `through` among its `ack` events, or 0 before any.
 
-    Receipt (`delivery.receive_batch`) writes the event under the page transaction
+    The ack (`delivery.receive_batch`) writes the event under the page transaction
     in the log whose position it confirms, so a cursor is never past its own log's
     end, and a log `page init` starts afresh has none."""
     return max(
-        (event["through"] for event in events if event["kind"] == "receipt"),
+        (event["through"] for event in events if event["kind"] == "ack"),
         default=0,
     )
 
@@ -288,7 +288,7 @@ def unacknowledged(events: list, cursor: int) -> list:
     """Attention-marked events past the page's acknowledgement cursor.
 
     Delivery, the unpicked-input Stop guard and the idle gate read the same
-    admission decision. The user-facing pending count includes only user input;
+    admission decision. The user-facing count (`user_unacknowledged`) includes only user input;
     workers' reports and page errors wake the agent without increasing that count.
     """
     return [e for e in events if e["seq"] > cursor and requires_agent_attention(e)]

@@ -27,7 +27,7 @@ import { readThreadRecords } from "/runtime/state/thread/model.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { Presence } from "/runtime/state/presence.js";
+import { ServerClock } from "/runtime/state/clock.js";
 import { getService } from "/runtime/base/document-context.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
@@ -369,7 +369,7 @@ test("a held reply a seat shows says its age as time passes", async (t) => {
     await turns();
     assert.equal(time(), "just now");
     now += 2 * 60_000;
-    await getService(Presence).tickClock((message) => {
+    await getService(ServerClock).tickClock((message) => {
       throw new Error(message);
     });
     await turns();

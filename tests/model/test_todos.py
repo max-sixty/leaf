@@ -978,7 +978,7 @@ def test_working_names_a_move_until_its_answer_and_a_todo_until_its_end(page_dir
     assert state["activity"]["state"] != "running"
 
 
-@pytest.mark.parametrize("claim", ["task start", "progress reply"])
+@pytest.mark.parametrize("claim", ["task start", "progress message"])
 def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
     page_dir, monkeypatch, capsys, claim
 ):
@@ -1455,7 +1455,7 @@ def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
     state = state_json(page_dir)
     assert state["on_lists"]["on_user"] == []
     assert state["activity"]["state"] not in {"running", "stalled"}
-    assert [(item["state"], item["seen"]) for item in state["workflows"]] == [
+    assert [(item["state"], item["taken_in"]) for item in state["workflows"]] == [
         ("waiting", False)
     ]
     [served] = open_todos(state)
@@ -2060,7 +2060,7 @@ def test_a_start_on_a_page_move_holds_that_move_and_not_a_later_one(page_dir):
         },
     )
     assert [
-        (item["input"], item["state"], item["seen"])
+        (item["input"], item["state"], item["taken_in"])
         for item in page_state(page_dir)["workflows"]
         if item["input"] is not None
     ] == [(later["id"], "waiting", False)]
@@ -2106,7 +2106,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
     # move is no longer in hand until the agent starts it again.
     write_handover(page_dir)
     assert [
-        (item["state"], item["seen"]) for item in page_state(page_dir)["workflows"]
+        (item["state"], item["taken_in"]) for item in page_state(page_dir)["workflows"]
     ] == [("waiting", False)]
     assert _start(page_dir, "c1", "reading the traces").exit_code == 0
 
@@ -2125,7 +2125,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
     )
     state = page_state(page_dir)
     assert [
-        (workflow["input"], workflow["state"], workflow["seen"])
+        (workflow["input"], workflow["state"], workflow["taken_in"])
         for workflow in state["workflows"]
     ] == [("c1", "running", True), ("c2", "waiting", False)]
     # The thread owes one answer, the newest input's, which no turn has taken in.
@@ -2133,7 +2133,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
         "running": 0,
         "waiting": 0,
         "stalled": 0,
-        "unseen": 1,
+        "undelivered": 1,
     }
     claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
@@ -2144,7 +2144,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
     assert pickup["kind"] == "pickup"
     assert pickup["events"] == ["c1", "c2"]
     assert [
-        (workflow["input"], workflow["state"], workflow["seen"])
+        (workflow["input"], workflow["state"], workflow["taken_in"])
         for workflow in page_state(page_dir)["workflows"]
     ] == [("c1", "running", True), ("c2", "waiting", True)]
 
@@ -2202,7 +2202,7 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
         "running": 0,
         "waiting": 0,
         "stalled": 0,
-        "unseen": 1,
+        "undelivered": 1,
     }
     assert [item["answer"] for item in owed_answers(page_dir)] == [
         {"kind": "task", "action": answer["id"]}
@@ -2320,7 +2320,7 @@ def test_a_put_down_start_holds_no_input_in_hand(page_dir):
     assert _start(page_dir, first["id"], "Reading the draft").exit_code == 0
     write_handover(page_dir)
     [workflow] = page_state(page_dir)["workflows"]
-    assert (workflow["input"], workflow["state"], workflow["seen"]) == (
+    assert (workflow["input"], workflow["state"], workflow["taken_in"]) == (
         first["id"],
         "waiting",
         False,

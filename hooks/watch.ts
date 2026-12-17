@@ -3,7 +3,7 @@
  * this owner keeps termination, replacement and completion in the same order.
  *
  * A Stop watch survives another Stop. Every Interrupt replaces the old watch,
- * including an Interrupt watch, so the new ending reads fresh receipt evidence.
+ * including an Interrupt watch, so the new ending reads fresh ack evidence.
  * Replacement invalidates completion immediately, but retains the old process
  * until `done` proves it has exited and released its lease. Concurrent endings
  * collapse to the latest request. Shutdown invalidates queued starts and wakes.

@@ -18,7 +18,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 @pytest.mark.watch_shifts
 def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
     """A thread reads in the order its messages were said, and nothing moves above the
-    user's message as the agent goes on. The agent's progress line was said before the
+    user's message as the agent goes on. The agent's progress message was said before the
     user's next message, so that message stands below it, both as the send draws it
     and once the log holds it; the agent's next step stands below the message, the
     earlier one staying where it was, still. The answer then ends both steps,

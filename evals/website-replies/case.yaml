@@ -1,6 +1,6 @@
 description: Hosted website replies
 metadata:
-  purpose: The hosted model answers messages and follow-ups, including the progress line shown to users.
+  purpose: The hosted model answers messages and follow-ups, including the progress message shown to users.
   tags: [workflow, website]
   harnesses: [codex]
   conditions: [leaf]

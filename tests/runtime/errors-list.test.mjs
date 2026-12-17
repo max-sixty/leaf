@@ -12,7 +12,7 @@ import {
   ErrorsListProps,
   errorsListView,
 } from "/runtime/panel/errors-list.js";
-import { timeOfDay } from "/runtime/state/presence.js";
+import { timeOfDay } from "/runtime/state/clock.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
 
 const ErrorsList = Html.component({

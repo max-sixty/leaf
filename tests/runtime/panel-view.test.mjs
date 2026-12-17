@@ -25,7 +25,7 @@ import {
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { timeOfDay } from "/runtime/state/presence.js";
+import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
@@ -705,7 +705,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
                 self: true,
                 href: null,
                 title: "Current page",
-                tone: "listening",
+                tone: "ready",
                 parts: [{ text: "Ready", voice: "leaf" }],
                 account: "Current page",
                 rest: "",

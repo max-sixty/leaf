@@ -70,7 +70,7 @@ export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
-export { Clock } from "./state/presence.js";
+export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";

@@ -1,5 +1,5 @@
 """What a finished hosted turn leaves on the page: the agent's own answers, and a
-receipt for each move it left unanswered."""
+failure answer for each move it left unanswered."""
 
 import json
 import os
@@ -42,7 +42,7 @@ from process.website_server import (
 )
 
 
-def test_a_turn_that_completes_without_an_answer_is_still_receipted(
+def test_a_turn_that_completes_without_an_answer_still_gets_a_failure_answer(
     page_dir, monkeypatch
 ):
     """A turn can end well and still leave the user with nothing.
@@ -135,7 +135,7 @@ def _message(page_dir: Path) -> dict:
 
 
 @pytest.mark.parametrize("acknowledgement", ["whole", "cut_short"])
-def test_a_comment_the_turn_took_while_it_ran_is_receipted_with_it(
+def test_a_comment_the_turn_took_while_it_ran_gets_a_failure_answer_with_it(
     page_dir, capsys, monkeypatch, acknowledgement
 ):
     """A comment the user sends while a turn runs reaches it through the plugin's
@@ -144,7 +144,7 @@ def test_a_comment_the_turn_took_while_it_ran_is_receipted_with_it(
     turn: picked up by a turn that is gone, which no later turn will deliver again.
     So does an acknowledgement cut short after it accepted the offer and before it
     wrote the pickup, and the visitor's next comment still starts a turn. The
-    turn's record counts only the receipts it couldn't write as outstanding, not
+    turn's record counts only the failure answers it couldn't write as outstanding, not
     the comment the agent did answer."""
     append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
@@ -186,12 +186,12 @@ def test_a_comment_the_turn_took_while_it_ran_is_receipted_with_it(
 
     turn.commit({"id": "app-server-turn", "status": "failed", "error": None})
 
-    receipts = [
+    answers = [
         event["responds"]
         for event in read_events(page_dir)
         if event["kind"] == "reply" and event.get("failure") == "turn_failed"
     ]
-    assert receipts == [later["id"]]
+    assert answers == [later["id"]]
     assert owed_answers(page_dir) == []
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     [reported] = [r for r in records if r["event"] == "turn_failure_reported"]
@@ -250,7 +250,7 @@ def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
     )
     hooks_model.cmd_hook("codex", tool_hook)
     capsys.readouterr()
-    assert website_server.write_failure_receipt(page_dir, denied["id"], "rate_limited")
+    assert website_server.write_failure_answer(page_dir, denied["id"], "rate_limited")
     if held == "collected":
         confirm_codex_pointer("hosted-thread", read_delivery(taken["id"]))
     later = append_event(
@@ -341,19 +341,19 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
     assert owed_answers(page_dir) == []
 
 
-def test_a_harness_failure_receipt_answers_a_gesture_on_its_thread(page_dir):
-    """The Worker's last-resort receipt reaches a widget gesture too, twice over.
+def test_a_harness_failure_answer_reaches_a_gesture_on_its_thread(page_dir):
+    """The Worker's last-resort failure answer reaches a widget gesture too, twice over.
 
     `/_leaf/agent/fail` is what the Worker calls when it is rate limited or its
     dispatch throws, with whatever event `/api/event` accepted — which can be a
     gesture on a widget in a thread message. That is answered on the
-    thread holding it, so addressing the receipt at the gesture refuses the
+    thread holding it, so addressing the failure answer at the gesture refuses the
     one write whose whole job is to leave the user something.
 
     The Worker repeats that request, so the second call has to answer with the first
-    receipt. Once the first has settled the gesture, nothing outside the log can say
+    failure answer. Once the first has settled the gesture, nothing outside the log can say
     where its reply went: an address worked out ahead of the write reads the settled
-    page, gets the gesture back, and refuses its own earlier receipt as another
+    page, gets the gesture back, and refuses its own earlier failure answer as another
     event's. The durable attempt is the answer, and the writer reads it first.
     """
     website_server.activate_source(page_dir)
@@ -381,7 +381,7 @@ def test_a_harness_failure_receipt_answers_a_gesture_on_its_thread(page_dir):
         },
     )
 
-    reply = website_server.WebsiteCodexHarness("codex").failure_receipt(
+    reply = website_server.WebsiteCodexHarness("codex").failure_answer(
         page_dir, chose["id"], "startup_failed"
     )
 
@@ -389,7 +389,7 @@ def test_a_harness_failure_receipt_answers_a_gesture_on_its_thread(page_dir):
     assert (reply["parent"], reply["responds"]) == (asked["id"], chose["id"])
     assert reply["failure"] == "startup_failed"
 
-    repeated = website_server.WebsiteCodexHarness("codex").failure_receipt(
+    repeated = website_server.WebsiteCodexHarness("codex").failure_answer(
         page_dir, chose["id"], "startup_failed"
     )
     # The same event, which is what the door hands back (`accepted["id"]`); the log
@@ -405,14 +405,16 @@ def test_a_harness_failure_receipt_answers_a_gesture_on_its_thread(page_dir):
     ] == [reply["id"]]
 
 
-def test_an_unanswered_widget_gesture_is_receipted_on_its_thread(page_dir, monkeypatch):
-    """A receipt is addressed where the gesture is answered, not at the gesture.
+def test_an_unanswered_widget_gesture_gets_its_failure_answer_on_its_thread(
+    page_dir, monkeypatch
+):
+    """A failure answer is addressed where the gesture is answered, not at the gesture.
 
     A widget in a thread message is answered on the thread holding it,
     so the address a reply is written to and the move it settles are two different
-    events. Writing the receipt at the gesture refuses instead of settling it. The
+    events. Writing the failure answer at the gesture refuses instead of settling it. The
     turn below starts, takes the gesture, and then loses its stream, which is the
-    ending that owes this receipt.
+    ending that owes this failure answer.
     """
     website_server.activate_source(page_dir)
     asked = append_event(
@@ -462,9 +464,9 @@ def test_an_unanswered_widget_gesture_is_receipted_on_its_thread(page_dir, monke
     follow.follow()
     harness.close()
 
-    [receipt] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    assert (receipt["parent"], receipt["responds"]) == (asked["id"], chose["id"])
-    assert receipt["failure"] == "turn_failed"
+    [answer] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert (answer["parent"], answer["responds"]) == (asked["id"], chose["id"])
+    assert answer["failure"] == "turn_failed"
 
 
 def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
@@ -497,7 +499,7 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
 
 @pytest.mark.parametrize("phase", ["queued", "opened", "failed"])
 @pytest.mark.parametrize("owed_move", [_page_pick, _message])
-def test_a_harness_receipt_does_not_answer_input_an_agent_turn_already_claimed(
+def test_a_harness_failure_answer_skips_input_an_agent_turn_already_claimed(
     page_dir,
     phase,
     owed_move,
@@ -517,18 +519,18 @@ def test_a_harness_receipt_does_not_answer_input_an_agent_turn_already_claimed(
         )
     before = read_events(page_dir)
 
-    reply = website_server.write_failure_receipt(page_dir, move["id"], "startup_failed")
+    reply = website_server.write_failure_answer(page_dir, move["id"], "startup_failed")
 
     assert reply is None
     assert read_events(page_dir) == before
 
 
 @pytest.mark.parametrize("owed_move", [_page_pick, _message])
-def test_a_harness_receipt_leaves_input_a_turn_claims_as_it_is_written(
+def test_a_harness_failure_answer_leaves_input_a_turn_claims_as_it_is_written(
     page_dir, monkeypatch, owed_move
 ):
-    """A turn that picks the move up while the Worker's receipt is on its way to the
-    log keeps it: the receipt checks for a pickup under the lock its own write takes."""
+    """A turn that picks the move up while the Worker's failure answer is on its way to the
+    log keeps it: the failure answer checks for a pickup under the lock its own write takes."""
     from leaf.agents import thread as thread_model
     from leaf.agents.delivery import record_pickup
 
@@ -545,7 +547,7 @@ def test_a_harness_receipt_leaves_input_a_turn_claims_as_it_is_written(
 
     monkeypatch.setattr(thread_model, writer, picked_up_first)
 
-    reply = website_server.write_failure_receipt(page_dir, move["id"], "rate_limited")
+    reply = website_server.write_failure_answer(page_dir, move["id"], "rate_limited")
 
     assert reply is None
     assert not any(
@@ -553,14 +555,14 @@ def test_a_harness_receipt_leaves_input_a_turn_claims_as_it_is_written(
     )
 
 
-def test_a_harness_receipt_survives_an_invalid_candidate_source(page_dir):
+def test_a_harness_failure_answer_survives_an_invalid_candidate_source(page_dir):
     comment = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
     (page_dir / "index.html").write_text("<main>unfinished")
 
-    reply = website_server.WebsiteCodexHarness("codex").failure_receipt(
+    reply = website_server.WebsiteCodexHarness("codex").failure_answer(
         page_dir, comment["id"], "startup_failed"
     )
 
@@ -568,7 +570,7 @@ def test_a_harness_receipt_survives_an_invalid_candidate_source(page_dir):
     assert reply["responds"] == comment["id"]
 
 
-def test_a_receipt_waits_for_external_turn_acceptance_to_be_recorded(
+def test_a_failure_answer_waits_for_external_turn_acceptance_to_be_recorded(
     page_dir, monkeypatch
 ):
     comment = append_event(
@@ -579,7 +581,7 @@ def test_a_receipt_waits_for_external_turn_acceptance_to_be_recorded(
     process = type("Process", (), {"pid": os.getpid()})()
     turn_started = threading.Event()
     record_acceptance = threading.Event()
-    receipt_waiting = threading.Event()
+    answer_waiting = threading.Event()
 
     class ObservedLock:
         def __init__(self):
@@ -587,7 +589,7 @@ def test_a_receipt_waits_for_external_turn_acceptance_to_be_recorded(
 
         def __enter__(self):
             if self.lock.locked():
-                receipt_waiting.set()
+                answer_waiting.set()
             self.lock.acquire()
 
         def __exit__(self, *args):
@@ -613,14 +615,14 @@ def test_a_receipt_waits_for_external_turn_acceptance_to_be_recorded(
             "the attach never started its turn"
         )
         settled = pool.submit(
-            harness.failure_receipt,
+            harness.failure_answer,
             page_dir,
             comment["id"],
             "startup_failed",
         )
 
-        assert receipt_waiting.wait(timeout=STATED_TIMEOUT), (
-            "the receipt never waited on the harness lock"
+        assert answer_waiting.wait(timeout=STATED_TIMEOUT), (
+            "the failure answer never waited on the harness lock"
         )
         record_acceptance.set()
         assert attached.result(timeout=STATED_TIMEOUT) == "hosted-thread"
@@ -673,5 +675,5 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
         )
 
         assert answer == {"status": "settled"}
-        stale = website_server.FAILURE_RECEIPTS["rate_limited"]
+        stale = website_server.FAILURE_ANSWERS["rate_limited"]
         assert all(event.get("text") != stale for event in read_events(published))

@@ -5,7 +5,7 @@
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
      props.
-   - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status sentence
+   - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status line
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
    - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
@@ -121,7 +121,7 @@ export const ObserveFeedbackFnSchema = strictRef                   (
   (value)                             => typeof value === "function",
 );
 
-// Each node of the agent's status sentence is observed while a view draws it, and let
+// Each node of the agent's status line is observed while a view draws it, and let
 // go as it stops.
 export const ObserveFeedback = Mount.make(
   "FloatingPanel.observeFeedback",

@@ -130,7 +130,7 @@ def test_a_resumed_thread_accounts_for_its_unwatched_turn_before_the_next_starts
     interrupt without a turn id and says the turn ended on the same subscription,
     which is what makes the thread the new delivery's. A thread that resumes idle
     is one whose turn ended after its container died. Either way the comment that
-    turn took and left unanswered is receipted as a followed turn's is, and the new
+    turn took and left unanswered gets a failure answer as a followed turn's does, and the new
     turn is asked only for the comment that started it.
     """
     declared = website_server.website_harness("hosted-thread", os.getpid())
@@ -234,7 +234,7 @@ def test_attach_rechecks_a_move_answered_while_the_provider_starts(
             )
 
     def ensure_server():
-        website_server.write_failure_receipt(page_dir, comment["id"], "startup_failed")
+        website_server.write_failure_answer(page_dir, comment["id"], "startup_failed")
         return SimpleNamespace(pid=os.getpid())
 
     monkeypatch.setattr(harness, "_ensure_server", ensure_server)
@@ -373,7 +373,7 @@ def test_a_start_that_fails_on_its_connection_is_recorded_like_any_other(
 
 
 def test_a_follower_that_cannot_start_releases_its_delivery(page_dir, monkeypatch):
-    """A refused background thread must leave the Worker's failure receipt writable."""
+    """A refused background thread must leave the Worker's failure answer writable."""
     event = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
     )
@@ -408,7 +408,7 @@ def test_a_follower_that_cannot_start_releases_its_delivery(page_dir, monkeypatc
         turn_record = session_record("hosted-thread")
         assert turn_record is not None
         assert turn_record["turn_closed"] is not None
-        assert website_server.write_failure_receipt(
+        assert website_server.write_failure_answer(
             page_dir, event["id"], "startup_failed"
         )
     finally:
@@ -485,7 +485,7 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
     There is nothing to follow and possibly something running: a lost
     acknowledgement is a request App Server may well have acted on. So the
     provider is told to stop whatever it started, and the `startup_failed`
-    receipt this raise asks the Worker for invites the user to send again.
+    failure answer this raise asks the Worker for invites the user to send again.
     """
     comment = append_event(
         page_dir,
@@ -517,11 +517,11 @@ def test_a_start_that_names_no_turn_gives_the_user_their_message_back(
     assert website_server.page_claim(page_dir) is None
     activity = activity_reading(page_dir)
     assert activity["observed_kind"] is None
-    assert [(item["state"], item["seen"]) for item in activity["owed_answers"]] == [
+    assert [(item["state"], item["taken_in"]) for item in activity["owed_answers"]] == [
         ("waiting", False)
     ]
     assert (
-        website_server.write_failure_receipt(page_dir, comment["id"], "startup_failed")
+        website_server.write_failure_answer(page_dir, comment["id"], "startup_failed")
         is not None
     )
 

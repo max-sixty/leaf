@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { getService } from "/runtime/base/document-context.js";
-import { agoAt, Presence } from "/runtime/state/presence.js";
+import { agoAt, ServerClock } from "/runtime/state/clock.js";
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
-const presence = () => getService(Presence);
+const serverClock = () => getService(ServerClock);
 const tick = () =>
-  presence().tickClock((message) => {
+  serverClock().tickClock((message) => {
     throw new Error(message);
   });
 /** @param {string} markup */

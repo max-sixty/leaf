@@ -42,7 +42,7 @@ import {
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep } from "../records/thread/workflow.js";
 import { offlineInteractive, runtimeAtoms } from "../state/context.js";
-import { shortAgo } from "../state/presence.js";
+import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
 import { planAtom, onListsAtom,              } from "../state/on-list-api.js";
 import {

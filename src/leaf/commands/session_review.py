@@ -281,7 +281,7 @@ def _read_page(
         if rtype == "event":
             ev = row["event"]
             kind, author = ev.get("kind"), ev.get("author")
-            if author == "user" and kind not in ("read", "seen", "receipt"):
+            if author == "user" and kind not in ("read", "seen", "ack"):
                 lifetime_user_events += 1
             if not in_window:
                 continue

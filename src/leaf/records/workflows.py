@@ -27,7 +27,7 @@ settled, and emits two readings of them, each the one home of its facts:
   `opened` into a turn, and `start` the start in force on it; `activity` reads them
   with the claim and serves where it stands (`standing`), which the margin, the Page
   Map and a thread's receipt show. `obligation` names the record it serves, or is
-  null for an update that owes nothing. `receipt_refs` maps each claim the update was
+  null for an update that owes nothing. `pickup_refs` maps each claim the update was
   delivered under to the newest `answer.ref` a pickup recorded for it
   (`delivery.record_pickup`); `activity` binds the ref the page's current claim can use
   onto the owed answer. An update no delivery has carried has no ref.
@@ -332,7 +332,7 @@ def handed_over(
     # of each phase says which turn took it in (`delivery_*`); a later reminder of it
     # (`record_pickup`) moves that, and leaves a start on it standing.
     first: dict[str, dict] = {}
-    # The newest `answer.ref` receipts recorded for each input (`record_pickup`)
+    # The newest `answer.ref` the pickups recorded for each input (`record_pickup`)
     # under each claim its deliveries were captured under.
     refs: dict[str, dict[str | None, str]] = {}
     for event in events:
@@ -420,7 +420,7 @@ def handed_over(
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
             "handed_seq": handed["seq"] if handed else None,
-            "receipt_refs": refs.get(source["id"], {}),
+            "pickup_refs": refs.get(source["id"], {}),
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,
             "agent": author.get("agent"),

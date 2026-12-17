@@ -74,6 +74,18 @@ from leaf.source.registry.storage import layer_metadata
 from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
+_NO_KEY_HTML = (
+    "<!doctype html><html lang=en><meta charset=utf-8>"
+    "<meta name=viewport content='width=device-width,initial-scale=1'>"
+    "<meta name=color-scheme content='light dark'>"
+    "<title>Leaf — key required</title>"
+    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
+    "margin:18vh auto;padding:0 1.25rem}</style>"
+    f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
+    "One visit saves a cookie covering every page on this host, "
+    "so bare links work afterward.</p>\n"
+).encode()
+
 
 class PageEndpoint:
     """One request against one page, from its arrival to the response it becomes.
@@ -361,15 +373,17 @@ class PageEndpoint:
         set out of it. One arrival is enough: the runtime's own fetches are
         relative and carry no query, and the bootstrap leaves only the bare
         address in the tab, which the cookie authorizes on reload or from a
-        bookmark. Delivery also declares the key for the explicit Share control;
-        ordinary page requests continue to use the cookie."""
+        bookmark. A bare `GET /` renews the cookie so an actively used browser
+        stays authorized without re-opening a keyed link. Delivery also declares
+        the key for the explicit Share control; ordinary page requests continue
+        to use the cookie."""
         assert self.token is not None
         ok, set_cookie = check_key_authorization(
             self.token, self.query.get("t", [""])[0], self.request.cookies
         )
         if not ok:
             return False
-        if set_cookie:
+        if set_cookie or (self.method == "GET" and self.path == "/"):
             self.set_cookie = True
         self.keyed = True
         return True
@@ -475,12 +489,15 @@ class PageEndpoint:
         POST preparation is deliberately after that gate, so an unknown peer cannot
         choose a body-read cost.
 
-        A refused key answers 401 in one shape on every route, the event door
-        included. It is no judgment of what was sent, which nobody read, and it
-        holds only until the browser presents the key again: opening the printed
-        link in any tab sets the cookie the next request carries. So it is never an
-        event rejection, whose `final` would have the browser drop the gesture; the
-        runtime keeps the gesture pending and names the link (`transport/layer-client.js`).
+        A refused key answers 401 with `{"error": NO_KEY}` on API and non-HTML
+        requests, the event door included, and a short HTML page carrying
+        `NO_KEY` on browser document navigations (`GET`/`HEAD` accepting
+        `text/html` outside `/api/`). It is no judgment of what was sent, which
+        nobody read, and it holds only until the browser presents the key again:
+        opening the printed link in any tab sets the cookie the next request
+        carries. So it is never an event rejection, whose `final` would have the
+        browser drop the gesture; the runtime keeps the gesture pending and
+        names the link (`transport/layer-client.js`).
         """
         prepared = False
         try:
@@ -493,6 +510,12 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
+                if (
+                    self.method in {"GET", "HEAD"}
+                    and not self.path.startswith("/api/")
+                    and "text/html" in self.headers.get("Accept", "")
+                ):
+                    return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
             self.response_layer = self._named_layer()
             if prepare:

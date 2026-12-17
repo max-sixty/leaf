@@ -12,11 +12,11 @@ build is asked in a thread, which the user's reply answers, in words or a reacti
 
 An item on the agent's list is either an update it owes an answer, whose id is the
 update's event id (`workflows`), or a to-do it opened. `leaf task status ... running` writes a
-`start` event naming one item and the line the page's status shows as Working, and the
-item is in hand from then on. An ephemeral reply writes the same start, with its text
+`start` event naming one item and its status line, which the page's status shows, and
+the item is in hand from then on. An ephemeral reply writes the same start, with its text
 as the line, on an owed update it addresses, or on the open to-do an answer opened,
 addressed by that answer's update or the to-do's own message (`thread.post_reply`), so
-the thread and the Working line show the same words.
+the thread and the status line show the same words.
 
 A to-do is on a thread, a page widget, an element, or the whole page.
 `leaf task create` writes a `todo` event. A reply that promises work it doesn't
@@ -100,7 +100,7 @@ def task_fields(
     state: str | None, text: str | None, gates: Sequence[str] | None
 ) -> dict:
     """The fields a task status, a new to-do and a reply promising work share.
-    New work can omit its default state. A start carries its own working line."""
+    New work can omit its default state. A start carries its own status line."""
     fields = {}
     if state is not None:
         fields["state"] = state
@@ -133,7 +133,7 @@ def todo_reading(event: dict, threads: dict[str, str]) -> dict | None:
 
 
 def start_event(item: str, text: str, identity: dict) -> dict:
-    """Build the `start` event taking `item` in hand with `text` as its working line,
+    """Build the `start` event taking `item` in hand with `text` as its status line,
     carrying the turn the posting session acts in (`sessions.acting_turn`)."""
     turn = acting_turn(identity.get("session"))
     return {
@@ -147,10 +147,10 @@ def start_event(item: str, text: str, identity: dict) -> dict:
 
 
 def start_reading(event: dict) -> dict | None:
-    """One work-start reading, from an explicit start or addressed progress reply.
+    """One work-start reading, from an explicit start or addressed progress message.
 
-    A progress reply retains its message identity and history while atomically
-    taking the declared input in hand. Its text is the same visible Working line.
+    A progress message retains its message identity and history while atomically
+    taking the declared input in hand. Its text is the status line.
     """
     if event["kind"] == "start":
         return event

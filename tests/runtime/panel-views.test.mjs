@@ -88,7 +88,7 @@ test("PagesList draws self row as non-link, neighbour rows as external links", (
           self: true,
           href: null,
           title: "Design review",
-          tone: "listening",
+          tone: "ready",
           parts: [{ text: "Ready", voice: "leaf" }],
           account: "Design review\n/repo/app\nReady",
           rest: "/repo/app",

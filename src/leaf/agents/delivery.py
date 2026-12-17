@@ -1,4 +1,4 @@
-"""Capture, reading, and receipt of Leaf deliveries, for every harness.
+"""Capture, reading, and acks of Leaf deliveries, for every harness.
 
 A delivery hands the agent the user's updates from one or more pages.
 `freeze_delivery` writes it once as an immutable envelope with one batch per page,
@@ -7,15 +7,15 @@ and `leaf thread reply` checks the page again when it writes, so a stale
 `answer` settles nothing. Each batch lists each distinct handling clause once, under an id
 its events refer to; the ids mean nothing outside that batch.
 
-Receipt (`receive_batch`) checks, under the page transaction, that the receiver
+The ack (`receive_batch`) checks, under the page transaction, that the receiver
 still owns the page and the events are the ones captured, then advances the page's
-acknowledgement cursor with a `receipt` event (`record_receipt`). The pickup it
+acknowledgement cursor with an `ack` event (`record_ack`). The pickup it
 records (`record_pickup`) says a harness accepted the delivery or a turn opened it,
 and answers nothing. The two are separate events because neither implies the other:
-a failed or queued pickup confirms no receipt, a receipt whose inputs were already
+a failed or queued pickup acks nothing, an ack whose inputs were already
 picked up, or that the harness gave up on, records no opened pickup, and an opened
-pickup a Claude Code hook handed over is not yet a receipt. Each presented delivery
-carries `receipt` stating whether Leaf records receipt itself (`confirmed`), more
+pickup a Claude Code hook handed over is not yet an ack. Each presented delivery
+carries `ack` stating whether Leaf records the ack itself (`confirmed`), more
 parts remain (`pending_parts`, on paged CLI output), or the reader must run
 `acknowledge` (`required`): inline hooks on Claude Code, Pi, and Antigravity, App
 Server `leaf_delivery`, and the single or final part of `leaf delivery read` (for
@@ -27,11 +27,11 @@ pointer's XML block. `inline_delivery` reads an inline delivery back from a
 harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records
-the receipt as it hands the delivery over. Claude Code reads a hook's output only
+the ack as it hands the delivery over. Claude Code reads a hook's output only
 once the hook exits, and drops it if Escape lands first, so its hook records only
-the opened pickup, which the page shows as Delivered at once. The receipt follows
+the opened pickup, which the page shows as Delivered at once. The ack follows
 once Claude Code's own record, its transcript, shows the handover in the model's
-context (`confirm_entered`, `Harness.delivery_receipt == "transcript"`), which every later
+context (`confirm_entered`, `Harness.delivery_ack == "transcript"`), which every later
 hook checks first. Until then the input is not
 deliverable while its turn runs; once that turn reads ended, or a dropped prompt
 is submitted again as a new turn, what the transcript does not show is input
@@ -39,7 +39,7 @@ again (`deliverable`), and that prompt, a waking watch or the server's nudge
 brings it back.
 
 `freeze_delivery` gives each owed answer an `answer.ref` naming its delivery, batch
-and input, and only the envelope holds what a ref points to. Receipt copies each
+and input, and only the envelope holds what a ref points to. The ack copies each
 batch's refs into the page log (`record_pickup`'s `refs`), so a reader of the page
 alone, such as a refusal naming the update a thread owes, can name the ref. An
 update no delivery has carried has no ref. `leaf thread reply` resolves a ref with
@@ -90,7 +90,7 @@ from leaf.log.event_log import jsonl_line
 from leaf.log.interaction_log import acting_on
 from leaf.records.transaction import (
     PageTransaction,
-    owned_pages,
+    held_pages,
     requires_agent_attention,
     unacknowledged,
 )
@@ -135,14 +135,14 @@ _THREAD_DIGEST = object_schema(
             {"type": ["string", "null"]},
         ),
         "elided": described(
-            "How many earlier messages (apart from progress lines) and gestures "
+            "How many earlier messages (apart from progress messages) and gestures "
             "the digest leaves out of `messages` and `actions`.",
             object_schema({"messages": _INTEGER, "actions": _INTEGER}),
         ),
         "messages": described(
             "Its earlier messages (`thread_context.MESSAGE_FIELDS`) as the panel "
             "draws the thread — with summaries in place of what they fold and only "
-            "the newest progress line, less the batch's own events — bounded to the "
+            "the newest progress message, less the batch's own events — bounded to the "
             "earliest and latest remaining when long.",
             {
                 "type": "array",
@@ -165,7 +165,7 @@ _THREAD_DIGEST = object_schema(
                             _ANCHOR,
                         ),
                         "ephemeral": described(
-                            "Marks a one-line progress reply, which answers nothing.",
+                            "Marks a one-line progress message, which answers nothing.",
                             {"const": True},
                         ),
                         "emoji": described(
@@ -451,7 +451,7 @@ DELIVERY = Record(
                 "acknowledge": described(
                     "Transport-specific confirmation instruction (such as `leaf wait`'s "
                     "`leaf delivery ack <id>` and subsequent `leaf wait`), or null for deliveries "
-                    "whose transport confirms receipt directly or through pointer reads.",
+                    "whose transport records the ack directly or through pointer reads.",
                     {"type": ["string", "null"]},
                 ),
                 "batches": described(
@@ -883,7 +883,7 @@ def freeze_delivery(
 
     `acknowledge` supplies the delivery-specific instruction for reader
     confirmation after the complete envelope reaches context. When the harness
-    establishes receipt directly, omit it and the envelope records `null`. A caller that supplies `delivery_id`, as a Codex
+    records the ack directly, omit it and the envelope records `null`. A caller that supplies `delivery_id`, as a Codex
     task's record does, may freeze it again with the same input, and serializes
     its own freezes."""
     supplied = delivery_id is not None
@@ -957,7 +957,7 @@ READ_CHARS = 3500
 
 def pointer_acknowledgement(delivery_id: str) -> str:
     return (
-        "After every part of this delivery is in context, confirm complete receipt "
+        "After every part of this delivery is in context, acknowledge it "
         f"with `leaf delivery ack {delivery_id}` before handling its "
         "input. If any output is missing, reread that part before confirming."
     )
@@ -966,14 +966,14 @@ def pointer_acknowledgement(delivery_id: str) -> str:
 def _presented_envelope(
     payload: dict,
     *,
-    receipt: Literal["confirmed", "required"],
+    ack: Literal["confirmed", "required"],
     acknowledge: str | None,
 ) -> dict:
-    """`payload` as presented to an agent, placing `receipt` beside `acknowledge`."""
+    """`payload` as presented to an agent, placing `ack` beside `acknowledge`."""
     out: dict = {}
     for key, value in payload.items():
         if key == "acknowledge":
-            out["receipt"] = receipt
+            out["ack"] = ack
             out["acknowledge"] = acknowledge
         else:
             out[key] = value
@@ -981,15 +981,15 @@ def _presented_envelope(
 
 
 def confirmed_envelope(payload: dict) -> dict:
-    """The complete frozen input where Leaf records receipt itself."""
-    return _presented_envelope(payload, receipt="confirmed", acknowledge=None)
+    """The complete frozen input where Leaf records the ack itself."""
+    return _presented_envelope(payload, ack="confirmed", acknowledge=None)
 
 
 def reader_envelope(payload: dict) -> dict:
-    """The complete frozen input with explicit reader receipt required."""
+    """The complete frozen input whose reader must acknowledge it."""
     return _presented_envelope(
         payload,
-        receipt="required",
+        ack="required",
         acknowledge=payload["acknowledge"] or pointer_acknowledgement(payload["id"]),
     )
 
@@ -1002,7 +1002,7 @@ def delivery_reading(
 ) -> dict:
     """Render bounded reader input, leaving its captured facts and refs immutable.
 
-    `confirm` says the caller records receipt once this reading prints, as
+    `confirm` says the caller records the ack once this reading prints, as
     `leaf delivery read` does, so the last part shows `confirmed`. A delivery whose
     stored `acknowledge` names its own command, as `leaf wait`'s does, stays
     `required`. A large delivery prints its stored text in parts; each part before
@@ -1021,13 +1021,13 @@ def delivery_reading(
     final = part == count
     suffix = " --no-ack" if payload["acknowledge"] is None and not confirm else ""
     if not final:
-        receipt = "pending_parts"
+        ack = "pending_parts"
         acknowledge = None
     elif confirm:
-        receipt = "confirmed"
+        ack = "confirmed"
         acknowledge = None
     else:
-        receipt = "required"
+        ack = "required"
         acknowledge = reader["acknowledge"]
     return {
         "id": payload["id"],
@@ -1039,7 +1039,7 @@ def delivery_reading(
             if not final
             else None
         ),
-        "receipt": receipt,
+        "ack": ack,
         "acknowledge": acknowledge,
     }
 
@@ -1067,11 +1067,11 @@ def earlier_pickup(payload: dict, session_id: str):
         inputs = {event["id"] for event in batch["events"]}
         with PageTransaction(page_dir) as page:
             earlier = {
-                receipt["turn"]
-                for receipt in pickup_receipts(page.events, phase="opened")
-                if receipt["session"] == session_id
-                and receipt["turn"] != turn
-                and inputs.intersection(receipt["events"])
+                pickup["turn"]
+                for pickup in select_pickups(page.events, phase="opened")
+                if pickup["session"] == session_id
+                and pickup["turn"] != turn
+                and inputs.intersection(pickup["events"])
             }
             if not earlier:
                 continue
@@ -1093,15 +1093,15 @@ def earlier_pickup(payload: dict, session_id: str):
     )
 
 
-def pickup_receipts(
+def select_pickups(
     events: list[dict],
     *,
     phase: Literal["queued", "opened", "failed"] | None,
     input_id: str | None = None,
 ) -> list[dict]:
-    """Select admitted receipts for an explicit transport reading, in log order.
+    """Select admitted pickups for an explicit transport reading, in log order.
 
-    Keep each complete receipt: its exact input batch, session, turn and timestamp
+    Keep each complete pickup: its exact input batch, session, turn and timestamp
     belong together. Queued transport acceptance and failed delivery do not prove
     context entry; readers checking pickup must request ``opened``. This reading
     establishes transport evidence only, never work or a successful response.
@@ -1157,8 +1157,8 @@ def opened_input_ids(events: list[dict]) -> set[str]:
     """The exact attention inputs recorded as entering a harness's context."""
     return {
         input_id
-        for receipt in pickup_receipts(events, phase="opened")
-        for input_id in receipt["events"]
+        for pickup in select_pickups(events, phase="opened")
+        for input_id in pickup["events"]
     }
 
 
@@ -1182,7 +1182,7 @@ def record_pickup(
     ``opened``, which the page shows as Delivered, means the batch was handed into
     the harness's context for the session: written into the conversation its model
     reads at its next step, whether or not that step has come, or, for a hook whose
-    output the harness may still drop, handed over pending the receipt the turn's
+    output the harness may still drop, handed over pending the ack that follows once
     the harness's record shows in the model's context (`confirm_entered`). A batch
     the harness holds to add later, as
     a queue or a steer waiting behind a running tool, is not opened until it is
@@ -1192,7 +1192,7 @@ def record_pickup(
     queued transition may therefore be followed by an opened transition for the
     same events, while a retry of the same transition appends nothing.
 
-    ``refs`` are the `answer.ref`s the receipt's envelope batch gave the inputs it
+    ``refs`` are the `answer.ref`s the pickup's envelope batch gave the inputs it
     owes, each with the claim the batch was captured under (`batch_refs`), which
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
@@ -1229,7 +1229,7 @@ def record_pickup(
 
     # A transition already on record is recorded again only to give an input a ref
     # its claim can use, as when a delivery hands the page's owner debt an older
-    # receipt, or an earlier owner's, left without one (`unreferenced`), and the
+    # pickup, or an earlier owner's, left without one (`unreferenced`), and the
     # prompt has already re-presented it. Otherwise that debt stays deliverable.
     # A reminder is recorded whatever the turn's earlier pickups name: its caller gave
     # it only for items due one since they last moved (`reminded`).
@@ -1271,8 +1271,8 @@ def deliverable(
 ) -> list[dict]:
     """The input a session of this Leaf may hand the page's owner, in log order: what
     the cursor has not passed, less what a hook handed into the owner's turn that is
-    still open, pending the receipt its harness's record confirms
-    (`awaiting_receipt`), and
+    still open, pending the ack its harness's record confirms
+    (`awaiting_ack`), and
     each update the cursor has passed that still owes an answer the owner holds no
     usable `answer.ref` for (`unreferenced`), by the page's fold, `work`, where the
     caller has already folded the page.
@@ -1284,11 +1284,11 @@ def deliverable(
     The second kind is how a page that changed hands reaches its new owner: an
     update the previous owner received but did not answer advanced the cursor, and
     its ref names the previous claim, which `post_reply` refuses. So every transport
-    hands it to the new owner as it hands new input, and the receipt records the
+    hands it to the new owner as it hands new input, and the pickup records the
     owner's ref, after which it is no longer deliverable.
 
     None on a page whose log this Leaf may not write
-    (`event_contracts.write_refusal`), where `receive_batch` refuses its receipt.
+    (`event_contracts.write_refusal`), where `receive_batch` refuses its ack.
     Handed over anyway, it stayed pending, so a watch woke its session on every pass
     and a Codex watch opened a turn for it each time. Its session's hooks and
     commands renew such a page's layer before they read it (`vendoring.renew_layer`),
@@ -1303,7 +1303,7 @@ def deliverable(
     Stop hook where no adapter runs, hands over the rest (`hook_transport.carry_turn`)."""
     cursor = page.cursor
     pending = unacknowledged(page.events, cursor)
-    held = awaiting_receipt(page) if pending else ()
+    held = awaiting_ack(page) if pending else ()
     if held:
         pending = [event for event in pending if event["id"] not in held]
     owed = []
@@ -1387,17 +1387,17 @@ def _one_line(words: str) -> str:
 
 
 def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
-    """Select what can wake a hook without changing its immutable receipt batch, by
+    """Select what can wake a hook without changing its immutable delivery batch, by
     the page's work, `work`, that `deliverable` read the batch by
     (`presence.read_work`).
 
     A settled thread input has already had its meaning answered, even when its
     delivery was never received. Unsettled inputs read their existing canonical
-    workflow. A completed receipt advances the cursor, so handed input is absent
+    workflow. A completed ack advances the cursor, so handed input is absent
     from this unreceived batch, except an update still owed an answer whose owner
     holds no usable `answer.ref`, as on a page that changed hands, which
-    `deliverable` hands over again (`unreferenced`). An opened record without the
-    completed `receipt` does not prove delivery. Other admitted attention (including
+    `deliverable` hands over again (`unreferenced`). An opened pickup without the
+    completed `ack` does not prove delivery. Other admitted attention (including
     reports, errors and widget actions) remains transport input,
     independent of whether it carries a response obligation. Only what admission
     marked for the agent's attention wakes a hook (`requires_agent_attention`):
@@ -1424,15 +1424,15 @@ def handed_into_turn(events: list[dict], session: str, turn: str) -> list[str]:
     is no longer awaited."""
     return [
         event_id
-        for pickup in pickup_receipts(events, phase="opened")
+        for pickup in select_pickups(events, phase="opened")
         if (pickup["session"], pickup["turn"]) == (session, turn)
         for event_id in pickup["events"]
     ]
 
 
-def awaiting_receipt(page: PageTransaction) -> set[str]:
+def awaiting_ack(page: PageTransaction) -> set[str]:
     """The updates past the page's cursor that a hook handed into its owner's open
-    turn (`handed_into_turn`), whose receipt waits for the harness's record of the
+    turn (`handed_into_turn`), whose ack waits for the harness's record of the
     model's context (`confirm_entered`). Empty once the turn reads ended, closed by
     a Stop hook or interrupted as its harness's record says
     (`activity.claimant_turn`): what that record still lacks reached no model."""
@@ -1455,13 +1455,13 @@ def awaiting_receipt(page: PageTransaction) -> set[str]:
 
 
 def confirm_entered(harness, payload: dict) -> None:
-    """Record the receipt of what this session's hooks handed over inline and its
+    """Record the ack of what this session's hooks handed over inline and its
     harness's record, named in hook `payload`, shows in the model's context
-    (`Harness.entered_context`), on every page the session holds: the receipt of
+    (`Harness.entered_context`), on every page the session holds: the ack of
     the pending input before the first update that record does not show
-    (`record_receipt`), since the cursor passes every input before the position it
+    (`record_ack`), since the cursor passes every input before the position it
     moves to. On a Claude Code that names no turn, an update handed into a prompt
-    Escape dropped still awaits its receipt when a later tool boundary's handover
+    Escape dropped still awaits its ack when a later tool boundary's handover
     reaches the model (`ClaudeCodeHarness.hook_payload`), and it stays input. Every
     hook of a harness whose hooks don't commit their context runs this before it
     reads the page, so the prompt a nudge wakes after an interrupt confirms what the
@@ -1475,7 +1475,7 @@ def confirm_entered(harness, payload: dict) -> None:
     }
     if not entered:
         return
-    for page_dir in owned_pages(harness.session):
+    for page_dir in held_pages(harness.session):
         try:
             with (
                 reading_page(),
@@ -1486,33 +1486,33 @@ def confirm_entered(harness, payload: dict) -> None:
                     continue
                 shown = {
                     event_id
-                    for pickup in pickup_receipts(page.events, phase="opened")
+                    for pickup in select_pickups(page.events, phase="opened")
                     if pickup["session"] == harness.session
                     for event_id in pickup["events"]
                     if event_id in entered
                 }
-                # A receipt moves only past input the cursor hasn't passed.
+                # An ack moves only past input the cursor hasn't passed.
                 if unacknowledged(page.events, page.cursor):
                     receive_passed(page, shown)
         except FileNotFoundError:
             continue
         except Refused:
-            # A page this Leaf can't write or read takes no receipt, and its input
+            # A page this Leaf can't write or read takes no ack, and its input
             # stays for a Leaf that can; the hooks say why (`hook_transport`).
             continue
 
 
 def receive_passed(page: PageTransaction, passed: set[str]) -> None:
-    """Record the receipt of the page's pending input through the last of the
+    """Record the ack of the page's pending input through the last of the
     unbroken run, from the cursor, of inputs in `passed`, under the caller's page
-    transaction (`record_receipt`): the cursor passes every input before the
+    transaction (`record_ack`): the cursor passes every input before the
     position it moves to, so it stops at the first input nobody has taken."""
     through = page.cursor
     for event in unacknowledged(page.events, page.cursor):
         if event["id"] not in passed:
             break
         through = event["seq"]
-    record_receipt(page, through)
+    record_ack(page, through)
 
 
 def unreferenced(page: PageTransaction, obligations: list[dict]) -> list[dict]:
@@ -1531,7 +1531,7 @@ def unreferenced(page: PageTransaction, obligations: list[dict]) -> list[dict]:
     ]
 
 
-class ReceiptRefused(Refused):
+class DeliveryRefused(Refused):
     """Captured input no longer belongs to this receiver or page log, or sits on a
     page whose log this Leaf may not write."""
 
@@ -1544,73 +1544,73 @@ def receive_batch(
     session_id: str | None,
     confirm: bool = True,
 ) -> Generator[list[dict]]:
-    """Commit receipt after the consumer records its durable pickup evidence.
+    """Commit the ack after the consumer records its durable pickup evidence.
 
     Every transport confirms here once its durable consumer accepts input.
-    The body records pickup and turn entry before this records the receipt, so
+    The body records pickup and turn entry before this records the ack, so
     interruption leaves input available for retry. Work remains separate. A hook
     whose harness may still drop its output hands the batch over without the
-    receipt (`confirm`), which follows the harness's record (`confirm_entered`).
+    ack (`confirm`), which follows the harness's record (`confirm_entered`).
     Current ownership authorizes the write, not capture-time ownership: the
     page is still the receiver's (`service.claim_names_session`), even between a
     restart's new generation and its claim, and an old envelope can be confirmed
-    after ownership returns to its receiver. A receiver with no session takes
-    receipt only while no session holds the page. Nor does one take it on a page
+    after ownership returns to its receiver. A receiver with no session acks
+    only while no session holds the page. Nor does one ack on a page
     at another protocol (`event_contracts.write_refusal`): its body could
-    record no pickup there, and every transport retires a refused receipt rather
+    record no pickup there, and every transport retires a refused ack rather
     than retrying it, leaving the input for a Leaf that can write the page.
     """
     from leaf.records.event_contracts import write_refusal
 
     # The page is already locked; keep lifecycle admission valid through pickup
-    # and receipt. SessionEnd cannot cross between those writes.
+    # and ack. SessionEnd cannot cross between those writes.
     with (
         flocked(session_lock_path(session_id), deadline=page.deadline)
         if session_id
         else nullcontext()
     ):
         if not may_receive(page.page_dir, page.claim, session_id):
-            raise ReceiptRefused(
+            raise DeliveryRefused(
                 f"delivery no longer owns its page: {page.page_dir}; another "
                 "session or Leaf version holds it, and `leaf server start "
                 f"{page.page_dir}` in an agent session takes it over"
             )
         if refusal := write_refusal(page.page_dir):
-            raise ReceiptRefused(str(refusal))
+            raise DeliveryRefused(str(refusal))
         expected = {event["seq"]: event["id"] for event in batch["events"]}
         delivered = {event["seq"]: event for event in page.events}
         if not expected or any(
             seq not in delivered or delivered[seq]["id"] != event_id
             for seq, event_id in expected.items()
         ):
-            raise ReceiptRefused(
+            raise DeliveryRefused(
                 f"delivery no longer matches its page log: {page.page_dir}"
             )
         yield [delivered[seq] for seq in expected]
         if confirm:
-            record_receipt(page, max(expected))
+            record_ack(page, max(expected))
 
 
-def record_receipt(page: PageTransaction, through: int) -> None:
-    """Confirm receipt of the page's input through seq `through`, under the
-    caller's page transaction: a `receipt` event, which moves the acknowledgement
+def record_ack(page: PageTransaction, through: int) -> None:
+    """Acknowledge the page's input through seq `through`, under the
+    caller's page transaction: an `ack` event, which moves the acknowledgement
     cursor (`transaction.acknowledged`) and nothing else. A position the cursor has
     already passed writes nothing, so the cursor only moves forward and a retried
-    receipt appends nothing."""
+    ack appends nothing."""
     if through <= page.cursor:
         return
     from leaf.records.event_contracts import append_admitted
 
-    append_admitted(page, {"kind": "receipt", "author": "page", "through": through})
+    append_admitted(page, {"kind": "ack", "author": "page", "through": through})
 
 
 def receive(payload: dict, session_id: str | None) -> list[Path]:
     """Confirm one complete delivery and record its entry into `session_id`'s turn.
 
-    Each page uses its own transaction. Interrupted multi-page receipt can be
-    retried against the same immutable bounds; no receipt transfers ownership.
-    Each receipt observes the current session turn under page→session locks;
-    concurrent receipts never nest transactions across pages.
+    Each page uses its own transaction. An interrupted multi-page ack can be
+    retried against the same immutable bounds; no ack transfers ownership.
+    Each ack observes the current session turn under page→session locks;
+    concurrent acks never nest transactions across pages.
     """
     pages = [receive_one(batch, session_id) for batch in payload["batches"]]
     return pages
@@ -1626,8 +1626,8 @@ def receive_held(
 ) -> list[dict]:
     """Record each batch of a delivery its hook is handing to `session_id`'s open
     turn, the lifecycle `expected` it planned under, as opened in it, and return
-    the batches it recorded. `confirm` also records the receipt, where the harness
-    has the context once the hook returns (`Harness.delivery_receipt == "on_return"`).
+    the batches it recorded. `confirm` also records the ack, where the harness
+    has the context once the hook returns (`Harness.delivery_ack == "on_return"`).
 
     A refusal is the batch's own: a page that changed hands or went, a turn that
     ended or was replaced, a log this Leaf may not write
@@ -1676,10 +1676,10 @@ def receive_one(
             observed = session_record(session_id)
             assert observed is not None
             if turn_closed(observed):
-                raise ReceiptRefused("the receiving provider turn has ended")
+                raise DeliveryRefused("the receiving provider turn has ended")
             if expected is not None and observed != expected:
-                raise ReceiptRefused("the receiving turn has been replaced")
-            # Receipt observes the consumer turn. The explicit acknowledgement
+                raise DeliveryRefused("the receiving turn has been replaced")
+            # The ack observes the consumer turn. The explicit acknowledgement
             # boundary can open an unnamed turn; hooks and providers cannot.
             turn = observed["turn"]
         record_pickup(

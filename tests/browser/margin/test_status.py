@@ -92,7 +92,7 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
                   subject: {kind: 'widget', id: `${tone}-target`},
                   state: stage === 'working' ? 'running' : 'waiting',
                   reason: null,
-                  seen: true,
+                  taken_in: true,
                 } : null
               }]}), activate: () => {}
             })

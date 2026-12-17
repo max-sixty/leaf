@@ -2,7 +2,7 @@
 
 `carry_turn` builds what the prompt hook (`UserPromptSubmit`), tool-boundary hooks
 (`PostToolBatch` / `PostToolUse`), and Stop add to a turn, across every harness
-delivery receipt mode (`Harness.delivery_receipt`). On Claude Code, Pi, and
+delivery ack mode (`Harness.delivery_ack`). On Claude Code, Pi, and
 Antigravity these hooks freeze pending input into a delivery and hand it over
 inline or as a pointer; on Codex (`record`), `PostToolUse` and `Stop` offer
 from `codex.offer_hook_delivery` through the same Stop rule and reminders. `hooks`
@@ -46,7 +46,7 @@ input, or leaves it to the later turn that takes them.
 
 The hook records an inline delivery as opened in the turn itself (`receive_held`),
 so the updates read Delivered without waiting for the model, and the envelope's
-`receipt` is `"confirmed"` (`acknowledge` is null). It hands inline only the batches it
+`ack` is `"confirmed"` (`acknowledge` is null). It hands inline only the batches it
 recorded: an inline batch left unrecorded would stay pending, and every later hook would
 offer it again as new. A batch can still be refused, as when the page changed hands after
 `read_plans` read it, and its input stays pending for whoever holds the page. A
@@ -83,10 +83,10 @@ A page at an older page protocol offers no input (`delivery.deliverable`), so an
 empty boundary leaves its renewal to the next prompt or Stop hook
 (`vendoring.renew_layer`).
 
-Pi has the context once the hook returns, so its hook records the receipt with the
+Pi has the context once the hook returns, so its hook records the ack with the
 pickup. Claude Code reads it only once every hook of the event has exited, and
 Escape before then drops a prompt with its context, though not a tool boundary's.
-So a Claude Code hook leaves the receipt to the transcript's record of the model's
+So a Claude Code hook leaves the ack to the transcript's record of the model's
 context, which every later hook reads first (`delivery.confirm_entered`). Until
 then the handed input is not offered again. Once its turn reads ended, it may not
 have reached the model, so it is input again (`delivery.deliverable`): Claude Code
@@ -106,15 +106,15 @@ names the refusal and records no pickup there.
 
 While the agent works, the page's status shows the line it last started. Each
 `STATUS_RENEWAL`, a tool boundary (Claude Code's `PostToolBatch` or Codex's
-`PostToolUse`) checks the session's pages and reminds the agent of any working
+`PostToolUse`) checks the session's pages and reminds the agent of any status
 line that has stood that long to restate it, in new words where its work has
 moved on (`status_reminders`). A restatement renews the line even where its
-words stay, so while the agent runs tools a working status is never much more
+words stay, so while the agent runs tools a status line is never much more
 than two intervals old. Checking on a clock rather than at each boundary keeps
 Codex's tool hook, which runs after every call, from reading its pages each time
-(`sessions.take_status_check`). Only a working status, at a tool boundary, is
+(`sessions.take_status_check`). Only a status line, at a tool boundary, is
 reminded: a turn waiting
-on the user or between turns runs none, and a closed or listening page shows no
+on the user or between turns runs none, and a closed or ready page shows no
 line to renew. Whether the work has moved on is the agent's judgement; the hook only
 says how long the line has stood. This was the user's choice over
 Leaf reading the turn's liveness, or its current step, from the hooks itself.
@@ -172,11 +172,11 @@ from leaf.base.sessions import (
 )
 from leaf.base.state import flocked
 from leaf.log.interaction_log import note_pages
-from leaf.records.transaction import PageTransaction, owned_pages
+from leaf.records.transaction import PageTransaction, held_pages
 
 
 def status_reminders(plans: list["PagePlan"]) -> list[str]:
-    """A line for each page whose working status has stood `STATUS_RENEWAL`. A
+    """A line for each page whose status line has stood `STATUS_RENEWAL`. A
     page working with no line from the agent is reminded only while the agent
     owes it an update: the harness's word that the session is busy reaches every
     page the session holds, and an open to-do may be one the agent left for
@@ -246,7 +246,7 @@ def new_input(session_id: str) -> bool:
     """Whether a page the session holds has input a tool hook hands over: input past
     the page's cursor that no hook has handed into the open turn
     (`delivery.deliverable` without `received`), read from the page's log alone."""
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             with reading_page(page_dir), PageTransaction(page_dir) as page:
                 claim = page.active_claim
@@ -289,7 +289,7 @@ def read_plans(
 
     plans = []
     unreadable = []
-    for page_dir in owned_pages(session_id):
+    for page_dir in held_pages(session_id):
         try:
             unready = renew_held(page_dir, session_id, deadline=deadline)
         except FileNotFoundError:
@@ -480,12 +480,12 @@ def pick_up_acknowledged(
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
     lifecycle: dict | None = None,
 ) -> None:
-    """Record a prompt's or Stop's entry of already-receipted debt, due to-dos
+    """Record a prompt's or Stop's entry of already-acked debt, due to-dos
     and the running check's items that `remedies()` actually names as a separate
     transition. The list of running items a prompt carries records nothing, so it
     never spends the check.
 
-    A later receipt revalidates captured identities independently. This pickup
+    A later ack revalidates captured identities independently. This pickup
     likewise checks generation and turn after reacquiring the page transaction,
     against `lifecycle` when the caller has already advanced the session's
     revision (such as Codex's `offer_hook_delivery`), or `plan.lifecycle`.
@@ -560,7 +560,7 @@ def pick_up_acknowledged(
 # (`reconnect.serve_again`), hand a delivery over inline and wait for the locks
 # that record it; the hook itself takes about 0.4 s, and a server's start about a
 # second. The other half of its timeout covers what this clock does not see: uv's
-# start and the interpreter's imports before it, and the receipt's writes and exit
+# start and the interpreter's imports before it, and the ack's writes and exit
 # after it.
 CONFIRM_WITHIN = HOOK_TIMEOUT_S / 2
 
@@ -583,7 +583,7 @@ def _delivery_message(
     includes all trailing lines the cap applies to. Its size and the actual route
     belong to this attempt, even if the harness later drops the hook output."""
     batches = delivery["batches"]
-    by_record = harness.delivery_receipt == "record"
+    by_record = harness.delivery_ack == "record"
     body = inline_context(
         reader_envelope(delivery) if by_record else confirmed_envelope(delivery)
     )
@@ -603,7 +603,7 @@ def _delivery_message(
                 sid,
                 expected,
                 deadline=deadline,
-                confirm=harness.delivery_receipt == "on_return",
+                confirm=harness.delivery_ack == "on_return",
             )
             if not recorded:
                 reason = "no_batches_opened"
@@ -664,8 +664,8 @@ def carry_turn(
 ) -> tuple[bool, dict | None]:
     """Compose this lifecycle's page input, obligations, and the pages a prompt
     could not serve again (`unserved`, `reconnect.serve_again`) into the one hook
-    output its harness reads, across every hook delivery receipt mode
-    (`Harness.delivery_receipt`).
+    output its harness reads, across every hook delivery ack mode
+    (`Harness.delivery_ack`).
 
     Returns `(ended, expected)`: whether Stop lets the turn end, and the
     session lifecycle revision `hooks` closes against (which a `"record"` offer
@@ -674,7 +674,7 @@ def carry_turn(
     if event == "PostToolUse":
         # Codex tool hook: renews turn and offers log-only new input without
         # folding the page model unless a status-line reminder is due.
-        if harness.delivery_receipt != "record" or not payload.get("turn_id"):
+        if harness.delivery_ack != "record" or not payload.get("turn_id"):
             return False, expected
         from leaf.agents.codex import offer_hook_delivery
 
@@ -731,7 +731,7 @@ def carry_turn(
         if event == "PostToolBatch" and expected
         else {}
     )
-    if harness.delivery_receipt == "record":
+    if harness.delivery_ack == "record":
         batches = (
             [plan.batch for plan in plans if plan.batch]
             if event == "Stop" and turn_id
@@ -758,7 +758,7 @@ def carry_turn(
         repeated = bool(payload.get("stop_hook_active"))
         if not stop_continues(plans, batches, repeated=repeated, reminds=watches):
             return True, expected
-        if harness.delivery_receipt == "record" and turn_id:
+        if harness.delivery_ack == "record" and turn_id:
             from leaf.agents.codex import offer_hook_delivery
 
             offered, expected = offer_hook_delivery(sid, expected, received=True)

@@ -28,7 +28,7 @@ import {
   threadStateAtom,
 } from "../records/thread/state.js";
 import { threadAttention, threadWord } from "../records/thread/workflow.js";
-import { shortAgo } from "../state/presence.js";
+import { shortAgo } from "../state/clock.js";
 import { agentAtom } from "../state/semantic-state.js";
 import {
   isNews,

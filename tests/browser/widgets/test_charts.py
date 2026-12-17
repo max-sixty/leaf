@@ -1076,9 +1076,9 @@ def test_after_a_click_on_the_chart_the_next_point_shows_its_preview(
 def test_a_chart_s_author_picks_which_marks_say_their_values_and_their_words(
     browser, serve
 ):
-    """Where an author gives some marks Plot's `tip`, only those say their values, and
-    a mark's `title` channel says its own words, its first line as the name and the rest
-    beneath, with no platform tooltip beside them."""
+    """Where an author gives some marks Plot's `tip`, only those and marks with a `title`
+    channel say their values; a mark's `title` channel says its own words, its first line
+    as the name and the rest beneath, with no platform tooltip beside them."""
     picked = chart_markup(
         "picked",
         """{

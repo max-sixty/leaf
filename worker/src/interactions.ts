@@ -33,7 +33,7 @@ const admittedFields = {
 // The batch the local server admits too: `test/interactions.test.ts` holds this to
 // `interaction-batch.schema.json`, whose JSON Schema is the one Python reads.
 export const interactionBatch = Schema.Struct({
-  session: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
+  tab: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
   entries: Schema.Array(
     Schema.StructWithRest(Schema.Struct(admittedFields), [
       Schema.Record(Schema.String, Schema.Unknown),
@@ -275,7 +275,7 @@ const entrySchema = Schema.Union([
   Schema.Struct(entryFields),
 ]);
 const projection = Schema.Struct({
-  session: Schema.String,
+  tab: Schema.String,
   entries: Schema.Array(entrySchema),
 });
 
@@ -285,7 +285,7 @@ const decodeAdmittedBatch = Schema.decodeUnknownOption(interactionBatch, {
 const decodeProjection = Schema.decodeUnknownSync(projection);
 
 export type InteractionProjection = {
-  session: string;
+  tab: string;
   entries: Record<string, unknown>[];
 };
 
@@ -294,7 +294,7 @@ export function projectInteractionBatch(value: unknown): InteractionProjection |
   if (Option.isNone(decodeAdmittedBatch(value))) return null;
   const projected = decodeProjection(value);
   return {
-    session: projected.session,
+    tab: projected.tab,
     entries: projected.entries.map(renameFields),
   };
 }

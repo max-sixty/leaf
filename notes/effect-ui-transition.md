@@ -204,7 +204,7 @@ Each document-pass stage goes in the PR that removes its last user.
   rail `holdFocus` sites, `presentContributionReading`, the entry identity and overflow
   attributes, the rail's adoption of shared native controls and the contributions'
   commit promise (`watchContributions`' returned draw).
-  Contributed controls are views on every surface (F3, #F3PR): the Page Map's rows
+  Contributed controls are views on every surface (F3, #9962): the Page Map's rows
   (since #9258), the rail's, and the group a widget in a thread message draws right
   after itself, from its seat (`features/inline-contributions.ts`, `InlineContributions`,
   which `host/widget-seat.ts`'s `Seat` draws beside the widget), naming the widget and
@@ -577,7 +577,7 @@ _Gate 2:_ Run the zoomed-out review when Milestone 2 finishes.
 - **9 (Margin rail and contribution controls):** `annotationInventory` (#9605),
   `CommentMarks` (#9657), marks opening their threads (#9788), notes, picture proxies
   and message links drawn by views (#9671), the margin rail drawn by views (#9923),
-  contributed controls drawn by views on every surface (#F3PR).
+  contributed controls drawn by views on every surface (#9962).
 - **10 (Partial — tab title and the panel's thread):** document root tab title
   (#9666); the panel's view draws the reading's thread, with one settlement (#9797);
   the panel's arrival asks the document pass for nothing (#9916).

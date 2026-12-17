@@ -965,14 +965,14 @@ leaf-text.lf-fab-input {
   max-width: max-content;
 }
 /* The reaction vocabulary is shadow.css's, where a thread seated in a widget tree
-     reads it too. A panel message and the response bar add only what is theirs. */
+     reads it too. A panel message and the comment box add only what is theirs. */
 .lf-response-options > .lf-react-palette {
   flex: 1 1 auto;
   min-width: 0;
   flex-wrap: wrap;
 }
 
-/* Core may seat its one response bar in a widget's exact-datum Thread outlet. The
+/* Core may seat its one comment box in a widget's exact-datum Thread outlet. The
    widget supplies only the layout location; these rules carry the canonical composer
    into the same trees as the Thread view around it. */
 .lf-composer {

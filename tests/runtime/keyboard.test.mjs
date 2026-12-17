@@ -187,7 +187,7 @@ test("a scope that can't be read fails its own reporter and leaves the others", 
 // Last, since the scope it draws claims every key for the tests after it.
 test("a printed key no row binds is a miss only while printed keys are Leaf's", async () => {
   await drawn(() => [], {
-    scope: "go to",
+    scope: "go-to",
     title: "Go to",
     stands: "over",
     claims: "all",

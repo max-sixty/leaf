@@ -15,10 +15,10 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_global_destinations_switch_from_a_covering_workspace(
-    browser, serve, live_leaf
+    browser, serve, live_page
 ):
     """An open view keeps the global Go-to addresses that can replace it."""
-    live_leaf("second", "A second leaf")
+    live_page("second", "A second leaf")
     url = serve_obligations(serve, comments=1)
     _publish(serve.page_dir, 2, OBLIGATIONS_PAGE, "two")
     page = open_page(browser, url)
@@ -30,10 +30,10 @@ def test_global_destinations_switch_from_a_covering_workspace(
 
     page.keyboard.press("g")
     page.keyboard.press("Shift+l")
-    expect(view("leaves")).to_be_visible()
+    expect(view("pages")).to_be_visible()
 
     for key, opened, closed in (
-        ("Shift+m", "queue", "leaves"),
+        ("Shift+m", "queue", "pages"),
         ("Shift+t", "threads", "queue"),
     ):
         page.keyboard.press("g")

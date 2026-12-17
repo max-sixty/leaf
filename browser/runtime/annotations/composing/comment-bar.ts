@@ -18,7 +18,7 @@
    What the bar holds of the user's own lives in the comment's session (selection.js,
    `standBox`): the field each bar wires as it stands takes up the words, caret and undo
    history the last held, and the user with them where they were writing there
-   (records/comment-field.js, `CommentField`). The floating bar's placement is the
+   (records/comment-field.js, `CommentField`). The floating comment box's placement is the
    overlay's, made for that bar as it stands and let go as it goes (`FloatingPlace`).
 
    Other responses are the kit's `Popover` (effect/ui/kit) over the field's end, opened
@@ -73,7 +73,7 @@ import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { ThreadDraft } from "../../records/thread/anchor-placement.js";
 import type { Thread } from "../../records/thread/placement.js";
 import type { ComposerBox } from "./selection.js";
-import type { createCurrentTarget } from "./current-target.js";
+import type { createCommentTarget } from "./comment-target.js";
 import type { ReactionCommands } from "../reactions.js";
 import {
   advertisesKeys,
@@ -156,7 +156,7 @@ export const composerStands = createStateAtom(false);
 // the id each element wears, which the composer keeps for as long as the box stays
 // open on its target (selection.js, `refuseSeat`).
 export const refusedSeats = createStateAtom<ReadonlySet<string>>(new Set());
-type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCurrentTarget>>>;
+type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCommentTarget>>>;
 // The target the box rests beside, the one `c` would open it on, which the response
 // surface decides (surface.js, `restFab`).
 export const restingOn = createStateAtom<RestingTarget | null>(null);
@@ -423,7 +423,7 @@ export const CommentSeat = UiAtom.share(
 
 /** What the bars act by, which the application provides from the response surface
  *  (surface.js, `bar`) and the reactions (reactions.js, `reactOnBar`): a bar's field
- *  standing, the floating bar's placement, and the bar's presses. */
+ *  standing, the floating comment box's placement, and the bar's presses. */
 export class CommentBox extends Context.Service<
   CommentBox,
   Readonly<{
@@ -556,7 +556,7 @@ const field = (
     props: {
       draft: bar.field.draft,
       session: COMMENT_SESSION,
-      // A floating bar rings its box over it; one in a row or an outlet rings the
+      // A floating comment box rings its box over it; one in a row or an outlet rings the
       // editor alone (`.lf-response-control`).
       ring,
       name: "comment",
@@ -615,7 +615,7 @@ const field = (
     },
   });
 
-// The floating bar, which the overlay places beside its target while it stands.
+// The floating comment box, which the overlay places beside its target while it stands.
 const FloatingPlace = Mount.make("CommentBar.float", {}, (bar: HTMLElement) =>
   Effect.gen(function* () {
     const box = yield* CommentBox;
@@ -776,7 +776,7 @@ const optionKeys = (h: H, reactions: BarReading["reactions"]) => {
       key: "options-keys",
       props: {
         scope: {
-          scope: "response options",
+          scope: "response-options",
           title: OPTIONS_TITLE,
           stands: "over",
           rows: [
@@ -862,9 +862,9 @@ const CommentBarNoDeps = Html.component({
       .attr("aria-label", bar.label)
       // The composer's place, whose keys work wherever the user is in the bar
       // (surface.js, `composerKeys`).
-      .attr(KEY_SCOPE, "composer")
+      .attr(KEY_SCOPE, "comment-box")
       // A public part a theme restyles (`layer.chrome_restyle`), its ground inside it.
-      .attr("part", "composer")
+      .attr("part", "comment-box")
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", surface === "floating" ? undefined : "inline")
       .attr("data-lf-target-only", bar.targetOnly ? "" : undefined)

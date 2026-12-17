@@ -119,7 +119,7 @@ and why). It refuses a version only for a fault its author can fix by editing th
 page; a fault in Leaf's own chrome or theme belongs in the suite
 (`pages/render_gate/readings.py`, header). Another live Leaf page the page frames is checked
 on its own, so the gate shows a stand-in in its frame
-(`pages/render_gate/scheme.stand_in_other_leaves`). `pages/render_gate/version.render_version` is
+(`pages/render_gate/scheme.stand_in_other_pages`). `pages/render_gate/version.render_version` is
 the one implementation the command and the `tests/*/test_render_*.py` modules call
 over the shipped examples, and `_render_version_attempt`'s docstring lists what it
 reads. Its desktop is the window of the browser that last reported viewing the page, or a fixed

@@ -341,7 +341,7 @@ key listeners, and add margin entries with `Contribute({ margin })`:
   editor or third-party tree), apply `keys.field` attributes to it whenever they change
   to attach the scope (taking priority over typing keys) and set `aria-keyshortcuts`.
 - **Save**: bind `Mod+s` to Save in editors modifying existing content; leave `Mod+s` to
-  the browser in composers for new comments or replies.
+  the browser in comment boxes for new comments or replies.
 
 Asking widgets (`awaits`) mark answer rows `decision: true` with `recommended`, `chosen`,
 and `commits` from Model: On Me offers them as buttons, and their `contextKeys` (such as
@@ -475,11 +475,11 @@ Chrome inherits role tokens, colour scheme, and text direction from `:root` or `
 ignores other page rules unless heavier than one class (`body.dark button`) or in a
 cascade layer — scope those to page elements. Target a chrome surface by its `part`:
 
-| Part       | Surface                                             |
-| ---------- | --------------------------------------------------- |
-| `panel`    | the floating panel at the window's foot             |
-| `card`     | a thread card                                       |
-| `composer` | the comment box, and the choices a selection offers |
+| Part          | Surface                                             |
+| ------------- | --------------------------------------------------- |
+| `panel`       | the floating panel at the window's foot             |
+| `card`        | a thread card                                       |
+| `comment-box` | the comment box, and the choices a selection offers |
 
 Set role tokens (`--lf-paper`, `--lf-ink`, `--lf-accent`, `--lf-ok`, `--lf-r`,
 `--lf-sans`) on those parts from any sheet; Leaf derives each part's surfaces, neutrals,

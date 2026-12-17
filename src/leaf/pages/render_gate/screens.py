@@ -57,7 +57,7 @@ from leaf.pages.render_gate.readings import SWEEP_WIDTHS, settle_at
 from leaf.pages.render_gate.scheme import (
     answer_reports,
     collect_page_errors,
-    stand_in_other_leaves,
+    stand_in_other_pages,
     unready_finding,
 )
 from leaf.source.render_checks import (
@@ -111,7 +111,7 @@ def _open(
         has_touch=phone,
         reduced_motion="reduce",
     )
-    stand_in_other_leaves(context)
+    stand_in_other_pages(context)
     page = open_render_page(context)
     # As the render reading does, the page's own reports are heard on the console
     # and answered here, so neither they nor a bookkeeping post reach the page's log.

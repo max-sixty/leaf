@@ -12,7 +12,7 @@ import {
 import {
   canFold,
   clusterProjection,
-  marginEntry,
+  marginRow,
   readingChoices,
   readingContext,
   secondaryCount,
@@ -46,7 +46,7 @@ const group = (options = {}) => ({
   workflowReceipt: null,
   ...options,
 });
-const inventory = (options) => marginEntry(group(options));
+const inventory = (options) => marginRow(group(options));
 const marker = (id, kind, options = {}) => ({
   id,
   kind,
@@ -501,7 +501,7 @@ test("Page Map uses opaque coordinates without delimiter collisions", () => {
       key: "a",
       offers: [offer("b:c", [control("d")]), offer("b", [control("c:d")])],
     }),
-  ].map(marginEntry);
+  ].map(marginRow);
   const groups = map(entries);
   const actions = groups.flatMap((group) => group.actions);
   assert.equal(new Set(actions.map((action) => action.key)).size, 3);

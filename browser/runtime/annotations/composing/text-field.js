@@ -249,7 +249,7 @@ sheet.replaceSync(`
      end: Firefox paints the caret from its offset onward and pulls it inside only a
      scroll container, so a caret after a full line would otherwise be clipped away. */
   .lf-field { overflow: clip; overflow-clip-margin: 2px; }
-  /* The placeholder is one line that never widens the box — a response bar sizes to the
+  /* The placeholder is one line that never widens the box — a comment box sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;

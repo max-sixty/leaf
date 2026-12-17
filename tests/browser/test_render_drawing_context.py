@@ -166,7 +166,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
     else:
         inspect.focus()
         page.keyboard.press("Enter")
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     image = viewer.locator("img.pswp__img")
     expect(image).to_be_visible()
     assert (
@@ -273,7 +273,7 @@ def test_drawing_preview_failure_keeps_ink_and_reports_missing_context(browser, 
     expect(preview_card).to_contain_text("Capture refused")
     assert "Page preview unavailable" not in preview_card.inner_text()
     inspect.click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img.pswp__img")).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(
         "Drawing only; page preview unavailable."
@@ -317,8 +317,8 @@ def test_closing_a_drawing_preview_retires_its_pending_encoding(browser, serve):
     )
     inspect = page.get_by_role("button", name="Inspect drawing, 1 stroke")
     dialog = page.locator("#lf-media-viewer")
-    viewer = page.get_by_role("dialog", name="Image preview")
-    close = viewer.get_by_role("button", name="Close image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
+    close = viewer.get_by_role("button", name="Close image viewer")
     image = viewer.locator("img.pswp__img")
     preparations_settled = (
         "document.querySelector('script[data-lf-entry]')"
@@ -395,7 +395,7 @@ def test_drawing_preview_captures_one_frame_after_its_renderer_arrives(browser, 
     assert preview.evaluate("canvas => [canvas.width, canvas.height]") == [208, 88]
     pending_picture = preview.evaluate("canvas => canvas.toDataURL()")
     page.get_by_role("button", name="Inspect drawing, 1 stroke").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     image = viewer.locator("img.pswp__img")
     expect(image).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(

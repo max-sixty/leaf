@@ -1283,7 +1283,7 @@ sibling's subtree. Previously, unkeyed frame-edge trims in `rendered.css`,
 `.eyebrow + :is(h1, h2, h3)` matched broadly enough that a paragraph added at the top of
 `main` restyled the whole page: 280 to 310 ms over 97,000 rows, and 24 ms with the trims
 written as `:first-child` and `:last-child` and the two sibling rules taken out. The
-first is Firefox's to change. The eyebrow rules (`reading.css`) now end at an `hgroup`
+first is Firefox's to change. The eyebrow rules (`prose-face.css`) now end at an `hgroup`
 or a heading's place in it, and the inspection dialog (`chrome.css`) parts its sections
 with bands and body padding instead of sibling rules. The frame-edge trims
 (`rendered.css`) use `:first-child` and `:last-child`, and the one `+` among them names

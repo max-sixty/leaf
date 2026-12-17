@@ -705,14 +705,14 @@ export function createDrawingController({
 
   // Draw mode claims pointer strokes and hands their marks to an ordinary comment. Its own
   // scope keeps the toggle and Escape as the two ways out while the page underneath
-  // remains the drawing surface rather than receiving the drag. A mode is the stance the
-  // whole page is in, so it stands at its place beside the page (key-reading.ts,
+  // remains the drawing surface rather than receiving the drag. A mode spans the whole
+  // page, so it stands at its place beside the page (key-reading.ts,
   // `PLACES`): anything put up while it holds closes before it, and the page's own step
   // after. Undo here is the stroke's, so with no stroke to take back the press does
   // nothing rather than falling through to undo a gesture the user made outside the mode:
   // the mode keeps the keys it declares while it can't run them.
   const DRAW_SAID = ["draw.mode.undo", "draw.mode.exit"].map((command) => ({
-    scope: "draw mode",
+    scope: "draw-mode",
     command,
   }));
   const drawKeys = Atom.make((get)                      => {
@@ -756,10 +756,10 @@ export function createDrawingController({
     return [
       door,
       {
-        scope: "draw mode",
+        scope: "draw-mode",
         stands: "page",
         title: "In Draw mode",
-        stance: { says: "Draw", exit: "draw.mode.exit" },
+        mode: { says: "Draw", exit: "draw.mode.exit" },
         rows,
       },
     ];

@@ -346,7 +346,7 @@
     display: flex;
     flex-direction: column;
   }
-  /* Open before its first placement lands (thread-preview.js, `placeThreadPreview`),
+  /* Open before its first placement lands (thread-preview.js, `placeNow`),
      the card has no spot yet, so it is not seen or pressed where it happens to lie. */
   .lf-margin-preview:not([data-lf-thread-placement]) {
     opacity: 0;
@@ -378,7 +378,7 @@
     flex: none;
   }
   /* A reading region the card stands in, or a block whose edge its row has crossed,
-     cuts it at that edge (thread-preview.js, `placeThreadPreview`); with neither the
+     cuts it at that edge (thread-preview.js, `placeNow`); with neither the
      cuts are unset, and the declaration with them, so nothing clips the card. */
   .lf-margin-preview {
     clip-path: inset(

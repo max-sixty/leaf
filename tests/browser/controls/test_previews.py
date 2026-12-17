@@ -64,10 +64,10 @@ def test_a_tooltip_in_a_modal_takes_escape_before_the_modal(engine, request, ser
         ),
     )
     page.get_by_role("link", name="A chart").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
-    viewer.get_by_role("button", name="Close image preview").hover()
-    expect(page.locator(NAME)).to_have_text("Close image preview")
+    viewer.get_by_role("button", name="Close image viewer").hover()
+    expect(page.locator(NAME)).to_have_text("Close image viewer")
     page.keyboard.press("Escape")
     expect(page.locator(PREVIEW)).to_have_count(0)
     expect(viewer).to_be_visible()
@@ -93,8 +93,8 @@ def test_a_placed_focus_opens_no_tooltip_and_tab_does(engine, request, serve):
         ),
     )
     picture = page.get_by_role("link", name="A chart")
-    viewer = page.get_by_role("dialog", name="Image preview")
-    close = viewer.get_by_role("button", name="Close image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
+    close = viewer.get_by_role("button", name="Close image viewer")
     tip = page.locator(PREVIEW)
 
     def opened():
@@ -117,12 +117,12 @@ def test_a_placed_focus_opens_no_tooltip_and_tab_does(engine, request, serve):
     expect(tip).to_have_count(0)
     close.hover()
     dwelt(page)
-    expect(page.locator(NAME)).to_have_text("Close image preview")
+    expect(page.locator(NAME)).to_have_text("Close image viewer")
     put_preview_away(page)
     expect(viewer).to_be_visible()
     page.mouse.move(60, 520)
     tab_onto(close)
-    expect(page.locator(NAME)).to_have_text("Close image preview")
+    expect(page.locator(NAME)).to_have_text("Close image viewer")
 
 
 def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
@@ -1031,7 +1031,7 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
 
     # 2. Image lightbox top bar + details popover (`MediaViewer`)
     page.locator("#img-render").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer).to_be_visible()
     expect(viewer.locator(".lf-media-viewer-caption .lf-phrasing code")).to_have_text(
         "page check --render"

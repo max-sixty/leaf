@@ -118,7 +118,7 @@ test("a mode stands after the modes it replaces exit and before surfaces yield",
     });
     assert.deepEqual(events, ["exit-draw", "stand", "yield"]);
 
-    // Standing again in the mode already active repaints its stance and yields nothing.
+    // Standing again in the mode already active repaints its chip and yields nothing.
     events.length = 0;
     enterPageMode("target-picker", () => leavePageMode("target-picker"), {
       stand: () => events.push("stand"),

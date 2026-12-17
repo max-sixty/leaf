@@ -16,11 +16,11 @@ from leaf.source.render_checks import (
     PageNotReady,
 )
 
-# What a frame of another live Leaf page shows during a check (`stand_in_other_leaves`).
+# What a frame of another live Leaf page shows during a check (`stand_in_other_pages`).
 OTHER_LEAF = "<!doctype html><p>Another Leaf page, checked on its own.</p>"
 
 
-def stand_in_other_leaves(target) -> None:
+def stand_in_other_pages(target) -> None:
     """Answer a frame of each other live Leaf page on this machine with a stand-in
     in `target`, a page or a browser context.
 

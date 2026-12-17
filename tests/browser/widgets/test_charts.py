@@ -594,7 +594,7 @@ def test_a_chart_in_a_closed_thread_draws_at_its_visible_width_when_opened(
 def test_a_chart_in_a_shut_tab_draws_when_the_tab_opens(browser, serve):
     """A shut tab's panel draws nothing, so a chart there has no room to read: it waits
     for the user to open the tab, and its bundle waits with it, whichever of its module
-    and the tab set's upgrades first."""
+    and the view holder's upgrades first."""
     url = serve(
         leaf_page(
             "chart in a shut tab",
@@ -606,7 +606,7 @@ def test_a_chart_in_a_shut_tab_draws_when_the_tab_opens(browser, serve):
     )
     context = browser.new_context()
 
-    # The chart's module is held until the tab set has hidden its panel, so the chart
+    # The chart's module is held until the view holder has hidden its panel, so the chart
     # first meets its panel shut.
     def late(route):
         expect(route.request.frame.page.locator("#numbers[hidden]")).to_be_attached()

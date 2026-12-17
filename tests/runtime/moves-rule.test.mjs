@@ -20,7 +20,7 @@ const reports = (code, file = filename) =>
 
 test("placing a node that may stand elsewhere is refused", () => {
   for (const code of [
-    // The response bar's seats before they went through `move`.
+    // The comment box's seats before they went through `move`.
     "if (bar.parentElement !== parent) parent.append(bar);",
     "if (bar.parentNode !== outlet) outlet.append(bar);",
     "if (frame.contains(floating)) frame.before(floating);",

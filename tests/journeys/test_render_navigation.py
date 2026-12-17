@@ -307,22 +307,22 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     assert page.evaluate("() => document.activeElement === document.body")
 
 
-def test_the_g_chord_reaches_the_all_leaves_panel(browser, serve, live_leaf):
+def test_the_g_chord_reaches_the_all_pages_panel(browser, serve, live_page):
     """All pages is a destination of the panel's and follows the same focus contract."""
-    live_leaf("second", "A second leaf")
+    live_page("second", "A second leaf")
     page = open_page(browser, serve(ADDRESSED_PAGE))
     all_pages_offered(page)
 
     page.keyboard.press("g")
     # A live page arriving while the sequence stands keeps its destination operable.
-    live_leaf("third", "A third leaf")
+    live_page("third", "A third leaf")
     round_trip(page)
     page.keyboard.press("Shift+l")
 
-    panel_settled(page, view="leaves")
-    leaves = page.locator(panel_view("leaves"))
-    expect(leaves.locator(".lf-fp-page[href]")).to_have_count(2)
-    expect(leaves.locator(".lf-fp-page[href]").first).to_be_focused()
+    panel_settled(page, view="pages")
+    pages = page.locator(panel_view("pages"))
+    expect(pages.locator(".lf-fp-page[href]")).to_have_count(2)
+    expect(pages.locator(".lf-fp-page[href]").first).to_be_focused()
     expect(page.locator(CHIPS)).to_have_count(0)
 
 
@@ -655,7 +655,7 @@ GALLERY_DESTINATIONS = {
 
 
 @pytest.mark.watch_shifts
-def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_leaf):
+def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_page):
     """The gallery is a journey through the core, not merely its samples beside it.
 
     A preview can name a gallery section directly: arriving at a fragment held in a
@@ -672,7 +672,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     One page carries all of them because opening the gallery, watched, is the suite's
     most expensive page open, which puts this test over the `browser/` tier's budget;
     how each surface behaves belongs to that surface's own tests."""
-    live_leaf("second", "A second Leaf page")
+    live_page("second", "A second Leaf page")
     destination = "#bg-external-data"
     root = live_url(serve(FEATURE_GALLERY))
     page = open_page(browser, root + destination)
@@ -777,7 +777,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     expect(show_resolved(page)).not_to_have_count(0)
     media_thread = open_panel_thread(page, "2be2443f0bb6cc49fc86b52f340e6073")
     media_thread.locator(".lf-message-media").click()
-    viewer = page.get_by_role("dialog", name="Image preview")
+    viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img")).to_have_attribute(
         "src", "/media/051bee487bfb5d13.png"
     )
@@ -856,7 +856,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     page.locator(".lf-fp-leaf").click()
 
     all_pages_offered(page)
-    panel_control(page, "leaves", at="navigate").click()
+    panel_control(page, "pages", at="navigate").click()
     expect(page.locator("a.lf-fp-page")).to_contain_text("A second Leaf page")
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)

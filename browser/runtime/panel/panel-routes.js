@@ -39,7 +39,7 @@ export const ON_VIEW                                  = new Set([
 
 // What a press on the leaf opens (`leafOpens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
-  menu: "Page menu",
+  menu: "Menu",
   you: "On Me",
   threads: "Threads",
 }         );

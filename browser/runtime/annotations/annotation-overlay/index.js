@@ -9,7 +9,7 @@
  * module here reads private runtime owners, which no package may import, so the
  * package boundary would hold only by exempting the default package from it, and
  * composition, the import graph, lint and installation preparation would each carry a
- * special case for this directory. The dynamic import above, not the package, is what
+ * special case for this directory. Boot's dynamic import (`browser/leaf.ts`), not the package, is what
  * keeps a page-owned presentation from loading it. */
 export { createMarginProjection } from "./margin-projection.js";
 export { createFloatingResponsePlacement } from "./composing/floating-response.js";

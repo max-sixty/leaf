@@ -54,7 +54,7 @@
    the thread opens where the page stands, with the user in it, so the next `t` goes
    on from it. Where the URL also names an
    element, which places the page, the thread opens beside it without focus. So a widget
-   that names the view it opens in the fragment, as a tab set names the panel the
+   that names the view it opens in the fragment, as a view holder names the panel the
    thread's passage stands in, leaves an address a reload or a copied link still reaches
    the thread by.
 

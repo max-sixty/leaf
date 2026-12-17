@@ -91,7 +91,7 @@ import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import type { ContributionEntry } from "../../base/contribution-model.js";
-import type { InventoryEntry as Entry } from "../../features/annotation-inventory.js";
+import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type {
   AnnotationItem as Item,
   ReadingChoice as Choice,

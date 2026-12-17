@@ -1523,3 +1523,85 @@ def test_a_card_in_a_workspace_side_tab_stays_clear_of_the_tab_strip(browser, se
     card_box = card.bounding_box()
     assert card_box["x"] >= strip_box["x"] + strip_box["width"], (card_box, strip_box)
     assert card_box["x"] >= tab_box["x"] - 1, (card_box, tab_box)
+
+
+def test_a_comment_or_card_in_a_panes_header_or_footer_stays_in_its_pane(
+    browser, serve
+):
+    """An anchored comment box or thread card opened on a target inside a bounded pane's header or
+    footer stays inside that pane rather than spilling over an adjacent pane, holds its
+    spot when the pane's body scrolls, and is not cut at the pane's body edge."""
+    source = leaf_page(
+        "Pane chrome placement",
+        "<header><h1>Patch review</h1></header>"
+        '<div id="ws-grid">'
+        '<lf-pane id="code-pane" label="Code">'
+        '<div id="code-body"><pre>return object_id</pre></div>'
+        "</lf-pane>"
+        '<lf-pane id="review-pane" label="Review">'
+        '<header><lf-group id="rev-head" label="Summary">'
+        '<h2 id="rev-head-title">Checks</h2><p>22s budget.</p>'
+        "</lf-group></header>"
+        f'<div id="rev-body">{PANE_FILLER}{PANE_FILLER}</div>'
+        '<footer><lf-group id="rev-foot" label="Decision">'
+        '<h3 id="rev-foot-title">Review decision</h3><p>Recommend ship.</p>'
+        "</lf-group></footer>"
+        "</lf-pane>"
+        "</div>",
+        head="<style>#ws-grid { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; }</style>",
+        layout="workspace",
+    )
+    events = [
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "c-foot",
+            "text": "Should we require tenant_id?",
+            "anchor": {"element": "rev-foot"},
+        }
+    ]
+    page = open_page(browser, serve(source, events=events))
+    resized(page, 1280, 800)
+
+    pane = page.locator("#review-pane").bounding_box()
+    footer = page.locator("#review-pane > footer").bounding_box()
+    bar = page.locator(".lf-anchored-comment-box")
+    card = page.locator(".lf-margin-preview")
+
+    def assert_in_pane(box):
+        assert (
+            pane["x"] <= box["x"]
+            and box["x"] + box["width"] <= pane["x"] + pane["width"]
+        ), (
+            box,
+            pane,
+        )
+
+    page.locator("#rev-foot-title").click(modifiers=["Alt"])
+    expect(bar).to_have_attribute("data-lf-placement", "top-start")
+    foot_bar = bar.bounding_box()
+    assert_in_pane(foot_bar)
+    assert foot_bar["y"] + foot_bar["height"] <= footer["y"] + 1, (foot_bar, footer)
+    page.evaluate("() => { document.getElementById('rev-body').scrollTop = 300; }")
+    scroll_settled(page, "#rev-body")
+    rendered(page)
+    assert bar.bounding_box() == pytest.approx(foot_bar, abs=0.5)
+    page.keyboard.press("Escape")
+    rendered(page)
+
+    page.locator("#rev-head-title").click(modifiers=["Alt"])
+    expect(bar).to_have_attribute("data-lf-placement", "bottom-start")
+    assert_in_pane(bar.bounding_box())
+    page.keyboard.press("Escape")
+    rendered(page)
+
+    page.locator('[data-lf-margin-for="rev-foot"] .lf-margin-marker').click()
+    expect(card).to_have_attribute("data-lf-thread-placement", "above")
+    foot_card = card.bounding_box()
+    assert_in_pane(foot_card)
+    assert foot_card["y"] + foot_card["height"] <= footer["y"] + 1, (foot_card, footer)
+    max_cut = card.evaluate(
+        "el => Math.max(...['top','right','bottom','left'].map(e => parseFloat(el.style.getPropertyValue(`--lf-cut-${e}`) || '0')))"
+    )
+    assert max_cut <= 0, foot_card

@@ -115,7 +115,6 @@ export function createFloatingResponsePlacement({
 
 
  ) {
-  const floatBoundary = (scroller          ) => commentBoundary({ scroller });
   // The side the box holds and its inline start, by the rule the thread card it becomes
   // stands by too (comment-placement.js).
   const boxPlacement = commentPlacement();
@@ -139,9 +138,8 @@ export function createFloatingResponsePlacement({
   let editingAttachment                                                  = null;
   // An explicit open on a hidden subject retains a window seat until it returns.
   let windowPosture = false;
-  // The box that scrolled the box's row at its last placement, whose boundary holds a
-  // carry in.
-  let boxScroller          = pageScroller;
+  // The attachment node at the box's last placement, whose boundary holds a carry in.
+  let boxContext              = null;
   // The element whose box bounds that placement, as a workspace pane does, or the page
   // scroller where the window does (`commentBoundary`).
   let boxRegion          = pageScroller;
@@ -160,7 +158,7 @@ export function createFloatingResponsePlacement({
   // passage, and its card opens there on Send.
   const carry = surfaceGrip({
     surface: boxElement,
-    bounds: () => floatBoundary(boxScroller),
+    bounds: () => commentBoundary({ context: boxContext }),
     dropped(box) {
       if (!response.anchor || !response.floating) return;
       if (box && response.open)
@@ -257,7 +255,10 @@ export function createFloatingResponsePlacement({
   // where its offset takes back more of its padding. `mediaSide` reads the shelf
   // before the placement writes, and the function it returns chooses the side for the
   // box where the placement stands it.
-  function mediaSide(placement           , boundary                                  ) {
+  function mediaSide(
+    placement           ,
+    boundary                                    ,
+  ) {
     if (!placement.startsWith("top")) return () => "bottom";
     const shelf = response
       .composition()
@@ -291,6 +292,7 @@ export function createFloatingResponsePlacement({
     boxPositionFrame = 0;
     if (!reset) return;
     editingAttachment = null;
+    boxContext = null;
     windowPosture = false;
     boxPlacement.forget();
     boxElement.removeAttribute("data-lf-placement");
@@ -487,7 +489,6 @@ export function createFloatingResponsePlacement({
       blockAt(context ?? null) ??
       (context instanceof Element ? context : context?.parentElement) ??
       null;
-    const windowBoundary = floatBoundary();
     let place = commentAttachment({
       target: owner,
       point: response.pointIn(owner),
@@ -495,12 +496,11 @@ export function createFloatingResponsePlacement({
         ...geometry,
         whole: response.anchor.quote ? Boolean(passageBlock(response.resolved)) : false,
       },
-      boundary: windowBoundary,
     });
     if (place) windowPosture = false;
     else if (response.open && (reveal || windowPosture)) {
       windowPosture = true;
-      place = commentAttachment({ target: null, boundary: windowBoundary });
+      place = commentAttachment({ target: null });
     } else {
       withholdBox();
       return false;
@@ -525,11 +525,13 @@ export function createFloatingResponsePlacement({
       }
     }
     if (response.open && nativeAttachment && geometry && !windowPosture) return true;
-    const boundary =
-      place.scroller === pageScroller ? windowBoundary : floatBoundary(place.scroller);
+    const boundary = commentBoundary({
+      scroller: place.scroller,
+      context: place.contextNode,
+    });
     if (boundary.width <= 0 || boundary.height <= 0) return false;
-    boxScroller = place.scroller;
-    boxRegion = boundary.scroller;
+    boxContext = place.contextNode;
+    boxRegion = boundary.frame;
     watchRegion();
     // Width before coordinates: the side is chosen from the card's minimum, then the size
     // pass gives CSS that side's actual inline room. The box's frame is no wider than the
@@ -719,6 +721,7 @@ export function createFloatingResponsePlacement({
     withheld: (get           = readAtom) => get(boxWithheld.atom),
     release: () => {
       editingAttachment = null;
+      boxContext = null;
       windowPosture = false;
       boxWithheld.set(false);
       boxElement.removeAttribute("data-lf-withheld");

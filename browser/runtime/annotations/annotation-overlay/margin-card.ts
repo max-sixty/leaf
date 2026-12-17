@@ -165,12 +165,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  moveScrollerBy,
-  pageScroller,
-  scrollToEnd,
-  scrollLimit,
-} from "../../dom/scrolling.js";
+import { moveScrollerBy, scrollToEnd, scrollLimit } from "../../dom/scrolling.js";
 import {
   type AtomRead,
   createStateAtom,
@@ -294,7 +289,7 @@ type PlacementSession = {
   entry: string;
   width: number | null;
   wide: boolean;
-  scroller: Element;
+  context: Node | null;
   followed: boolean;
 };
 
@@ -1029,7 +1024,7 @@ export function createMarginCard({
                   entry: intent.entryKey,
                   width: null,
                   wide: false,
-                  scroller: pageScroller,
+                  context: null,
                   followed: false,
                 };
                 session = created;
@@ -1187,9 +1182,10 @@ export function createMarginCard({
                 }
                 const boundary = commentBoundary({
                   scroller: place.scroller,
+                  context: place.contextNode,
                   at: { x: place.column ?? place.extent.left, y: place.row },
                 });
-                active.scroller = place.scroller;
+                active.context = place.contextNode;
                 if (!boundary.width || !boundary.height) {
                   void floatingUi().then((ui) => stillCurrent() && watch(ui));
                   return false;
@@ -1413,7 +1409,7 @@ export function createMarginCard({
                         grip,
                         bounds: (() =>
                           commentBoundary({
-                            scroller: session?.scroller,
+                            context: session?.context,
                           })) as GripBounds,
                         dropped: (box) => {
                           const active = session;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797435376616,
+  "lastUpdate": 1797507555549,
   "repoUrl": "https://github.com/max-sixty/leaf",
   "entries": {
     "Bench at 64 sections": [
@@ -26919,6 +26919,83 @@ window.BENCHMARK_DATA = {
           {
             "name": "documents in Firefox: hover cpu",
             "value": 3.4,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Maximilian Roos",
+            "username": "max-sixty",
+            "email": "5635139+max-sixty@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "00aa654ecb4b0d3ef013a4590c361f78b068f70b",
+          "message": "feat(diff): collapse blank gutter column on one-sided files (#9985)\n\nCollapse the unused second line-number column in `lf-diff` when a parsed\nfile carries lines on only one side, reclaiming 24.4 px on 2-digit files\nand 32.5 px on 3-digit files so newly added and deleted files wrap less.\n\n`Rendering` now carries `columns` (`1 | 2`), derived from\n`file.deletionLines.length > 0 && file.additionLines.length > 0`. When\n`columns` is `1`, `gutter()` emits one line-number span and\n`--lf-diff-gutter` computes `calc(1 * (digits + 1)ch + ...)`.\n`.lf-diff-line-number` switches from `repeat(2, var(--lf-diff-digits))`\nto `grid-auto-flow: column; grid-auto-columns: var(--lf-diff-digits)`\nwith no new custom property, attribute, or public package-interface\nchange. All downstream offsets (markers, hanging indent,\n`--lf-diff-code-at`, notes, separators, and thread outlets) follow\n`--lf-diff-gutter`.\n\n**What a reader sees differently:** added and deleted files show a\nsingle line-number column instead of a blank pair beside the `+`/`-`\nmarker. Unhydrated `-U0` insert-only or delete-only diffs on a modified\nfile (where `file.type === \"change\"` and the other side has zero lines,\nso no gap can expand) also render in one column; standard modified files\nand hydrated `-U0` diffs that can expand stay two-column, and live\nupdates (including late hydration) transition between one and two\ncolumns.\n\n**Review & checks:** Requested as part of the UI hill-climbing campaign\n(`patch-review` wrapped lines in newly added `test_uploader.py`).\nIndependently reviewed with a `/make-parsimonious` pass by a fresh\nAntigravity reviewer instead of the external harness preferred by\n`/review`, per the user's instruction to spend Antigravity tokens first\n(0 production cuts; browser tests trimmed from +248 to +124 net lines\nand folded into `test_a_diff_gutter_numbers_each_file_in_its_own_column`\nwith a live 1-to-2-column toggle, confirmed by the same reviewer).\nVerified via `wt lint`, `pnpm run check`, `leaf-dev probe --base` (−24.4\npx / −32.5 px), `tests/runtime/lf-diff-story.test.mjs` (22/22), and the\ntargeted `tests/browser/widgets/test_diffs.py` browser tests (including\n1/2/1 toggle, hydration expansion, and non-commentable thread-message\ndiffs), plus cross-engine verification that the 2-column whitespace text\nnode creates no third grid track.\n\n> _This was written by Antigravity on behalf of max-sixty_",
+          "timestamp": "2026-12-17T10:47:19Z",
+          "url": "https://github.com/max-sixty/leaf/commit/00aa654ecb4b0d3ef013a4590c361f78b068f70b"
+        },
+        "date": 1797507554259,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "asks in Firefox: load cpu",
+            "value": 2393.62,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: click cpu",
+            "value": 95.8,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: scroll cpu",
+            "value": 7.12,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: hover cpu",
+            "value": 3.35,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: load cpu",
+            "value": 2183.6,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: click cpu",
+            "value": 112.03,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: scroll cpu",
+            "value": 5.57,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: hover cpu",
+            "value": 2.44,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: load cpu",
+            "value": 1367.36,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: scroll cpu",
+            "value": 32.15,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: hover cpu",
+            "value": 1.94,
             "unit": "ms"
           }
         ]

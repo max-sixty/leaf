@@ -108,8 +108,7 @@ import {
   presentContributionHost,
   presentContributionReceipts,
   contributionHostTag,
-  trackContributionControl,
-  untrackContributionControl,
+  standContributionControl,
 } from "../features/contribution-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { agentAtom } from "../state/semantic-state.js";
@@ -523,7 +522,8 @@ const PressMapControl = UiCommand.make(
 // them on every control it presents, before the draw that made the row commits, so
 // focus that draw places finds them standing. A row with a workflow receipt subscribes
 // to `agentAtom` so its description updates when the page's agent name arrives. A
-// contributed row stands among its contribution's map controls while it is drawn.
+// contributed row stands among its contribution's map controls while it is drawn
+// (features/contribution-controls.js, `standContributionControl`).
 const PresentRow = Mount.make(
   "PageMap.row",
   {
@@ -539,58 +539,37 @@ const PresentRow = Mount.make(
     changes                                                               ,
   ) => {
     let stop = () => {};
-    let tracked                       = null;
-    const untrack = () => {
-      if (tracked)
-        untrackContributionControl(
-          tracked.offered.source(),
-          "map",
-          tracked.record.key,
-          control,
-        );
-      tracked = null;
-    };
-    return Stream.runForEach(changes, ({ action, related }) =>
-      Effect.sync(() => {
-        stop();
-        if (
-          action.kind !== "control" ||
-          action.offered.source() !== tracked?.offered.source() ||
-          action.record.key !== tracked.record.key
-        )
-          untrack();
-        if (action.kind === "control") tracked = action;
-        presentRow(control, action, related);
-        stop = action.receipt
-          ? documentRuntime.registry.subscribe(agentAtom, () =>
-              presentContributionReceipts(control, action.receipt, action.awaitsUser),
-            )
-          : () => {};
-      }),
-    ).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          stop();
-          untrack();
-        }),
-      ),
-      Effect.as(Component.noop),
-    );
+    return standContributionControl("map", control, changes, ({ action, related }) => {
+      stop();
+      stop = action.receipt
+        ? documentRuntime.registry.subscribe(agentAtom, () =>
+            presentContributionReceipts(control, action.receipt, action.awaitsUser),
+          )
+        : () => {};
+      return presentRow(control, action, related);
+    }).pipe(Effect.ensuring(Effect.sync(() => stop())));
   },
 );
 
+// What a row stands for: a contributed row its contribution's entry, with the host
+// attributes the contribution owner writes on it.
 function presentRow(control             , action        , related                   ) {
-  if (action.kind === "control") {
-    const { offered, record } = action;
-    presentContributionHost(control, record, {
-      accessibleLabel: [record.accessibleLabel, wordsText(record.context ?? "")]
+  const stands =
+    action.kind === "control"
+      ? { offered: action.offered.source(), key: action.record.key }
+      : null;
+  if (action.kind === "control")
+    presentContributionHost(control, action.record, {
+      accessibleLabel: [
+        action.record.accessibleLabel,
+        wordsText(action.record.context ?? ""),
+      ]
         .filter(Boolean)
         .join(", "),
       relatedControlIds: related,
     });
-    trackContributionControl(offered.source(), "map", record.key, control);
-  }
   presentContributionReceipts(control, action.receipt, action.awaitsUser);
+  return stands;
 }
 
 // The first row the search shows, by its key, and whether it presses.

@@ -1,0 +1,27 @@
+{
+  "lf-fleet": {
+    "description": "Experimental workspace listing this machine’s other live Leaf pages beside the selected page, shown in a frame.",
+    "attributes": {
+      "properties": {}
+    },
+    "content": "empty",
+    "verbs": {
+      "park": {
+        "detail": {
+          "properties": {
+            "parked": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["parked"]
+        },
+        "unsent": true
+      }
+    },
+    "example": "<lf-fleet id=\"fleet\"></lf-fleet>",
+    "instructions": "Place `<lf-fleet id=\"fleet\"></lf-fleet>` inside `<main class=\"layout-workspace\">` with `--package ui --package fleet`. To start or reuse a persistent Fleet page on this machine, run `leaf package run fleet start.py`."
+  }
+}

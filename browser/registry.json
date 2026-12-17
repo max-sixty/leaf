@@ -234,7 +234,7 @@
     "example": "<label><input type=\"radio\" name=\"detail\" value=\"summary\" checked>Summary</label>\n<label><input type=\"radio\" name=\"detail\" value=\"full\">Full detail</label>\n<label for=\"region\">Region</label>\n<select id=\"region\"><option>us-east-1</option><option>us-west-2</option><option>eu-west-1</option><option>eu-central-1</option><option>ap-southeast-1</option><option>ap-northeast-1</option></select>"
   },
   "fieldset.lf-radio-group": {
-    "description": "A native radio group drawn as a segmented capsule pill, matching Leaf's own view switchers, with an optional `<legend>` above. Place each `<label><input type=\"radio\">…</label>` directly inside the `<fieldset>`. Draws on unthemed pages too, and page CSS outranks it.",
+    "description": "A native radio group drawn as a recessed segmented control, matching Leaf's own view switchers, with an optional `<legend>` above. Place each `<label><input type=\"radio\">…</label>` directly inside the `<fieldset>`. Draws on unthemed pages too, and page CSS outranks it.",
     "example": "<fieldset class=\"lf-radio-group\">\n  <legend>Palette</legend>\n  <label><input type=\"radio\" name=\"palette\" value=\"light\" checked> Light</label>\n  <label><input type=\"radio\" name=\"palette\" value=\"dark\"> Dark</label>\n</fieldset>"
   },
   "table": {

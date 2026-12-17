@@ -243,9 +243,3 @@ interface DocumentOrShadowRoot {
   // Chromium exposes this on ShadowRoot; other engines use the owner document.
   getSelection?(): Selection | null;
 }
-
-// An inline group of contributed controls in a thread message names the element it acts
-// on (features/inline-contributions.js).
-interface Element {
-  lfTarget?: Element | null | undefined;
-}

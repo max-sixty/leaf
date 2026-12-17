@@ -94,6 +94,7 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
 import { nextRender } from "../../lib/frame-pass.js";
+import { onPaper } from "../../lib/paper.js";
 import {
   homesDrawn,
   layoutMarginRows,
@@ -109,6 +110,7 @@ import { standHome,                             } from "./margin-carriers.js";
 import { foldedRowsAtom } from "./pin-seating.js";
 
 import {
+  contributionControlShown,
   contributionEntryRecord,
   contributionEntrySource,
   placeOnSurface,
@@ -252,14 +254,11 @@ export function createMarginProjection({
   // The entries the rail draws a row for, in the inventory's order, and each entry by
   // its key, read through `get`. Paper takes every injected control out of the page, so
   // the contributions' visibility reads empty there and would fold every cluster to
-  // nothing: while the page prints, the rail stands as the screen last read it, as the
-  // annotations' pass does (application.js).
-  const paper = matchMedia("print");
-  const paperChanged = eventInvalidation(paper, "change");
+  // nothing: while the page prints (lib/paper.js), the rail stands as the screen last
+  // read it, as the annotations' pass does (application.js).
   const railAtom = Atom.make((get) => {
-    get(paperChanged);
     const before = get.self             ();
-    if (paper.matches && Option.isSome(before)) return before.value;
+    if (get(onPaper) && Option.isSome(before)) return before.value;
     const { entries } = get(inventory.atom);
     const keys           = [];
     const order = new Map                ();
@@ -341,10 +340,9 @@ export function createMarginProjection({
   });
 
   // Where a gesture asks a row to put the user once the row's draw commits (margin-rail.js,
-  // `landing`), and the intent of the gesture that asked, which the landing consumes.
+  // `landing`), with the intent of the gesture that asked, which the landing consumes.
   // A row consumes the request it lands (`landed`), so the same one asked again lands too.
-  const landing = createStateAtom                (null);
-  let pendingLanding                                                  = null;
+  const landing = createStateAtom                                               (null);
   function postLanding(
     entry        ,
     to               ,
@@ -354,13 +352,12 @@ export function createMarginProjection({
     }                                            = {},
   ) {
     const asked          = Object.freeze({ entry, to, ...(control && { control }) });
-    pendingLanding = { landing: asked, intent };
-    landing.set(asked);
+    landing.set({ asked, intent });
   }
   // The landing asked of one row, which that row alone reads.
   const landingFor = Atom.family((key        ) =>
     Atom.make((get) => {
-      const asked = get(landing.atom);
+      const asked = get(landing.atom)?.asked;
       return asked?.entry === key ? asked : null;
     }),
   );
@@ -443,30 +440,22 @@ export function createMarginProjection({
   const inRetainedContext = (node                    ) =>
     node instanceof Element &&
     (Boolean(nativeLayerHolding(node)) || under(node, preview()));
-  // The control of `entry`'s row for a reading of `kind`: its marker where the marker
-  // shows that reading, else the option for it.
-  function readingMarginEntry(entry       , kind                  ) {
+  // The control of `entry`'s row its threads open from (margin-rail.js, `threadControl`).
+  function threadMarginEntry(entry       ) {
     const faces = facesOf(entry);
-    if (!faces) return null;
-    const marker = controls.get(`${entry.key}|${MARKER}`) ?? null;
-    if (faces.markerShown && primaryReading(entry)?.kind === kind) return marker;
-    const choice = entry.choices.find((candidate) => candidate.kind === kind);
-    return choice ? (controls.get(`${entry.key}|${readingId(choice)}`) ?? null) : null;
+    const id = faces && threadControl(entry, faces);
+    return id ? (controls.get(`${entry.key}|${id}`) ?? null) : null;
   }
-  const threadMarginEntry = (entry       ) => readingMarginEntry(entry, "comment");
 
   // A margin cluster is hoisted away from the page target it belongs to, so ancestry
   // cannot answer what a press on one of its controls is about. Keep that relationship
   // behind the owner that performs the hoist. Design mode uses it to turn the press into
   // a comment on the target and the named control instead of letting the action fire.
-  // An inline group in a thread message names its own target until it is drawn too.
   function marginTargetAt(node                ) {
     const control = closestAcross(node, ".lf-margin-entry");
     const source = control && contributionEntrySource(control);
     if (source) return source;
-    const row = rowOf(node);
-    if (row) return row.target;
-    return closestAcross(node, "[data-lf-margin-for]")?.lfTarget ?? null;
+    return rowOf(node)?.target ?? null;
   }
 
   // Every row lives in the chrome's margin layer, whatever it holds, and the layout owns
@@ -815,23 +804,10 @@ export function createMarginProjection({
     if (open !== null && open !== entry.key) setOptionsOpen(null, false);
   }
 
-  // Obligation decisions name a semantic entry through whichever retained projection control
-  // the registration currently exposes. Return the visible margin instance without
-  // consulting contributor DOM.
-  function presentedControl(control         ) {
-    if (control.checkVisibility()) return control;
-    if (!control.matches(".lf-margin-entry")) return null;
-    const { key, owner } = contributionEntryRecord(control);
-    if (!key || !owner) return null;
-    return (
-      visibleMarginEntries().find(
-        (candidate) =>
-          contributionEntryRecord(candidate).key === key &&
-          contributionEntryRecord(candidate).owner === owner &&
-          candidate.checkVisibility(),
-      ) ?? null
-    );
-  }
+  // Obligation decisions name a semantic entry through whichever control a surface
+  // stood for it. Return the one the margin shows for that entry.
+  const presentedControl = (control         ) =>
+    control.checkVisibility() ? control : contributionControlShown(control, "margin");
 
   // Stand one contributor's options open at a target. Decided on the entries before
   // anything paints, so the cluster renders once, already open, rather than shut and
@@ -1843,18 +1819,17 @@ export function createMarginProjection({
     pressSpill,
     pressControl,
     landed: (asked) => {
-      const pending = pendingLanding;
+      const pending = landing.peek();
       if (
-        pending?.landing.entry !== asked.entry ||
-        pending.landing.to !== asked.to ||
-        pending.landing.control !== asked.control
+        pending?.asked.entry !== asked.entry ||
+        pending.asked.to !== asked.to ||
+        pending.asked.control !== asked.control
       )
         return false;
-      pendingLanding = null;
       landing.set(null);
       return pending.intent();
     },
-    landing$: (entry) => pendingLanding?.landing.entry === entry,
+    landing$: (entry) => landing.peek()?.asked.entry === entry,
     drew: (entry, id, node, drawn) => {
       const key = `${entry}|${id}`;
       if (drawn) controls.set(key, node);

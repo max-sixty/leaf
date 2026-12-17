@@ -935,6 +935,7 @@ html[data-lf-draw-mode] {
   .lf-inspection-body {
     --lf-top: 0px;
     --lf-rows-bleed: 6px;
+    font: var(--lf-font-compact);
     overflow: auto;
     min-height: 0;
     overflow-wrap: anywhere;
@@ -967,7 +968,6 @@ html[data-lf-draw-mode] {
   .lf-inspection-detail:not(:first-child) {
     margin-top: var(--lf-sp-1);
   }
-  .lf-inspection-detail-label,
   .lf-inspection-caption {
     margin: 0;
     color: var(--lf-muted);
@@ -1013,8 +1013,9 @@ html[data-lf-draw-mode] {
     border: 0;
     background: transparent;
     color: var(--lf-ink);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font: var(--lf-font-code);
   }
   .lf-inspection-field > pre::after,
@@ -1024,35 +1025,68 @@ html[data-lf-draw-mode] {
   .lf-inspection-field > .lf-icon-action {
     flex: none;
   }
-  /* Structured identity facts: muted sans keys beside monospace values. Flex wrap moves
-     a long value (such as a SHA-256 fingerprint) whole onto its own full-width line
-     rather than breaking it a few characters from its end. */
+  /* Structured identity facts reuse `dl.lf-facts` (idioms.css) with a fixed minimum key
+     column so sibling groups align vertically. Values wrap inside their column so paths
+     and URLs keep their distinguishing tail visible. On hover-capable fine pointers, each
+     row joins the grid via subgrid at the aim floor so a hover-revealed Copy mark never
+     overlaps or shifts layout; under a finger or without hover, per-fact marks drop out
+     so the 44px aim floor doesn't stretch the list, leaving the group Copy button and
+     native selection. */
   .lf-inspection-facts {
-    display: flex;
-    flex-direction: column;
-    gap: var(--lf-sp-1);
+    grid-template-columns: minmax(min(7.5rem, 40%), max-content) minmax(0, 1fr);
     margin: 0;
-  }
-  .lf-inspection-facts > div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--lf-sp-3);
   }
   .lf-inspection-facts dt {
-    flex: 0 0 auto;
-    min-width: 7.5rem;
-    color: var(--lf-muted);
     font: var(--lf-font-small);
+    white-space: nowrap;
   }
   .lf-inspection-facts dd {
-    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: var(--lf-sp-1);
+  }
+  .lf-inspection-fact-value {
     min-width: 0;
-    max-width: 100%;
-    color: var(--lf-ink);
+  }
+  code.lf-inspection-fact-value {
     font: var(--lf-font-code);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
+    font-variant-ligatures: none;
+  }
+  .lf-inspection-fact-copy {
+    flex: none;
+    align-self: flex-start;
+    margin-block-start: -2px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lf-inspection-facts {
+      row-gap: 2px;
+    }
+    .lf-inspection-facts > div {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      align-items: baseline;
+      align-content: center;
+      box-sizing: border-box;
+      min-block-size: var(--lf-aim-floor);
+      padding-block: 2px;
+    }
+    .lf-inspection-facts > div:hover .lf-inspection-fact-copy {
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity var(--lf-motion-disclosure);
+    }
+    .lf-inspection-fact-copy:is(:focus-visible, [data-lf-copy-status]) {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  @media (pointer: coarse), (hover: none) {
+    .lf-inspection-fact-copy {
+      display: none;
+    }
   }
   /* Compact five-track stat strip so CSS and JavaScript columns align vertically on
      desktop and wrap gracefully on narrow viewports. Zero counts dim so non-zero
@@ -1094,6 +1128,12 @@ html[data-lf-draw-mode] {
     color: var(--lf-ink);
     font: var(--lf-font-code);
     overflow-wrap: anywhere;
+  }
+  .lf-inspection-rows .lf-row-main > .lf-inspection-path {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .lf-inspection-source-meta {
     color: var(--lf-muted);
@@ -1163,15 +1203,11 @@ html[data-lf-draw-mode] {
     flex: none;
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
-  /* Disclosures: full-row interactive summary with optional trailing summary count, and
-     a sibling Copy symbol aligned on the summary line without overlapping hit areas. */
+  /* Disclosures: full-row interactive summary with optional trailing summary count. */
   .lf-inspection-disclosures {
     display: flex;
     flex-direction: column;
     gap: 2px;
-  }
-  .lf-inspection-disclosure-row {
-    position: relative;
   }
   .lf-inspection-details {
     margin: 0;
@@ -1185,7 +1221,6 @@ html[data-lf-draw-mode] {
     padding: var(--lf-sp-1) 8px;
     border-radius: var(--lf-r);
     color: var(--lf-ink-2);
-    font: var(--lf-font-compact);
     cursor: pointer;
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -1201,11 +1236,6 @@ html[data-lf-draw-mode] {
       color: var(--lf-ink);
     }
   }
-  .lf-inspection-disclosure-row > .lf-inspection-details > .lf-inspection-summary {
-    margin-inline-end: calc(
-      var(--lf-icon-action-hit) - var(--lf-symbol-inset) + var(--lf-sp-1)
-    );
-  }
   .lf-inspection-summary-label {
     min-width: 0;
   }
@@ -1216,29 +1246,41 @@ html[data-lf-draw-mode] {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .lf-inspection-disclosure-copy {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: calc(-1 * var(--lf-symbol-inset));
-  }
   .lf-inspection-disclosure-body {
     display: flex;
     flex-direction: column;
     gap: 10px;
     padding: var(--lf-sp-2) 0 var(--lf-sp-1) 14px;
   }
-  .lf-inspection-json {
+  /* JSON code block with Copy seated inside its top-right corner (`--lf-block-control-inset`,
+     integration.css) and `--lf-code-block: 1` so `dressCode` boxes lines and highlights JSON. */
+  .lf-inspection-code {
+    position: relative;
     margin: var(--lf-sp-1) 0 var(--lf-sp-2);
+    color-scheme: var(--lf-code-scheme, inherit);
+  }
+  .lf-inspection-code-copy {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: var(--lf-block-control-inset);
+    inset-inline-end: var(--lf-block-control-inset);
+  }
+  .lf-inspection-json {
+    --lf-code-block: 1;
+    margin: 0;
     padding: 10px 12px;
     border: 1px solid var(--lf-code-border);
     border-radius: var(--lf-r);
     background: var(--lf-pre-bg);
     color: var(--lf-code-ink);
-    color-scheme: var(--lf-code-scheme, inherit);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font: var(--lf-font-code);
+    font-variant-ligatures: none;
     --lf-ring-at: 0px;
+  }
+  .lf-inspection-json > code {
+    font: inherit;
   }
   .lf-inspection-coverage {
     margin: var(--lf-sp-1) 0 0;
@@ -1250,6 +1292,9 @@ html[data-lf-draw-mode] {
     font: var(--lf-font-small);
   }
   @media screen and (width <= 30rem) {
+    .lf-inspection-facts {
+      grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    }
     .lf-inspection-metrics {
       grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
     }

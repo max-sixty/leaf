@@ -14,16 +14,13 @@
  * Every box states the room its marks take (element-marks.css, `:where(*)`) whether or not
  * Leaf ever marks it, so the walk skips a box nothing can name, such as a padded
  * wrapper, which never wears a mark and would otherwise push the surface out.
- * A margin seat stands for the element it marks (`[data-lf-margin-for]`, whose
- * `lfTarget` names it) and stands at that element's edge, wherever the seat sits in
- * the tree, so the walk goes on from that element.
  *
  * The design label is no such surface: it names the aim's ring and stands on it
  * (target-paint.js, `labelAim`). */
 
 import { focusBox } from "../dom/focus-box.js";
 import { markedBox } from "../dom/geometry.js";
-import { closestAcross, renderedParent } from "../lib/shadow-tree.js";
+import { renderedParent } from "../lib/shadow-tree.js";
 import { isAddressable } from "./anchor-resolution.js";
 
 
@@ -71,9 +68,8 @@ export function markRoom(
         room[edge] = Math.max(room[edge], theirs[edge]);
     }
   }
-  const marks = closestAcross(subject, "[data-lf-margin-for]")?.lfTarget;
   for (
-    let at = marks?.isConnected ? marks : renderedParent(subject);
+    let at = renderedParent(subject);
     at && at !== document.body;
     at = renderedParent(at)
   ) {

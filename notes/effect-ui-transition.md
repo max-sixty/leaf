@@ -331,8 +331,8 @@ Each document-pass stage goes in the PR that removes its last user.
     card closes on Escape at its place (`KeyScopeRows`, scope `change-card`) and on a
     press away (`onPressAway`, in a Subscription the view holds while the card stands).
     Each stand-in is keyed by its gap and stands on the view's own details shelf, its
-    element naming it through `relateNoteWhile`; the walk reads the drawn stand-in by
-    that key (`removalProxy`). It deleted `createMarginBars` with its maps, slots and
+    element naming it (`relatedNote`); the walk finds it by the id its key gives it
+    (`removalProxy`). It deleted `createMarginBars` with its maps, slots and
     listeners, the annotations stage's `marginBars.work`, `leaf.ts`'s `marginBarLayer`
     append, the comparison subscription, `proxies` and `proxied`, the card's
     `declareKeys`, the details shelf's `shelve`, `unshelve` and own shelf node, and
